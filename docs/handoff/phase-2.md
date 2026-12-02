@@ -186,3 +186,4 @@ Also the app's:
 | 0015 | JSON already stored in the database keeps its shape. |
 | 0016 | Transcription is local and on-device only. |
 | 0017 | What crosses the FFI, and how. |
+| 0018 | The FFI's names: `BackendFFI.xcframework` is the binary target `FFI`; the generated Swift is the target `Bindings`. |

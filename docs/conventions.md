@@ -13,8 +13,11 @@ crates/        Rust
   server/      PLACEHOLDER (iOS pairing, last). Do not create yet.
 app/           Swift package: shared client, UI and features
   Sources/
-    FFI/       binary target: the XCFramework built from crates/ffi
-    Bindings/  UniFFI-generated Swift. Generated only, never edited.
+    FFI/       binary target FFI: BackendFFI.xcframework (C module BackendFFI), built from crates/ffi
+               by scripts/build-xcframework.sh. Package.swift: .binaryTarget(name: "FFI",
+               path: "Sources/FFI/BackendFFI.xcframework").
+    Bindings/  target Bindings: UniFFI-generated Bindings.swift (imports BackendFFI). Generated only,
+               never edited.
     Client/    BackendClient protocol, LocalClient, domain models
     UI/        theme and components. Imports nothing else from this repo.
     Features/  Chat/, Meetings/, Knowledge/, Library/, Memories/, Models/,
