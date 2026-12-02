@@ -298,6 +298,8 @@ struct ToolChoices {
     image: bool,
     views: bool,
     web_search: bool,
+    /// MCP tools switched off in the Tools picker, by `make_mcp_tool_key`.
+    disabled_mcp_tools: std::collections::BTreeSet<String>,
 }
 
 fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
@@ -308,6 +310,10 @@ fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
         image: on("imageGeneration"),
         views: on("resultViews"),
         web_search: on("webSearch"),
+        disabled_mcp_tools: saved
+            .and_then(|s| s["disabledMcpTools"].as_array())
+            .map(|keys| keys.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default(),
     }
 }
 
@@ -488,7 +494,7 @@ impl Backend {
             None
         };
         let personalization = read_personalization(&settings, memories);
-        let (tools, toolset) = self.build_chat_tools(&chosen, &settings, memory_on)?;
+        let (tools, toolset, mcp_settings) = self.build_chat_tools(&chosen, &settings, memory_on).await?;
         let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
         let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
             tools: &toolset,
@@ -509,6 +515,7 @@ impl Backend {
         let messages = chat.messages.iter().map(Message::to_model_message).collect();
         let mut request = ChatRequest::new(chosen.model.model.clone(), system_prompt, messages, context);
         request.tools = tools;
+        request.max_tool_calls = mcp_settings.max_tool_calls();
         request.context_tokens = chosen.context_tokens;
         request.input = chosen.input.clone();
         request.files = HistoryFiles {
@@ -665,19 +672,20 @@ impl Backend {
     }
 
     /// The tools the reply may call, as the Tools picker and Memory say, and what the prompt says about them.
-    fn build_chat_tools(
+    async fn build_chat_tools(
         &self,
         chosen: &ChatModel,
         settings: &SettingValues,
         memory_on: bool,
-    ) -> ApiResult<(ToolRegistry, ChatToolset)> {
+    ) -> ApiResult<(ToolRegistry, ChatToolset, roci_ai::mcp::McpSettings)> {
         let mut toolset = ChatToolset {
             web_search: chosen.web_search,
             ..ChatToolset::default()
         };
         let mut tools = ToolRegistry::new();
+        let mcp_settings = self.inner.mcp.client.load_mcp_settings().await;
         if !chosen.takes_tools {
-            return Ok((tools, toolset));
+            return Ok((tools, toolset, mcp_settings));
         }
         let choices = read_tool_choices(settings);
         let data = ToolData {
@@ -707,7 +715,20 @@ impl Backend {
             tools.register_tool(Arc::new(SuggestMemoryTool::new(data)))?;
             toolset.memory = true;
         }
-        Ok((tools, toolset))
+        // Connected MCP servers' tools join as deferred tools, each call asking the user first (docs/adr/0014).
+        let before = tools.list_tool_names().len();
+        roci_ai::mcp::register_mcp_tools(
+            &mut tools,
+            &self.inner.mcp.client,
+            &mcp_settings,
+            &choices.disabled_mcp_tools,
+            self.inner.mcp.approvals.clone(),
+        )
+        .await;
+        if tools.list_tool_names().len() > before {
+            toolset.apps = self.inner.mcp.client.list_connected_servers().await;
+        }
+        Ok((tools, toolset, mcp_settings))
     }
 }
 

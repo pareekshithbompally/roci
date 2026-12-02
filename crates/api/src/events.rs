@@ -33,6 +33,8 @@ pub enum ApiEvent {
     Lagged { missed: u64 },
     /// A chat tool proposed a write; the user approves or declines it.
     ApprovalRequested { request: ApprovalRequest },
+    /// An MCP tool asks to run; answer with `Backend::answer_mcp_approval`. The call waits for the answer.
+    McpApprovalRequested { request: roci_ai::mcp::McpApprovalRequest },
     /// The calendar's events changed (the Mac app reported it): read them again.
     CalendarChanged,
 }

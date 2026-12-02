@@ -34,6 +34,9 @@ async fn starts_on_an_empty_folder_and_reports_the_apple_features_absent() {
         document_reader: None,
         calendar: None,
         notifier: None,
+        home_dir: dir.path().join("home"),
+        mcp_command: None,
+        app_version: "0.0.0".into(),
     })
     .await
     .unwrap();

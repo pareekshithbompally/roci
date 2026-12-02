@@ -8,7 +8,7 @@ mod error;
 pub mod events;
 mod knowledge;
 mod library;
-mod mcp;
+pub mod mcp;
 mod meetings;
 mod memories;
 mod models;
@@ -50,6 +50,7 @@ use tokio::sync::broadcast::error::RecvError;
 pub use chat::{ChatEvent, ChatInput, ChatStream};
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, ApprovalRequest, EventStream};
+pub use mcp::run_mcp_relay;
 pub use models::LocalModelInfo;
 pub use recording::RecordInput;
 
@@ -75,6 +76,12 @@ pub struct BackendConfig {
     pub document_reader: Option<Arc<dyn DocumentReader>>,
     pub calendar: Option<Arc<dyn CalendarSource>>,
     pub notifier: Option<Arc<dyn Notifier>>,
+    /// The user's home folder, where coding agents keep their configs.
+    pub home_dir: PathBuf,
+    /// The app binary coding agents launch with the `mcp` argument (docs/adr/0004); None: registrations are unavailable.
+    pub mcp_command: Option<String>,
+    /// The app's version, as the MCP client and server introduce themselves.
+    pub app_version: String,
 }
 
 /// Which features run here.
@@ -133,6 +140,7 @@ pub(crate) struct Inner {
     /// The step each meeting is running now, to cancel it.
     pub(crate) running: Mutex<HashMap<String, CancelToken>>,
     pub(crate) approvals: Arc<ChatApprovals>,
+    pub(crate) mcp: mcp::McpParts,
 }
 
 impl std::fmt::Debug for Backend {
@@ -156,6 +164,9 @@ impl Backend {
             document_reader,
             calendar,
             notifier,
+            home_dir,
+            mcp_command,
+            app_version,
         } = config;
 
         // The indexer's receiver is subscribed before the store opens, or it misses `StoreOpened` and launch indexing
@@ -216,6 +227,17 @@ impl Backend {
 
         let own_events = OwnEvents::new();
         let approvals = Arc::new(ChatApprovals::new(store.clone(), own_events.clone()));
+        let mcp = mcp::start_mcp(mcp::McpStart {
+            store: &store,
+            indexer: &indexer,
+            meeting_live: &meeting_live,
+            events: &events,
+            own_events: &own_events,
+            app_name: &app_name,
+            app_version: &app_version,
+            home_dir,
+            mcp_command,
+        })?;
         Ok(Backend {
             inner: Arc::new(Inner {
                 app_name,
@@ -240,6 +262,7 @@ impl Backend {
                 call_detection,
                 running: Mutex::default(),
                 approvals,
+                mcp,
             }),
         })
     }
@@ -251,7 +274,7 @@ impl Backend {
             cancel.cancel();
         }
         self.inner.speech.stop_speech();
-        // MCP servers' child processes: wired when ai::mcp merges.
+        self.inner.mcp.client.reap_processes();
         let stopped = tokio::task::spawn_blocking(|| {
             roci_core::models::llama_server::stop_server();
             #[cfg(target_os = "macos")]
@@ -279,7 +302,7 @@ impl Backend {
             llama_server: paths.llama_server.as_ref().is_some_and(|path| path.exists()),
             local_embedding_model,
             system_audio: cfg!(target_os = "macos"),
-            mcp: false,
+            mcp: true,
         }
     }
 
@@ -402,6 +425,9 @@ pub(crate) mod testing {
             document_reader: None,
             calendar: None,
             notifier: None,
+            home_dir: dir.join("home"),
+            mcp_command: None,
+            app_version: "0.0.0".into(),
         })
         .await
         .unwrap()
