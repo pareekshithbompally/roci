@@ -179,11 +179,7 @@ fn compute_source_vector(conn: &Connection, owner: ItemKind, id: &str) -> Result
         .collect::<rusqlite::Result<_>>()?;
     let vectors: Vec<Vec<f32>> = blobs
         .iter()
-        .map(|blob| {
-            blob.chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                .collect()
-        })
+        .map(|blob| blob.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect())
         .collect();
     let Some(first) = vectors.first() else {
         return Ok(None);

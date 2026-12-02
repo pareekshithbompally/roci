@@ -1,0 +1,4 @@
+# Every binary of the workspace (tests, the cli) loads the Swift runtime that screencapturekit links against from the
+# OS's copy in /usr/lib/swift. core's build.rs finds the toolchain's Swift libraries for linking through xcrun.
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-rpath,/usr/lib/swift"]

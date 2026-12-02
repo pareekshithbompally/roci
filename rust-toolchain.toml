@@ -1,0 +1,5 @@
+# Rig 0.47.1 needs Rust 1.97.1 or newer (docs/adr/0013). Pinned for this repo only.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-apple-darwin"]

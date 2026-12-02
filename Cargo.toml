@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/core"]
+members = ["crates/core", "crates/ai"]
 # Vendored C engines and their Rust bindings (docs/adr/0001): built as core's dependencies, not linted as ours.
 exclude = ["crates/core/vendor"]
 
 [workspace.package]
 version = "1.13.5"
 edition = "2024"
-rust-version = "1.91"
+rust-version = "1.97.1"
 license = "MIT"
 repository = "https://github.com/pareekshithbompally/roci"
 publish = false
@@ -30,6 +30,8 @@ todo = "deny"
 unimplemented = "deny"
 
 [workspace.dependencies]
+# Our crates
+roci-core = { path = "crates/core" }
 # Storage
 rusqlite = { version = "0.31", features = ["bundled", "vtab"] }
 # Its header, for compiling GraphQLite against the same SQLite: the version rusqlite 0.31 uses (docs/adr/0001).
@@ -45,7 +47,6 @@ futures = "0.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 uuid = { version = "1.0", features = ["v4"] }
-toml = "0.9"
 # Secrets
 aes-gcm = "0.10"
 base64 = "0.22"
@@ -69,10 +70,14 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 block2 = "0.6.2"
 dispatch2 = "0.3.1"
 core-foundation = "0.10"
-core-graphics = "0.24"
 screencapturekit = { version = "=11.0.0", features = ["macos_15_0"] }
 libc = "0.2.189"
 notify = "8"
+# AI (docs/adr/0013): pinned, Rig changes its API between minor versions.
+rig-core = { version = "=0.47.1", default-features = false, features = ["derive", "reqwest", "native-tls"] }
+rig-agent = { version = "=0.47.1", default-features = false, features = ["derive"] }
+rig-rmcp = "=0.47.1"
+schemars = "1"
 # MCP
 rmcp = { version = "3.10.0", features = ["client", "server", "transport-streamable-http-client-reqwest", "reqwest-native-tls", "transport-child-process"] }
 # Tests

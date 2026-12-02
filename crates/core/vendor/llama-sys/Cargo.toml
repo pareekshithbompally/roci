@@ -13,3 +13,6 @@ transcribe-cpp-sys = { version = "=0.4.2", default-features = false }
 
 [build-dependencies]
 cmake = "0.1"
+
+# Vendored: built by core, not linted as ours (docs/adr/0001).
+[lints]

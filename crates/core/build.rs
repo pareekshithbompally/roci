@@ -36,15 +36,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// ScreenCaptureKit's Swift bridge (recording's system audio) needs the Swift runtime: the system's, found through an
-/// rpath on this package's own binaries (the crate's rpath reaches only its own), and the compatibility libraries
-/// beside the selected toolchain's `swiftc` (with only the Command Line Tools that is not the Xcode path the crate adds).
-/// Binaries of other packages that link core need the same rpath.
+/// ScreenCaptureKit's Swift bridge (recording's system audio) needs the Swift runtime. Linking: the compatibility
+/// libraries beside the selected toolchain's `swiftc`, found through xcrun (full Xcode or only the Command Line Tools).
+/// Running: the OS's copy in /usr/lib/swift, through the rpath `.cargo/config.toml` gives every binary of the workspace.
 fn link_swift_libraries() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return;
     }
-    println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     let Ok(output) = std::process::Command::new("xcrun").args(["--find", "swiftc"]).output() else {
         return;
     };

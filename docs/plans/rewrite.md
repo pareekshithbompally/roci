@@ -58,7 +58,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] api builds `Transcription`, `Speech` and `Notifications`; passes `transcription.release_idle_model()` to `Models::watch_memory_pressure`; reloads muted kinds at start and on `SettingChanged { key: "notifications" }`; forwards notification answers to `receive_response`.
 - [ ] api's delete-model calls `transcription.forget_model` (on a blocking thread) or `speech.forget_model` before `Models::delete_model`.
 - [ ] Hex's data folder is passed as a parameter; decide whether it joins `Paths`.
-- [ ] ffi and cli need the Swift runtime rpath that core's build.rs adds (`/usr/lib/swift`), or they won't run.
+- [x] ffi and cli need the Swift runtime rpath (`/usr/lib/swift`): set for every binary in `.cargo/config.toml`.
 - [ ] api passes a live-audio channel to `start_recording` and feeds transcription from it; the Mac app shows the System Audio Recording prompt itself and calls `set_call_detection_muted`.
 - [ ] api creates `ModelsDev` and calls `ensure_loaded`; the order is: subscribe events, `Store::open_store`, `search::start_search`.
 - [ ] The rest of `modelResolver.ts` (`keyedSelection`, `resolveChatModel`, `getProviderType`, `isManagedSDK`, `canListModels`) goes with ai::providers.
