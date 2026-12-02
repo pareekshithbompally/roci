@@ -16,6 +16,9 @@ Phase 1 left a Rust backend with one API, `Backend`, exported to Swift. Phase 2 
 - Swift runtime: ScreenCaptureKit's Swift bridge needs the OS's Swift runtime. The app gets it from the system. Any
   other binary needs the rpath `/usr/lib/swift`, which `.cargo/config.toml` sets for Rust binaries.
 - Link with `-lc++` and the frameworks in `scripts/check-bindings.sh`.
+- Logs: the backend logs through `tracing`; llama.cpp, ggml and transcribe.cpp are forwarded into it (targets `llama`,
+  `transcribe`) at `warn` and above, `LLAMA_LOG=debug` for more. The app installs a subscriber writing to `paths.logs`, as
+  the cli does; nothing goes to stderr.
 - Bundle `crates/core/resources/silero-vad-v6.2-F32.gguf` and set `BackendConfig.resources` to its folder.
 
 ## Starting the backend

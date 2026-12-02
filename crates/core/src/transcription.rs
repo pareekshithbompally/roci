@@ -66,6 +66,8 @@ impl std::fmt::Debug for Transcription {
 impl Transcription {
     /// The engine, nothing loaded yet; live dictation reports on `events`.
     pub fn new(events: Events) -> Self {
+        // Before any model loads: transcribe.cpp's and ggml's logs go to tracing, not stderr.
+        crate::models::native_log::install_native_logging();
         Self {
             inner: Arc::new(Inner {
                 events,

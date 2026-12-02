@@ -32,6 +32,9 @@ enum Command {
         /// The model as `provider::model` (e.g. `openai::gpt-4.1-mini`); its key comes from `<PROVIDER>_API_KEY`.
         #[arg(long, conflicts_with = "model_file")]
         model: Option<String>,
+        /// The provider's base URL, for an OpenAI-compatible server (Ollama, LM Studio, vLLM, …).
+        #[arg(long, requires = "model")]
+        base_url: Option<String>,
         /// A GGUF chat model run in this process (llama_local).
         #[arg(long)]
         model_file: Option<PathBuf>,
@@ -106,9 +109,9 @@ fn build_config(data: Option<PathBuf>) -> Result<BackendConfig, ApiError> {
     })
 }
 
-/// Saves `provider` with `model` as its one model and its key from `<PROVIDER>_API_KEY` (when set), and makes `model` the
-/// chat model.
-async fn choose_chat_model(backend: &Backend, model: &str) -> Result<(), ApiError> {
+/// Saves `provider` (at `base_url`, when given) with `model` as its one model and its key from `<PROVIDER>_API_KEY` (when
+/// set), and makes `model` the chat model.
+async fn choose_chat_model(backend: &Backend, model: &str, base_url: Option<String>) -> Result<(), ApiError> {
     let (provider, model_id) = model
         .split_once("::")
         .ok_or_else(|| ApiError::new("invalid_input", "--model is `provider::model`"))?;
@@ -118,7 +121,7 @@ async fn choose_chat_model(backend: &Backend, model: &str) -> Result<(), ApiErro
             provider: provider.to_string(),
             active: Some(true),
             api_key: std::env::var(&key_var).ok(),
-            base_url: None,
+            base_url,
             // The chat model must be one of the provider's saved models, as in the app.
             data: Some(serde_json::json!({ "models": [{ "id": model_id }] }).to_string()),
         })
@@ -131,10 +134,11 @@ async fn run_chat(
     backend: &Backend,
     prompt: String,
     model: Option<String>,
+    base_url: Option<String>,
     model_file: Option<PathBuf>,
 ) -> Result<(), ApiError> {
     if let Some(model) = &model {
-        choose_chat_model(backend, model).await?;
+        choose_chat_model(backend, model, base_url).await?;
     }
     let mut stream = backend
         .stream_chat(ChatInput {
@@ -205,14 +209,44 @@ async fn list_meetings(backend: &Backend, limit: u32) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// The environment variable `tracing`'s filter reads (the usual one).
+const RUST_LOG_VAR: &str = "RUST_LOG";
+/// The variable that lowers the native engines' threshold (core's `models::native_log`).
+const LLAMA_LOG_VAR: &str = "LLAMA_LOG";
+
+/// Logs go to `<logs>/cli.log`, never the terminal: stdout carries the answer, stderr the tool calls. `RUST_LOG` sets
+/// the filter (default `warn`); `LLAMA_LOG` lets the native engines' messages through at its level.
+fn install_logging(logs: &std::path::Path) -> Result<(), ApiError> {
+    let io_error = |e: std::io::Error| ApiError::new("io", e.to_string());
+    std::fs::create_dir_all(logs).map_err(io_error)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("cli.log"))
+        .map_err(io_error)?;
+    let mut filter = std::env::var(RUST_LOG_VAR).unwrap_or_else(|_| "warn".to_string());
+    if let Ok(level) = std::env::var(LLAMA_LOG_VAR) {
+        filter.push_str(&format!(",llama={level},transcribe={level}"));
+    }
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
+        .with_writer(std::sync::Mutex::new(file))
+        .with_ansi(false)
+        .try_init()
+        .map_err(|e| ApiError::new("internal", e.to_string()))
+}
+
 async fn run_command(cli: Cli) -> Result<(), ApiError> {
-    let backend = Backend::start(build_config(cli.data)?).await?;
+    let config = build_config(cli.data)?;
+    install_logging(&config.paths.logs)?;
+    let backend = Backend::start(config).await?;
     let result = match cli.command {
         Command::Chat {
             prompt,
             model,
+            base_url,
             model_file,
-        } => run_chat(&backend, prompt, model, model_file).await,
+        } => run_chat(&backend, prompt, model, base_url, model_file).await,
         Command::Search { query, limit } => run_search(&backend, query, limit).await,
         Command::Meetings {
             command: MeetingsCommand::List { limit },

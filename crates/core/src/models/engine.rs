@@ -193,6 +193,8 @@ pub fn cancel_chat(stream_id: u64) {
 impl LocalEngine {
     /// The engine over the models in `paths`' model directory; connects the shim's checkpoint to the GPU queue once.
     pub fn new(paths: Arc<Paths>, events: Events) -> Self {
+        // Before any model loads: llama.cpp's and ggml's logs go to tracing, not stderr.
+        super::native_log::install_native_logging();
         static CONNECT: Once = Once::new();
         // SAFETY: a plain `extern "C"` function that lives for the whole program.
         CONNECT.call_once(|| unsafe { sys::llama_shim_set_checkpoint(checkpoint) });
