@@ -35,9 +35,9 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 ## Step 2 — Workspace and `crates/core`
 - [x] Set up the root `Cargo.toml` as a workspace with five members: core, ai, api, ffi and cli. It sets edition 2024, rust-version 1.91, the shared `[lints]` and `[workspace.dependencies]`. Package names are `roci-*`.
 - [x] Move `engines/llama-sys` and `transcribe.cpp` to wherever `core::models` and `core::transcription` build them from. The ADR records where they go and keeps the `[patch.crates-io]` entry.
-- [ ] Create these modules and nothing else: store, search, knowledge, memories, sessions, meetings, recording, transcription, speech, models, library, secrets, settings, integrations, events, error.
-- [ ] Move the logic with its behavior unchanged, renaming to the conventions as I go. That means `verb_noun` function names, newtype IDs, `*_at` fields in i64 Unix ms, and one `thiserror` Error.
-- [ ] Replace each Tauri dependency:
+- [x] Create these modules and nothing else: store, search, knowledge, memories, sessions, meetings, recording, transcription, speech, models, library, secrets, settings, integrations, events, error.
+- [x] Move the logic with its behavior unchanged, renaming to the conventions as I go. That means `verb_noun` function names, newtype IDs, `*_at` fields in i64 Unix ms, and one `thiserror` Error.
+- [x] Replace each Tauri dependency:
   - `AppHandle` and `emit` become `core::events`, a tokio broadcast of `Event` whose variants are in the past tense.
   - `tauri::async_runtime` becomes tokio.
   - Tauri paths become a `Paths` struct passed in at startup.
@@ -45,7 +45,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] Test hybrid search ranking (search: RRF order, owner, kind and library filters).
 - [x] Test graph queries (knowledge and memories tests, ported).
 - [x] Test model downloads: resume with HTTP Range from the partial file, a 200 restarting it, and the SHA-256 check before use (ADR 0008).
-- [ ] Run fmt, clippy `-D warnings` and the tests for this crate before moving on.
+- [x] Run fmt, clippy `-D warnings` and the tests for this crate before moving on.
 
 ### Loose ends from the core ports (close before step 2 is ticked)
 - [x] Indexer start order: api subscribes the indexer's events receiver before `Store::open_store`, or launch indexing never runs.
@@ -69,14 +69,14 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)
-- [ ] Write the providers, one file each: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server, llama_local and apple_on_device.
-- [ ] Make `llama_local` a custom `CompletionModel` over `core::models`.
-- [ ] Make `apple_on_device` a custom `CompletionModel` driven by an `AppleOnDeviceModel` trait, which the Mac app implements.
-- [ ] Port the agent from `tool-orchestrator`: the loop (streaming, tool calls, max_turns, on_tool_call), step_guard, context_fit, citations and extras (title and follow-ups).
-- [ ] Port the tools, one file each, calling `core` directly.
-- [ ] Add MCP through rig-rmcp, including list_changed, and port structured output, image generation and prompts.
+- [x] Write the providers, one file each: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server, llama_local and apple_on_device.
+- [x] Make `llama_local` a custom `CompletionModel` over `core::models`.
+- [x] Make `apple_on_device` a custom `CompletionModel` driven by an `AppleOnDeviceModel` trait, which the Mac app implements.
+- [x] Port the agent from `tool-orchestrator`: the loop (streaming, tool calls, max_turns, on_tool_call), step_guard, context_fit, citations and extras (title and follow-ups).
+- [x] Port the tools, one file each, calling `core` directly.
+- [x] Add MCP through rig-rmcp, including list_changed, and port structured output, image generation and prompts.
 - [x] Check Rig 0.47.1's agent API before porting, and write ADRs for the step loop (0013, on rig-agent's hook) and for deferred tools (0014).
-- [ ] Test the agent loop against a mock model, and test every tool.
+- [x] Test the agent loop against a mock model, and test every tool.
 
 ### Rule for the ai merge
 - [x] All prompt text lives in `ai::prompts`, one file per prompt, byte-identical to the old app's; `agent/`, `tools/`, `providers/` and `structured/` keep only logic and call the builders. Check every file at merge.
@@ -91,7 +91,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 ## Step 5 — `crates/ffi`, `crates/cli`, scripts
 - [ ] Make `ffi` the UniFFI exports of Backend, its types, its streams and the `AppleOnDeviceModel` callback interface, with no logic. It is the only crate that depends on uniffi.
 - [ ] Write `scripts/build-xcframework.sh`. It builds for aarch64-apple-darwin, writes the XCFramework to `app/Sources/FFI/`, and writes the generated Swift to `app/Sources/Bindings/`.
-- [ ] Give `cli` three commands: `chat "<prompt>"`, `search "<q>"` and `meetings list`.
+- [x] Give `cli` three commands: `chat "<prompt>"`, `search "<q>"` and `meetings list`.
 
 ## Step 6 — Repo cleanup
 - [x] Move `src/`, `index.*`, `package.json`, `package-lock.json` and the vite, tailwind, postcss and ts configs into `legacy/web/`.
@@ -103,10 +103,10 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 
 ## Done when
 - [ ] `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` all pass.
-- [ ] Tests cover the agent loop, every tool, hybrid search ranking, graph queries, opening an existing database, and ApiError codes.
+- [x] Tests cover the agent loop, every tool, hybrid search ranking, graph queries, opening an existing database, and ApiError codes.
 - [x] `cargo run -p roci-cli -- chat "..."` streams an answer with tool calls, once on a cloud provider and once on llama_local (OpenAI gpt-4.1-mini and Gemma 4 E4B in-process, both calling `find`).
 - [ ] `scripts/build-xcframework.sh` produces the XCFramework and the Bindings.
-- [ ] `docs/architecture.md` and `docs/migration.md` are complete, with no "TBD".
+- [x] `docs/architecture.md` and `docs/migration.md` are complete, with no "TBD".
 
 ## Test setup (checked 2026-12-02)
 - docs/ is tracked in this repo, unignored in the first commit.
