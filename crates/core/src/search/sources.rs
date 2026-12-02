@@ -1,0 +1,428 @@
+//! Knowledge sources (meetings, chats, files you gave the app): each one's index state (pending until every piece has a
+//! vector, ready, or failed and why), so the indexer knows what is left to do without scanning the index; and the sources
+//! about the same thing as one, by meaning (the mean of its pieces' vectors against everyone else's), worked out when
+//! asked, never stored.
+
+use std::collections::HashMap;
+
+use rusqlite::{Connection, OptionalExtension};
+use serde::Serialize;
+
+use super::hybrid::encode_vector;
+use super::{DOCUMENT, FILE_NAME, SourceKind};
+use crate::Result;
+
+/// Where indexing a source stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceState {
+    Pending,
+    Ready,
+    Failed,
+}
+
+impl SourceState {
+    /// Its stored name, as `index_state.state` and `Event::SourceIndexed` carry it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            SourceState::Pending => "pending",
+            SourceState::Ready => "ready",
+            SourceState::Failed => "failed",
+        }
+    }
+
+    fn from_stored(stored: &str) -> Self {
+        match stored {
+            "ready" => SourceState::Ready,
+            "failed" => SourceState::Failed,
+            _ => SourceState::Pending,
+        }
+    }
+}
+
+/// How far a source got, and by which indexer version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexState {
+    pub version: i64,
+    pub state: SourceState,
+}
+
+impl IndexState {
+    /// Read whole by this indexer: nothing is left to do.
+    pub fn is_done(self, version: i64) -> bool {
+        self.version == version && self.state == SourceState::Ready
+    }
+}
+
+/// One source's state as the apps show it (Indexing… / Ready / Couldn't read).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct SourceStatus {
+    pub owner_id: String,
+    pub state: SourceState,
+    pub error: Option<String>,
+}
+
+/// A source about the same thing as another, best first.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct RelatedSource {
+    /// `meeting`, `chat` or `file`.
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    /// Cosine similarity of its closest piece to the source, 0–1.
+    pub score: f64,
+    pub at: i64,
+}
+
+/// The kinds a related source can be, searched one partition at a time.
+const KINDS: [SourceKind; 3] = SourceKind::ALL;
+/// Pieces each kind's nearest-vector search returns before they're grouped by owner.
+const NEIGHBOURS: i64 = 64;
+
+/// How far indexing the source got, by which indexer version; `None` before its first.
+pub fn get_index_state(conn: &Connection, owner: SourceKind, id: &str) -> Result<Option<IndexState>> {
+    Ok(conn
+        .query_row(
+            "SELECT version, state FROM index_state WHERE owner_kind = ?1 AND owner_id = ?2",
+            [owner.as_str(), id],
+            |row| {
+                Ok(IndexState {
+                    version: row.get(0)?,
+                    state: SourceState::from_stored(&row.get::<_, String>(1)?),
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Records how indexing a source went; nothing for a source deleted meanwhile (its delete took its state).
+pub fn set_index_state(
+    conn: &Connection,
+    owner: SourceKind,
+    id: &str,
+    version: i64,
+    state: SourceState,
+    error: Option<&str>,
+    now_ms: i64,
+) -> Result<()> {
+    if !owner.exists(conn, id)? {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT INTO index_state (owner_kind, owner_id, version, state, error, attempted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (owner_kind, owner_id) DO UPDATE SET
+             version = excluded.version, state = excluded.state, error = excluded.error, attempted_at = excluded.attempted_at",
+        rusqlite::params![owner.as_str(), id, version, state.as_str(), error, now_ms],
+    )?;
+    Ok(())
+}
+
+/// Sources to read at launch: documents never read by this indexer version (new, or read by an older one; one that failed
+/// at this version is settled: a file never changes), and any source with pieces but no state (indexed before states).
+pub fn list_unindexed_sources(conn: &Connection, version: i64) -> Result<Vec<(SourceKind, String)>> {
+    let sql = format!(
+        "SELECT 'file', a.id FROM assets a
+             LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id
+             WHERE a.kind = 'file' AND {DOCUMENT} AND (s.owner_id IS NULL OR s.version != ?1)
+         UNION
+         SELECT DISTINCT c.owner_kind, c.owner_id FROM chunks c
+             WHERE NOT EXISTS (SELECT 1 FROM index_state s WHERE s.owner_kind = c.owner_kind AND s.owner_id = c.owner_id)"
+    );
+    read_sources(conn, &sql, [version])
+}
+
+/// Sources whose pieces are searchable by words but some still lack a vector (the model was missing or busy).
+pub fn list_pending_sources(conn: &Connection) -> Result<Vec<(SourceKind, String)>> {
+    read_sources(
+        conn,
+        "SELECT owner_kind, owner_id FROM index_state WHERE state = 'pending'",
+        [],
+    )
+}
+
+/// `(owner_kind, owner_id)` rows as sources, a kind no source has left out.
+fn read_sources(conn: &Connection, sql: &str, params: impl rusqlite::Params) -> Result<Vec<(SourceKind, String)>> {
+    let rows = conn
+        .prepare(sql)?
+        .query_map(params, |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(kind, id)| SourceKind::from_owner_kind(&kind).map(|k| (k, id)))
+        .collect())
+}
+
+/// Every source of `kind` with an index state (Indexing… / Ready / Couldn't read).
+pub fn list_index_states(conn: &Connection, kind: SourceKind) -> Result<Vec<SourceStatus>> {
+    Ok(conn
+        .prepare("SELECT owner_id, state, error FROM index_state WHERE owner_kind = ?1")?
+        .query_map([kind.as_str()], |row| {
+            Ok(SourceStatus {
+                owner_id: row.get(0)?,
+                state: SourceState::from_stored(&row.get::<_, String>(1)?),
+                error: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The mean of the source's piece vectors, made unit length; none when it has no vectors yet.
+fn compute_source_vector(conn: &Connection, owner: SourceKind, id: &str) -> Result<Option<Vec<f32>>> {
+    let blobs: Vec<Vec<u8>> = conn
+        .prepare(
+            "SELECT v.embedding FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id WHERE c.owner_kind = ?1 AND c.owner_id = ?2",
+        )?
+        .query_map([owner.as_str(), id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let vectors: Vec<Vec<f32>> = blobs
+        .iter()
+        .map(|blob| {
+            blob.chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect()
+        })
+        .collect();
+    let Some(first) = vectors.first() else {
+        return Ok(None);
+    };
+    let mut mean = vec![0.0f32; first.len()];
+    for vector in &vectors {
+        mean.iter_mut().zip(vector).for_each(|(m, v)| *m += v);
+    }
+    let norm = mean.iter().map(|m| m * m).sum::<f32>().sqrt();
+    Ok((norm > 0.0).then(|| mean.into_iter().map(|m| m / norm).collect()))
+}
+
+/// Each owner of `kind` nearest to `vector` with its best cosine similarity (vectors are unit length, so cos = 1 − d²/2):
+/// `source` itself left out, and only library documents among files, both inside the nearest-neighbour search.
+fn find_nearest_owners(
+    conn: &Connection,
+    kind: SourceKind,
+    vector: &[f32],
+    source: &str,
+) -> Result<HashMap<String, f64>> {
+    let library = if kind == SourceKind::File { "AND kept = 1" } else { "" };
+    let sql = format!(
+        "SELECT owner_id, distance FROM vec_chunks
+         WHERE embedding MATCH ?1 AND k = ?2 AND owner_kind = ?3 AND owner_id != ?4 {library}"
+    );
+    let rows: Vec<(String, f64)> = conn
+        .prepare(&sql)?
+        .query_map(
+            rusqlite::params![encode_vector(vector), NEIGHBOURS, kind.as_str(), source],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut best: HashMap<String, f64> = HashMap::new();
+    for (owner_id, distance) in rows {
+        let score = 1.0 - distance * distance / 2.0;
+        let kept = best.entry(owner_id).or_insert(score);
+        *kept = kept.max(score);
+    }
+    Ok(best)
+}
+
+/// A related source's title and time, by kind; none when it is gone.
+fn get_source_title(conn: &Connection, kind: SourceKind, id: &str) -> Result<Option<(String, i64)>> {
+    let file_sql;
+    let sql = match kind {
+        SourceKind::Meeting => "SELECT title, created_at FROM meetings WHERE id = ?1",
+        SourceKind::Chat => "SELECT title, last_message_at FROM chats WHERE id = ?1",
+        SourceKind::File => {
+            file_sql = format!("SELECT {FILE_NAME}, created_at FROM assets WHERE id = ?1 AND kept = 1");
+            &file_sql
+        }
+    };
+    Ok(conn
+        .query_row(sql, [id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?)
+}
+
+/// The sources about the same thing as this one (itself left out), at least `min_score` alike, best first, at most `limit`.
+pub fn list_related_sources(
+    conn: &Connection,
+    owner: SourceKind,
+    id: &str,
+    min_score: f64,
+    limit: usize,
+) -> Result<Vec<RelatedSource>> {
+    let Some(vector) = compute_source_vector(conn, owner, id)? else {
+        return Ok(Vec::new());
+    };
+    let mut found = Vec::new();
+    for kind in KINDS {
+        for (other, score) in find_nearest_owners(conn, kind, &vector, id)? {
+            if score < min_score {
+                continue;
+            }
+            if let Some((title, at)) = get_source_title(conn, kind, &other)? {
+                found.push(RelatedSource {
+                    kind: kind.as_str().into(),
+                    id: other,
+                    title,
+                    score,
+                    at,
+                });
+            }
+        }
+    }
+    found.sort_by(|a, b| b.score.total_cmp(&a.score));
+    found.truncate(limit);
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::search::index::{ChunkData, save_pieces};
+    use crate::search::testing::{axis_vector as vector, open_test_store};
+
+    fn piece(text: &str, embedding: Vec<f32>) -> ChunkData {
+        ChunkData {
+            chunk_index: 0,
+            chunk_text: text.into(),
+            chunk_type: "page".into(),
+            embedding: Some(embedding),
+            start_pos: None,
+            end_pos: None,
+            page: Some(1),
+        }
+    }
+
+    fn seed(conn: &Connection) {
+        conn.execute_batch(
+            "INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m1', 'Acme renewal prep', 5, 5);
+             INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c1', 'Lunch plans', 6, 6);
+             INSERT INTO assets (id, kind, path, meta, created_at, kept)
+                 VALUES ('f1', 'file', 'assets/f1.pdf', '{\"name\":\"Q3 pricing.pdf\",\"mediaType\":\"application/pdf\"}', 7, 1);",
+        )
+        .unwrap();
+        save_pieces(
+            conn,
+            SourceKind::File,
+            "f1",
+            &[piece("Pricing tiers for Q3", vector(0, 1, 0.1))],
+        )
+        .unwrap();
+        save_pieces(
+            conn,
+            SourceKind::Meeting,
+            "m1",
+            &[piece("Acme wants SSO in Team pricing", vector(0, 2, 0.3))],
+        )
+        .unwrap();
+        save_pieces(
+            conn,
+            SourceKind::Chat,
+            "c1",
+            &[piece("Where shall we eat", vector(5, 6, 0.1))],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_document_finds_what_is_about_the_same_thing_and_not_itself_or_what_is_not() {
+        let store = open_test_store();
+        store
+            .run_now(|conn| {
+                seed(conn);
+                let related = list_related_sources(conn, SourceKind::File, "f1", 0.5, 5).unwrap();
+                assert_eq!(
+                    related
+                        .iter()
+                        .map(|r| (r.kind.as_str(), r.title.as_str()))
+                        .collect::<Vec<_>>(),
+                    vec![("meeting", "Acme renewal prep")]
+                );
+                assert!(related[0].score > 0.9);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn launch_reads_documents_new_to_this_indexer_and_sources_indexed_before_states() {
+        let store = open_test_store();
+        store
+            .run_now(|conn| {
+                seed(conn);
+                let mut first = list_unindexed_sources(conn, 1).unwrap();
+                first.sort();
+                assert_eq!(
+                    first,
+                    vec![
+                        (SourceKind::Meeting, "m1".to_string()),
+                        (SourceKind::Chat, "c1".to_string()),
+                        (SourceKind::File, "f1".to_string())
+                    ]
+                );
+                for (kind, id) in [(SourceKind::Meeting, "m1"), (SourceKind::Chat, "c1")] {
+                    set_index_state(conn, kind, id, 1, SourceState::Ready, None, 0).unwrap();
+                }
+                set_index_state(conn, SourceKind::File, "f1", 1, SourceState::Failed, Some("No text in it"), 0).unwrap();
+                assert!(
+                    list_unindexed_sources(conn, 1).unwrap().is_empty(),
+                    "a failed file is settled at its version"
+                );
+                assert_eq!(
+                    list_unindexed_sources(conn, 2).unwrap(),
+                    vec![(SourceKind::File, "f1".to_string())],
+                    "a newer indexer reads it again"
+                );
+                conn.execute(
+                    "INSERT INTO assets (id, kind, path, meta, created_at) VALUES ('img', 'file', 'assets/a.png', '{\"mediaType\":\"image/png\"}', 0)",
+                    [],
+                )
+                .unwrap();
+                assert!(
+                    list_unindexed_sources(conn, 2).unwrap().iter().all(|(_, id)| id != "img"),
+                    "an image is no document"
+                );
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn pending_sources_are_found_without_reading_the_index() {
+        let store = open_test_store();
+        store
+            .run_now(|conn| {
+                seed(conn);
+                set_index_state(conn, SourceKind::Chat, "c1", 1, SourceState::Pending, None, 0).unwrap();
+                assert_eq!(
+                    list_pending_sources(conn).unwrap(),
+                    vec![(SourceKind::Chat, "c1".to_string())]
+                );
+                set_index_state(conn, SourceKind::Chat, "gone", 1, SourceState::Ready, None, 0).unwrap();
+                assert!(
+                    get_index_state(conn, SourceKind::Chat, "gone").unwrap().is_none(),
+                    "a source deleted meanwhile gets no state"
+                );
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_long_document_still_finds_others_and_never_itself() {
+        let store = open_test_store();
+        store
+            .run_now(|conn| {
+                seed(conn);
+                let own: Vec<ChunkData> = (0..80)
+                    .map(|i| ChunkData {
+                        chunk_index: i,
+                        ..piece(&format!("Pricing page {i}"), vector(0, 1, 0.1))
+                    })
+                    .collect();
+                save_pieces(conn, SourceKind::File, "f1", &own).unwrap();
+                let related = list_related_sources(conn, SourceKind::File, "f1", 0.5, 5).unwrap();
+                assert_eq!(related.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["m1"]);
+                Ok(())
+            })
+            .unwrap();
+    }
+}

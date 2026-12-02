@@ -43,6 +43,8 @@ pub enum Event {
         owner_id: String,
         state: String,
     },
+    /// A rebuild finished: every source in its scope was indexed again.
+    IndexRebuilt,
 
     // models
     /// A model download moved on.

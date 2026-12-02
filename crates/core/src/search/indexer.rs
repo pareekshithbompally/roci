@@ -1,0 +1,724 @@
+//! The search indexer, owning the index end to end: every knowledge source (a meeting, a chat, a document you gave the app)
+//! is split into pieces from the store when it's saved, searchable by words at once, then embedded on device, only pieces
+//! without a vector. Each source's index state says how far it got (pending, ready, failed and why; `Event::SourceIndexed`
+//! tells the apps of each change), so launch reads only what's left, never the whole index. The apps only ask: search, a
+//! document's pages, a recording's new stretch, a rebuild. No piece or vector crosses to them.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
+
+use super::hybrid::{ChatSearchHit, SearchHit};
+use super::index::{
+    self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, append_chunks, clear_index, find_file_id,
+    get_file_source, list_embedded_texts, list_source_ids, read_chat_lines, read_meeting_text, save_pieces,
+};
+use super::pieces::{split_chat, split_document, split_meeting, split_transcript};
+use super::sources::{SourceState, get_index_state, list_pending_sources, list_unindexed_sources, set_index_state};
+use super::{Embedder, SourceKind};
+use crate::events::Event;
+use crate::library::DocumentReader;
+use crate::store::Store;
+use crate::{Error, Result, now_ms};
+
+/// How long saves settle before their meeting or chat is indexed (typing a note indexes once).
+const SETTLE: Duration = Duration::from_secs(2);
+/// Texts per embedding call (bounds the memory one call takes).
+const EMBED_BATCH: usize = 8;
+/// What a search query is prefixed with for Qwen3 Embedding (documents go in as they are).
+const QUERY_INSTRUCTION: &str =
+    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:";
+/// The indexer's version: raise it when how sources are read or split changes, and every library file is indexed again.
+const INDEXER_VERSION: i64 = 1;
+/// A file read as PDF pages (the apps save every PDF with this type).
+const PDF_MEDIA_TYPE: &str = "application/pdf";
+/// Why a file with no text (a scan, an empty file) isn't ready.
+const NO_TEXT: &str = "No text in it";
+/// Why a PDF isn't ready when it can't be read (no document reader, as on a build without PDFKit).
+const PDF_UNREADABLE: &str = "The PDF couldn't be read";
+/// Why a rebuild couldn't be asked for.
+const NOT_RUNNING: &str = "The search index isn't running";
+
+/// What a rebuild covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    All,
+    Meetings,
+    Chats,
+}
+
+/// A document's name and its text page by page (a text file is one page), as `get_document_pages` returns them.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct DocumentPages {
+    pub name: String,
+    pub pages: Vec<String>,
+}
+
+/// What the indexer is asked besides the events it follows.
+enum Command {
+    /// Search's embedding model just finished downloading.
+    EmbedderReady,
+    Rebuild(Scope, oneshot::Sender<Result<()>>),
+}
+
+/// What indexing needs: the store, the embedding model, and (on the Mac) the PDF reader.
+struct Context {
+    store: Store,
+    embedder: Arc<dyn Embedder>,
+    reader: Option<Arc<dyn DocumentReader>>,
+}
+
+/// The running indexer. Cheap to clone; dropping every clone stops it.
+#[derive(Clone)]
+pub struct Indexer {
+    context: Arc<Context>,
+    commands: mpsc::UnboundedSender<Command>,
+}
+
+impl std::fmt::Debug for Indexer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Indexer").finish_non_exhaustive()
+    }
+}
+
+// ── Lifecycle ──
+
+impl Indexer {
+    /// Starts following meeting and chat saves and documents you gave the app (attached, or kept in the library), on a
+    /// tokio task; call it inside the runtime. `events` should be subscribed before the store opened, so the indexer sees
+    /// `Event::StoreOpened`: then the documents this indexer hasn't read are read, and (with search's model downloaded) the
+    /// pending sources get their missing vectors. Without a `reader`, PDFs are not indexed (each is failed, with why).
+    pub fn start_indexer(
+        store: Store,
+        events: broadcast::Receiver<Event>,
+        embedder: Arc<dyn Embedder>,
+        reader: Option<Arc<dyn DocumentReader>>,
+    ) -> Indexer {
+        let context = Arc::new(Context {
+            store,
+            embedder,
+            reader,
+        });
+        let (commands, receiver) = mpsc::unbounded_channel();
+        tokio::spawn(follow_saves(Arc::clone(&context), events, receiver));
+        Indexer { context, commands }
+    }
+
+    /// Search's embedding model finished downloading: the pieces without a vector get one.
+    pub fn notify_embedder_ready(&self) {
+        let _ = self.commands.send(Command::EmbedderReady);
+    }
+}
+
+// ── Worker ──
+
+/// Runs `work` on the blocking pool with the context; a panic in it is logged.
+async fn run_indexing(context: &Arc<Context>, work: impl FnOnce(&Context) + Send + 'static) {
+    let context = Arc::clone(context);
+    if let Err(error) = tokio::task::spawn_blocking(move || work(&context)).await {
+        tracing::error!("indexing stopped: {error}");
+    }
+}
+
+/// The worker: saves gather until [`SETTLE`] passes, then each saved source is indexed once; launch, downloads and
+/// rebuilds run as they come, one thing at a time.
+async fn follow_saves(
+    context: Arc<Context>,
+    mut events: broadcast::Receiver<Event>,
+    mut commands: mpsc::UnboundedReceiver<Command>,
+) {
+    let mut pending: BTreeSet<(SourceKind, String)> = BTreeSet::new();
+    let mut due: Option<Instant> = None;
+    loop {
+        let settle_at = due;
+        let settled = async move {
+            match settle_at {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            event = events.recv() => {
+                let saved = match event {
+                    Ok(Event::MeetingUpdated { meeting_id }) => Some((SourceKind::Meeting, meeting_id)),
+                    Ok(Event::ChatSaved { session_id }) => Some((SourceKind::Chat, session_id)),
+                    Ok(Event::FileAdded { asset_id }) => Some((SourceKind::File, asset_id)),
+                    Ok(Event::StoreOpened) => {
+                        run_indexing(&context, |context| {
+                            retry_unindexed(context);
+                            if context.embedder.is_installed() {
+                                catch_up_pending(context);
+                            }
+                        })
+                        .await;
+                        None
+                    }
+                    Ok(_) => None,
+                    Err(RecvError::Lagged(missed)) => {
+                        tracing::warn!("the search indexer missed {missed} events; their sources index on their next save");
+                        None
+                    }
+                    Err(RecvError::Closed) => return,
+                };
+                if let Some(source) = saved {
+                    pending.insert(source);
+                    due = due.or_else(|| Some(Instant::now() + SETTLE));
+                }
+            }
+            command = commands.recv() => match command {
+                Some(Command::EmbedderReady) => run_indexing(&context, catch_up_pending).await,
+                Some(Command::Rebuild(scope, done)) => {
+                    let (result_tx, result_rx) = oneshot::channel();
+                    run_indexing(&context, move |context| {
+                        let _ = result_tx.send(rebuild_scope(context, scope));
+                    })
+                    .await;
+                    let result = result_rx.await.unwrap_or_else(|_| Err(Error::Internal("the rebuild stopped".into())));
+                    let _ = done.send(result);
+                }
+                None => return,
+            },
+            () = settled => {
+                due = None;
+                let sources = std::mem::take(&mut pending);
+                run_indexing(&context, move |context| {
+                    for (owner, id) in sources {
+                        log_failure(index_source(context, owner, &id), owner, &id);
+                    }
+                })
+                .await;
+            }
+        }
+    }
+}
+
+/// Logs a source that couldn't be indexed (its state says so; the next save or launch tries again).
+fn log_failure(result: Result<()>, owner: SourceKind, id: &str) {
+    if let Err(error) = result {
+        tracing::error!("indexing {owner:?} {id} failed: {error}");
+    }
+}
+
+/// One source, from the store, in two steps: its pieces saved at once (searchable by words; pending while some lack a
+/// vector), then the missing vectors embedded (ready). A document this indexer read whole is never read again (files don't
+/// change); an unchanged meeting or chat with every piece embedded is left as it is, as are one that's gone and a meeting
+/// still waiting for its transcript. A source that can't be read is failed, with why.
+fn index_source(context: &Context, owner: SourceKind, id: &str) -> Result<()> {
+    let store = &context.store;
+    let state = store.run_now(|conn| get_index_state(conn, owner, id))?;
+    if owner == SourceKind::File && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
+        return Ok(());
+    }
+    let pieces = match read_pieces(context, owner, id) {
+        Ok(Some(pieces)) => pieces,
+        Ok(None) => return Ok(()),
+        Err(error) => return mark_failed(context, owner, id, error),
+    };
+    let have: BTreeSet<String> = store
+        .run_now(|conn| list_embedded_texts(conn, owner, id))?
+        .into_iter()
+        .collect();
+    let missing = pieces.iter().filter(|p| !have.contains(&p.chunk_text)).count();
+    if missing == 0 && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
+        return Ok(());
+    }
+    store.run_now(|conn| save_pieces(conn, owner, id, &pieces))?;
+    if missing == 0 {
+        record_state(context, owner, id, SourceState::Ready, None);
+        return Ok(());
+    }
+    record_state(context, owner, id, SourceState::Pending, None);
+    // No model yet: searchable by words, pending until it is downloaded. An embedding error leaves it pending too.
+    if let Some(embedded) = add_new_vectors(context.embedder.as_ref(), &have, pieces)? {
+        store.run_now(|conn| save_pieces(conn, owner, id, &embedded))?;
+        record_state(context, owner, id, SourceState::Ready, None);
+    }
+    Ok(())
+}
+
+/// The source's pieces as the store has it now; `None` leaves its index as it is.
+fn read_pieces(context: &Context, owner: SourceKind, id: &str) -> Result<Option<Vec<ChunkData>>> {
+    let store = &context.store;
+    let source = match owner {
+        SourceKind::Meeting => Source::Meeting(store.run_now(|conn| read_meeting_text(conn, id))?),
+        SourceKind::Chat => Source::Chat(store.run_now(|conn| read_chat_lines(conn, id))?),
+        SourceKind::File => match store.run_now(|conn| get_file_source(conn, id))? {
+            Some(file) => Source::File(Some(read_document_text(context, &file)?)),
+            None => Source::File(None),
+        },
+    };
+    split_source(source)
+}
+
+/// What a source is indexed from, as the store has it (`None`: it's gone).
+enum Source {
+    Meeting(Option<MeetingText>),
+    Chat(Option<Vec<ChatLine>>),
+    File(Option<DocumentText>),
+}
+
+/// A library file's text: a PDF's pages (through the document reader), or a text file whole as one page.
+struct DocumentText {
+    pages: Vec<String>,
+    /// Its pieces' type: `page` for a PDF's, `text` for a text file's.
+    kind: &'static str,
+}
+
+/// Reads a library file's text from disk; an error when it can't be opened, or is a PDF with no reader to open it.
+fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentText> {
+    let path = context.store.paths().app_data.join(&file.path);
+    if file.media_type == PDF_MEDIA_TYPE {
+        let Some(reader) = &context.reader else {
+            return Err(Error::Unavailable(PDF_UNREADABLE.into()));
+        };
+        return Ok(DocumentText {
+            pages: reader.read_pdf_pages(&path)?,
+            kind: "page",
+        });
+    }
+    let bytes =
+        std::fs::read(&path).map_err(|e| Error::Io(std::io::Error::new(e.kind(), format!("{}: {e}", file.name))))?;
+    Ok(DocumentText {
+        pages: vec![String::from_utf8_lossy(&bytes).into_owned()],
+        kind: "text",
+    })
+}
+
+/// The pieces a source is saved as; `None` leaves its index as it is (gone, or a meeting still waiting for its transcript,
+/// whose live stretches stay until it's in); an error for a file with no text to search.
+fn split_source(source: Source) -> Result<Option<Vec<ChunkData>>> {
+    Ok(match source {
+        Source::Meeting(Some(text)) if !text.waiting => Some(split_meeting(&text)),
+        Source::Chat(Some(lines)) => Some(split_chat(&lines)),
+        Source::File(Some(text)) => {
+            let pieces = split_document(&text.pages, text.kind);
+            if pieces.is_empty() {
+                return Err(Error::InvalidInput(NO_TEXT.into()));
+            }
+            Some(pieces)
+        }
+        _ => None,
+    })
+}
+
+/// The reason a failed source is kept with: the error's own words, without its code's prefix.
+fn describe_failure(error: &Error) -> String {
+    match error {
+        Error::NotFound(reason)
+        | Error::InvalidInput(reason)
+        | Error::Unavailable(reason)
+        | Error::Database(reason)
+        | Error::Internal(reason) => reason.clone(),
+        Error::Io(error) => error.to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Keeps how indexing the source went and tells the apps.
+fn record_state(context: &Context, owner: SourceKind, id: &str, state: SourceState, error: Option<&str>) {
+    let kept = context
+        .store
+        .run_now(|conn| set_index_state(conn, owner, id, INDEXER_VERSION, state, error, now_ms()));
+    if let Err(e) = kept {
+        tracing::error!("{owner:?} {id} state not kept: {e}");
+        return;
+    }
+    context.store.events().send_event(Event::SourceIndexed {
+        owner_kind: owner.as_str().into(),
+        owner_id: id.into(),
+        state: state.as_str().into(),
+    });
+}
+
+/// Keeps the failure as the source's state, with why (a meeting or chat tries again on its next save; a file only when the
+/// indexer changes, since the file won't) and returns it.
+fn mark_failed(context: &Context, owner: SourceKind, id: &str, error: Error) -> Result<()> {
+    record_state(context, owner, id, SourceState::Failed, Some(&describe_failure(&error)));
+    Err(error)
+}
+
+/// The pieces with vectors for those whose text has none yet (`have`: the texts that do; an unchanged piece keeps its own);
+/// `None` while the model isn't downloaded.
+fn add_new_vectors(
+    embedder: &dyn Embedder,
+    have: &BTreeSet<String>,
+    mut pieces: Vec<ChunkData>,
+) -> Result<Option<Vec<ChunkData>>> {
+    let missing: Vec<usize> = (0..pieces.len())
+        .filter(|&i| !have.contains(&pieces[i].chunk_text))
+        .collect();
+    let texts: Vec<String> = missing.iter().map(|&i| pieces[i].chunk_text.clone()).collect();
+    let Some(vectors) = embed_in_batches(embedder, &texts)? else {
+        return Ok(None);
+    };
+    for (i, vector) in missing.into_iter().zip(vectors) {
+        pieces[i].embedding = Some(vector);
+    }
+    Ok(Some(pieces))
+}
+
+/// Vectors for `texts` in batches; `None` while search's model isn't downloaded (search then matches words only).
+fn embed_in_batches(embedder: &dyn Embedder, texts: &[String]) -> Result<Option<Vec<Vec<f32>>>> {
+    let mut vectors = Vec::with_capacity(texts.len());
+    for batch in texts.chunks(EMBED_BATCH) {
+        match embedder.embed_texts(batch) {
+            Ok(v) => vectors.extend(v),
+            Err(Error::Unavailable(_)) => return Ok(None),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(Some(vectors))
+}
+
+/// At launch: documents this indexer hasn't read (new, or read by an older one) and sources indexed before states were kept.
+fn retry_unindexed(context: &Context) {
+    match context
+        .store
+        .run_now(|conn| list_unindexed_sources(conn, INDEXER_VERSION))
+    {
+        Ok(sources) => sources
+            .into_iter()
+            .for_each(|(owner, id)| log_failure(index_source(context, owner, &id), owner, &id)),
+        Err(error) => tracing::error!("finding sources to index failed: {error}"),
+    }
+}
+
+/// The sources still pending (pieces without a vector: the model was missing, busy or failed), read from their states.
+fn catch_up_pending(context: &Context) {
+    match context.store.run_now(|conn| list_pending_sources(conn)) {
+        Ok(sources) => sources
+            .into_iter()
+            .for_each(|(owner, id)| log_failure(index_source(context, owner, &id), owner, &id)),
+        Err(error) => tracing::error!("finding pending sources failed: {error}"),
+    }
+}
+
+/// Everything in `scope` cleared and indexed again, announcing progress source by source and then the end.
+fn rebuild_scope(context: &Context, scope: Scope) -> Result<()> {
+    let owners: &[SourceKind] = match scope {
+        Scope::All => &[SourceKind::Meeting, SourceKind::Chat, SourceKind::File],
+        Scope::Meetings => &[SourceKind::Meeting],
+        Scope::Chats => &[SourceKind::Chat],
+    };
+    let events = context.store.events();
+    for &owner in owners {
+        context.store.run_now(|conn| clear_index(conn, owner))?;
+        let ids = context.store.run_now(|conn| list_source_ids(conn, owner))?;
+        for (i, id) in ids.iter().enumerate() {
+            events.send_event(Event::IndexProgressed {
+                done: i as u64 + 1,
+                total: ids.len() as u64,
+            });
+            log_failure(index_source(context, owner, id), owner, id);
+        }
+    }
+    events.send_event(Event::IndexRebuilt);
+    Ok(())
+}
+
+// ── What the apps ask ──
+
+impl Indexer {
+    /// One query's vector, or none (words only) while the model isn't downloaded.
+    async fn embed_query(&self, query: &str) -> Result<Option<Vec<f32>>> {
+        let embedder = Arc::clone(&self.context.embedder);
+        let text = format!("{QUERY_INSTRUCTION}{query}");
+        let vectors = tokio::task::spawn_blocking(move || embed_in_batches(embedder.as_ref(), &[text])).await??;
+        Ok(vectors.and_then(|mut v| v.pop()))
+    }
+
+    /// Meeting pieces matching `query`, by meaning and words, best first: the best of each meeting, or every matching piece
+    /// of `meeting_id` when given (a long meeting, or the one being recorded).
+    pub async fn search_meetings(
+        &self,
+        query: String,
+        limit: usize,
+        meeting_id: Option<String>,
+    ) -> Result<Vec<SearchHit>> {
+        let vector = self.embed_query(&query).await?;
+        let within = meeting_id.map(|id| vec![id]);
+        self.context
+            .store
+            .run_blocking(move |conn| index::search_meetings(conn, &query, vector.as_deref(), limit, within.as_deref()))
+            .await
+    }
+
+    /// Chat pieces matching `query`, best first.
+    pub async fn search_chats(&self, query: String, limit: usize) -> Result<Vec<ChatSearchHit>> {
+        let vector = self.embed_query(&query).await?;
+        self.context
+            .store
+            .run_blocking(move |conn| index::search_chats(conn, &query, vector.as_deref(), limit))
+            .await
+    }
+
+    /// Documents' passages matching `query`, best first, each with its page: within the files at `paths` (a chat's
+    /// attachments), or the whole library.
+    pub async fn search_documents(
+        &self,
+        query: String,
+        limit: usize,
+        paths: Option<Vec<String>>,
+    ) -> Result<Vec<FileHit>> {
+        let vector = self.embed_query(&query).await?;
+        self.context
+            .store
+            .run_blocking(move |conn| index::search_files(conn, &query, vector.as_deref(), limit, paths.as_deref()))
+            .await
+    }
+
+    /// A document's text, page by page, read from its file: what reading a document and sending it whole take.
+    pub async fn get_document_pages(&self, path: String) -> Result<DocumentPages> {
+        let context = Arc::clone(&self.context);
+        tokio::task::spawn_blocking(move || {
+            let missing = || Error::NotFound(format!("No document at {path}"));
+            let id = context
+                .store
+                .run_now(|conn| find_file_id(conn, &path))?
+                .ok_or_else(missing)?;
+            let file = context
+                .store
+                .run_now(|conn| get_file_source(conn, &id))?
+                .ok_or_else(missing)?;
+            Ok(DocumentPages {
+                pages: read_document_text(&context, &file)?.pages,
+                name: file.name,
+            })
+        })
+        .await?
+    }
+
+    /// A recording's new stretch of transcript, added to its meeting's pieces as it's spoken (chat finds it mid-meeting);
+    /// returns the piece texts it added.
+    pub async fn index_stretch(&self, meeting_id: String, text: String) -> Result<Vec<String>> {
+        let context = Arc::clone(&self.context);
+        tokio::task::spawn_blocking(move || {
+            let mut pieces = split_transcript(&text);
+            let texts: Vec<String> = pieces.iter().map(|p| p.chunk_text.clone()).collect();
+            if let Some(vectors) = embed_in_batches(context.embedder.as_ref(), &texts)? {
+                pieces.iter_mut().zip(vectors).for_each(|(p, v)| p.embedding = Some(v));
+            }
+            context
+                .store
+                .run_now(|conn| append_chunks(conn, &meeting_id, &pieces))?;
+            Ok(texts)
+        })
+        .await?
+    }
+
+    /// Clears `scope`'s index and indexes everything in it again (Settings › Search Index), on the indexer's task.
+    pub async fn rebuild_index(&self, scope: Scope) -> Result<()> {
+        let (done, finished) = oneshot::channel();
+        self.commands
+            .send(Command::Rebuild(scope, done))
+            .map_err(|_| Error::Unavailable(NOT_RUNNING.into()))?;
+        finished.await.map_err(|_| Error::Unavailable(NOT_RUNNING.into()))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::search::testing::{axis_vector, insert_meeting, open_test_store, open_test_store_at};
+    use crate::store::schema::DEFAULT_DIM;
+
+    fn meeting(waiting: bool) -> MeetingText {
+        MeetingText {
+            title: "Weekly sync".into(),
+            transcript: "We ship on Friday.".into(),
+            waiting,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_ready_meeting_is_indexed_and_one_still_waiting_for_its_transcript_is_left_as_it_is() {
+        let ready = split_source(Source::Meeting(Some(meeting(false)))).unwrap().unwrap();
+        assert_eq!(
+            ready.iter().map(|p| p.chunk_text.as_str()).collect::<Vec<_>>(),
+            vec!["Weekly sync", "We ship on Friday."]
+        );
+        assert!(split_source(Source::Meeting(Some(meeting(true)))).unwrap().is_none());
+    }
+
+    #[test]
+    fn an_item_that_is_gone_leaves_nothing_to_save() {
+        assert!(split_source(Source::Meeting(None)).unwrap().is_none());
+        assert!(split_source(Source::Chat(None)).unwrap().is_none());
+        assert!(split_source(Source::File(None)).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_file_with_no_text_is_not_ready_and_says_why() {
+        let scan = DocumentText {
+            pages: vec![String::new(), "  ".into()],
+            kind: "page",
+        };
+        let error = split_source(Source::File(Some(scan))).unwrap_err();
+        assert_eq!(describe_failure(&error), NO_TEXT);
+    }
+
+    #[test]
+    fn a_chat_is_saved_as_its_turns() {
+        let lines = vec![
+            ChatLine {
+                from_user: true,
+                text: "What did we decide about the launch?".into(),
+            },
+            ChatLine {
+                from_user: false,
+                text: "We ship on Friday.".into(),
+            },
+        ];
+        let pieces = split_source(Source::Chat(Some(lines))).unwrap().unwrap();
+        assert_eq!(
+            pieces[0].chunk_text,
+            "User: What did we decide about the launch?\nAssistant: We ship on Friday."
+        );
+    }
+
+    /// Deterministic vectors: each text leans on an axis picked from its bytes.
+    struct FakeEmbedder;
+
+    impl Embedder for FakeEmbedder {
+        fn embed_texts(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+            Ok(texts
+                .iter()
+                .map(|text| {
+                    let axis = text.bytes().map(usize::from).sum::<usize>() % (DEFAULT_DIM as usize - 1);
+                    axis_vector(axis, axis + 1, 0.1)
+                })
+                .collect())
+        }
+    }
+
+    /// Waits for the source's index state to become `state`, as `Event::SourceIndexed` says.
+    async fn wait_for_state(events: &mut broadcast::Receiver<Event>, id: &str, state: &str) {
+        let wait = async {
+            loop {
+                if let Event::SourceIndexed {
+                    owner_id, state: now, ..
+                } = events.recv().await.unwrap()
+                    && owner_id == id
+                    && now == state
+                {
+                    return;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), wait)
+            .await
+            .expect("the source reached its state");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_saved_meeting_is_embedded_and_ready_once_saves_settle() {
+        let store = open_test_store();
+        let mut seen = store.events().subscribe_events();
+        let indexer = Indexer::start_indexer(
+            store.clone(),
+            store.events().subscribe_events(),
+            Arc::new(FakeEmbedder),
+            None,
+        );
+        store
+            .run_blocking(|conn| {
+                insert_meeting(conn, "m1", "ready");
+                conn.execute(
+                    "INSERT INTO transcripts (meeting_id, text, created_at) VALUES ('m1', 'We ship on Friday. Priya runs the launch.', 1)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let saved_at = Instant::now();
+        store.events().send_event(Event::MeetingUpdated {
+            meeting_id: "m1".into(),
+        });
+        wait_for_state(&mut seen, "m1", "ready").await;
+        assert!(saved_at.elapsed() >= SETTLE, "indexed once saves settled");
+
+        let (pieces, embedded, state, error) = store
+            .run_blocking(|conn| {
+                let pieces: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM chunks WHERE owner_kind = 'meeting' AND owner_id = 'm1'",
+                    [],
+                    |row| row.get(0),
+                )?;
+                let embedded = list_embedded_texts(conn, SourceKind::Meeting, "m1")?.len() as i64;
+                let (state, error): (String, Option<String>) = conn.query_row(
+                    "SELECT state, error FROM index_state WHERE owner_kind = 'meeting' AND owner_id = 'm1'",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?;
+                Ok((pieces, embedded, state, error))
+            })
+            .await
+            .unwrap();
+        assert_eq!(pieces, 2, "its title and its transcript");
+        assert_eq!(embedded, pieces, "every piece has a vector");
+        assert_eq!((state.as_str(), error), ("ready", None));
+
+        let hits = indexer.search_meetings("Priya".into(), 5, None).await.unwrap();
+        assert_eq!(hits.first().map(|h| h.meeting_id.as_str()), Some("m1"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pdf_with_no_reader_is_failed_and_says_why() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(folder.path().join("assets")).unwrap();
+        std::fs::write(folder.path().join("assets/q3.pdf"), b"%PDF-1.4").unwrap();
+        let store = open_test_store_at(folder.path().to_path_buf());
+        let mut seen = store.events().subscribe_events();
+        let indexer = Indexer::start_indexer(
+            store.clone(),
+            store.events().subscribe_events(),
+            Arc::new(FakeEmbedder),
+            None,
+        );
+        store
+            .run_blocking(|conn| {
+                conn.execute(
+                    "INSERT INTO assets (id, kind, path, meta, created_at, kept)
+                     VALUES ('f1', 'file', 'assets/q3.pdf', '{\"name\":\"Q3.pdf\",\"mediaType\":\"application/pdf\"}', 1, 1)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        store.events().send_event(Event::FileAdded { asset_id: "f1".into() });
+        wait_for_state(&mut seen, "f1", "failed").await;
+
+        let (state, error, pieces) = store
+            .run_blocking(|conn| {
+                let (state, error): (String, Option<String>) = conn.query_row(
+                    "SELECT state, error FROM index_state WHERE owner_kind = 'file' AND owner_id = 'f1'",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?;
+                let pieces: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM chunks WHERE owner_kind = 'file' AND owner_id = 'f1'",
+                    [],
+                    |row| row.get(0),
+                )?;
+                Ok((state, error, pieces))
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            (state.as_str(), error.as_deref(), pieces),
+            ("failed", Some(PDF_UNREADABLE), 0)
+        );
+        let pages = indexer.get_document_pages("assets/q3.pdf".into()).await.unwrap_err();
+        assert_eq!(pages.code(), "unavailable");
+    }
+}

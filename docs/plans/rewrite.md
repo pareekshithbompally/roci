@@ -42,9 +42,16 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
   - `tauri::async_runtime` becomes tokio.
   - Tauri paths become a `Paths` struct passed in at startup.
 - [x] Open an existing database: a test builds a database with the 1.13.5 schema, and `core` opens it unchanged. Any schema change gets a migration in `core::store`.
-- [ ] Test hybrid search ranking and graph queries.
+- [x] Test hybrid search ranking (search: RRF order, owner, kind and library filters).
+- [ ] Test graph queries.
 - [ ] Test model downloads: resume with HTTP Range from the partial file, and the SHA-256 check before use (ADR 0008).
 - [ ] Run fmt, clippy `-D warnings` and the tests for this crate before moving on.
+
+### Loose ends from the core ports (close before step 2 is ticked)
+- [ ] Indexer start order: api subscribes the indexer's events receiver before `Store::open_store`, or launch indexing never runs.
+- [ ] models implements `search::Embedder` (with `is_installed`) and calls `Indexer::notify_embedder_ready` after a download and at launch; the old interactive and background GPU turns move into that implementation.
+- [ ] search's private `DOCUMENT` and `FILE_NAME` copies are replaced by library's.
+- [ ] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)
 - [ ] Write the providers, one file each: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server, llama_local and apple_on_device.
