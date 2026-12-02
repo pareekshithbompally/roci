@@ -53,6 +53,15 @@ pub use events::{ApiEvent, ApprovalRequest, EventStream};
 pub use mcp::run_mcp_relay;
 pub use models::LocalModelInfo;
 pub use recording::RecordInput;
+pub use sessions::SessionItem;
+
+/// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
+pub mod types {
+    pub use roci_core::search::SearchHit;
+    pub use roci_core::sessions::items::{ItemFilter, ItemKind};
+    pub use roci_core::settings::providers::ProviderUpsertInput;
+    pub use roci_core::{KeychainItem, Paths};
+}
 
 use approvals::ChatApprovals;
 use events::OwnEvents;
@@ -139,6 +148,8 @@ pub(crate) struct Inner {
     pub(crate) call_detection: bool,
     /// The step each meeting is running now, to cancel it.
     pub(crate) running: Mutex<HashMap<String, CancelToken>>,
+    /// Chat replies still running (a reply's title and follow-ups run after it finishes), to stop at shutdown.
+    pub(crate) replies: Mutex<Vec<(CancelToken, tokio::task::JoinHandle<()>)>>,
     pub(crate) approvals: Arc<ChatApprovals>,
     pub(crate) mcp: mcp::McpParts,
 }
@@ -261,6 +272,7 @@ impl Backend {
                 notifier: notifier.is_some(),
                 call_detection,
                 running: Mutex::default(),
+                replies: Mutex::default(),
                 approvals,
                 mcp,
             }),
@@ -273,9 +285,25 @@ impl Backend {
         for (_, cancel) in self.inner.running.lock().drain() {
             cancel.cancel();
         }
+        // Replies still running (their title and follow-ups use the reply's model) stop and end before models are freed.
+        let replies = std::mem::take(&mut *self.inner.replies.lock());
+        for (cancel, _) in &replies {
+            cancel.cancel();
+        }
+        for (_, task) in replies {
+            if tokio::time::timeout(std::time::Duration::from_secs(10), task)
+                .await
+                .is_err()
+            {
+                tracing::warn!("a chat reply didn't stop within 10 s of shutdown");
+            }
+        }
         self.inner.speech.stop_speech();
         self.inner.mcp.client.reap_processes();
-        let stopped = tokio::task::spawn_blocking(|| {
+        let engine = self.inner.models.engine().clone();
+        let stopped = tokio::task::spawn_blocking(move || {
+            // In-process models are freed before the process exits, or Metal's teardown finds their buffers still live.
+            engine.free_all_models("shutdown");
             roci_core::models::llama_server::stop_server();
             #[cfg(target_os = "macos")]
             roci_core::recording::abandon_recording();

@@ -443,6 +443,14 @@ impl CallSettings {
         request
     }
 
+    /// `request` with these settings' options under its own, leaving its body fields (`params`) alone: what may change at
+    /// dispatch, where Rig refuses a change to the tools. The body fields go in the turn's `RequestPatch` instead.
+    pub fn apply_options(&self, mut request: CompletionRequest) -> CompletionRequest {
+        request.options = self.options.clone().overlay(&request.options);
+        request.provider_options = self.provider_options.clone().overlay(&request.provider_options);
+        request
+    }
+
     /// These settings with `over` laid on top.
     pub fn merge(mut self, over: &CallSettings) -> CallSettings {
         self.options = self.options.overlay(&over.options);

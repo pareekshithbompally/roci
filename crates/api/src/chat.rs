@@ -539,9 +539,13 @@ impl Backend {
             reply_id,
             personalization,
             sender,
-            cancel,
+            cancel: cancel.clone(),
         };
-        tokio::spawn(run_reply(reply));
+        let task = tokio::spawn(run_reply(reply));
+        let mut replies = self.inner.replies.lock();
+        replies.retain(|(_, task)| !task.is_finished());
+        replies.push((cancel, task));
+        drop(replies);
         Ok(stream)
     }
 

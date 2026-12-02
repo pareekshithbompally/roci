@@ -586,8 +586,26 @@ impl ChatRules {
 impl AgentHook for ChatRules {
     async fn on_completion_call(&self, _ctx: &HookContext, event: CompletionCallEvent<'_>) -> CompletionCallAction {
         match self.build_patch(event.history, event.prompt, event.turn) {
-            Ok(Some(patch)) => CompletionCallAction::Patch(patch),
-            Ok(None) => CompletionCallAction::Continue,
+            Ok(patch) => {
+                // The provider's body fields (its own tools among them) go in the turn's patch: Rig lets the tools
+                // change only here, not at dispatch.
+                let patch = match (patch, self.settings.params.is_empty()) {
+                    (patch, true) => patch,
+                    (patch, false) => {
+                        let mut patch = patch.unwrap_or_default();
+                        let mut params = self.settings.params.clone();
+                        if let Some(Value::Object(own)) = patch.additional_params.take() {
+                            params.extend(own);
+                        }
+                        patch.additional_params = Some(Value::Object(params));
+                        Some(patch)
+                    }
+                };
+                match patch {
+                    Some(patch) => CompletionCallAction::Patch(patch),
+                    None => CompletionCallAction::Continue,
+                }
+            }
             Err(error) => {
                 let reason = error.to_string();
                 self.state.lock().failure = Some(error);
@@ -603,7 +621,7 @@ impl AgentHook for ChatRules {
                 if !is_final && self.settings == CallSettings::default() {
                     return DispatchAction::Proceed;
                 }
-                let mut request = self.settings.apply(request.as_ref().clone());
+                let mut request = self.settings.apply_options(request.as_ref().clone());
                 if is_final {
                     request = append_final_answer(&request);
                 }
