@@ -43,12 +43,14 @@ thiserror = "2"
 tracing = "0.1.44"
 parking_lot = "0.12"
 futures = "0.3"
+# Prompt text: local dates and the IANA time zone name, as the TS prompts wrote them.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# llama-server's thinking-template rule and providers' context-overflow words, as the TS matched them.
+regex = "1"
 # Data
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 uuid = { version = "1.0", features = ["v4"] }
-# Local dates and times (the tools read and write wall-clock times in the Mac's time zone).
-jiff = "1"
 # Secrets
 aes-gcm = "0.10"
 base64 = "0.22"

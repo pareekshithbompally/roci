@@ -48,53 +48,14 @@ use crate::tools::{
 };
 use crate::{Error, Result};
 
-// ── PROMPT TEXT → moves to ai::prompts at merge ──
-// attached_file_text, searchable_file_text, unreadable_file_text, attached_meetings_text: from
-// src/core/ai/prompts/chat.prompt.ts; format_sent_at: from src/core/ai/temporal.ts (formatSentAt). Byte-identical.
+use crate::prompts::chat::{
+    make_attached_file_text, make_attached_meetings_text, make_searchable_file_text, make_unreadable_file_text,
+};
 
-/// A text file the user attached, as the model reads it: its name, then its contents, and where they were cut when it is
-/// longer than the model is sent (`total_chars`).
-fn attached_file_text(name: &str, contents: &str, total_chars: usize) -> String {
-    let shown = contents.chars().count();
-    let cut = if shown < total_chars {
-        format!("\n\n(Cut here: the first {shown} of {total_chars} characters.)")
-    } else {
-        String::new()
-    };
-    format!("## File the user attached: {name}\n\n{contents}{cut}")
-}
-
-/// A file the user attached to be searched rather than sent whole: named with its document id, for find and read.
-fn searchable_file_text(name: &str, document_id: &str) -> String {
-    format!(
-        "(The user attached \"{name}\" (document id: {document_id}). It isn't included here: look up what you need in it with find in documents and document \"{document_id}\", or read it whole.)"
-    )
-}
-
-/// A file the user attached that this model can't read, named so it can say so instead of guessing.
-fn unreadable_file_text(name: &str) -> String {
-    format!("(The user attached \"{name}\", which you can't read. If it matters to the answer, say so.)")
-}
-
-/// Meetings attached to a question, as the question carries them on every turn after.
-fn attached_meetings_text(meetings: &str) -> String {
-    format!(
-        "## Meetings the user attached\n\nAnswer from these first, and name the meeting each fact comes from.\n\n{meetings}"
-    )
-}
-
-/// When a chat message was sent, as it leads that message for the model; fixed once sent, so earlier turns never change.
+/// When a chat message was sent, in this Mac's time zone (the prompt text is `prompts::temporal`'s).
 pub fn format_sent_at(ms: i64) -> String {
-    jiff::Timestamp::from_millisecond(ms)
-        .map(|t| {
-            t.to_zoned_datetime(TimeZone::system())
-                .strftime("[Sent %A %Y-%m-%d %H:%M]")
-                .to_string()
-        })
-        .unwrap_or_default()
+    crate::prompts::temporal::format_sent_at(ms, &TimeZone::system())
 }
-
-// ── end PROMPT TEXT ──
 
 // ── History ──
 
@@ -232,10 +193,18 @@ fn percent_decode(text: &str) -> Option<String> {
 }
 
 /// A document's text as the model is sent it: cut at the most a model reads of one file.
+/// Lengths are UTF-16 units, as the old app's `String.length` and `slice` counted them.
 fn attached_text(name: &str, contents: &str) -> Value {
-    let total = contents.chars().count();
-    let shown: String = contents.chars().take(MAX_TEXT_ATTACHMENT_CHARS).collect();
-    text_part(attached_file_text(name, &shown, total))
+    let total = contents.encode_utf16().count();
+    let mut sent = 0;
+    let shown: String = contents
+        .chars()
+        .take_while(|c| {
+            sent += c.len_utf16();
+            sent <= MAX_TEXT_ATTACHMENT_CHARS
+        })
+        .collect();
+    text_part(make_attached_file_text(name, &shown, Some(total)))
 }
 
 /// An attached file kept in `assets/` as the model takes it: a document set to Search (the default, when the model can look
@@ -251,7 +220,7 @@ async fn read_file_data(part: Value, can_look_up: bool, files: &HistoryFiles) ->
     let input = attachment_input(&media_type, str_field(&part, "filename"));
     let searchable = matches!(input, Some(Modality::Pdf | Modality::Text));
     if can_look_up && searchable && !sends_whole(&part) {
-        return text_part(searchable_file_text(&name, &url));
+        return text_part(make_searchable_file_text(&name, &url));
     }
     if input == Some(Modality::Pdf)
         && let Some(indexer) = &files.indexer
@@ -266,7 +235,7 @@ async fn read_file_data(part: Value, can_look_up: bool, files: &HistoryFiles) ->
             }
             Err(error) => {
                 tracing::warn!("Attachment not read: {url}: {error}");
-                return text_part(unreadable_file_text(&name));
+                return text_part(make_unreadable_file_text(&name));
             }
         }
     }
@@ -282,7 +251,7 @@ async fn read_file_data(part: Value, can_look_up: bool, files: &HistoryFiles) ->
         }
         Err(error) => {
             tracing::warn!("Attachment not read: {url}: {error}");
-            text_part(unreadable_file_text(&name))
+            text_part(make_unreadable_file_text(&name))
         }
     }
 }
@@ -299,7 +268,7 @@ fn readable_file(part: Value, input: &[Modality]) -> Value {
     }
     match needs {
         Some(needs) if needs != Modality::Text && input.contains(&needs) => part,
-        _ => text_part(unreadable_file_text(&name)),
+        _ => text_part(make_unreadable_file_text(&name)),
     }
 }
 
@@ -334,7 +303,9 @@ fn data_part_text(part: &Value) -> Option<String> {
     if str_field(part, "type") == "data-sentAt" {
         return data.get("at").and_then(Value::as_i64).map(format_sent_at);
     }
-    data.get("context").and_then(Value::as_str).map(attached_meetings_text)
+    data.get("context")
+        .and_then(Value::as_str)
+        .map(make_attached_meetings_text)
 }
 
 fn convert_question(parts: &[Value]) -> Option<Message> {

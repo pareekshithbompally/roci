@@ -10,13 +10,7 @@ use rig_core::completion::CompletionRequest;
 use rig_core::message::{Message, ToolChoice};
 use serde_json::Value;
 
-// ── PROMPT TEXT → moves to ai::prompts at merge ──
-// From src/core/ai/prompts/chat.prompt.ts (FINAL_ANSWER_PROMPT), byte-identical.
-
-/// Sent as the last message when the agent loop must stop calling tools and answer.
-pub const FINAL_ANSWER_PROMPT: &str = "Stop looking things up: answer now from the tool results above. If they don't cover part of the question, say what is missing.";
-
-// ── end PROMPT TEXT ──
+pub use crate::prompts::chat::FINAL_ANSWER_PROMPT;
 
 /// The default for Settings › MCP › Max tool calls per turn, which is what chat enforces.
 pub const DEFAULT_MAX_TOOL_CALLS: usize = 10;

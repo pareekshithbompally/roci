@@ -62,6 +62,8 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] api passes a live-audio channel to `start_recording` and feeds transcription from it; the Mac app shows the System Audio Recording prompt itself and calls `set_call_detection_muted`.
 - [ ] api creates `ModelsDev` and calls `ensure_loaded`; the order is: subscribe events, `Store::open_store`, `search::start_search`.
 - [ ] The rest of `modelResolver.ts` (`keyedSelection`, `resolveChatModel`, `getProviderType`, `isManagedSDK`, `canListModels`) goes with ai::providers.
+- [ ] The agent loop must apply `ProviderModel.settings` and `make_chat_settings` to each request (Anthropic cache marker, thinking options, llama-server fields, web-search tools): Rig has no model-level hook for them.
+- [ ] `RunningTranscript` (live transcript tail for @-mentioned live meetings) is a closure the api supplies.
 - [ ] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)
@@ -75,7 +77,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] Test the agent loop against a mock model, and test every tool.
 
 ### Rule for the ai merge
-- [ ] All prompt text lives in `ai::prompts`, one file per prompt, byte-identical to the old app's; `agent/`, `tools/`, `providers/` and `structured/` keep only logic and call the builders. Check every file at merge.
+- [x] All prompt text lives in `ai::prompts`, one file per prompt, byte-identical to the old app's; `agent/`, `tools/`, `providers/` and `structured/` keep only logic and call the builders. Check every file at merge.
 - [ ] Model-facing text that names the app ("In Roci's chat…", "no text Roci can read") takes the display name from the identity values (ADR 0012) instead of the literal name.
 
 ## Step 4 — `crates/api`
