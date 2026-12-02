@@ -3,12 +3,12 @@
 Status: accepted, 2026-12-02
 
 ## Context
-Core can't depend on ai. Some core pipelines need an LLM: transcribing with a chat model that hears audio, and analysing a meeting into a summary, to-dos and categories.
+Core can't depend on ai. One core pipeline needs an LLM: analysing a meeting into a summary, to-dos and categories. (Transcribing with a chat model that hears audio was the other; ADR 0016 removes it.)
 
 ## Decision
-- Core defines the trait it needs (for example `core::transcription::PartTranscriber`) and ai implements it with a provider. api wires the two together when it builds `Backend`.
+- Where core needs a model, it defines a trait and ai implements it; api wires the two together when it builds `Backend`.
 - Meeting analysis is an `ai::structured` call that api runs after transcription and saves through core::meetings.
-- Speech-to-text engines that are plain HTTP or local (OpenAI-compatible, OpenAI realtime, Hex, transcribe.cpp) stay in core::transcription.
+- Speech-to-text is local only and stays in core (ADR 0016).
 - Embeddings stay in core::models (local Qwen3-Embedding through llama.cpp), because search needs them.
 
 ## Consequences

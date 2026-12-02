@@ -248,17 +248,17 @@ Where every file of the old app goes in Phase 1. The names follow `docs/conventi
 | `src/services/ai/speech/index.ts` |  |  | yes |
 | `src/services/ai/structured.ts` | ai::structured |  |  |
 | `src/services/ai/tools-bridge.ts` | ai::tools |  |  |
-| `src/services/ai/transcription/adapters.ts` | core::transcription |  |  |
+| `src/services/ai/transcription/adapters.ts` | core::transcription (local adapters only, ADR 0016) |  |  |
 | `src/services/ai/transcription/analyze.ts` | ai::structured |  |  |
 | `src/services/ai/transcription/appleSpeech.ts` | core::transcription (Apple speech trait) |  |  |
 | `src/services/ai/transcription/capture.ts` | core::recording |  |  |
 | `src/services/ai/transcription/catalog.ts` | core::transcription |  |  |
-| `src/services/ai/transcription/cred.ts` | core::models |  |  |
+| `src/services/ai/transcription/cred.ts` | core::models (image part; speech part deleted, ADR 0016) |  |  |
 | `src/services/ai/transcription/excerpt.ts` | ai::agent::context_fit |  |  |
 | `src/services/ai/transcription/format.ts` | core::transcription |  |  |
 | `src/services/ai/transcription/hex.ts` | core::transcription |  |  |
 | `src/services/ai/transcription/index.ts` |  |  | yes |
-| `src/services/ai/transcription/live.ts` | core::transcription |  |  |
+| `src/services/ai/transcription/live.ts` | core::transcription (local streaming engines only) |  |  |
 | `src/services/ai/transcription/liveStreams.ts` | core::transcription |  |  |
 | `src/services/ai/transcription/native.ts` |  |  | yes |
 | `src/services/ai/transcription/onDevice.ts` | core::transcription |  |  |
@@ -266,12 +266,12 @@ Where every file of the old app goes in Phase 1. The names follow `docs/conventi
 | `src/services/ai/transcription/pcmTap.worklet.ts` |  |  | yes |
 | `src/services/ai/transcription/pipeline.ts` | core::transcription |  |  |
 | `src/services/ai/transcription/promptEcho.ts` | core::transcription |  |  |
-| `src/services/ai/transcription/sdkStream.ts` | core::transcription (OpenAI realtime STT) |  |  |
+| `src/services/ai/transcription/sdkStream.ts` |  |  | yes |
 | `src/services/ai/transcription/speakers.ts` | core::transcription |  |  |
 | `src/services/ai/transcription/streaming.ts` | core::transcription |  |  |
 | `src/services/ai/transcription/types.ts` | core::transcription |  |  |
 | `src/services/ai/transcription/vad.ts` |  |  | yes |
-| `src/services/ai/transcription/vocabularyHints.ts` | core::transcription (ElevenLabs part deleted) |  |  |
+| `src/services/ai/transcription/vocabularyHints.ts` |  |  | yes |
 | `src/services/ai/types.ts` | ai::providers |  |  |
 
 ## 2. `tauri-plugin-store/src/commands.rs`, by command group
@@ -395,4 +395,5 @@ Where the starting map in the brief was wrong, by the code:
 - `call_detection`, `meeting_reminders`, the calendar and notifications plugins, and `document-reader` hold backend logic; see sections 4 and 5.
 - `rag` and `context-pipeline` are thin: search, chunking and embeddings are already in Rust.
 - `mcp/apps.rs` and the MCP Apps screens are deferred, not ported in Phase 1 (ADR 0005).
+- Transcription is local only (ADR 0016): the OpenAI-compatible, real-time and multimodal adapters are deleted.
 - Deepgram and ElevenLabs have no Rust and no files of their own: they are entries in `provider.ts`, the transcription catalog and `vocabularyHints.ts`, removed there.
