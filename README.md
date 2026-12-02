@@ -19,8 +19,9 @@
 
 - **Records meetings.** On Mac, your microphone and the call's audio; on iPhone and iPad, the microphone. The transcript
   appears while you talk: word by word with a model that streams, every few seconds otherwise.
-- **Transcribes on your Mac and summarizes** with the text model you pick: a summary, action items and to-dos, and your
-  own notes filled in from what was said. Transcription never leaves the Mac (on-device models, Hex or Apple speech).
+- **Transcribes on-device and summarizes** with the text model you pick: a summary, action items and to-dos, and your
+  own notes filled in from what was said. Transcription is local only, never a cloud service: on-device models, Hex or
+  Apple speech.
   Save a recording for later and summarize it when you want.
 - **Chat.** Ask about your meetings, including the one you're recording, or about anything else, with any model you've
   added. Answers about meetings point back to the meeting and the moment. Add MCP servers, local or remote, to give chat
