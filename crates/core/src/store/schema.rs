@@ -1,0 +1,1355 @@
+use rusqlite::Connection;
+
+use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
+use crate::{Error, Result};
+
+/// The schema version this build creates and reads.
+pub const SCHEMA_VERSION: u32 = 18;
+
+/// Default embedding model and dimension.
+pub const DEFAULT_MODEL: &str = "qwen3-embedding-0.6b";
+pub const DEFAULT_DIM: u32 = 1024;
+
+unsafe extern "C" {
+    /// GraphQLite's entry point, compiled in by build.rs.
+    fn sqlite3_graphqlite_init(
+        db: *mut rusqlite::ffi::sqlite3,
+        err: *mut *const std::os::raw::c_char,
+        api: *const rusqlite::ffi::sqlite3_api_routines,
+    ) -> std::os::raw::c_int;
+}
+
+/// The entry point every SQLite extension has.
+type ExtensionEntry = unsafe extern "C" fn(
+    *mut rusqlite::ffi::sqlite3,
+    *mut *const std::os::raw::c_char,
+    *const rusqlite::ffi::sqlite3_api_routines,
+) -> std::os::raw::c_int;
+
+/// Registers the store's SQLite extensions for every connection opened after: sqlite-vec (vectors) and GraphQLite (the
+/// knowledge graph, Cypher). Once per process.
+pub fn register_extensions() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: both are SQLite extension entry points; sqlite-vec declares its own without arguments, so it is cast to
+        // the signature `sqlite3_auto_extension` expects, as the SQLite docs describe. Registered once, before any open.
+        unsafe {
+            rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute::<*const (), ExtensionEntry>(
+                sqlite_vec::sqlite3_vec_init as *const (),
+            )));
+            rusqlite::ffi::sqlite3_auto_extension(Some(sqlite3_graphqlite_init as ExtensionEntry));
+        }
+    });
+}
+
+/// Creates the schema in a new database, or brings a v10–v17 database to the current version with its data. Any other
+/// version is refused, not upgraded: pre-release, there is nothing else to carry forward.
+pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
+    match read_schema_version(conn) {
+        0 => create_schema(conn)?,
+        version @ 10..=17 => upgrade_from_version(conn, version, secrets)?,
+        SCHEMA_VERSION => {}
+        other => {
+            let e =
+                format!("the database is schema v{other}, this build is v{SCHEMA_VERSION}: remove it to start fresh");
+            tracing::error!("{e}");
+            return Err(Error::Database(e));
+        }
+    }
+    match_embedding_model(conn)
+}
+
+/// v10 → v11: the index-state tables nothing reads any more go (Rust indexes on save), and a chat's usage is found by
+/// its session without reading the whole log.
+fn upgrade_to_v11(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v11: {}", e)))?;
+    tx.execute_batch(
+        "DROP TABLE IF EXISTS meeting_index_state;
+         DROP TABLE IF EXISTS chat_index_state;
+         CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_log(session_id);",
+    )
+    .map_err(|e| Error::Database(format!("v11: {}", e)))?;
+    write_schema_version(&tx, 11)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v11: {}", e)))?;
+    tracing::info!("Schema v10→v11 (index state dropped, usage by session indexed)");
+    Ok(())
+}
+
+/// v11 → v12: API keys stop being plain text. Each saved key (its plain-text column, or its settings field) is encrypted
+/// into the new `api_key` column, the settings fields are blanked and the old column dropped, in one transaction.
+fn upgrade_to_v12(conn: &Connection, secrets: &Secrets) -> Result<()> {
+    let rows: Vec<(String, Option<String>, Option<String>)> = conn
+        .prepare("SELECT provider, api_key_encrypted, data FROM providers")
+        .and_then(|mut stmt| stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())
+        .map_err(|e| Error::Database(format!("v12 read providers: {}", e)))?;
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v12: {}", e)))?;
+    tx.execute_batch("ALTER TABLE providers ADD COLUMN api_key BLOB;")
+        .map_err(|e| Error::Database(format!("v12 key column: {}", e)))?;
+    for (provider, column, data) in rows {
+        let key = column
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| read_key_in_settings(data.as_deref()));
+        let sealed = key.map(|key| secrets.seal_key(key.trim())).transpose()?;
+        tx.execute(
+            "UPDATE providers SET data = ?2, api_key = ?3 WHERE provider = ?1",
+            rusqlite::params![provider, write_key_in_settings(data, ""), sealed],
+        )
+        .map_err(|e| Error::Database(format!("v12 {provider}: {}", e)))?;
+    }
+    tx.execute_batch("ALTER TABLE providers DROP COLUMN api_key_encrypted;")
+        .map_err(|e| Error::Database(format!("v12: {}", e)))?;
+    write_schema_version(&tx, 12)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v12: {}", e)))?;
+    tracing::info!("Schema v11→v12 (API keys encrypted in their rows)");
+    Ok(())
+}
+
+/// Each step from `version` up, in order.
+fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> Result<()> {
+    if version <= 10 {
+        upgrade_to_v11(conn)?;
+    }
+    if version <= 11 {
+        upgrade_to_v12(conn, secrets)?;
+    }
+    if version <= 12 {
+        upgrade_to_v13(conn)?;
+    }
+    if version <= 13 {
+        upgrade_to_v14(conn)?;
+    }
+    if version <= 14 {
+        upgrade_to_v15(conn)?;
+    }
+    if version <= 15 {
+        upgrade_to_v16(conn)?;
+    }
+    if version <= 16 {
+        upgrade_to_v17(conn)?;
+    }
+    upgrade_to_v18(conn)
+}
+
+/// v17 → v18: the search index knows each vector's owner and whether it is kept in the library (sqlite-vec filter columns),
+/// so a source's related search leaves its own pieces out and a library search reads only kept documents, both inside the
+/// nearest-neighbour search. Index state keeps no text hash and names only real owners; it is remade empty (the indexer
+/// fills it again at the next open: it is bookkeeping, not data). A kept file can't have a parent; listings are indexed.
+fn upgrade_to_v18(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v18: {}", e)))?;
+    tx.execute_batch(
+        "CREATE TABLE vec_chunks_v17 AS SELECT chunk_id, owner_kind, embedding FROM vec_chunks;
+         DROP TABLE vec_chunks;",
+    )
+    .map_err(|e| Error::Database(format!("v18 set vectors aside: {}", e)))?;
+    create_vectors(&tx)?;
+    tx.execute_batch(
+        "INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding)
+             SELECT v.chunk_id, v.owner_kind, c.owner_id,
+                    COALESCE((SELECT a.kept FROM assets a WHERE v.owner_kind = 'file' AND a.id = c.owner_id), 0), v.embedding
+             FROM vec_chunks_v17 v JOIN chunks c ON c.id = v.chunk_id;
+         DROP TABLE vec_chunks_v17;
+         DROP TRIGGER IF EXISTS meetings_index_state_ad; DROP TRIGGER IF EXISTS chats_index_state_ad; DROP TRIGGER IF EXISTS files_source_ad;
+         DROP TABLE IF EXISTS index_state;",
+    )
+    .map_err(|e| Error::Database(format!("v18 vectors and index state: {}", e)))?;
+    tx.execute_batch(SOURCES_DDL)
+        .map_err(|e| Error::Database(format!("v18 index state: {}", e)))?;
+    tx.execute_batch(ASSETS_RULES_DDL)
+        .map_err(|e| Error::Database(format!("v18 asset rules: {}", e)))?;
+    write_schema_version(&tx, 18)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v18: {}", e)))?;
+    tracing::info!("Schema v17→v18 (vector owners and library flag, index state without hash, asset rules)");
+    Ok(())
+}
+
+/// v16 → v17: every kept file lives in one folder, `assets/` (its kind says what it is), a file can be kept in the Knowledge
+/// library, each indexed source has its index state, and a search piece keeps its page. The rows point into `assets/` here;
+/// the files themselves move at the next open (`library::move_into_assets`), outside the transaction. Image paths saved in
+/// chats follow.
+fn upgrade_to_v17(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v17: {}", e)))?;
+    let has_kept: bool = tx
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('assets') WHERE name = 'kept'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)
+        .map_err(|e| Error::Database(format!("v17 read assets: {}", e)))?;
+    if !has_kept {
+        tx.execute_batch("ALTER TABLE assets ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;")
+            .map_err(|e| Error::Database(format!("v17 kept: {}", e)))?;
+    }
+    let has_page: bool = tx
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('chunks') WHERE name = 'page'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)
+        .map_err(|e| Error::Database(format!("v17 read chunks: {}", e)))?;
+    if !has_page {
+        tx.execute_batch("ALTER TABLE chunks ADD COLUMN page INTEGER;")
+            .map_err(|e| Error::Database(format!("v17 page: {}", e)))?;
+    }
+    tx.execute_batch(
+        "UPDATE assets SET path = 'assets/' || substr(path, instr(path, '/') + 1)
+             WHERE path LIKE 'recordings/%' OR path LIKE 'images/%' OR path LIKE 'speech/%';
+         UPDATE assets SET preview_path = 'assets/' || substr(preview_path, instr(preview_path, '/') + 1)
+             WHERE preview_path LIKE 'images/%';
+         UPDATE chat_messages SET data = replace(data, '\"path\":\"images/', '\"path\":\"assets/')
+             WHERE data LIKE '%\"path\":\"images/%';
+         DELETE FROM meta WHERE key = 'images_adopted';",
+    )
+    .map_err(|e| Error::Database(format!("v17 one assets folder: {}", e)))?;
+    tx.execute_batch(SOURCES_DDL)
+        .map_err(|e| Error::Database(format!("v17 index state: {}", e)))?;
+    write_schema_version(&tx, 17)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v17: {}", e)))?;
+    tracing::info!("Schema v16→v17 (one assets folder, kept files, index state)");
+    Ok(())
+}
+
+/// v15 → v16: meetings' and chats' search tables become the one search index (memories live in the graph).
+fn upgrade_to_v16(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v16: {}", e)))?;
+    merge_search_indexes(&tx)?;
+    write_schema_version(&tx, 16)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v16: {}", e)))?;
+    tracing::info!("Schema v15→v16 (one search index)");
+    Ok(())
+}
+
+/// v16: meetings' and chats' separate search tables become the one index. Their pieces move over (new ids), their vectors
+/// don't: the indexer's catch-up embeds every piece without one at launch. A database without the old tables has nothing to move.
+fn merge_search_indexes(tx: &Connection) -> Result<()> {
+    let old: bool = tx
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'chat_chunks'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .map_err(|e| Error::Database(format!("v16 read search tables: {}", e)))?;
+    if !old {
+        return Ok(());
+    }
+    tx.execute_batch(
+        "DROP TRIGGER IF EXISTS chunks_ai; DROP TRIGGER IF EXISTS chunks_ad; DROP TRIGGER IF EXISTS chunks_bu; DROP TRIGGER IF EXISTS chunks_au;
+         DROP TRIGGER IF EXISTS chat_chunks_ai; DROP TRIGGER IF EXISTS chat_chunks_ad; DROP TRIGGER IF EXISTS chat_chunks_bu; DROP TRIGGER IF EXISTS chat_chunks_au;
+         DROP TABLE IF EXISTS chunks_fts; DROP TABLE IF EXISTS chat_chunks_fts;
+         DROP TABLE IF EXISTS vec_chunks; DROP TABLE IF EXISTS chat_vec_chunks;
+         ALTER TABLE chunks RENAME TO meeting_chunks_v15;",
+    )
+    .map_err(|e| Error::Database(format!("v16 drop old search tables: {}", e)))?;
+    tx.execute_batch(SEARCH_DDL)
+        .map_err(|e| Error::Database(format!("v16 search index: {}", e)))?;
+    create_vectors(tx)?;
+    tx.execute_batch(
+        "INSERT INTO chunks (owner_kind, owner_id, chunk_index, chunk_text, chunk_type, start_pos, end_pos)
+             SELECT 'meeting', meeting_id, chunk_index, chunk_text, chunk_type, start_pos, end_pos FROM meeting_chunks_v15;
+         INSERT INTO chunks (owner_kind, owner_id, chunk_index, chunk_text, chunk_type)
+             SELECT 'chat', chat_id, chunk_index, chunk_text, chunk_type FROM chat_chunks;
+         DROP TABLE meeting_chunks_v15; DROP TABLE chat_chunks;",
+    )
+    .map_err(|e| Error::Database(format!("v16 move search pieces: {}", e)))
+}
+
+/// v14 → v15: a provider's API key is kept encrypted in its row; a database v12 made already has the column.
+fn upgrade_to_v15(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v15: {}", e)))?;
+    let has_column: bool = tx
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('providers') WHERE name = 'api_key'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)
+        .map_err(|e| Error::Database(format!("v15 read providers: {}", e)))?;
+    if !has_column {
+        tx.execute_batch("ALTER TABLE providers ADD COLUMN api_key BLOB;")
+            .map_err(|e| Error::Database(format!("v15: {}", e)))?;
+    }
+    write_schema_version(&tx, 15)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v15: {}", e)))?;
+    tracing::info!("Schema v14→v15 (API keys encrypted in their rows)");
+    Ok(())
+}
+
+/// v13 → v14: a speech call's audio length is kept with its usage, so speech billed by the minute is priced and counted.
+fn upgrade_to_v14(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v14: {}", e)))?;
+    tx.execute_batch("ALTER TABLE usage_log ADD COLUMN audio_seconds REAL NOT NULL DEFAULT 0;")
+        .map_err(|e| Error::Database(format!("v14: {}", e)))?;
+    write_schema_version(&tx, 14)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v14: {}", e)))?;
+    tracing::info!("Schema v13→v14 (usage keeps audio seconds)");
+    Ok(())
+}
+
+/// v12 → v13: tool calls get their own table, filled from the chats saved so far; the audit log nothing read goes.
+fn upgrade_to_v13(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v13: {}", e)))?;
+    tx.execute_batch(TOOL_CALLS_DDL)
+        .map_err(|e| Error::Database(format!("v13 tool calls: {}", e)))?;
+    tx.execute(FILL_TOOL_CALLS, [Option::<String>::None])
+        .map_err(|e| Error::Database(format!("v13 fill tool calls: {}", e)))?;
+    tx.execute_batch("DROP TABLE IF EXISTS audit_log;")
+        .map_err(|e| Error::Database(format!("v13 drop audit log: {}", e)))?;
+    write_schema_version(&tx, 13)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v13: {}", e)))?;
+    tracing::info!("Schema v12→v13 (tool calls; audit log dropped)");
+    Ok(())
+}
+
+/// Every table, in one transaction, at the current version.
+fn create_schema(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin schema: {}", e)))?;
+    create_baseline(&tx)?;
+    write_schema_version(&tx, SCHEMA_VERSION)?;
+    tx.commit()
+        .map_err(|e| Error::Database(format!("commit schema: {}", e)))?;
+    tracing::info!(
+        "Created schema v{} (model={}, dim={})",
+        SCHEMA_VERSION,
+        DEFAULT_MODEL,
+        DEFAULT_DIM
+    );
+    Ok(())
+}
+
+/// Vectors from another embedding model can't be searched with this one's: the vector tables are rebuilt at this
+/// model's size (chunks and full-text stay) and every meeting and chat is marked for embedding again.
+fn match_embedding_model(conn: &Connection) -> Result<()> {
+    let stored: Option<String> = conn
+        .query_row("SELECT value FROM meta WHERE key = 'embedding_model'", [], |row| {
+            row.get(0)
+        })
+        .ok();
+    if stored.as_deref() == Some(DEFAULT_MODEL) {
+        return Ok(());
+    }
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin embedding model change: {}", e)))?;
+    // No model recorded: no vectors were ever written to drop.
+    if stored.is_some() {
+        tx.execute_batch("DROP TABLE IF EXISTS vec_chunks;")
+            .map_err(|e| Error::Database(format!("drop old embeddings: {}", e)))?;
+        create_vectors(&tx)?;
+    }
+    tx.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('embedding_model', ?1), ('embedding_dim', ?2)",
+        [DEFAULT_MODEL.to_string(), DEFAULT_DIM.to_string()],
+    )
+    .map_err(|e| Error::Database(format!("set embedding model: {}", e)))?;
+    tx.commit()
+        .map_err(|e| Error::Database(format!("commit embedding model change: {}", e)))?;
+    tracing::info!("Embedding model is now {} (old vectors dropped)", DEFAULT_MODEL);
+    Ok(())
+}
+
+/// The search index: every searchable piece of a meeting, a chat or any later owner (`owner_kind`, `owner_id`), its BM25
+/// keyword index kept in step by triggers, and the owners' delete triggers that take their pieces with them (a new indexed
+/// owner adds one). Vectors are `create_vectors`'.
+const SEARCH_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS chunks (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_kind  TEXT    NOT NULL,
+        owner_id    TEXT    NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        chunk_text  TEXT    NOT NULL,
+        chunk_type  TEXT    NOT NULL,
+        start_pos   INTEGER,
+        end_pos     INTEGER,
+        page        INTEGER,
+        UNIQUE (owner_kind, owner_id, chunk_index)
+    );
+    CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(chunk_text, content=chunks, content_rowid=id, prefix='2 3');
+    CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
+        INSERT INTO chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text);
+    END;
+    CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
+        INSERT INTO chunks_fts(chunks_fts, rowid, chunk_text) VALUES ('delete', old.id, old.chunk_text);
+    END;
+    CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE OF chunk_text ON chunks BEGIN
+        INSERT INTO chunks_fts(chunks_fts, rowid, chunk_text) VALUES ('delete', old.id, old.chunk_text);
+        INSERT INTO chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text);
+    END;
+    CREATE TRIGGER IF NOT EXISTS meetings_chunks_ad AFTER DELETE ON meetings BEGIN
+        DELETE FROM chunks WHERE owner_kind = 'meeting' AND owner_id = old.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS chats_chunks_ad AFTER DELETE ON chats BEGIN
+        DELETE FROM chunks WHERE owner_kind = 'chat' AND owner_id = old.id;
+    END;";
+
+/// Knowledge sources: each indexed source's state, keyed like its pieces (`owner_kind`, `owner_id`): by which indexer version
+/// it was read and how far it got (pending: its pieces are searchable by words, some still without a vector; ready: every
+/// piece has one; failed: it couldn't be read, and why). A file the user added is a source too (`owner_kind` 'file', its
+/// asset id); every owner's delete takes its state, and a file's its pieces, with it.
+const SOURCES_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS index_state (
+        owner_kind   TEXT    NOT NULL CHECK(owner_kind IN ('meeting','chat','file')),
+        owner_id     TEXT    NOT NULL,
+        version      INTEGER NOT NULL,
+        state        TEXT    NOT NULL CHECK(state IN ('pending','ready','failed')),
+        error        TEXT,
+        attempted_at INTEGER NOT NULL,
+        PRIMARY KEY (owner_kind, owner_id)
+    );
+    CREATE TRIGGER IF NOT EXISTS meetings_index_state_ad AFTER DELETE ON meetings BEGIN
+        DELETE FROM index_state WHERE owner_kind = 'meeting' AND owner_id = old.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS chats_index_state_ad AFTER DELETE ON chats BEGIN
+        DELETE FROM index_state WHERE owner_kind = 'chat' AND owner_id = old.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS files_source_ad AFTER DELETE ON assets WHEN old.kind = 'file' BEGIN
+        DELETE FROM chunks WHERE owner_kind = 'file' AND owner_id = old.id;
+        DELETE FROM index_state WHERE owner_kind = 'file' AND owner_id = old.id;
+    END;";
+
+/// The pieces' vectors (sqlite-vec, partitioned by owner kind so a search reads one kind's; each with its owner and whether
+/// it is kept in the library, so a nearest-neighbour search can leave one owner out or read only the library), and the
+/// trigger that drops a piece's vector with it. Separate from `SEARCH_DDL`: vec0 is the extension's, and an embedding model
+/// change remakes it.
+fn create_vectors(conn: &Connection) -> Result<()> {
+    conn.execute_batch(&format!(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(
+             chunk_id INTEGER PRIMARY KEY,
+             owner_kind TEXT PARTITION KEY,
+             owner_id TEXT,
+             kept INTEGER,
+             embedding float[{DEFAULT_DIM}]
+         );
+         CREATE TRIGGER IF NOT EXISTS chunks_vec_ad AFTER DELETE ON chunks BEGIN
+             DELETE FROM vec_chunks WHERE chunk_id = old.id;
+         END;"
+    ))
+    .map_err(|e| Error::Database(format!("create vectors: {}", e)))
+}
+
+/// Each tool call the AI made in a chat, as its saved message shows it: read by usage over a time window.
+const TOOL_CALLS_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS tool_calls (
+        id          INTEGER PRIMARY KEY,
+        chat_id     TEXT    NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        tool        TEXT    NOT NULL,
+        ok          INTEGER NOT NULL,
+        duration_ms INTEGER,
+        created_at  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_tool_calls_created ON tool_calls(created_at);
+    CREATE INDEX IF NOT EXISTS idx_tool_calls_chat ON tool_calls(chat_id);";
+
+/// The tool-call rows of one chat's saved messages (`?1`), or of every chat (`?1` NULL), read from the AI SDK's tool parts:
+/// `tool-<name>`, or `dynamic-tool` with its `toolName`. A call is ok once it answered without the tool's own `isError`. A message
+/// whose data isn't JSON adds none rather than failing the save.
+pub(crate) const FILL_TOOL_CALLS: &str = "
+    INSERT INTO tool_calls (chat_id, tool, ok, duration_ms, created_at)
+    SELECT m.chat_id,
+           COALESCE(json_extract(p.value, '$.toolName'), substr(json_extract(p.value, '$.type'), 6)),
+           json_extract(p.value, '$.state') IS 'output-available' AND COALESCE(json_extract(p.value, '$.output.isError'), 0) = 0,
+           json_extract(p.value, '$.output.meta.executionMs'), m.created_at
+    FROM chat_messages m, json_each(CASE WHEN json_valid(m.data) THEN m.data END, '$.parts') p
+    WHERE (?1 IS NULL OR m.chat_id = ?1)
+      AND (json_extract(p.value, '$.type') LIKE 'tool-%' OR json_extract(p.value, '$.type') = 'dynamic-tool')";
+
+/// Dictations made in the app, newest first.
+const DICTATIONS_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS dictations (
+        id          TEXT PRIMARY KEY,
+        text        TEXT    NOT NULL,
+        created_at  INTEGER NOT NULL,
+        duration_ms INTEGER,
+        model       TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_dictations_created ON dictations(created_at DESC);";
+
+fn read_schema_version(conn: &Connection) -> u32 {
+    conn.query_row("SELECT value FROM meta WHERE key = 'schema_version'", [], |row| {
+        let v: String = row.get(0)?;
+        Ok(v.parse::<u32>().unwrap_or(0))
+    })
+    .unwrap_or(0)
+}
+
+fn write_schema_version(conn: &Connection, version: u32) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?1)",
+        [version.to_string()],
+    )
+    .map_err(|e| Error::Database(format!("set schema_version: {}", e)))?;
+    Ok(())
+}
+
+/// Baseline DDL (migration v1): creates every table in one transaction.
+fn create_baseline(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "
+        -- ── Metadata ──────────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS meta (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        -- ── 2.1 Meetings domain ──────────────────────────────────────────
+        CREATE TABLE meetings (
+            id                    TEXT PRIMARY KEY,
+            title                 TEXT    NOT NULL,
+            input_source          TEXT,
+            status                TEXT    NOT NULL DEFAULT 'ready' CHECK(status IN (
+                                      'recording','captured','transcribing','transcribed',
+                                      'summarizing','ready','failed')),
+            failed_step           TEXT CHECK(failed_step IN ('record','transcribe','summarize')),
+            error                 TEXT,
+            title_source          TEXT    NOT NULL DEFAULT 'default' CHECK(title_source IN ('default','calendar','user','ai')),
+            step_attempts         INTEGER NOT NULL DEFAULT 0,
+            audio_removed_at      INTEGER,
+            calendar_event_id     TEXT,
+            calendar_meta         TEXT,
+            created_at            INTEGER NOT NULL,
+            updated_at            INTEGER NOT NULL
+        );
+        CREATE INDEX idx_meetings_created_at ON meetings(created_at DESC);
+        CREATE INDEX idx_meetings_calendar_event ON meetings(calendar_event_id) WHERE calendar_event_id IS NOT NULL;
+
+        CREATE TABLE transcripts (
+            meeting_id TEXT PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE,
+            text       TEXT    NOT NULL,
+            language   TEXT,
+            model      TEXT,
+            segments   TEXT,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE summaries (
+            meeting_id TEXT PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE,
+            overview   TEXT    NOT NULL DEFAULT '',
+            data       TEXT    NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE notes (
+            id         TEXT PRIMARY KEY,
+            meeting_id TEXT    NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+            text       TEXT    NOT NULL,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_notes_meeting ON notes(meeting_id);
+
+        CREATE TABLE todos (
+            id         TEXT PRIMARY KEY,
+            meeting_id TEXT    REFERENCES meetings(id) ON DELETE CASCADE,
+            text       TEXT    NOT NULL,
+            owner      TEXT,
+            due_date   TEXT,
+            completed  INTEGER NOT NULL DEFAULT 0,
+            source     TEXT    NOT NULL CHECK(source IN ('ai','user')),
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_todos_meeting ON todos(meeting_id);
+        CREATE INDEX idx_todos_open ON todos(completed, due_date);
+
+        CREATE TABLE reminders (
+            todo_id         TEXT PRIMARY KEY REFERENCES todos(id) ON DELETE CASCADE,
+            notification_id INTEGER NOT NULL,
+            fire_at         INTEGER NOT NULL,
+            status          TEXT    NOT NULL CHECK(status IN ('scheduled','fired','cancelled')),
+            created_at      INTEGER NOT NULL
+        );
+        CREATE INDEX idx_reminders_due ON reminders(status, fire_at);
+
+        -- ── 2.2 Chat domain ──────────────────────────────────────────────
+        CREATE TABLE chats (
+            id              TEXT PRIMARY KEY,
+            title           TEXT    NOT NULL,
+            meeting_id      TEXT REFERENCES meetings(id) ON DELETE SET NULL,
+            created_at      INTEGER NOT NULL,
+            last_message_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_chats_last_message ON chats(last_message_at DESC);
+        CREATE INDEX idx_chats_meeting ON chats(meeting_id);
+
+        CREATE TABLE chat_messages (
+            id         TEXT PRIMARY KEY,
+            chat_id    TEXT    NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+            seq        INTEGER NOT NULL,
+            role       TEXT    NOT NULL CHECK(role IN ('user','model')),
+            text       TEXT    NOT NULL DEFAULT '',
+            provider   TEXT,
+            model      TEXT,
+            data       TEXT,
+            created_at INTEGER NOT NULL,
+            UNIQUE(chat_id, seq)
+        );
+        CREATE INDEX idx_chat_messages_chat_time ON chat_messages(chat_id, created_at, id);
+
+        -- ── 2.3 Config ───────────────────────────────────────────────────
+        CREATE TABLE settings (
+            key        TEXT PRIMARY KEY,
+            value      TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE providers (
+            provider          TEXT PRIMARY KEY,
+            active            INTEGER NOT NULL DEFAULT 0,
+            base_url          TEXT,
+            data              TEXT,
+            updated_at        INTEGER NOT NULL,
+            -- AES-256-GCM under the Keychain's Keychain item's key (core::secrets); NULL when none is saved.
+            api_key           BLOB
+        );
+
+        CREATE TABLE categories (
+            id         TEXT PRIMARY KEY,
+            name       TEXT NOT NULL UNIQUE,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE meeting_categories (
+            meeting_id  TEXT NOT NULL REFERENCES meetings(id)    ON DELETE CASCADE,
+            category_id TEXT NOT NULL REFERENCES categories(id)  ON DELETE CASCADE,
+            PRIMARY KEY(meeting_id, category_id)
+        );
+        CREATE INDEX idx_meeting_categories_category ON meeting_categories(category_id);
+
+        ",
+    )
+    .map_err(|e| Error::Database(format!("create baseline tables: {}", e)))?;
+
+    conn.execute_batch(ASSETS_DDL)
+        .map_err(|e| Error::Database(format!("create assets: {}", e)))?;
+    conn.execute_batch(RECORDING_REMOVED_TRIGGER)
+        .map_err(|e| Error::Database(format!("create assets: {}", e)))?;
+    conn.execute_batch(DICTATIONS_DDL)
+        .map_err(|e| Error::Database(format!("create dictations table: {}", e)))?;
+    conn.execute_batch(TOOL_CALLS_DDL)
+        .map_err(|e| Error::Database(format!("create tool calls table: {}", e)))?;
+
+    conn.execute_batch(SEARCH_DDL)
+        .map_err(|e| Error::Database(format!("create search index: {}", e)))?;
+    conn.execute_batch(SOURCES_DDL)
+        .map_err(|e| Error::Database(format!("create index state: {}", e)))?;
+
+    // Usage log
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS usage_log (
+            id                 TEXT PRIMARY KEY,
+            timestamp          INTEGER NOT NULL,
+            category           TEXT NOT NULL,
+            session_id         TEXT,
+            provider           TEXT NOT NULL,
+            model              TEXT NOT NULL,
+            input_tokens       INTEGER NOT NULL DEFAULT 0,
+            output_tokens      INTEGER NOT NULL DEFAULT 0,
+            cache_read_tokens  INTEGER DEFAULT 0,
+            cache_write_tokens INTEGER DEFAULT 0,
+            reasoning_tokens   INTEGER DEFAULT 0,
+            estimated_cost     REAL DEFAULT 0,
+            audio_seconds      REAL NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_usage_timestamp ON usage_log(timestamp);
+        CREATE INDEX IF NOT EXISTS idx_usage_provider_model ON usage_log(provider, model);
+        CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_log(session_id);
+        ",
+    )
+    .map_err(|e| Error::Database(format!("create usage_log: {}", e)))?;
+
+    create_vectors(conn)?;
+    conn.execute_batch(ASSETS_RULES_DDL)
+        .map_err(|e| Error::Database(format!("create asset rules: {}", e)))?;
+
+    // Insert metadata
+    conn.execute_batch(&format!(
+        "
+        INSERT OR REPLACE INTO meta (key, value) VALUES ('embedding_model', '{}');
+        INSERT OR REPLACE INTO meta (key, value) VALUES ('embedding_dim', '{}');
+        INSERT OR REPLACE INTO meta (key, value) VALUES ('created_at', CAST(CAST(unixepoch('subsec') * 1000 AS INTEGER) AS TEXT));
+        ",
+        DEFAULT_MODEL, DEFAULT_DIM,
+    ))
+    .map_err(|e| Error::Database(format!("insert meta: {}", e)))?;
+
+    Ok(())
+}
+
+/// Tables and triggers of the asset store; part of the baseline and of migration v8.
+pub(crate) const ASSETS_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS assets (
+        id               TEXT PRIMARY KEY,
+        kind             TEXT    NOT NULL,
+        path             TEXT    NOT NULL UNIQUE,
+        preview_path     TEXT,
+        meeting_id       TEXT REFERENCES meetings(id) ON DELETE CASCADE,
+        chat_id          TEXT REFERENCES chats(id)    ON DELETE CASCADE,
+        duration_seconds REAL,
+        meta             TEXT,
+        created_at       INTEGER NOT NULL,
+        kept             INTEGER NOT NULL DEFAULT 0,
+        CHECK (meeting_id IS NULL OR chat_id IS NULL)
+    );
+    CREATE INDEX IF NOT EXISTS idx_assets_meeting ON assets(meeting_id);
+    CREATE INDEX IF NOT EXISTS idx_assets_chat ON assets(chat_id);
+    CREATE INDEX IF NOT EXISTS idx_assets_kind_created ON assets(kind, created_at);
+
+    CREATE TABLE IF NOT EXISTS purge_queue (
+        id   INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL CHECK(kind IN ('file','notice')),
+        ref  TEXT NOT NULL
+    );
+
+    CREATE TRIGGER IF NOT EXISTS assets_ad AFTER DELETE ON assets BEGIN
+        INSERT INTO purge_queue (kind, ref) VALUES ('file', old.path);
+        INSERT INTO purge_queue (kind, ref) SELECT 'file', old.preview_path WHERE old.preview_path IS NOT NULL;
+    END;
+    CREATE TRIGGER IF NOT EXISTS reminders_ad AFTER DELETE ON reminders WHEN old.status = 'scheduled' BEGIN
+        INSERT INTO purge_queue (kind, ref) VALUES ('notice', old.todo_id);
+    END;";
+
+/// A meeting whose recording was cut remembers when, to say "Audio removed"; a whole-meeting delete stamps nothing.
+pub(crate) const RECORDING_REMOVED_TRIGGER: &str = "
+    CREATE TRIGGER IF NOT EXISTS assets_recording_removed AFTER DELETE ON assets
+    WHEN old.kind = 'recording' AND old.meeting_id IS NOT NULL BEGIN
+        UPDATE meetings SET audio_removed_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = old.meeting_id;
+    END;";
+
+/// Rules the asset rows keep, after the search index exists: a kept file has no parent (the library owns it), and keeping
+/// a file marks its vectors kept, so a library search finds them. Part of the baseline and of v18.
+pub(crate) const ASSETS_RULES_DDL: &str = "
+    CREATE INDEX IF NOT EXISTS idx_assets_listing ON assets(kind, kept, created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_assets_preview ON assets(preview_path);
+    CREATE TRIGGER IF NOT EXISTS assets_kept_bi BEFORE INSERT ON assets
+        WHEN new.kept = 1 AND (new.meeting_id IS NOT NULL OR new.chat_id IS NOT NULL) BEGIN
+        SELECT RAISE(ABORT, 'a kept file has no parent');
+    END;
+    CREATE TRIGGER IF NOT EXISTS assets_kept_bu BEFORE UPDATE ON assets
+        WHEN new.kept = 1 AND (new.meeting_id IS NOT NULL OR new.chat_id IS NOT NULL) BEGIN
+        SELECT RAISE(ABORT, 'a kept file has no parent');
+    END;
+    CREATE TRIGGER IF NOT EXISTS assets_kept_au AFTER UPDATE OF kept ON assets WHEN new.kind = 'file' BEGIN
+        UPDATE vec_chunks SET kept = new.kept
+            WHERE chunk_id IN (SELECT id FROM chunks WHERE owner_kind = 'file' AND owner_id = new.id);
+    END;";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::{Connection, params};
+
+    fn open_test_db() -> Connection {
+        super::register_extensions();
+
+        let conn = Connection::open_in_memory().expect("open in-memory");
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")
+            .expect("set pragmas");
+
+        conn
+    }
+
+    fn test_secrets() -> Secrets {
+        Secrets::from_key([7; 32])
+    }
+
+    fn init_db(conn: &Connection) {
+        migrate_schema(conn, &test_secrets()).expect("migrate");
+    }
+
+    fn has_api_key_column(conn: &Connection) -> bool {
+        conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('providers') WHERE name = 'api_key'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .expect("read providers")
+            > 0
+    }
+
+    #[test]
+    fn providers_keep_their_encrypted_key_in_the_row_and_v15_adds_it_to_older_databases() {
+        let conn = open_test_db();
+        init_db(&conn);
+        assert!(has_api_key_column(&conn));
+
+        let older = open_test_db();
+        older
+            .execute_batch(
+                "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE providers (provider TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 0, base_url TEXT, data TEXT, updated_at INTEGER NOT NULL);",
+            )
+            .expect("v14 providers");
+        upgrade_to_v15(&older).expect("v15");
+        assert!(has_api_key_column(&older));
+        assert_eq!(read_schema_version(&older), 15);
+        upgrade_to_v15(&older).expect("v15 again keeps the column");
+    }
+
+    #[test]
+    fn the_graph_runs_on_the_store_connection() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let cypher = |q: &str| {
+            conn.query_row("SELECT cypher(?1)", [q], |r| r.get::<_, Option<String>>(0))
+                .unwrap()
+                .unwrap_or_default()
+        };
+        cypher("MERGE (:Person {id:'p1', name:'Priya'})");
+        cypher("MERGE (:Person {id:'p1', name:'Priya'})");
+        assert_eq!(cypher("MATCH (p:Person) RETURN count(p) AS n"), r#"[{"n":1}]"#);
+    }
+
+    /// v16 → v17: every asset row and every image a chat saved point into `assets/`; nothing else in a message changes.
+    #[test]
+    fn v16_paths_move_into_the_one_assets_folder() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            r#"INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m', 'Standup', 1, 1);
+               INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c', 'Chat', 1, 1);
+               INSERT INTO assets (id, kind, path, meeting_id, created_at) VALUES ('r', 'recording', 'recordings/m.wav', 'm', 1);
+               INSERT INTO assets (id, kind, path, preview_path, chat_id, created_at) VALUES ('i', 'image', 'images/x.png', 'images/x.thumb.jpg', 'c', 1);
+               INSERT INTO chat_messages (id, chat_id, seq, role, data, created_at)
+                   VALUES ('q', 'c', 0, 'model', '{"parts":[{"text":"see images/ folder"},{"output":{"meta":{"image":{"path":"images/x.png"}}}}]}', 1);
+               UPDATE meta SET value = '16' WHERE key = 'schema_version';"#,
+        )
+        .expect("v16 rows");
+
+        migrate_schema(&conn, &test_secrets()).expect("upgrade");
+
+        let paths: Vec<(String, Option<String>)> = conn
+            .prepare("SELECT path, preview_path FROM assets ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            paths,
+            vec![
+                ("assets/x.png".into(), Some("assets/x.thumb.jpg".into())),
+                ("assets/m.wav".into(), None)
+            ]
+        );
+        let data: String = conn
+            .query_row("SELECT data FROM chat_messages", [], |r| r.get(0))
+            .unwrap();
+        assert!(
+            data.contains(r#""path":"assets/x.png""#) && data.contains("see images/ folder"),
+            "{data}"
+        );
+        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+    }
+
+    /// v17 → v18: vectors carry over knowing their owner and whether it is kept; index state is remade without its hash;
+    /// a kept file can no longer have a parent.
+    #[test]
+    fn v17_vectors_learn_their_owner_and_the_library() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let vector = format!("[{}]", vec!["0.1"; DEFAULT_DIM as usize].join(","));
+        conn.execute_batch(&format!(
+            "DROP TRIGGER assets_kept_bi; DROP TRIGGER assets_kept_bu; DROP TRIGGER assets_kept_au;
+             DROP TABLE vec_chunks; DROP TABLE index_state;
+             CREATE VIRTUAL TABLE vec_chunks USING vec0(chunk_id INTEGER PRIMARY KEY, owner_kind TEXT PARTITION KEY, embedding float[{DEFAULT_DIM}]);
+             CREATE TABLE index_state (owner_kind TEXT NOT NULL, owner_id TEXT NOT NULL, text_hash TEXT NOT NULL, version INTEGER NOT NULL,
+                 state TEXT NOT NULL, error TEXT, attempted_at INTEGER NOT NULL, PRIMARY KEY (owner_kind, owner_id));
+             INSERT INTO assets (id, kind, path, created_at, kept) VALUES ('f', 'file', 'assets/f.pdf', 1, 1);
+             INSERT INTO chunks (owner_kind, owner_id, chunk_index, chunk_text, chunk_type) VALUES ('file', 'f', 0, 'Q3 pricing', 'page');
+             INSERT INTO vec_chunks (chunk_id, owner_kind, embedding) VALUES (last_insert_rowid(), 'file', '{vector}');
+             INSERT INTO index_state VALUES ('file', 'f', 'h', 1, 'ready', NULL, 0);
+             UPDATE meta SET value = '17' WHERE key = 'schema_version';"
+        ))
+        .expect("v17 tables");
+
+        migrate_schema(&conn, &test_secrets()).expect("upgrade");
+
+        let (owner, kept): (String, i64) = conn
+            .query_row("SELECT owner_id, kept FROM vec_chunks", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((owner.as_str(), kept), ("f", 1));
+        let hash: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('index_state') WHERE name = 'text_hash'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hash, 0);
+        conn.execute_batch("INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c', 'Chat', 1, 1);")
+            .unwrap();
+        assert!(
+            conn.execute("UPDATE assets SET chat_id = 'c' WHERE id = 'f'", [])
+                .is_err(),
+            "a kept file can't have a parent"
+        );
+        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn v15_search_pieces_move_into_the_one_index() {
+        let conn = open_test_db();
+        init_db(&conn);
+        // The v15 search tables, as they were (each owner's pieces, keyword index and vectors apart).
+        conn.execute_batch(&format!(
+            "DROP TRIGGER meetings_chunks_ad; DROP TRIGGER chats_chunks_ad; DROP TRIGGER files_source_ad; DROP TRIGGER assets_kept_au; DROP TABLE vec_chunks; DROP TABLE chunks_fts; DROP TABLE chunks;
+             CREATE TABLE chunks (id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+                 chunk_index INTEGER NOT NULL, chunk_text TEXT NOT NULL, chunk_type TEXT NOT NULL DEFAULT 'transcript',
+                 start_pos INTEGER, end_pos INTEGER, UNIQUE(meeting_id, chunk_index));
+             CREATE TABLE chat_chunks (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+                 chunk_index INTEGER NOT NULL, chunk_text TEXT NOT NULL, chunk_type TEXT NOT NULL DEFAULT 'turn', UNIQUE(chat_id, chunk_index));
+             CREATE VIRTUAL TABLE chunks_fts USING fts5(chunk_text, content=chunks, content_rowid=id);
+             CREATE VIRTUAL TABLE chat_chunks_fts USING fts5(chunk_text, content=chat_chunks, content_rowid=id);
+             CREATE TRIGGER chunks_ai AFTER INSERT ON chunks BEGIN INSERT INTO chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text); END;
+             CREATE TRIGGER chat_chunks_ai AFTER INSERT ON chat_chunks BEGIN INSERT INTO chat_chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text); END;
+             CREATE VIRTUAL TABLE vec_chunks USING vec0(chunk_id INTEGER PRIMARY KEY, embedding float[{DEFAULT_DIM}]);
+             CREATE VIRTUAL TABLE chat_vec_chunks USING vec0(chunk_id INTEGER PRIMARY KEY, embedding float[{DEFAULT_DIM}]);
+             INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m', 'Standup', 1, 1);
+             INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c', 'Chat', 1, 1);
+             INSERT INTO chunks (meeting_id, chunk_index, chunk_text) VALUES ('m', 0, 'budget review');
+             INSERT INTO chat_chunks (chat_id, chunk_index, chunk_text) VALUES ('c', 0, 'budget question');
+             UPDATE meta SET value = '15' WHERE key = 'schema_version';"
+        ))
+        .expect("v15 search tables");
+
+        migrate_schema(&conn, &test_secrets()).expect("upgrade");
+
+        let owners: Vec<String> = conn
+            .prepare("SELECT c.owner_kind || ':' || c.owner_id FROM chunks_fts f JOIN chunks c ON c.id = f.rowid WHERE chunks_fts MATCH 'budget' ORDER BY 1")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            owners,
+            ["chat:c", "meeting:m"],
+            "both pieces moved, keyword index rebuilt"
+        );
+        let left: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('chat_chunks', 'chat_chunks_fts', 'chat_vec_chunks', 'meeting_chunks_v15')", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 0, "the old tables are gone");
+        conn.execute("DELETE FROM chats WHERE id = 'c'", []).unwrap();
+        let chat_pieces: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chunks WHERE owner_kind = 'chat'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(chat_pieces, 0, "an owner's delete trigger is in place");
+    }
+
+    #[test]
+    fn schema_creates_all_tables() {
+        let conn = open_test_db();
+        init_db(&conn);
+
+        let expected_tables = vec![
+            "meta",
+            "meetings",
+            "transcripts",
+            "summaries",
+            "assets",
+            "purge_queue",
+            "notes",
+            "todos",
+            "reminders",
+            "chats",
+            "chat_messages",
+            "dictations",
+            "settings",
+            "providers",
+            "categories",
+            "meeting_categories",
+            "chunks",
+            "chunks_fts",
+            "vec_chunks",
+            "usage_log",
+            "tool_calls",
+            // GraphQLite's own (it creates and owns them; an update that renames them fails here).
+            "nodes",
+            "edges",
+            "node_labels",
+            "property_keys",
+        ];
+
+        let mut stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+            .expect("prepare");
+
+        let existing: Vec<String> = stmt
+            .query_map([], |row| row.get(0))
+            .expect("query")
+            .filter_map(|r| r.ok())
+            .collect();
+
+        for table in &expected_tables {
+            assert!(existing.contains(&table.to_string()), "missing table: {}", table);
+        }
+
+        // Verify meta entries
+        let sv: String = conn
+            .query_row("SELECT value FROM meta WHERE key='schema_version'", [], |row| {
+                row.get(0)
+            })
+            .expect("schema_version");
+        assert_eq!(sv, SCHEMA_VERSION.to_string());
+
+        let model: String = conn
+            .query_row("SELECT value FROM meta WHERE key='embedding_model'", [], |row| {
+                row.get(0)
+            })
+            .expect("embedding_model");
+        assert_eq!(model, DEFAULT_MODEL);
+    }
+
+    #[test]
+    fn a_v13_database_keeps_its_usage_and_gains_audio_seconds() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "INSERT INTO usage_log (id, timestamp, category, provider, model) VALUES ('old', 1, 'summary', 'openai', 'gpt');
+             ALTER TABLE usage_log DROP COLUMN audio_seconds;",
+        )
+        .unwrap();
+        write_schema_version(&conn, 13).unwrap();
+        migrate_schema(&conn, &test_secrets()).expect("v13 upgrades");
+        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+        let seconds: f64 = conn
+            .query_row("SELECT audio_seconds FROM usage_log WHERE id = 'old'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(seconds, 0.0, "the old row stays, with no audio");
+    }
+
+    #[test]
+    fn foreign_keys_cascade_on_meeting_delete() {
+        let conn = open_test_db();
+        init_db(&conn);
+
+        let now = now_test_millis();
+
+        // Insert meeting
+        conn.execute(
+            "INSERT INTO meetings (id, title, created_at, updated_at) VALUES (?1, ?2, ?3, ?4)",
+            params!["m1", "Test Meeting", now, now],
+        )
+        .expect("insert meeting");
+
+        // Insert children
+        conn.execute(
+            "INSERT INTO transcripts (meeting_id, text, created_at) VALUES (?1, ?2, ?3)",
+            params!["m1", "Hello world", now],
+        )
+        .expect("insert transcript");
+        conn.execute(
+            "INSERT INTO summaries (meeting_id, overview, data, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["m1", "", "{}", now, now],
+        )
+        .expect("insert summary");
+        conn.execute(
+            "INSERT INTO notes (id, meeting_id, text, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["n1", "m1", "a note", now, now],
+        )
+        .expect("insert note");
+        conn.execute(
+            "INSERT INTO todos (id, meeting_id, text, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["t1", "m1", "do thing", "ai", now],
+        )
+        .expect("insert todo");
+        conn.execute(
+            "INSERT INTO chunks (owner_kind, owner_id, chunk_index, chunk_text, chunk_type) VALUES ('meeting', ?1, ?2, ?3, 'transcript')",
+            params!["m1", 0, "chunk text"],
+        )
+        .expect("insert chunk");
+        conn.execute(
+            "INSERT INTO assets (id, kind, path, meeting_id, created_at) VALUES (?1, 'recording', ?2, ?3, ?4)",
+            params!["r1", "recordings/test.wav", "m1", now],
+        )
+        .expect("insert recording");
+
+        // Insert category + meeting_category
+        conn.execute(
+            "INSERT INTO categories (id, name, created_at) VALUES (?1, ?2, ?3)",
+            params!["cat1", "Design", now],
+        )
+        .expect("insert category");
+        conn.execute(
+            "INSERT INTO meeting_categories (meeting_id, category_id) VALUES (?1, ?2)",
+            params!["m1", "cat1"],
+        )
+        .expect("insert meeting_category");
+
+        // Insert chat linked to meeting
+        conn.execute(
+            "INSERT INTO chats (id, title, meeting_id, created_at, last_message_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["c1", "Chat 1", "m1", now, now],
+        )
+        .expect("insert chat");
+
+        // Delete meeting — should cascade
+        conn.execute("DELETE FROM meetings WHERE id = ?1", params!["m1"])
+            .expect("delete meeting");
+
+        // Assert cascaded deletions
+        let transcript_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM transcripts WHERE meeting_id = ?1",
+                params!["m1"],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(transcript_count, 0, "transcript should cascade-delete");
+
+        let summary_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM summaries WHERE meeting_id = ?1",
+                params!["m1"],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(summary_count, 0, "summary should cascade-delete");
+
+        let notes_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM notes WHERE meeting_id = ?1", params!["m1"], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(notes_count, 0, "notes should cascade-delete");
+
+        let todos_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM todos WHERE meeting_id = ?1", params!["m1"], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(todos_count, 0, "todos should cascade-delete");
+
+        let chunks_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM chunks WHERE owner_kind = 'meeting' AND owner_id = ?1",
+                params!["m1"],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(chunks_count, 0, "chunks should cascade-delete");
+
+        let assets_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM assets WHERE meeting_id = ?1",
+                params!["m1"],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(assets_count, 0, "assets should cascade-delete");
+        let queued: String = conn
+            .query_row("SELECT ref FROM purge_queue WHERE kind = 'file'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(queued, "recordings/test.wav", "a deleted asset queues its file");
+
+        let mc_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM meeting_categories WHERE meeting_id = ?1",
+                params!["m1"],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(mc_count, 0, "meeting_categories should cascade-delete");
+
+        // Chat should survive but meeting_id set to NULL
+        let chat_meeting_id: Option<String> = conn
+            .query_row("SELECT meeting_id FROM chats WHERE id = ?1", params!["c1"], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(chat_meeting_id, None, "chat meeting_id should be SET NULL");
+
+        // Category should survive
+        let cat_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM categories WHERE id = ?1", params!["cat1"], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(cat_count, 1, "category should survive");
+    }
+
+    #[test]
+    fn check_constraints_reject_invalid_enum_values() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let now = now_test_millis();
+
+        // Insert meeting (required for FK)
+        conn.execute(
+            "INSERT INTO meetings (id, title, created_at, updated_at) VALUES (?1, ?2, ?3, ?4)",
+            params!["m1", "Test", now, now],
+        )
+        .expect("insert meeting");
+
+        // todos.source CHECK
+        let err = conn.execute(
+            "INSERT INTO todos (id, meeting_id, text, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["t1", "m1", "do", "invalid_source", now],
+        );
+        assert!(err.is_err(), "todos.source should reject invalid value");
+
+        // reminders.status CHECK
+        conn.execute(
+            "INSERT INTO todos (id, meeting_id, text, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["t2", "m1", "do", "ai", now],
+        )
+        .expect("insert todo for reminder test");
+        let err = conn.execute(
+            "INSERT INTO reminders (todo_id, notification_id, fire_at, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["t2", 1, now, "invalid_status", now],
+        );
+        assert!(err.is_err(), "reminders.status should reject invalid value");
+
+        // chat_messages.role CHECK
+        conn.execute(
+            "INSERT INTO chats (id, title, created_at, last_message_at) VALUES (?1, ?2, ?3, ?4)",
+            params!["c1", "Chat", now, now],
+        )
+        .expect("insert chat");
+        let err = conn.execute(
+            "INSERT INTO chat_messages (id, chat_id, seq, role, text, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!["msg1", "c1", 0, "bot", "hi", now],
+        );
+        assert!(err.is_err(), "chat_messages.role should reject 'bot'");
+    }
+
+    #[test]
+    fn unique_constraint_rejects_duplicate_chat_message_seq() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let now = now_test_millis();
+
+        conn.execute(
+            "INSERT INTO chats (id, title, created_at, last_message_at) VALUES (?1, ?2, ?3, ?4)",
+            params!["c1", "Chat", now, now],
+        )
+        .expect("insert chat");
+
+        conn.execute(
+            "INSERT INTO chat_messages (id, chat_id, seq, role, text, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!["msg1", "c1", 0, "user", "first", now],
+        )
+        .expect("insert first message");
+
+        let err = conn.execute(
+            "INSERT INTO chat_messages (id, chat_id, seq, role, text, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!["msg2", "c1", 0, "model", "dupe", now],
+        );
+        assert!(err.is_err(), "UNIQUE(chat_id, seq) should reject duplicate");
+    }
+
+    #[test]
+    fn foreign_key_rejects_invalid_parent() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let now = now_test_millis();
+
+        let err = conn.execute(
+            "INSERT INTO transcripts (meeting_id, text, created_at) VALUES (?1, ?2, ?3)",
+            params!["nonexistent", "text", now],
+        );
+        assert!(err.is_err(), "should reject transcript with nonexistent meeting_id");
+
+        let err = conn.execute(
+            "INSERT INTO chunks (meeting_id, chunk_index, chunk_text) VALUES (?1, ?2, ?3)",
+            params!["nonexistent", 0, "text"],
+        );
+        assert!(err.is_err(), "should reject chunk with nonexistent meeting_id");
+    }
+
+    #[test]
+    fn migration_is_transactional_no_partial_apply() {
+        let conn = open_test_db();
+
+        // Table doesn't exist yet because migrate_schema() hasn't run
+        let has_meta: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='meta'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map(|c| c > 0)
+            .unwrap_or(false);
+        assert!(!has_meta, "meta table should not exist before migration");
+
+        migrate_schema(&conn, &test_secrets()).expect("migrate");
+
+        // After migration, schema_version is current
+        let sv: String = conn
+            .query_row("SELECT value FROM meta WHERE key='schema_version'", [], |r| r.get(0))
+            .expect("schema_version");
+        assert_eq!(sv, SCHEMA_VERSION.to_string());
+
+        // Running migrate_schema again is idempotent
+        migrate_schema(&conn, &test_secrets()).expect("migrate again");
+        let sv2: String = conn
+            .query_row("SELECT value FROM meta WHERE key='schema_version'", [], |r| r.get(0))
+            .expect("schema_version");
+        assert_eq!(sv2, SCHEMA_VERSION.to_string());
+    }
+
+    fn now_test_millis() -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64
+    }
+
+    #[test]
+    fn a_new_embedding_model_drops_old_vectors_once() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let now = now_test_millis();
+        conn.execute(
+            "INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m1', 'M', ?1, ?1)",
+            params![now],
+        )
+        .expect("insert meeting");
+        let vector = format!("[{}]", vec!["0.1"; DEFAULT_DIM as usize].join(","));
+        conn.execute("INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding) VALUES (1, 'meeting', 'm1', 0, ?1)", params![vector]).expect("insert vector");
+        conn.execute("UPDATE meta SET value = 'old-model' WHERE key = 'embedding_model'", [])
+            .expect("set old model");
+
+        migrate_schema(&conn, &test_secrets()).expect("migrate");
+
+        let vectors: i64 = conn
+            .query_row("SELECT COUNT(*) FROM vec_chunks", [], |r| r.get(0))
+            .unwrap();
+        let model: String = conn
+            .query_row("SELECT value FROM meta WHERE key = 'embedding_model'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!((vectors, model.as_str()), (0, DEFAULT_MODEL));
+
+        conn.execute("INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding) VALUES (2, 'meeting', 'm1', 0, ?1)", params![vector]).expect("insert vector");
+        migrate_schema(&conn, &test_secrets()).expect("migrate again");
+        let kept: i64 = conn
+            .query_row("SELECT COUNT(*) FROM vec_chunks", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(kept, 1, "the same model keeps its vectors");
+    }
+}

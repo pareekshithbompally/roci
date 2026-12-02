@@ -1,4 +1,4 @@
-//! Builds `CMakeLists.txt` here (llama.cpp and Roci's shim) against the ggml transcribe-cpp-sys installed, and links every
+//! Builds `CMakeLists.txt` here (llama.cpp and the shim) against the ggml transcribe-cpp-sys installed, and links every
 //! static library it produced. ggml is linked once, by transcribe-cpp-sys.
 
 use std::env;
@@ -19,11 +19,11 @@ fn main() {
         .define("LLAMA_BUILD_APP", "OFF")
         .define("LLAMA_OPENSSL", "OFF")
         .define("LLAMA_SUBPROCESS", "OFF")
-        .build_target("roci-llama")
+        .build_target("llama-shim")
         .build();
     link_static_libraries(&out.join("build"));
     println!("cargo:rustc-link-lib=c++");
-    println!("cargo:rerun-if-changed=shim/roci_llama.cpp");
+    println!("cargo:rerun-if-changed=shim/llama_shim.cpp");
     println!("cargo:rerun-if-changed=CMakeLists.txt");
     println!("cargo:rerun-if-changed=../llama.cpp/src");
     println!("cargo:rerun-if-changed=../llama.cpp/common");

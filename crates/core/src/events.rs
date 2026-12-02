@@ -1,0 +1,153 @@
+//! The one event stream: everything core announces (a meeting saved, indexing progressed, a download moved on) goes out
+//! as an `Event` on a tokio broadcast channel. The api crate passes it to the apps; core modules subscribe to it too
+//! (the search indexer follows saves).
+
+use serde::Serialize;
+use tokio::sync::broadcast;
+
+/// How many events a slow subscriber may fall behind before it misses some.
+const CHANNEL_CAPACITY: usize = 1024;
+
+/// Every event core sends. Variants are named in the past tense: they say what happened.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    // store
+    /// The database opened and is ready.
+    StoreOpened,
+
+    // meetings
+    /// A meeting was created or changed; read it again.
+    MeetingUpdated { meeting_id: String },
+    /// A meeting was deleted.
+    MeetingDeleted { meeting_id: String },
+    /// A call app started using the microphone and looks like a call.
+    CallDetected { app_name: String, bundle_id: String },
+
+    // sessions
+    /// A chat's messages were saved.
+    ChatSaved { session_id: String },
+    /// A chat was deleted.
+    ChatDeleted { session_id: String },
+
+    // library
+    /// A file was added to the library or to a chat.
+    FileAdded { asset_id: String },
+
+    // search
+    /// The indexer moved on: `done` of `total` sources indexed.
+    IndexProgressed { done: u64, total: u64 },
+    /// One source's index state changed.
+    SourceIndexed {
+        owner_kind: String,
+        owner_id: String,
+        state: String,
+    },
+
+    // models
+    /// A model download moved on.
+    ModelDownloadProgressed {
+        model_id: String,
+        downloaded_bytes: u64,
+        total_bytes: u64,
+    },
+    /// A model download finished, failed or was cancelled.
+    ModelDownloadFinished { model_id: String, error: Option<String> },
+    /// A local model was loaded or unloaded.
+    ModelLoadChanged { model_id: String, loaded: bool },
+
+    // recording
+    /// A recording started.
+    RecordingStarted { meeting_id: String },
+    /// A recording stopped.
+    RecordingStopped { meeting_id: String },
+    /// A recording was paused or resumed.
+    RecordingPauseChanged { meeting_id: String, paused: bool },
+    /// Audio levels were measured (each 0.0–1.0).
+    LevelMeasured { microphone: f32, system: f32 },
+    /// The input device changed.
+    InputDeviceChanged { name: Option<String> },
+
+    // transcription
+    /// A live transcript moved on.
+    LiveTextUpdated {
+        meeting_id: Option<String>,
+        committed: String,
+        tentative: String,
+    },
+
+    // speech
+    /// Read-aloud started a chunk of text.
+    SpeechChunkStarted { index: u32 },
+    /// Read-aloud finished or was stopped.
+    SpeechFinished,
+
+    // integrations
+    /// Hex reported a finished meeting.
+    HexMeetingFinished { hex_meeting_id: String },
+
+    // settings
+    /// A setting changed.
+    SettingChanged { key: String },
+    /// Permissions changed (a prompt was answered).
+    PermissionsChanged,
+}
+
+/// The sending side of the event stream. Cheap to clone; every clone sends to the same subscribers.
+#[derive(Debug, Clone)]
+pub struct Events {
+    sender: broadcast::Sender<Event>,
+}
+
+impl Default for Events {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Events {
+    pub fn new() -> Self {
+        let (sender, _) = broadcast::channel(CHANNEL_CAPACITY);
+        Self { sender }
+    }
+
+    /// Sends an event to every subscriber. With none, it is dropped.
+    pub fn send_event(&self, event: Event) {
+        let _ = self.sender.send(event);
+    }
+
+    /// A new subscriber, which sees every event sent from now on.
+    pub fn subscribe_events(&self) -> broadcast::Receiver<Event> {
+        self.sender.subscribe()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn every_subscriber_sees_events_sent_after_it_subscribed() {
+        let events = Events::new();
+        events.send_event(Event::StoreOpened);
+        let mut first = events.subscribe_events();
+        let mut second = events.subscribe_events();
+        events.send_event(Event::MeetingUpdated {
+            meeting_id: "m1".into(),
+        });
+        let expected = Event::MeetingUpdated {
+            meeting_id: "m1".into(),
+        };
+        assert_eq!(first.recv().await.unwrap(), expected);
+        assert_eq!(second.recv().await.unwrap(), expected);
+    }
+
+    #[test]
+    fn events_serialize_with_a_snake_case_type() {
+        let json = serde_json::to_value(Event::IndexProgressed { done: 1, total: 2 }).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "type": "index_progressed", "done": 1, "total": 2 })
+        );
+    }
+}

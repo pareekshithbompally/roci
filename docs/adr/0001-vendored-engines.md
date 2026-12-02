@@ -7,7 +7,7 @@ The old app builds three C/C++ code bases: llama.cpp (chat, embeddings, voices),
 
 ## Decision
 - `crates/core/vendor/` holds `llama.cpp/`, `transcribe.cpp/`, `patches/`, `graphqlite/` and `llama-sys/`.
-- `llama-sys` is a path dependency of core, renamed from `roci-llama-sys` to `llama-sys` (the app name is only for the five listed packages). It becomes a workspace member, but it is vendored code, not a sixth crate of ours.
+- `llama-sys` is a path dependency of core, renamed from `roci-llama-sys` to `llama-shim-sys` (the app name is only for the five listed packages). It is excluded from the workspace with the rest of `vendor/`: vendored code, not a sixth crate of ours.
 - The transcribe.cpp `[patch.crates-io]` moves to the root `Cargo.toml`.
 - GraphQLite is compiled by `crates/core/build.rs` against the SQLite header of `libsqlite3-sys`. Upgrading rusqlite means moving `libsqlite3-sys` with it.
 - Silero VAD (`silero-vad-v6.2-F32.gguf`) moves to `crates/core/resources/`; the Mac app bundles it and passes its path in `Paths`.

@@ -3,6 +3,7 @@ node_modules
 dist
 *.local
 src-tauri/**/target
+/target
 src-tauri/binaries
 
 # Logs

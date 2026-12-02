@@ -33,15 +33,15 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] The step is done when no row is left unassigned: 486 files in 258 rows, plus the files outside the four folders. ADRs 0001–0011 record the decisions.
 
 ## Step 2 — Workspace and `crates/core`
-- [ ] Set up the root `Cargo.toml` as a workspace with five members: core, ai, api, ffi and cli. It sets edition 2024, rust-version 1.91, the shared `[lints]` and `[workspace.dependencies]`. Package names are `roci-*`.
-- [ ] Move `engines/llama-sys` and `transcribe.cpp` to wherever `core::models` and `core::transcription` build them from. The ADR records where they go and keeps the `[patch.crates-io]` entry.
+- [x] Set up the root `Cargo.toml` as a workspace with five members: core, ai, api, ffi and cli. It sets edition 2024, rust-version 1.91, the shared `[lints]` and `[workspace.dependencies]`. Package names are `roci-*`.
+- [x] Move `engines/llama-sys` and `transcribe.cpp` to wherever `core::models` and `core::transcription` build them from. The ADR records where they go and keeps the `[patch.crates-io]` entry.
 - [ ] Create these modules and nothing else: store, search, knowledge, memories, sessions, meetings, recording, transcription, speech, models, library, secrets, settings, integrations, events, error.
 - [ ] Move the logic with its behavior unchanged, renaming to the conventions as I go. That means `verb_noun` function names, newtype IDs, `*_at` fields in i64 Unix ms, and one `thiserror` Error.
 - [ ] Replace each Tauri dependency:
   - `AppHandle` and `emit` become `core::events`, a tokio broadcast of `Event` whose variants are in the past tense.
   - `tauri::async_runtime` becomes tokio.
   - Tauri paths become a `Paths` struct passed in at startup.
-- [ ] Open an existing database: a test builds a database with the 1.13.5 schema, and `core` opens it unchanged. Any schema change gets a migration in `core::store`.
+- [x] Open an existing database: a test builds a database with the 1.13.5 schema, and `core` opens it unchanged. Any schema change gets a migration in `core::store`.
 - [ ] Test hybrid search ranking and graph queries.
 - [ ] Test model downloads: resume with HTTP Range from the partial file, and the SHA-256 check before use (ADR 0008).
 - [ ] Run fmt, clippy `-D warnings` and the tests for this crate before moving on.

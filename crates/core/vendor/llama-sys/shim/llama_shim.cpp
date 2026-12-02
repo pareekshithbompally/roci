@@ -1,4 +1,4 @@
-// Roci's C surface over llama.cpp: plain C types in and out, strings returned malloc'd for the caller to free.
+// The C surface over llama.cpp: plain C types in and out, strings returned malloc'd for the caller to free.
 
 #include <cstdlib>
 #include <cstring>
@@ -9,7 +9,7 @@
 
 extern "C" {
 
-void roci_llama_free_string(char * value) {
+void llama_shim_free_string(char * value) {
     std::free(value);
 }
 
@@ -27,14 +27,14 @@ void roci_llama_free_string(char * value) {
 #include "json.h"
 #include "sampling.h"
 
-using roci_event_fn      = void (*)(void * user, const char * event_json);
-using roci_checkpoint_fn = void (*)(void);
+using shim_event_fn      = void (*)(void * user, const char * event_json);
+using shim_checkpoint_fn = void (*)(void);
 
-static roci_checkpoint_fn g_checkpoint = nullptr;
+static shim_checkpoint_fn g_checkpoint = nullptr;
 static std::mutex         g_cancel_lock;
 static std::set<uint64_t> g_cancelled;
 
-struct roci_llama_chat {
+struct llama_shim_chat {
     llama_model *             model = nullptr;
     llama_context *           ctx   = nullptr;
     common_chat_templates_ptr templates;
@@ -63,11 +63,11 @@ static char * error_json(const std::string & message) {
     return reply_json(value);
 }
 
-static void emit(roci_event_fn on_event, void * user, const common_json & event) {
+static void emit(shim_event_fn on_event, void * user, const common_json & event) {
     on_event(user, event.dump().c_str());
 }
 
-static void emit_text(roci_event_fn on_event, void * user, const std::string & text) {
+static void emit_text(shim_event_fn on_event, void * user, const std::string & text) {
     if (text.empty()) {
         return;
     }
@@ -77,7 +77,7 @@ static void emit_text(roci_event_fn on_event, void * user, const std::string & t
     emit(on_event, user, event);
 }
 
-static void emit_deltas(roci_event_fn on_event, void * user, const common_chat_msg & before, const common_chat_msg & after) {
+static void emit_deltas(shim_event_fn on_event, void * user, const common_chat_msg & before, const common_chat_msg & after) {
     for (const auto & diff : common_chat_msg_diff::compute_diffs(before, after)) {
         emit_text(on_event, user, diff.content_delta);
     }
@@ -134,7 +134,7 @@ static bool cap_thinking(common_params_sampling & sampling, const common_chat_se
 }
 
 // Decodes `prompt` after the part of it the context already holds, in batches, with a checkpoint after each.
-static void decode_prompt(roci_llama_chat * chat, const std::vector<llama_token> & prompt) {
+static void decode_prompt(llama_shim_chat * chat, const std::vector<llama_token> & prompt) {
     size_t keep = 0;
     while (keep < chat->cached.size() && keep < prompt.size() && chat->cached[keep] == prompt[keep]) {
         ++keep;
@@ -159,7 +159,7 @@ static bool ends_with_stop(const std::string & text, const std::vector<std::stri
     });
 }
 
-// Each model's context settings, in one place: its open and its measurement (`roci_llama_measure`) use the same ones, so
+// Each model's context settings, in one place: its open and its measurement (`llama_shim_measure`) use the same ones, so
 // llama.cpp's dry run measures exactly what the load will allocate.
 static llama_context_params chat_context_params(int n_ctx) {
     llama_context_params params = llama_context_default_params();
@@ -185,12 +185,12 @@ static llama_context_params voice_context_params() {
 
 extern "C" {
 
-void roci_llama_set_checkpoint(roci_checkpoint_fn hook) {
+void llama_shim_set_checkpoint(shim_checkpoint_fn hook) {
     g_checkpoint = hook;
 }
 
 // Loads a chat model with a context of `n_ctx` tokens; NULL with `*error` set (malloc'd) on failure.
-roci_llama_chat * roci_llama_chat_open(const char * path, int n_ctx, char ** error) {
+llama_shim_chat * llama_shim_chat_open(const char * path, int n_ctx, char ** error) {
     llama_backend_init();
     llama_model * model = llama_model_load_from_file(path, llama_model_default_params());
     if (model == nullptr) {
@@ -203,14 +203,14 @@ roci_llama_chat * roci_llama_chat_open(const char * path, int n_ctx, char ** err
         *error = strdup("the model's context could not be created");
         return nullptr;
     }
-    auto * chat      = new roci_llama_chat();
+    auto * chat      = new llama_shim_chat();
     chat->model      = model;
     chat->ctx        = ctx;
     chat->templates  = common_chat_templates_init(model, "");
     return chat;
 }
 
-void roci_llama_chat_close(roci_llama_chat * chat) {
+void llama_shim_chat_close(llama_shim_chat * chat) {
     if (chat == nullptr) {
         return;
     }
@@ -220,14 +220,14 @@ void roci_llama_chat_close(roci_llama_chat * chat) {
 }
 
 // Stops the reply with this stream id at its next token (or before it starts).
-void roci_llama_cancel(uint64_t stream_id) {
+void llama_shim_cancel(uint64_t stream_id) {
     std::lock_guard<std::mutex> guard(g_cancel_lock);
     g_cancelled.insert(stream_id);
 }
 
 // One reply to an OpenAI-style request (messages, tools, json_schema, sampling, max_tokens, stream_id): text arrives on
 // `on_event` as it is generated, tool calls when it ends. Returns {"ok", "promptTokens", "completionTokens", "cancelled"}.
-char * roci_llama_chat_reply(roci_llama_chat * chat, const char * request_json, roci_event_fn on_event, void * user) {
+char * llama_shim_chat_reply(llama_shim_chat * chat, const char * request_json, shim_event_fn on_event, void * user) {
     common_sampler * sampler = nullptr;
     try {
         const common_json request = common_json::parse(request_json);
@@ -308,13 +308,13 @@ char * roci_llama_chat_reply(roci_llama_chat * chat, const char * request_json, 
 
 // ---- Embeddings: one model whose context pools each text into one vector (the model's own pooling, e.g. last token).
 
-struct roci_llama_embedder {
+struct llama_shim_embedder {
     llama_model *   model = nullptr;
     llama_context * ctx   = nullptr;
 };
 
 // The unit-length vector of one text; throws when the model cannot read it.
-static std::vector<float> embed_one(roci_llama_embedder * embedder, const std::string & text) {
+static std::vector<float> embed_one(llama_shim_embedder * embedder, const std::string & text) {
     const llama_vocab * vocab = llama_model_get_vocab(embedder->model);
     std::vector<llama_token> tokens = common_tokenize(vocab, text, true, true);
     const size_t room = llama_n_batch(embedder->ctx);
@@ -338,7 +338,7 @@ static std::vector<float> embed_one(roci_llama_embedder * embedder, const std::s
 extern "C" {
 
 // Loads an embedding model with a context of `n_ctx` tokens (a text longer than that is cut); NULL with `*error` set.
-roci_llama_embedder * roci_llama_embed_open(const char * path, int n_ctx, char ** error) {
+llama_shim_embedder * llama_shim_embed_open(const char * path, int n_ctx, char ** error) {
     llama_backend_init();
     llama_model * model = llama_model_load_from_file(path, llama_model_default_params());
     if (model == nullptr) {
@@ -351,13 +351,13 @@ roci_llama_embedder * roci_llama_embed_open(const char * path, int n_ctx, char *
         *error = strdup("the model's context could not be created");
         return nullptr;
     }
-    auto * embedder  = new roci_llama_embedder();
+    auto * embedder  = new llama_shim_embedder();
     embedder->model  = model;
     embedder->ctx    = ctx;
     return embedder;
 }
 
-void roci_llama_embed_close(roci_llama_embedder * embedder) {
+void llama_shim_embed_close(llama_shim_embedder * embedder) {
     if (embedder == nullptr) {
         return;
     }
@@ -367,7 +367,7 @@ void roci_llama_embed_close(roci_llama_embedder * embedder) {
 }
 
 // Unit-length vectors for a JSON array of texts, in order, with a checkpoint after each: {"ok", "vectors"}.
-char * roci_llama_embed(roci_llama_embedder * embedder, const char * texts_json) {
+char * llama_shim_embed(llama_shim_embedder * embedder, const char * texts_json) {
     try {
         const common_json texts   = common_json::parse(texts_json);
         common_json       vectors = common_json::array();
@@ -395,7 +395,7 @@ char * roci_llama_embed(roci_llama_embedder * embedder, const char * texts_json)
 #include "mtmd-helper.h"
 #include "mtmd.h"
 
-struct roci_llama_voice {
+struct llama_shim_voice {
     llama_model *             model = nullptr;
     llama_context *           ctx   = nullptr;
     mtmd_context *            mtmd  = nullptr;
@@ -403,7 +403,7 @@ struct roci_llama_voice {
 };
 
 // The voice bitmap for `name`, else the model's first predefined voice; null for a model without voices.
-static mtmd_bitmap * voice_bitmap(roci_llama_voice * voice, const char * name) {
+static mtmd_bitmap * voice_bitmap(llama_shim_voice * voice, const char * name) {
     if (mtmd_gen_audio_get_info(voice->mtmd).n_voices <= 0) {
         return nullptr;
     }
@@ -412,7 +412,7 @@ static mtmd_bitmap * voice_bitmap(roci_llama_voice * voice, const char * name) {
 }
 
 // Runs the speech prompt, then one frame per step until the model ends the speech; a checkpoint after each step.
-static void generate_frames(roci_llama_voice * voice, mtmd_helper_gen_audio * gen, const mtmd_helper_gen_audio_inp & inp) {
+static void generate_frames(llama_shim_voice * voice, mtmd_helper_gen_audio * gen, const mtmd_helper_gen_audio_inp & inp) {
     if (mtmd_helper_gen_audio_set_input(gen, &inp) != 0) {
         throw std::runtime_error("the speech model rejected the text");
     }
@@ -450,7 +450,7 @@ static void generate_frames(roci_llama_voice * voice, mtmd_helper_gen_audio * ge
 extern "C" {
 
 // Loads a speech model and its audio projector; NULL with `*error` set when either fails or the pair cannot speak.
-roci_llama_voice * roci_llama_voice_open(const char * path, const char * projector, char ** error) {
+llama_shim_voice * llama_shim_voice_open(const char * path, const char * projector, char ** error) {
     llama_backend_init();
     llama_model * model = llama_model_load_from_file(path, llama_model_default_params());
     if (model == nullptr) {
@@ -470,7 +470,7 @@ roci_llama_voice * roci_llama_voice_open(const char * path, const char * project
         *error = strdup("the model and its projector cannot speak");
         return nullptr;
     }
-    auto * voice      = new roci_llama_voice();
+    auto * voice      = new llama_shim_voice();
     voice->model      = model;
     voice->ctx        = ctx;
     voice->mtmd       = mtmd;
@@ -478,7 +478,7 @@ roci_llama_voice * roci_llama_voice_open(const char * path, const char * project
     return voice;
 }
 
-void roci_llama_voice_close(roci_llama_voice * voice) {
+void llama_shim_voice_close(llama_shim_voice * voice) {
     if (voice == nullptr) {
         return;
     }
@@ -490,7 +490,7 @@ void roci_llama_voice_close(roci_llama_voice * voice) {
 
 // Speaks `text` with the named voice (NULL: the model's first) in `lang` (NULL: the model's own); the WAV goes to
 // `*wav` (malloc'd, `*wav_len` bytes). 0 on success, else -1 with `*error` set.
-int roci_llama_speak(roci_llama_voice * voice, const char * text, const char * voice_name, const char * lang, unsigned char ** wav,
+int llama_shim_speak(llama_shim_voice * voice, const char * text, const char * voice_name, const char * lang, unsigned char ** wav,
                      size_t * wav_len, char ** error) {
     mtmd_helper_gen_audio * gen = nullptr;
     try {
@@ -528,7 +528,7 @@ int roci_llama_speak(roci_llama_voice * voice, const char * text, const char * v
     }
 }
 
-void roci_llama_free_bytes(unsigned char * bytes) {
+void llama_shim_free_bytes(unsigned char * bytes) {
     std::free(bytes);
 }
 
@@ -544,10 +544,10 @@ void roci_llama_free_bytes(unsigned char * bytes) {
 
 #include <dispatch/dispatch.h>
 
-using roci_pressure_fn = void (*)(int level);
+using shim_pressure_fn = void (*)(int level);
 
 static dispatch_source_t g_pressure    = nullptr;
-static roci_pressure_fn  g_on_pressure = nullptr;
+static shim_pressure_fn  g_on_pressure = nullptr;
 
 static void pressure_event(void *) {
     const unsigned long level = dispatch_source_get_data(g_pressure);
@@ -572,7 +572,7 @@ extern "C" {
 
 // {"ok", "footprint", "footprintPeak", "available"} in bytes; footprintPeak is the highest since launch, available how
 // much more the app may use (0 when unknown).
-char * roci_llama_memory(void) {
+char * llama_shim_memory(void) {
     task_vm_info_data_t    info  = {};
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     const bool read = task_info(mach_task_self(), TASK_VM_INFO, (task_info_t) &info, &count) == KERN_SUCCESS;
@@ -585,7 +585,7 @@ char * roci_llama_memory(void) {
 }
 
 // Calls `on_pressure` (1 = warning, 2 = critical) whenever the system reports memory pressure; set once.
-void roci_llama_watch_pressure(roci_pressure_fn on_pressure) {
+void llama_shim_watch_pressure(shim_pressure_fn on_pressure) {
     if (g_pressure != nullptr) {
         return;
     }
@@ -608,7 +608,7 @@ void roci_llama_watch_pressure(roci_pressure_fn on_pressure) {
 extern "C" {
 
 // {"ok", "contextTokens"?, "chatTemplate"?} for the GGUF at `path`.
-char * roci_llama_model_info(const char * path) {
+char * llama_shim_model_info(const char * path) {
     gguf_init_params params = { /*no_alloc =*/ true, /*ctx =*/ nullptr };
     gguf_context * gguf = gguf_init_from_file(path, params);
     if (gguf == nullptr) {
@@ -646,7 +646,7 @@ static ggml_type kv_type_of(const char * name) {
 // {"ok", "bytes", "contextTokens"} for the GGUF at `path` run as llama-server runs it (4 slots on one unified KV cache)
 // with a context of `n_ctx` tokens (0: the model's own) and a KV cache of `kv_type`: weights, KV cache and compute
 // buffers as llama.cpp sizes them, measured with nothing allocated and no weights read.
-char * roci_llama_project_memory(const char * path, int n_ctx, const char * kv_type) {
+char * llama_shim_project_memory(const char * path, int n_ctx, const char * kv_type) {
     common_params params;
     params.model.path   = path;
     params.n_ctx        = n_ctx;
@@ -681,7 +681,7 @@ char * roci_llama_project_memory(const char * path, int n_ctx, const char * kv_t
 // llama.cpp's own dry run (`common_fit_measure`, nothing allocated): its KV cache and compute buffers. The weights are mapped
 // from the file, so they don't count; a voice's audio projector is read into memory, so its file size does.
 // {"ok", "bytes"}.
-char * roci_llama_measure(int role, const char * path, int n_ctx, const char * projector) {
+char * llama_shim_measure(int role, const char * path, int n_ctx, const char * projector) {
     llama_backend_init();
     try {
         const llama_model_params   mparams = llama_model_default_params();

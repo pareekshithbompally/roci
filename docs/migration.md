@@ -307,7 +307,7 @@ The brief's folders don't hold everything the old Rust and AI layer did. These f
 | Old path | New home | Swift P2 | Deleted |
 |---|---|---|---|
 | `src-tauri/engines/llama.cpp/` (665 files) | core (`crates/core/vendor/llama.cpp`) | | |
-| `src-tauri/engines/llama-sys/` (5 files) | core (`crates/core/vendor/llama-sys`, package `llama-sys`) | | |
+| `src-tauri/engines/llama-sys/` (5 files) | core (`crates/core/vendor/llama-sys`, package `llama-shim-sys`) | | |
 | `src-tauri/engines/transcribe.cpp/` (1,920 files) | core (`crates/core/vendor/transcribe.cpp`) | | |
 | `src-tauri/engines/patches/` (2 files) | core (`crates/core/vendor/patches`) | | |
 | `src-tauri/resources/silero-vad-v6.2-F32.gguf` | core::transcription (`crates/core/resources/`) | | |
