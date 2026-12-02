@@ -72,6 +72,11 @@ pub enum Event {
     LevelMeasured { microphone: f32, system: f32 },
     /// The input device changed.
     InputDeviceChanged { name: Option<String> },
+    /// One level-meter frame of what the recording writes, about every 80 ms; also the capture's heartbeat. `levels`
+    /// is 48 bars (0–255), `level` the RMS and `peak` the loudest sample (each 0.0–1.0).
+    LevelFrameMeasured { levels: Vec<u8>, level: f32, peak: f32 },
+    /// The call offered by `CallDetected` (same `bundle_id`) ended, was muted or its snooze ran out: withdraw the offer.
+    CallOfferWithdrawn { bundle_id: String },
 
     // transcription
     /// A live transcript moved on.

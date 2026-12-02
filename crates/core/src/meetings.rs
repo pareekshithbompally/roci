@@ -4,6 +4,7 @@
 //! one row). The functions here take the store: they run that work on the blocking pool, then announce the change
 //! (`MeetingUpdated` / `MeetingDeleted`) and remove files a delete queued.
 
+pub mod call_detection;
 pub mod call_links;
 pub mod categories;
 pub mod notes;

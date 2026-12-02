@@ -1,0 +1,717 @@
+//! The microphone: resolving, opening, and following the input, and choosing its stream format.
+
+#[cfg(target_os = "macos")]
+use std::ffi::c_void;
+#[cfg(target_os = "macos")]
+use std::sync::Once;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::time::{Duration, Instant};
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{
+    BufferSize, Device, SampleFormat, SizedSample, Stream, StreamConfig, SupportedBufferSize, SupportedStreamConfig,
+};
+use parking_lot::Mutex;
+
+use crate::{Error, Result};
+
+#[cfg(target_os = "macos")]
+use super::lid;
+#[cfg(target_os = "macos")]
+use super::transport::{Transport, read_transport};
+
+static AUDIO_SERVICE_RESTART_GENERATION: AtomicU64 = AtomicU64::new(0);
+static INPUT_ROUTE_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Bumped when coreaudiod restarts (or, on iPhone, the media services reset); every open stream reopens.
+pub(crate) fn note_audio_service_restarted() {
+    AUDIO_SERVICE_RESTART_GENERATION.fetch_add(1, Ordering::AcqRel);
+}
+
+pub(crate) fn get_audio_service_restart_generation() -> u64 {
+    AUDIO_SERVICE_RESTART_GENERATION.load(Ordering::Acquire)
+}
+
+/// Advances when the default input, the input list, or the lid changes, so the input resolves again.
+pub(crate) fn get_input_route_generation() -> u64 {
+    INPUT_ROUTE_GENERATION.load(Ordering::Acquire)
+}
+
+/// Also called by iPhone's audio-session route changes (`recording::watch_audio_session`).
+pub(crate) fn note_input_route_changed() {
+    INPUT_ROUTE_GENERATION.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Registers the listeners behind the generation counters; their callbacks only bump a counter.
+#[cfg(target_os = "macos")]
+pub(crate) fn watch_input_devices() {
+    #[repr(C)]
+    struct AudioObjectPropertyAddress {
+        m_selector: u32,
+        m_scope: u32,
+        m_element: u32,
+    }
+
+    type PropertyListenerProc = unsafe extern "C" fn(u32, u32, *const AudioObjectPropertyAddress, *mut c_void) -> i32;
+
+    unsafe extern "C" {
+        fn AudioObjectAddPropertyListener(
+            in_object_id: u32,
+            in_address: *const AudioObjectPropertyAddress,
+            in_listener: PropertyListenerProc,
+            in_client_data: *mut c_void,
+        ) -> i32;
+    }
+
+    unsafe extern "C" fn on_service_restarted(
+        _in_object_id: u32,
+        _in_number_addresses: u32,
+        _in_addresses: *const AudioObjectPropertyAddress,
+        _in_client_data: *mut c_void,
+    ) -> i32 {
+        tracing::warn!("CoreAudio daemon (coreaudiod) restarted; recovering microphone stream");
+        note_audio_service_restarted();
+        0
+    }
+
+    unsafe extern "C" fn on_inputs_changed(
+        _in_object_id: u32,
+        _in_number_addresses: u32,
+        _in_addresses: *const AudioObjectPropertyAddress,
+        _in_client_data: *mut c_void,
+    ) -> i32 {
+        note_input_route_changed();
+        0
+    }
+
+    static REGISTER: Once = Once::new();
+    REGISTER.call_once(|| {
+        const SYSTEM_OBJECT: u32 = 1;
+        const SERVICE_RESTARTED_SELECTOR: u32 = u32::from_be_bytes(*b"srst");
+        const DEFAULT_INPUT_SELECTOR: u32 = u32::from_be_bytes(*b"dIn ");
+        const DEVICES_SELECTOR: u32 = u32::from_be_bytes(*b"dev#");
+        const GLOBAL_SCOPE: u32 = u32::from_be_bytes(*b"glob");
+        let listeners: [(u32, PropertyListenerProc); 3] = [
+            (SERVICE_RESTARTED_SELECTOR, on_service_restarted),
+            (DEFAULT_INPUT_SELECTOR, on_inputs_changed),
+            (DEVICES_SELECTOR, on_inputs_changed),
+        ];
+        for (selector, listener) in listeners {
+            let addr = AudioObjectPropertyAddress {
+                m_selector: selector,
+                m_scope: GLOBAL_SCOPE,
+                m_element: 0,
+            };
+            let status =
+                unsafe { AudioObjectAddPropertyListener(SYSTEM_OBJECT, &addr, listener, std::ptr::null_mut()) };
+            if status != 0 {
+                tracing::warn!(status, "could not watch CoreAudio input devices");
+            }
+        }
+        // Closing the lid switches the built-in mic off without changing the device list or default.
+        lid::watch_lid(note_input_route_changed);
+    });
+}
+
+pub(crate) struct AudioInput {
+    _stream: Stream,
+    chunks: Receiver<Vec<f32>>,
+    pub(crate) sample_rate: u32,
+    pub(crate) device_name: String,
+    stream_errors: Receiver<String>,
+    restart_generation: u64,
+    /// When the stream opened or last delivered a chunk.
+    last_delivery: Mutex<Instant>,
+}
+
+/// A running stream delivers even silence every few ms; this long without audio means it silently stopped.
+const STREAM_STALL_TIMEOUT: Duration = Duration::from_secs(4);
+
+pub(crate) enum AudioInputEvent {
+    Chunk { samples: Vec<f32> },
+    Timeout,
+    StreamFailed(String),
+}
+
+/// What resolving and opening the input found.
+pub(crate) enum Opened {
+    Input(Box<AudioInput>),
+    /// The input resolved to the device already open, which was kept.
+    Unchanged,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum InputTarget {
+    /// The OS's default input.
+    SystemDefault,
+    /// A real input standing in for a missing or lid-closed default; never virtual or Continuity.
+    StandIn(usize),
+}
+
+#[cfg(target_os = "macos")]
+const LID_CLOSED_ERROR: &str = "the built-in microphone is off while the lid is closed";
+const NO_MICROPHONE_ERROR: &str = "no microphone is available";
+
+impl AudioInput {
+    fn open_device(device: Device, device_name: String) -> Result<Self> {
+        #[cfg(target_os = "macos")]
+        watch_input_devices();
+        let restart_generation = get_audio_service_restart_generation();
+        let started = start_stream_with_fallback(&device, &device_name)?;
+
+        Ok(Self {
+            _stream: started.stream,
+            chunks: started.chunks,
+            sample_rate: started.sample_rate,
+            device_name,
+            stream_errors: started.stream_errors,
+            restart_generation,
+            last_delivery: Mutex::new(Instant::now()),
+        })
+    }
+
+    pub(crate) fn recv_timeout(&self, timeout: Duration) -> AudioInputEvent {
+        if get_audio_service_restart_generation() != self.restart_generation {
+            return AudioInputEvent::StreamFailed("CoreAudio service restarted".into());
+        }
+        // A stream failure reported before or during the wait outranks any chunk delivered alongside it.
+        if let Ok(error) = self.stream_errors.try_recv() {
+            return AudioInputEvent::StreamFailed(error);
+        }
+        let received = self.chunks.recv_timeout(timeout);
+        if get_audio_service_restart_generation() != self.restart_generation {
+            return AudioInputEvent::StreamFailed("CoreAudio service restarted".into());
+        }
+        if let Ok(error) = self.stream_errors.try_recv() {
+            return AudioInputEvent::StreamFailed(error);
+        }
+        match received {
+            Ok(samples) => {
+                *self.last_delivery.lock() = Instant::now();
+                AudioInputEvent::Chunk { samples }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let stalled = self.last_delivery.lock().elapsed() >= STREAM_STALL_TIMEOUT;
+                if stalled {
+                    AudioInputEvent::StreamFailed("microphone stopped delivering audio".into())
+                } else {
+                    AudioInputEvent::Timeout
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                AudioInputEvent::StreamFailed("microphone audio channel disconnected".into())
+            }
+        }
+    }
+}
+
+/// The system default input, or a stand-in when it is missing or the built-in mic with the lid closed.
+#[cfg(target_os = "macos")]
+fn resolve_input(
+    names: &[String],
+    default: Option<&str>,
+    transport: impl Fn(usize) -> Transport,
+    lid_closed: bool,
+) -> std::result::Result<InputTarget, String> {
+    let position = |name: &str| names.iter().position(|listed| listed == name);
+    let is_built_in = |index: usize| transport(index) == Transport::BuiltIn;
+    let off = |index: usize| lid_closed && is_built_in(index);
+    let default_usable = !names.is_empty() && default.is_some_and(|name| !position(name).is_some_and(off));
+    if default_usable {
+        return Ok(InputTarget::SystemDefault);
+    }
+    // Virtual inputs can record silence and Continuity can prompt or fail, so neither stands in.
+    let usable = || {
+        (0..names.len())
+            .filter(|&index| !off(index) && !matches!(transport(index), Transport::Virtual | Transport::Continuity))
+    };
+    usable()
+        .find(|&index| is_built_in(index))
+        .or_else(|| usable().next())
+        .map(InputTarget::StandIn)
+        .ok_or_else(|| {
+            if (0..names.len()).any(off) {
+                LID_CLOSED_ERROR.into()
+            } else {
+                NO_MICROPHONE_ERROR.into()
+            }
+        })
+}
+
+/// Input devices with readable names; an unnamed device (a placeholder) cannot be opened, so it is skipped.
+#[cfg(target_os = "macos")]
+fn list_input_devices(host: &cpal::Host) -> Result<(Vec<Device>, Vec<String>)> {
+    Ok(host
+        .input_devices()
+        .map_err(|error| Error::Internal(format!("could not enumerate input devices: {error}")))?
+        .filter_map(|device| read_device_name(&device).map(|name| (device, name)))
+        .unzip())
+}
+
+/// The system default input with its name, or `None` when there is none or its name is unreadable.
+fn find_default_input(host: &cpal::Host) -> Option<(Device, String)> {
+    let device = host.default_input_device()?;
+    let name = read_device_name(&device)?;
+    Some((device, name))
+}
+
+/// The device's name, read directly because cpal's `Display` makes `to_string` panic on an unreadable name.
+fn read_device_name(device: &Device) -> Option<String> {
+    read_description_name(device.description())
+}
+
+fn read_description_name<E: std::fmt::Display>(
+    description: std::result::Result<cpal::DeviceDescription, E>,
+) -> Option<String> {
+    match description {
+        Ok(description) => Some(description.name().to_owned()),
+        Err(error) => {
+            tracing::debug!(%error, "skipping an input device whose name cannot be read");
+            None
+        }
+    }
+}
+
+/// iPhone and iPad: the input the audio session routes to (built-in, headset, AirPods); the session picks it, not the app.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn open_meeting_input(keep: Option<&str>) -> Result<Opened> {
+    let (device, name) =
+        find_default_input(&cpal::default_host()).ok_or_else(|| Error::Internal(NO_MICROPHONE_ERROR.into()))?;
+    if keep == Some(name.as_str()) {
+        return Ok(Opened::Unchanged);
+    }
+    Ok(Opened::Input(Box::new(AudioInput::open_device(device, name)?)))
+}
+
+/// Opens the meeting microphone, or keeps the open one named `keep` when it resolves to that again.
+#[cfg(target_os = "macos")]
+pub(crate) fn open_meeting_input(keep: Option<&str>) -> Result<Opened> {
+    let host = cpal::default_host();
+    let (devices, names) = list_input_devices(&host)?;
+    let (default, default_name) = find_default_input(&host).unzip();
+    let transports = devices.iter().map(read_transport).collect::<Vec<_>>();
+    let lid_closed = lid::is_lid_closed();
+    let target = resolve_input(&names, default_name.as_deref(), |index| transports[index], lid_closed)
+        .map_err(Error::Internal)?;
+    // Keeping the open device returns before logging, so an unchanged route logs nothing.
+    let (device, name) = match target {
+        InputTarget::StandIn(index) => (devices[index].clone(), names[index].clone()),
+        // Resolving to the default means there is one with a name.
+        InputTarget::SystemDefault => default
+            .clone()
+            .zip(default_name.clone())
+            .ok_or_else(|| Error::Internal(NO_MICROPHONE_ERROR.into()))?,
+    };
+    if keep == Some(name.as_str()) {
+        return Ok(Opened::Unchanged);
+    }
+    if let InputTarget::StandIn(_) = target {
+        tracing::warn!(
+            default = default_name.as_deref().unwrap_or("none"),
+            using = %name,
+            lid_closed,
+            "the system default input is off with the lid closed, or missing; using another microphone"
+        );
+    }
+    let input = AudioInput::open_device(device, name)?;
+    Ok(Opened::Input(Box::new(input)))
+}
+
+fn mix_channels<T>(samples: &[T], channels: usize, convert: impl Fn(&T) -> f32) -> Vec<f32> {
+    samples
+        .chunks(channels)
+        .map(|frame| frame.iter().map(&convert).sum::<f32>() / channels as f32)
+        .collect()
+}
+
+fn report_stream_error(sender: &SyncSender<String>, error: cpal::Error) {
+    if matches!(error.kind(), cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied) {
+        // Processor overloads are common as a cold device starts and do not stop the stream.
+        tracing::warn!(%error, "microphone stream glitched; continuing");
+        return;
+    }
+    // iPhone and iPad: a route change (including the one Record's own session setup causes) leaves the stream running;
+    // audio::session follows the route, and the stall timeout reopens a stream that really stopped.
+    if cfg!(target_os = "ios")
+        && matches!(
+            error.kind(),
+            cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::StreamInvalidated
+        )
+    {
+        tracing::info!(%error, "microphone route changed; continuing");
+        return;
+    }
+    tracing::error!(%error, "microphone stream failed");
+    let _ = sender.try_send(error.to_string());
+}
+
+fn build_stream<T: SizedSample>(
+    device: &Device,
+    config: &StreamConfig,
+    channels: usize,
+    sender: Sender<Vec<f32>>,
+    errors: SyncSender<String>,
+    convert: impl Fn(T) -> f32 + Send + 'static,
+) -> Result<Stream> {
+    device
+        .build_input_stream(
+            *config,
+            move |data: &[T], _info| {
+                let mono_samples = mix_channels(data, channels, |sample| convert(*sample));
+                let _ = sender.send(mono_samples);
+            },
+            move |error| report_stream_error(&errors, error),
+            None,
+        )
+        .map_err(|error| Error::Internal(format!("could not open {} microphone stream: {error}", T::FORMAT)))
+}
+
+/// A started microphone stream and the channels its callback feeds.
+struct StartedStream {
+    stream: Stream,
+    chunks: Receiver<Vec<f32>>,
+    stream_errors: Receiver<String>,
+    sample_rate: u32,
+}
+
+/// The most formats tried after a device refuses its default one.
+const MAX_ALTERNATIVE_INPUT_CONFIGS: usize = 12;
+
+/// Starts a stream in the default format, then the other listed formats, since some drivers refuse their default.
+fn start_stream_with_fallback(device: &Device, device_name: &str) -> Result<StartedStream> {
+    let supported = device
+        .default_input_config()
+        .map_err(|error| Error::Internal(format!("could not read the input device configuration: {error}")))?;
+    let error = match start_stream(device, &supported, BufferSize::Default) {
+        Ok(started) => return Ok(started),
+        Err(error) => error,
+    };
+    tracing::warn!(
+        error = error.to_string(),
+        device = %device_name,
+        "the microphone refused its default format; trying the others it lists"
+    );
+    // Some drivers refuse the default buffer but accept an explicit one, so each format tries both.
+    let mut candidates = list_fixed_buffer_sizes(supported.sample_rate(), supported.buffer_size())
+        .into_iter()
+        .map(|buffer| (supported, buffer))
+        .collect::<Vec<_>>();
+    for candidate in list_alternative_input_configs(device, &supported) {
+        candidates.push((candidate, BufferSize::Default));
+        for fixed in list_fixed_buffer_sizes(candidate.sample_rate(), candidate.buffer_size()) {
+            candidates.push((candidate, fixed));
+        }
+    }
+    for (candidate, buffer_size) in candidates {
+        match start_stream(device, &candidate, buffer_size) {
+            Ok(started) => {
+                tracing::info!(
+                    device = %device_name,
+                    format = %describe_config(&candidate),
+                    buffer = ?buffer_size,
+                    "opened the microphone in another format"
+                );
+                return Ok(started);
+            }
+            Err(error) => tracing::warn!(
+                error = error.to_string(),
+                device = %device_name,
+                buffer = ?buffer_size,
+                "the microphone refused another format"
+            ),
+        }
+    }
+    Err(error)
+}
+
+/// Explicit buffers: ~20 ms within the reported range, then raw 20 and 100 ms, as some ranges top out too short.
+fn list_fixed_buffer_sizes(rate: u32, reported: &SupportedBufferSize) -> Vec<BufferSize> {
+    let twenty_ms = (rate / 50).max(1);
+    let clamped = match *reported {
+        SupportedBufferSize::Range { min, max } if min <= max => twenty_ms.clamp(min, max),
+        _ => twenty_ms,
+    };
+    let mut sizes = Vec::with_capacity(3);
+    for frames in [clamped, twenty_ms, (rate / 10).max(1)] {
+        let size = BufferSize::Fixed(frames);
+        if !sizes.contains(&size) {
+            sizes.push(size);
+        }
+    }
+    sizes
+}
+
+fn is_supported_sample_format(format: SampleFormat) -> bool {
+    matches!(
+        format,
+        SampleFormat::F32 | SampleFormat::I16 | SampleFormat::U16 | SampleFormat::I32
+    )
+}
+
+/// Channels, rate, and sample format, for logs and errors.
+fn describe_config(config: &SupportedStreamConfig) -> String {
+    format!(
+        "{} channels, {} Hz, {:?}",
+        config.channels(),
+        config.sample_rate(),
+        config.sample_format()
+    )
+}
+
+/// The other formats `device` lists, at the default rate where allowed, minus `default` and duplicates.
+fn list_alternative_input_configs(device: &Device, default: &SupportedStreamConfig) -> Vec<SupportedStreamConfig> {
+    let ranges = match device.supported_input_configs() {
+        Ok(ranges) => ranges,
+        Err(error) => {
+            tracing::warn!(%error, "could not list the microphone's formats");
+            return Vec::new();
+        }
+    };
+    let mut candidates: Vec<SupportedStreamConfig> = Vec::new();
+    for range in ranges {
+        if !is_supported_sample_format(range.sample_format()) {
+            continue;
+        }
+        let (min, max) = (range.min_sample_rate(), range.max_sample_rate());
+        if min > max {
+            continue;
+        }
+        let rate = default.sample_rate().max(min).min(max);
+        let candidate = range.with_sample_rate(rate);
+        let same = |other: &SupportedStreamConfig| {
+            other.channels() == candidate.channels()
+                && other.sample_rate() == candidate.sample_rate()
+                && other.sample_format() == candidate.sample_format()
+        };
+        if same(default) || candidates.iter().any(same) {
+            continue;
+        }
+        candidates.push(candidate);
+        if candidates.len() >= MAX_ALTERNATIVE_INPUT_CONFIGS {
+            break;
+        }
+    }
+    candidates
+}
+
+/// Opens and starts a stream on `device` in `supported`'s format; the error names the refused format.
+fn start_stream(device: &Device, supported: &SupportedStreamConfig, buffer_size: BufferSize) -> Result<StartedStream> {
+    let sample_format = supported.sample_format();
+    let mut config: StreamConfig = (*supported).into();
+    config.buffer_size = buffer_size;
+    let sample_rate = config.sample_rate;
+    let channels = usize::from(config.channels);
+    let (sender, chunks) = mpsc::channel();
+    let (error_sender, stream_errors) = mpsc::sync_channel(1);
+    let stream = match sample_format {
+        SampleFormat::F32 => build_stream(device, &config, channels, sender, error_sender, |sample: f32| sample),
+        SampleFormat::I16 => build_stream(device, &config, channels, sender, error_sender, |sample: i16| {
+            sample as f32 / i16::MAX as f32
+        }),
+        SampleFormat::U16 => build_stream(device, &config, channels, sender, error_sender, |sample: u16| {
+            sample as f32 / 32768.0 - 1.0
+        }),
+        SampleFormat::I32 => build_stream(device, &config, channels, sender, error_sender, |sample: i32| {
+            sample as f32 / i32::MAX as f32
+        }),
+        format => Err(Error::Internal(format!(
+            "unsupported microphone sample format: {format:?}"
+        ))),
+    }
+    .and_then(|stream| {
+        stream
+            .play()
+            .map_err(|error| Error::Internal(format!("could not start microphone capture: {error}")))?;
+        Ok(stream)
+    })
+    // One message, so a log showing only the outer error still names the format and the driver's reason.
+    .map_err(|error| {
+        let cause = match error {
+            Error::Internal(message) => message,
+            other => other.to_string(),
+        };
+        Error::Internal(format!(
+            "could not open the microphone ({}): {cause}",
+            describe_config(supported)
+        ))
+    })?;
+    Ok(StartedStream {
+        stream,
+        chunks,
+        stream_errors,
+        sample_rate,
+    })
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    fn listed(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    fn built_in_at(at: usize) -> impl Fn(usize) -> Transport {
+        move |index| {
+            if index == at {
+                Transport::BuiltIn
+            } else {
+                Transport::Other
+            }
+        }
+    }
+
+    #[test]
+    fn a_headphone_jack_microphone_is_used_with_the_lid_closed() {
+        use InputTarget::{StandIn, SystemDefault};
+        let names = listed(&["MacBook Pro Microphone", "External Microphone"]);
+        // The jack input reads as Other, so only the internal one is off.
+        let transport = built_in_at(0);
+        assert_eq!(
+            resolve_input(&names, Some("External Microphone"), &transport, true),
+            Ok(SystemDefault)
+        );
+        assert_eq!(
+            resolve_input(&names, Some("MacBook Pro Microphone"), &transport, true),
+            Ok(StandIn(1))
+        );
+    }
+
+    #[test]
+    fn a_closed_lid_passes_over_the_built_in_microphone() {
+        use InputTarget::{StandIn, SystemDefault};
+        let names = listed(&["MacBook Pro Microphone", "Studio Display Microphone", "USB Mic"]);
+        let built_in = built_in_at(0);
+        let closed = |default| resolve_input(&names, default, &built_in, true);
+
+        // A built-in default stands in with the first other real input.
+        assert_eq!(closed(Some("MacBook Pro Microphone")), Ok(StandIn(1)));
+        // So does a missing default: never the built-in.
+        assert_eq!(closed(None), Ok(StandIn(1)));
+        // Another default is still followed.
+        assert_eq!(closed(Some("USB Mic")), Ok(SystemDefault));
+        // With the lid open the built-in microphone is used as before.
+        assert_eq!(
+            resolve_input(&names, Some("MacBook Pro Microphone"), &built_in, false),
+            Ok(SystemDefault)
+        );
+        // With nothing else to use, say why rather than record silence.
+        let only_built_in = listed(&["MacBook Pro Microphone"]);
+        for default in [Some("MacBook Pro Microphone"), None] {
+            assert_eq!(
+                resolve_input(&only_built_in, default, built_in_at(0), true),
+                Err(LID_CLOSED_ERROR.into())
+            );
+        }
+    }
+
+    #[test]
+    fn a_virtual_input_never_stands_in() {
+        use InputTarget::{StandIn, SystemDefault};
+        use Transport::{Bluetooth, BuiltIn, Other, Virtual};
+
+        // Lid closed, only the built-in microphone and Teams: say why.
+        let lid = listed(&["MacBook Pro Microphone", "Microsoft Teams Audio"]);
+        let lid_transports = |index: usize| [BuiltIn, Virtual][index];
+        assert_eq!(
+            resolve_input(&lid, Some("MacBook Pro Microphone"), lid_transports, true),
+            Err(LID_CLOSED_ERROR.into())
+        );
+        // A real input still stands in ahead of it.
+        let with_usb = listed(&["MacBook Pro Microphone", "Microsoft Teams Audio", "USB Mic"]);
+        let usb_transports = |index: usize| [BuiltIn, Virtual, Other][index];
+        assert_eq!(
+            resolve_input(&with_usb, Some("MacBook Pro Microphone"), usb_transports, true),
+            Ok(StandIn(2))
+        );
+        // Only a virtual input: nothing to record from.
+        let virtual_only = listed(&["Microsoft Teams Audio"]);
+        assert_eq!(
+            resolve_input(&virtual_only, None, |_| Virtual, false),
+            Err(NO_MICROPHONE_ERROR.into())
+        );
+        // A virtual default is used as named.
+        let headset = listed(&["Microsoft Teams Audio", "AirPods Pro"]);
+        let headset_transports = |index: usize| [Virtual, Bluetooth][index];
+        assert_eq!(
+            resolve_input(&headset, Some("Microsoft Teams Audio"), headset_transports, false),
+            Ok(SystemDefault)
+        );
+    }
+
+    #[test]
+    fn an_iphone_microphone_never_stands_in() {
+        use InputTarget::SystemDefault;
+        use Transport::{Bluetooth, BuiltIn, Continuity};
+
+        // Lid closed, only the built-in microphone and the iPhone: say why.
+        let lid = listed(&["MacBook Pro Microphone", "iPhone Microphone"]);
+        let lid_transports = |index: usize| [BuiltIn, Continuity][index];
+        assert_eq!(
+            resolve_input(&lid, Some("MacBook Pro Microphone"), lid_transports, true),
+            Err(LID_CLOSED_ERROR.into())
+        );
+        // An iPhone default is used as named.
+        let headset = listed(&["iPhone Microphone", "AirPods Pro"]);
+        let headset_transports = |index: usize| [Continuity, Bluetooth][index];
+        assert_eq!(
+            resolve_input(&headset, Some("iPhone Microphone"), headset_transports, false),
+            Ok(SystemDefault)
+        );
+    }
+
+    #[test]
+    fn an_unreadable_device_name_is_skipped_instead_of_panicking() {
+        let unreadable: std::result::Result<cpal::DeviceDescription, cpal::Error> =
+            Err(cpal::ErrorKind::DeviceNotAvailable.into());
+        assert_eq!(read_description_name(unreadable), None);
+        let readable: std::result::Result<_, cpal::Error> =
+            Ok(cpal::DeviceDescriptionBuilder::new("MacBook Pro Microphone")
+                .manufacturer("Apple Inc.")
+                .build());
+        assert_eq!(
+            read_description_name(readable).as_deref(),
+            Some("MacBook Pro Microphone")
+        );
+    }
+
+    #[test]
+    fn stream_failures_are_visible_to_the_audio_owner() {
+        let (sender, errors) = mpsc::sync_channel(1);
+
+        report_stream_error(
+            &sender,
+            cpal::Error::with_message(cpal::ErrorKind::StreamInvalidated, "Device sample rate changed"),
+        );
+
+        assert_eq!(errors.try_recv().unwrap(), "Device sample rate changed");
+    }
+
+    #[test]
+    fn overload_glitches_do_not_interrupt_the_stream() {
+        let (sender, errors) = mpsc::sync_channel(1);
+
+        report_stream_error(&sender, cpal::ErrorKind::Xrun.into());
+        report_stream_error(&sender, cpal::ErrorKind::RealtimeDenied.into());
+        assert!(errors.try_recv().is_err());
+
+        report_stream_error(&sender, cpal::ErrorKind::DeviceNotAvailable.into());
+        assert!(errors.try_recv().is_ok());
+    }
+
+    #[test]
+    fn fixed_buffers_go_past_a_short_reported_range() {
+        // A range that tops out at a 10 ms period still gets 20 ms and 100 ms.
+        let reported = SupportedBufferSize::Range { min: 144, max: 480 };
+        assert_eq!(
+            list_fixed_buffer_sizes(48_000, &reported),
+            vec![BufferSize::Fixed(480), BufferSize::Fixed(960), BufferSize::Fixed(4_800),]
+        );
+        assert_eq!(
+            list_fixed_buffer_sizes(48_000, &SupportedBufferSize::Unknown),
+            vec![BufferSize::Fixed(960), BufferSize::Fixed(4_800)]
+        );
+    }
+}
