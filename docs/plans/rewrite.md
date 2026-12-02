@@ -67,7 +67,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] Port the agent from `tool-orchestrator`: the loop (streaming, tool calls, max_turns, on_tool_call), step_guard, context_fit, citations and extras (title and follow-ups).
 - [ ] Port the tools, one file each, calling `core` directly.
 - [ ] Add MCP through rig-rmcp, including list_changed, and port structured output, image generation and prompts.
-- [ ] Check Rig 0.47.1's agent API before porting, and write ADRs for the step loop (step_guard and context_fit change the next request) and for deferred tools (`tool_search`).
+- [x] Check Rig 0.47.1's agent API before porting, and write ADRs for the step loop (0013, on rig-agent's hook) and for deferred tools (0014).
 - [ ] Test the agent loop against a mock model, and test every tool.
 
 ## Step 4 — `crates/api`
