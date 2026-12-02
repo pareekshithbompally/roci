@@ -1,0 +1,409 @@
+//! The one API the apps call: `Backend`, which combines core and ai. Every method is a thin `verb_noun` call into them,
+//! grouped by domain one file each, with failures as `ApiError`. Types that cross here are plain records (owned strings,
+//! numbers, lists, enums) so `crates/ffi` can export them unchanged.
+
+mod approvals;
+pub mod chat;
+mod error;
+pub mod events;
+mod knowledge;
+mod library;
+mod mcp;
+mod meetings;
+mod memories;
+mod models;
+mod providers;
+mod recording;
+mod search;
+mod secrets;
+mod sessions;
+mod settings;
+mod transcription;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Weak};
+
+use parking_lot::Mutex;
+use roci_ai::providers::apple_on_device::AppleOnDeviceModel;
+use roci_ai::providers::{OnDeviceRuntime, ProviderType, Runtimes, get_provider_type};
+use roci_core::events::{Event, Events};
+use roci_core::integrations::calendar::CalendarSource;
+use roci_core::integrations::hex::HexWatch;
+use roci_core::integrations::notifications::{Notifications, Notifier};
+use roci_core::library::DocumentReader;
+use roci_core::models::registry::sources::ResolvedModel;
+use roci_core::models::registry::{ModelProvider, SettingValues, read_setting_values};
+use roci_core::models::{Models, ModelsDev};
+use roci_core::search::Indexer;
+use roci_core::secrets::Secrets;
+use roci_core::speech::{Speech, VoiceRunner};
+use roci_core::store::Store;
+use roci_core::transcription::adapters::SpeechEngines;
+use roci_core::transcription::meeting_live::MeetingLive;
+use roci_core::transcription::pipeline::CancelToken;
+use roci_core::transcription::{AppleSpeech, Transcription};
+use roci_core::{KeychainItem, Paths};
+use serde::Serialize;
+use tokio::sync::broadcast::error::RecvError;
+
+pub use chat::{ChatEvent, ChatInput, ChatStream};
+pub use error::{ApiError, ApiResult};
+pub use events::{ApiEvent, ApprovalRequest, EventStream};
+pub use models::LocalModelInfo;
+pub use recording::RecordInput;
+
+use approvals::ChatApprovals;
+use events::OwnEvents;
+
+/// The Settings › Notifications kind for detected calls: muted, call detection idles.
+const DETECTED_CALLS_KIND: &str = "detectedCalls";
+/// The setting that holds Settings › Notifications.
+const NOTIFICATIONS_SETTING: &str = "notifications";
+
+/// What the app hands the backend at startup: where everything lives, the Keychain item for API keys, the app's
+/// display name (prompts name it), Hex's data folder, and the Apple frameworks the Mac app implements (docs/adr/0002;
+/// each absent one is reported by `capabilities()`).
+pub struct BackendConfig {
+    pub paths: Paths,
+    pub keychain: KeychainItem,
+    pub app_name: String,
+    /// The user's Application Support folder, where Hex keeps its files.
+    pub hex_data_dir: PathBuf,
+    pub apple_on_device: Option<Arc<dyn AppleOnDeviceModel>>,
+    pub apple_speech: Option<Arc<dyn AppleSpeech>>,
+    pub document_reader: Option<Arc<dyn DocumentReader>>,
+    pub calendar: Option<Arc<dyn CalendarSource>>,
+    pub notifier: Option<Arc<dyn Notifier>>,
+}
+
+/// Which features run here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct Capabilities {
+    /// Apple's on-device model (FoundationModels) for chat and summaries.
+    pub apple_on_device_model: bool,
+    /// Apple speech (SpeechAnalyzer) for transcription.
+    pub apple_speech: bool,
+    /// PDFs are read for search.
+    pub document_reader: bool,
+    /// Calendar events (reminders, call detection's calendar match).
+    pub calendar: bool,
+    /// System notifications.
+    pub notifications: bool,
+    /// Calls are detected (macOS, with notifications to offer them).
+    pub call_detection: bool,
+    /// The app ships llama-server: on-device models run in it; without it they run in this process.
+    pub llama_server: bool,
+    /// Search's local embedding model is downloaded (search matches meaning, not only words).
+    pub local_embedding_model: bool,
+    /// The system's audio can be recorded beside the microphone (macOS).
+    pub system_audio: bool,
+    /// MCP servers and coding-agent registrations.
+    pub mcp: bool,
+}
+
+/// The backend: one per app run. Cheap to clone; every clone is the same backend.
+#[derive(Clone)]
+pub struct Backend {
+    inner: Arc<Inner>,
+}
+
+pub(crate) struct Inner {
+    pub(crate) app_name: String,
+    pub(crate) hex_data_dir: PathBuf,
+    pub(crate) events: Events,
+    pub(crate) own_events: OwnEvents,
+    pub(crate) store: Store,
+    pub(crate) indexer: Indexer,
+    pub(crate) models: Models,
+    pub(crate) models_dev: ModelsDev,
+    pub(crate) transcription: Transcription,
+    pub(crate) meeting_live: MeetingLive,
+    pub(crate) speech: Speech,
+    pub(crate) engines: SpeechEngines,
+    pub(crate) notifications: Arc<Notifications>,
+    pub(crate) apple_on_device: Option<Arc<dyn AppleOnDeviceModel>>,
+    pub(crate) apple_speech: Option<Arc<dyn AppleSpeech>>,
+    pub(crate) document_reader: bool,
+    pub(crate) calendar: Option<Arc<dyn CalendarSource>>,
+    pub(crate) hex_watch: HexWatch,
+    pub(crate) notifier: bool,
+    pub(crate) call_detection: bool,
+    /// The step each meeting is running now, to cancel it.
+    pub(crate) running: Mutex<HashMap<String, CancelToken>>,
+    pub(crate) approvals: Arc<ChatApprovals>,
+}
+
+impl std::fmt::Debug for Backend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Backend")
+            .field("paths", self.inner.store.paths())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Backend {
+    /// Opens the database and starts everything that runs in the background. Call it inside a tokio runtime.
+    pub async fn start(config: BackendConfig) -> ApiResult<Backend> {
+        let BackendConfig {
+            paths,
+            keychain,
+            app_name,
+            hex_data_dir,
+            apple_on_device,
+            apple_speech,
+            document_reader,
+            calendar,
+            notifier,
+        } = config;
+
+        // The indexer's receiver is subscribed before the store opens, or it misses `StoreOpened` and launch indexing
+        // never runs (search::start_search).
+        let events = Events::new();
+        let indexer_events = events.subscribe_events();
+        let store = Store::open_store(paths.clone(), events.clone(), Secrets::new(keychain)).await?;
+        // Before anything lists, loads or indexes a model.
+        store
+            .run_blocking(|conn| roci_core::models::apply_saved_model_directory(conn))
+            .await?;
+        let models = Models::new(paths.clone(), events.clone());
+        let indexer = roci_core::search::start_search(store.clone(), indexer_events, &models, document_reader.clone());
+
+        // models.dev's catalog loads behind startup: model facts and prices use the seed until it is in.
+        let models_dev = ModelsDev::new(&paths, events.clone());
+        tokio::spawn({
+            let models_dev = models_dev.clone();
+            async move { models_dev.ensure_loaded().await }
+        });
+
+        let transcription = Transcription::new(events.clone());
+        let meeting_live = MeetingLive::new(events.clone());
+        let voices = if paths.llama_server.is_some() {
+            VoiceRunner::Server
+        } else {
+            VoiceRunner::InProcess(models.engine().clone())
+        };
+        let speech = Speech::new(Arc::new(paths.clone()), events.clone(), voices);
+        let engines = SpeechEngines {
+            transcription: transcription.clone(),
+            apple_speech: apple_speech.clone(),
+            hex_data_dir: hex_data_dir.clone(),
+            models_dev: models_dev.clone(),
+        };
+        // A saved cloud transcription choice moves to the default local engine (docs/adr/0016).
+        if let Err(error) = roci_core::transcription::catalog::replace_cloud_speech_choice(&store).await {
+            tracing::error!("the saved transcription choice couldn't be checked: {error}");
+        }
+        models.watch_memory_pressure({
+            let transcription = transcription.clone();
+            move || transcription.release_idle_model()
+        });
+
+        let notifications = Arc::new(Notifications::new(notifier.clone(), events.clone()));
+        let call_detection = cfg!(target_os = "macos") && notifier.is_some();
+        if call_detection {
+            let watched = Arc::downgrade(&notifications);
+            notifications.on_muted_changed(move || apply_call_detection_mute(&watched));
+        }
+        if let Err(error) = notifications.reload_muted_kinds(&store).await {
+            tracing::error!("muted notification kinds not read: {error}");
+        }
+        follow_notification_setting(&store, &notifications);
+        if call_detection && let Err(error) = roci_core::meetings::call_detection::start_call_detection(&store) {
+            tracing::error!("call detection not started: {error}");
+        }
+
+        let own_events = OwnEvents::new();
+        let approvals = Arc::new(ChatApprovals::new(store.clone(), own_events.clone()));
+        Ok(Backend {
+            inner: Arc::new(Inner {
+                app_name,
+                hex_data_dir,
+                events,
+                own_events,
+                store,
+                indexer,
+                models,
+                models_dev,
+                transcription,
+                meeting_live,
+                speech,
+                engines,
+                notifications,
+                apple_on_device,
+                apple_speech,
+                document_reader: document_reader.is_some(),
+                calendar,
+                hex_watch: HexWatch::default(),
+                notifier: notifier.is_some(),
+                call_detection,
+                running: Mutex::default(),
+                approvals,
+            }),
+        })
+    }
+
+    /// Before the app quits: running meeting steps stop, llama-server and the MCP servers' processes end, and a running
+    /// recording's tracks are finished (the next launch mixes it).
+    pub async fn shutdown(&self) {
+        for (_, cancel) in self.inner.running.lock().drain() {
+            cancel.cancel();
+        }
+        self.inner.speech.stop_speech();
+        // MCP servers' child processes: wired when ai::mcp merges.
+        let stopped = tokio::task::spawn_blocking(|| {
+            roci_core::models::llama_server::stop_server();
+            #[cfg(target_os = "macos")]
+            roci_core::recording::abandon_recording();
+        })
+        .await;
+        if let Err(error) = stopped {
+            tracing::error!("shutdown cleanup failed: {error}");
+        }
+    }
+
+    /// Which features run here.
+    pub fn capabilities(&self) -> Capabilities {
+        let inner = &self.inner;
+        let paths = inner.store.paths();
+        let local_embedding_model = roci_core::models::catalog::find_search_embedder()
+            .is_ok_and(|model| roci_core::models::storage::is_installed(paths, model));
+        Capabilities {
+            apple_on_device_model: inner.apple_on_device.is_some(),
+            apple_speech: inner.apple_speech.is_some(),
+            document_reader: inner.document_reader,
+            calendar: inner.calendar.is_some(),
+            notifications: inner.notifier,
+            call_detection: inner.call_detection,
+            llama_server: paths.llama_server.as_ref().is_some_and(|path| path.exists()),
+            local_embedding_model,
+            system_audio: cfg!(target_os = "macos"),
+            mcp: false,
+        }
+    }
+
+    /// Every event from now on: core's and the API's own.
+    pub fn subscribe_events(&self) -> EventStream {
+        EventStream::new(self.inner.events.subscribe_events(), &self.inner.own_events)
+    }
+
+    pub(crate) fn store(&self) -> &Store {
+        &self.inner.store
+    }
+
+    /// The saved settings (each value parsed) and providers, as the model registry reads them.
+    pub(crate) async fn read_settings_and_providers(&self) -> roci_core::Result<(SettingValues, Vec<ModelProvider>)> {
+        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
+        let providers = roci_core::settings::list_providers(self.store())
+            .await?
+            .iter()
+            .map(ModelProvider::from_row)
+            .collect();
+        Ok((settings, providers))
+    }
+
+    /// What a model that doesn't call an API runs on: Apple's model, and this Mac's llama-server (started when needed)
+    /// or the engine in this process when the app ships no server.
+    pub(crate) async fn build_runtimes(&self, resolved: &ResolvedModel) -> roci_core::Result<Runtimes> {
+        let paths = self.store().paths().clone();
+        let on_device = match get_provider_type(&resolved.provider) {
+            ProviderType::OnDevice if paths.llama_server.is_some() => {
+                let address =
+                    tokio::task::spawn_blocking(move || roci_core::models::llama_server::get_server_address(&paths))
+                        .await??;
+                Some(OnDeviceRuntime::Server {
+                    base_url: format!("{address}/v1"),
+                })
+            }
+            ProviderType::OnDevice => Some(OnDeviceRuntime::InProcess {
+                engine: self.inner.models.engine().clone(),
+                tuning: HashMap::new(),
+            }),
+            _ => None,
+        };
+        Ok(Runtimes {
+            apple: self.inner.apple_on_device.clone(),
+            on_device,
+        })
+    }
+}
+
+/// The Notifications switch for detected calls reaches call detection, once Settings has given the switches.
+fn apply_call_detection_mute(notifications: &Weak<Notifications>) {
+    let Some(notifications) = notifications.upgrade() else {
+        return;
+    };
+    if notifications.is_muted_known() {
+        roci_core::meetings::call_detection::set_call_detection_muted(notifications.is_muted(DETECTED_CALLS_KIND));
+    }
+}
+
+/// Reads the muted kinds again whenever Settings › Notifications is saved (and after missed events, in case it was).
+fn follow_notification_setting(store: &Store, notifications: &Arc<Notifications>) {
+    let mut events = store.events().subscribe_events();
+    let store = store.clone();
+    let notifications = Arc::downgrade(notifications);
+    tokio::spawn(async move {
+        loop {
+            let reload = match events.recv().await {
+                Ok(Event::SettingChanged { key }) => key == NOTIFICATIONS_SETTING,
+                Ok(_) => false,
+                Err(RecvError::Lagged(_)) => true,
+                Err(RecvError::Closed) => return,
+            };
+            if !reload {
+                continue;
+            }
+            let Some(notifications) = notifications.upgrade() else {
+                return;
+            };
+            if let Err(error) = notifications.reload_muted_kinds(&store).await {
+                tracing::error!("muted notification kinds not read: {error}");
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::path::Path;
+
+    use super::{Backend, BackendConfig};
+
+    /// A backend on `dir` with none of the Apple frameworks, a Keychain item of its own, and a fresh models.dev catalog
+    /// already on disk (so starting fetches nothing).
+    pub(crate) async fn start_test_backend(dir: &Path) -> Backend {
+        let app_data = dir.join("app");
+        std::fs::create_dir_all(&app_data).unwrap();
+        let catalog = serde_json::json!({
+            "fetchedAt": roci_core::now_ms(),
+            "data": { "test": { "id": "test", "name": "Test", "models": {} } },
+        });
+        std::fs::write(app_data.join("models-dev.json"), catalog.to_string()).unwrap();
+        let paths = roci_core::Paths {
+            database: app_data.join("test.db"),
+            resources: dir.join("resources"),
+            logs: dir.join("logs"),
+            downloads: dir.join("downloads"),
+            llama_server: None,
+            app_data,
+        };
+        Backend::start(BackendConfig {
+            paths,
+            keychain: roci_core::KeychainItem {
+                service: "api-tests".into(),
+                account: "api-tests".into(),
+            },
+            app_name: "TestApp".into(),
+            hex_data_dir: dir.join("hex"),
+            apple_on_device: None,
+            apple_speech: None,
+            document_reader: None,
+            calendar: None,
+            notifier: None,
+        })
+        .await
+        .unwrap()
+    }
+}

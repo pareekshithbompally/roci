@@ -48,23 +48,23 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] Run fmt, clippy `-D warnings` and the tests for this crate before moving on.
 
 ### Loose ends from the core ports (close before step 2 is ticked)
-- [ ] Indexer start order: api subscribes the indexer's events receiver before `Store::open_store`, or launch indexing never runs.
+- [x] Indexer start order: api subscribes the indexer's events receiver before `Store::open_store`, or launch indexing never runs.
 - [x] models implements `search::Embedder` (with `is_installed`) and calls `Indexer::notify_embedder_ready` after a download and at launch; the old interactive and background GPU turns move into that implementation.
 - [x] search's private `DOCUMENT` and `FILE_NAME` copies, and its `SourceKind`, are replaced by library's constants and sessions' `ItemKind`.
-- [ ] The calendar change hook (`on_events_changed`) and the reminders list plumbing: wire to `CalendarSource` when api is built.
+- [x] The calendar change hook (`on_events_changed`) and the reminders list plumbing: wire to `CalendarSource` when api is built. (api: `list_calendar_events` reads `CalendarSource` and fills call links; the Mac app calls `report_calendar_changed` on EventKit's change notification, which sends `ApiEvent::CalendarChanged`; reminder rows via `save_reminder` / `set_reminder_status` / `list_due_reminders`.)
 - [x] llama_local finds the model by catalog revision (now also by file: `ModelFile`); the Gemma 4 file in the HF cache is another revision (`27cd68…` vs the catalog's `8903cb…`). Step 5's CLI run needs a way to name a model file directly.
-- [ ] Deleting a model must also tell transcription and speech to forget it (the old `local_model_remove` did); memory pressure must release speech-to-text through the `also` callback.
+- [x] Deleting a model must also tell transcription and speech to forget it (the old `local_model_remove` did); memory pressure must release speech-to-text through the `also` callback.
 - [x] models.dev loading (`src/services/modalities.ts`) and the TS model registry (`src/services/ai/models/*`, `jobModel.ts`, `image/catalog.ts`, `transcription/cred.ts`) still to port into core::models.
-- [ ] api builds `Transcription`, `Speech` and `Notifications`; passes `transcription.release_idle_model()` to `Models::watch_memory_pressure`; reloads muted kinds at start and on `SettingChanged { key: "notifications" }`; forwards notification answers to `receive_response`.
-- [ ] api's delete-model calls `transcription.forget_model` (on a blocking thread) or `speech.forget_model` before `Models::delete_model`.
-- [ ] Hex's data folder is passed as a parameter; decide whether it joins `Paths`.
+- [x] api builds `Transcription`, `Speech` and `Notifications`; passes `transcription.release_idle_model()` to `Models::watch_memory_pressure`; reloads muted kinds at start and on `SettingChanged { key: "notifications" }`; forwards notification answers to `receive_response`.
+- [x] api's delete-model calls `transcription.forget_model` (on a blocking thread) or `speech.forget_model` before `Models::delete_model`.
+- [x] Hex's data folder is passed as a parameter; decide whether it joins `Paths`. (Decided: it stays outside `Paths`, as `BackendConfig.hex_data_dir`: it is another app's folder, not ours.)
 - [x] ffi and cli need the Swift runtime rpath (`/usr/lib/swift`): set for every binary in `.cargo/config.toml`.
-- [ ] api passes a live-audio channel to `start_recording` and feeds transcription from it; the Mac app shows the System Audio Recording prompt itself and calls `set_call_detection_muted`.
-- [ ] api creates `ModelsDev` and calls `ensure_loaded`; the order is: subscribe events, `Store::open_store`, `search::start_search`.
-- [ ] The rest of `modelResolver.ts` (`keyedSelection`, `resolveChatModel`, `getProviderType`, `isManagedSDK`, `canListModels`) goes with ai::providers.
-- [ ] The agent loop must apply `ProviderModel.settings` and `make_chat_settings` to each request (Anthropic cache marker, thinking options, llama-server fields, web-search tools): Rig has no model-level hook for them.
-- [ ] `RunningTranscript` (live transcript tail for @-mentioned live meetings) is a closure the api supplies.
-- [ ] api: build `SpeechEngines`; call `replace_cloud_speech_choice` at startup; keep a `CancelToken` per meeting; read `autoTranscribe`; after `transcribe_meeting` returns `Done`, run `ai::structured::analyze_meeting` and save with `meetings::save_summary` (Step::Summarize).
+- [x] api passes a live-audio channel to `start_recording` and feeds transcription from it; the Mac app shows the System Audio Recording prompt itself and calls `set_call_detection_muted`.
+- [x] api creates `ModelsDev` and calls `ensure_loaded`; the order is: subscribe events, `Store::open_store`, `search::start_search`.
+- [x] The rest of `modelResolver.ts` (`keyedSelection`, `resolveChatModel`, `getProviderType`, `isManagedSDK`, `canListModels`) goes with ai::providers.
+- [x] The agent loop must apply `ProviderModel.settings` and `make_chat_settings` to each request (Anthropic cache marker, thinking options, llama-server fields, web-search tools): Rig has no model-level hook for them.
+- [x] `RunningTranscript` (live transcript tail for @-mentioned live meetings) is a closure the api supplies.
+- [x] api: build `SpeechEngines`; call `replace_cloud_speech_choice` at startup; keep a `CancelToken` per meeting; read `autoTranscribe`; after `transcribe_meeting` returns `Done`, run `ai::structured::analyze_meeting` and save with `meetings::save_summary` (Step::Summarize).
 - [ ] Imported audio other than WAV can't be decoded (no decoder dependency); decide whether the Mac app converts first.
 - [ ] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
@@ -83,10 +83,10 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] Model-facing text that names the app ("In Roci's chat…", "no text Roci can read") takes the display name from the identity values (ADR 0012) instead of the literal name.
 
 ## Step 4 — `crates/api`
-- [ ] Write `Backend` with async `verb_noun` methods grouped by domain: sessions, chat, meetings, recording, transcription, search, knowledge, memories, library, models, providers, mcp, settings and secrets.
-- [ ] Add `capabilities()` and `subscribe_events()`.
-- [ ] Make `stream_chat` yield `ChatEvent`, with variants TextDelta, ReasoningDelta, ToolCallStarted, ToolCallFinished, SourcesFound, Finished and Failed.
-- [ ] Return `ApiError { code, message }` for every error, with stable snake_case codes, and test the code mapping.
+- [x] Write `Backend` with async `verb_noun` methods grouped by domain: sessions, chat, meetings, recording, transcription, search, knowledge, memories, library, models, providers, mcp, settings and secrets.
+- [x] Add `capabilities()` and `subscribe_events()`.
+- [x] Make `stream_chat` yield `ChatEvent`, with variants TextDelta, ReasoningDelta, ToolCallStarted, ToolCallFinished, SourcesFound, Finished and Failed.
+- [x] Return `ApiError { code, message }` for every error, with stable snake_case codes, and test the code mapping.
 
 ## Step 5 — `crates/ffi`, `crates/cli`, scripts
 - [ ] Make `ffi` the UniFFI exports of Backend, its types, its streams and the `AppleOnDeviceModel` callback interface, with no logic. It is the only crate that depends on uniffi.

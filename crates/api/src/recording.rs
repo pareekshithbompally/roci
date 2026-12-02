@@ -1,0 +1,169 @@
+//! Recording: Record and Stop, with the in-call transcript fed from the recording's live audio, and what follows Stop
+//! (the old `meetingPipeline.recorded`).
+
+use std::sync::Arc;
+
+use roci_core::meetings::MeetingId;
+use roci_core::meetings::steps::Step;
+use roci_core::models::registry::read_setting_values;
+use roci_core::recording::permissions::{PermissionKind, PermissionState, get_permission_state};
+use roci_core::recording::{self, CaptureSource, MeetingSource, RecorderState, RecordingOptions, RecordingStart};
+use roci_core::transcription::meeting::TranscribeFrom;
+use roci_core::transcription::meeting_live::{ChunkTranscriber, JobTranscriber, LiveDraft};
+use serde::Deserialize;
+
+use crate::{ApiResult, Backend};
+
+/// The setting that transcribes a recording as soon as it stops.
+const AUTO_TRANSCRIBE_SETTING: &str = "autoTranscribe";
+
+/// What Record needs.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct RecordInput {
+    pub source: CaptureSource,
+    pub title: String,
+    pub calendar_event_id: Option<String>,
+    /// The calendar event as JSON, stored with the meeting.
+    pub calendar_meta: Option<String>,
+}
+
+fn list_sides(source: CaptureSource) -> &'static [MeetingSource] {
+    match source {
+        CaptureSource::System => &[MeetingSource::System],
+        CaptureSource::Microphone => &[MeetingSource::Microphone],
+        CaptureSource::SystemAndMicrophone => &[MeetingSource::Microphone, MeetingSource::System],
+    }
+}
+
+impl Backend {
+    /// Starts recording a new meeting. With a speech model that can run, its live audio is transcribed as it is
+    /// recorded (frames for a model that streams, chunks otherwise). A missing permission is an outcome, not an error.
+    pub async fn start_recording(&self, input: RecordInput) -> ApiResult<RecordingStart> {
+        let live = &self.inner.meeting_live;
+        let transcriber: Option<Arc<dyn ChunkTranscriber>> = match self.prepare_speech_job().await {
+            Ok(job) => Some(Arc::new(JobTranscriber {
+                job,
+                store: self.store().clone(),
+            })),
+            Err(error) => {
+                tracing::info!("recording without an in-call transcript: {error}");
+                None
+            }
+        };
+        let streaming = match &transcriber {
+            Some(transcriber) => {
+                live.prepare_live_streams(transcriber.as_ref(), list_sides(input.source))
+                    .await
+            }
+            None => false,
+        };
+        let (sender, receiver) = match transcriber {
+            Some(_) => {
+                let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+                (Some(sender), Some(receiver))
+            }
+            None => (None, None),
+        };
+        let options = RecordingOptions {
+            source: input.source,
+            title: input.title,
+            calendar_event_id: input.calendar_event_id,
+            calendar_meta: input.calendar_meta,
+            live_streaming: streaming,
+        };
+        let started = recording::start_recording(self.store(), options, sender).await;
+        match (&started, transcriber, receiver) {
+            (Ok(RecordingStart::Started { meeting_id }), Some(transcriber), Some(receiver)) => {
+                live.start_live_transcript(meeting_id.as_str(), transcriber, receiver, streaming);
+            }
+            _ => live.release_live_streams(),
+        }
+        Ok(started?)
+    }
+
+    /// Stops the recording; returns its meeting's id (None when none was running). Then, as before: with an in-call
+    /// transcript the meeting is transcribed from it at once, without one only when `autoTranscribe` is on; the summary
+    /// follows once the transcript is saved. `save_for_later` keeps a whole in-call transcript and runs nothing more.
+    pub async fn stop_recording(&self, save_for_later: bool) -> ApiResult<Option<String>> {
+        let Some(id) = recording::stop_recording(self.store()).await? else {
+            return Ok(None);
+        };
+        let live = self.inner.meeting_live.is_live_transcript_active(id.as_str());
+        let auto_transcribe = self
+            .store()
+            .run_blocking(|conn| read_setting_values(conn))
+            .await?
+            .get(AUTO_TRANSCRIBE_SETTING)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let backend = self.clone();
+        let meeting = id.clone();
+        if save_for_later {
+            if live {
+                tokio::spawn(async move { backend.keep_for_later(meeting).await });
+            }
+        } else if live || auto_transcribe {
+            let from = if live {
+                TranscribeFrom::AfterRecording
+            } else {
+                TranscribeFrom::Recording
+            };
+            tokio::spawn(async move {
+                if let Err(error) = backend.run_meeting_from(meeting.clone(), Step::Transcribe, from).await {
+                    tracing::error!(%meeting, "after recording: {error}");
+                }
+            });
+        }
+        Ok(Some(id.0))
+    }
+
+    /// Save for later: only the transcribe step, keeping the in-call transcript.
+    async fn keep_for_later(&self, id: MeetingId) {
+        let cancel = self.begin_running(&id);
+        if let Err(error) = self
+            .run_transcribe_step(&id, TranscribeFrom::KeepForLater, &cancel)
+            .await
+        {
+            tracing::error!(%id, "save for later: {error}");
+        }
+        self.end_running(&id);
+    }
+
+    pub async fn pause_recording(&self) {
+        recording::pause_recording(self.store()).await;
+    }
+
+    pub async fn resume_recording(&self) -> ApiResult<()> {
+        Ok(recording::resume_recording(self.store()).await?)
+    }
+
+    pub async fn get_recorder_state(&self) -> ApiResult<RecorderState> {
+        Ok(recording::get_recorder_state().await?)
+    }
+
+    /// The in-call transcript as the screen shows it.
+    pub fn get_live_draft(&self) -> LiveDraft {
+        self.inner.meeting_live.get_live_draft()
+    }
+
+    /// At launch: recordings a quit or crash cut off are mixed, and the meetings left mid-step run that step again
+    /// (in the background). Returns those meetings.
+    pub async fn recover_meetings(&self) -> ApiResult<Vec<String>> {
+        let ids = recording::recover_recordings(self.store()).await?;
+        for id in &ids {
+            let backend = self.clone();
+            let id = id.0.clone();
+            tokio::spawn(async move {
+                if let Err(error) = backend.run_meeting(id.clone()).await {
+                    tracing::error!(%id, "resuming the meeting failed: {error}");
+                }
+            });
+        }
+        Ok(ids.into_iter().map(|id| id.0).collect())
+    }
+
+    pub fn get_permission_state(&self, kind: PermissionKind) -> PermissionState {
+        get_permission_state(kind)
+    }
+}

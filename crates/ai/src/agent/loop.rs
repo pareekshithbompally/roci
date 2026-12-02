@@ -42,6 +42,7 @@ use super::citations::CitationFilter;
 use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
 use super::step_guard::{DEFAULT_MAX_TOOL_CALLS, append_final_answer, guard_step, list_run_steps};
 use super::{AgentCallbacks, AgentEvent, ContextTokens, RawChunkReader, TokenUsage, ToolCallUpdate, WebSource};
+use crate::providers::CallSettings;
 use crate::tools::tool_search::{DeferredTools, ToolSearchTool};
 use crate::tools::{
     AgentTool, ToolCallRecord, ToolContext, ToolRegistry, ToolResult, estimate_tool_tokens, to_rig_tool,
@@ -484,6 +485,9 @@ pub struct ChatRequest {
     pub provider_tools: Vec<ProviderToolDefinition>,
     /// Provider settings for the call (reasoning effort and the like).
     pub additional_params: Option<Value>,
+    /// What every model call of the run carries beyond its own (`ProviderModel.settings` merged with
+    /// `make_chat_settings`): Rig has no model-level hook, so the run's hook applies them to each request.
+    pub settings: CallSettings,
     pub callbacks: Arc<dyn AgentCallbacks>,
     /// Reads a local server's own chunks (prompt progress, speed), when the model runs on one.
     pub raw_reader: Option<Arc<dyn RawChunkReader>>,
@@ -513,6 +517,7 @@ impl ChatRequest {
             web_search: false,
             provider_tools: Vec::new(),
             additional_params: None,
+            settings: CallSettings::default(),
             callbacks: Arc::new(super::NoCallbacks),
             raw_reader: None,
         }
@@ -543,6 +548,8 @@ pub struct ChatRules {
     /// The tools sent every turn, when some are deferred (then `tool_search` is among them).
     always_on: Option<Vec<String>>,
     deferred: DeferredTools,
+    /// Applied to every model call's request.
+    settings: CallSettings,
     callbacks: Arc<dyn AgentCallbacks>,
     state: Arc<Mutex<RunState>>,
 }
@@ -591,9 +598,17 @@ impl AgentHook for ChatRules {
 
     async fn on_dispatch(&self, _ctx: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
         match event.kind {
-            EffectKind::Completion { request, stream } if self.state.lock().final_turns.contains(&event.turn) => {
+            EffectKind::Completion { request, stream } => {
+                let is_final = self.state.lock().final_turns.contains(&event.turn);
+                if !is_final && self.settings == CallSettings::default() {
+                    return DispatchAction::Proceed;
+                }
+                let mut request = self.settings.apply(request.as_ref().clone());
+                if is_final {
+                    request = append_final_answer(&request);
+                }
                 DispatchAction::Patch(EffectKind::Completion {
-                    request: Arc::new(append_final_answer(request)),
+                    request: Arc::new(request),
                     stream: *stream,
                 })
             }
@@ -858,6 +873,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         web_search,
         provider_tools,
         additional_params,
+        settings,
         callbacks,
         raw_reader,
     } = request;
@@ -896,6 +912,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         room,
         always_on,
         deferred,
+        settings,
         callbacks: Arc::clone(&callbacks),
         state: Arc::clone(&state),
     };

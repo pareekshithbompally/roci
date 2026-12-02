@@ -1,0 +1,1099 @@
+//! Chat: one reply streamed as `ChatEvent`s, run by ai's agent loop, and saved the way the old chat saved it (the
+//! question before the reply, the reply once it settles — finished, failed or stopped — then its title and follow-ups).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use futures::StreamExt;
+use jiff::tz::TimeZone;
+use rig_core::DynModel;
+use rig_core::operation::Completion;
+use roci_ai::agent::extras::ask_chat_extras;
+use roci_ai::agent::r#loop::{ChatMessage, ChatRequest, HistoryFiles, read_message_text, stream_chat};
+use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
+use roci_ai::prompts::chat_extras::ChatExtrasWant;
+use roci_ai::prompts::meetings::load_mentioned_meetings;
+use roci_ai::prompts::personalization::{MemoryLine, PromptPersonalization, PromptTemplates};
+use roci_ai::prompts::{
+    ChatModalities, ChatPromptOptions, ChatToolset, format_chat_time_context, make_chat_system_prompt,
+};
+use roci_ai::providers::{
+    CallSettings, CloudImageGenerator, ImageGenerator as _, ImageRequest, ModelOptions, ProviderModel, ProviderType,
+    ReasoningEffort, create_model, get_provider_type, get_web_search_tools, make_chat_settings, resolve_chat_model,
+};
+use roci_ai::structured::find_context_tokens;
+use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
+use roci_ai::tools::show::ShowTool;
+use roci_ai::tools::suggest_memory::{SuggestMemoryTool, list_memory_lines};
+use roci_ai::tools::{
+    Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, build_builtin_registry,
+};
+use roci_core::meetings::MeetingId;
+use roci_core::memories::get_memory_graph;
+use roci_core::models::registry::SettingValues;
+use roci_core::models::registry::images::has_image_model;
+use roci_core::models::registry::keys::ModelRef;
+use roci_core::models::registry::profile::read_profile;
+use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
+use roci_core::models::registry::spine::Modality;
+use roci_core::models::usage::{UsageCall, log_usage};
+use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput};
+use roci_core::sessions::items::count_items;
+use roci_core::sessions::{self, SessionId};
+use roci_core::transcription::meeting_live::MeetingLive;
+use roci_core::transcription::pipeline::CancelToken;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use tokio::sync::mpsc;
+
+use crate::{ApiError, ApiResult, Backend};
+
+/// Events a reply can have waiting before the app reads them.
+const CHANNEL_CAPACITY: usize = 256;
+/// What a stopped reply says when nothing had shown yet.
+const STOPPED_REPLY: &str = "[Stopped]";
+/// The reply when no chat model is chosen.
+const NO_MODEL_REPLY: &str = "Please select a model from the picker in the toolbar before sending a message.";
+/// A new chat's title before its real one comes: the question's start.
+const DRAFT_TITLE_MAX_CHARS: usize = 30;
+/// Where chat usage rows are filed (the reply and its title and follow-ups).
+const CHAT_USAGE: &str = "chat";
+
+/// A question to send.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ChatInput {
+    /// The chat it goes into; None starts a new one.
+    pub session_id: Option<String>,
+    pub text: String,
+    /// A new chat's meeting (a chat opened from a meeting).
+    pub meeting_id: Option<String>,
+    /// Meetings the user @-mentioned: their summary, notes and to-dos (and a live one's transcript so far) go with the
+    /// question.
+    #[serde(default)]
+    pub mentioned_meeting_ids: Vec<String>,
+    /// A new chat's thinking level (a chat keeps the one it started with).
+    #[serde(default)]
+    pub reasoning_effort: ReasoningEffort,
+    /// Runs the reply on the GGUF chat model at this path, in this process, instead of the chosen model (the CLI).
+    pub model_file: Option<String>,
+}
+
+/// One event of a reply, in order (`ai::agent::AgentEvent`, one for one).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChatEvent {
+    TextDelta {
+        text: String,
+    },
+    ReasoningDelta {
+        text: String,
+    },
+    ToolCallStarted {
+        call_id: String,
+        tool_name: String,
+        /// The call's arguments as JSON.
+        input_json: String,
+    },
+    ToolCallFinished {
+        call_id: String,
+        tool_name: String,
+        /// What the model read.
+        content: String,
+        is_error: bool,
+        /// The whole result (with what only the app shows: citations, an image, a view) as JSON.
+        result_json: String,
+    },
+    SourcesFound {
+        sources: Vec<WebSource>,
+    },
+    /// The reply is done and saved.
+    Finished {
+        session_id: String,
+        message_id: String,
+        text: String,
+        usage: TokenUsage,
+    },
+    /// The reply failed (and its error is saved as the reply); nothing follows.
+    Failed {
+        error: ApiError,
+    },
+}
+
+/// A reply being streamed. Read it with `next_event`; `cancel` stops it, keeping what it wrote so far.
+pub struct ChatStream {
+    session_id: String,
+    receiver: mpsc::Receiver<ChatEvent>,
+    cancel: CancelToken,
+}
+
+impl ChatStream {
+    /// The chat the reply is in (a new chat's id, for one just started).
+    pub fn session_id(&self) -> String {
+        self.session_id.clone()
+    }
+
+    /// The next event; None once the reply has ended.
+    pub async fn next_event(&mut self) -> Option<ChatEvent> {
+        self.receiver.recv().await
+    }
+
+    /// Stops the reply; what it wrote so far is saved.
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
+}
+
+/// One stored message as the chat keeps it: AI SDK parts and metadata, whole in its row's `data` (docs/adr/0015).
+#[derive(Debug, Clone)]
+struct Message {
+    id: String,
+    /// `user` or `model`, as rows store it.
+    role: String,
+    parts: Vec<Value>,
+    metadata: Value,
+    created_at: i64,
+}
+
+impl Message {
+    fn from_row(row: &chats::ChatMessageRow) -> Self {
+        let data: Value = row
+            .data
+            .as_deref()
+            .and_then(|d| serde_json::from_str(d).ok())
+            .unwrap_or(Value::Null);
+        Self {
+            id: row.id.clone(),
+            role: row.role.clone(),
+            parts: data["parts"].as_array().cloned().unwrap_or_default(),
+            metadata: match &data["metadata"] {
+                Value::Object(map) => Value::Object(map.clone()),
+                _ => json!({}),
+            },
+            created_at: row.created_at,
+        }
+    }
+
+    fn read_meta(&self, key: &str) -> Option<&str> {
+        self.metadata.get(key).and_then(Value::as_str)
+    }
+
+    fn to_model_message(&self) -> ChatMessage {
+        ChatMessage {
+            role: self.role.clone(),
+            provider: self.read_meta("provider").map(str::to_string),
+            parts: self.parts.clone(),
+            metadata: self.metadata.clone(),
+        }
+    }
+
+    fn read_text(&self) -> String {
+        read_message_text(&self.to_model_message())
+    }
+
+    fn to_input(&self) -> ChatMessageInput {
+        ChatMessageInput {
+            id: self.id.clone(),
+            role: self.role.clone(),
+            text: self.read_text(),
+            provider: self.read_meta("provider").map(str::to_string),
+            model: self.read_meta("model").map(str::to_string),
+            data: Some(json!({ "parts": self.parts, "metadata": self.metadata }).to_string()),
+            created_at: self.created_at,
+        }
+    }
+}
+
+/// A chat as this reply works on it.
+#[derive(Debug, Clone)]
+struct Chat {
+    id: String,
+    title: String,
+    meeting_id: Option<String>,
+    messages: Vec<Message>,
+}
+
+impl Chat {
+    /// The model of the chat's first reply: a chat keeps it.
+    fn find_locked_model(&self) -> Option<ModelRef> {
+        self.messages
+            .iter()
+            .filter(|m| m.role == "model" && m.metadata.get("isError").and_then(Value::as_bool) != Some(true))
+            .find_map(|m| Some(ModelRef::new(m.read_meta("provider")?, m.read_meta("model")?)))
+    }
+
+    /// Every kept file the messages show (attached files, images tools made): the chat owns exactly these.
+    fn list_asset_paths(&self) -> Vec<String> {
+        let is_asset = |path: &str| path.starts_with("assets/");
+        self.messages
+            .iter()
+            .flat_map(|m| m.parts.iter())
+            .filter_map(|part| {
+                if part["type"] == "file" {
+                    return part["url"].as_str().filter(|u| is_asset(u)).map(str::to_string);
+                }
+                part["output"]["meta"]["image"]["path"].as_str().map(str::to_string)
+            })
+            .collect()
+    }
+
+    fn to_input(&self) -> ChatsUpsertInput {
+        ChatsUpsertInput {
+            id: SessionId(self.id.clone()),
+            title: self.title.clone(),
+            meeting_id: self.meeting_id.clone().map(MeetingId),
+            last_message_at: self.messages.last().map_or_else(roci_core::now_ms, |m| m.created_at),
+            messages: self.messages.iter().map(Message::to_input).collect(),
+            created_at: None,
+            asset_paths: self.list_asset_paths(),
+        }
+    }
+}
+
+/// A new chat's title: the question's start.
+fn make_draft_title(text: &str) -> String {
+    text.trim().chars().take(DRAFT_TITLE_MAX_CHARS).collect()
+}
+
+/// Settings › Personalization as prompts state it (`memories`: the saved memories, for a chat while Memory is on). The
+/// setting keeps the old app's camelCase names (docs/adr/0015).
+pub(crate) fn read_personalization(
+    settings: &SettingValues,
+    memories: Option<Vec<MemoryLine>>,
+) -> PromptPersonalization {
+    let saved = settings.get("personalization").cloned().unwrap_or(Value::Null);
+    let text = |value: &Value| value.as_str().map(str::to_string);
+    let templates = saved
+        .get("templates")
+        .filter(|t| t.is_object())
+        .map(|t| PromptTemplates {
+            chat_style: text(&t["chatStyle"]),
+            chat_titles: text(&t["chatTitles"]),
+            summary_rules: text(&t["summaryRules"]),
+        });
+    PromptPersonalization {
+        terms: saved["vocabulary"]
+            .as_array()
+            .map(|entries| entries.iter().filter_map(|e| text(&e["term"])).collect())
+            .unwrap_or_default(),
+        profile: serde_json::from_value(saved["profile"].clone()).ok(),
+        responses: serde_json::from_value(saved["responses"].clone()).ok(),
+        custom_instructions: text(&saved["customInstructions"]),
+        templates,
+        memories,
+    }
+}
+
+/// Memory is on unless the user turned it off.
+fn is_memory_on(settings: &SettingValues) -> bool {
+    settings
+        .get("personalization")
+        .and_then(|p| p["memory"]["enabled"].as_bool())
+        != Some(false)
+}
+
+/// The Tools picker's switches (every tool on until turned off).
+struct ToolChoices {
+    meetings: bool,
+    image: bool,
+    views: bool,
+    web_search: bool,
+}
+
+fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
+    let saved = settings.get("chatTools");
+    let on = |key: &str| saved.and_then(|s| s[key].as_bool()).unwrap_or(true);
+    ToolChoices {
+        meetings: on("meetingTools"),
+        image: on("imageGeneration"),
+        views: on("resultViews"),
+        web_search: on("webSearch"),
+    }
+}
+
+/// The meeting being recorded now, for the tools and @-mentions: its transcript so far.
+struct LiveTail(MeetingLive);
+
+impl LiveTranscript for LiveTail {
+    fn running_transcript(&self, meeting_id: &str) -> Option<String> {
+        self.0.get_running_transcript(meeting_id, None)
+    }
+}
+
+/// generate_image's generator: the chosen image model, through the providers.
+struct ImageBridge(CloudImageGenerator);
+
+impl ImageGenerator for ImageBridge {
+    fn generate_image<'a>(
+        &'a self,
+        prompt: &'a str,
+        aspect_ratio: &'a str,
+        session_id: Option<&'a SessionId>,
+    ) -> futures::future::BoxFuture<'a, roci_ai::Result<DrawnImage>> {
+        Box::pin(async move {
+            let request = ImageRequest {
+                prompt: prompt.to_string(),
+                aspect_ratio: serde_json::from_value(json!(aspect_ratio)).unwrap_or_default(),
+                session_id: session_id.map(ToString::to_string),
+            };
+            let image = self.0.generate_image(request).await?;
+            Ok(DrawnImage {
+                model: image.model,
+                media_type: image.media_type,
+                path: image.app_path,
+            })
+        })
+    }
+}
+
+/// The model a reply runs on, and what the request needs to know about it.
+struct ChatModel {
+    model: ProviderModel,
+    provider: String,
+    model_id: String,
+    input: Vec<Modality>,
+    output: Vec<Modality>,
+    takes_tools: bool,
+    context_tokens: Option<u64>,
+    web_search: bool,
+}
+
+/// The question, saved in its chat, and what the reply needs from that step.
+struct PostedQuestion {
+    chat: Chat,
+    settings: SettingValues,
+    providers: Vec<roci_core::models::registry::ModelProvider>,
+    is_new: bool,
+    reply_id: String,
+}
+
+/// What the reply's task works with.
+struct Reply {
+    backend: Backend,
+    chat: Chat,
+    request: ChatRequest,
+    model: DynModel<Completion>,
+    provider: String,
+    model_id: String,
+    reply_id: String,
+    want: ChatExtrasWant,
+    personalization: PromptPersonalization,
+    sender: mpsc::Sender<ChatEvent>,
+    cancel: CancelToken,
+}
+
+impl Backend {
+    /// Sends a question and streams its reply. The question is saved first (a new chat with it); the reply is saved once
+    /// it settles, then its title (a new chat) and follow-ups are asked for and saved.
+    pub async fn stream_chat(&self, input: ChatInput) -> ApiResult<ChatStream> {
+        let question = self.post_question(&input).await?;
+        let chosen = self
+            .choose_chat_model(&input, &question.chat, &question.settings, &question.providers)
+            .await;
+        self.start_reply(question, chosen).await
+    }
+
+    /// `stream_chat` on a model the caller gives (a test's mock).
+    #[cfg(test)]
+    async fn stream_chat_on(&self, input: ChatInput, chosen: ChatModel) -> ApiResult<ChatStream> {
+        let question = self.post_question(&input).await?;
+        self.start_reply(question, Ok(chosen)).await
+    }
+
+    /// The question in its chat (a new one for none), earlier follow-ups gone, saved.
+    async fn post_question(&self, input: &ChatInput) -> ApiResult<PostedQuestion> {
+        let text = input.text.trim().to_string();
+        if text.is_empty() {
+            return Err(ApiError::new("invalid_input", "a question needs text"));
+        }
+        let (settings, providers) = self.read_settings_and_providers().await?;
+        let mut chat = self.load_chat(input, &text).await?;
+        for message in &mut chat.messages {
+            if let Some(metadata) = message.metadata.as_object_mut() {
+                metadata.remove("suggestions");
+            }
+        }
+        let now = roci_core::now_ms();
+        let mut question = Message {
+            id: now.to_string(),
+            role: "user".into(),
+            parts: vec![
+                json!({ "type": "data-sentAt", "data": { "at": now } }),
+                json!({ "type": "text", "text": text }),
+            ],
+            metadata: json!({ "createdAt": now }),
+            created_at: now,
+        };
+        let mentioned = self.load_mentions(&chat, input).await;
+        if !mentioned.is_empty() {
+            question
+                .parts
+                .push(json!({ "type": "data-meetings", "data": { "context": mentioned } }));
+        }
+        chat.messages.push(question);
+        sessions::save_chat(self.store(), chat.to_input()).await?;
+        Ok(PostedQuestion {
+            chat,
+            settings,
+            providers,
+            is_new: input.session_id.is_none(),
+            reply_id: (now + 1).to_string(),
+        })
+    }
+
+    /// Starts the reply on `chosen`; with no usable model the reply is the notice the user is shown, saved like any
+    /// reply (as the old chat did).
+    async fn start_reply(&self, posted: PostedQuestion, chosen: ApiResult<ChatModel>) -> ApiResult<ChatStream> {
+        let PostedQuestion {
+            mut chat,
+            settings,
+            is_new,
+            reply_id,
+            ..
+        } = posted;
+        let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
+        let cancel = CancelToken::new();
+        let stream = ChatStream {
+            session_id: chat.id.clone(),
+            receiver,
+            cancel: cancel.clone(),
+        };
+        let chosen = match chosen {
+            Ok(chosen) => chosen,
+            Err(problem) => {
+                let now = roci_core::now_ms();
+                chat.messages.push(Message {
+                    id: reply_id,
+                    role: "model".into(),
+                    parts: vec![json!({ "type": "text", "text": problem.message })],
+                    metadata: json!({ "createdAt": now, "state": "complete" }),
+                    created_at: now,
+                });
+                sessions::save_chat(self.store(), chat.to_input()).await?;
+                let _ = sender.send(ChatEvent::Failed { error: problem }).await;
+                return Ok(stream);
+            }
+        };
+
+        let memory_on = is_memory_on(&settings);
+        let memories = if memory_on {
+            let graph = self.store().run_blocking(|conn| get_memory_graph(conn)).await?;
+            Some(
+                list_memory_lines(&graph)
+                    .into_iter()
+                    .map(|(id, text)| MemoryLine { id, text })
+                    .collect(),
+            )
+        } else {
+            None
+        };
+        let personalization = read_personalization(&settings, memories);
+        let (tools, toolset) = self.build_chat_tools(&chosen, &settings, memory_on)?;
+        let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
+        let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
+            tools: &toolset,
+            modalities: &ChatModalities {
+                input: chosen.input.clone(),
+                output: chosen.output.clone(),
+            },
+            meeting_count: usize::try_from(meeting_count).unwrap_or(0),
+            time_context: &format_chat_time_context(&TimeZone::system()),
+            personalization: Some(&personalization),
+            app_name: &self.inner.app_name,
+        });
+        let approval: Arc<dyn Approval> = self.inner.approvals.clone();
+        let context = ToolContext {
+            approval,
+            session_id: Some(SessionId(chat.id.clone())),
+        };
+        let messages = chat.messages.iter().map(Message::to_model_message).collect();
+        let mut request = ChatRequest::new(chosen.model.model.clone(), system_prompt, messages, context);
+        request.tools = tools;
+        request.context_tokens = chosen.context_tokens;
+        request.input = chosen.input.clone();
+        request.files = HistoryFiles {
+            app_data: self.store().paths().app_data.clone(),
+            indexer: Some(self.inner.indexer.clone()),
+        };
+        request.web_search = chosen.web_search;
+        request.settings = chosen.model.settings.clone();
+
+        let reply = Reply {
+            backend: self.clone(),
+            want: ChatExtrasWant {
+                title: is_new && settings.get("chatTitles").and_then(Value::as_bool) != Some(false),
+                suggestions: settings.get("followUps").and_then(Value::as_bool) != Some(false),
+            },
+            chat,
+            request,
+            model: chosen.model.model,
+            provider: chosen.provider,
+            model_id: chosen.model_id,
+            reply_id,
+            personalization,
+            sender,
+            cancel,
+        };
+        tokio::spawn(run_reply(reply));
+        Ok(stream)
+    }
+
+    /// The chat the question goes into: the saved one, or a new one named after the question.
+    async fn load_chat(&self, input: &ChatInput, text: &str) -> ApiResult<Chat> {
+        let Some(id) = input.session_id.clone() else {
+            return Ok(Chat {
+                id: roci_core::now_ms().to_string(),
+                title: make_draft_title(text),
+                meeting_id: input.meeting_id.clone(),
+                messages: Vec::new(),
+            });
+        };
+        let saved = self
+            .store()
+            .run_blocking(move |conn| chats::get_chat(conn, &SessionId(id)))
+            .await?;
+        Ok(Chat {
+            id: saved.id.0,
+            title: saved.title,
+            meeting_id: saved.meeting_id.map(|m| m.0),
+            messages: saved.messages.iter().map(Message::from_row).collect(),
+        })
+    }
+
+    /// The @-mentioned meetings (and the chat's own meeting while it is being recorded) as prompt text; empty when
+    /// there are none.
+    async fn load_mentions(&self, chat: &Chat, input: &ChatInput) -> String {
+        let live = &self.inner.meeting_live;
+        let mut ids: Vec<String> = input.mentioned_meeting_ids.clone();
+        if let Some(own) = &chat.meeting_id
+            && live.get_running_transcript(own, None).is_some()
+            && !ids.contains(own)
+        {
+            ids.push(own.clone());
+        }
+        if ids.is_empty() {
+            return String::new();
+        }
+        let ids = ids.into_iter().map(MeetingId).collect();
+        let live = live.clone();
+        load_mentioned_meetings(self.store(), ids, move |id, chars| {
+            live.get_running_transcript(id, Some(chars))
+        })
+        .await
+        .text
+    }
+
+    /// The model the reply runs on: a GGUF file in this process when asked (the CLI), else the chat's own (a chat keeps
+    /// the model of its first reply) or the chat model setting. The error is the reply the user is shown instead.
+    async fn choose_chat_model(
+        &self,
+        input: &ChatInput,
+        chat: &Chat,
+        settings: &SettingValues,
+        providers: &[roci_core::models::registry::ModelProvider],
+    ) -> ApiResult<ChatModel> {
+        let effort = input.reasoning_effort;
+        if let Some(path) = &input.model_file {
+            let path = PathBuf::from(path);
+            let model_id = path.file_stem().map_or_else(
+                || path.display().to_string(),
+                |stem| stem.to_string_lossy().into_owned(),
+            );
+            let model =
+                roci_ai::providers::llama_local::create_model_from_file(self.inner.models.engine().clone(), path);
+            return Ok(ChatModel {
+                model: ProviderModel {
+                    model: model.into(),
+                    settings: CallSettings::default(),
+                },
+                provider: ON_DEVICE_PROVIDER.into(),
+                model_id,
+                input: vec![Modality::Text],
+                output: vec![Modality::Text],
+                takes_tools: true,
+                context_tokens: None,
+                web_search: false,
+            });
+        }
+        let local = self.inner.models.list_models().await?;
+        let locked = chat.find_locked_model();
+        let Some(resolved) = resolve_chat_model(settings, providers, locked.as_ref(), &local) else {
+            let message = match locked {
+                Some(locked) => format!(
+                    "This chat runs on {}, which isn't available now. Start a new chat to use another model.",
+                    locked.model
+                ),
+                None => NO_MODEL_REPLY.into(),
+            };
+            return Err(ApiError::new("setup_required", message));
+        };
+        self.inner.models_dev.ensure_loaded().await;
+        let catalog = self.inner.models_dev.get_catalog();
+        let profile = read_profile(&catalog, &resolved.provider, &resolved.model);
+        let web_tools = if read_tool_choices(settings).web_search {
+            get_web_search_tools(&resolved)
+        } else {
+            None
+        };
+        // The Mac's own llama-server reports loading the model and reading the prompt, and takes the thinking budget.
+        let served = get_provider_type(&resolved.provider) == ProviderType::OnDevice
+            && self.store().paths().llama_server.is_some();
+        let options = ModelOptions {
+            web_search: web_tools.is_some(),
+            llama_server: served.then_some(effort),
+        };
+        let runtimes = self.build_runtimes(&resolved).await?;
+        let mut model = create_model(&resolved, &options, &runtimes)?;
+        let mut settings = model
+            .settings
+            .clone()
+            .merge(&make_chat_settings(&resolved, effort, &catalog));
+        if let Some(tools) = web_tools.clone() {
+            settings = settings.with_raw_tools(tools);
+        }
+        model.settings = settings;
+        Ok(ChatModel {
+            context_tokens: find_context_tokens(&resolved, &catalog, self.inner.apple_on_device.as_deref(), None),
+            model,
+            provider: resolved.provider.clone(),
+            model_id: resolved.model_id.clone(),
+            input: profile.input,
+            output: profile.output,
+            takes_tools: profile.tools,
+            web_search: web_tools.is_some(),
+        })
+    }
+
+    /// The tools the reply may call, as the Tools picker and Memory say, and what the prompt says about them.
+    fn build_chat_tools(
+        &self,
+        chosen: &ChatModel,
+        settings: &SettingValues,
+        memory_on: bool,
+    ) -> ApiResult<(ToolRegistry, ChatToolset)> {
+        let mut toolset = ChatToolset {
+            web_search: chosen.web_search,
+            ..ChatToolset::default()
+        };
+        let mut tools = ToolRegistry::new();
+        if !chosen.takes_tools {
+            return Ok((tools, toolset));
+        }
+        let choices = read_tool_choices(settings);
+        let data = ToolData {
+            store: self.store().clone(),
+            indexer: self.inner.indexer.clone(),
+            live: Some(Arc::new(LiveTail(self.inner.meeting_live.clone()))),
+            memory_on,
+            app_name: self.inner.app_name.clone(),
+        };
+        if choices.meetings {
+            tools = build_builtin_registry(&data)?;
+            toolset.meetings = true;
+        }
+        if choices.image && has_image_model(settings) {
+            let generator = ImageBridge(CloudImageGenerator {
+                store: self.store().clone(),
+                models_dev: self.inner.models_dev.clone(),
+            });
+            tools.register_tool(Arc::new(GenerateImageTool::new(Arc::new(generator))))?;
+            toolset.image = true;
+        }
+        if choices.views {
+            tools.register_tool(Arc::new(ShowTool))?;
+            toolset.views = true;
+        }
+        if memory_on {
+            tools.register_tool(Arc::new(SuggestMemoryTool::new(data)))?;
+            toolset.memory = true;
+        }
+        Ok((tools, toolset))
+    }
+}
+
+/// Builds the reply's parts as the AI SDK kept them: steps, thinking, text, tool calls with their results, sources.
+#[derive(Default)]
+struct PartsBuilder {
+    parts: Vec<Value>,
+    /// A tool result ended the step: what comes next starts a new one.
+    step_ended: bool,
+}
+
+impl PartsBuilder {
+    fn new() -> Self {
+        Self {
+            parts: vec![json!({ "type": "step-start" })],
+            step_ended: false,
+        }
+    }
+
+    fn begin(&mut self) {
+        if std::mem::take(&mut self.step_ended) {
+            self.parts.push(json!({ "type": "step-start" }));
+        }
+    }
+
+    fn append(&mut self, kind: &str, delta: &str) {
+        self.begin();
+        if let Some(last) = self.parts.last_mut()
+            && last["type"] == kind
+            && let Some(text) = last["text"].as_str()
+        {
+            last["text"] = Value::String(format!("{text}{delta}"));
+            return;
+        }
+        self.parts.push(json!({ "type": kind, "text": delta }));
+    }
+
+    fn start_tool(&mut self, call_id: &str, tool_name: &str, input: &Value) {
+        self.begin();
+        self.parts.push(json!({
+            "type": format!("tool-{tool_name}"),
+            "toolCallId": call_id,
+            "state": "input-available",
+            "input": input,
+        }));
+    }
+
+    fn finish_tool(&mut self, call_id: &str, result: &ToolResult) {
+        let output = json!({ "content": result.content, "isError": result.is_error, "meta": result.meta });
+        match self.parts.iter_mut().find(|p| p["toolCallId"] == call_id) {
+            Some(part) => {
+                part["state"] = json!("output-available");
+                part["output"] = output;
+            }
+            None => self.parts.push(json!({
+                "type": format!("tool-{}", result.meta.tool_name),
+                "toolCallId": call_id,
+                "state": "output-available",
+                "input": {},
+                "output": output,
+            })),
+        }
+        self.step_ended = true;
+    }
+
+    fn add_sources(&mut self, sources: &[WebSource]) {
+        for (n, source) in sources.iter().enumerate() {
+            self.parts.push(json!({
+                "type": "source-url",
+                "sourceId": format!("source-{n}"),
+                "url": source.url,
+                "title": source.title,
+            }));
+        }
+    }
+
+    /// Whether anything shows: words, thinking or a tool call.
+    fn shows_anything(&self) -> bool {
+        self.parts.iter().any(|p| p["type"] != "step-start")
+    }
+}
+
+/// Token usage as the old chat's metadata kept it (camelCase, docs/adr/0015).
+fn usage_metadata(usage: &TokenUsage) -> Value {
+    let mut map = Map::new();
+    let mut put = |key: &str, value: Option<u64>| {
+        if let Some(value) = value {
+            map.insert(key.into(), json!(value));
+        }
+    };
+    put("inputTokens", usage.input_tokens);
+    put("outputTokens", usage.output_tokens);
+    put("totalTokens", usage.total_tokens);
+    put("cacheReadTokens", usage.cache_read_tokens);
+    put("cacheWriteTokens", usage.cache_write_tokens);
+    put("reasoningTokens", usage.reasoning_tokens);
+    Value::Object(map)
+}
+
+fn context_metadata(context: &ContextTokens) -> Value {
+    json!({ "prompt": context.prompt, "cached": context.cached, "reply": context.reply })
+}
+
+/// Runs one reply to its end — finished, failed or stopped — saving it once, then its title and follow-ups.
+async fn run_reply(reply: Reply) {
+    let Reply {
+        backend,
+        mut chat,
+        request,
+        model,
+        provider,
+        model_id,
+        reply_id,
+        want,
+        personalization,
+        sender,
+        cancel,
+    } = reply;
+    let question = chat.messages.last().map(Message::read_text).unwrap_or_default();
+    let sent_title = chat.title.clone();
+    let created_at = roci_core::now_ms();
+    let mut parts = PartsBuilder::new();
+    let mut events = stream_chat(request);
+    let mut metadata = json!({ "createdAt": created_at, "provider": provider, "model": model_id });
+    let ending = loop {
+        let event = tokio::select! {
+            event = events.next() => event,
+            () = cancel.cancelled() => break Ending::Stopped,
+        };
+        let Some(event) = event else {
+            break Ending::Failed(roci_ai::Error::Provider("The reply ended without finishing.".into()));
+        };
+        let sent = match event {
+            AgentEvent::TextDelta(text) => {
+                parts.append("text", &text);
+                ChatEvent::TextDelta { text }
+            }
+            AgentEvent::ReasoningDelta(text) => {
+                parts.append("reasoning", &text);
+                ChatEvent::ReasoningDelta { text }
+            }
+            AgentEvent::ToolCallStarted {
+                call_id,
+                tool_name,
+                input,
+            } => {
+                parts.start_tool(&call_id, &tool_name, &input);
+                ChatEvent::ToolCallStarted {
+                    call_id,
+                    tool_name,
+                    input_json: input.to_string(),
+                }
+            }
+            AgentEvent::ToolCallFinished { call_id, result } => {
+                parts.finish_tool(&call_id, &result);
+                ChatEvent::ToolCallFinished {
+                    call_id,
+                    tool_name: result.meta.tool_name.clone(),
+                    content: result.content.clone(),
+                    is_error: result.is_error,
+                    result_json: serde_json::to_string(&result).unwrap_or_default(),
+                }
+            }
+            AgentEvent::SourcesFound(sources) => {
+                parts.add_sources(&sources);
+                ChatEvent::SourcesFound { sources }
+            }
+            AgentEvent::Finished { text, usage, context } => break Ending::Finished { text, usage, context },
+            AgentEvent::Failed(error) => break Ending::Failed(error),
+        };
+        // The app stopped reading: the reply goes on and is saved.
+        let _ = sender.send(sent).await;
+    };
+    drop(events);
+
+    let store = backend.store().clone();
+    let (reply_parts, outcome) = match ending {
+        Ending::Finished { text, usage, context } => {
+            metadata["state"] = json!("complete");
+            metadata["usage"] = usage_metadata(&usage);
+            if let Some(context) = &context {
+                metadata["context"] = context_metadata(context);
+            }
+            log_chat_usage(&backend, &chat.id, &provider, &model_id, &usage).await;
+            (parts.parts, Some((text, usage)))
+        }
+        Ending::Stopped => {
+            metadata["state"] = json!("complete");
+            let shown = parts.shows_anything();
+            let mut stopped = parts.parts;
+            if !shown {
+                stopped.push(json!({ "type": "text", "text": STOPPED_REPLY }));
+            }
+            (stopped, None)
+        }
+        Ending::Failed(error) => {
+            tracing::error!("chat reply failed: {error}");
+            metadata["state"] = json!("complete");
+            metadata["isError"] = json!(true);
+            let message = crate::error::describe_failure(&error);
+            let _ = sender.send(ChatEvent::Failed { error: error.into() }).await;
+            (vec![json!({ "type": "text", "text": message })], None)
+        }
+    };
+    chat.messages.push(Message {
+        id: reply_id.clone(),
+        role: "model".into(),
+        parts: reply_parts,
+        metadata,
+        created_at,
+    });
+    if let Err(error) = sessions::save_chat(&store, chat.to_input()).await {
+        tracing::error!("chat reply not saved: {error}");
+        let _ = sender.send(ChatEvent::Failed { error: error.into() }).await;
+        return;
+    }
+    let Some((answer, usage)) = outcome else { return };
+    let _ = sender
+        .send(ChatEvent::Finished {
+            session_id: chat.id.clone(),
+            message_id: reply_id.clone(),
+            text: answer.clone(),
+            usage,
+        })
+        .await;
+    drop(sender);
+    if cancel.is_cancelled() {
+        return;
+    }
+    let extras = tokio::select! {
+        extras = ask_chat_extras(model, want, Some(&personalization), &question, &answer) => extras,
+        () = cancel.cancelled() => return,
+    };
+    if let Some(usage) = &extras.usage {
+        log_chat_usage(&backend, &chat.id, &provider, &model_id, usage).await;
+    }
+    apply_extras(
+        &store,
+        &chat.id,
+        &reply_id,
+        &sent_title,
+        extras.title,
+        extras.suggestions,
+    )
+    .await;
+}
+
+enum Ending {
+    Finished {
+        text: String,
+        usage: TokenUsage,
+        context: Option<ContextTokens>,
+    },
+    Stopped,
+    Failed(roci_ai::Error),
+}
+
+/// A chat call's usage row, priced from models.dev.
+async fn log_chat_usage(backend: &Backend, session_id: &str, provider: &str, model: &str, usage: &TokenUsage) {
+    let core_usage = roci_ai::providers::TokenUsage {
+        input_tokens: usage.input_tokens,
+        output_tokens: usage.output_tokens,
+        total_tokens: usage.total_tokens,
+        cache_read_tokens: usage.cache_read_tokens,
+        cache_write_tokens: usage.cache_write_tokens,
+        reasoning_tokens: usage.reasoning_tokens,
+    };
+    log_usage(
+        backend.store(),
+        &backend.inner.models_dev,
+        UsageCall {
+            category: CHAT_USAGE.into(),
+            session_id: Some(session_id.to_string()),
+            provider: Some(provider.to_string()),
+            model: Some(model.to_string()),
+            usage: Some(core_usage.to_core()),
+            reasoning_tokens: usage.reasoning_tokens.map(|n| i64::try_from(n).unwrap_or(i64::MAX)),
+            audio_seconds: None,
+        },
+    )
+    .await;
+}
+
+/// A finished reply's title and follow-ups: the title only while the chat still has the title it had when its question
+/// was sent (a rename meanwhile wins); follow-ups only while the reply is still the chat's last message.
+async fn apply_extras(
+    store: &roci_core::store::Store,
+    session_id: &str,
+    reply_id: &str,
+    sent_title: &str,
+    title: Option<String>,
+    suggestions: Vec<String>,
+) {
+    let id = SessionId(session_id.to_string());
+    let read = id.clone();
+    let Ok(saved) = store.run_blocking(move |conn| chats::get_chat(conn, &read)).await else {
+        return;
+    };
+    if let Some(title) = title.filter(|_| saved.title == sent_title) {
+        let rename = id.clone();
+        if let Err(error) = store
+            .run_blocking(move |conn| chats::rename_chat(conn, &rename, &title))
+            .await
+        {
+            tracing::error!("chat title not saved: {error}");
+        }
+    }
+    if suggestions.is_empty() || saved.messages.last().map(|m| m.id.as_str()) != Some(reply_id) {
+        return;
+    }
+    let Ok(saved) = store.run_blocking(move |conn| chats::get_chat(conn, &id)).await else {
+        return;
+    };
+    let mut chat = Chat {
+        id: saved.id.0,
+        title: saved.title,
+        meeting_id: saved.meeting_id.map(|m| m.0),
+        messages: saved.messages.iter().map(Message::from_row).collect(),
+    };
+    if let Some(last) = chat.messages.last_mut() {
+        last.metadata["suggestions"] = json!(suggestions);
+    }
+    if let Err(error) = sessions::save_chat(store, chat.to_input()).await {
+        tracing::error!("follow-ups not saved: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rig_agent::test_utils::{MockCompletionModel, MockStreamEvent};
+
+    #[tokio::test]
+    async fn a_mock_model_streams_text_then_finishes_and_the_reply_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let mock = MockCompletionModel::from_stream_turns([vec![
+            MockStreamEvent::text("Hello "),
+            MockStreamEvent::text("there."),
+            MockStreamEvent::final_response_with_total_tokens(5),
+        ]]);
+        // No title or follow-ups call: the mock answers one reply.
+        backend.set_setting("chatTitles".into(), "false".into()).await.unwrap();
+        backend.set_setting("followUps".into(), "false".into()).await.unwrap();
+        let chosen = ChatModel {
+            model: ProviderModel {
+                model: mock.clone().into(),
+                settings: CallSettings::default(),
+            },
+            provider: "openai".into(),
+            model_id: "mock".into(),
+            input: vec![Modality::Text],
+            output: vec![Modality::Text],
+            takes_tools: false,
+            context_tokens: None,
+            web_search: false,
+        };
+        let mut stream = backend
+            .stream_chat_on(
+                ChatInput {
+                    text: "Hi?".into(),
+                    ..ChatInput::default()
+                },
+                chosen,
+            )
+            .await
+            .unwrap();
+        let mut events = Vec::new();
+        while let Some(event) = stream.next_event().await {
+            events.push(event);
+        }
+        let deltas: Vec<&str> = events
+            .iter()
+            .filter_map(|e| match e {
+                ChatEvent::TextDelta { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(deltas, vec!["Hello ", "there."], "{events:?}");
+        assert!(
+            matches!(events.last(), Some(ChatEvent::Finished { text, .. }) if text == "Hello there."),
+            "{events:?}"
+        );
+        let saved = backend.get_chat(stream.session_id()).await.unwrap();
+        assert_eq!(saved.messages.len(), 2);
+        assert_eq!(saved.messages[1].role, "model");
+        assert_eq!(saved.messages[1].text, "Hello there.");
+    }
+}

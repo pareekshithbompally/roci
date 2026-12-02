@@ -2246,6 +2246,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "roci-api"
+version = "1.13.5"
+dependencies = [
+ "futures",
+ "jiff",
+ "parking_lot",
+ "rig-agent",
+ "rig-core",
+ "roci-ai",
+ "roci-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "roci-core"
 version = "1.13.5"
 dependencies = [
