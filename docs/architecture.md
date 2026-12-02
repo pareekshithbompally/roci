@@ -91,9 +91,10 @@ Core sends `Event`s on one broadcast channel; `api` passes them to the app as `A
 (`ApprovalRequested`, `McpApprovalRequested`, `CalendarChanged`). A subscriber that falls more than 1,024 events behind
 gets `ApiEvent::Lagged { missed }` and reads what it shows again.
 
-The indexer is such a subscriber. If it lags it logs the missed count, and the saves it missed are indexed at their
-next save or at the next launch's catch-up (sources without a ready index state). This is kept deliberately: a lag of
-1,024 events means a burst far larger than any user action, and catch-up is already how launch indexing works.
+The indexer is such a subscriber. When its receiver lags (`RecvError::Lagged`), it runs a reconcile pass at once:
+every meeting, chat and document whose index state isn't ready, or that changed after it was last indexed
+(`updated_at` / `last_message_at` / `created_at` newer than the state's `attempted_at`), is queued and indexed once saves
+settle (`search::sources::list_stale_sources`). A missed save never waits for the next save or the next launch.
 
 ## What the Mac app supplies (ADR 0002)
 

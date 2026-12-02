@@ -20,7 +20,9 @@ use super::index::{
     get_file_source, list_embedded_texts, list_source_ids, read_chat_lines, read_meeting_text, save_pieces,
 };
 use super::pieces::{split_chat, split_document, split_meeting, split_transcript};
-use super::sources::{SourceState, get_index_state, list_pending_sources, list_unindexed_sources, set_index_state};
+use super::sources::{
+    SourceState, get_index_state, list_pending_sources, list_stale_sources, list_unindexed_sources, set_index_state,
+};
 use crate::events::Event;
 use crate::library::DocumentReader;
 use crate::models::gpu::Priority;
@@ -183,7 +185,18 @@ async fn follow_saves(
                     }
                     Ok(_) => None,
                     Err(RecvError::Lagged(missed)) => {
-                        tracing::warn!("the search indexer missed {missed} events; their sources index on their next save");
+                        // Saves among the missed events must not wait for their next save or the next launch: every
+                        // source not ready, or changed since it was indexed, is queued now.
+                        tracing::warn!("the search indexer missed {missed} events; reconciling");
+                        match context.store.run_blocking(|conn| list_stale_sources(conn)).await {
+                            Ok(stale) => {
+                                if !stale.is_empty() {
+                                    pending.extend(stale);
+                                    due = due.or_else(|| Some(Instant::now() + SETTLE));
+                                }
+                            }
+                            Err(error) => tracing::error!("reconciling the search index failed: {error}"),
+                        }
                         None
                     }
                     Err(RecvError::Closed) => return,
@@ -801,5 +814,46 @@ mod tests {
             error: None,
         });
         wait_for_state(&mut seen, "m1", "ready").await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_save_lost_to_a_lagging_receiver_is_indexed_by_the_reconcile_pass() {
+        let store = open_test_store();
+        let _indexer = Indexer::start_indexer(
+            store.clone(),
+            store.events().subscribe_events(),
+            Arc::new(FakeEmbedder),
+            None,
+        );
+        // Let the indexer reach its first wait on the event stream.
+        tokio::task::yield_now().await;
+        store
+            .run_blocking(|conn| {
+                insert_meeting(conn, "lost", "ready");
+                conn.execute(
+                    "INSERT INTO transcripts (meeting_id, text, created_at) VALUES ('lost', 'The budget moves to March.', 1)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        // The save's own event, then more events than the channel holds, all before the indexer reads one: it lags
+        // and the save is among what it missed.
+        store.events().send_event(Event::MeetingUpdated {
+            meeting_id: "lost".into(),
+        });
+        for _ in 0..2_000 {
+            store.events().send_event(Event::SettingChanged { key: "noise".into() });
+        }
+        // Subscribed after the flood, so this receiver doesn't lag too.
+        let mut seen = store.events().subscribe_events();
+        wait_for_state(&mut seen, "lost", "ready").await;
+        let state = store
+            .run_blocking(|conn| get_index_state(conn, ItemKind::Meeting, "lost"))
+            .await
+            .unwrap()
+            .expect("the meeting has an index state");
+        assert!(state.is_done(INDEXER_VERSION));
     }
 }

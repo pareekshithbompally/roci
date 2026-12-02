@@ -66,7 +66,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] `RunningTranscript` (live transcript tail for @-mentioned live meetings) is a closure the api supplies.
 - [x] api: build `SpeechEngines`; call `replace_cloud_speech_choice` at startup; keep a `CancelToken` per meeting; read `autoTranscribe`; after `transcribe_meeting` returns `Done`, run `ai::structured::analyze_meeting` and save with `meetings::save_summary` (Step::Summarize).
 - [x] Imported audio other than WAV: the Mac app converts it first (docs/architecture.md).
-- [x] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
+- [x] A lagged event receiver no longer drops saves: the indexer reconciles at once (stale sources queued), with a test that forces a lag; noted in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)
 - [x] Write the providers, one file each: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server, llama_local and apple_on_device.

@@ -134,6 +134,26 @@ pub fn list_unindexed_sources(conn: &Connection, version: i64) -> Result<Vec<(It
     read_sources(conn, &sql, [version])
 }
 
+/// Sources the indexer may have missed (its event receiver lagged): every meeting, chat and document whose index state
+/// isn't ready, or that changed after it was last indexed (`updated_at` / `last_message_at` / `created_at` newer than the
+/// state's `attempted_at`).
+pub fn list_stale_sources(conn: &Connection) -> Result<Vec<(ItemKind, String)>> {
+    let sql = format!(
+        "SELECT 'meeting', m.id FROM meetings m
+             LEFT JOIN index_state s ON s.owner_kind = 'meeting' AND s.owner_id = m.id
+             WHERE s.owner_id IS NULL OR s.state != 'ready' OR m.updated_at > s.attempted_at
+         UNION
+         SELECT 'chat', c.id FROM chats c
+             LEFT JOIN index_state s ON s.owner_kind = 'chat' AND s.owner_id = c.id
+             WHERE s.owner_id IS NULL OR s.state != 'ready' OR c.last_message_at > s.attempted_at
+         UNION
+         SELECT 'file', a.id FROM assets a
+             LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id
+             WHERE a.kind = 'file' AND {DOCUMENT} AND (s.owner_id IS NULL OR s.state != 'ready' OR a.created_at > s.attempted_at)"
+    );
+    read_sources(conn, &sql, [])
+}
+
 /// Sources whose pieces are searchable by words but some still lack a vector (the model was missing or busy).
 pub fn list_pending_sources(conn: &Connection) -> Result<Vec<(ItemKind, String)>> {
     read_sources(
