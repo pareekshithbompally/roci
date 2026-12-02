@@ -26,8 +26,7 @@ logs
 !.vscode/extensions.json
 .idea
 
-# Personal: notes, plans and AI tooling (kept on this Mac, not published)
-docs/
+# Personal: notes and AI tooling (kept on this Mac, not published)
 CLAUDE.md
 AUDIT.md
 .claude/

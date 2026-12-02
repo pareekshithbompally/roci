@@ -1,0 +1,84 @@
+# Conventions
+
+Binding for all code. If code disagrees with this file, the code is wrong.
+Changes only via an ADR in docs/adr/.
+
+## Layout
+crates/        Rust
+  core/        storage, search, knowledge, meetings, recording, models
+  ai/          LLM layer (Rig): providers, agent, tools, MCP
+  api/         the one API the apps call (combines core + ai)
+  ffi/         UniFFI exports of api. No logic.
+  cli/         developer CLI over api
+  server/      PLACEHOLDER (iOS pairing, last). Do not create yet.
+app/           Swift package: shared client, UI and features
+  Sources/
+    FFI/       binary target: the XCFramework built from crates/ffi
+    Bindings/  UniFFI-generated Swift. Generated only, never edited.
+    Client/    BackendClient protocol, LocalClient, domain models
+    UI/        theme and components. Imports nothing else from this repo.
+    Features/  Chat/, Meetings/, Knowledge/, Library/, Memories/, Models/,
+               Settings/, Onboarding/
+  Tests/
+macos/         Mac app shell (XcodeGen project.yml)
+  App/         app entry, delegate, menu commands
+  Platform/    MenuBar/, Shortcuts/, Notifications/, Calendar/, Notes/,
+               Spotlight/, AppIntents/, AppleIntelligence/, Permissions/, Updates/
+  Resources/   Info.plist, assets
+ios/           PLACEHOLDER (last). Contains only README.md.
+scripts/       build scripts, named verb-noun.sh
+docs/          conventions.md, architecture.md, migration.md, parity.md, adr/
+legacy/        old app, reference only, not built. Deleted at the end of Phase 2.
+
+## The app name
+Appears ONLY in identity fields:
+- Cargo package names: roci-core, roci-ai, roci-api, roci-ffi, roci-cli
+  (Rust imports therefore read roci_core::…, like OpenCode's @opencode/core)
+- Bundle ID and display name in macos/project.yml
+Never in folders, Swift targets, types, functions, files or comments.
+
+## Dependency direction (enforced)
+Rust:  cli, ffi → api → ai → core.  Never upward. Only ffi depends on uniffi.
+Swift: macos → Features → (UI, Client);  Client → Bindings → FFI.
+Views use BackendClient only, never Bindings or FFI.
+
+## Boundary names (fixed)
+- Rust api::Backend: the API object. UniFFI exports it as Swift class Backend.
+- Swift protocol BackendClient (in Client): what features use.
+- Swift LocalClient: BackendClient, which wraps Backend in-process.
+- Reserved for iOS: RemoteClient: BackendClient (over crates/server).
+
+## crates/core modules (these names only)
+store, search, knowledge, memories, sessions, meetings, recording,
+transcription, speech, models, library, secrets, settings, integrations,
+events, error
+
+## crates/ai modules
+providers (one file each: openai, anthropic, gemini, mistral, groq,
+openai_compatible, llama_server, llama_local, apple_on_device),
+agent (loop, step_guard, context_fit, citations, extras),
+tools (one file each), mcp, structured, prompts
+
+## Rust rules
+- Edition 2024, rustfmt, clippy -D warnings, workspace [lints].
+- foo.rs + foo/ (no mod.rs).
+- Functions verb_noun: list_meetings, get_meeting, create_session,
+  search_knowledge, start_recording, stream_chat.
+  Banned: handle_, do_, process_, helper, util, manager, impl.
+- IDs are newtypes (MeetingId, SessionId, …). Time is i64 Unix ms in *_at fields.
+- One thiserror Error per crate. The API boundary uses ApiError { code, message }
+  with stable snake_case codes.
+- One Event enum in core::events, with past-tense variants (MeetingUpdated, IndexProgressed).
+- serde rename_all = "snake_case". tokio only. No unwrap/expect outside tests.
+- Unit tests in the same file; integration tests in crates/<name>/tests/.
+
+## Swift rules
+- Swift 6 strict concurrency, swift-format (committed config).
+- One primary type per file; file name = type name.
+- Suffixes: *View, *ViewModel (@Observable @MainActor), *Client. Domain types
+  have no suffix (Meeting, Memory). Banned: Manager, Helper, Utils, Handler, Impl.
+- Feature folder: <Feature>View.swift, <Feature>ViewModel.swift, Components/.
+- No web views. No third-party UI frameworks.
+
+## Git
+Branches: rebuild/phase-1-rust, rebuild/phase-2-macos. Conventional Commits.
