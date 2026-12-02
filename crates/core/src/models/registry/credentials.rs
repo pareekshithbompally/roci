@@ -1,4 +1,5 @@
-//! Speech (and image) credentials from the saved providers, with the reason the user reads when a provider can't run.
+//! Cloud voice (read aloud) and image credentials from the saved providers, with the reason the user reads when a provider
+//! can't run. Transcription is local only (docs/adr/0016) and needs none.
 
 use super::ModelProvider;
 use super::sources::{ResolvedModel, get_provider_title, read_provider_credentials, resolve_provider_model};
@@ -19,7 +20,8 @@ pub fn find_credentials_error(provider_id: &str, providers: &[ModelProvider]) ->
     None
 }
 
-/// The provider and model to call, with its key and base URL; `Error::SetupRequired` with the user-facing reason when it
+/// The cloud voice provider and model to call, with its key and base URL (the old app's wording, shared with the
+/// transcription it once served); `Error::SetupRequired` with the user-facing reason when it
 /// can't run.
 pub fn resolve_speech_model(provider_id: &str, model_id: &str, providers: &[ModelProvider]) -> Result<ResolvedModel> {
     if let Some(error) = find_credentials_error(provider_id, providers) {

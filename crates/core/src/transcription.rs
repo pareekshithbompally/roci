@@ -2,10 +2,25 @@
 //! the bundled speech detector, the custom vocabulary, Apple's on-device speech (through `AppleSpeech`) and dictations.
 //! The engines the app offers: the catalog's transcribe.cpp models, Apple speech, and Hex (`integrations::hex`).
 
+pub mod adapters;
 pub mod apple;
+pub mod audio;
+pub mod capture;
+pub mod catalog;
 pub mod dictations;
+pub mod echo;
 pub(crate) mod engine;
+pub mod format;
+pub mod hex;
 mod live;
+pub mod live_streams;
+pub mod meeting;
+pub mod meeting_live;
+pub mod pipeline;
+pub mod speakers;
+pub mod streaming;
+pub mod track;
+pub mod types;
 pub mod vad;
 pub mod vocabulary;
 
@@ -14,7 +29,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use crate::events::{Event, Events};
-use crate::models::catalog::{self, Kind};
+use crate::models::catalog::{Kind, find_model_of_kind};
 use crate::models::{LANGUAGE, ModelId, storage};
 use crate::{Error, Paths, Result};
 
@@ -70,7 +85,7 @@ impl Transcription {
         language: Option<&str>,
         wav: &[u8],
     ) -> Result<Timed> {
-        let model = catalog::find_model_of_kind(model.as_str(), Kind::Speech)?;
+        let model = find_model_of_kind(model.as_str(), Kind::Speech)?;
         let language = language.unwrap_or(LANGUAGE).to_string();
         let path = storage::get_installed_path(paths, model, model.main_file())?;
         let pcm = engine::decode_wav(wav)?;
@@ -116,7 +131,7 @@ impl Transcription {
 
     /// Begins live dictation with a model that streams (ends any running one).
     pub async fn start_live_dictation(&self, paths: &Paths, model: &ModelId, language: &str) -> Result<()> {
-        let model = catalog::find_model_of_kind(model.as_str(), Kind::Speech)?;
+        let model = find_model_of_kind(model.as_str(), Kind::Speech)?;
         let path = storage::get_installed_path(paths, model, model.main_file())?;
         self.inner.live.lock().take();
         let engine = Arc::clone(&self.inner.engine);
@@ -188,6 +203,25 @@ pub fn read_f32_samples(bytes: &[u8]) -> Result<Vec<f32>> {
         .iter()
         .map(|b| f32::from_le_bytes(*b))
         .collect())
+}
+
+/// An error as one plain sentence for the user (a failed meeting step, a live transcript's gap): its message without the
+/// kind's prefix.
+pub(crate) fn describe_error(error: &Error) -> String {
+    match error {
+        Error::NotFound(m)
+        | Error::Conflict(m)
+        | Error::InvalidInput(m)
+        | Error::Constraint(m)
+        | Error::Database(m)
+        | Error::Network(m)
+        | Error::ChecksumMismatch(m)
+        | Error::Keychain(m)
+        | Error::Unavailable(m)
+        | Error::SetupRequired(m)
+        | Error::Internal(m) => m.clone(),
+        Error::Io(_) | Error::Cancelled => error.to_string(),
+    }
 }
 
 /// Sends the live text as an event (dictation: no meeting).

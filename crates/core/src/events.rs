@@ -87,6 +87,12 @@ pub enum Event {
         committed: String,
         tentative: String,
     },
+    /// A meeting's transcription moved on to its `current`th of `total` parts (long recordings are sent in parts).
+    TranscriptionProgressed {
+        meeting_id: String,
+        current: u64,
+        total: u64,
+    },
 
     // speech
     /// Read-aloud started a chunk of text: the `index`th chunk (`text`) of the reply the caller numbered `request_id`.

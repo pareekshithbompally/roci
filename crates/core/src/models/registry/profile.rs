@@ -560,20 +560,6 @@ pub(crate) mod tests {
 
     // tests/unit/ai/modelSeed.test.ts
 
-    #[test]
-    fn the_seed_describes_a_speech_providers_models_as_the_catalog_would() {
-        let empty = Catalog::empty();
-        for (provider, id, input, output) in [
-            ("elevenlabs", "scribe_v3", Audio, Text),
-            ("elevenlabs", "eleven_v3", Text, Audio),
-            ("deepgram", "nova-3", Audio, Text),
-        ] {
-            let profile = read_profile(&empty, provider, &SavedModel::new(id));
-            assert_eq!((profile.input, profile.output), (vec![input], vec![output]), "{id}");
-            assert_eq!(profile.source_of.input, S::Catalog);
-        }
-    }
-
     // tests/unit/ai/pdfOverride.test.ts
 
     fn pdf_model(overrides: ModelOverrides) -> SavedModel {

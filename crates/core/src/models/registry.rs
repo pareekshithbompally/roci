@@ -1,7 +1,8 @@
 //! The model registry: the one answer to what a model is, which jobs it fits, and how it runs. A model is named
 //! `provider::model` (`keys`); its profile takes each fact from the first source that states it (`profile`); records
-//! describe every model on the active providers (`records`); defaults, the Summary model, image models and speech
-//! credentials are read from the saved settings and providers (`core::settings`).
+//! describe every model on the active providers (`records`); defaults, the Summary model, image models and their
+//! credentials are read from the saved settings and providers (`core::settings`). Speech-to-text runs on this Mac only
+//! (docs/adr/0016): its engines and choice live in `core::transcription`, not here.
 //!
 //! The saved provider rows keep their models in the `data` JSON the old app wrote, in its own camelCase shape; the types
 //! here read and write that shape so a saved row stays readable by both.
@@ -13,7 +14,6 @@ pub mod keys;
 pub mod profile;
 pub mod records;
 pub mod report;
-pub mod routes;
 pub mod sources;
 pub mod spine;
 pub mod summary;

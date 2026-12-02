@@ -64,6 +64,8 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] The rest of `modelResolver.ts` (`keyedSelection`, `resolveChatModel`, `getProviderType`, `isManagedSDK`, `canListModels`) goes with ai::providers.
 - [ ] The agent loop must apply `ProviderModel.settings` and `make_chat_settings` to each request (Anthropic cache marker, thinking options, llama-server fields, web-search tools): Rig has no model-level hook for them.
 - [ ] `RunningTranscript` (live transcript tail for @-mentioned live meetings) is a closure the api supplies.
+- [ ] api: build `SpeechEngines`; call `replace_cloud_speech_choice` at startup; keep a `CancelToken` per meeting; read `autoTranscribe`; after `transcribe_meeting` returns `Done`, run `ai::structured::analyze_meeting` and save with `meetings::save_summary` (Step::Summarize).
+- [ ] Imported audio other than WAV can't be decoded (no decoder dependency); decide whether the Mac app converts first.
 - [ ] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)

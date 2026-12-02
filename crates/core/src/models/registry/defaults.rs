@@ -8,12 +8,11 @@ use super::keys::{ModelRef, make_model_key};
 use super::profile::read_profile;
 use super::records::fits_job;
 use super::report::ListedModel;
-use super::routes::is_speech_only;
 use super::sources::{
     APPLE_INTELLIGENCE_MODEL, APPLE_INTELLIGENCE_PROVIDER, APPLE_INTELLIGENCE_SETTING, is_local_provider,
 };
 use super::spine::ModelJob;
-use super::{ModelOverrides, SavedModel, SettingValues};
+use super::{SavedModel, SettingValues};
 use crate::models::facts::Catalog;
 
 /// Apple's own speech recognition, offered by the Apple Intelligence integration.
@@ -70,26 +69,21 @@ pub fn get_on_device_set(set: OnDeviceSet) -> ProviderDefaultModels {
 
 /// Each provider's low-cost model per job, offered together once it connects (onboarding's Go with Defaults). A job left
 /// out has no model of the provider's: Apple Speech, the system voices and no images stand in. Model facts stay in
-/// models.dev.
+/// models.dev. No cloud provider offers a speech model: transcription runs on this Mac only (docs/adr/0016).
 pub fn get_provider_defaults(provider: &str) -> Option<ProviderDefaultModels> {
     let of = ProviderDefaultModels::of;
     Some(match provider {
-        "openai" => of(
-            "gpt-6-luna",
-            Some("gpt-4o-mini-transcribe"),
-            Some("gpt-4o-mini-tts"),
-            None,
-        ),
+        "openai" => of("gpt-6-luna", None, Some("gpt-4o-mini-tts"), None),
         "anthropic" => of("claude-haiku-5-5", None, None, None),
         "gemini" => of(
             "gemini-3.1-flash-lite",
-            Some("gemini-3.1-flash-lite"),
+            None,
             Some("gemini-2.5-flash-preview-tts"),
             Some("gemini-3.1-flash-lite-image"),
         ),
         "openrouter" => of("openai/gpt-6-luna", None, None, None),
         "mistral" => of("mistral-small-latest", None, None, None),
-        "groq" => of("openai/gpt-oss-20b", Some("whisper-large-v3-turbo"), None, None),
+        "groq" => of("openai/gpt-oss-20b", None, None, None),
         APPLE_INTELLIGENCE_PROVIDER => of(APPLE_INTELLIGENCE_MODEL, None, None, None),
         "on-device" => get_on_device_set(OnDeviceSet::Western),
         _ => return None,
@@ -122,7 +116,8 @@ pub fn is_apple_speech(model: Option<&ModelRef>) -> bool {
     model.is_some_and(|m| m.provider == APPLE_SPEECH_PROVIDER && m.model == APPLE_SPEECH_MODEL)
 }
 
-/// A server's own models, by what each can do: its first chat model and its first speech-to-text model.
+/// A server's own models, by what each can do: its first chat model (a server's speech models aren't offered: they ran
+/// through the deleted OpenAI-compatible speech adapter, docs/adr/0016).
 fn find_server_models(catalog: &Catalog, provider: &str, listed: &[ListedModel]) -> ProviderDefaultModels {
     let profiles: Vec<(&str, _)> = listed
         .iter()
@@ -139,10 +134,7 @@ fn find_server_models(catalog: &Catalog, provider: &str, listed: &[ListedModel])
             .iter()
             .find(|(_, p)| fits_job(&p.input, &p.output, ModelJob::Chat))
             .map(|(id, _)| id.to_string()),
-        transcription: profiles
-            .iter()
-            .find(|(_, p)| is_speech_only(&p.input, &p.output))
-            .map(|(id, _)| id.to_string()),
+        transcription: None,
         read_aloud: None,
         images: None,
     }
@@ -269,10 +261,8 @@ pub fn is_defaults_in_use(settings: &SettingValues, defaults: &SetupDefaults) ->
         .all(|(key, value)| set(settings.get(key)) == set(Some(value)))
 }
 
-/// The provider's saved models with the defaults added. A chat model that also transcribes gets its Audio input ticked,
-/// which is what lists it under Speech recognition.
+/// The provider's saved models with the defaults added.
 pub fn add_default_models(
-    catalog: &Catalog,
     saved: &[SavedModel],
     defaults: &SetupDefaults,
     provider: &str,
@@ -299,32 +289,7 @@ pub fn add_default_models(
                 ..SavedModel::new(id)
             }
         });
-    let speech = defaults
-        .transcription
-        .as_ref()
-        .filter(|m| m.provider == provider)
-        .map(|m| m.model.as_str());
-    saved
-        .iter()
-        .cloned()
-        .chain(added)
-        .map(|model| {
-            if Some(model.id.as_str()) != speech {
-                return model;
-            }
-            let profile = read_profile(catalog, provider, &model);
-            if is_speech_only(&profile.input, &profile.output) {
-                return model;
-            }
-            SavedModel {
-                overrides: Some(ModelOverrides {
-                    audio: Some(true),
-                    ..model.overrides.unwrap_or_default()
-                }),
-                ..model
-            }
-        })
-        .collect()
+    saved.iter().cloned().chain(added).collect()
 }
 
 #[cfg(test)]
@@ -371,20 +336,19 @@ mod tests {
                 .transcription
                 .as_ref()
         ));
-        assert_eq!(
+        // a cloud speech model is never offered (docs/adr/0016): Apple Speech stands in
+        assert!(is_apple_speech(
             defaults_for("groq", &["whisper-large-v3-turbo"], true)
                 .transcription
-                .unwrap()
-                .provider,
-            "groq"
-        );
+                .as_ref()
+        ));
     }
 
     #[test]
-    fn a_server_offers_its_first_chat_and_first_speech_model_by_what_they_do() {
+    fn a_server_offers_its_first_chat_model_by_what_it_does_and_no_speech_model() {
         let defaults = defaults_for("local:ollama", &["nomic-embed-text", "whisper-1", "gemma4"], false);
         assert_eq!(defaults.chat.unwrap().model, "gemma4");
-        assert_eq!(defaults.transcription.unwrap().model, "whisper-1");
+        assert_eq!(defaults.transcription, None);
         assert_eq!(defaults_for("local:ollama", &[], false).chat, None);
     }
 
@@ -398,12 +362,12 @@ mod tests {
         let settings = make_default_settings(&defaults_for(
             "groq",
             &["openai/gpt-oss-20b", "whisper-large-v3-turbo"],
-            true,
+            false,
         ));
         assert_eq!(settings["chatModel"], json!("groq::openai/gpt-oss-20b"));
         assert_eq!(settings["analyzeModel"], json!("groq::openai/gpt-oss-20b"));
-        assert_eq!(settings["transcriptionProvider"], json!("groq"));
-        assert_eq!(settings["transcriptionModel"], json!("whisper-large-v3-turbo"));
+        assert_eq!(settings["transcriptionProvider"], Value::Null);
+        assert_eq!(settings["transcriptionModel"], json!(""));
         assert_eq!(settings["readAloudEngine"], json!("macos"));
         assert_eq!(settings["imageModel"], Value::Null);
     }
@@ -415,30 +379,14 @@ mod tests {
     }
 
     #[test]
-    fn adds_each_model_once_keeps_the_saved_ones_and_ticks_audio_on_a_chat_model_that_transcribes() {
+    fn adds_each_model_once_and_keeps_the_saved_ones() {
         let listed = list(&["gemini-3.1-flash-lite"]);
-        let empty = Catalog::empty();
-        let defaults = find_defaults(&empty, "gemini", &listed, false, None);
-        let models = add_default_models(&empty, &[SavedModel::new("mine")], &defaults, "gemini", &listed);
+        let defaults = find_defaults(&Catalog::empty(), "gemini", &listed, false, None);
+        let models = add_default_models(&[SavedModel::new("mine")], &defaults, "gemini", &listed);
         assert_eq!(
             models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
             vec!["mine", "gemini-3.1-flash-lite"]
         );
-        assert_eq!(
-            models[1].overrides,
-            Some(ModelOverrides {
-                audio: Some(true),
-                ..Default::default()
-            })
-        );
-    }
-
-    #[test]
-    fn a_dedicated_speech_model_needs_no_tick() {
-        let listed = list(&["openai/gpt-oss-20b", "whisper-large-v3-turbo"]);
-        let empty = Catalog::empty();
-        let defaults = find_defaults(&empty, "groq", &listed, false, None);
-        let models = add_default_models(&empty, &[], &defaults, "groq", &listed);
         assert!(models.iter().all(|m| m.overrides.is_none()));
     }
 

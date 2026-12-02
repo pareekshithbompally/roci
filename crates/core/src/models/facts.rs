@@ -97,9 +97,6 @@ pub fn name_key(id: &str) -> String {
 
 // ── The seed ──
 
-/// USD per minute of audio from a published hourly rate.
-const MINUTES_PER_HOUR: f64 = 60.0;
-
 /// One seeded model: what it takes in and gives out, and its price per minute of audio when one is published.
 struct SeedModel {
     id: &'static str,
@@ -108,74 +105,11 @@ struct SeedModel {
     per_minute: Option<f64>,
 }
 
-const fn speech_to_text(id: &'static str, per_minute: Option<f64>) -> SeedModel {
-    SeedModel {
-        id,
-        input: "audio",
-        output: "text",
-        per_minute,
-    }
-}
-
-const fn text_to_speech(id: &'static str) -> SeedModel {
-    SeedModel {
-        id,
-        input: "text",
-        output: "audio",
-        per_minute: None,
-    }
-}
-
 /// Models models.dev doesn't list, in its own shape so the one catalog lookup answers for them as for any other: what they
-/// take in and give out, and their price. Speech providers' current models from their own model pages
-/// (developers.deepgram.com/docs/models-languages-overview, elevenlabs.io/docs/overview/models) and published
-/// pay-as-you-go rates, checked 2026-11-21; a model with no published rate stays unpriced. models.dev wins whenever it
-/// lists a model; new providers' models are added here with an app update.
-const SEED: &[(&str, &[SeedModel])] = &[
-    (
-        "deepgram",
-        &[
-            // flux streams only; nova bills recorded and live audio at different rates, which one price can't hold:
-            // unpriced
-            speech_to_text("flux-general-en", Some(0.0065)),
-            speech_to_text("flux-general-multi", Some(0.0078)),
-            speech_to_text("nova-3", None),
-            speech_to_text("nova-3-general", None),
-            speech_to_text("nova-3-medical", None),
-            speech_to_text("nova-3-pharma", None),
-            speech_to_text("nova-2", None),
-            speech_to_text("nova-2-general", None),
-            speech_to_text("nova-2-meeting", None),
-            speech_to_text("nova-2-phonecall", None),
-            speech_to_text("nova-2-finance", None),
-            speech_to_text("nova-2-conversationalai", None),
-            speech_to_text("nova-2-voicemail", None),
-            speech_to_text("nova-2-video", None),
-            speech_to_text("nova-2-medical", None),
-            speech_to_text("nova-2-drivethru", None),
-            speech_to_text("nova-2-automotive", None),
-            speech_to_text("nova-2-atc", None),
-        ],
-    ),
-    (
-        "elevenlabs",
-        &[
-            speech_to_text("scribe_v3", Some(0.20 / MINUTES_PER_HOUR)),
-            speech_to_text("scribe_v3_live", Some(0.22 / MINUTES_PER_HOUR)),
-            speech_to_text("scribe_v2", Some(0.22 / MINUTES_PER_HOUR)),
-            speech_to_text("scribe_v2_realtime", Some(0.39 / MINUTES_PER_HOUR)),
-            speech_to_text("scribe_v2_medical", Some(0.22 / MINUTES_PER_HOUR)),
-            // voices are billed by the character, which no price field holds: unpriced
-            text_to_speech("eleven_v4"),
-            text_to_speech("eleven_v4_turbo"),
-            text_to_speech("eleven_v3"),
-            text_to_speech("eleven_v3_conversational"),
-            text_to_speech("eleven_multilingual_v2"),
-            text_to_speech("eleven_flash_v2_5"),
-            text_to_speech("eleven_flash_v2"),
-        ],
-    ),
-];
+/// take in and give out, and their price. models.dev wins whenever it lists a model; new providers' models are added here
+/// with an app update. None today: the old seed held only Deepgram's and ElevenLabs' speech models, which went with cloud
+/// transcription (docs/adr/0016).
+const SEED: &[(&str, &[SeedModel])] = &[];
 
 fn find_seeded_models(provider: &str) -> &'static [SeedModel] {
     SEED.iter()

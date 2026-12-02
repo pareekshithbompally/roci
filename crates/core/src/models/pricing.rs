@@ -246,34 +246,4 @@ mod tests {
     }
 
     // tests/unit/ai/modelSeed.test.ts
-
-    #[test]
-    fn a_seeded_model_is_priced_by_the_minute_where_one_is_published_and_unknown_where_none_is() {
-        let empty = Catalog::empty();
-        let per_hour = calculate_cost(
-            find_model_price(&empty, &[], "elevenlabs", "scribe_v3").as_ref(),
-            None,
-            3600.0,
-        );
-        assert!((per_hour.unwrap() - 0.2).abs() < 1e-12);
-        let flux = calculate_cost(
-            find_model_price(&empty, &[], "deepgram", "flux-general-en").as_ref(),
-            None,
-            60.0,
-        );
-        assert!((flux.unwrap() - 0.0065).abs() < 1e-12);
-        // recorded and live audio are billed apart, which one price can't hold
-        assert_eq!(find_model_price(&empty, &[], "deepgram", "nova-3"), None);
-        assert_eq!(find_model_price(&empty, &[], "elevenlabs", "eleven_v3"), None);
-    }
-
-    #[test]
-    fn add_model_offers_a_speech_providers_seeded_models_reporting_nothing() {
-        let empty = Catalog::empty();
-        let seeded = empty.list_seeded_models("deepgram");
-        assert!(seeded.iter().all(|m| m.report.is_empty()));
-        let ids: Vec<&str> = seeded.iter().map(|m| m.id.as_str()).collect();
-        assert!(ids.contains(&"nova-3") && ids.contains(&"flux-general-en"));
-        assert!(empty.list_seeded_models("openai").is_empty());
-    }
 }
