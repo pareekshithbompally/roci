@@ -38,6 +38,31 @@ const EMBED_CONTEXT: c_int = 2048;
 /// Memory left free beyond a model's own cost when deciding whether it fits.
 const HEADROOM: u64 = 256 << 20;
 
+/// A model named by its file rather than by the catalog (a GGUF in the Hugging Face cache, of any revision), and what it
+/// is loaded as. Only chat models load this way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelFile {
+    pub path: PathBuf,
+    pub kind: Kind,
+}
+
+impl ModelFile {
+    /// A chat model's weights file.
+    pub fn chat(path: impl Into<PathBuf>) -> Self {
+        ModelFile {
+            path: path.into(),
+            kind: Kind::Chat,
+        }
+    }
+
+    /// Its name in the registry and the logs: the file's name.
+    fn name(&self) -> String {
+        self.path
+            .file_name()
+            .map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    }
+}
+
 /// A model kind's slot in the registry.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Role {
@@ -208,13 +233,59 @@ impl LocalEngine {
         on_event: &mut dyn FnMut(Value),
     ) -> Result<Value> {
         let path = self.get_model_file(model.as_str(), Kind::Chat)?;
+        self.run_chat_at(model.as_str(), &path, context_tokens, request, on_event)
+    }
+
+    /// `stream_chat` on a chat model named by its file, not by the catalog: a GGUF anywhere on disk (one in the Hugging
+    /// Face cache, of any revision). It shares the chat slot with the catalog's models; no load events are sent for it.
+    pub async fn stream_chat_from_file(
+        &self,
+        file: ModelFile,
+        context_tokens: Option<u32>,
+        request: String,
+        mut on_event: impl FnMut(Value) + Send + 'static,
+    ) -> Result<Value> {
+        let engine = self.clone();
+        tokio::task::spawn_blocking(move || engine.run_chat_from_file(&file, context_tokens, &request, &mut on_event))
+            .await?
+    }
+
+    /// `stream_chat_from_file` on the calling thread (blocking). `NotFound` when the file isn't there.
+    pub fn run_chat_from_file(
+        &self,
+        file: &ModelFile,
+        context_tokens: Option<u32>,
+        request: &str,
+        on_event: &mut dyn FnMut(Value),
+    ) -> Result<Value> {
+        if file.kind != Kind::Chat {
+            return Err(Error::InvalidInput(format!(
+                "{} is a {:?} model; only chat models load from a file",
+                file.name(),
+                file.kind
+            )));
+        }
+        if !file.path.is_file() {
+            return Err(Error::NotFound(format!("no model file at {}", file.path.display())));
+        }
+        self.run_chat_at(&file.name(), &file.path, context_tokens, request, on_event)
+    }
+
+    /// A chat reply from the model file at `path` (`model` names it in the registry and the logs).
+    fn run_chat_at(
+        &self,
+        model: &str,
+        path: &Path,
+        context_tokens: Option<u32>,
+        request: &str,
+        on_event: &mut dyn FnMut(Value),
+    ) -> Result<Value> {
         let context = context_tokens.map_or(CHAT_CONTEXT, |n| c_int::try_from(n).unwrap_or(c_int::MAX));
         let body = CString::new(request).map_err(|e| Error::InvalidInput(e.to_string()))?;
-        let id = model.as_str();
         let result = self.run_model(
             Role::Chat,
             Priority::Interactive,
-            |loaded| self.open_model(loaded, Role::Chat, id, &path, context),
+            |loaded| self.open_model(loaded, Role::Chat, model, path, context),
             |handle| {
                 let Handle::Chat(chat) = handle else {
                     return Err(Error::Internal("the chat slot holds another model".into()));
@@ -611,6 +682,68 @@ fn take_error(error: *mut c_char) -> String {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn a_model_file_must_be_a_chat_model_that_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Arc::new(Paths {
+            app_data: dir.path().to_path_buf(),
+            database: dir.path().join("db.sqlite"),
+            resources: dir.path().join("resources"),
+            logs: dir.path().join("logs"),
+            downloads: dir.path().join("downloads"),
+            llama_server: None,
+        });
+        let engine = LocalEngine::new(paths, Events::new());
+        let mut ignore = |_: Value| {};
+        let missing = ModelFile::chat(dir.path().join("missing.gguf"));
+        assert!(matches!(
+            engine.run_chat_from_file(&missing, None, "{}", &mut ignore),
+            Err(Error::NotFound(_))
+        ));
+        let voice = ModelFile {
+            kind: Kind::Voice,
+            ..missing
+        };
+        assert!(matches!(
+            engine.run_chat_from_file(&voice, None, "{}", &mut ignore),
+            Err(Error::InvalidInput(_))
+        ));
+    }
+
+    /// Gemma 4 E4B from the Hugging Face cache, named by its file (another revision than the catalog's), answers a chat
+    /// through the engine's registry.
+    #[test]
+    #[ignore = "needs a downloaded model"]
+    fn a_chat_model_named_by_its_file_replies() {
+        let home = std::env::var("HOME").unwrap();
+        let file = ModelFile::chat(Path::new(&home).join(GEMMA_SNAPSHOT).join("gemma-4-E4B-it-Q4_0.gguf"));
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Arc::new(Paths {
+            app_data: dir.path().to_path_buf(),
+            database: dir.path().join("db.sqlite"),
+            resources: dir.path().join("resources"),
+            logs: dir.path().join("logs"),
+            downloads: dir.path().join("downloads"),
+            llama_server: None,
+        });
+        let engine = LocalEngine::new(paths, Events::new());
+        let request = json!({
+            "stream_id": 2, "max_tokens": 32,
+            "messages": [{"role": "user", "content": "Say hello in one word."}],
+        })
+        .to_string();
+        let mut text = String::new();
+        let summary = engine
+            .run_chat_from_file(&file, Some(4096), &request, &mut |event: Value| {
+                if let Some(piece) = event["text"].as_str() {
+                    text.push_str(piece);
+                }
+            })
+            .unwrap();
+        assert!(!text.trim().is_empty());
+        assert!(summary["completionTokens"].as_u64().unwrap() > 0);
+    }
 
     /// The model ADR 0010's manual check loads: Gemma 4 E4B in the Hugging Face cache.
     const GEMMA_SNAPSHOT: &str = ".cache/huggingface/hub/models--ggml-org--gemma-4-E4B-it-GGUF/snapshots/27cd6836f8e2a6e5e6b57ea0e77fa72490706985";

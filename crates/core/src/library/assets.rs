@@ -18,10 +18,10 @@ use crate::{Error, Result, new_id, now_ms};
 pub const FILE_KIND: &str = "file";
 /// A `file` row read as a document (a PDF, or text: every text file is saved with a `text/` type or JSON's); any other
 /// file (an image, a sound) is never indexed.
-pub const DOCUMENT: &str = "(json_extract(meta, '$.mediaType') = 'application/pdf'
+pub(crate) const DOCUMENT: &str = "(json_extract(meta, '$.mediaType') = 'application/pdf'
     OR json_extract(meta, '$.mediaType') LIKE 'text/%' OR json_extract(meta, '$.mediaType') = 'application/json')";
 /// A file's own name (its path when it records none).
-pub const FILE_NAME: &str = "COALESCE(json_extract(meta, '$.name'), path)";
+pub(crate) const FILE_NAME: &str = "COALESCE(json_extract(meta, '$.name'), path)";
 /// How long an unclaimed asset or an untracked file waits for its owner (a save in flight, an import half done).
 const UNCLAIMED_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
 

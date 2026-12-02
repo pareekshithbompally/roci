@@ -60,6 +60,8 @@ pub enum Event {
     /// The in-process engine started loading a local model; `ModelLoadChanged` follows with the outcome (not loaded:
     /// the load failed).
     ModelLoadStarted { model_id: String },
+    /// A fresh models.dev catalog replaced the one in use: model facts and prices may have changed; read them again.
+    ModelFactsUpdated,
 
     // recording
     /// A recording started.

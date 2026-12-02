@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::hybrid::{ChatSearchHit, ChunkHit, SearchHit, SearchQuery, encode_vector, hybrid_search};
-use super::{DOCUMENT, FILE_NAME, SourceKind};
 use crate::Result;
+use crate::library::assets::{DOCUMENT, FILE_NAME};
+use crate::sessions::items::ItemKind;
 
 /// One piece to save, with its vector when it has one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,25 +86,25 @@ const DOCUMENT_MIN_SIMILARITY: f64 = 0.5;
 
 /// A piece's vector, with its owner and (a file's) whether it is kept in the library, for filtered nearest-neighbour search;
 /// replaces any it had.
-fn put_vector(tx: &Connection, kind: SourceKind, chunk_id: i64, embedding: &[f32]) -> Result<()> {
+fn put_vector(tx: &Connection, kind: ItemKind, chunk_id: i64, embedding: &[f32]) -> Result<()> {
     tx.execute("DELETE FROM vec_chunks WHERE chunk_id = ?1", [chunk_id])?;
     tx.execute(
         "INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding)
          SELECT c.id, ?2, c.owner_id, COALESCE((SELECT a.kept FROM assets a WHERE ?2 = 'file' AND a.id = c.owner_id), 0), ?3
          FROM chunks c WHERE c.id = ?1",
-        rusqlite::params![chunk_id, kind.as_str(), encode_vector(embedding)],
+        rusqlite::params![chunk_id, kind.index_kind(), encode_vector(embedding)],
     )?;
     Ok(())
 }
 
 /// One meeting piece (its keyword entry follows by trigger) and its vector, when it has one.
 fn insert_chunk(tx: &Connection, meeting_id: &str, chunk_index: i32, chunk: &ChunkData) -> Result<()> {
-    let kind = SourceKind::Meeting;
+    let kind = ItemKind::Meeting;
     tx.execute(
         "INSERT INTO chunks (owner_kind, owner_id, chunk_index, chunk_text, chunk_type, start_pos, end_pos, page)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         rusqlite::params![
-            kind.as_str(),
+            kind.index_kind(),
             meeting_id,
             chunk_index,
             chunk.chunk_text,
@@ -123,12 +124,12 @@ fn insert_chunk(tx: &Connection, meeting_id: &str, chunk_index: i32, chunk: &Chu
 /// their own `chunk_index` is ignored. A later `save_chunks` (the final transcript) keeps the ones whose text it shares.
 pub fn append_chunks(conn: &Connection, meeting_id: &str, chunks: &[ChunkData]) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
-    if !SourceKind::Meeting.exists(&tx, meeting_id)? {
+    if !ItemKind::Meeting.exists(&tx, meeting_id)? {
         return Ok(());
     }
     let next: i32 = tx.query_row(
         "SELECT COALESCE(MAX(chunk_index) + 1, 0) FROM chunks WHERE owner_kind = ?1 AND owner_id = ?2",
-        rusqlite::params![SourceKind::Meeting.as_str(), meeting_id],
+        rusqlite::params![ItemKind::Meeting.index_kind(), meeting_id],
         |row| row.get(0),
     )?;
     for (offset, chunk) in (0..).zip(chunks) {
@@ -142,11 +143,11 @@ pub fn append_chunks(conn: &Connection, meeting_id: &str, chunks: &[ChunkData]) 
 /// vector is sent), a changed or new piece is written, and pieces past the end are removed — so an edit writes and embeds
 /// only what changed. Keyword entries and vectors of removed pieces follow by trigger. An owner deleted since it was read
 /// gets nothing written (its delete trigger already ran). Runs inside the caller's transaction.
-pub fn save_chunks(tx: &Connection, owner: SourceKind, owner_id: &str, chunks: &[ChunkData]) -> Result<()> {
+pub fn save_chunks(tx: &Connection, owner: ItemKind, owner_id: &str, chunks: &[ChunkData]) -> Result<()> {
     if !owner.exists(tx, owner_id)? {
         return Ok(());
     }
-    let kind = owner.as_str();
+    let kind = owner.index_kind();
     for chunk in chunks {
         let stored: Option<(i64, String)> = tx
             .query_row(
@@ -189,7 +190,7 @@ pub fn save_chunks(tx: &Connection, owner: SourceKind, owner_id: &str, chunks: &
 }
 
 /// Saves the owner's pieces in one transaction, keeping unchanged ones (and their vectors) as they are.
-pub fn save_pieces(conn: &Connection, owner: SourceKind, id: &str, pieces: &[ChunkData]) -> Result<()> {
+pub fn save_pieces(conn: &Connection, owner: ItemKind, id: &str, pieces: &[ChunkData]) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     save_chunks(&tx, owner, id, pieces)?;
     tx.commit()?;
@@ -197,13 +198,13 @@ pub fn save_pieces(conn: &Connection, owner: SourceKind, id: &str, pieces: &[Chu
 }
 
 /// The texts of an owner's search pieces that already have a vector, so a save embeds only the pieces that don't.
-pub fn list_embedded_texts(conn: &Connection, owner: SourceKind, owner_id: &str) -> Result<Vec<String>> {
+pub fn list_embedded_texts(conn: &Connection, owner: ItemKind, owner_id: &str) -> Result<Vec<String>> {
     Ok(conn
         .prepare(
             "SELECT c.chunk_text FROM chunks c
              WHERE c.owner_kind = ?1 AND c.owner_id = ?2 AND EXISTS (SELECT 1 FROM vec_chunks v WHERE v.chunk_id = c.id)",
         )?
-        .query_map([owner.as_str(), owner_id], |row| row.get(0))?
+        .query_map([owner.index_kind(), owner_id], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
@@ -228,10 +229,10 @@ pub fn get_index_stats(conn: &Connection) -> Result<IndexStats> {
 }
 
 /// Clears one owner kind's pieces, vectors and index states (a rebuild then indexes everything again).
-pub fn clear_index(conn: &Connection, owner: SourceKind) -> Result<()> {
+pub fn clear_index(conn: &Connection, owner: ItemKind) -> Result<()> {
     // Their keyword entries and vectors follow by trigger.
-    conn.execute("DELETE FROM chunks WHERE owner_kind = ?1", [owner.as_str()])?;
-    conn.execute("DELETE FROM index_state WHERE owner_kind = ?1", [owner.as_str()])?;
+    conn.execute("DELETE FROM chunks WHERE owner_kind = ?1", [owner.index_kind()])?;
+    conn.execute("DELETE FROM index_state WHERE owner_kind = ?1", [owner.index_kind()])?;
     Ok(())
 }
 
@@ -319,7 +320,7 @@ pub fn read_meeting_text(conn: &Connection, id: &str) -> Result<Option<MeetingTe
 
 /// The chat's messages in order; `None` when it doesn't exist.
 pub fn read_chat_lines(conn: &Connection, id: &str) -> Result<Option<Vec<ChatLine>>> {
-    if !SourceKind::Chat.exists(conn, id)? {
+    if !ItemKind::Chat.exists(conn, id)? {
         return Ok(None);
     }
     let lines = conn
@@ -336,11 +337,11 @@ pub fn read_chat_lines(conn: &Connection, id: &str) -> Result<Option<Vec<ChatLin
 }
 
 /// Every meeting, chat (with messages) or document id, newest first: what a rebuild indexes.
-pub fn list_source_ids(conn: &Connection, owner: SourceKind) -> Result<Vec<String>> {
+pub fn list_source_ids(conn: &Connection, owner: ItemKind) -> Result<Vec<String>> {
     let sql = match owner {
-        SourceKind::Meeting => "SELECT id FROM meetings ORDER BY created_at DESC".to_string(),
-        SourceKind::Chat => "SELECT c.id FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = c.id) ORDER BY last_message_at DESC".to_string(),
-        SourceKind::File => format!("SELECT id FROM assets WHERE kind = 'file' AND {DOCUMENT} ORDER BY created_at DESC"),
+        ItemKind::Meeting => "SELECT id FROM meetings ORDER BY created_at DESC".to_string(),
+        ItemKind::Chat => "SELECT c.id FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = c.id) ORDER BY last_message_at DESC".to_string(),
+        ItemKind::File => format!("SELECT id FROM assets WHERE kind = 'file' AND {DOCUMENT} ORDER BY created_at DESC"),
     };
     Ok(conn
         .prepare(&sql)?
@@ -406,7 +407,7 @@ pub fn search_files(
         within: ids.as_deref(),
         library: ids.is_none(),
         max_distance,
-        ..SearchQuery::owners(SourceKind::File.as_str(), query, embedding, limit)
+        ..SearchQuery::owners(ItemKind::File.index_kind(), query, embedding, limit)
     };
     let hits = hybrid_search(conn, &q)?;
     let mut file = conn.prepare(&format!("SELECT path, {FILE_NAME} FROM assets WHERE id = ?1"))?;
@@ -439,7 +440,7 @@ pub fn search_meetings(
 ) -> Result<Vec<SearchHit>> {
     let q = SearchQuery {
         within: meeting_ids,
-        ..SearchQuery::owners(SourceKind::Meeting.as_str(), query, embedding, limit)
+        ..SearchQuery::owners(ItemKind::Meeting.index_kind(), query, embedding, limit)
     };
     let hits = hybrid_search(conn, &q)?;
     add_titles(
@@ -464,7 +465,7 @@ pub fn search_chats(
     embedding: Option<&[f32]>,
     limit: usize,
 ) -> Result<Vec<ChatSearchHit>> {
-    let q = SearchQuery::owners(SourceKind::Chat.as_str(), query, embedding, limit);
+    let q = SearchQuery::owners(ItemKind::Chat.index_kind(), query, embedding, limit);
     let hits = hybrid_search(conn, &q)?;
     add_titles(
         conn,
@@ -542,12 +543,12 @@ mod tests {
                 let tx = conn.unchecked_transaction().unwrap();
                 save_chunks(
                     &tx,
-                    SourceKind::File,
+                    ItemKind::File,
                     "lib",
                     &[page(0, 1, "Contents", 9), page(1, 3, "Priya leads the rollout", 0)],
                 )
                 .unwrap();
-                save_chunks(&tx, SourceKind::File, "att", &[page(0, 1, "Who runs the launch in the draft", 0)]).unwrap();
+                save_chunks(&tx, ItemKind::File, "att", &[page(0, 1, "Who runs the launch in the draft", 0)]).unwrap();
                 tx.commit().unwrap();
                 let question = axis_vector(0, 1, 0.2);
 
@@ -587,12 +588,12 @@ mod tests {
                     insert_meeting(conn, id, "ready");
                 }
                 let tx = conn.unchecked_transaction().unwrap();
-                save_chunks(&tx, SourceKind::Meeting, "m1", &[piece("the quarterly budget review")]).unwrap();
-                save_chunks(&tx, SourceKind::Meeting, "m2", &[piece("budget for the offsite")]).unwrap();
-                save_chunks(&tx, SourceKind::Meeting, "m3", &[piece("budget numbers again")]).unwrap();
+                save_chunks(&tx, ItemKind::Meeting, "m1", &[piece("the quarterly budget review")]).unwrap();
+                save_chunks(&tx, ItemKind::Meeting, "m2", &[piece("budget for the offsite")]).unwrap();
+                save_chunks(&tx, ItemKind::Meeting, "m3", &[piece("budget numbers again")]).unwrap();
                 // talk without the word, so it is a word worth matching
                 for id in &others {
-                    save_chunks(&tx, SourceKind::Meeting, id, &[piece("hiring plans and the roadmap")]).unwrap();
+                    save_chunks(&tx, ItemKind::Meeting, id, &[piece("hiring plans and the roadmap")]).unwrap();
                 }
                 tx.commit().unwrap();
                 let within = |ids: &[&str]| {
@@ -722,14 +723,14 @@ mod tests {
                     end_pos: Some(start + 10),
                     ..turn(index, text, embedded)
                 };
-                let save = |pieces: &[ChunkData]| save_pieces(conn, SourceKind::Meeting, "m1", pieces).unwrap();
+                let save = |pieces: &[ChunkData]| save_pieces(conn, ItemKind::Meeting, "m1", pieces).unwrap();
                 save(&[piece(0, "title", true, 0), piece(1, "transcript", true, 0)]);
                 save(&[
                     piece(0, "title", false, 0),
                     piece(1, "transcript", false, 5),
                     piece(2, "notes", true, 0),
                 ]);
-                let mut embedded = list_embedded_texts(conn, SourceKind::Meeting, "m1").unwrap();
+                let mut embedded = list_embedded_texts(conn, ItemKind::Meeting, "m1").unwrap();
                 embedded.sort();
                 assert_eq!(
                     embedded,
@@ -759,9 +760,9 @@ mod tests {
                      INSERT INTO chat_messages (id, chat_id, seq, role, text, created_at) VALUES ('a', 'c1', 0, 'user', 'hi', 1);",
                 )
                 .unwrap();
-                let save = |turns: &[ChunkData]| save_pieces(conn, SourceKind::Chat, "c1", turns).unwrap();
+                let save = |turns: &[ChunkData]| save_pieces(conn, ItemKind::Chat, "c1", turns).unwrap();
                 let embedded = || {
-                    let mut t = list_embedded_texts(conn, SourceKind::Chat, "c1").unwrap();
+                    let mut t = list_embedded_texts(conn, ItemKind::Chat, "c1").unwrap();
                     t.sort();
                     t
                 };

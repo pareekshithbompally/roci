@@ -242,9 +242,9 @@ fn keep_best_per_owner(ranked: Vec<ChunkHit>, limit: usize) -> Vec<ChunkHit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::search::SourceKind;
     use crate::search::index::{ChunkData, save_chunks};
     use crate::search::testing::{axis_vector, open_test_store};
+    use crate::sessions::items::ItemKind;
 
     fn piece(text: &str, embedding: Option<Vec<f32>>) -> ChunkData {
         ChunkData {
@@ -258,7 +258,7 @@ mod tests {
         }
     }
 
-    fn save(conn: &Connection, kind: SourceKind, id: &str, text: &str, embedding: Option<Vec<f32>>) {
+    fn save(conn: &Connection, kind: ItemKind, id: &str, text: &str, embedding: Option<Vec<f32>>) {
         let tx = conn.unchecked_transaction().unwrap();
         save_chunks(&tx, kind, id, &[piece(text, embedding)]).unwrap();
         tx.commit().unwrap();
@@ -290,47 +290,41 @@ mod tests {
         conn.execute_batch(&sql).unwrap();
         let query = axis_vector(0, 1, 0.0);
         // Two keyword matches: "words" says it twice in two words, so BM25 ranks it first; "both" says it once in seven.
-        save(conn, SourceKind::Meeting, "words", "budget budget", None);
+        save(conn, ItemKind::Meeting, "words", "budget budget", None);
         save(
             conn,
-            SourceKind::Meeting,
+            ItemKind::Meeting,
             "both",
             "budget plan for the launch next week",
             Some(query.clone()),
         );
         save(
             conn,
-            SourceKind::Meeting,
+            ItemKind::Meeting,
             "meaning",
             "quarterly forecast numbers",
             Some(axis_vector(0, 1, 0.5)),
         );
         for n in 0..20 {
-            save(
-                conn,
-                SourceKind::Meeting,
-                &format!("f{n}"),
-                "hiring plans roadmap",
-                None,
-            );
+            save(conn, ItemKind::Meeting, &format!("f{n}"), "hiring plans roadmap", None);
         }
         save(
             conn,
-            SourceKind::Chat,
+            ItemKind::Chat,
             "chat",
             "budget plan for the launch next week",
             Some(query.clone()),
         );
         save(
             conn,
-            SourceKind::File,
+            ItemKind::File,
             "kept",
             "budget plan for the launch next week",
             Some(query.clone()),
         );
         save(
             conn,
-            SourceKind::File,
+            ItemKind::File,
             "loose",
             "budget plan for the launch next week",
             Some(query),

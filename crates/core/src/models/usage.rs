@@ -5,8 +5,11 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::UsageId;
-use crate::Result;
+use super::facts::ModelsDev;
+use super::pricing::{ModelPrice, TokenUsage, calculate_cost, find_model_price};
+use super::registry::ModelProvider;
 use crate::store::Store;
+use crate::{Result, now_ms};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -510,6 +513,122 @@ pub async fn price_usage(store: &Store, costs: Vec<UsageCost>) -> Result<usize> 
     store.run_blocking(move |conn| set_usage_costs(conn, &costs)).await
 }
 
+/// One AI call to log: which model it ran on, for what (`category`: chat, image, transcription, summary, readAloud), its
+/// tokens and the audio it heard or spoke.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct UsageCall {
+    pub category: String,
+    pub session_id: Option<String>,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub usage: Option<TokenUsage>,
+    /// Tokens the model spent thinking.
+    pub reasoning_tokens: Option<i64>,
+    /// Audio a speech call heard or spoke, in seconds.
+    pub audio_seconds: Option<f64>,
+}
+
+/// The record a call is saved as, priced by the one price rule at `price` (None: unknown, never free).
+fn make_usage_record(call: UsageCall, provider: String, model: String, price: Option<&ModelPrice>) -> UsageRecord {
+    let usage = call.usage.unwrap_or_default();
+    UsageRecord {
+        id: UsageId::new_random(),
+        created_at: now_ms(),
+        estimated_cost: calculate_cost(price, call.usage.as_ref(), call.audio_seconds.unwrap_or(0.0)),
+        category: call.category,
+        session_id: call.session_id,
+        provider,
+        model,
+        input_tokens: usage.input_tokens.unwrap_or(0),
+        output_tokens: usage.output_tokens.unwrap_or(0),
+        cache_read_tokens: Some(usage.cache_read_tokens.unwrap_or(0)),
+        cache_write_tokens: Some(usage.cache_write_tokens.unwrap_or(0)),
+        reasoning_tokens: Some(call.reasoning_tokens.unwrap_or(0)),
+        audio_seconds: call.audio_seconds,
+    }
+}
+
+/// Logs one AI call, priced by the one price rule (the user's prices, then models.dev's, loaded first). A call without its
+/// provider or model isn't logged; a logging failure is only logged, never reaches the caller.
+pub async fn log_usage(store: &Store, models_dev: &ModelsDev, call: UsageCall) {
+    let (Some(provider), Some(model)) = (call.provider.clone(), call.model.clone()) else {
+        return;
+    };
+    let category = call.category.clone();
+    let logged = async {
+        models_dev.ensure_loaded().await;
+        let providers: Vec<ModelProvider> = crate::settings::list_providers(store)
+            .await?
+            .iter()
+            .map(ModelProvider::from_row)
+            .collect();
+        let price = find_model_price(&models_dev.get_catalog(), &providers, &provider, &model);
+        let record = make_usage_record(call, provider.clone(), model.clone(), price.as_ref());
+        record_usage(store, record).await
+    };
+    if let Err(error) = logged.await {
+        tracing::error!("{category} usage not logged ({provider} {model}): {error}");
+    }
+}
+
+/// What a saved call used, as `calculate_cost` takes it: no tokens means it was billed by its audio alone, as when it was
+/// logged.
+fn read_token_usage(row: &UnpricedUsageRow) -> Option<TokenUsage> {
+    if row.input_tokens + row.output_tokens == 0 {
+        return None;
+    }
+    Some(TokenUsage {
+        input_tokens: Some(row.input_tokens),
+        output_tokens: Some(row.output_tokens),
+        cache_read_tokens: Some(row.cache_read_tokens),
+        cache_write_tokens: Some(row.cache_write_tokens),
+    })
+}
+
+/// The costs of calls saved without a price at `price`, by the same rule every call is logged with; a call the price
+/// can't bill (audio without a per-minute rate) stays unknown.
+pub fn price_unpriced_rows(rows: &[UnpricedUsageRow], price: &ModelPrice) -> Vec<UsageCost> {
+    rows.iter()
+        .filter_map(|row| {
+            calculate_cost(Some(price), read_token_usage(row).as_ref(), row.audio_seconds).map(|cost| UsageCost {
+                id: row.id.clone(),
+                cost,
+            })
+        })
+        .collect()
+}
+
+/// Prices a model's earlier calls saved without a price, at the price the user just set; returns how many were priced.
+pub async fn price_unpriced_usage(store: &Store, provider: String, model: String, price: ModelPrice) -> Result<usize> {
+    let rows = list_unpriced_usage(store, provider, model).await?;
+    let costs = price_unpriced_rows(&rows, &price);
+    if costs.is_empty() {
+        return Ok(0);
+    }
+    price_usage(store, costs).await
+}
+
+/// What some calls cost, as each was priced when logged (a price set later fills the unpriced ones): the USD total of the
+/// priced ones and how many have no price.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct SessionCost {
+    pub total: f64,
+    pub unpriced: usize,
+}
+
+/// The one cost rule meetings and dictations read; None when there are no calls.
+pub fn sum_session_cost(usage: &[SessionUsageRow]) -> Option<SessionCost> {
+    if usage.is_empty() {
+        return None;
+    }
+    Some(SessionCost {
+        total: usage.iter().filter_map(|row| row.estimated_cost).sum(),
+        unpriced: usage.iter().filter(|row| row.estimated_cost.is_none()).count(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -727,5 +846,114 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    #[test]
+    fn earlier_unpriced_calls_are_priced_at_the_price_set_and_audio_without_a_minute_rate_stays_unknown() {
+        let row = |id: &str, input_tokens, output_tokens, audio_seconds| UnpricedUsageRow {
+            id: id.into(),
+            input_tokens,
+            output_tokens,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+            audio_seconds,
+        };
+        let rows = [row("tokens", 1_000_000, 0, 0.0), row("audio", 0, 0, 60.0)];
+        let by_tokens = ModelPrice {
+            input_per_1m: 2.0,
+            ..Default::default()
+        };
+        let costs = price_unpriced_rows(&rows, &by_tokens);
+        assert_eq!(costs.len(), 1);
+        assert_eq!((costs[0].id.as_str(), costs[0].cost), ("tokens", 2.0));
+        let by_minute = ModelPrice {
+            per_minute: Some(0.5),
+            ..by_tokens
+        };
+        assert_eq!(price_unpriced_rows(&rows, &by_minute)[1].cost, 0.5);
+    }
+
+    #[test]
+    fn a_sessions_cost_sums_the_priced_calls_and_counts_the_rest() {
+        let call = |estimated_cost| SessionUsageRow {
+            category: "summary".into(),
+            provider: "openai".into(),
+            model: "gpt".into(),
+            input_tokens: 1,
+            output_tokens: 1,
+            estimated_cost,
+            audio_seconds: 0.0,
+            created_at: 0,
+        };
+        assert_eq!(sum_session_cost(&[]), None);
+        assert_eq!(
+            sum_session_cost(&[call(Some(1.5)), call(None), call(Some(0.5))]),
+            Some(SessionCost {
+                total: 2.0,
+                unpriced: 1
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_call_is_logged_at_the_price_the_user_set() {
+        let store = open_db();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            app_data: dir.path().to_path_buf(),
+            ..store.paths().clone()
+        };
+        // a fresh saved catalog, so nothing is fetched
+        std::fs::write(
+            dir.path().join("models-dev.json"),
+            serde_json::json!({ "fetchedAt": now_ms(), "data": { "x": { "models": {} } } }).to_string(),
+        )
+        .unwrap();
+        let models_dev = ModelsDev::new(&paths, Events::new());
+        crate::settings::save_provider(
+            &store,
+            crate::settings::providers::ProviderUpsertInput {
+                provider: "openrouter".into(),
+                active: Some(true),
+                api_key: None,
+                base_url: None,
+                data: Some(
+                    serde_json::json!({ "models": [{ "id": "m", "price": { "inputPer1M": 1_000_000.0, "outputPer1M": 0.0 } }] })
+                        .to_string(),
+                ),
+            },
+        )
+        .await
+        .unwrap();
+        let call = |model: &str| UsageCall {
+            category: "chat".into(),
+            session_id: Some("s1".into()),
+            provider: Some("openrouter".into()),
+            model: Some(model.into()),
+            usage: Some(TokenUsage {
+                input_tokens: Some(3),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        log_usage(&store, &models_dev, call("m")).await;
+        log_usage(&store, &models_dev, call("unknown")).await;
+        log_usage(
+            &store,
+            &models_dev,
+            UsageCall {
+                model: None,
+                ..call("m")
+            },
+        )
+        .await;
+        let mut rows = list_session_usage(&store, "s1".into()).await.unwrap();
+        rows.sort_by(|a, b| a.model.cmp(&b.model));
+        assert_eq!(
+            rows.iter()
+                .map(|r| (r.model.as_str(), r.estimated_cost))
+                .collect::<Vec<_>>(),
+            vec![("m", Some(3.0)), ("unknown", None)]
+        );
     }
 }

@@ -13,6 +13,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
+use super::Embedder;
 use super::hybrid::{ChatSearchHit, SearchHit};
 use super::index::{
     self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, append_chunks, clear_index, find_file_id,
@@ -20,9 +21,10 @@ use super::index::{
 };
 use super::pieces::{split_chat, split_document, split_meeting, split_transcript};
 use super::sources::{SourceState, get_index_state, list_pending_sources, list_unindexed_sources, set_index_state};
-use super::{Embedder, SourceKind};
 use crate::events::Event;
 use crate::library::DocumentReader;
+use crate::models::gpu::Priority;
+use crate::sessions::items::ItemKind;
 use crate::store::Store;
 use crate::{Error, Result, now_ms};
 
@@ -115,6 +117,25 @@ impl Indexer {
     pub fn notify_embedder_ready(&self) {
         let _ = self.commands.send(Command::EmbedderReady);
     }
+
+    /// Follows `events` on a tokio task and calls `notify_embedder_ready` each time a download of a model `is_embedder`
+    /// names finishes without an error. The task holds no indexer: it ends once every clone is dropped (at the next
+    /// download) or the events close.
+    pub fn follow_downloads(&self, mut events: broadcast::Receiver<Event>, is_embedder: fn(&str) -> bool) {
+        let commands = self.commands.downgrade();
+        tokio::spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(Event::ModelDownloadFinished { model_id, error: None }) if is_embedder(&model_id) => {
+                        let Some(commands) = commands.upgrade() else { return };
+                        let _ = commands.send(Command::EmbedderReady);
+                    }
+                    Ok(_) | Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return,
+                }
+            }
+        });
+    }
 }
 
 // ── Worker ──
@@ -134,7 +155,7 @@ async fn follow_saves(
     mut events: broadcast::Receiver<Event>,
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) {
-    let mut pending: BTreeSet<(SourceKind, String)> = BTreeSet::new();
+    let mut pending: BTreeSet<(ItemKind, String)> = BTreeSet::new();
     let mut due: Option<Instant> = None;
     loop {
         let settle_at = due;
@@ -147,9 +168,9 @@ async fn follow_saves(
         tokio::select! {
             event = events.recv() => {
                 let saved = match event {
-                    Ok(Event::MeetingUpdated { meeting_id }) => Some((SourceKind::Meeting, meeting_id)),
-                    Ok(Event::ChatSaved { session_id }) => Some((SourceKind::Chat, session_id)),
-                    Ok(Event::FileAdded { asset_id }) => Some((SourceKind::File, asset_id)),
+                    Ok(Event::MeetingUpdated { meeting_id }) => Some((ItemKind::Meeting, meeting_id)),
+                    Ok(Event::ChatSaved { session_id }) => Some((ItemKind::Chat, session_id)),
+                    Ok(Event::FileAdded { asset_id }) => Some((ItemKind::File, asset_id)),
                     Ok(Event::StoreOpened) => {
                         run_indexing(&context, |context| {
                             retry_unindexed(context);
@@ -200,7 +221,7 @@ async fn follow_saves(
 }
 
 /// Logs a source that couldn't be indexed (its state says so; the next save or launch tries again).
-fn log_failure(result: Result<()>, owner: SourceKind, id: &str) {
+fn log_failure(result: Result<()>, owner: ItemKind, id: &str) {
     if let Err(error) = result {
         tracing::error!("indexing {owner:?} {id} failed: {error}");
     }
@@ -210,10 +231,10 @@ fn log_failure(result: Result<()>, owner: SourceKind, id: &str) {
 /// vector), then the missing vectors embedded (ready). A document this indexer read whole is never read again (files don't
 /// change); an unchanged meeting or chat with every piece embedded is left as it is, as are one that's gone and a meeting
 /// still waiting for its transcript. A source that can't be read is failed, with why.
-fn index_source(context: &Context, owner: SourceKind, id: &str) -> Result<()> {
+fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
     let store = &context.store;
     let state = store.run_now(|conn| get_index_state(conn, owner, id))?;
-    if owner == SourceKind::File && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
+    if owner == ItemKind::File && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
         return Ok(());
     }
     let pieces = match read_pieces(context, owner, id) {
@@ -236,7 +257,7 @@ fn index_source(context: &Context, owner: SourceKind, id: &str) -> Result<()> {
     }
     record_state(context, owner, id, SourceState::Pending, None);
     // No model yet: searchable by words, pending until it is downloaded. An embedding error leaves it pending too.
-    if let Some(embedded) = add_new_vectors(context.embedder.as_ref(), &have, pieces)? {
+    if let Some(embedded) = add_new_vectors(context.embedder.as_ref(), &have, pieces, Priority::Background)? {
         store.run_now(|conn| save_pieces(conn, owner, id, &embedded))?;
         record_state(context, owner, id, SourceState::Ready, None);
     }
@@ -244,12 +265,12 @@ fn index_source(context: &Context, owner: SourceKind, id: &str) -> Result<()> {
 }
 
 /// The source's pieces as the store has it now; `None` leaves its index as it is.
-fn read_pieces(context: &Context, owner: SourceKind, id: &str) -> Result<Option<Vec<ChunkData>>> {
+fn read_pieces(context: &Context, owner: ItemKind, id: &str) -> Result<Option<Vec<ChunkData>>> {
     let store = &context.store;
     let source = match owner {
-        SourceKind::Meeting => Source::Meeting(store.run_now(|conn| read_meeting_text(conn, id))?),
-        SourceKind::Chat => Source::Chat(store.run_now(|conn| read_chat_lines(conn, id))?),
-        SourceKind::File => match store.run_now(|conn| get_file_source(conn, id))? {
+        ItemKind::Meeting => Source::Meeting(store.run_now(|conn| read_meeting_text(conn, id))?),
+        ItemKind::Chat => Source::Chat(store.run_now(|conn| read_chat_lines(conn, id))?),
+        ItemKind::File => match store.run_now(|conn| get_file_source(conn, id))? {
             Some(file) => Source::File(Some(read_document_text(context, &file)?)),
             None => Source::File(None),
         },
@@ -322,7 +343,7 @@ fn describe_failure(error: &Error) -> String {
 }
 
 /// Keeps how indexing the source went and tells the apps.
-fn record_state(context: &Context, owner: SourceKind, id: &str, state: SourceState, error: Option<&str>) {
+fn record_state(context: &Context, owner: ItemKind, id: &str, state: SourceState, error: Option<&str>) {
     let kept = context
         .store
         .run_now(|conn| set_index_state(conn, owner, id, INDEXER_VERSION, state, error, now_ms()));
@@ -331,7 +352,7 @@ fn record_state(context: &Context, owner: SourceKind, id: &str, state: SourceSta
         return;
     }
     context.store.events().send_event(Event::SourceIndexed {
-        owner_kind: owner.as_str().into(),
+        owner_kind: owner.index_kind().into(),
         owner_id: id.into(),
         state: state.as_str().into(),
     });
@@ -339,7 +360,7 @@ fn record_state(context: &Context, owner: SourceKind, id: &str, state: SourceSta
 
 /// Keeps the failure as the source's state, with why (a meeting or chat tries again on its next save; a file only when the
 /// indexer changes, since the file won't) and returns it.
-fn mark_failed(context: &Context, owner: SourceKind, id: &str, error: Error) -> Result<()> {
+fn mark_failed(context: &Context, owner: ItemKind, id: &str, error: Error) -> Result<()> {
     record_state(context, owner, id, SourceState::Failed, Some(&describe_failure(&error)));
     Err(error)
 }
@@ -350,12 +371,13 @@ fn add_new_vectors(
     embedder: &dyn Embedder,
     have: &BTreeSet<String>,
     mut pieces: Vec<ChunkData>,
+    priority: Priority,
 ) -> Result<Option<Vec<ChunkData>>> {
     let missing: Vec<usize> = (0..pieces.len())
         .filter(|&i| !have.contains(&pieces[i].chunk_text))
         .collect();
     let texts: Vec<String> = missing.iter().map(|&i| pieces[i].chunk_text.clone()).collect();
-    let Some(vectors) = embed_in_batches(embedder, &texts)? else {
+    let Some(vectors) = embed_in_batches(embedder, &texts, priority)? else {
         return Ok(None);
     };
     for (i, vector) in missing.into_iter().zip(vectors) {
@@ -364,11 +386,12 @@ fn add_new_vectors(
     Ok(Some(pieces))
 }
 
-/// Vectors for `texts` in batches; `None` while search's model isn't downloaded (search then matches words only).
-fn embed_in_batches(embedder: &dyn Embedder, texts: &[String]) -> Result<Option<Vec<Vec<f32>>>> {
+/// Vectors for `texts` in batches, each in a GPU turn at `priority`; `None` while search's model isn't downloaded
+/// (search then matches words only).
+fn embed_in_batches(embedder: &dyn Embedder, texts: &[String], priority: Priority) -> Result<Option<Vec<Vec<f32>>>> {
     let mut vectors = Vec::with_capacity(texts.len());
     for batch in texts.chunks(EMBED_BATCH) {
-        match embedder.embed_texts(batch) {
+        match embedder.embed_texts(batch, priority) {
             Ok(v) => vectors.extend(v),
             Err(Error::Unavailable(_)) => return Ok(None),
             Err(error) => return Err(error),
@@ -402,10 +425,10 @@ fn catch_up_pending(context: &Context) {
 
 /// Everything in `scope` cleared and indexed again, announcing progress source by source and then the end.
 fn rebuild_scope(context: &Context, scope: Scope) -> Result<()> {
-    let owners: &[SourceKind] = match scope {
-        Scope::All => &[SourceKind::Meeting, SourceKind::Chat, SourceKind::File],
-        Scope::Meetings => &[SourceKind::Meeting],
-        Scope::Chats => &[SourceKind::Chat],
+    let owners: &[ItemKind] = match scope {
+        Scope::All => &[ItemKind::Meeting, ItemKind::Chat, ItemKind::File],
+        Scope::Meetings => &[ItemKind::Meeting],
+        Scope::Chats => &[ItemKind::Chat],
     };
     let events = context.store.events();
     for &owner in owners {
@@ -430,7 +453,9 @@ impl Indexer {
     async fn embed_query(&self, query: &str) -> Result<Option<Vec<f32>>> {
         let embedder = Arc::clone(&self.context.embedder);
         let text = format!("{QUERY_INSTRUCTION}{query}");
-        let vectors = tokio::task::spawn_blocking(move || embed_in_batches(embedder.as_ref(), &[text])).await??;
+        let vectors =
+            tokio::task::spawn_blocking(move || embed_in_batches(embedder.as_ref(), &[text], Priority::Interactive))
+                .await??;
         Ok(vectors.and_then(|mut v| v.pop()))
     }
 
@@ -502,7 +527,7 @@ impl Indexer {
         tokio::task::spawn_blocking(move || {
             let mut pieces = split_transcript(&text);
             let texts: Vec<String> = pieces.iter().map(|p| p.chunk_text.clone()).collect();
-            if let Some(vectors) = embed_in_batches(context.embedder.as_ref(), &texts)? {
+            if let Some(vectors) = embed_in_batches(context.embedder.as_ref(), &texts, Priority::Background)? {
                 pieces.iter_mut().zip(vectors).for_each(|(p, v)| p.embedding = Some(v));
             }
             context
@@ -588,7 +613,7 @@ mod tests {
     struct FakeEmbedder;
 
     impl Embedder for FakeEmbedder {
-        fn embed_texts(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        fn embed_texts(&self, texts: &[String], _priority: Priority) -> Result<Vec<Vec<f32>>> {
             Ok(texts
                 .iter()
                 .map(|text| {
@@ -653,7 +678,7 @@ mod tests {
                     [],
                     |row| row.get(0),
                 )?;
-                let embedded = list_embedded_texts(conn, SourceKind::Meeting, "m1")?.len() as i64;
+                let embedded = list_embedded_texts(conn, ItemKind::Meeting, "m1")?.len() as i64;
                 let (state, error): (String, Option<String>) = conn.query_row(
                     "SELECT state, error FROM index_state WHERE owner_kind = 'meeting' AND owner_id = 'm1'",
                     [],
@@ -720,5 +745,61 @@ mod tests {
         );
         let pages = indexer.get_document_pages("assets/q3.pdf".into()).await.unwrap_err();
         assert_eq!(pages.code(), "unavailable");
+    }
+
+    /// No vectors until `ready` is set: the model is still downloading.
+    struct DownloadingEmbedder {
+        ready: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl Embedder for DownloadingEmbedder {
+        fn embed_texts(&self, texts: &[String], priority: Priority) -> Result<Vec<Vec<f32>>> {
+            if !self.ready.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(Error::Unavailable("not downloaded".into()));
+            }
+            FakeEmbedder.embed_texts(texts, priority)
+        }
+
+        fn is_installed(&self) -> bool {
+            self.ready.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_source_waiting_for_the_model_gets_its_vectors_once_its_download_finishes() {
+        let store = open_test_store();
+        let mut seen = store.events().subscribe_events();
+        let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let indexer = Indexer::start_indexer(
+            store.clone(),
+            store.events().subscribe_events(),
+            Arc::new(DownloadingEmbedder {
+                ready: Arc::clone(&ready),
+            }),
+            None,
+        );
+        indexer.follow_downloads(store.events().subscribe_events(), |id| id == "embedder");
+        store
+            .run_blocking(|conn| {
+                insert_meeting(conn, "m1", "ready");
+                Ok(())
+            })
+            .await
+            .unwrap();
+        store.events().send_event(Event::MeetingUpdated {
+            meeting_id: "m1".into(),
+        });
+        wait_for_state(&mut seen, "m1", "pending").await;
+
+        ready.store(true, std::sync::atomic::Ordering::SeqCst);
+        store.events().send_event(Event::ModelDownloadFinished {
+            model_id: "other".into(),
+            error: None,
+        });
+        store.events().send_event(Event::ModelDownloadFinished {
+            model_id: "embedder".into(),
+            error: None,
+        });
+        wait_for_state(&mut seen, "m1", "ready").await;
     }
 }

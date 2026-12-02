@@ -1,13 +1,17 @@
 //! Local models: the curated catalog, per-model storage and downloads, the in-process llama.cpp engine, llama-server,
-//! GPU turns, engine readings, and AI token usage and its prices.
+//! GPU turns, engine readings, search's embedder, AI token usage and its prices; and every model's facts: models.dev's
+//! catalog (`facts`) and the model registry (`registry`: keys, profiles, records, defaults, the Summary model).
 
 pub mod catalog;
 pub mod download;
+pub mod embedder;
 pub mod engine;
+pub mod facts;
 pub mod gpu;
 pub mod llama_server;
 pub mod pricing;
 pub mod readings;
+pub mod registry;
 pub mod status;
 pub mod storage;
 pub mod usage;
@@ -22,7 +26,9 @@ use rusqlite::{Connection, OptionalExtension};
 use crate::events::Events;
 use crate::{Paths, Result};
 
+pub use embedder::LocalEmbedder;
 pub use engine::LocalEngine;
+pub use facts::{Catalog, ModelsDev};
 
 crate::define_id!(
     /// A curated model's catalog id (`gemma-4-e4b`).

@@ -8,8 +8,9 @@ pub mod pieces;
 pub mod session_search;
 pub mod sources;
 
-use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+use tokio::sync::broadcast;
 
 pub use crate::store::schema::{DEFAULT_DIM, DEFAULT_MODEL};
 pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_search};
@@ -19,6 +20,12 @@ pub use session_search::{SessionSearchHit, SessionSearchParams, search_sessions}
 pub use sources::{IndexState, RelatedSource, SourceState, SourceStatus, list_index_states, list_related_sources};
 
 use crate::Result;
+use crate::events::Event;
+use crate::library::DocumentReader;
+use crate::models::embedder::is_search_embedder;
+use crate::models::gpu::Priority;
+use crate::models::{LocalEmbedder, Models};
+use crate::store::Store;
 
 /// RRF score at or above which a hit is a strong match (the `find` tool's "high" confidence, and the floor it keeps).
 pub const SCORE_HIGH: f64 = 0.025;
@@ -28,11 +35,13 @@ pub const SCORE_MEDIUM: f64 = 0.012;
 pub const IO_CONCURRENCY: usize = 5;
 
 /// Turns texts into vectors for search, one per text, in order, each `DEFAULT_DIM` long and unit length. core::models
-/// implements it with the local embedding model (`DEFAULT_MODEL`). Blocking: the indexer calls it off the async runtime.
+/// implements it with the local embedding model (`models::LocalEmbedder`). Blocking: the indexer calls it off the async
+/// runtime.
 pub trait Embedder: Send + Sync {
-    /// The texts' vectors. `Err(Error::Unavailable)` while the model isn't downloaded: search then matches words only,
-    /// and sources stay pending until it is.
-    fn embed_texts(&self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
+    /// The texts' vectors, in a GPU turn at `priority` (a query someone waits for is `Interactive`; indexing and a
+    /// recording's new stretch are `Background`). `Err(Error::Unavailable)` while the model isn't downloaded: search then
+    /// matches words only, and sources stay pending until it is.
+    fn embed_texts(&self, texts: &[String], priority: Priority) -> Result<Vec<Vec<f32>>>;
 
     /// Whether the model is downloaded, so pending sources can get their vectors at launch.
     fn is_installed(&self) -> bool {
@@ -40,50 +49,26 @@ pub trait Embedder: Send + Sync {
     }
 }
 
-/// What a search piece belongs to: a meeting, a chat, or a file you gave the app (kept in the library, or a chat's
-/// attachment). Its name is the index's `owner_kind`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SourceKind {
-    Meeting,
-    Chat,
-    File,
+/// Starts search: the indexer over `store`, embedding with the local model in `models`, and a watch that tells it when
+/// that model's download finishes (its pending sources then get their vectors). Call it inside the tokio runtime, in this
+/// order:
+/// 1. `let events = events.subscribe_events();` — before the store opens;
+/// 2. `let store = Store::open_store(paths, events_sender, secrets).await?;`
+/// 3. `let indexer = search::start_search(store, events, &models, reader);`
+///
+/// Subscribed after `Store::open_store`, the indexer misses `Event::StoreOpened` and launch indexing never runs. Without a
+/// `reader`, PDFs are not indexed.
+pub fn start_search(
+    store: Store,
+    events: broadcast::Receiver<Event>,
+    models: &Models,
+    reader: Option<Arc<dyn DocumentReader>>,
+) -> Indexer {
+    let downloads = store.events().subscribe_events();
+    let indexer = Indexer::start_indexer(store, events, Arc::new(LocalEmbedder::new(models)), reader);
+    indexer.follow_downloads(downloads, is_search_embedder);
+    indexer
 }
-
-impl SourceKind {
-    /// Every kind the search index holds.
-    pub const ALL: [SourceKind; 3] = [SourceKind::Meeting, SourceKind::Chat, SourceKind::File];
-
-    /// The kind an `owner_kind` names; none for anything else.
-    pub fn from_owner_kind(kind: &str) -> Option<SourceKind> {
-        Self::ALL.into_iter().find(|k| k.as_str() == kind)
-    }
-
-    /// Its `owner_kind` in the search index.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            SourceKind::Meeting => "meeting",
-            SourceKind::Chat => "chat",
-            SourceKind::File => "file",
-        }
-    }
-
-    /// Whether the source with this id is still there (an indexer that read it may write after it was deleted).
-    pub fn exists(self, conn: &Connection, id: &str) -> Result<bool> {
-        let sql = match self {
-            SourceKind::Meeting => "SELECT EXISTS (SELECT 1 FROM meetings WHERE id = ?1)",
-            SourceKind::Chat => "SELECT EXISTS (SELECT 1 FROM chats WHERE id = ?1)",
-            SourceKind::File => "SELECT EXISTS (SELECT 1 FROM assets WHERE id = ?1 AND kind = 'file')",
-        };
-        Ok(conn.query_row(sql, [id], |row| row.get(0))?)
-    }
-}
-
-/// An `assets` row that is a document the index reads: a PDF, text or JSON.
-pub(crate) const DOCUMENT: &str = "(json_extract(meta, '$.mediaType') = 'application/pdf'
-    OR json_extract(meta, '$.mediaType') LIKE 'text/%' OR json_extract(meta, '$.mediaType') = 'application/json')";
-/// A file's own name (its path when it records none).
-pub(crate) const FILE_NAME: &str = "COALESCE(json_extract(meta, '$.name'), path)";
 
 #[cfg(test)]
 pub(crate) mod testing {

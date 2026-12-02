@@ -23,6 +23,9 @@ pub enum Error {
     Keychain(String),
     #[error("unavailable: {0}")]
     Unavailable(String),
+    /// The user must set something up first (a model to choose, an API key to add); the message says what.
+    #[error("setup required: {0}")]
+    SetupRequired(String),
     #[error("cancelled")]
     Cancelled,
     #[error("{0}")]
@@ -45,6 +48,7 @@ impl Error {
             Error::ChecksumMismatch(_) => "checksum_mismatch",
             Error::Keychain(_) => "keychain",
             Error::Unavailable(_) => "unavailable",
+            Error::SetupRequired(_) => "setup_required",
             Error::Cancelled => "cancelled",
             Error::Internal(_) => "internal",
         }

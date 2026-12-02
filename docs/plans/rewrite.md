@@ -49,17 +49,19 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 
 ### Loose ends from the core ports (close before step 2 is ticked)
 - [ ] Indexer start order: api subscribes the indexer's events receiver before `Store::open_store`, or launch indexing never runs.
-- [ ] models implements `search::Embedder` (with `is_installed`) and calls `Indexer::notify_embedder_ready` after a download and at launch; the old interactive and background GPU turns move into that implementation.
-- [ ] search's private `DOCUMENT` and `FILE_NAME` copies, and its `SourceKind`, are replaced by library's constants and sessions' `ItemKind`.
+- [x] models implements `search::Embedder` (with `is_installed`) and calls `Indexer::notify_embedder_ready` after a download and at launch; the old interactive and background GPU turns move into that implementation.
+- [x] search's private `DOCUMENT` and `FILE_NAME` copies, and its `SourceKind`, are replaced by library's constants and sessions' `ItemKind`.
 - [ ] The calendar change hook (`on_events_changed`) and the reminders list plumbing: wire to `CalendarSource` when api is built.
-- [ ] llama_local finds the model by catalog revision; the Gemma 4 file in the HF cache is another revision (`27cd68…` vs the catalog's `8903cb…`). Step 5's CLI run needs a way to name a model file directly.
+- [x] llama_local finds the model by catalog revision (now also by file: `ModelFile`); the Gemma 4 file in the HF cache is another revision (`27cd68…` vs the catalog's `8903cb…`). Step 5's CLI run needs a way to name a model file directly.
 - [ ] Deleting a model must also tell transcription and speech to forget it (the old `local_model_remove` did); memory pressure must release speech-to-text through the `also` callback.
-- [ ] models.dev loading (`src/services/modalities.ts`) and the TS model registry (`src/services/ai/models/*`, `jobModel.ts`, `image/catalog.ts`, `transcription/cred.ts`) still to port into core::models.
+- [x] models.dev loading (`src/services/modalities.ts`) and the TS model registry (`src/services/ai/models/*`, `jobModel.ts`, `image/catalog.ts`, `transcription/cred.ts`) still to port into core::models.
 - [ ] api builds `Transcription`, `Speech` and `Notifications`; passes `transcription.release_idle_model()` to `Models::watch_memory_pressure`; reloads muted kinds at start and on `SettingChanged { key: "notifications" }`; forwards notification answers to `receive_response`.
 - [ ] api's delete-model calls `transcription.forget_model` (on a blocking thread) or `speech.forget_model` before `Models::delete_model`.
 - [ ] Hex's data folder is passed as a parameter; decide whether it joins `Paths`.
 - [ ] ffi and cli need the Swift runtime rpath that core's build.rs adds (`/usr/lib/swift`), or they won't run.
 - [ ] api passes a live-audio channel to `start_recording` and feeds transcription from it; the Mac app shows the System Audio Recording prompt itself and calls `set_call_detection_muted`.
+- [ ] api creates `ModelsDev` and calls `ensure_loaded`; the order is: subscribe events, `Store::open_store`, `search::start_search`.
+- [ ] The rest of `modelResolver.ts` (`keyedSelection`, `resolveChatModel`, `getProviderType`, `isManagedSDK`, `canListModels`) goes with ai::providers.
 - [ ] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)
