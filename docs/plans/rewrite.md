@@ -16,21 +16,21 @@ Commits use Conventional Commits, one commit per step below, or more where a ste
 Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp needs rmcp ^3.9; the app uses rmcp 3.10), and uniffi 0.33.0.
 
 ## Step 0 — Start
-- [ ] Create the branch `rebuild/phase-1-rust`.
-- [ ] Add the `docs/conventions.md` commit, if docs are tracked (open question 1).
-- [ ] Create `docs/adr/` and write an ADR for every decision made where the conventions are silent, numbered `0001-<topic>.md`.
+- [x] Create the branch `rebuild/phase-1-rust`.
+- [x] Add the `docs/conventions.md` commit (`817568ce`).
+- [x] Create `docs/adr/` and write an ADR for every decision made where the conventions are silent, numbered `0001-<topic>.md`.
 
 ## Step 1 — Inventory: `docs/migration.md`
-- [ ] Write one row per file in `src-tauri/src/**`, `src-tauri/plugins/**`, `src/services/ai/**` and `src/extensions/**`, with columns: old path | new home | Swift in Phase 2 | deleted.
-- [ ] Check each file in the starting map against the code itself.
-- [ ] Classify the files the map doesn't name. Found so far:
+- [x] Write one row per file in `src-tauri/src/**`, `src-tauri/plugins/**`, `src/services/ai/**` and `src/extensions/**`, with columns: old path | new home | Swift in Phase 2 | deleted.
+- [x] Check each file in the starting map against the code itself.
+- [x] Classify the files the map doesn't name. Found so far:
   - TypeScript: `extensions/usage`, `extensions/rag`, `extensions/context-pipeline`.
   - Rust: `plugins/tauri-plugin-store/src/usage.rs`, `src-tauri/src/network.rs`, `engine_readings.rs`, `desktop.rs`, `mobile.rs` and `ipc.rs`.
   - The `engines/` folder (llama-sys, llama.cpp, transcribe.cpp, patches) and the `native/` folder (`.m` and `.swift` files).
   - `services/ai/{image,speech,transcription,onDevice,apple}`.
-- [ ] Read `plugins/tauri-plugin-store/src/commands.rs` (3,711 lines). It is Tauri wiring, but any logic in it moves into `core`, and the inventory records where each piece goes.
-- [ ] Find out what `mcp_server` does (agents, host, relay). Write an ADR on whether it stays and, if it does, where.
-- [ ] The step is done when no row is left unassigned.
+- [x] Read `plugins/tauri-plugin-store/src/commands.rs` (3,711 lines). It is Tauri wiring, but any logic in it moves into `core`, and the inventory records where each piece goes.
+- [x] Find out what `mcp_server` does (agents, host, relay). Write an ADR on whether it stays and, if it does, where.
+- [x] The step is done when no row is left unassigned: 486 files in 258 rows, plus the files outside the four folders. ADRs 0001–0011 record the decisions.
 
 ## Step 2 — Workspace and `crates/core`
 - [ ] Set up the root `Cargo.toml` as a workspace with five members: core, ai, api, ffi and cli. It sets edition 2024, rust-version 1.91, the shared `[lints]` and `[workspace.dependencies]`. Package names are `roci-*`.
@@ -52,6 +52,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] Port the agent from `tool-orchestrator`: the loop (streaming, tool calls, max_turns, on_tool_call), step_guard, context_fit, citations and extras (title and follow-ups).
 - [ ] Port the tools, one file each, calling `core` directly.
 - [ ] Add MCP through rig-rmcp, including list_changed, and port structured output, image generation and prompts.
+- [ ] Check Rig 0.47.1's agent API before porting, and write ADRs for the step loop (step_guard and context_fit change the next request) and for deferred tools (`tool_search`).
 - [ ] Test the agent loop against a mock model, and test every tool.
 
 ## Step 4 — `crates/api`
@@ -80,7 +81,8 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] `scripts/build-xcframework.sh` produces the XCFramework and the Bindings.
 - [ ] `docs/architecture.md` and `docs/migration.md` are complete, with no "TBD".
 
-## Open questions (blockers only)
-1. The brief says the first commit is `docs/conventions.md`, but `docs/` is gitignored and stays local. Should docs be force-added, or should that commit be skipped?
-2. The cloud run of the CLI needs an API key. Which provider's key should I use, and where is it: the app's keychain or an environment variable?
-3. The llama_local run needs a model on disk. Which model should I use, and is one already downloaded by the app?
+## Test setup (checked 2026-12-02)
+- docs/ is tracked in this repo, unignored in the first commit.
+- Cloud: OpenAI, key given in `OPENAI_API_KEY` at run time, never in the repo. Checked live (models 200, chat ok).
+- llama_server: the local server at `127.0.0.1:9931` serves `ggml-org/gemma-4-E4B-it-GGUF:Q4_0`. Checked live (chat ok).
+- llama_local: `~/.cache/huggingface/hub/models--ggml-org--gemma-4-E4B-it-GGUF/snapshots/27cd6836…/gemma-4-E4B-it-Q4_0.gguf` (4.3 GB). The vendored llama.cpp in `engines/` knows the gemma4 architecture.
