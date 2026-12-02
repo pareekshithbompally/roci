@@ -65,8 +65,8 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] The agent loop must apply `ProviderModel.settings` and `make_chat_settings` to each request (Anthropic cache marker, thinking options, llama-server fields, web-search tools): Rig has no model-level hook for them.
 - [x] `RunningTranscript` (live transcript tail for @-mentioned live meetings) is a closure the api supplies.
 - [x] api: build `SpeechEngines`; call `replace_cloud_speech_choice` at startup; keep a `CancelToken` per meeting; read `autoTranscribe`; after `transcribe_meeting` returns `Done`, run `ai::structured::analyze_meeting` and save with `meetings::save_summary` (Step::Summarize).
-- [ ] Imported audio other than WAV can't be decoded (no decoder dependency); decide whether the Mac app converts first.
-- [ ] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
+- [x] Imported audio other than WAV: the Mac app converts it first (docs/architecture.md).
+- [x] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)
 - [ ] Write the providers, one file each: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server, llama_local and apple_on_device.
@@ -104,7 +104,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 ## Done when
 - [ ] `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` all pass.
 - [ ] Tests cover the agent loop, every tool, hybrid search ranking, graph queries, opening an existing database, and ApiError codes.
-- [ ] `cargo run -p roci-cli -- chat "..."` streams an answer with tool calls, once on a cloud provider and once on llama_local.
+- [x] `cargo run -p roci-cli -- chat "..."` streams an answer with tool calls, once on a cloud provider and once on llama_local (OpenAI gpt-4.1-mini and Gemma 4 E4B in-process, both calling `find`).
 - [ ] `scripts/build-xcframework.sh` produces the XCFramework and the Bindings.
 - [ ] `docs/architecture.md` and `docs/migration.md` are complete, with no "TBD".
 
