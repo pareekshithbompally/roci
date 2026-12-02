@@ -1,17 +1,19 @@
 //! The database: one SQLite file with sqlite-vec and GraphQLite, opened once and used through one connection. Work on it
 //! runs on tokio's blocking pool (`run_blocking`), as the old store ran it on Tauri's.
 
+pub mod retention;
 pub mod schema;
+pub mod usage;
 
-use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use rusqlite::Connection;
 
 use crate::events::{Event, Events};
+use crate::library::{ASSETS_DIR, assets};
 use crate::secrets::Secrets;
-use crate::{Paths, Result};
+use crate::{Paths, Result, now_ms};
 
 /// The open database, with the event stream its writes announce on and the paths its files live under.
 /// Cheap to clone; every clone uses the same connection.
@@ -40,7 +42,7 @@ impl Store {
         let conn = {
             let paths = Arc::clone(&paths);
             let secrets = Arc::clone(&secrets);
-            tokio::task::spawn_blocking(move || open_connection(&paths.database, &secrets)).await??
+            tokio::task::spawn_blocking(move || open_connection(&paths, &secrets)).await??
         };
         let store = Store {
             conn: Arc::new(Mutex::new(conn)),
@@ -94,8 +96,10 @@ impl Store {
     }
 }
 
-/// The database file opened with the pragmas every connection uses, at the current schema.
-fn open_connection(database: &Path, secrets: &Secrets) -> Result<Connection> {
+/// The database file opened with the pragmas every connection uses, at the current schema; then the kept files are put
+/// in order (old folders moved in, inline attachments written out, strays swept), each logged and never failing the open.
+fn open_connection(paths: &Paths, secrets: &Secrets) -> Result<Connection> {
+    let database = &paths.database;
     if let Some(folder) = database.parent() {
         std::fs::create_dir_all(folder)?;
     }
@@ -104,5 +108,17 @@ fn open_connection(database: &Path, secrets: &Secrets) -> Result<Connection> {
     let conn = Connection::open(database)?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
     schema::migrate_schema(&conn, secrets)?;
+    // Files from the by-kind folders join `assets/` (their rows already point there) before the sweep looks for strays.
+    let app_data = &paths.app_data;
+    assets::move_into_assets(app_data);
+    match assets::move_inline_attachments(&conn, app_data) {
+        Ok(0) => {}
+        Ok(moved) => tracing::info!("{} attachments moved out of their messages into {}", moved, ASSETS_DIR),
+        Err(error) => tracing::error!("Attachments not moved out of their messages: {}", error),
+    }
+    if let Err(error) = assets::sweep_assets(&conn, app_data, now_ms()) {
+        tracing::error!("Sweep at open failed: {}", error);
+    }
+    tracing::info!("Database initialized successfully");
     Ok(conn)
 }

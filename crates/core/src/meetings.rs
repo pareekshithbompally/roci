@@ -1,1 +1,210 @@
 //! Meetings and what belongs to them: transcripts, summaries, notes, categories, to-dos and reminders.
+//!
+//! The submodules' functions take a connection and do one write or read (in one transaction where it writes more than
+//! one row). The functions here take the store: they run that work on the blocking pool, then announce the change
+//! (`MeetingUpdated` / `MeetingDeleted`) and remove files a delete queued.
+
+pub mod call_links;
+pub mod categories;
+pub mod notes;
+pub mod records;
+pub mod reminder_schedule;
+pub mod reminders;
+pub mod steps;
+pub mod todos;
+pub mod transcripts;
+
+use rusqlite::Connection;
+
+use crate::events::Event;
+use crate::store::Store;
+use crate::{Result, define_id};
+use notes::NoteUpsertInput;
+use records::{MeetingCreateInput, MeetingStatus, MeetingUpsertInput};
+use steps::{Step, StepEnd};
+use todos::TodoUpsertInput;
+use transcripts::{SummarySaveInput, SummarySaved, TranscriptSaveInput};
+
+define_id!(
+    /// One meeting: a `meetings` row.
+    MeetingId
+);
+define_id!(
+    /// One note on a meeting.
+    NoteId
+);
+define_id!(
+    /// One to-do, from a meeting or of its own.
+    TodoId
+);
+
+/// The rows `rows` read; a row that can't be read is logged and left out, as the old lists left it out.
+pub(crate) fn collect_readable_rows<T>(rows: impl Iterator<Item = rusqlite::Result<T>>, what: &str) -> Vec<T> {
+    rows.filter_map(|row| row.map_err(|error| tracing::warn!("{what} row skipped: {error}")).ok())
+        .collect()
+}
+
+/// Runs `write` on the blocking pool, then announces that the meeting changed.
+async fn write_meeting<T, F>(store: &Store, meeting_id: &MeetingId, write: F) -> Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&mut Connection) -> Result<T> + Send + 'static,
+{
+    let written = store.run_blocking(write).await?;
+    announce_meeting(store, meeting_id);
+    Ok(written)
+}
+
+fn announce_meeting(store: &Store, meeting_id: &MeetingId) {
+    store.events().send_event(Event::MeetingUpdated {
+        meeting_id: meeting_id.to_string(),
+    });
+}
+
+/// Creates the meeting (with its recording row, and its transcript when it comes with one) in one write; false when one
+/// with this id already exists.
+pub async fn create_meeting(store: &Store, input: MeetingCreateInput) -> Result<bool> {
+    let id = input.id.clone();
+    write_meeting(store, &id, move |conn| records::create_meeting(conn, &input)).await
+}
+
+/// Changes the fields given (title, source, calendar, categories).
+pub async fn save_meeting(store: &Store, input: MeetingUpsertInput) -> Result<()> {
+    let id = input.id.clone();
+    write_meeting(store, &id, move |conn| records::save_meeting(conn, &input)).await
+}
+
+/// Deletes a meeting and everything it owns, then its files.
+pub async fn delete_meeting(store: &Store, id: MeetingId) -> Result<()> {
+    let root = store.paths().app_data.clone();
+    let deleted = id.clone();
+    store
+        .run_blocking(move |conn| {
+            records::delete_meeting(conn, &deleted)?;
+            crate::library::assets::remove_queued_files(conn, &root);
+            Ok(())
+        })
+        .await?;
+    store.events().send_event(Event::MeetingDeleted {
+        meeting_id: id.to_string(),
+    });
+    Ok(())
+}
+
+/// Sets the status, and for `captured` the recording's length.
+pub async fn set_meeting_status(
+    store: &Store,
+    id: MeetingId,
+    status: MeetingStatus,
+    duration_seconds: Option<f64>,
+) -> Result<()> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| {
+        records::set_meeting_status(conn, &target, &status)?;
+        if let Some(duration) = duration_seconds {
+            records::set_recording_duration(conn, &target, duration)?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Saves a finished transcript; the meeting moves to `transcribed`.
+pub async fn save_transcript(store: &Store, input: TranscriptSaveInput) -> Result<()> {
+    let id = input.meeting_id.clone();
+    write_meeting(store, &id, move |conn| transcripts::save_transcript(conn, &input)).await
+}
+
+/// Saves a finished summary; returns which AI to-dos it replaced and which it added.
+pub async fn save_summary(store: &Store, input: SummarySaveInput) -> Result<SummarySaved> {
+    let id = input.meeting_id.clone();
+    write_meeting(store, &id, move |conn| transcripts::save_summary(conn, &input)).await
+}
+
+/// Starts `step`; false when this meeting already runs a step (the caller leaves it alone).
+pub async fn begin_step(store: &Store, id: MeetingId, step: Step) -> Result<bool> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| steps::begin_step(conn, &target, step)).await
+}
+
+pub async fn end_step(store: &Store, id: MeetingId, step: Step, end: StepEnd) -> Result<()> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| steps::end_step(conn, &target, step, &end)).await
+}
+
+/// Renames a meeting; the title is the user's from now on.
+pub async fn rename_meeting(store: &Store, id: MeetingId, title: String) -> Result<()> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| steps::rename_meeting(conn, &target, &title)).await
+}
+
+/// For the recorder's launch recovery: the meetings to run again. Those moved to failed are announced, so a screen that
+/// read them mid-step shows Retry.
+pub async fn recover_interrupted_meetings(store: &Store) -> Result<Vec<MeetingId>> {
+    let (resumable, failed) = store
+        .run_blocking(|conn| steps::recover_interrupted_meetings(conn))
+        .await?;
+    failed.iter().for_each(|id| announce_meeting(store, id));
+    Ok(resumable)
+}
+
+pub async fn save_note(store: &Store, input: NoteUpsertInput) -> Result<()> {
+    let id = input.meeting_id.clone();
+    write_meeting(store, &id, move |conn| notes::save_note(conn, &input)).await
+}
+
+pub async fn delete_note(store: &Store, id: NoteId) -> Result<()> {
+    let meeting_id = store.run_blocking(move |conn| notes::delete_note(conn, &id)).await?;
+    if let Some(meeting_id) = meeting_id {
+        announce_meeting(store, &meeting_id);
+    }
+    Ok(())
+}
+
+pub async fn save_todo(store: &Store, input: TodoUpsertInput) -> Result<()> {
+    let meeting_id = input.meeting_id.clone();
+    store.run_blocking(move |conn| todos::save_todo(conn, &input)).await?;
+    if let Some(meeting_id) = meeting_id {
+        announce_meeting(store, &meeting_id);
+    }
+    Ok(())
+}
+
+pub async fn set_todo_completed(store: &Store, id: TodoId, completed: bool) -> Result<()> {
+    let meeting_id = store
+        .run_blocking(move |conn| {
+            todos::set_todo_completed(conn, &id, completed)?;
+            todos::find_todo_meeting(conn, &id)
+        })
+        .await?;
+    // a ticked to-do changes its meeting like any other write
+    if let Some(meeting_id) = meeting_id {
+        announce_meeting(store, &meeting_id);
+    }
+    Ok(())
+}
+
+pub async fn delete_todo(store: &Store, id: TodoId) -> Result<()> {
+    let meeting_id = store
+        .run_blocking(move |conn| {
+            let meeting_id = todos::find_todo_meeting(conn, &id)?;
+            todos::delete_todo(conn, &id)?;
+            Ok(meeting_id)
+        })
+        .await?;
+    if let Some(meeting_id) = meeting_id {
+        announce_meeting(store, &meeting_id);
+    }
+    Ok(())
+}
+
+/// An in-memory database at the current schema, for tests.
+#[cfg(test)]
+pub(crate) fn open_test_db() -> Connection {
+    crate::store::schema::register_extensions();
+    let conn = Connection::open_in_memory().expect("open in-memory");
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")
+        .expect("set pragmas");
+    crate::store::schema::migrate_schema(&conn, &crate::secrets::Secrets::from_key([7; 32])).expect("migrate");
+    conn
+}

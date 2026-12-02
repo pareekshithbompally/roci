@@ -43,14 +43,15 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
   - Tauri paths become a `Paths` struct passed in at startup.
 - [x] Open an existing database: a test builds a database with the 1.13.5 schema, and `core` opens it unchanged. Any schema change gets a migration in `core::store`.
 - [x] Test hybrid search ranking (search: RRF order, owner, kind and library filters).
-- [ ] Test graph queries.
+- [x] Test graph queries (knowledge and memories tests, ported).
 - [x] Test model downloads: resume with HTTP Range from the partial file, a 200 restarting it, and the SHA-256 check before use (ADR 0008).
 - [ ] Run fmt, clippy `-D warnings` and the tests for this crate before moving on.
 
 ### Loose ends from the core ports (close before step 2 is ticked)
 - [ ] Indexer start order: api subscribes the indexer's events receiver before `Store::open_store`, or launch indexing never runs.
 - [ ] models implements `search::Embedder` (with `is_installed`) and calls `Indexer::notify_embedder_ready` after a download and at launch; the old interactive and background GPU turns move into that implementation.
-- [ ] search's private `DOCUMENT` and `FILE_NAME` copies are replaced by library's.
+- [ ] search's private `DOCUMENT` and `FILE_NAME` copies, and its `SourceKind`, are replaced by library's constants and sessions' `ItemKind`.
+- [ ] The calendar change hook (`on_events_changed`) and the reminders list plumbing: wire to `CalendarSource` when api is built.
 - [ ] llama_local finds the model by catalog revision; the Gemma 4 file in the HF cache is another revision (`27cd68…` vs the catalog's `8903cb…`). Step 5's CLI run needs a way to name a model file directly.
 - [ ] Deleting a model must also tell transcription and speech to forget it (the old `local_model_remove` did); memory pressure must release speech-to-text through the `also` callback.
 - [ ] models.dev loading (`src/services/modalities.ts`) and the TS model registry (`src/services/ai/models/*`, `jobModel.ts`, `image/catalog.ts`, `transcription/cred.ts`) still to port into core::models.
