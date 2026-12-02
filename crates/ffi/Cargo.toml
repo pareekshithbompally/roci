@@ -1,0 +1,37 @@
+[package]
+name = "roci-ffi"
+description = "UniFFI exports of the API for the Swift apps. No logic: types mirrored, calls passed through."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "roci_ffi"
+crate-type = ["staticlib", "lib"]
+
+# Generates the Swift bindings from the built library (scripts/build-xcframework.sh).
+[[bin]]
+name = "uniffi-bindgen-swift"
+path = "uniffi-bindgen-swift.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+roci-api.workspace = true
+# Only for the definitions ffi mirrors and the traits it adapts.
+roci-core.workspace = true
+roci-ai.workspace = true
+uniffi = { workspace = true, features = ["tokio"] }
+# Not called: its `multi-thread` feature makes the runtime behind `async_runtime = "tokio"` multi-threaded.
+async-compat.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

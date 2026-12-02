@@ -1,0 +1,505 @@
+//! Model sources: the saved providers plus the built-in ones (Apple Intelligence while on, chat models on this device),
+//! a saved selection resolved to the provider and model to call with its key and base URL, and provider names.
+
+use serde::Serialize;
+use serde_json::Value;
+
+use super::keys::parse_model_key;
+use super::report::ModelReport;
+use super::spine::Modality;
+use super::{ModelProvider, SavedModel, SettingValues};
+use crate::models::catalog::Kind;
+use crate::models::status::ModelStatus;
+
+/// The on-device provider: every model on this device belongs to it, in Providers and every picker.
+pub const ON_DEVICE_PROVIDER: &str = "on-device";
+/// Its name in Providers and every picker.
+const ON_DEVICE_TITLE: &str = "On this device";
+/// What a server you run (Ollama, LM Studio …) has its provider id start with.
+pub const LOCAL_PROVIDER_PREFIX: &str = "local:";
+
+/// Apple Intelligence as a provider: no key, one model.
+pub const APPLE_INTELLIGENCE_PROVIDER: &str = "apple-intelligence";
+pub const APPLE_INTELLIGENCE_MODEL: &str = "apple-intelligence";
+const APPLE_INTELLIGENCE_NAME: &str = "Apple Intelligence";
+/// The setting that turns the Apple Intelligence integration on (`{ enabled }`).
+pub const APPLE_INTELLIGENCE_SETTING: &str = "appleIntelligenceIntegration";
+/// Apple Intelligence exists on Apple's platforms only.
+const HAS_APPLE_INTELLIGENCE: bool = cfg!(any(target_os = "macos", target_os = "ios"));
+
+/// Default base URLs for managed providers (used only for model listing).
+const MANAGED_DEFAULT_URLS: &[(&str, &str)] = &[
+    ("openai", "https://api.openai.com/v1"),
+    ("mistral", "https://api.mistral.ai/v1"),
+    ("groq", "https://api.groq.com/openai/v1"),
+];
+
+/// Servers found on a known app's default port: their app is that one.
+const LOCAL_SERVERS: &[(&str, &str)] = &[
+    ("local:ollama", "ollama"),
+    ("local:lmstudio", "lmstudio"),
+    ("local:vllm", "vllm"),
+    ("local:jan", "jan"),
+    ("local:llamacpp", "llamacpp"),
+    ("local:koboldcpp", "koboldcpp"),
+];
+
+/// Every server app a user can name their server as, with its name.
+const SERVER_APPS: &[(&str, &str)] = &[
+    ("llama", "Llama"),
+    ("llamacpp", "llama.cpp"),
+    ("ollama", "Ollama"),
+    ("lmstudio", "LM Studio"),
+    ("vllm", "vLLM"),
+    ("jan", "Jan"),
+    ("koboldcpp", "KoboldCpp"),
+    ("sglang", "SGLang"),
+];
+
+/// Servers the user runs (`local:ollama`, `local:mac-mini.tailnet.ts.net`), on this Mac or another computer.
+pub fn is_local_provider(provider: &str) -> bool {
+    provider.starts_with(LOCAL_PROVIDER_PREFIX)
+}
+
+/// A local server's app name: fixed for a known port's server, else the one the user named it as (`providers`); none for
+/// any other provider.
+fn find_server_app_label(provider: &str, providers: &[ModelProvider]) -> Option<&'static str> {
+    if !is_local_provider(provider) {
+        return None;
+    }
+    let id = LOCAL_SERVERS
+        .iter()
+        .find(|(server, _)| *server == provider)
+        .map(|(_, app)| *app)
+        .or_else(|| {
+            providers
+                .iter()
+                .find(|p| p.provider == provider)
+                .and_then(|p| p.server_app.as_deref())
+        })?;
+    SERVER_APPS.iter().find(|(app, _)| *app == id).map(|(_, label)| *label)
+}
+
+/// A provider's name as the user reads it; `providers` names a server's app.
+pub fn get_provider_title(provider: &str, providers: &[ModelProvider]) -> String {
+    if provider.is_empty() {
+        return "Unknown".into();
+    }
+    if let Some(server) = provider.strip_prefix(LOCAL_PROVIDER_PREFIX) {
+        return find_server_app_label(provider, providers).map_or_else(|| server.to_string(), str::to_string);
+    }
+    if provider == ON_DEVICE_PROVIDER {
+        return ON_DEVICE_TITLE.into();
+    }
+    match provider.to_lowercase().as_str() {
+        "openai" => "OpenAI".into(),
+        "openrouter" => "OpenRouter".into(),
+        "gemini" => "Gemini".into(),
+        "apple-intelligence" => "Apple Intelligence".into(),
+        "anthropic" => "Anthropic".into(),
+        "groq" => "Groq".into(),
+        "mistral" => "Mistral AI".into(),
+        "deepgram" => "Deepgram".into(),
+        "elevenlabs" => "ElevenLabs".into(),
+        _ => {
+            let mut chars = provider.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect())
+                .unwrap_or_default()
+        }
+    }
+}
+
+/// The next step for a provider that has no API key yet.
+pub fn make_api_key_hint(provider: &str, providers: &[ModelProvider]) -> String {
+    format!("Add {} API key", get_provider_title(provider, providers))
+}
+
+/// A provider's API key and base URL: the settings rows win over the stored fields.
+pub fn read_provider_credentials(provider: &ModelProvider) -> (String, String) {
+    let value_of = |key: &str| {
+        provider
+            .settings
+            .iter()
+            .find(|s| s["key"].as_str() == Some(key))
+            .map(|s| &s["controller_props"]["value"])
+            .filter(|v| is_truthy(v))
+            .and_then(Value::as_str)
+    };
+    let api_key = value_of("api-key").or(provider.api_key.as_deref().filter(|k| !k.is_empty()));
+    let base_url = value_of("base-url").or(provider.base_url.as_deref().filter(|u| !u.is_empty()));
+    (
+        api_key.unwrap_or_default().to_string(),
+        base_url.unwrap_or_default().to_string(),
+    )
+}
+
+/// JavaScript's truthiness for a settings value (`value || fallback`).
+fn is_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// A model resolved to call: its provider, key and base URL.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ResolvedModel {
+    pub model_id: String,
+    pub provider: String,
+    pub api_key: String,
+    pub base_url: String,
+    pub model: SavedModel,
+    pub provider_config: ModelProvider,
+}
+
+impl ResolvedModel {
+    /// Whether calls need an API key (Apple Intelligence and on-device models don't).
+    pub fn requires_api_key(&self) -> bool {
+        self.provider != APPLE_INTELLIGENCE_PROVIDER && self.provider != ON_DEVICE_PROVIDER
+    }
+}
+
+/// A saved selection (`provider::model`) resolved on its own provider; None when that provider is off or no longer lists
+/// it.
+pub fn resolve_model(key: Option<&str>, providers: &[ModelProvider]) -> Option<ResolvedModel> {
+    let selected = key.and_then(parse_model_key)?;
+    let provider = providers.iter().find(|p| p.active && p.provider == selected.provider)?;
+    let model = provider.models.iter().find(|m| m.id == selected.model)?;
+    let (api_key, base_url) = read_provider_credentials(provider);
+    Some(ResolvedModel {
+        model_id: model.id.clone(),
+        provider: provider.provider.clone(),
+        api_key,
+        base_url,
+        model: model.clone(),
+        provider_config: provider.clone(),
+    })
+}
+
+/// Default base URL for managed providers (used only for model listing).
+pub fn get_default_base_url(provider: &str) -> Option<&'static str> {
+    MANAGED_DEFAULT_URLS
+        .iter()
+        .find(|(p, _)| *p == provider)
+        .map(|(_, url)| *url)
+}
+
+/// A model on one named provider (provider + model selections); the model need not be in the provider's list.
+pub fn resolve_provider_model(provider_id: &str, model_id: &str, providers: &[ModelProvider]) -> Option<ResolvedModel> {
+    let provider = providers.iter().find(|p| p.active && p.provider == provider_id)?;
+    if model_id.is_empty() {
+        return None;
+    }
+    let (api_key, base_url) = read_provider_credentials(provider);
+    let base_url = if base_url.is_empty() {
+        get_default_base_url(provider_id).unwrap_or_default().to_string()
+    } else {
+        base_url
+    };
+    Some(ResolvedModel {
+        model_id: model_id.to_string(),
+        provider: provider_id.to_string(),
+        api_key,
+        base_url,
+        model: provider
+            .models
+            .iter()
+            .find(|m| m.id == model_id)
+            .cloned()
+            .unwrap_or_else(|| SavedModel::new(model_id)),
+        provider_config: provider.clone(),
+    })
+}
+
+/// Whether a model on an active provider can run now (a key where one is needed), with the next step when not.
+pub fn read_readiness(
+    provider: &ModelProvider,
+    model: &SavedModel,
+    providers: &[ModelProvider],
+) -> (bool, Option<String>) {
+    // The model need not be in the provider's list (a suggested model): the provider and its key decide.
+    let resolved = resolve_provider_model(&provider.provider, &model.id, std::slice::from_ref(provider));
+    let ready = resolved.is_some_and(|r| !r.requires_api_key() || !r.api_key.is_empty());
+    (
+        ready,
+        (!ready).then(|| make_api_key_hint(&provider.provider, providers)),
+    )
+}
+
+/// Whether an integration's switch is on (`{ enabled: true }`), on a device that has it.
+pub fn is_apple_intelligence_enabled(settings: &SettingValues) -> bool {
+    HAS_APPLE_INTELLIGENCE
+        && settings
+            .get(APPLE_INTELLIGENCE_SETTING)
+            .is_some_and(|v| v["enabled"].as_bool().unwrap_or(false))
+}
+
+/// Apple Intelligence as a provider entry (no key, one model).
+fn make_apple_intelligence_provider() -> ModelProvider {
+    ModelProvider {
+        provider: APPLE_INTELLIGENCE_PROVIDER.into(),
+        active: true,
+        models: vec![SavedModel {
+            name: Some(APPLE_INTELLIGENCE_NAME.into()),
+            ..SavedModel::new(APPLE_INTELLIGENCE_MODEL)
+        }],
+        ..Default::default()
+    }
+}
+
+/// A downloaded chat model as a provider's model; it reports what it can do, as a server does: tool calling from its chat
+/// template, images when it ships a vision encoder, the context window from its config.
+pub fn make_on_device_chat_model(model: &ModelStatus) -> SavedModel {
+    let vision = model.vision.unwrap_or(false);
+    SavedModel {
+        name: Some(model.name.to_string()),
+        reported: Some(ModelReport {
+            input: Some(if vision {
+                vec![Modality::Text, Modality::Image]
+            } else {
+                vec![Modality::Text]
+            }),
+            output: Some(vec![Modality::Text]),
+            tools: Some(model.tools.unwrap_or(false)),
+            reasoning: None,
+            context_tokens: model.context_tokens.filter(|&n| n != 0),
+        }),
+        ..SavedModel::new(model.id)
+    }
+}
+
+/// Chat models on this device that pass `include` as one provider entry (no key); None when there are none.
+fn make_on_device_chat_provider(
+    local: &[ModelStatus],
+    include: impl Fn(&ModelStatus) -> bool,
+) -> Option<ModelProvider> {
+    let models: Vec<SavedModel> = local
+        .iter()
+        .filter(|m| m.kind == Kind::Chat && include(m))
+        .map(make_on_device_chat_model)
+        .collect();
+    (!models.is_empty()).then(|| ModelProvider {
+        provider: ON_DEVICE_PROVIDER.into(),
+        active: true,
+        models,
+        ..Default::default()
+    })
+}
+
+/// Every model source: the saved providers, Apple Intelligence while on, chat models downloaded to this device (`local`:
+/// the curated models' state, `Models::list_models`).
+pub fn list_model_sources(
+    providers: &[ModelProvider],
+    settings: &SettingValues,
+    local: &[ModelStatus],
+) -> Vec<ModelProvider> {
+    let apple = is_apple_intelligence_enabled(settings).then(make_apple_intelligence_provider);
+    let on_device = make_on_device_chat_provider(local, |m| m.installed);
+    providers.iter().cloned().chain(apple).chain(on_device).collect()
+}
+
+/// Every source a saved selection may name: as `list_model_sources`, plus chat models still on their way to this device.
+pub fn list_selectable_sources(
+    providers: &[ModelProvider],
+    settings: &SettingValues,
+    local: &[ModelStatus],
+) -> Vec<ModelProvider> {
+    let on_the_way = make_on_device_chat_provider(local, |m| m.downloading || m.partial);
+    list_model_sources(providers, settings, local)
+        .into_iter()
+        .chain(on_the_way)
+        .collect()
+}
+
+/// The Summary model (Settings › Default Models), falling back to the chat model, resolved against every model source.
+pub fn resolve_summary_model(settings: &SettingValues, sources: &[ModelProvider]) -> Option<ResolvedModel> {
+    resolve_model(read_summary_key(settings), sources)
+}
+
+/// The Summary model's saved key: `analyzeModel`, else `chatModel` (an empty one counts as unset).
+pub fn read_summary_key(settings: &SettingValues) -> Option<&str> {
+    let text = |key| super::get_setting_text(settings, key).filter(|s| !s.is_empty());
+    text("analyzeModel").or_else(|| text("chatModel"))
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use serde_json::json;
+
+    pub(crate) fn make_provider(provider: &str, active: bool, ids: &[&str]) -> ModelProvider {
+        ModelProvider {
+            provider: provider.into(),
+            active,
+            api_key: Some("test-key".into()),
+            base_url: Some("https://api.test.com".into()),
+            settings: vec![
+                json!({ "key": "api-key", "controller_props": { "value": "settings-key" } }),
+                json!({ "key": "base-url", "controller_props": { "value": "" } }),
+            ],
+            models: ids.iter().map(|id| SavedModel::new(*id)).collect(),
+            server_app: None,
+        }
+    }
+
+    pub(crate) fn settings(value: serde_json::Value) -> SettingValues {
+        value.as_object().unwrap().clone()
+    }
+
+    fn chat_status(id: &'static str, installed: bool, downloading: bool, partial: bool) -> ModelStatus {
+        ModelStatus {
+            id,
+            name: "Model",
+            maker: "maker",
+            kind: Kind::Chat,
+            streams: false,
+            languages: &[],
+            detects_language: false,
+            bytes: 1,
+            installed,
+            downloading,
+            partial,
+            context_tokens: Some(131_072),
+            tools: Some(true),
+            vision: Some(true),
+            quant: Some("Q4_0"),
+            drafts: true,
+        }
+    }
+
+    // tests/unit/utils/modelResolver.test.ts
+
+    #[test]
+    fn finds_a_model_in_an_active_provider() {
+        let providers = [make_provider("openai", true, &["gpt-4o"])];
+        let resolved = resolve_model(Some("openai::gpt-4o"), &providers).unwrap();
+        assert_eq!(resolved.model_id, "gpt-4o");
+        assert_eq!(resolved.provider, "openai");
+        assert_eq!(resolved.api_key, "settings-key");
+        assert_eq!(resolved.model.id, "gpt-4o");
+    }
+
+    #[test]
+    fn an_inactive_provider_runs_nothing_and_another_never_stands_in() {
+        let providers = [
+            make_provider("openai", false, &["gpt-4o"]),
+            make_provider("anthropic", true, &["gpt-4o"]),
+        ];
+        assert!(resolve_model(Some("openai::gpt-4o"), &providers).is_none());
+        assert_eq!(
+            resolve_model(Some("anthropic::gpt-4o"), &providers).unwrap().provider,
+            "anthropic"
+        );
+    }
+
+    #[test]
+    fn nothing_resolves_for_an_unknown_model_an_empty_key_or_no_providers() {
+        let providers = [make_provider("openai", true, &["gpt-4o"])];
+        assert!(resolve_model(Some("openai::nonexistent"), &providers).is_none());
+        assert!(resolve_model(Some(""), &providers).is_none());
+        assert!(resolve_model(Some("openai::gpt-4o"), &[]).is_none());
+    }
+
+    #[test]
+    fn the_stored_key_stands_in_when_the_settings_key_is_empty() {
+        let mut provider = make_provider("openai", true, &["gpt-4o"]);
+        provider.settings[0]["controller_props"]["value"] = json!("");
+        assert_eq!(
+            resolve_model(Some("openai::gpt-4o"), &[provider]).unwrap().api_key,
+            "test-key"
+        );
+    }
+
+    #[test]
+    fn the_same_model_id_on_two_providers_runs_on_the_one_chosen() {
+        let both = [
+            make_provider("openrouter", true, &["openai/gpt-oss-20b"]),
+            make_provider("groq", true, &["openai/gpt-oss-20b"]),
+        ];
+        assert_eq!(
+            resolve_model(Some("groq::openai/gpt-oss-20b"), &both).unwrap().provider,
+            "groq"
+        );
+        assert_eq!(
+            resolve_model(Some("openrouter::openai/gpt-oss-20b"), &both)
+                .unwrap()
+                .provider,
+            "openrouter"
+        );
+    }
+
+    #[test]
+    fn apple_intelligence_joins_the_sources_only_while_its_integration_is_on() {
+        let off = settings(json!({ "analyzeModel": "apple-intelligence::apple-intelligence" }));
+        let on = settings(json!({ "analyzeModel": "apple-intelligence::apple-intelligence",
+            "appleIntelligenceIntegration": { "enabled": true } }));
+        assert!(list_model_sources(&[], &off, &[]).is_empty());
+        assert!(resolve_summary_model(&off, &list_model_sources(&[], &off, &[])).is_none());
+        let resolved = resolve_summary_model(&on, &list_model_sources(&[], &on, &[]));
+        if HAS_APPLE_INTELLIGENCE {
+            let resolved = resolved.unwrap();
+            assert_eq!(resolved.provider, "apple-intelligence");
+            assert!(!resolved.requires_api_key());
+        } else {
+            assert!(resolved.is_none());
+        }
+    }
+
+    #[test]
+    fn a_downloaded_chat_model_reports_its_context_window_and_tool_calling() {
+        let sources = list_model_sources(
+            &[],
+            &SettingValues::new(),
+            &[chat_status("gemma-4-e2b", true, false, false)],
+        );
+        let on_device = &sources[0];
+        let profile = super::super::profile::read_profile(
+            &crate::models::facts::Catalog::empty(),
+            &on_device.provider,
+            &on_device.models[0],
+        );
+        assert_eq!(profile.context_tokens, Some(131_072));
+        assert!(profile.tools);
+        assert_eq!(profile.input, vec![Modality::Text, Modality::Image]);
+    }
+
+    #[test]
+    fn an_on_device_chat_model_still_downloading_can_be_selected_but_not_run() {
+        let key = Some("on-device::minicpm5-2b");
+        let none = SettingValues::new();
+        let partial = [chat_status("minicpm5-2b", false, false, true)];
+        let stopped = [chat_status("minicpm5-2b", false, false, false)];
+        assert!(resolve_model(key, &list_selectable_sources(&[], &none, &partial)).is_some());
+        assert!(resolve_model(key, &list_selectable_sources(&[], &none, &stopped)).is_none());
+        assert!(resolve_model(key, &list_model_sources(&[], &none, &partial)).is_none());
+    }
+
+    #[test]
+    fn keyed_providers_still_require_a_key() {
+        let providers = [make_provider("openai", true, &["gpt-4o"])];
+        assert!(
+            resolve_model(Some("openai::gpt-4o"), &providers)
+                .unwrap()
+                .requires_api_key()
+        );
+    }
+
+    #[test]
+    fn a_servers_name_is_its_apps() {
+        let named = ModelProvider {
+            server_app: Some("lmstudio".into()),
+            ..make_provider("local:mac-mini", true, &[])
+        };
+        assert_eq!(get_provider_title("local:ollama", &[]), "Ollama");
+        assert_eq!(get_provider_title("local:mac-mini", &[named]), "LM Studio");
+        assert_eq!(get_provider_title("local:other", &[]), "other");
+        assert_eq!(get_provider_title("xai", &[]), "Xai");
+        assert_eq!(get_provider_title("on-device", &[]), "On this device");
+    }
+}

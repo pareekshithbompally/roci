@@ -1,0 +1,493 @@
+//! Chat and events: a question, a reply's events, and everything the app hears without asking.
+
+use std::collections::HashMap;
+
+use roci_ai::agent as ai_agent;
+use roci_ai::providers as ai_providers;
+use roci_core::events as core_events;
+
+use super::{McpApprovalRequest, convert_all};
+use crate::ApiError;
+
+/// A question to send.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChatInput {
+    /// The chat it goes into; None starts a new one.
+    pub session_id: Option<String>,
+    pub text: String,
+    /// A new chat's meeting (a chat opened from a meeting).
+    pub meeting_id: Option<String>,
+    /// Meetings the user @-mentioned.
+    pub mentioned_meeting_ids: Vec<String>,
+    /// A new chat's thinking level (a chat keeps the one it started with).
+    pub reasoning_effort: ReasoningEffort,
+    /// Runs the reply on the GGUF chat model at this path, in this process, instead of the chosen model.
+    pub model_file: Option<String>,
+}
+
+impl From<ChatInput> for roci_api::ChatInput {
+    fn from(input: ChatInput) -> Self {
+        Self {
+            session_id: input.session_id,
+            text: input.text,
+            meeting_id: input.meeting_id,
+            mentioned_meeting_ids: input.mentioned_meeting_ids,
+            reasoning_effort: input.reasoning_effort.into(),
+            model_file: input.model_file,
+        }
+    }
+}
+
+/// The chat's thinking level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum ReasoningEffort {
+    #[default]
+    ProviderDefault,
+    None,
+    Low,
+    Medium,
+    High,
+    Max,
+}
+
+impl From<ReasoningEffort> for ai_providers::ReasoningEffort {
+    fn from(effort: ReasoningEffort) -> Self {
+        match effort {
+            ReasoningEffort::ProviderDefault => Self::ProviderDefault,
+            ReasoningEffort::None => Self::None,
+            ReasoningEffort::Low => Self::Low,
+            ReasoningEffort::Medium => Self::Medium,
+            ReasoningEffort::High => Self::High,
+            ReasoningEffort::Max => Self::Max,
+        }
+    }
+}
+
+/// One event of a reply, in order.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum ChatEvent {
+    TextDelta {
+        text: String,
+    },
+    ReasoningDelta {
+        text: String,
+    },
+    ToolCallStarted {
+        call_id: String,
+        tool_name: String,
+        /// The call's arguments as JSON text.
+        input_json: String,
+    },
+    ToolCallFinished {
+        call_id: String,
+        tool_name: String,
+        /// What the model read.
+        content: String,
+        is_error: bool,
+        /// The whole result as JSON text.
+        result_json: String,
+    },
+    SourcesFound {
+        sources: Vec<WebSource>,
+    },
+    /// The reply is done and saved.
+    Finished {
+        session_id: String,
+        message_id: String,
+        text: String,
+        usage: TokenUsage,
+    },
+    /// The reply failed (and its error is saved as the reply); nothing follows.
+    Failed {
+        error: ApiError,
+    },
+}
+
+impl From<roci_api::ChatEvent> for ChatEvent {
+    fn from(event: roci_api::ChatEvent) -> Self {
+        use roci_api::ChatEvent as Api;
+        match event {
+            Api::TextDelta { text } => Self::TextDelta { text },
+            Api::ReasoningDelta { text } => Self::ReasoningDelta { text },
+            Api::ToolCallStarted {
+                call_id,
+                tool_name,
+                input_json,
+            } => Self::ToolCallStarted {
+                call_id,
+                tool_name,
+                input_json,
+            },
+            Api::ToolCallFinished {
+                call_id,
+                tool_name,
+                content,
+                is_error,
+                result_json,
+            } => Self::ToolCallFinished {
+                call_id,
+                tool_name,
+                content,
+                is_error,
+                result_json,
+            },
+            Api::SourcesFound { sources } => Self::SourcesFound {
+                sources: convert_all(sources),
+            },
+            Api::Finished {
+                session_id,
+                message_id,
+                text,
+                usage,
+            } => Self::Finished {
+                session_id,
+                message_id,
+                text,
+                usage: usage.into(),
+            },
+            Api::Failed { error } => Self::Failed { error: error.into() },
+        }
+    }
+}
+
+/// A web page the answer drew on.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WebSource {
+    pub url: String,
+    pub title: Option<String>,
+}
+
+impl From<ai_agent::WebSource> for WebSource {
+    fn from(source: ai_agent::WebSource) -> Self {
+        Self {
+            url: source.url,
+            title: source.title,
+        }
+    }
+}
+
+/// Tokens a reply used: every model call summed, tool steps included.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Record)]
+pub struct TokenUsage {
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    pub total_tokens: Option<u64>,
+    pub cache_read_tokens: Option<u64>,
+    pub cache_write_tokens: Option<u64>,
+    pub reasoning_tokens: Option<u64>,
+}
+
+impl From<ai_agent::TokenUsage> for TokenUsage {
+    fn from(usage: ai_agent::TokenUsage) -> Self {
+        Self {
+            input_tokens: usage.input_tokens,
+            output_tokens: usage.output_tokens,
+            total_tokens: usage.total_tokens,
+            cache_read_tokens: usage.cache_read_tokens,
+            cache_write_tokens: usage.cache_write_tokens,
+            reasoning_tokens: usage.reasoning_tokens,
+        }
+    }
+}
+
+/// A write a chat tool proposed, waiting for the user (`Backend.answer_approval`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ApprovalRequest {
+    pub approval_id: String,
+    /// The chat it was proposed in.
+    pub session_id: Option<String>,
+    /// `todo` or `memory`.
+    pub kind: String,
+    /// The proposed change as JSON text, for the card.
+    pub proposal_json: String,
+}
+
+impl From<roci_api::ApprovalRequest> for ApprovalRequest {
+    fn from(request: roci_api::ApprovalRequest) -> Self {
+        Self {
+            approval_id: request.approval_id,
+            session_id: request.session_id,
+            kind: request.kind,
+            proposal_json: request.proposal_json,
+        }
+    }
+}
+
+/// One event on the API's stream.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum ApiEvent {
+    /// Something core announced.
+    Core { event: Event },
+    /// This subscriber fell behind and `missed` events were dropped; read what it shows again.
+    Lagged { missed: u64 },
+    /// A chat tool proposed a write; the user approves or declines it.
+    ApprovalRequested { request: ApprovalRequest },
+    /// An MCP tool asks to run; answer with `Backend.answer_mcp_approval`.
+    McpApprovalRequested { request: McpApprovalRequest },
+    /// The calendar's events changed: read them again.
+    CalendarChanged,
+}
+
+impl From<roci_api::ApiEvent> for ApiEvent {
+    fn from(event: roci_api::ApiEvent) -> Self {
+        use roci_api::ApiEvent as Api;
+        match event {
+            Api::Core { event } => Self::Core { event: event.into() },
+            Api::Lagged { missed } => Self::Lagged { missed },
+            Api::ApprovalRequested { request } => Self::ApprovalRequested {
+                request: request.into(),
+            },
+            Api::McpApprovalRequested { request } => Self::McpApprovalRequested {
+                request: request.into(),
+            },
+            Api::CalendarChanged => Self::CalendarChanged,
+        }
+    }
+}
+
+/// Every event core sends (`core::events::Event`), named in the past tense.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum Event {
+    // store
+    /// The database opened and is ready.
+    StoreOpened,
+
+    // meetings
+    /// A meeting was created or changed; read it again.
+    MeetingUpdated {
+        meeting_id: String,
+    },
+    MeetingDeleted {
+        meeting_id: String,
+    },
+    /// A call app started using the microphone and looks like a call.
+    CallDetected {
+        app_name: String,
+        bundle_id: String,
+    },
+
+    // sessions
+    ChatSaved {
+        session_id: String,
+    },
+    ChatDeleted {
+        session_id: String,
+    },
+
+    // library
+    /// A file was added to the library or to a chat.
+    FileAdded {
+        asset_id: String,
+    },
+
+    // search
+    /// The indexer moved on: `done` of `total` sources indexed.
+    IndexProgressed {
+        done: u64,
+        total: u64,
+    },
+    /// One source's index state changed.
+    SourceIndexed {
+        owner_kind: String,
+        owner_id: String,
+        state: String,
+    },
+    /// A rebuild finished.
+    IndexRebuilt,
+
+    // models
+    ModelDownloadProgressed {
+        model_id: String,
+        downloaded_bytes: u64,
+        total_bytes: u64,
+    },
+    /// A model download finished, failed or was cancelled.
+    ModelDownloadFinished {
+        model_id: String,
+        error: Option<String>,
+    },
+    ModelLoadChanged {
+        model_id: String,
+        loaded: bool,
+    },
+    /// The in-process engine started loading a local model; `ModelLoadChanged` follows.
+    ModelLoadStarted {
+        model_id: String,
+    },
+    /// Model facts and prices may have changed; read them again.
+    ModelFactsUpdated,
+
+    // recording
+    RecordingStarted {
+        meeting_id: String,
+    },
+    RecordingStopped {
+        meeting_id: String,
+    },
+    RecordingPauseChanged {
+        meeting_id: String,
+        paused: bool,
+    },
+    /// Audio levels (each 0.0–1.0).
+    LevelMeasured {
+        microphone: f32,
+        system: f32,
+    },
+    InputDeviceChanged {
+        name: Option<String>,
+    },
+    /// One level-meter frame, about every 80 ms: 48 bars (0–255), the RMS and the peak (0.0–1.0).
+    LevelFrameMeasured {
+        levels: Vec<u8>,
+        level: f32,
+        peak: f32,
+    },
+    /// The call offered by `CallDetected` (same `bundle_id`) ended, was muted or its snooze ran out.
+    CallOfferWithdrawn {
+        bundle_id: String,
+    },
+
+    // transcription
+    LiveTextUpdated {
+        meeting_id: Option<String>,
+        committed: String,
+        tentative: String,
+    },
+    /// A meeting's transcription moved on to its `current`th of `total` parts.
+    TranscriptionProgressed {
+        meeting_id: String,
+        current: u64,
+        total: u64,
+    },
+
+    // speech
+    /// Read-aloud started the `index`th chunk of reply `request_id`.
+    SpeechChunkStarted {
+        request_id: u64,
+        index: u32,
+        text: String,
+    },
+    /// Read-aloud of reply `request_id` finished, was stopped or failed.
+    SpeechFinished {
+        request_id: u64,
+    },
+
+    // integrations
+    HexMeetingFinished {
+        hex_meeting_id: String,
+    },
+    /// `live`, `labs_off` or `waiting`.
+    HexWatchChanged {
+        state: String,
+    },
+    /// The user answered a notification: an action id, `open` or `dismiss`.
+    NotificationAnswered {
+        notice_id: String,
+        action: String,
+        user_info: HashMap<String, String>,
+    },
+
+    // settings
+    SettingChanged {
+        key: String,
+    },
+    /// Permissions changed (a prompt was answered).
+    PermissionsChanged,
+
+    // mcp
+    /// A connected MCP server changed: read its status and tools again.
+    McpServerUpdated {
+        server: String,
+    },
+    /// The app's own MCP server changed: read its status again.
+    McpHostChanged,
+}
+
+impl From<core_events::Event> for Event {
+    fn from(event: core_events::Event) -> Self {
+        use core_events::Event as Core;
+        match event {
+            Core::StoreOpened => Self::StoreOpened,
+            Core::MeetingUpdated { meeting_id } => Self::MeetingUpdated { meeting_id },
+            Core::MeetingDeleted { meeting_id } => Self::MeetingDeleted { meeting_id },
+            Core::CallDetected { app_name, bundle_id } => Self::CallDetected { app_name, bundle_id },
+            Core::ChatSaved { session_id } => Self::ChatSaved { session_id },
+            Core::ChatDeleted { session_id } => Self::ChatDeleted { session_id },
+            Core::FileAdded { asset_id } => Self::FileAdded { asset_id },
+            Core::IndexProgressed { done, total } => Self::IndexProgressed { done, total },
+            Core::SourceIndexed {
+                owner_kind,
+                owner_id,
+                state,
+            } => Self::SourceIndexed {
+                owner_kind,
+                owner_id,
+                state,
+            },
+            Core::IndexRebuilt => Self::IndexRebuilt,
+            Core::ModelDownloadProgressed {
+                model_id,
+                downloaded_bytes,
+                total_bytes,
+            } => Self::ModelDownloadProgressed {
+                model_id,
+                downloaded_bytes,
+                total_bytes,
+            },
+            Core::ModelDownloadFinished { model_id, error } => Self::ModelDownloadFinished { model_id, error },
+            Core::ModelLoadChanged { model_id, loaded } => Self::ModelLoadChanged { model_id, loaded },
+            Core::ModelLoadStarted { model_id } => Self::ModelLoadStarted { model_id },
+            Core::ModelFactsUpdated => Self::ModelFactsUpdated,
+            Core::RecordingStarted { meeting_id } => Self::RecordingStarted { meeting_id },
+            Core::RecordingStopped { meeting_id } => Self::RecordingStopped { meeting_id },
+            Core::RecordingPauseChanged { meeting_id, paused } => Self::RecordingPauseChanged { meeting_id, paused },
+            Core::LevelMeasured { microphone, system } => Self::LevelMeasured { microphone, system },
+            Core::InputDeviceChanged { name } => Self::InputDeviceChanged { name },
+            Core::LevelFrameMeasured { levels, level, peak } => Self::LevelFrameMeasured { levels, level, peak },
+            Core::CallOfferWithdrawn { bundle_id } => Self::CallOfferWithdrawn { bundle_id },
+            Core::LiveTextUpdated {
+                meeting_id,
+                committed,
+                tentative,
+            } => Self::LiveTextUpdated {
+                meeting_id,
+                committed,
+                tentative,
+            },
+            Core::TranscriptionProgressed {
+                meeting_id,
+                current,
+                total,
+            } => Self::TranscriptionProgressed {
+                meeting_id,
+                current,
+                total,
+            },
+            Core::SpeechChunkStarted {
+                request_id,
+                index,
+                text,
+            } => Self::SpeechChunkStarted {
+                request_id,
+                index,
+                text,
+            },
+            Core::SpeechFinished { request_id } => Self::SpeechFinished { request_id },
+            Core::HexMeetingFinished { hex_meeting_id } => Self::HexMeetingFinished { hex_meeting_id },
+            Core::HexWatchChanged { state } => Self::HexWatchChanged { state },
+            Core::NotificationAnswered {
+                notice_id,
+                action,
+                user_info,
+            } => Self::NotificationAnswered {
+                notice_id,
+                action,
+                user_info: user_info.into_iter().collect(),
+            },
+            Core::SettingChanged { key } => Self::SettingChanged { key },
+            Core::PermissionsChanged => Self::PermissionsChanged,
+            Core::McpServerUpdated { server } => Self::McpServerUpdated { server },
+            Core::McpHostChanged => Self::McpHostChanged,
+        }
+    }
+}

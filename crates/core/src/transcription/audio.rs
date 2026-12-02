@@ -1,0 +1,121 @@
+//! The pipeline's audio: every part, chunk and stream is 16 kHz mono; parts go to engines as 16-bit WAV.
+
+use std::io::Cursor;
+
+use rubato::audioadapter_buffers::direct::InterleavedSlice;
+use rubato::{Fft, FixedSync, Resampler, WindowFunction};
+
+use crate::{Error, Result};
+
+/// The rate of every part, chunk and stream.
+pub const SAMPLE_RATE: u32 = 16_000;
+const RESAMPLE_CHUNK: usize = 1024;
+
+fn to_internal(error: impl std::fmt::Display) -> Error {
+    Error::Internal(error.to_string())
+}
+
+/// 16 kHz mono samples as a 16-bit WAV (each sample clamped to -1.0..=1.0).
+pub fn encode_wav(samples: &[f32]) -> Result<Vec<u8>> {
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: SAMPLE_RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut bytes = Cursor::new(Vec::with_capacity(44 + samples.len() * 2));
+    let mut writer = hound::WavWriter::new(&mut bytes, spec).map_err(to_internal)?;
+    for sample in samples {
+        writer
+            .write_sample((sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16)
+            .map_err(to_internal)?;
+    }
+    writer.finalize().map_err(to_internal)?;
+    Ok(bytes.into_inner())
+}
+
+/// A WAV file's audio as 16 kHz mono samples: channels averaged, other rates resampled. Audio that isn't WAV can't be
+/// read here (the old webview decoded other formats with the browser's decoder).
+pub fn read_mono_samples(bytes: &[u8], kind: &str) -> Result<Vec<f32>> {
+    let unreadable = || {
+        Error::InvalidInput(format!(
+            "This audio format can't be converted for local transcription ({kind})."
+        ))
+    };
+    let reader = hound::WavReader::new(Cursor::new(bytes)).map_err(|_| unreadable())?;
+    let spec = reader.spec();
+    let interleaved: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => reader
+            .into_samples::<f32>()
+            .collect::<std::result::Result<_, _>>()
+            .map_err(|_| unreadable())?,
+        hound::SampleFormat::Int => {
+            let scale = (1_i64 << (spec.bits_per_sample.saturating_sub(1))) as f32;
+            reader
+                .into_samples::<i32>()
+                .map(|s| s.map(|v| v as f32 / scale))
+                .collect::<std::result::Result<_, _>>()
+                .map_err(|_| unreadable())?
+        }
+    };
+    let channels = usize::from(spec.channels.max(1));
+    let mono: Vec<f32> = interleaved
+        .chunks(channels)
+        .map(|frame| frame.iter().sum::<f32>() / channels as f32)
+        .collect();
+    resample(&mono, spec.sample_rate, SAMPLE_RATE)
+}
+
+/// Whole-clip resampling (rubato FFT, the audio module's settings).
+fn resample(samples: &[f32], from: u32, to: u32) -> Result<Vec<f32>> {
+    if from == to || samples.is_empty() {
+        return Ok(samples.to_vec());
+    }
+    let mut resampler = Fft::<f32>::new_custom(
+        from as usize,
+        to as usize,
+        RESAMPLE_CHUNK,
+        1,
+        1,
+        WindowFunction::BlackmanHarris2,
+        FixedSync::Input,
+    )
+    .map_err(to_internal)?;
+    let delay = resampler.output_delay();
+    let mut padded = samples.to_vec();
+    padded.resize(
+        samples.len().div_ceil(RESAMPLE_CHUNK) * RESAMPLE_CHUNK + RESAMPLE_CHUNK,
+        0.0,
+    );
+    let mut out = Vec::with_capacity(padded.len() * to as usize / from as usize);
+    for chunk in padded.chunks(RESAMPLE_CHUNK) {
+        let input = InterleavedSlice::new(chunk, 1, chunk.len()).map_err(to_internal)?;
+        out.extend(resampler.process(&input, None).map_err(to_internal)?.take_data());
+    }
+    let wanted = samples.len() * to as usize / from as usize;
+    Ok(out.into_iter().skip(delay).take(wanted).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_is_a_16_khz_mono_wav_that_reads_back() {
+        let samples = vec![0.5_f32; 1_600];
+        let wav = encode_wav(&samples).unwrap();
+        assert_eq!(wav.len(), 44 + 1_600 * 2);
+        let back = read_mono_samples(&wav, "audio/wav").unwrap();
+        assert_eq!(back.len(), 1_600);
+        assert!((back[0] - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn audio_that_is_not_wav_says_so() {
+        let error = read_mono_samples(b"ID3not a wav", "audio/mpeg").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid input: This audio format can't be converted for local transcription (audio/mpeg)."
+        );
+    }
+}

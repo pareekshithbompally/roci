@@ -1,0 +1,839 @@
+//! `Backend`, exported as the Swift class `Backend`: every `api::Backend` method, async where the API's is. Sync
+//! methods enter the runtime the backend started on, since some of them reach tokio.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tokio::runtime::Handle;
+
+use crate::error::ApiError;
+use crate::platform::{
+    AppleOnDeviceModel, AppleOnDeviceModelAdapter, AppleSpeech, AppleSpeechAdapter, CalendarSource,
+    CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, Notifier, NotifierAdapter,
+};
+use crate::streams::{ChatStream, EventStream};
+use crate::types::*;
+
+/// What the app hands the backend at startup: where everything lives (docs/adr/0012), the Keychain item for API keys,
+/// the app's display name and version, the user's folders, and the app binary coding agents launch.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BackendConfig {
+    /// The app's own folder: the database, `assets/`, models, the MCP config and socket.
+    pub app_data: String,
+    /// The database file.
+    pub database: String,
+    /// Read-only files shipped with the app.
+    pub resources: String,
+    /// Log files.
+    pub logs: String,
+    /// The user's Downloads folder.
+    pub downloads: String,
+    /// The `llama-server` binary, when the app ships one.
+    pub llama_server: Option<String>,
+    pub keychain_service: String,
+    pub keychain_account: String,
+    /// The app's display name (prompts name it).
+    pub app_name: String,
+    /// The app's version, as the MCP client and server introduce themselves.
+    pub app_version: String,
+    /// The user's home folder, where coding agents keep their configs.
+    pub home_dir: String,
+    /// The user's Application Support folder, where Hex keeps its files.
+    pub hex_data_dir: String,
+    /// The app binary coding agents launch with the `mcp` argument; None: registrations are unavailable.
+    pub mcp_command: Option<String>,
+}
+
+/// The backend: one per app run.
+#[derive(uniffi::Object)]
+pub struct Backend {
+    inner: roci_api::Backend,
+    runtime: Handle,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl Backend {
+    /// Opens the database and starts everything that runs in the background. Each Apple framework left out is
+    /// reported unavailable by `capabilities()`.
+    #[uniffi::constructor]
+    pub async fn start(
+        config: BackendConfig,
+        apple_on_device: Option<Arc<dyn AppleOnDeviceModel>>,
+        apple_speech: Option<Arc<dyn AppleSpeech>>,
+        document_reader: Option<Arc<dyn DocumentReader>>,
+        calendar: Option<Arc<dyn CalendarSource>>,
+        notifier: Option<Arc<dyn Notifier>>,
+    ) -> Result<Arc<Self>, ApiError> {
+        let config = roci_api::BackendConfig {
+            paths: roci_core::Paths {
+                app_data: PathBuf::from(config.app_data),
+                database: PathBuf::from(config.database),
+                resources: PathBuf::from(config.resources),
+                logs: PathBuf::from(config.logs),
+                downloads: PathBuf::from(config.downloads),
+                llama_server: config.llama_server.map(PathBuf::from),
+            },
+            keychain: roci_core::KeychainItem {
+                service: config.keychain_service,
+                account: config.keychain_account,
+            },
+            app_name: config.app_name,
+            hex_data_dir: PathBuf::from(config.hex_data_dir),
+            apple_on_device: apple_on_device.map(|model| Arc::new(AppleOnDeviceModelAdapter(model)) as _),
+            apple_speech: apple_speech.map(|speech| Arc::new(AppleSpeechAdapter(speech)) as _),
+            document_reader: document_reader.map(|reader| Arc::new(DocumentReaderAdapter(reader)) as _),
+            calendar: calendar.map(|calendar| Arc::new(CalendarSourceAdapter(calendar)) as _),
+            notifier: notifier.map(|notifier| Arc::new(NotifierAdapter(notifier)) as _),
+            home_dir: PathBuf::from(config.home_dir),
+            mcp_command: config.mcp_command,
+            app_version: config.app_version,
+        };
+        let inner = roci_api::Backend::start(config).await?;
+        Ok(Arc::new(Self {
+            inner,
+            runtime: Handle::current(),
+        }))
+    }
+
+    /// Before the app quits: running steps stop, child processes end, a running recording's tracks are finished.
+    pub async fn shutdown(&self) {
+        self.inner.shutdown().await;
+    }
+
+    /// Which features run here.
+    pub fn capabilities(&self) -> Capabilities {
+        let _runtime = self.runtime.enter();
+        self.inner.capabilities().into()
+    }
+
+    /// Every event from now on.
+    pub fn subscribe_events(&self) -> Arc<EventStream> {
+        let _runtime = self.runtime.enter();
+        Arc::new(EventStream::new(self.inner.subscribe_events()))
+    }
+
+    // ── Approvals ──
+
+    /// The user approved or declined a proposed write, with the text they edited on the card, if they did.
+    pub async fn answer_approval(
+        &self,
+        approval_id: String,
+        approved: bool,
+        edited_text: Option<String>,
+    ) -> Result<(), ApiError> {
+        Ok(self.inner.answer_approval(approval_id, approved, edited_text).await?)
+    }
+
+    // ── Chat ──
+
+    /// Sends a question and streams the reply.
+    pub async fn stream_chat(&self, input: ChatInput) -> Result<Arc<ChatStream>, ApiError> {
+        let stream = self.inner.stream_chat(input.into()).await?;
+        Ok(Arc::new(ChatStream::new(stream)))
+    }
+
+    // ── Knowledge ──
+
+    /// Entities whose name matches `query`.
+    pub async fn find_entities(&self, query: String, limit: i64) -> Result<Vec<EntityHit>, ApiError> {
+        Ok(convert_all(self.inner.find_entities(query, limit).await?))
+    }
+
+    /// One entity with its facts, relations and meetings; nil when it is gone.
+    pub async fn get_entity(&self, id: String) -> Result<Option<EntityDetail>, ApiError> {
+        Ok(self.inner.get_entity(id).await?.map(Into::into))
+    }
+
+    /// The graph around `focus` (an entity id), or the whole graph's top `limit` nodes.
+    pub async fn get_knowledge_graph(&self, focus: Option<String>, limit: i64) -> Result<GraphView, ApiError> {
+        Ok(self.inner.get_knowledge_graph(focus, limit).await?.into())
+    }
+
+    // ── Library ──
+
+    /// Files of `kind`, or only the kept ones, newest first, `limit` after `before`.
+    pub async fn list_assets(
+        &self,
+        kind: String,
+        kept: bool,
+        before: Option<ItemCursor>,
+        limit: u32,
+    ) -> Result<Vec<AssetRow>, ApiError> {
+        Ok(convert_all(
+            self.inner
+                .list_assets(kind, kept, before.map(Into::into), limit)
+                .await?,
+        ))
+    }
+
+    pub async fn count_assets(&self, kind: String, kept: bool) -> Result<i64, ApiError> {
+        Ok(self.inner.count_assets(kind, kept).await?)
+    }
+
+    /// Whether a file is still kept.
+    pub async fn has_asset(&self, path: String) -> Result<bool, ApiError> {
+        Ok(self.inner.has_asset(path).await?)
+    }
+
+    /// Records a file a feature just wrote under app data; returns its id.
+    pub async fn create_asset(&self, asset: NewAsset) -> Result<String, ApiError> {
+        Ok(self.inner.create_asset(asset.into()).await?)
+    }
+
+    /// Keep in Knowledge: the attached file at `path` joins the library.
+    pub async fn keep_asset(&self, path: String) -> Result<(), ApiError> {
+        Ok(self.inner.keep_asset(path).await?)
+    }
+
+    /// Deletes a kept file.
+    pub async fn delete_asset(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_asset(id).await?)
+    }
+
+    /// A document's text, page by page.
+    pub async fn get_document_pages(&self, path: String) -> Result<DocumentPages, ApiError> {
+        Ok(self.inner.get_document_pages(path).await?.into())
+    }
+
+    // ── MCP ──
+
+    /// The user's answer to an MCP tool call waiting for it.
+    pub fn answer_mcp_approval(&self, call_id: String, decision: McpDecision) -> Result<(), ApiError> {
+        let _runtime = self.runtime.enter();
+        Ok(self.inner.answer_mcp_approval(call_id, decision.into())?)
+    }
+
+    /// The MCP config, as saved (JSON text).
+    pub async fn read_mcp_config(&self) -> Result<String, ApiError> {
+        Ok(write_json(&self.inner.read_mcp_config().await?))
+    }
+
+    /// Saves the MCP config (the whole JSON text).
+    pub async fn save_mcp_config(&self, config: String) -> Result<(), ApiError> {
+        Ok(self.inner.save_mcp_config(config).await?)
+    }
+
+    /// Connects one server from its config entry (JSON text).
+    pub async fn start_mcp_server(&self, name: String, entry: String) -> Result<(), ApiError> {
+        let entry = serde_json::from_str(&entry).map_err(|error| ApiError::Failed {
+            code: "invalid_input".into(),
+            message: format!("the MCP server entry isn't JSON: {error}"),
+        })?;
+        Ok(self.inner.start_mcp_server(name, entry).await?)
+    }
+
+    /// Disconnects one server.
+    pub async fn stop_mcp_server(&self, name: String) {
+        self.inner.stop_mcp_server(name).await;
+    }
+
+    /// Every configured server with its state.
+    pub async fn list_mcp_servers(&self) -> Vec<McpServerInfo> {
+        convert_all(self.inner.list_mcp_servers().await)
+    }
+
+    /// Every connected server's tools.
+    pub async fn list_mcp_tools(&self) -> Vec<McpToolInfo> {
+        convert_all(self.inner.list_mcp_tools().await)
+    }
+
+    /// Marks a server "always allow".
+    pub async fn trust_mcp_server(&self, server: String) -> Result<(), ApiError> {
+        Ok(self.inner.trust_mcp_server(server).await?)
+    }
+
+    /// Stops a running MCP tool call.
+    pub fn cancel_mcp_tool_call(&self, cancellation_token: String) {
+        let _runtime = self.runtime.enter();
+        self.inner.cancel_mcp_tool_call(cancellation_token);
+    }
+
+    /// The network came back: servers that dropped with it reconnect.
+    pub async fn note_network_restored(&self) {
+        self.inner.note_network_restored().await;
+    }
+
+    /// The app's own MCP server: listening, and which agents are connected.
+    pub fn get_mcp_host_status(&self) -> HostStatus {
+        let _runtime = self.runtime.enter();
+        self.inner.get_mcp_host_status().into()
+    }
+
+    /// Each coding agent: installed, and whether the app is registered with it.
+    pub async fn list_coding_agents(&self) -> Result<Vec<AgentStatus>, ApiError> {
+        Ok(convert_all(self.inner.list_coding_agents().await?))
+    }
+
+    /// Registers the app as an MCP server in `agent`'s config.
+    pub async fn register_coding_agent(
+        &self,
+        agent: AgentId,
+        replace_existing: bool,
+    ) -> Result<RegistrationReport, ApiError> {
+        Ok(self
+            .inner
+            .register_coding_agent(agent.into(), replace_existing)
+            .await?
+            .into())
+    }
+
+    /// Removes exactly the entry `register_coding_agent` added.
+    pub async fn unregister_coding_agent(&self, agent: AgentId) -> Result<RegistrationReport, ApiError> {
+        Ok(self.inner.unregister_coding_agent(agent.into()).await?.into())
+    }
+
+    // ── Meetings ──
+
+    /// A meeting with its transcript, summary, recordings, notes and to-dos.
+    pub async fn get_meeting(&self, id: String) -> Result<MeetingDetail, ApiError> {
+        Ok(self.inner.get_meeting(id).await?.into())
+    }
+
+    /// The ids among `ids` that are meetings still kept.
+    pub async fn list_existing_meetings(&self, ids: Vec<String>) -> Result<Vec<String>, ApiError> {
+        Ok(self.inner.list_existing_meetings(ids).await?)
+    }
+
+    pub async fn save_meeting(&self, input: MeetingUpsertInput) -> Result<(), ApiError> {
+        Ok(self.inner.save_meeting(input.into()).await?)
+    }
+
+    pub async fn rename_meeting(&self, id: String, title: String) -> Result<(), ApiError> {
+        Ok(self.inner.rename_meeting(id, title).await?)
+    }
+
+    pub async fn delete_meeting(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_meeting(id).await?)
+    }
+
+    pub async fn list_categories(&self) -> Result<Vec<CategoryRow>, ApiError> {
+        Ok(convert_all(self.inner.list_categories().await?))
+    }
+
+    pub async fn list_notes(&self, meeting_id: String) -> Result<Vec<NoteRow>, ApiError> {
+        Ok(convert_all(self.inner.list_notes(meeting_id).await?))
+    }
+
+    pub async fn save_note(&self, input: NoteUpsertInput) -> Result<(), ApiError> {
+        Ok(self.inner.save_note(input.into()).await?)
+    }
+
+    pub async fn delete_note(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_note(id).await?)
+    }
+
+    pub async fn list_todos(
+        &self,
+        completed: Option<bool>,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<TodosListResult, ApiError> {
+        Ok(self.inner.list_todos(completed, limit, offset).await?.into())
+    }
+
+    pub async fn list_meeting_todos(&self, meeting_id: String) -> Result<Vec<TodoWithReminder>, ApiError> {
+        Ok(convert_all(self.inner.list_meeting_todos(meeting_id).await?))
+    }
+
+    pub async fn get_todos(&self, ids: Vec<String>) -> Result<Vec<TodoWithReminder>, ApiError> {
+        Ok(convert_all(self.inner.get_todos(ids).await?))
+    }
+
+    pub async fn save_todo(&self, input: TodoUpsertInput) -> Result<(), ApiError> {
+        Ok(self.inner.save_todo(input.into()).await?)
+    }
+
+    pub async fn set_todo_completed(&self, id: String, completed: bool) -> Result<(), ApiError> {
+        Ok(self.inner.set_todo_completed(id, completed).await?)
+    }
+
+    pub async fn delete_todo(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_todo(id).await?)
+    }
+
+    pub async fn save_reminder(&self, todo_id: String, notification_id: i32, fire_at: i64) -> Result<(), ApiError> {
+        Ok(self.inner.save_reminder(todo_id, notification_id, fire_at).await?)
+    }
+
+    pub async fn set_reminder_status(&self, todo_id: String, status: String) -> Result<(), ApiError> {
+        Ok(self.inner.set_reminder_status(todo_id, status).await?)
+    }
+
+    pub async fn list_due_reminders(&self) -> Result<Vec<ReminderDueItem>, ApiError> {
+        Ok(convert_all(self.inner.list_due_reminders().await?))
+    }
+
+    /// Runs a meeting from where its status says to ready: transcribe (from the recording), then summarize. Returns once
+    /// it has run; nothing to run is fine.
+    pub async fn run_meeting(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.run_meeting(id).await?)
+    }
+
+    /// Runs only the summarize step: the saved transcript analysed by the Summary model, and saved.
+    pub async fn summarize_meeting(&self, id: String) -> Result<StepOutcome, ApiError> {
+        Ok(self.inner.summarize_meeting(id).await?.into())
+    }
+
+    /// Stops a meeting's running step; what was saved stays, and the meeting waits for that step again.
+    pub fn cancel_meeting(&self, id: String) {
+        let _runtime = self.runtime.enter();
+        self.inner.cancel_meeting(id);
+    }
+
+    // ── Memories ──
+
+    /// Every memory and the entities they are about.
+    pub async fn get_memory_graph(&self) -> Result<MemoryGraph, ApiError> {
+        Ok(self.inner.get_memory_graph().await?.into())
+    }
+
+    /// Saves a new memory or a memory's changes.
+    pub async fn save_memory(&self, input: MemoryInput) -> Result<MemoryRow, ApiError> {
+        Ok(self.inner.save_memory(input.into()).await?.into())
+    }
+
+    pub async fn delete_memory(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_memory(id).await?)
+    }
+
+    pub async fn delete_all_memories(&self) -> Result<(), ApiError> {
+        Ok(self.inner.delete_all_memories().await?)
+    }
+
+    // ── Models ──
+
+    /// Every curated local model and its state.
+    pub async fn list_local_models(&self) -> Result<Vec<LocalModelInfo>, ApiError> {
+        Ok(convert_all(self.inner.list_local_models().await?))
+    }
+
+    /// Starts a download; progress arrives as `ModelDownloadProgressed` and `ModelDownloadFinished`.
+    pub fn start_model_download(&self, id: String) -> Result<(), ApiError> {
+        let _runtime = self.runtime.enter();
+        Ok(self.inner.start_model_download(id)?)
+    }
+
+    pub fn cancel_model_download(&self, id: String) -> Result<(), ApiError> {
+        let _runtime = self.runtime.enter();
+        Ok(self.inner.cancel_model_download(id)?)
+    }
+
+    pub async fn delete_model(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_model(id).await?)
+    }
+
+    /// The memory llama.cpp projects for a downloaded chat model at a context size and KV cache type, bytes.
+    pub async fn get_model_memory(&self, id: String, context_tokens: u32, kv_type: String) -> Result<u64, ApiError> {
+        Ok(self.inner.get_model_memory(id, context_tokens, kv_type).await?)
+    }
+
+    /// Bytes free for downloads.
+    pub async fn get_free_space(&self) -> Result<u64, ApiError> {
+        Ok(self.inner.get_free_space().await?)
+    }
+
+    /// Moves where models live (nil: the app's own folder); true when it changed.
+    pub async fn set_model_directory(&self, dir: Option<String>) -> Result<bool, ApiError> {
+        Ok(self.inner.set_model_directory(dir).await?)
+    }
+
+    pub async fn summarize_usage(&self, query: UsageQuery) -> Result<UsageSummary, ApiError> {
+        Ok(self.inner.summarize_usage(query.into()).await?.into())
+    }
+
+    pub async fn list_session_usage(&self, session_id: String) -> Result<Vec<SessionUsageRow>, ApiError> {
+        Ok(convert_all(self.inner.list_session_usage(session_id).await?))
+    }
+
+    /// Prices a model's unpriced usage rows at `price`; returns how many were priced.
+    pub async fn price_unpriced_usage(
+        &self,
+        provider: String,
+        model: String,
+        price: ModelPrice,
+    ) -> Result<u64, ApiError> {
+        Ok(self.inner.price_unpriced_usage(provider, model, price.into()).await?)
+    }
+
+    // ── Speech ──
+
+    /// The voices `engine` speaks in, its default first.
+    pub fn list_voices(&self, engine: String) -> Result<Vec<VoiceInfo>, ApiError> {
+        let _runtime = self.runtime.enter();
+        Ok(self
+            .inner
+            .list_voices(engine)?
+            .into_iter()
+            .map(|voice| VoiceInfo {
+                id: voice.id,
+                name: voice.name,
+                detail: voice.detail,
+            })
+            .collect())
+    }
+
+    /// Speaks a reply's markdown; `SpeechChunkStarted` and `SpeechFinished` carry `request_id`.
+    pub async fn speak_reply(
+        &self,
+        request_id: u64,
+        text: String,
+        engine: String,
+        voice: Option<String>,
+    ) -> Result<(), ApiError> {
+        Ok(self.inner.speak_reply(request_id, text, engine, voice).await?)
+    }
+
+    /// A reply spoken into a WAV file's bytes, without playing it.
+    pub async fn render_speech(
+        &self,
+        text: String,
+        engine: String,
+        voice: Option<String>,
+    ) -> Result<Vec<u8>, ApiError> {
+        Ok(self.inner.render_speech(text, engine, voice).await?)
+    }
+
+    pub fn stop_speech(&self) {
+        let _runtime = self.runtime.enter();
+        self.inner.stop_speech();
+    }
+
+    // ── Providers ──
+
+    /// Every saved provider, each with its API key opened.
+    pub async fn list_providers(&self) -> Result<Vec<ProviderRow>, ApiError> {
+        Ok(convert_all(self.inner.list_providers().await?))
+    }
+
+    /// Saves a provider, its API key sealed into its row.
+    pub async fn save_provider(&self, input: ProviderUpsertInput) -> Result<(), ApiError> {
+        Ok(self.inner.save_provider(input.into()).await?)
+    }
+
+    pub async fn delete_provider(&self, provider: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_provider(provider).await?)
+    }
+
+    /// A saved provider's models, from its own list.
+    pub async fn list_provider_models(&self, provider: String) -> Result<Vec<ListedModel>, ApiError> {
+        Ok(convert_all(self.inner.list_provider_models(provider).await?))
+    }
+
+    /// The Local list: servers found on this device beside the saved ones.
+    pub async fn list_local_servers(&self, scan_this_device: bool) -> Result<Vec<LocalRow>, ApiError> {
+        Ok(convert_all(self.inner.list_local_servers(scan_this_device).await?))
+    }
+
+    /// The picker for one job: usable models by provider, then the ones that need setup.
+    pub async fn list_model_choices(&self, job: ModelJob) -> Result<GroupedChoices, ApiError> {
+        Ok(self.inner.list_model_choices(job.into()).await?.into())
+    }
+
+    // ── Recording ──
+
+    /// Starts recording a new meeting. A missing permission is an outcome, not an error.
+    pub async fn start_recording(&self, input: RecordInput) -> Result<RecordingStart, ApiError> {
+        Ok(self.inner.start_recording(input.into()).await?.into())
+    }
+
+    /// Stops the recording; returns its meeting's id (nil when none was running). `save_for_later` keeps a whole
+    /// in-call transcript and runs nothing more.
+    pub async fn stop_recording(&self, save_for_later: bool) -> Result<Option<String>, ApiError> {
+        Ok(self.inner.stop_recording(save_for_later).await?)
+    }
+
+    pub async fn pause_recording(&self) {
+        self.inner.pause_recording().await;
+    }
+
+    pub async fn resume_recording(&self) -> Result<(), ApiError> {
+        Ok(self.inner.resume_recording().await?)
+    }
+
+    pub async fn get_recorder_state(&self) -> Result<RecorderState, ApiError> {
+        Ok(self.inner.get_recorder_state().await?.into())
+    }
+
+    /// The in-call transcript as the screen shows it.
+    pub fn get_live_draft(&self) -> LiveDraft {
+        let _runtime = self.runtime.enter();
+        self.inner.get_live_draft().into()
+    }
+
+    /// At launch: recordings a quit or crash cut off are mixed, and the meetings left mid-step run that step again.
+    /// Returns those meetings.
+    pub async fn recover_meetings(&self) -> Result<Vec<String>, ApiError> {
+        Ok(self.inner.recover_meetings().await?)
+    }
+
+    pub fn get_permission_state(&self, kind: PermissionKind) -> PermissionState {
+        let _runtime = self.runtime.enter();
+        self.inner.get_permission_state(kind.into()).into()
+    }
+
+    // ── Search ──
+
+    /// Meeting passages matching `query`, best first.
+    pub async fn search_meetings(
+        &self,
+        query: String,
+        limit: u32,
+        meeting_id: Option<String>,
+    ) -> Result<Vec<SearchHit>, ApiError> {
+        Ok(convert_all(self.inner.search_meetings(query, limit, meeting_id).await?))
+    }
+
+    /// Chat passages matching `query`, best first.
+    pub async fn search_chats(&self, query: String, limit: u32) -> Result<Vec<ChatSearchHit>, ApiError> {
+        Ok(convert_all(self.inner.search_chats(query, limit).await?))
+    }
+
+    /// Document passages matching `query`, within `paths` or the whole library.
+    pub async fn search_documents(
+        &self,
+        query: String,
+        limit: u32,
+        paths: Option<Vec<String>>,
+    ) -> Result<Vec<FileHit>, ApiError> {
+        Ok(convert_all(self.inner.search_documents(query, limit, paths).await?))
+    }
+
+    /// Meetings, chats and documents close in meaning to one of them.
+    pub async fn list_related_sources(
+        &self,
+        kind: ItemKind,
+        id: String,
+        min_score: f64,
+        limit: u32,
+    ) -> Result<Vec<RelatedSource>, ApiError> {
+        Ok(convert_all(
+            self.inner
+                .list_related_sources(kind.into(), id, min_score, limit)
+                .await?,
+        ))
+    }
+
+    pub async fn get_index_stats(&self) -> Result<IndexStats, ApiError> {
+        Ok(self.inner.get_index_stats().await?.into())
+    }
+
+    /// Each source of `kind` with its index state.
+    pub async fn list_index_states(&self, kind: ItemKind) -> Result<Vec<SourceStatus>, ApiError> {
+        Ok(convert_all(self.inner.list_index_states(kind.into()).await?))
+    }
+
+    /// Clears `scope`'s index and indexes it all again.
+    pub async fn rebuild_index(&self, scope: Scope) -> Result<(), ApiError> {
+        Ok(self.inner.rebuild_index(scope.into()).await?)
+    }
+
+    // ── Secrets ──
+
+    /// A provider's API key, opened; nil when it has none.
+    pub async fn get_api_key(&self, provider: String) -> Result<Option<String>, ApiError> {
+        Ok(self.inner.get_api_key(provider).await?)
+    }
+
+    /// Saves a provider's API key; an empty key removes it.
+    pub async fn set_api_key(&self, provider: String, api_key: String) -> Result<(), ApiError> {
+        Ok(self.inner.set_api_key(provider, api_key).await?)
+    }
+
+    // ── Sessions ──
+
+    /// Meetings and chats, newest first, `limit` at a time after `before`.
+    pub async fn list_items(
+        &self,
+        before: Option<ItemCursor>,
+        limit: u32,
+        filter: ItemFilter,
+    ) -> Result<Vec<SessionItem>, ApiError> {
+        let items = self
+            .inner
+            .list_items(before.map(Into::into), limit, filter.into())
+            .await?;
+        Ok(items
+            .into_iter()
+            .map(|item| SessionItem {
+                kind: item.kind.into(),
+                meeting: item.meeting.map(Into::into),
+                chat: item.chat.map(Into::into),
+            })
+            .collect())
+    }
+
+    /// The rows of these ids, of one kind.
+    pub async fn get_items(&self, kind: ItemKind, ids: Vec<String>) -> Result<Vec<SessionItem>, ApiError> {
+        let items = self.inner.get_items(kind.into(), ids).await?;
+        Ok(items
+            .into_iter()
+            .map(|item| SessionItem {
+                kind: item.kind.into(),
+                meeting: item.meeting.map(Into::into),
+                chat: item.chat.map(Into::into),
+            })
+            .collect())
+    }
+
+    pub async fn count_items(&self) -> Result<ItemCounts, ApiError> {
+        Ok(self.inner.count_items().await?.into())
+    }
+
+    /// Meetings and chats whose words match `query`.
+    pub async fn search_sessions(&self, query: String, limit: u32) -> Result<Vec<SessionSearchHit>, ApiError> {
+        Ok(convert_all(self.inner.search_sessions(query, limit).await?))
+    }
+
+    /// A chat with its messages.
+    pub async fn get_chat(&self, id: String) -> Result<ChatSessionResult, ApiError> {
+        Ok(self.inner.get_chat(id).await?.into())
+    }
+
+    /// Saves a chat whole (its messages replace the stored ones).
+    pub async fn save_chat(&self, input: ChatsUpsertInput) -> Result<(), ApiError> {
+        Ok(self.inner.save_chat(input.into()).await?)
+    }
+
+    pub async fn rename_chat(&self, id: String, title: String) -> Result<(), ApiError> {
+        Ok(self.inner.rename_chat(id, title).await?)
+    }
+
+    /// Deletes a chat and everything it owns.
+    pub async fn delete_chat(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_chat(id).await?)
+    }
+
+    // ── Settings ──
+
+    /// Every saved setting, its value as JSON text.
+    pub async fn list_settings(&self) -> Result<Vec<SettingsEntry>, ApiError> {
+        Ok(convert_all(self.inner.list_settings().await?))
+    }
+
+    /// A setting's value as JSON text.
+    pub async fn get_setting(&self, key: String) -> Result<Option<String>, ApiError> {
+        Ok(self.inner.get_setting(key).await?)
+    }
+
+    /// Saves a setting (its value as JSON text) and announces it (`SettingChanged`).
+    pub async fn set_setting(&self, key: String, value: String) -> Result<(), ApiError> {
+        Ok(self.inner.set_setting(key, value).await?)
+    }
+
+    /// What the app keeps on disk, by kind.
+    pub async fn get_storage_usage(&self) -> Result<StorageUsage, ApiError> {
+        Ok(self.inner.get_storage_usage().await?.into())
+    }
+
+    /// Deletes what is older than each class's days.
+    pub async fn purge_storage(&self, keep_days: HashMap<String, u32>) -> Result<PurgeResult, ApiError> {
+        Ok(self.inner.purge_storage(keep_days).await?.into())
+    }
+
+    // ── Notifications ──
+
+    pub fn get_notification_status(&self) -> NotificationStatus {
+        let _runtime = self.runtime.enter();
+        self.inner.get_notification_status().into()
+    }
+
+    /// Raises the system prompt when undecided; finishes once it's answered.
+    pub async fn request_notification_permission(&self) -> Result<NotificationStatus, ApiError> {
+        Ok(self.inner.request_notification_permission().await?.into())
+    }
+
+    /// The user answered a notification: it reaches its handlers and goes out as `NotificationAnswered`.
+    pub fn answer_notification(&self, response: NotificationResponse) {
+        let _runtime = self.runtime.enter();
+        self.inner.answer_notification(response.into());
+    }
+
+    // ── Calendar and call detection ──
+
+    /// Calendar events between two Unix-ms times, each with its video-call link filled in.
+    pub async fn list_calendar_events(&self, start_at: i64, end_at: i64) -> Result<Vec<CalendarEvent>, ApiError> {
+        Ok(convert_all(self.inner.list_calendar_events(start_at, end_at).await?))
+    }
+
+    /// The calendar's events changed: `CalendarChanged` goes out.
+    pub fn report_calendar_changed(&self) {
+        let _runtime = self.runtime.enter();
+        self.inner.report_calendar_changed();
+    }
+
+    /// A calendar reminder was answered: its call (one of `keys`) isn't offered again before `until_ms`.
+    pub fn snooze_calendar_call(&self, keys: Vec<String>, until_ms: i64) {
+        let _runtime = self.runtime.enter();
+        self.inner.snooze_calendar_call(keys, until_ms);
+    }
+
+    /// Mutes or unmutes call detection directly.
+    pub fn set_call_detection_muted(&self, muted: bool) {
+        let _runtime = self.runtime.enter();
+        self.inner.set_call_detection_muted(muted);
+    }
+
+    // ── Hex ──
+
+    /// Whether Hex is running, and its models.
+    pub async fn get_hex_status(&self) -> Result<HexStatus, ApiError> {
+        Ok(self.inner.get_hex_status().await?.into())
+    }
+
+    pub async fn list_hex_meetings(&self) -> Result<Vec<HexMeeting>, ApiError> {
+        Ok(convert_all(self.inner.list_hex_meetings().await?))
+    }
+
+    pub async fn get_hex_meeting(&self, id: String) -> Result<HexMeetingDetail, ApiError> {
+        Ok(self.inner.get_hex_meeting(id).await?.into())
+    }
+
+    /// Starts or stops following Hex's finished meetings.
+    pub fn set_hex_watch(&self, on: bool) -> Result<(), ApiError> {
+        let _runtime = self.runtime.enter();
+        Ok(self.inner.set_hex_watch(on)?)
+    }
+
+    // ── Transcription ──
+
+    /// Runs only the transcribe step, from the recording.
+    pub async fn transcribe_meeting(&self, id: String) -> Result<StepOutcome, ApiError> {
+        Ok(self.inner.transcribe_meeting(id).await?.into())
+    }
+
+    /// A dictation's clip (16 kHz mono samples) as text, with the chosen speech model.
+    pub async fn transcribe_dictation(&self, samples: Vec<f32>, dictation_id: String) -> Result<String, ApiError> {
+        Ok(self.inner.transcribe_dictation(samples, dictation_id).await?)
+    }
+
+    pub async fn list_dictations(
+        &self,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<DictationsListResult, ApiError> {
+        Ok(self.inner.list_dictations(limit, offset).await?.into())
+    }
+
+    pub async fn create_dictation(&self, dictation: DictationRow) -> Result<(), ApiError> {
+        Ok(self.inner.create_dictation(dictation.into()).await?)
+    }
+
+    pub async fn delete_dictation(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_dictation(id).await?)
+    }
+
+    /// The speech models the picker offers, each ready or with its next step.
+    pub async fn list_speech_models(&self) -> Result<Vec<SpeechModelOption>, ApiError> {
+        Ok(convert_all(self.inner.list_speech_models().await?))
+    }
+
+    pub async fn get_apple_speech_status(&self) -> Result<AppleSpeechStatus, ApiError> {
+        Ok(self.inner.get_apple_speech_status().await?.into())
+    }
+
+    /// The Speech Recognition prompt (only while undecided); whether it's granted.
+    pub async fn request_apple_speech_access(&self) -> Result<bool, ApiError> {
+        Ok(self.inner.request_apple_speech_access().await?)
+    }
+}

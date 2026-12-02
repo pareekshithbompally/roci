@@ -1,0 +1,292 @@
+//! Recording and transcription: Record, the recorder's state, the live draft, dictations and speech models.
+
+use roci_core::recording::{self as core_recording, permissions};
+use roci_core::transcription::{catalog, dictations, meeting_live, track};
+
+use super::convert_all;
+
+/// What Record needs. `calendar_meta` is the calendar event as JSON text, stored with the meeting.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RecordInput {
+    pub source: CaptureSource,
+    pub title: String,
+    pub calendar_event_id: Option<String>,
+    pub calendar_meta: Option<String>,
+}
+
+impl From<RecordInput> for roci_api::RecordInput {
+    fn from(input: RecordInput) -> Self {
+        Self {
+            source: input.source.into(),
+            title: input.title,
+            calendar_event_id: input.calendar_event_id,
+            calendar_meta: input.calendar_meta,
+        }
+    }
+}
+
+/// What a recording captures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CaptureSource {
+    System,
+    Microphone,
+    SystemAndMicrophone,
+}
+
+impl From<CaptureSource> for core_recording::CaptureSource {
+    fn from(source: CaptureSource) -> Self {
+        match source {
+            CaptureSource::System => Self::System,
+            CaptureSource::Microphone => Self::Microphone,
+            CaptureSource::SystemAndMicrophone => Self::SystemAndMicrophone,
+        }
+    }
+}
+
+/// How Record went: started, or a permission is missing.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum RecordingStart {
+    Started { meeting_id: String },
+    MissingPermission { kind: PermissionKind },
+}
+
+impl From<core_recording::RecordingStart> for RecordingStart {
+    fn from(start: core_recording::RecordingStart) -> Self {
+        match start {
+            core_recording::RecordingStart::Started { meeting_id } => Self::Started {
+                meeting_id: meeting_id.0,
+            },
+            core_recording::RecordingStart::MissingPermission { kind } => Self::MissingPermission { kind: kind.into() },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PermissionKind {
+    Microphone,
+    /// System Audio Recording for the process tap; Screen Recording also counts.
+    SystemAudio,
+}
+
+impl From<PermissionKind> for permissions::PermissionKind {
+    fn from(kind: PermissionKind) -> Self {
+        match kind {
+            PermissionKind::Microphone => Self::Microphone,
+            PermissionKind::SystemAudio => Self::SystemAudio,
+        }
+    }
+}
+
+impl From<permissions::PermissionKind> for PermissionKind {
+    fn from(kind: permissions::PermissionKind) -> Self {
+        match kind {
+            permissions::PermissionKind::Microphone => Self::Microphone,
+            permissions::PermissionKind::SystemAudio => Self::SystemAudio,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PermissionState {
+    Ready,
+    /// macOS has not asked yet; asking shows its own prompt.
+    NeedsRequest,
+    /// Refused before: only System Settings can turn it on.
+    NeedsSettings,
+}
+
+impl From<permissions::PermissionState> for PermissionState {
+    fn from(state: permissions::PermissionState) -> Self {
+        match state {
+            permissions::PermissionState::Ready => Self::Ready,
+            permissions::PermissionState::NeedsRequest => Self::NeedsRequest,
+            permissions::PermissionState::NeedsSettings => Self::NeedsSettings,
+        }
+    }
+}
+
+/// What the recorder is doing.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum RecorderState {
+    Idle,
+    Recording {
+        meeting_id: String,
+        /// Time captured so far, pauses excluded.
+        recorded_ms: u64,
+        paused: bool,
+        /// The in-call audio goes out as frames, not chunks.
+        live_streaming: bool,
+    },
+}
+
+impl From<core_recording::RecorderState> for RecorderState {
+    fn from(state: core_recording::RecorderState) -> Self {
+        match state {
+            core_recording::RecorderState::Idle => Self::Idle,
+            core_recording::RecorderState::Recording {
+                meeting_id,
+                recorded_ms,
+                paused,
+                live_streaming,
+            } => Self::Recording {
+                meeting_id: meeting_id.0,
+                recorded_ms,
+                paused,
+                live_streaming,
+            },
+        }
+    }
+}
+
+/// Which source a track or live line is from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MeetingSource {
+    System,
+    Microphone,
+}
+
+impl From<core_recording::MeetingSource> for MeetingSource {
+    fn from(source: core_recording::MeetingSource) -> Self {
+        match source {
+            core_recording::MeetingSource::System => Self::System,
+            core_recording::MeetingSource::Microphone => Self::Microphone,
+        }
+    }
+}
+
+/// The in-call transcript as the screen shows it; after Stop it stays (`live` false) until the next recording.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LiveDraft {
+    pub meeting_id: Option<String>,
+    pub entries: Vec<LiveEntry>,
+    /// The recording is still running.
+    pub live: bool,
+    /// Why the live transcript stopped, when there is something to fix; empty while it carries on.
+    pub reason: String,
+    pub partial: Vec<SidePartial>,
+}
+
+impl From<meeting_live::LiveDraft> for LiveDraft {
+    fn from(draft: meeting_live::LiveDraft) -> Self {
+        Self {
+            meeting_id: draft.meeting_id,
+            entries: convert_all(draft.entries),
+            live: draft.live,
+            reason: draft.reason,
+            partial: convert_all(draft.partial),
+        }
+    }
+}
+
+/// One transcribed line of one source, on the recording's timeline (ms).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LiveEntry {
+    pub source: MeetingSource,
+    pub start_ms: f64,
+    pub end_ms: f64,
+    pub text: String,
+    /// The model gave this line's own times.
+    pub timed: bool,
+}
+
+impl From<track::LiveEntry> for LiveEntry {
+    fn from(entry: track::LiveEntry) -> Self {
+        Self {
+            source: entry.source.into(),
+            start_ms: entry.start_ms,
+            end_ms: entry.end_ms,
+            text: entry.text,
+            timed: entry.timed,
+        }
+    }
+}
+
+/// A streaming model's words still being revised on one side.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SidePartial {
+    pub source: MeetingSource,
+    pub text: String,
+}
+
+impl From<meeting_live::SidePartial> for SidePartial {
+    fn from(partial: meeting_live::SidePartial) -> Self {
+        Self {
+            source: partial.source.into(),
+            text: partial.text,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct DictationRow {
+    pub id: String,
+    pub text: String,
+    pub created_at: i64,
+    pub duration_ms: Option<i64>,
+    pub model: Option<String>,
+}
+
+impl From<dictations::DictationRow> for DictationRow {
+    fn from(row: dictations::DictationRow) -> Self {
+        Self {
+            id: row.id.0,
+            text: row.text,
+            created_at: row.created_at,
+            duration_ms: row.duration_ms,
+            model: row.model,
+        }
+    }
+}
+
+impl From<DictationRow> for dictations::DictationRow {
+    fn from(row: DictationRow) -> Self {
+        Self {
+            id: row.id.into(),
+            text: row.text,
+            created_at: row.created_at,
+            duration_ms: row.duration_ms,
+            model: row.model,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct DictationsListResult {
+    pub items: Vec<DictationRow>,
+    pub total: i64,
+}
+
+impl From<dictations::DictationsListResult> for DictationsListResult {
+    fn from(result: dictations::DictationsListResult) -> Self {
+        Self {
+            items: convert_all(result.items),
+            total: result.total,
+        }
+    }
+}
+
+/// One entry in the speech model picker.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SpeechModelOption {
+    pub provider: String,
+    pub model: String,
+    pub label: String,
+    pub ready: bool,
+    /// Known to stream.
+    pub live: bool,
+    /// Short next step when not ready.
+    pub hint: Option<String>,
+}
+
+impl From<catalog::SpeechModelOption> for SpeechModelOption {
+    fn from(option: catalog::SpeechModelOption) -> Self {
+        Self {
+            provider: option.provider,
+            model: option.model,
+            label: option.label,
+            ready: option.ready,
+            live: option.live,
+            hint: option.hint,
+        }
+    }
+}

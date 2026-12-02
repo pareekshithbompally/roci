@@ -1,0 +1,962 @@
+//! The in-call transcript: the recording's own audio (microphone and system, the `LiveChunk`s `start_recording` sends)
+//! transcribed with the chosen speech model — streamed when the model streams (frames), otherwise chunk by chunk in
+//! order. At Stop its last chunks are finished and, when nothing was lost, it is the meeting's transcript; a draft with
+//! a gap is replaced by the whole recording's (`transcribe_meeting`).
+//!
+//! The draft (its lines, echo removed, whether it has a gap and why, a streaming model's words still being revised) is
+//! read with `get_live_draft`; every change is announced as `Event::LiveTextUpdated` for the meeting, its `committed`
+//! the lines as text (`[mm:ss] You: …`) and its `tentative` the words still being revised, one `You: …` line per side.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Weak};
+
+use futures::future::BoxFuture;
+use parking_lot::Mutex;
+use serde::Serialize;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use super::adapters::SpeechJob;
+use super::describe_error;
+use super::echo::{format_live_transcript, label_source, remove_echo, take_latest};
+use super::live_streams::{
+    LiveStreams, OpenStream, OpenedStreams, StreamLine, StreamPiece, StreamSink, cancel_opened_streams,
+};
+use super::pipeline::{CancelToken, Silence, TranscribeOptions, run_sample_transcription};
+use super::streaming::{LiveStream, SessionOf, open_live_stream, try_live_streams};
+use super::track::{ChunkSpan, LiveEntry, TrackTranscript, accept_chunk, finish_track};
+use super::types::TranscriptResult;
+use crate::Result;
+use crate::events::{Event, Events};
+use crate::recording::{LiveChunk, MeetingSource};
+use crate::store::Store;
+
+/// A source with more audio than this waiting to be transcribed drops its oldest chunks to catch up; the draft then has
+/// a gap (ms).
+const MAX_BACKLOG_MS: u64 = 120_000;
+
+/// What the in-call transcript runs on: one chunk's transcription and the streams of a model that streams.
+/// `JobTranscriber` is the real one; tests give their own.
+pub trait ChunkTranscriber: Send + Sync {
+    /// One chunk, whole (a silent one is no lines), its usage billed to `meeting_id`.
+    fn transcribe_chunk(
+        &self,
+        samples: Vec<f32>,
+        meeting_id: String,
+        cancel: CancelToken,
+    ) -> BoxFuture<'static, Result<TranscriptResult>>;
+    /// Opens one stream; fails when the model can't stream.
+    fn open_stream(&self, session_of: SessionOf) -> BoxFuture<'static, Result<Arc<dyn LiveStream>>>;
+    /// Opens `count` streams, or none when the engine or model can't.
+    fn try_streams(&self, count: usize, session_of: SessionOf) -> BoxFuture<'static, Option<Vec<Arc<dyn LiveStream>>>>;
+}
+
+/// The chosen speech model, through the one transcription entry (usage, cancel).
+pub struct JobTranscriber {
+    pub job: SpeechJob,
+    pub store: Store,
+}
+
+impl ChunkTranscriber for JobTranscriber {
+    fn transcribe_chunk(
+        &self,
+        samples: Vec<f32>,
+        meeting_id: String,
+        cancel: CancelToken,
+    ) -> BoxFuture<'static, Result<TranscriptResult>> {
+        let (job, store) = (self.job.clone(), self.store.clone());
+        Box::pin(async move {
+            let options = TranscribeOptions {
+                whole: true,
+                cancel: Some(&cancel),
+                on_progress: None,
+            };
+            run_sample_transcription(&job, &store, &samples, Some(&meeting_id), Silence::Empty, &options).await
+        })
+    }
+
+    fn open_stream(&self, session_of: SessionOf) -> BoxFuture<'static, Result<Arc<dyn LiveStream>>> {
+        let (job, store) = (self.job.clone(), self.store.clone());
+        Box::pin(async move { open_live_stream(&job, &store, Some(session_of)).await })
+    }
+
+    fn try_streams(&self, count: usize, session_of: SessionOf) -> BoxFuture<'static, Option<Vec<Arc<dyn LiveStream>>>> {
+        let (job, store) = (self.job.clone(), self.store.clone());
+        Box::pin(async move { try_live_streams(&job, &store, count, Some(session_of)).await })
+    }
+}
+
+/// A streaming model's words still being revised on one side.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct SidePartial {
+    pub source: MeetingSource,
+    pub text: String,
+}
+
+/// The in-call transcript as the screen shows it. After Stop the entries stay (`live` false) as the meeting's draft until
+/// the next recording starts.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct LiveDraft {
+    pub meeting_id: Option<String>,
+    pub entries: Vec<LiveEntry>,
+    /// The recording is still running.
+    pub live: bool,
+    /// Why the live transcript stopped, when there is something to fix; empty while it carries on (a chunk it only fell
+    /// behind on or missed leaves a gap, which Stop makes up from the recording).
+    pub reason: String,
+    pub partial: Vec<SidePartial>,
+}
+
+/// What the in-call transcript hands over at Stop: its lines, echo removed, and whether nothing was lost.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FinishedDraft {
+    pub entries: Vec<LiveEntry>,
+    pub complete: bool,
+}
+
+struct SessionState {
+    entries: Vec<LiveEntry>,
+    /// The next chunk number expected from each source; none until its first chunk.
+    expected: HashMap<MeetingSource, u64>,
+    /// Each side's transcript as its chunks are joined (chunks only; a stream settles its own lines).
+    tracks: Vec<TrackTranscript>,
+    /// Nothing lost: every chunk since the recording began arrived and was transcribed, so the draft can stand as the
+    /// transcript.
+    complete: bool,
+}
+
+struct Session {
+    meeting_id: String,
+    /// Stops the chunk being transcribed, and the session's work, when it ends.
+    cancel: CancelToken,
+    /// Set once the session's audio is all handled (its channel closed and its chunks transcribed or fed).
+    done: CancelToken,
+    state: Mutex<SessionState>,
+    /// A streaming model's streams, one per side; None when the model goes live in chunks.
+    streams: Mutex<Option<LiveStreams>>,
+    streams_opened: Option<OpenedStreams>,
+    /// The streams opened at Record, each taken by its side's first frame.
+    opened: Mutex<Vec<(MeetingSource, Arc<dyn LiveStream>)>>,
+}
+
+struct Inner {
+    events: Events,
+    draft: Mutex<LiveDraft>,
+    session: Mutex<Option<Arc<Session>>>,
+    /// Streams opened at Record for the recording about to start; its session takes them.
+    prepared: Mutex<Vec<(MeetingSource, Arc<dyn LiveStream>)>>,
+    /// The meeting that took the prepared streams, once one has; their usage is billed to it.
+    prepared_for: Mutex<SessionOf>,
+}
+
+/// The in-call transcript of the recording running now. Cheap to clone; every clone shares the one session and draft.
+#[derive(Clone)]
+pub struct MeetingLive {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for MeetingLive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MeetingLive").finish_non_exhaustive()
+    }
+}
+
+/// Abandons streams opened but never used (a side that sent no audio, or a Record that failed).
+fn cancel_streams(streams: Vec<(MeetingSource, Arc<dyn LiveStream>)>) {
+    if streams.is_empty() {
+        return;
+    }
+    let cancelling = async move {
+        futures::future::join_all(streams.iter().map(|(_, s)| s.cancel())).await;
+    };
+    match tokio::runtime::Handle::try_current() {
+        Ok(runtime) => {
+            runtime.spawn(cancelling);
+        }
+        Err(_) => tracing::error!("no runtime to close unused live streams"),
+    }
+}
+
+/// Falling behind (a model slower than the meeting): a source with more than the backlog limit waiting drops its oldest
+/// chunks, so the live text catches up; the recording is then transcribed after Stop, so nothing is missing from the
+/// final transcript. How many were dropped.
+pub fn shed_backlog(waiting: &mut VecDeque<LiveChunk>) -> usize {
+    let backlog = |waiting: &VecDeque<LiveChunk>, source| {
+        waiting
+            .iter()
+            .filter(|c| c.source == source)
+            .map(|c| c.end_ms.saturating_sub(c.start_ms))
+            .sum::<u64>()
+    };
+    let mut shed = 0;
+    for source in [MeetingSource::Microphone, MeetingSource::System] {
+        while backlog(waiting, source) > MAX_BACKLOG_MS {
+            let Some(oldest) = waiting.iter().position(|c| c.source == source) else {
+                break;
+            };
+            waiting.remove(oldest);
+            shed += 1;
+        }
+    }
+    shed
+}
+
+fn to_span(chunk: &LiveChunk) -> ChunkSpan {
+    ChunkSpan {
+        start_ms: chunk.start_ms as f64,
+        end_ms: chunk.end_ms as f64,
+        overlap_ms: chunk.overlap_ms as f64,
+        tail_ms: chunk.tail_ms as f64,
+    }
+}
+
+/// A stream's lines join the session's draft (echo removed) the same way chunk results do.
+struct SessionSink {
+    live: MeetingLive,
+    session: Weak<Session>,
+}
+
+impl StreamSink for SessionSink {
+    fn add_line(&self, line: StreamLine) {
+        let Some(session) = self.session.upgrade() else { return };
+        session.state.lock().entries.push(LiveEntry {
+            source: line.source,
+            start_ms: line.start_ms,
+            end_ms: line.end_ms,
+            text: line.text,
+            timed: false,
+        });
+        self.live.show_draft(&session);
+    }
+
+    fn set_partial(&self, source: MeetingSource, text: String) {
+        let Some(session) = self.session.upgrade() else { return };
+        if !self.live.is_current(&session) {
+            return;
+        }
+        let mut draft = self.live.inner.draft.lock();
+        match draft.partial.iter_mut().find(|p| p.source == source) {
+            Some(partial) => partial.text = text,
+            None => draft.partial.push(SidePartial { source, text }),
+        }
+        drop(draft);
+        self.live.announce_draft();
+    }
+
+    fn fail(&self, reason: String) {
+        if let Some(session) = self.session.upgrade() {
+            self.live.mark_failed(&session, Some(reason));
+        }
+    }
+}
+
+impl MeetingLive {
+    /// No session yet; draft changes are announced on `events`.
+    pub fn new(events: Events) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                events,
+                draft: Mutex::new(LiveDraft::default()),
+                session: Mutex::new(None),
+                prepared: Mutex::new(Vec::new()),
+                prepared_for: Mutex::new(SessionOf::default()),
+            }),
+        }
+    }
+
+    fn is_current(&self, session: &Arc<Session>) -> bool {
+        self.inner
+            .session
+            .lock()
+            .as_ref()
+            .is_some_and(|s| Arc::ptr_eq(s, session))
+    }
+
+    /// Announces the draft as it stands.
+    fn announce_draft(&self) {
+        let draft = self.inner.draft.lock().clone();
+        let Some(meeting_id) = draft.meeting_id else { return };
+        let tentative = draft
+            .partial
+            .iter()
+            .filter(|p| !p.text.trim().is_empty())
+            .map(|p| format!("{}: {}", label_source(p.source), p.text.trim()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        self.inner.events.send_event(Event::LiveTextUpdated {
+            meeting_id: Some(meeting_id),
+            committed: format_live_transcript(&draft.entries),
+            tentative,
+        });
+    }
+
+    /// The draft, echo removed, shown.
+    fn show_draft(&self, session: &Arc<Session>) {
+        let entries = remove_echo(&session.state.lock().entries);
+        if !self.is_current(session) {
+            return;
+        }
+        self.inner.draft.lock().entries = entries;
+        self.announce_draft();
+    }
+
+    /// A chunk was lost: the draft has a gap, which the screen says (with why, when there is something to fix; the first
+    /// reason stays).
+    fn mark_failed(&self, session: &Arc<Session>, reason: Option<String>) {
+        session.state.lock().complete = false;
+        let Some(reason) = reason.filter(|_| self.is_current(session)) else {
+            return;
+        };
+        {
+            let mut draft = self.inner.draft.lock();
+            if draft.reason.is_empty() {
+                draft.reason = reason;
+            }
+        }
+        self.announce_draft();
+    }
+
+    /// Stops a session's work (the chunk in flight, the queue, the streams) and waits for it to stop; what it heard is
+    /// no longer whole.
+    async fn abandon(session: &Arc<Session>) {
+        session.state.lock().complete = false;
+        session.cancel.cancel();
+        session.done.cancelled().await;
+        let streams = session.streams.lock().take();
+        if let Some(streams) = streams {
+            streams.cancel().await;
+        }
+        if let Some(opened) = &session.streams_opened {
+            cancel_opened_streams(opened).await;
+        }
+        cancel_streams(std::mem::take(&mut *session.opened.lock()));
+    }
+
+    /// Each source's chunks arrive numbered 0, 1, 2…; a number skipped is a chunk never received. A session that joins
+    /// the count late misses the start, so it is not whole.
+    fn check_sequence(&self, session: &Arc<Session>, chunk: &LiveChunk) {
+        let gap = {
+            let mut state = session.state.lock();
+            let expected = state.expected.insert(chunk.source, chunk.seq + 1);
+            match expected {
+                None if chunk.seq != 0 => {
+                    state.complete = false;
+                    false
+                }
+                Some(expected) => expected != chunk.seq,
+                None => false,
+            }
+        };
+        if gap {
+            self.mark_failed(session, None);
+        }
+    }
+
+    /// One chunk through the one transcription entry, joined into its side's transcript.
+    async fn transcribe_chunk(&self, session: &Arc<Session>, transcriber: &dyn ChunkTranscriber, chunk: LiveChunk) {
+        let result = transcriber
+            .transcribe_chunk(
+                chunk.samples.clone(),
+                session.meeting_id.clone(),
+                session.cancel.clone(),
+            )
+            .await;
+        match result {
+            Ok(result) => {
+                if !self.is_current(session) {
+                    return;
+                }
+                {
+                    let mut state = session.state.lock();
+                    let index = match state.tracks.iter().position(|t| t.source == chunk.source) {
+                        Some(index) => index,
+                        None => {
+                            let kept: Vec<LiveEntry> = state
+                                .entries
+                                .iter()
+                                .filter(|e| e.source == chunk.source)
+                                .cloned()
+                                .collect();
+                            state.tracks.push(TrackTranscript::new(chunk.source, kept));
+                            state.tracks.len() - 1
+                        }
+                    };
+                    accept_chunk(&mut state.tracks[index], to_span(&chunk), &result);
+                    let track = state.tracks[index].clone();
+                    show_track(&mut state, &track);
+                }
+                self.show_draft(session);
+            }
+            Err(_) if session.cancel.is_cancelled() => {}
+            Err(error) => {
+                tracing::error!("live chunk failed: {error}");
+                self.mark_failed(session, Some(describe_error(&error)));
+            }
+        }
+    }
+
+    /// Takes in a chunk: numbered, then fed to the streams or queued (shedding a backlog).
+    fn take_chunk(&self, session: &Arc<Session>, chunk: LiveChunk, waiting: &mut VecDeque<LiveChunk>) {
+        self.check_sequence(session, &chunk);
+        let mut streams = session.streams.lock();
+        if let Some(streams) = streams.as_mut() {
+            let piece = StreamPiece {
+                source: chunk.source,
+                start_ms: chunk.start_ms as f64,
+                end_ms: chunk.end_ms as f64,
+            };
+            streams.feed(piece, chunk.samples);
+            return;
+        }
+        drop(streams);
+        waiting.push_back(chunk);
+        if shed_backlog(waiting) > 0 {
+            self.mark_failed(session, None);
+        }
+    }
+
+    /// The session's loop: takes every chunk as it comes and transcribes the queue one chunk at a time, until the
+    /// recording's channel closes and the queue is empty, or the session is abandoned.
+    async fn run_session(
+        self,
+        session: Arc<Session>,
+        transcriber: Arc<dyn ChunkTranscriber>,
+        mut chunks: UnboundedReceiver<LiveChunk>,
+    ) {
+        let mut waiting: VecDeque<LiveChunk> = VecDeque::new();
+        let mut open = true;
+        loop {
+            if waiting.is_empty() {
+                if !open {
+                    break;
+                }
+                let next = tokio::select! {
+                    next = chunks.recv() => next,
+                    () = session.cancel.cancelled() => None,
+                };
+                match next {
+                    Some(chunk) => self.take_chunk(&session, chunk, &mut waiting),
+                    None => break,
+                }
+            }
+            while open {
+                match chunks.try_recv() {
+                    Ok(chunk) => self.take_chunk(&session, chunk, &mut waiting),
+                    Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
+                    Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => open = false,
+                }
+            }
+            if session.cancel.is_cancelled() {
+                break;
+            }
+            if let Some(chunk) = waiting.pop_front() {
+                self.transcribe_chunk(&session, transcriber.as_ref(), chunk).await;
+            }
+        }
+        session.done.cancel();
+    }
+
+    /// Before Record: tries real-time for each side the recording will capture. True when every side's stream was taken
+    /// (record with `live_streaming`: frames); false and nothing kept when the model or its engine can't (chunks).
+    pub async fn prepare_live_streams(&self, transcriber: &dyn ChunkTranscriber, sides: &[MeetingSource]) -> bool {
+        self.release_live_streams();
+        let owner = SessionOf::default();
+        *self.inner.prepared_for.lock() = Arc::clone(&owner);
+        let Some(streams) = transcriber.try_streams(sides.len(), owner).await else {
+            return false;
+        };
+        *self.inner.prepared.lock() = sides.iter().copied().zip(streams).collect();
+        true
+    }
+
+    /// Record failed: the streams opened for it are closed.
+    pub fn release_live_streams(&self) {
+        cancel_streams(std::mem::take(&mut *self.inner.prepared.lock()));
+    }
+
+    /// Starts transcribing a recording's live audio — frames for a model that streams (`streaming`, as Record was
+    /// started), chunks otherwise; any earlier session (an abandoned recording) is dropped. The same recording again keeps
+    /// the session it has, and its draft. Call from the async runtime.
+    pub fn start_live_transcript(
+        &self,
+        meeting_id: &str,
+        transcriber: Arc<dyn ChunkTranscriber>,
+        chunks: UnboundedReceiver<LiveChunk>,
+        streaming: bool,
+    ) {
+        let previous = self.inner.session.lock().clone();
+        if let Some(previous) = previous {
+            if previous.meeting_id == meeting_id {
+                return;
+            }
+            *self.inner.session.lock() = None;
+            tokio::spawn(async move { Self::abandon(&previous).await });
+        }
+        let kept = {
+            let mut draft = self.inner.draft.lock();
+            if draft.meeting_id.as_deref() != Some(meeting_id) {
+                draft.entries.clear();
+            }
+            draft.meeting_id = Some(meeting_id.to_string());
+            draft.live = true;
+            draft.reason.clear();
+            draft.partial.clear();
+            draft.entries.clone()
+        };
+        let opened = std::mem::take(&mut *self.inner.prepared.lock());
+        let session_of = Arc::clone(&*self.inner.prepared_for.lock());
+        if !opened.is_empty() {
+            *session_of.lock() = Some(meeting_id.to_string());
+        }
+        let session = Arc::new_cyclic(|weak: &Weak<Session>| {
+            let streams = streaming.then(|| {
+                let session = weak.clone();
+                let transcriber = Arc::clone(&transcriber);
+                let meeting = meeting_id.to_string();
+                let open: OpenStream = Arc::new(move |side| {
+                    let ready = session.upgrade().and_then(|session: Arc<Session>| {
+                        let mut opened = session.opened.lock();
+                        let index = opened.iter().position(|(s, _)| *s == side)?;
+                        Some(opened.remove(index).1)
+                    });
+                    match ready {
+                        Some(stream) => Box::pin(async move { Ok(stream) }),
+                        None => transcriber.open_stream(Arc::new(Mutex::new(Some(meeting.clone())))),
+                    }
+                });
+                let sink = Arc::new(SessionSink {
+                    live: self.clone(),
+                    session: weak.clone(),
+                });
+                LiveStreams::new(open, sink)
+            });
+            let streams_opened = streams.as_ref().map(LiveStreams::get_opened_streams);
+            Session {
+                meeting_id: meeting_id.to_string(),
+                cancel: CancelToken::new(),
+                done: CancelToken::new(),
+                state: Mutex::new(SessionState {
+                    entries: kept,
+                    expected: HashMap::new(),
+                    tracks: Vec::new(),
+                    complete: true,
+                }),
+                streams: Mutex::new(streams),
+                streams_opened,
+                opened: Mutex::new(opened),
+            }
+        });
+        *self.inner.session.lock() = Some(Arc::clone(&session));
+        self.announce_draft();
+        tokio::spawn(self.clone().run_session(session, transcriber, chunks));
+    }
+
+    /// Whether a recording's in-call transcript is running (its chunks still arriving or being transcribed).
+    pub fn is_live_transcript_active(&self, meeting_id: &str) -> bool {
+        self.inner
+            .session
+            .lock()
+            .as_ref()
+            .is_some_and(|s| s.meeting_id == meeting_id)
+    }
+
+    /// After Stop (the recording's channel closes after its last chunk): the queued chunks are transcribed or the
+    /// streams finished, then the draft is handed over, echo removed, and stays as the draft. `cancel` stops the wait,
+    /// leaving the draft not whole. Only this meeting's session is touched, never a newer one; None when it has none.
+    pub async fn finish_live_transcript(
+        &self,
+        meeting_id: &str,
+        cancel: Option<&CancelToken>,
+    ) -> Option<FinishedDraft> {
+        let session = self
+            .inner
+            .session
+            .lock()
+            .clone()
+            .filter(|s| s.meeting_id == meeting_id)?;
+        let settled = async {
+            session.done.cancelled().await;
+            let streams = session.streams.lock().take();
+            if let Some(streams) = streams {
+                streams.finish().await;
+            }
+        };
+        match cancel {
+            Some(cancel) => {
+                tokio::select! {
+                    () = settled => {}
+                    () = cancel.cancelled() => Self::abandon(&session).await,
+                }
+            }
+            None => settled.await,
+        }
+        cancel_streams(std::mem::take(&mut *session.opened.lock()));
+        let (entries, complete) = {
+            let mut state = session.state.lock();
+            let mut tracks = std::mem::take(&mut state.tracks);
+            for track in &mut tracks {
+                finish_track(track);
+                show_track(&mut state, track);
+            }
+            (remove_echo(&state.entries), state.complete)
+        };
+        let current = {
+            let mut slot = self.inner.session.lock();
+            let current = slot.as_ref().is_some_and(|s| Arc::ptr_eq(s, &session));
+            if current {
+                *slot = None;
+            }
+            current
+        };
+        if current {
+            {
+                let mut draft = self.inner.draft.lock();
+                draft.entries = entries.clone();
+                draft.live = false;
+                draft.partial.clear();
+            }
+            self.announce_draft();
+        }
+        Some(FinishedDraft { entries, complete })
+    }
+
+    /// The draft as it stands.
+    pub fn get_live_draft(&self) -> LiveDraft {
+        self.inner.draft.lock().clone()
+    }
+
+    /// The draft entries of `meeting_id` (recording or just recorded); empty for any other meeting.
+    pub fn list_draft_entries(&self, meeting_id: &str) -> Vec<LiveEntry> {
+        let draft = self.inner.draft.lock();
+        if draft.meeting_id.as_deref() == Some(meeting_id) {
+            draft.entries.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The transcript so far of the meeting being recorded now, as a model reads it (`chars`: only its newest part); None
+    /// for any other meeting.
+    pub fn get_running_transcript(&self, meeting_id: &str, chars: Option<usize>) -> Option<String> {
+        let draft = self.inner.draft.lock();
+        if !draft.live || draft.meeting_id.as_deref() != Some(meeting_id) {
+            return None;
+        }
+        let text = format_live_transcript(&draft.entries);
+        Some(chars.map_or(text.clone(), |chars| take_latest(&text, chars)))
+    }
+}
+
+/// The session's lines with a side's lines brought up to date.
+fn show_track(state: &mut SessionState, track: &TrackTranscript) {
+    state.entries.retain(|e| e.source != track.source);
+    state.entries.extend(track.entries.iter().cloned());
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use tokio::sync::mpsc;
+
+    use super::*;
+    use crate::Error;
+    use crate::transcription::LiveText;
+    use crate::transcription::streaming::tests::FakeStream;
+
+    /// Answers each chunk in turn; a `None` answer waits until cancelled.
+    #[derive(Default)]
+    struct FakeTranscriber {
+        answers: Mutex<VecDeque<Option<Result<TranscriptResult, String>>>>,
+        calls: AtomicUsize,
+        streams: Mutex<Option<Vec<Arc<dyn LiveStream>>>>,
+    }
+
+    impl FakeTranscriber {
+        fn answering(answers: Vec<Option<Result<&str, &str>>>) -> Arc<Self> {
+            let answers = answers
+                .into_iter()
+                .map(|a| a.map(|a| a.map(TranscriptResult::from_text).map_err(str::to_string)))
+                .collect();
+            Arc::new(Self {
+                answers: Mutex::new(answers),
+                ..Default::default()
+            })
+        }
+    }
+
+    impl ChunkTranscriber for FakeTranscriber {
+        fn transcribe_chunk(
+            &self,
+            _samples: Vec<f32>,
+            _meeting_id: String,
+            cancel: CancelToken,
+        ) -> BoxFuture<'static, Result<TranscriptResult>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let answer = self
+                .answers
+                .lock()
+                .pop_front()
+                .unwrap_or(Some(Ok(TranscriptResult::default())));
+            Box::pin(async move {
+                match answer {
+                    Some(answer) => answer.map_err(Error::Network),
+                    None => {
+                        cancel.cancelled().await;
+                        Err(Error::Cancelled)
+                    }
+                }
+            })
+        }
+
+        fn open_stream(&self, _session_of: SessionOf) -> BoxFuture<'static, Result<Arc<dyn LiveStream>>> {
+            Box::pin(async { Err(Error::InvalidInput("no stream".into())) })
+        }
+
+        fn try_streams(
+            &self,
+            _count: usize,
+            _session_of: SessionOf,
+        ) -> BoxFuture<'static, Option<Vec<Arc<dyn LiveStream>>>> {
+            let streams = self.streams.lock().take();
+            Box::pin(async move { streams })
+        }
+    }
+
+    fn chunk(source: MeetingSource, start_ms: u64, end_ms: u64, seq: u64) -> LiveChunk {
+        LiveChunk {
+            source,
+            start_ms,
+            end_ms,
+            overlap_ms: 0,
+            tail_ms: 0,
+            samples: vec![0.0; 4],
+            seq,
+        }
+    }
+
+    fn entry(source: MeetingSource, start_ms: f64, end_ms: f64, text: &str) -> LiveEntry {
+        LiveEntry {
+            source,
+            start_ms,
+            end_ms,
+            text: text.into(),
+            timed: false,
+        }
+    }
+
+    use MeetingSource::{Microphone, System};
+
+    fn start(
+        live: &MeetingLive,
+        id: &str,
+        transcriber: Arc<FakeTranscriber>,
+        streaming: bool,
+    ) -> mpsc::UnboundedSender<LiveChunk> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        live.start_live_transcript(id, transcriber, receiver, streaming);
+        sender
+    }
+
+    #[tokio::test]
+    async fn transcribes_each_chunk_whole_in_order_and_stop_keeps_the_draft() {
+        let live = MeetingLive::new(Events::new());
+        let sender = start(
+            &live,
+            "m1",
+            FakeTranscriber::answering(vec![Some(Ok("First.")), Some(Ok("Second."))]),
+            false,
+        );
+        sender.send(chunk(Microphone, 0, 6_000, 0)).unwrap();
+        sender.send(chunk(System, 6_000, 12_000, 0)).unwrap();
+        drop(sender);
+        let draft = live.finish_live_transcript("m1", None).await.unwrap();
+        let expected = vec![
+            entry(Microphone, 0.0, 6_000.0, "First."),
+            entry(System, 6_000.0, 12_000.0, "Second."),
+        ];
+        assert_eq!(
+            draft,
+            FinishedDraft {
+                entries: expected.clone(),
+                complete: true
+            }
+        );
+        let shown = live.get_live_draft();
+        assert_eq!(
+            (shown.meeting_id.as_deref(), shown.live, shown.reason.as_str()),
+            (Some("m1"), false, "")
+        );
+        assert_eq!(shown.entries, expected);
+        assert!(!live.is_live_transcript_active("m1"));
+    }
+
+    #[tokio::test]
+    async fn a_chunk_that_fails_marks_a_gap_and_says_why() {
+        let live = MeetingLive::new(Events::new());
+        let sender = start(
+            &live,
+            "m2",
+            FakeTranscriber::answering(vec![Some(Err("rate limited"))]),
+            false,
+        );
+        sender.send(chunk(Microphone, 0, 6_000, 0)).unwrap();
+        drop(sender);
+        let draft = live.finish_live_transcript("m2", None).await.unwrap();
+        assert!(!draft.complete);
+        assert_eq!(live.get_live_draft().reason, "rate limited");
+    }
+
+    #[tokio::test]
+    async fn a_chunk_number_skipped_marks_a_gap_and_a_late_join_is_not_whole() {
+        let live = MeetingLive::new(Events::new());
+        let sender = start(&live, "m4", FakeTranscriber::answering(vec![Some(Ok("Hi."))]), false);
+        sender.send(chunk(Microphone, 0, 6_000, 0)).unwrap();
+        sender.send(chunk(Microphone, 12_000, 18_000, 2)).unwrap();
+        drop(sender);
+        assert!(!live.finish_live_transcript("m4", None).await.unwrap().complete);
+
+        let sender = start(
+            &live,
+            "m-joined",
+            FakeTranscriber::answering(vec![Some(Ok("Joined.")), Some(Ok("Again."))]),
+            false,
+        );
+        sender.send(chunk(Microphone, 30_000, 36_000, 5)).unwrap();
+        sender.send(chunk(Microphone, 36_000, 42_000, 6)).unwrap();
+        drop(sender);
+        let draft = live.finish_live_transcript("m-joined", None).await.unwrap();
+        assert_eq!(draft.entries.len(), 2);
+        assert!(!draft.complete);
+        assert_eq!(live.get_live_draft().reason, "", "it carries on without a reason");
+    }
+
+    #[tokio::test]
+    async fn cancelling_the_wait_stops_the_chunk_in_flight_and_drops_the_queue() {
+        let live = MeetingLive::new(Events::new());
+        let transcriber = FakeTranscriber::answering(vec![None, Some(Ok("never"))]);
+        let sender = start(&live, "m9", transcriber.clone(), false);
+        sender.send(chunk(Microphone, 0, 6_000, 0)).unwrap();
+        sender.send(chunk(Microphone, 6_000, 12_000, 1)).unwrap();
+        let cancel = CancelToken::new();
+        let stopper = cancel.clone();
+        tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            stopper.cancel();
+        });
+        let draft = live.finish_live_transcript("m9", Some(&cancel)).await.unwrap();
+        assert!(!draft.complete);
+        assert_eq!(transcriber.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn stopping_a_meeting_never_touches_the_next_recordings_session() {
+        let live = MeetingLive::new(Events::new());
+        let _first = start(&live, "m7", FakeTranscriber::answering(vec![]), false);
+        let _second = start(&live, "m8", FakeTranscriber::answering(vec![]), false);
+        assert!(live.finish_live_transcript("m7", None).await.is_none());
+        assert!(live.is_live_transcript_active("m8"));
+        let draft = live.get_live_draft();
+        assert_eq!((draft.meeting_id.as_deref(), draft.live), (Some("m8"), true));
+        assert!(live.finish_live_transcript("unknown", None).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_new_recording_starts_empty_and_the_same_one_keeps_its_draft() {
+        let live = MeetingLive::new(Events::new());
+        let sender = start(
+            &live,
+            "m-again",
+            FakeTranscriber::answering(vec![Some(Ok("First."))]),
+            false,
+        );
+        sender.send(chunk(Microphone, 0, 6_000, 0)).unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while live.get_live_draft().entries.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let _ignored = start(&live, "m-again", FakeTranscriber::answering(vec![]), false);
+        assert_eq!(
+            live.get_live_draft().entries,
+            vec![entry(Microphone, 0.0, 6_000.0, "First.")]
+        );
+        let _next = start(&live, "m-new", FakeTranscriber::answering(vec![]), false);
+        assert!(live.get_live_draft().entries.is_empty());
+    }
+
+    #[tokio::test]
+    async fn record_tries_real_time_for_each_side_and_each_sides_first_frame_uses_its_stream() {
+        let live = MeetingLive::new(Events::new());
+        let side = |word: &'static str| {
+            Arc::new(FakeStream::new(
+                move |_| {
+                    Ok(LiveText {
+                        committed: word.into(),
+                        tentative: String::new(),
+                    })
+                },
+                move || Ok(word.into()),
+            )) as Arc<dyn LiveStream>
+        };
+        let transcriber = FakeTranscriber::answering(vec![]);
+        *transcriber.streams.lock() = Some(vec![side("Mine."), side("Theirs.")]);
+        assert!(
+            live.prepare_live_streams(transcriber.as_ref(), &[Microphone, System])
+                .await
+        );
+        let sender = start(&live, "m-stream", transcriber.clone(), true);
+        sender.send(chunk(Microphone, 0, 250, 0)).unwrap();
+        sender.send(chunk(System, 0, 250, 0)).unwrap();
+        drop(sender);
+        let draft = live.finish_live_transcript("m-stream", None).await.unwrap();
+        let mut lines: Vec<String> = draft
+            .entries
+            .iter()
+            .map(|e| format!("{}: {}", label_source(e.source), e.text))
+            .collect();
+        lines.sort();
+        assert_eq!(lines, vec!["Others: Theirs.", "You: Mine."]);
+        // a model that refuses real-time keeps nothing open (the recorder sends chunks)
+        assert!(
+            !live
+                .prepare_live_streams(transcriber.as_ref(), &[Microphone, System])
+                .await
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_record_closes_the_prepared_streams() {
+        let live = MeetingLive::new(Events::new());
+        let unused = Arc::new(FakeStream::new(|_| Ok(LiveText::default()), || Ok(String::new())));
+        let transcriber = FakeTranscriber::answering(vec![]);
+        *transcriber.streams.lock() = Some(vec![unused.clone(), unused.clone()]);
+        live.prepare_live_streams(transcriber.as_ref(), &[Microphone, System])
+            .await;
+        live.release_live_streams();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while unused.cancelled.load(Ordering::SeqCst) < 2 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    #[test]
+    fn falling_behind_sheds_a_sources_oldest_chunks_beyond_two_minutes_and_only_that_sources() {
+        let mut waiting: VecDeque<LiveChunk> = (0..14)
+            .map(|i| chunk(Microphone, i * 10_000, (i + 1) * 10_000, i))
+            .chain([chunk(System, 0, 10_000, 0)])
+            .collect();
+        assert_eq!(shed_backlog(&mut waiting), 2);
+        assert_eq!(
+            waiting.iter().find(|c| c.source == Microphone).unwrap().start_ms,
+            20_000
+        );
+        assert_eq!(waiting.iter().filter(|c| c.source == System).count(), 1);
+    }
+}

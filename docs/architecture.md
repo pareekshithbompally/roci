@@ -1,0 +1,122 @@
+# Architecture
+
+How the backend is put together after Phase 1. The rules (names, layout, dependency direction) are in
+`docs/conventions.md`; the decisions behind this page are in `docs/adr/`; where each old file went is in
+`docs/migration.md`.
+
+## The layers
+
+```
+macos (Phase 2) ─┐
+cli ─────────────┼─► api ─► ai ─► core
+ffi ─────────────┘
+```
+
+| Crate | Package | What it is |
+|---|---|---|
+| `crates/core` | `roci-core` | Everything kept and run on-device: the database, search, knowledge, meetings, recording, transcription, read aloud, local models, settings, secrets, integrations. Knows nothing about LLM providers or a UI. |
+| `crates/ai` | `roci-ai` | The LLM layer on Rig 0.47.1 (ADR 0013): providers, the agent loop, tools, MCP, structured output, prompts. |
+| `crates/api` | `roci-api` | `Backend`, the one API the apps call: it starts everything, exposes async `verb_noun` methods by domain, `capabilities()`, `subscribe_events()` and `stream_chat()`. Every error is `ApiError { code, message }`. |
+| `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. The only crate that depends on uniffi. |
+| `crates/cli` | `roci-cli` | Developer CLI over `api`: `chat`, `search`, `meetings list`. |
+
+A crate only calls the one below it. `cli` and `ffi` reach core's types through `roci_api::types`.
+
+## core
+
+| Module | Holds |
+|---|---|
+| `store` | The one SQLite connection (sqlite-vec and GraphQLite registered for every connection), the v18 schema and its v10–v17 upgrades, retention purges, storage usage. Work runs on tokio's blocking pool (`Store::run_blocking`). |
+| `events` | The one `Event` enum (past tense) on a tokio broadcast channel. |
+| `secrets` | API keys AES-256-GCM-sealed in their provider rows under one Keychain item. |
+| `settings` | Key-value settings and provider rows. |
+| `sessions` | Chats, and the sidebar list of meetings and chats. |
+| `meetings` | Meetings, transcripts, summaries, notes, categories, to-dos, reminders, pipeline steps, call links, reminder timing, call detection. |
+| `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. |
+| `library` | Kept files (`assets/`), and the `DocumentReader` trait for PDF text. |
+| `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. |
+| `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
+| `recording` | Microphone and system audio (Core Audio tap, ScreenCaptureKit fallback), tracks, mixdown, recovery, pause and echo, the wake lock, permission reads (ADR 0003). |
+| `transcription` | Local engines only (ADR 0016): transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait. Silero VAD, vocabulary, chunked pipeline with speaker labels, live streams, live meeting transcription, dictations. |
+| `speech` | Read aloud: system voices and on-device voice models. |
+| `integrations` | Hex, and the `CalendarSource` and `Notifier` traits. |
+
+## ai
+
+| Module | Holds |
+|---|---|
+| `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Model listing, image generation, cloud voices. |
+| `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
+| `tools` | find, read, suggest_todo, suggest_memory, show, generate_image, tool_search; each calls core directly. Writes go through the `Approval` trait. |
+| `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |
+| `structured` | Schema-checked output with one shorter retry; the meeting analysis. |
+| `prompts` | Every prompt text the model reads, one file per prompt, byte-identical to the old app's. The app's name comes from the identity values. |
+
+## Startup (`Backend::start`)
+
+1. Create the event stream and subscribe the indexer's receiver, **before** the store opens, or it misses
+   `StoreOpened` and launch indexing never runs.
+2. Open the store: migrate, then put kept files in order (old folders moved in, inline attachments written out, strays
+   swept).
+3. Apply the saved model folder; start search; load models.dev's catalog in the background.
+4. Build transcription, live meeting transcription, read aloud, speech engines and notifications; replace a saved
+   cloud transcription choice with the default local engine (ADR 0016); watch memory pressure.
+5. Start call detection (macOS, when a notifier is given) and MCP: connect the active servers and start the app's own
+   server. Coding agents' configs are not touched.
+
+`shutdown()` stops running meeting steps and chat replies, stops speech, frees in-process models (Metal's teardown
+aborts otherwise), stops llama-server and MCP children, and finishes a running recording's tracks.
+
+## A chat turn
+
+`stream_chat` saves the question, picks the model (the chat's locked one, the chat model setting, or a GGUF file for
+the CLI), builds the system prompt and the tool registry (built-ins, then connected MCP servers' tools as deferred
+tools), and runs the agent. `ChatEvent`s stream one for one from the agent: `TextDelta`, `ReasoningDelta`,
+`ToolCallStarted`, `ToolCallFinished`, `SourcesFound`, then `Finished` or `Failed`. The reply is saved as it ends, then
+its title and follow-ups are asked for and saved.
+
+Chat writes are proposed on a card (`ApiEvent::ApprovalRequested`; `answer_approval` commits or drops them). MCP tool
+calls wait for `answer_mcp_approval`. Over the app's own MCP server, writes commit at once (the agent asked the user).
+
+## A meeting
+
+`start_recording` opens capture and a live-audio channel; live transcription turns the chunks into a draft
+(`LiveTextUpdated`). On stop, `transcribe_meeting` runs the local pipeline on the recording and saves the transcript;
+then `ai::structured::analyze_meeting` writes the summary, to-dos and categories, saved by `meetings::save_summary`.
+Each step is recorded so an interrupted meeting resumes.
+
+## Events
+
+Core sends `Event`s on one broadcast channel; `api` passes them to the app as `ApiEvent::Core` beside its own
+(`ApprovalRequested`, `McpApprovalRequested`, `CalendarChanged`). A subscriber that falls more than 1,024 events behind
+gets `ApiEvent::Lagged { missed }` and reads what it shows again.
+
+The indexer is such a subscriber. When its receiver lags (`RecvError::Lagged`), it runs a reconcile pass at once:
+every meeting, chat and document whose index state isn't ready, or that changed after it was last indexed
+(`updated_at` / `last_message_at` / `created_at` newer than the state's `attempted_at`), is queued and indexed once saves
+settle (`search::sources::list_stale_sources`). A missed save never waits for the next save or the next launch.
+
+## What the Mac app supplies (ADR 0002)
+
+Traits the backend calls and the Mac app implements through UniFFI callback interfaces: `AppleOnDeviceModel`,
+`AppleSpeech`, `DocumentReader`, `CalendarSource`, `Notifier`. Without one, the feature reports itself unavailable in
+`capabilities()`; the CLI runs with none. Spotlight, Apple Notes, the menu bar, shortcuts, App Intents and `roci://`
+links are the Mac app's own, on events and `api` calls (ADR 0011). Imported audio other than WAV is converted by the
+Mac app before it reaches `transcription` (core decodes WAV only).
+
+## Identity and existing data
+
+Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. An existing v18 database opens with its
+schema and rows unchanged; JSON already stored keeps its field names (ADR 0015).
+
+## Errors
+
+`core::Error` and `ai::Error` each carry a stable snake_case code (ADR 0007); `ApiError { code, message }` passes it on
+unchanged. The app keys its messages on `code`; `message` is for logs.
+
+## Build
+
+See `BUILDING.md`. The toolchain is pinned (Rust 1.100.1, `rust-toolchain.toml`); `.cargo/config.toml` gives every
+binary the `/usr/lib/swift` rpath that ScreenCaptureKit's Swift bridge needs; `scripts/build-xcframework.sh` builds
+`app/Sources/FFI` and the Swift bindings in `app/Sources/Bindings`.

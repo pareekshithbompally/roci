@@ -1,0 +1,371 @@
+//! Read aloud: markdown becomes sentence chunks spoken by macOS voices or a downloaded voice model, one reply at a time.
+
+mod playback;
+#[cfg(target_os = "macos")]
+mod system;
+pub mod text;
+pub mod voice_model;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use parking_lot::Mutex;
+use serde::Serialize;
+
+use crate::events::{Event, Events};
+use crate::models::catalog::{self, Kind, LocalModel};
+use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
+use crate::{Error, Paths, Result};
+
+pub use voice_model::samples_of;
+
+/// The system voices' engine (its id predates iPhone support); every other engine id is a downloaded voice model.
+const SYSTEM_VOICES: &str = "macos";
+
+/// A voice an engine can speak in: `id` is passed back to speak with it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct VoiceOption {
+    pub id: String,
+    pub name: String,
+    /// A quality note (Premium, Enhanced) where the system reports one.
+    pub detail: Option<&'static str>,
+}
+
+/// Where downloaded voice models run: the bundled llama-server's speech endpoint (the Mac's until now), or llama.cpp
+/// in-process (docs/adr/0010). The app picks one at startup.
+#[derive(Debug, Clone)]
+pub enum VoiceRunner {
+    Server,
+    InProcess(LocalEngine),
+}
+
+/// Stops one reply's speech: a flag read between chunks, and a wake-up for whatever is waiting on that reply.
+#[derive(Default)]
+pub struct Halt {
+    stopped: AtomicBool,
+    wakers: Mutex<Vec<Box<dyn Fn() + Send>>>,
+}
+
+impl Halt {
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
+    }
+
+    fn stop(&self) {
+        let wakers = {
+            let mut wakers = self.wakers.lock();
+            self.stopped.store(true, Ordering::Release);
+            std::mem::take(&mut *wakers)
+        };
+        wakers.iter().for_each(|wake| wake());
+    }
+
+    /// Runs `wake` once the reply is stopped (at once if it already is), so waiting code blocks instead of polling.
+    pub fn on_stop(&self, wake: impl Fn() + Send + 'static) {
+        let mut wakers = self.wakers.lock();
+        if self.is_stopped() {
+            drop(wakers);
+            wake();
+        } else {
+            wakers.push(Box::new(wake));
+        }
+    }
+}
+
+/// Rendered chunks (each mono samples at its rate) as one 16-bit mono WAV file, at the first chunk's rate.
+fn build_wav(parts: Vec<(Vec<f32>, u32)>) -> Result<Vec<u8>> {
+    let rate = parts
+        .first()
+        .map(|(_, rate)| *rate)
+        .ok_or_else(|| Error::Internal("No sound was made".into()))?;
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let to_internal = |e: hound::Error| Error::Internal(e.to_string());
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let mut writer = hound::WavWriter::new(&mut bytes, spec).map_err(to_internal)?;
+    for (samples, from) in parts {
+        for sample in playback::resample(&samples, from, rate)? {
+            writer
+                .write_sample((sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16)
+                .map_err(to_internal)?;
+        }
+    }
+    writer.finalize().map_err(to_internal)?;
+    Ok(bytes.into_inner())
+}
+
+/// Read-aloud: the reply speaking now, and where voice models run. Cheap to clone; every clone shares the one reply.
+#[derive(Clone)]
+pub struct Speech {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    paths: Arc<Paths>,
+    events: Events,
+    runner: VoiceRunner,
+    /// The reply speaking now.
+    current: Mutex<Option<Arc<Halt>>>,
+}
+
+impl std::fmt::Debug for Speech {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Speech").finish_non_exhaustive()
+    }
+}
+
+impl Speech {
+    pub fn new(paths: Arc<Paths>, events: Events, runner: VoiceRunner) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                paths,
+                events,
+                runner,
+                current: Mutex::new(None),
+            }),
+        }
+    }
+
+    /// Stops whatever is speaking and returns the new reply's halt.
+    fn begin_reply(&self) -> Arc<Halt> {
+        let halt = Arc::new(Halt::default());
+        if let Some(previous) = self.inner.current.lock().replace(Arc::clone(&halt)) {
+            previous.stop();
+        }
+        halt
+    }
+
+    /// Stops the reply speaking now, if any.
+    pub fn stop_speech(&self) {
+        if let Some(current) = self.inner.current.lock().take() {
+            current.stop();
+        }
+    }
+
+    /// Stops speaking before the voice model `model` is deleted (whatever speaks: as before, the reply isn't checked
+    /// for the model). Call it before `Models::delete_model` deletes a voice model's files; that call frees the
+    /// in-process engine's voice.
+    pub fn forget_model(&self, model: &ModelId) {
+        tracing::debug!("stopping read-aloud: {model} is being deleted");
+        self.stop_speech();
+    }
+
+    /// Speaks a reply's markdown with `engine` in `voice`, sending `Event::SpeechChunkStarted` as each chunk begins and
+    /// `Event::SpeechFinished` once it ends (played out, stopped or failed). `request_id` is the caller's, echoed in
+    /// both.
+    pub async fn speak_reply(&self, request_id: u64, text: &str, engine: &str, voice: Option<String>) -> Result<()> {
+        let speakable = text::to_speakable_text(text);
+        if speakable.is_empty() {
+            return Ok(());
+        }
+        let chunks = text::split_into_chunks(&speakable);
+        let stop = self.begin_reply();
+        let events = self.inner.events.clone();
+        let on_chunk = move |index: usize, text: &str| {
+            events.send_event(Event::SpeechChunkStarted {
+                request_id,
+                index: u32::try_from(index).unwrap_or(u32::MAX),
+                text: text.to_string(),
+            });
+        };
+        let engine = engine.to_string();
+        let this = self.clone();
+        let runtime = tokio::runtime::Handle::current();
+        let spoken = tokio::task::spawn_blocking(move || {
+            if engine == SYSTEM_VOICES {
+                return speak_with_system_voice(&chunks, voice.as_deref(), &stop, on_chunk);
+            }
+            let synthesize = this.build_model_voice(runtime, &engine, voice)?;
+            voice_model::speak_chunks(chunks, stop, on_chunk, synthesize)
+        })
+        .await
+        .map_err(Error::from)
+        .and_then(|result| result);
+        self.touch_voice_model();
+        self.inner.events.send_event(Event::SpeechFinished { request_id });
+        spoken
+    }
+
+    /// A reply's markdown spoken by `engine` in `voice` into a WAV file's bytes, without playing it (Save in Read
+    /// Aloud).
+    pub async fn render_speech(&self, text: &str, engine: &str, voice: Option<String>) -> Result<Vec<u8>> {
+        let chunks = text::split_into_chunks(&text::to_speakable_text(text));
+        if chunks.is_empty() {
+            return Err(Error::InvalidInput("There's nothing to read in this reply".into()));
+        }
+        let engine = engine.to_string();
+        let this = self.clone();
+        let runtime = tokio::runtime::Handle::current();
+        let wav = tokio::task::spawn_blocking(move || {
+            let parts = if engine == SYSTEM_VOICES {
+                render_with_system_voice(&chunks, voice.as_deref())?
+            } else {
+                let mut synthesize = this.build_model_voice(runtime, &engine, voice)?;
+                chunks
+                    .iter()
+                    .map(|chunk| synthesize(chunk))
+                    .collect::<Result<Vec<_>>>()?
+            };
+            build_wav(parts)
+        })
+        .await
+        .map_err(Error::from)
+        .and_then(|result| result);
+        self.touch_voice_model();
+        wav
+    }
+
+    /// The in-process engine keeps its voice loaded until it idles from now.
+    fn touch_voice_model(&self) {
+        if let VoiceRunner::InProcess(engine) = &self.inner.runner {
+            engine.touch_model(Kind::Voice);
+        }
+    }
+
+    /// The downloaded voice model `engine` as a maker of one chunk's sound (mono samples and their rate) in `voice`:
+    /// llama-server's speech endpoint, or llama.cpp in-process. Runs on a blocking thread (`runtime` runs the server's
+    /// request).
+    fn build_model_voice(
+        &self,
+        runtime: tokio::runtime::Handle,
+        engine: &str,
+        voice: Option<String>,
+    ) -> Result<impl FnMut(&str) -> Result<(Vec<f32>, u32)> + use<>> {
+        let model: &'static LocalModel = catalog::find_model_of_kind(engine, Kind::Voice)?;
+        let paths = Arc::clone(&self.inner.paths);
+        let main = storage::get_installed_path(&paths, model, model.main_file())?;
+        let in_process = match &self.inner.runner {
+            VoiceRunner::Server => None,
+            VoiceRunner::InProcess(local) => {
+                let projector = model
+                    .files
+                    .iter()
+                    .find(|f| f.name.contains("mmproj"))
+                    .ok_or_else(|| Error::NotFound(format!("the model {} has no audio projector", model.id)))?;
+                let projector = storage::get_installed_path(&paths, model, projector)?;
+                Some((local.clone(), projector))
+            }
+        };
+        Ok(move |chunk: &str| {
+            let wav = match &in_process {
+                None => runtime.block_on(llama_server::speak_on_server(&paths, model.id, chunk, voice.as_deref()))?,
+                Some((local, projector)) => local.speak_text(model.id, &main, projector, chunk, voice.as_deref())?,
+            };
+            samples_of(&wav)
+        })
+    }
+}
+
+/// The voices `engine` can speak in, its default first (a model's are listed before it's downloaded).
+pub fn list_voices(engine: &str) -> Result<Vec<VoiceOption>> {
+    if engine == SYSTEM_VOICES {
+        return list_system_voices(LANGUAGE);
+    }
+    let model = catalog::find_model_of_kind(engine, Kind::Voice)?;
+    Ok(model
+        .voices
+        .iter()
+        .map(|v| VoiceOption {
+            id: v.id.to_string(),
+            name: v.name.to_string(),
+            detail: None,
+        })
+        .collect())
+}
+
+/// A reply's markdown as the plain speech every engine reads, in chunks of at most `max_chars` (cloud voices).
+pub fn chunk_speech_text(text: &str, max_chars: usize) -> Vec<String> {
+    text::split_into_chunks_of(&text::to_speakable_text(text), max_chars)
+}
+
+#[cfg(target_os = "macos")]
+fn list_system_voices(language: &str) -> Result<Vec<VoiceOption>> {
+    Ok(system::list_system_voices(language))
+}
+
+#[cfg(target_os = "macos")]
+fn speak_with_system_voice(
+    chunks: &[String],
+    voice: Option<&str>,
+    halt: &Halt,
+    on_chunk: impl FnMut(usize, &str),
+) -> Result<()> {
+    system::speak_with_system_voice(chunks, voice, halt, on_chunk)
+}
+
+#[cfg(target_os = "macos")]
+fn render_with_system_voice(chunks: &[String], voice: Option<&str>) -> Result<Vec<(Vec<f32>, u32)>> {
+    system::render_with_system_voice(chunks, voice)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn list_system_voices(_language: &str) -> Result<Vec<VoiceOption>> {
+    Err(Error::Unavailable("system voices need macOS".into()))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn speak_with_system_voice(
+    _chunks: &[String],
+    _voice: Option<&str>,
+    _halt: &Halt,
+    _on_chunk: impl FnMut(usize, &str),
+) -> Result<()> {
+    Err(Error::Unavailable("system voices need macOS".into()))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn render_with_system_voice(_chunks: &[String], _voice: Option<&str>) -> Result<Vec<(Vec<f32>, u32)>> {
+    Err(Error::Unavailable("system voices need macOS".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn rendered_chunks_become_one_wav_at_the_first_chunks_rate() {
+        let second = |rate: u32| (vec![0.5; rate as usize], rate);
+        let wav = build_wav(vec![second(16_000), second(24_000)]).unwrap();
+        let reader = hound::WavReader::new(std::io::Cursor::new(wav)).unwrap();
+        assert_eq!(reader.spec().sample_rate, 16_000);
+        assert!(
+            (reader.duration() as i64 - 32_000).abs() < 1_000,
+            "two seconds: {}",
+            reader.duration()
+        );
+        assert!(build_wav(Vec::new()).is_err());
+    }
+
+    /// The system voice renders a sentence to sound without playing it. AVFAudio hands the buffers over on the main queue,
+    /// which only the app's run loop serves (the test harness has none), so this runs in the app, not here.
+    #[test]
+    #[ignore = "needs the app's main run loop"]
+    fn the_system_voice_renders_without_playing() {
+        let parts = render_with_system_voice(&["The quarterly review is on Friday.".to_string()], None).unwrap();
+        let (samples, rate) = &parts[0];
+        assert!(
+            *rate > 0 && samples.len() > *rate as usize / 2,
+            "{} samples at {rate}",
+            samples.len()
+        );
+    }
+
+    #[test]
+    fn a_halt_wakes_waiters_registered_before_and_after_the_stop() {
+        let halt = Halt::default();
+        let (woken, wakes) = mpsc::channel();
+        let early = woken.clone();
+        halt.on_stop(move || early.send("before").unwrap());
+        assert!(wakes.try_recv().is_err(), "nothing runs before the stop");
+        halt.stop();
+        halt.on_stop(move || woken.send("after").unwrap());
+        assert!(halt.is_stopped());
+        assert_eq!(wakes.try_iter().collect::<Vec<_>>(), ["before", "after"]);
+    }
+}

@@ -1,0 +1,122 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/ai", "crates/api", "crates/ffi", "crates/cli"]
+# Vendored C engines and their Rust bindings (docs/adr/0001): built as core's dependencies, not linted as ours.
+exclude = ["crates/core/vendor"]
+
+[workspace.package]
+version = "1.13.5"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT"
+repository = "https://github.com/pareekshithbompally/roci"
+publish = false
+
+# The app's identity values that existing user data depends on (docs/adr/0012). Read by the cli's build script;
+# the Mac app takes the same values from macos/project.yml.
+[workspace.metadata.identity]
+bundle_id = "ai.roci.roci"
+display_name = "Roci"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[workspace.dependencies]
+# Our crates
+roci-core = { path = "crates/core" }
+roci-ai = { path = "crates/ai" }
+roci-api = { path = "crates/api" }
+# Storage
+rusqlite = { version = "0.31", features = ["bundled", "vtab"] }
+# Its header, for compiling GraphQLite against the same SQLite: the version rusqlite 0.31 uses (docs/adr/0001).
+libsqlite3-sys = "0.28"
+sqlite-vec = "0.1"
+# Runtime and errors
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
+thiserror = "2"
+tracing = "0.1.44"
+parking_lot = "0.12"
+futures = "0.3"
+# Prompt text: local dates and the IANA time zone name, as the TS prompts wrote them.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# llama-server's thinking-template rule and providers' context-overflow words, as the TS matched them.
+regex = "1"
+# Data
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+uuid = { version = "1.0", features = ["v4"] }
+# Secrets
+aes-gcm = "0.10"
+base64 = "0.22"
+security-framework = "3.7"
+sha2 = "0.10"
+# Network
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream", "json"] }
+# Audio and speech
+cpal = "0.18.2"
+rubato = "5.0.1"
+hound = "3.5.1"
+transcribe-cpp = "=0.4.2"
+# Apple frameworks used from Rust (docs/adr/0003)
+objc2 = "0.6.4"
+objc2-foundation = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-audio = "0.3.2"
+objc2-core-audio-types = "0.3.2"
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = ["std", "AVSpeechSynthesis", "AVAudioSession", "AVAudioSessionTypes", "AVAudioApplication", "AVAudioBuffer", "AVAudioFormat", "AVAudioTypes", "block2"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSRunningApplication", "NSWorkspace", "libc"] }
+block2 = "0.6.2"
+dispatch2 = "0.3.1"
+core-foundation = "0.10"
+screencapturekit = { version = "=11.0.0", features = ["macos_15_0"] }
+libc = "0.2.189"
+notify = "8"
+# AI (docs/adr/0013): pinned, Rig changes its API between minor versions.
+rig-core = { version = "=0.47.1", default-features = false, features = ["derive", "reqwest", "native-tls"] }
+rig-agent = { version = "=0.47.1", default-features = false, features = ["derive"] }
+rig-rmcp = "=0.47.1"
+schemars = "1"
+# MCP
+rmcp = { version = "3.10.0", features = ["client", "server", "transport-streamable-http-client-reqwest", "reqwest-native-tls", "transport-child-process"] }
+# Coding agents: read Codex's config.toml to see whether our server is registered.
+toml = "0.9"
+# The apps' bindings (crates/ffi only): pinned, the generated Swift must match the scaffolding.
+uniffi = "=0.33.0"
+# The runtime UniFFI's tokio support runs async calls on; multi-threaded, as the backend expects (docs/adr/0017).
+async-compat = { version = "0.2.7", features = ["multi-thread"] }
+# The developer CLI
+clap = { version = "4.6", features = ["derive"] }
+# Tests
+tempfile = "3"
+# Build
+cc = "1"
+
+# transcribe.cpp builds from our own copy (crates/core/vendor/transcribe.cpp/VENDOR.md): upstream plus two patches.
+[patch.crates-io]
+transcribe-cpp = { path = "crates/core/vendor/transcribe.cpp/bindings/rust/transcribe-cpp" }
+transcribe-cpp-sys = { path = "crates/core/vendor/transcribe.cpp" }
+
+# macOS keeps every dev build's object files for their debug info and, since Rust 1.88, never reuses them
+# (rust-lang/rust#161824): packed debug info lets them go; line tables keep file:line in backtraces.
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "packed"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+
+# Build-time crates keep their symbols: stripping them makes rustc fail to load macro crates on macOS 27.
+[profile.release.build-override]
+strip = false

@@ -1,0 +1,6 @@
+# The Swift names: the generated file is Bindings.swift (the Swift package's Bindings target) and imports the C module
+# BackendFFI (the XCFramework in app/Sources/FFI).
+[bindings.swift]
+module_name = "Bindings"
+ffi_module_name = "BackendFFI"
+ffi_module_filename = "BackendFFI"

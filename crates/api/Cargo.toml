@@ -1,0 +1,31 @@
+[package]
+name = "roci-api"
+description = "The one API the apps call: core and ai combined behind Backend."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+roci-core.workspace = true
+roci-ai.workspace = true
+rig-core.workspace = true
+tokio.workspace = true
+futures.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+tempfile.workspace = true
+rig-agent = { workspace = true, features = ["test-utils"] }
+rig-core = { workspace = true, features = ["test-utils"] }

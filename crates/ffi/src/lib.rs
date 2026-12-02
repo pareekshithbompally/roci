@@ -1,0 +1,33 @@
+//! UniFFI exports of the API for the Swift apps (docs/adr/0017): `Backend` and its streams as objects, the API's
+//! types mirrored as records and enums, the Apple frameworks as traits Swift implements (docs/adr/0002). No logic:
+//! every call converts its arguments, calls the API and converts the answer back.
+
+mod backend;
+mod error;
+mod platform;
+mod streams;
+mod types;
+
+use std::path::Path;
+use std::sync::Arc;
+
+pub use backend::{Backend, BackendConfig};
+pub use error::{ApiError, AppleModelError, AppleSpeechError, PlatformError};
+pub use platform::{
+    AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, CalendarSource, DocumentReader, Notifier,
+};
+pub use streams::{ChatStream, EventStream};
+pub use types::*;
+
+uniffi::setup_scaffolding!("backend");
+
+/// Relays a coding agent's stdio to the app's MCP socket: what the app binary runs when launched with the `mcp`
+/// argument. `launcher` opens the app when its socket isn't up. Blocks until the agent hangs up.
+#[uniffi::export]
+pub fn run_mcp_relay(app_data: String, launcher: Arc<dyn AppLauncher>) -> Result<(), ApiError> {
+    Ok(roci_api::run_mcp_relay(Path::new(&app_data), || {
+        launcher
+            .launch_app()
+            .map_err(|error| roci_ai::Error::Mcp(error.to_string()))
+    })?)
+}

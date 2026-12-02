@@ -1,0 +1,18 @@
+[package]
+name = "llama-shim-sys"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "llama.cpp (vendor/llama.cpp) built on transcribe.cpp's ggml, with a C shim"
+# The one ggml comes from transcribe-cpp-sys: its build exports where it installed ggml (DEP_TRANSCRIBE_LIB_DIR).
+links = "llama_shim"
+build = "build.rs"
+
+[dependencies]
+transcribe-cpp-sys = { version = "=0.4.2", default-features = false }
+
+[build-dependencies]
+cmake = "0.1"
+
+# Vendored: built by core, not linted as ours (docs/adr/0001).
+[lints]
