@@ -1,0 +1,241 @@
+//! The library's files, and search over meetings, chats and documents.
+
+use roci_core::library::assets;
+use roci_core::search as core_search;
+
+/// A kept file. `meta` is JSON text the kind defines.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AssetRow {
+    pub id: String,
+    pub kind: String,
+    pub path: String,
+    pub preview_path: Option<String>,
+    pub meeting_id: Option<String>,
+    pub chat_id: Option<String>,
+    pub duration_seconds: Option<f64>,
+    pub meta: Option<String>,
+    pub created_at: i64,
+}
+
+impl From<assets::AssetRow> for AssetRow {
+    fn from(row: assets::AssetRow) -> Self {
+        Self {
+            id: row.id.0,
+            kind: row.kind,
+            path: row.path,
+            preview_path: row.preview_path,
+            meeting_id: row.meeting_id.map(|id| id.0),
+            chat_id: row.chat_id.map(|id| id.0),
+            duration_seconds: row.duration_seconds,
+            meta: row.meta,
+            created_at: row.created_at,
+        }
+    }
+}
+
+/// A file a feature just wrote. `meta` is JSON text the kind defines.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct NewAsset {
+    pub kind: String,
+    pub path: String,
+    pub preview_path: Option<String>,
+    pub duration_seconds: Option<f64>,
+    pub meta: Option<String>,
+    /// Kept in the Knowledge library.
+    pub kept: bool,
+}
+
+impl From<NewAsset> for assets::NewAsset {
+    fn from(asset: NewAsset) -> Self {
+        Self {
+            kind: asset.kind,
+            path: asset.path,
+            preview_path: asset.preview_path,
+            duration_seconds: asset.duration_seconds,
+            meta: asset.meta,
+            kept: asset.kept,
+        }
+    }
+}
+
+/// A document's name and its text page by page.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct DocumentPages {
+    pub name: String,
+    pub pages: Vec<String>,
+}
+
+impl From<core_search::DocumentPages> for DocumentPages {
+    fn from(document: core_search::DocumentPages) -> Self {
+        Self {
+            name: document.name,
+            pages: document.pages,
+        }
+    }
+}
+
+/// A meeting passage as search returns it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SearchHit {
+    pub meeting_id: String,
+    pub meeting_title: String,
+    pub chunk_text: String,
+    pub chunk_type: String,
+    pub score: f64,
+    pub created_at: i64,
+}
+
+impl From<core_search::SearchHit> for SearchHit {
+    fn from(hit: core_search::SearchHit) -> Self {
+        Self {
+            meeting_id: hit.meeting_id,
+            meeting_title: hit.meeting_title,
+            chunk_text: hit.chunk_text,
+            chunk_type: hit.chunk_type,
+            score: hit.score,
+            created_at: hit.created_at,
+        }
+    }
+}
+
+/// A chat passage as search returns it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChatSearchHit {
+    pub chat_id: String,
+    pub chat_title: String,
+    pub chunk_text: String,
+    pub chunk_type: String,
+    pub score: f64,
+    pub last_message_at: i64,
+}
+
+impl From<core_search::ChatSearchHit> for ChatSearchHit {
+    fn from(hit: core_search::ChatSearchHit) -> Self {
+        Self {
+            chat_id: hit.chat_id,
+            chat_title: hit.chat_title,
+            chunk_text: hit.chunk_text,
+            chunk_type: hit.chunk_type,
+            score: hit.score,
+            last_message_at: hit.last_message_at,
+        }
+    }
+}
+
+/// A document passage as search returns it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FileHit {
+    pub path: String,
+    pub name: String,
+    pub chunk_text: String,
+    pub page: Option<i32>,
+    pub score: f64,
+}
+
+impl From<core_search::FileHit> for FileHit {
+    fn from(hit: core_search::FileHit) -> Self {
+        Self {
+            path: hit.path,
+            name: hit.name,
+            chunk_text: hit.chunk_text,
+            page: hit.page,
+            score: hit.score,
+        }
+    }
+}
+
+/// A source about the same thing as another, best first.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RelatedSource {
+    /// `meeting`, `chat` or `file`.
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    /// Cosine similarity, 0–1.
+    pub score: f64,
+    pub at: i64,
+}
+
+impl From<core_search::RelatedSource> for RelatedSource {
+    fn from(source: core_search::RelatedSource) -> Self {
+        Self {
+            kind: source.kind,
+            id: source.id,
+            title: source.title,
+            score: source.score,
+            at: source.at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct IndexStats {
+    pub indexed_meetings: i64,
+    pub indexed_chats: i64,
+    pub transcript_pieces: i64,
+    pub chat_pieces: i64,
+}
+
+impl From<core_search::IndexStats> for IndexStats {
+    fn from(stats: core_search::IndexStats) -> Self {
+        Self {
+            indexed_meetings: stats.indexed_meetings,
+            indexed_chats: stats.indexed_chats,
+            transcript_pieces: stats.transcript_pieces,
+            chat_pieces: stats.chat_pieces,
+        }
+    }
+}
+
+/// One source's index state.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SourceStatus {
+    pub owner_id: String,
+    pub state: SourceState,
+    pub error: Option<String>,
+}
+
+impl From<core_search::SourceStatus> for SourceStatus {
+    fn from(status: core_search::SourceStatus) -> Self {
+        Self {
+            owner_id: status.owner_id,
+            state: status.state.into(),
+            error: status.error,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SourceState {
+    Pending,
+    Ready,
+    Failed,
+}
+
+impl From<core_search::SourceState> for SourceState {
+    fn from(state: core_search::SourceState) -> Self {
+        match state {
+            core_search::SourceState::Pending => Self::Pending,
+            core_search::SourceState::Ready => Self::Ready,
+            core_search::SourceState::Failed => Self::Failed,
+        }
+    }
+}
+
+/// What a rebuild covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Scope {
+    All,
+    Meetings,
+    Chats,
+}
+
+impl From<Scope> for core_search::Scope {
+    fn from(scope: Scope) -> Self {
+        match scope {
+            Scope::All => Self::All,
+            Scope::Meetings => Self::Meetings,
+            Scope::Chats => Self::Chats,
+        }
+    }
+}

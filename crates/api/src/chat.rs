@@ -142,6 +142,11 @@ impl ChatStream {
     pub fn cancel(&self) {
         self.cancel.cancel();
     }
+
+    /// What `cancel` uses, for a caller that reads the stream on one task and stops it from another (crates/ffi).
+    pub fn get_cancel_token(&self) -> CancelToken {
+        self.cancel.clone()
+    }
 }
 
 /// One stored message as the chat keeps it: AI SDK parts and metadata, whole in its row's `data` (docs/adr/0015).

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/ai", "crates/api", "crates/cli"]
+members = ["crates/core", "crates/ai", "crates/api", "crates/ffi", "crates/cli"]
 # Vendored C engines and their Rust bindings (docs/adr/0001): built as core's dependencies, not linted as ours.
 exclude = ["crates/core/vendor"]
 
@@ -88,6 +88,10 @@ schemars = "1"
 rmcp = { version = "3.10.0", features = ["client", "server", "transport-streamable-http-client-reqwest", "reqwest-native-tls", "transport-child-process"] }
 # Coding agents: read Codex's config.toml to see whether our server is registered.
 toml = "0.9"
+# The apps' bindings (crates/ffi only): pinned, the generated Swift must match the scaffolding.
+uniffi = "=0.33.0"
+# The runtime UniFFI's tokio support runs async calls on; multi-threaded, as the backend expects (docs/adr/0017).
+async-compat = { version = "0.2.7", features = ["multi-thread"] }
 # The developer CLI
 clap = { version = "4.6", features = ["derive"] }
 # Tests

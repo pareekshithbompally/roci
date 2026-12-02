@@ -1,0 +1,236 @@
+//! The Apple frameworks as traits the Mac app implements in Swift (docs/adr/0002), and the thin adapters that make each
+//! one the Rust trait core or ai calls.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use roci_ai::providers::apple_on_device as apple_model;
+use roci_core::integrations::{calendar, notifications};
+use roci_core::transcription::apple as apple_speech;
+
+use crate::error::{AppleModelError, AppleSpeechError, PlatformError};
+use crate::types::{
+    AppleAvailability, AppleChatRequest, AppleSpeechStatus, CalendarEvent, LiveText, Notice, NotificationCategory,
+    NotificationStatus, PermissionAnswer, Timed, convert_all,
+};
+
+/// Apple's on-device language model (FoundationModels). Calls block until done; `cancel` stops the call with that
+/// request id, even one not yet started.
+#[uniffi::export(foreign)]
+pub trait AppleOnDeviceModel: Send + Sync {
+    fn availability(&self) -> AppleAvailability;
+    /// Context window in tokens.
+    fn context_size(&self) -> u64;
+    /// One generation; `schema` (JSON Schema text) makes it guided JSON output, none gives plain text.
+    fn generate(
+        &self,
+        request_id: u64,
+        instructions: String,
+        prompt: String,
+        schema: Option<String>,
+    ) -> Result<String, AppleModelError>;
+    /// Streams a chat reply's pieces to `sink`; returns once the last piece was sent.
+    fn stream(
+        &self,
+        request_id: u64,
+        request: AppleChatRequest,
+        sink: Arc<AppleTextSink>,
+    ) -> Result<(), AppleModelError>;
+    fn cancel(&self, request_id: u64);
+}
+
+/// Receives a streamed reply's pieces as FoundationModels writes them.
+#[derive(uniffi::Object)]
+pub struct AppleTextSink {
+    inner: Arc<dyn apple_model::AppleTextSink>,
+}
+
+#[uniffi::export]
+impl AppleTextSink {
+    /// One piece of the reply; false asks the stream to stop.
+    pub fn send_piece(&self, piece: String) -> bool {
+        self.inner.send_piece(piece)
+    }
+}
+
+pub(crate) struct AppleOnDeviceModelAdapter(pub(crate) Arc<dyn AppleOnDeviceModel>);
+
+impl apple_model::AppleOnDeviceModel for AppleOnDeviceModelAdapter {
+    fn availability(&self) -> apple_model::AppleAvailability {
+        self.0.availability().into()
+    }
+
+    fn context_size(&self) -> u64 {
+        self.0.context_size()
+    }
+
+    fn generate(
+        &self,
+        request_id: u64,
+        instructions: String,
+        prompt: String,
+        schema: Option<String>,
+    ) -> Result<String, apple_model::AppleFailure> {
+        Ok(self.0.generate(request_id, instructions, prompt, schema)?)
+    }
+
+    fn stream(
+        &self,
+        request_id: u64,
+        request: apple_model::AppleChatRequest,
+        sink: Arc<dyn apple_model::AppleTextSink>,
+    ) -> Result<(), apple_model::AppleFailure> {
+        let sink = Arc::new(AppleTextSink { inner: sink });
+        Ok(self.0.stream(request_id, request.into(), sink)?)
+    }
+
+    fn cancel(&self, request_id: u64) {
+        self.0.cancel(request_id);
+    }
+}
+
+/// On-device speech-to-text (SpeechAnalyzer). Each method blocks until Apple's frameworks answer.
+#[uniffi::export(foreign)]
+pub trait AppleSpeech: Send + Sync {
+    /// Whether Apple speech runs here, its permission, and whether `language`'s model is downloaded.
+    fn get_status(&self, language: String) -> Result<AppleSpeechStatus, AppleSpeechError>;
+    /// The Speech Recognition prompt (only while undecided); whether it's granted.
+    fn request_access(&self) -> Result<bool, AppleSpeechError>;
+    /// Downloads `language`'s speech model when missing.
+    fn prepare_language(&self, language: String) -> Result<(), AppleSpeechError>;
+    /// Transcribes the audio file at `path`.
+    fn transcribe_file(&self, path: String, language: String) -> Result<Timed, AppleSpeechError>;
+    /// Starts live stream `stream_id` with its own analyzer; one already running under that id is abandoned.
+    fn start_live(&self, stream_id: u32, language: String) -> Result<(), AppleSpeechError>;
+    /// Feeds stream `stream_id` 16 kHz mono samples; the text so far.
+    fn feed_live(&self, stream_id: u32, pcm: Vec<f32>) -> Result<LiveText, AppleSpeechError>;
+    /// Ends stream `stream_id` once its audio is transcribed; everything it heard.
+    fn finish_live(&self, stream_id: u32) -> Result<String, AppleSpeechError>;
+    /// Abandons stream `stream_id`, if it's running.
+    fn cancel_live(&self, stream_id: u32);
+}
+
+pub(crate) struct AppleSpeechAdapter(pub(crate) Arc<dyn AppleSpeech>);
+
+impl apple_speech::AppleSpeech for AppleSpeechAdapter {
+    fn get_status(&self, language: String) -> Result<apple_speech::AppleSpeechStatus, apple_speech::AppleSpeechError> {
+        Ok(self.0.get_status(language)?.into())
+    }
+
+    fn request_access(&self) -> Result<bool, apple_speech::AppleSpeechError> {
+        Ok(self.0.request_access()?)
+    }
+
+    fn prepare_language(&self, language: String) -> Result<(), apple_speech::AppleSpeechError> {
+        Ok(self.0.prepare_language(language)?)
+    }
+
+    fn transcribe_file(
+        &self,
+        path: String,
+        language: String,
+    ) -> Result<roci_core::transcription::Timed, apple_speech::AppleSpeechError> {
+        Ok(self.0.transcribe_file(path, language)?.into())
+    }
+
+    fn start_live(&self, stream_id: u32, language: String) -> Result<(), apple_speech::AppleSpeechError> {
+        Ok(self.0.start_live(stream_id, language)?)
+    }
+
+    fn feed_live(
+        &self,
+        stream_id: u32,
+        pcm: Vec<f32>,
+    ) -> Result<roci_core::transcription::LiveText, apple_speech::AppleSpeechError> {
+        Ok(self.0.feed_live(stream_id, pcm)?.into())
+    }
+
+    fn finish_live(&self, stream_id: u32) -> Result<String, apple_speech::AppleSpeechError> {
+        Ok(self.0.finish_live(stream_id)?)
+    }
+
+    fn cancel_live(&self, stream_id: u32) {
+        self.0.cancel_live(stream_id);
+    }
+}
+
+/// Reads a PDF's text, one string per page (PDFKit); without one, PDFs are not indexed.
+#[uniffi::export(foreign)]
+pub trait DocumentReader: Send + Sync {
+    /// The text of each page, in order; a page with no text layer is an empty string.
+    fn read_pdf_pages(&self, path: String) -> Result<Vec<String>, PlatformError>;
+}
+
+pub(crate) struct DocumentReaderAdapter(pub(crate) Arc<dyn DocumentReader>);
+
+impl roci_core::library::DocumentReader for DocumentReaderAdapter {
+    fn read_pdf_pages(&self, path: &Path) -> roci_core::Result<Vec<String>> {
+        Ok(self.0.read_pdf_pages(path.to_string_lossy().into_owned())?)
+    }
+}
+
+/// Reads calendar events (EventKit); without one, there are no calendar events.
+#[uniffi::export(foreign)]
+pub trait CalendarSource: Send + Sync {
+    /// Events between two Unix-ms times, across every calendar.
+    fn list_events(&self, start_at: i64, end_at: i64) -> Result<Vec<CalendarEvent>, PlatformError>;
+}
+
+pub(crate) struct CalendarSourceAdapter(pub(crate) Arc<dyn CalendarSource>);
+
+impl calendar::CalendarSource for CalendarSourceAdapter {
+    fn list_events(&self, start_at: i64, end_at: i64) -> roci_core::Result<Vec<calendar::CalendarEvent>> {
+        Ok(convert_all(self.0.list_events(start_at, end_at)?))
+    }
+}
+
+/// Delivers notifications (UserNotifications); without one nothing posts.
+#[uniffi::export(foreign)]
+pub trait Notifier: Send + Sync {
+    /// Whether the app may post notifications.
+    fn get_status(&self) -> Result<NotificationStatus, PlatformError>;
+    /// Raises the system prompt when undecided and blocks until it's answered.
+    fn request_permission(&self) -> Result<PermissionAnswer, PlatformError>;
+    /// Registers every button set (the system keeps one set per app).
+    fn set_categories(&self, categories: Vec<NotificationCategory>) -> Result<(), PlatformError>;
+    /// Shows `notice` at `at_ms` (wall clock; None = now; a past time shows now), replacing one with the same id.
+    fn show_notice(&self, notice: Notice, at_ms: Option<i64>) -> Result<(), PlatformError>;
+    /// Withdraws notices by id: ones still waiting for their time, and shown ones.
+    fn remove_notices(&self, ids: Vec<String>) -> Result<(), PlatformError>;
+    /// Withdraws notices queued by an earlier run whose ids start with `prefix`.
+    fn remove_pending_with_prefix(&self, prefix: String) -> Result<(), PlatformError>;
+}
+
+pub(crate) struct NotifierAdapter(pub(crate) Arc<dyn Notifier>);
+
+impl notifications::Notifier for NotifierAdapter {
+    fn get_status(&self) -> roci_core::Result<notifications::NotificationStatus> {
+        Ok(self.0.get_status()?.into())
+    }
+
+    fn request_permission(&self) -> roci_core::Result<notifications::PermissionAnswer> {
+        Ok(self.0.request_permission()?.into())
+    }
+
+    fn set_categories(&self, categories: Vec<notifications::Category>) -> roci_core::Result<()> {
+        Ok(self.0.set_categories(convert_all(categories))?)
+    }
+
+    fn show_notice(&self, notice: notifications::Notice, at_ms: Option<i64>) -> roci_core::Result<()> {
+        Ok(self.0.show_notice(notice.into(), at_ms)?)
+    }
+
+    fn remove_notices(&self, ids: Vec<String>) -> roci_core::Result<()> {
+        Ok(self.0.remove_notices(ids)?)
+    }
+
+    fn remove_pending_with_prefix(&self, prefix: String) -> roci_core::Result<()> {
+        Ok(self.0.remove_pending_with_prefix(prefix)?)
+    }
+}
+
+/// Opens the app (hidden), for the MCP relay when the app's socket isn't up.
+#[uniffi::export(foreign)]
+pub trait AppLauncher: Send + Sync {
+    fn launch_app(&self) -> Result<(), PlatformError>;
+}
