@@ -82,14 +82,23 @@ pub enum Event {
     },
 
     // speech
-    /// Read-aloud started a chunk of text.
-    SpeechChunkStarted { index: u32 },
-    /// Read-aloud finished or was stopped.
-    SpeechFinished,
+    /// Read-aloud started a chunk of text: the `index`th chunk (`text`) of the reply the caller numbered `request_id`.
+    SpeechChunkStarted { request_id: u64, index: u32, text: String },
+    /// Read-aloud of reply `request_id` finished, was stopped or failed.
+    SpeechFinished { request_id: u64 },
 
     // integrations
     /// Hex reported a finished meeting.
     HexMeetingFinished { hex_meeting_id: String },
+    /// The Hex meeting watcher's state changed: `live` (subscribed), `labs_off` (Hex runs but its Labs "Meeting
+    /// finished event" is off) or `waiting` (Hex isn't running).
+    HexWatchChanged { state: String },
+    /// The user answered a notification: an action id, `open` (clicked the banner) or `dismiss`.
+    NotificationAnswered {
+        notice_id: String,
+        action: String,
+        user_info: std::collections::BTreeMap<String, String>,
+    },
 
     // settings
     /// A setting changed.

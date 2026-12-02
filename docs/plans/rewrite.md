@@ -55,6 +55,9 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] llama_local finds the model by catalog revision; the Gemma 4 file in the HF cache is another revision (`27cd68…` vs the catalog's `8903cb…`). Step 5's CLI run needs a way to name a model file directly.
 - [ ] Deleting a model must also tell transcription and speech to forget it (the old `local_model_remove` did); memory pressure must release speech-to-text through the `also` callback.
 - [ ] models.dev loading (`src/services/modalities.ts`) and the TS model registry (`src/services/ai/models/*`, `jobModel.ts`, `image/catalog.ts`, `transcription/cred.ts`) still to port into core::models.
+- [ ] api builds `Transcription`, `Speech` and `Notifications`; passes `transcription.release_idle_model()` to `Models::watch_memory_pressure`; reloads muted kinds at start and on `SettingChanged { key: "notifications" }`; forwards notification answers to `receive_response`.
+- [ ] api's delete-model calls `transcription.forget_model` (on a blocking thread) or `speech.forget_model` before `Models::delete_model`.
+- [ ] Hex's data folder is passed as a parameter; decide whether it joins `Paths`.
 - [ ] A lagged event receiver drops saves (the old channel never did); they index at the next save. Keep or fix, with a note in docs/architecture.md.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)
