@@ -57,6 +57,9 @@ pub enum Event {
     ModelDownloadFinished { model_id: String, error: Option<String> },
     /// A local model was loaded or unloaded.
     ModelLoadChanged { model_id: String, loaded: bool },
+    /// The in-process engine started loading a local model; `ModelLoadChanged` follows with the outcome (not loaded:
+    /// the load failed).
+    ModelLoadStarted { model_id: String },
 
     // recording
     /// A recording started.
