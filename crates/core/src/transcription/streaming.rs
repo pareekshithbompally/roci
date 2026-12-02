@@ -1,5 +1,5 @@
 //! Live transcription, one rule: try real-time, and go live in chunks (a few seconds behind) when it can't. The engines
-//! that stream on this Mac (the on-device models whose catalog says so, Apple speech) say how many streams they run at
+//! that stream on-device (the on-device models whose catalog says so, Apple speech) say how many streams they run at
 //! once (dictation needs one; a meeting one per side); the model says, by taking or refusing the stream, whether it
 //! streams.
 
@@ -52,7 +52,7 @@ pub fn runs_live(adapter: SpeechAdapter, count: usize) -> bool {
 /// The on-device engine's one stream is taken (a meeting or a dictation holds it until it finishes or is cancelled).
 static ON_DEVICE_STREAM_TAKEN: AtomicBool = AtomicBool::new(false);
 
-/// Streaming on this Mac with a model that streams (Parakeet, Nemotron: the catalog knows which). A second open is
+/// Streaming on-device with a model that streams (Parakeet, Nemotron: the catalog knows which). A second open is
 /// refused while one is held (a dictation then records its clip, a meeting goes to chunks), never replacing it.
 struct OnDeviceStream {
     job: SpeechJob,

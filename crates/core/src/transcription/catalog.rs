@@ -1,5 +1,5 @@
 //! The speech model catalog: what can be picked, whether it can run now, and which engine runs it. Every engine runs on
-//! this Mac (docs/adr/0016): transcribe.cpp models (`on-device`), Hex, and Apple speech.
+//! on-device (docs/adr/0016): transcribe.cpp models (`on-device`), Hex, and Apple speech.
 
 use serde::Serialize;
 
@@ -21,7 +21,7 @@ use crate::{Error, Result};
 
 /// The running Hex app (no key; its models come from Hex).
 pub const HEX_PROVIDER: &str = "hex";
-/// Apple speech (Integrations › Apple Intelligence): on this Mac, no key, one model.
+/// Apple speech (Integrations › Apple Intelligence): on-device, no key, one model.
 pub const APPLE_SPEECH_PROVIDER: &str = APPLE_INTELLIGENCE_PROVIDER;
 pub const APPLE_SPEECH_MODEL: &str = "apple-speech";
 const APPLE_SPEECH_LABEL: &str = "Apple Speech";
@@ -47,7 +47,7 @@ pub enum SpeechAdapter {
 }
 
 impl SpeechAdapter {
-    /// Longest part in seconds (32 kB/s): Hex takes up to 64 MiB; the engines on this Mac take the same.
+    /// Longest part in seconds (32 kB/s): Hex takes up to 64 MiB; the on-device engines take the same.
     pub fn part_seconds(self) -> usize {
         match self {
             SpeechAdapter::Hex | SpeechAdapter::AppleSpeech | SpeechAdapter::OnDevice => 900,
@@ -65,7 +65,7 @@ pub fn find_speech_adapter(selection: &SpeechSelection) -> Option<SpeechAdapter>
     }
 }
 
-/// Whether `provider` is a speech engine on this Mac.
+/// Whether `provider` is an on-device speech engine.
 pub fn is_local_speech_provider(provider: &str) -> bool {
     [HEX_PROVIDER, APPLE_SPEECH_PROVIDER, ON_DEVICE_PROVIDER].contains(&provider)
 }
@@ -113,7 +113,7 @@ pub enum AppleSpeechStep {
     Download,
 }
 
-/// Apple speech's next setup step; None when it's ready or this Mac doesn't have it.
+/// Apple speech's next setup step; None when it's ready or this device doesn't have it.
 pub fn find_apple_speech_step(status: Option<&AppleSpeechStatus>) -> Option<AppleSpeechStep> {
     let status = status.filter(|s| s.available)?;
     if is_apple_speech_ready(Some(status)) {
@@ -315,7 +315,7 @@ pub fn require_speech_selection(settings: &SettingValues) -> Result<SpeechSelect
     Ok(selection)
 }
 
-/// At start: a saved transcription choice that names a model nothing on this Mac runs (a cloud speech model, removed by
+/// At start: a saved transcription choice that names a model nothing on-device runs (a cloud speech model, removed by
 /// docs/adr/0016) is replaced by the default local engine, the old choice logged. Once replaced it is local, so this
 /// acts once. The new choice, when it replaced one.
 pub async fn replace_cloud_speech_choice(store: &Store) -> Result<Option<SpeechSelection>> {
@@ -344,7 +344,7 @@ pub async fn replace_cloud_speech_choice(store: &Store) -> Result<Option<SpeechS
             tracing::warn!(
                 old = %saved.key(),
                 new = %local.key(),
-                "transcription runs on this Mac only now: the saved cloud speech model was replaced"
+                "transcription is on-device only now: the saved cloud speech model was replaced"
             );
             Ok(Some(local))
         })

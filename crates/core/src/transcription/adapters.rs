@@ -1,4 +1,4 @@
-//! One adapter per engine on this Mac, each taking one 16 kHz mono WAV part and returning its text and segments: the
+//! One adapter per on-device engine, each taking one 16 kHz mono WAV part and returning its text and segments: the
 //! on-device transcribe.cpp engine, Hex, and Apple speech through `AppleSpeech`. Each failure reads as what the user can
 //! do about it, since it is what a failed meeting shows.
 
