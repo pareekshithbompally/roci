@@ -5,7 +5,8 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 fn main() {
-    let ggml_lib = PathBuf::from(env::var("DEP_TRANSCRIBE_LIB_DIR").expect("transcribe-cpp-sys exports DEP_TRANSCRIBE_LIB_DIR"));
+    let ggml_lib =
+        PathBuf::from(env::var("DEP_TRANSCRIBE_LIB_DIR").expect("transcribe-cpp-sys exports DEP_TRANSCRIBE_LIB_DIR"));
     let out = cmake::Config::new(env!("CARGO_MANIFEST_DIR"))
         .define("LLAMA_USE_SYSTEM_GGML", "ON")
         .define("ggml_DIR", ggml_lib.join("cmake/ggml"))

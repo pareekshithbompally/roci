@@ -36,7 +36,11 @@ unsafe extern "C" {
     pub fn llama_shim_embed_open(path: *const c_char, n_ctx: c_int, error: *mut *mut c_char) -> *mut LlamaEmbedder;
     pub fn llama_shim_embed_close(embedder: *mut LlamaEmbedder);
     pub fn llama_shim_embed(embedder: *mut LlamaEmbedder, texts: *const c_char) -> *mut c_char;
-    pub fn llama_shim_voice_open(path: *const c_char, projector: *const c_char, error: *mut *mut c_char) -> *mut LlamaVoice;
+    pub fn llama_shim_voice_open(
+        path: *const c_char,
+        projector: *const c_char,
+        error: *mut *mut c_char,
+    ) -> *mut LlamaVoice;
     pub fn llama_shim_voice_close(voice: *mut LlamaVoice);
     pub fn llama_shim_speak(
         voice: *mut LlamaVoice,
@@ -53,7 +57,12 @@ unsafe extern "C" {
     pub fn llama_shim_model_info(path: *const c_char) -> *mut c_char;
     pub fn llama_shim_project_memory(path: *const c_char, n_ctx: c_int, kv_type: *const c_char) -> *mut c_char;
     pub fn llama_shim_measure(role: c_int, path: *const c_char, n_ctx: c_int, projector: *const c_char) -> *mut c_char;
-    pub fn llama_shim_chat_reply(chat: *mut LlamaChat, request: *const c_char, on_event: EventFn, user: *mut c_void) -> *mut c_char;
+    pub fn llama_shim_chat_reply(
+        chat: *mut LlamaChat,
+        request: *const c_char,
+        on_event: EventFn,
+        user: *mut c_void,
+    ) -> *mut c_char;
 }
 
 #[cfg(test)]
