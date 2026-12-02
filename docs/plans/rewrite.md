@@ -74,6 +74,10 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] Check Rig 0.47.1's agent API before porting, and write ADRs for the step loop (0013, on rig-agent's hook) and for deferred tools (0014).
 - [ ] Test the agent loop against a mock model, and test every tool.
 
+### Rule for the ai merge
+- [ ] All prompt text lives in `ai::prompts`, one file per prompt, byte-identical to the old app's; `agent/`, `tools/`, `providers/` and `structured/` keep only logic and call the builders. Check every file at merge.
+- [ ] Model-facing text that names the app ("In Roci's chat…", "no text Roci can read") takes the display name from the identity values (ADR 0012) instead of the literal name.
+
 ## Step 4 — `crates/api`
 - [ ] Write `Backend` with async `verb_noun` methods grouped by domain: sessions, chat, meetings, recording, transcription, search, knowledge, memories, library, models, providers, mcp, settings and secrets.
 - [ ] Add `capabilities()` and `subscribe_events()`.
