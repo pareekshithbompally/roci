@@ -89,8 +89,8 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] Return `ApiError { code, message }` for every error, with stable snake_case codes, and test the code mapping.
 
 ## Step 5 — `crates/ffi`, `crates/cli`, scripts
-- [ ] Make `ffi` the UniFFI exports of Backend, its types, its streams and the `AppleOnDeviceModel` callback interface, with no logic. It is the only crate that depends on uniffi.
-- [ ] Write `scripts/build-xcframework.sh`. It builds for aarch64-apple-darwin, writes the XCFramework to `app/Sources/FFI/`, and writes the generated Swift to `app/Sources/Bindings/`.
+- [x] Make `ffi` the UniFFI exports of Backend, its types, its streams and the `AppleOnDeviceModel` callback interface, with no logic. It is the only crate that depends on uniffi.
+- [x] Write `scripts/build-xcframework.sh`. It builds for aarch64-apple-darwin, writes the XCFramework to `app/Sources/FFI/`, and writes the generated Swift to `app/Sources/Bindings/`.
 - [x] Give `cli` three commands: `chat "<prompt>"`, `search "<q>"` and `meetings list`.
 
 ## Step 6 — Repo cleanup
@@ -102,10 +102,10 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [x] Do not create `crates/server` or anything else for iOS.
 
 ## Done when
-- [ ] `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` all pass.
+- [x] `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` all pass.
 - [x] Tests cover the agent loop, every tool, hybrid search ranking, graph queries, opening an existing database, and ApiError codes.
 - [x] `cargo run -p roci-cli -- chat "..."` streams an answer with tool calls, once on a cloud provider and once on llama_local (OpenAI gpt-4.1-mini and Gemma 4 E4B in-process, both calling `find`).
-- [ ] `scripts/build-xcframework.sh` produces the XCFramework and the Bindings.
+- [x] `scripts/build-xcframework.sh` produces the XCFramework and the Bindings.
 - [x] `docs/architecture.md` and `docs/migration.md` are complete, with no "TBD".
 
 ## Test setup (checked 2026-12-02)
