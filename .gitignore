@@ -38,3 +38,7 @@ AUDIT.md
 .playwright-mcp/
 generated_images/
 
+
+# Patch leftovers
+*.orig
+*.rej
