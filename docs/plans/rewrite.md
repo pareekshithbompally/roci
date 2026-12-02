@@ -78,7 +78,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 
 ### Rule for the ai merge
 - [x] All prompt text lives in `ai::prompts`, one file per prompt, byte-identical to the old app's; `agent/`, `tools/`, `providers/` and `structured/` keep only logic and call the builders. Check every file at merge.
-- [ ] Model-facing text that names the app ("In Roci's chat…", "no text Roci can read") takes the display name from the identity values (ADR 0012) instead of the literal name.
+- [x] Model-facing text that names the app ("In Roci's chat…", "no text Roci can read") takes the display name from the identity values (ADR 0012) instead of the literal name.
 
 ## Step 4 — `crates/api`
 - [ ] Write `Backend` with async `verb_noun` methods grouped by domain: sessions, chat, meetings, recording, transcription, search, knowledge, memories, library, models, providers, mcp, settings and secrets.

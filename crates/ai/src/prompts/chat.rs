@@ -58,6 +58,8 @@ pub struct ChatPromptOptions<'a> {
     pub time_context: &'a str,
     /// What the user set in Personalization.
     pub personalization: Option<&'a PromptPersonalization>,
+    /// The app's display name, from the identity values (docs/adr/0012).
+    pub app_name: &'a str,
 }
 
 /// Each modality as the prompt names it; embeddings aren't something a chat reads or writes.
@@ -104,7 +106,7 @@ fn has_tools(tools: &ChatToolset) -> bool {
     tools.meetings || tools.web_search || !list_deferred_tools(tools).is_empty()
 }
 
-fn make_identity(meeting_count: usize, modalities: &ChatModalities, tools: &ChatToolset) -> String {
+fn make_identity(app_name: &str, meeting_count: usize, modalities: &ChatModalities, tools: &ChatToolset) -> String {
     let meetings = format!(
         "{meeting_count} {} recorded",
         if meeting_count == 1 { "meeting" } else { "meetings" }
@@ -119,7 +121,7 @@ fn make_identity(meeting_count: usize, modalities: &ChatModalities, tools: &Chat
         }
     }
     format!(
-        "You are Roci, the user's assistant in Roci, a private meeting-notes app on their Mac, iPhone and iPad ({meetings}).\nYou read {} and write {}.",
+        "You are {app_name}, the user's assistant in {app_name}, a private meeting-notes app on their Mac, iPhone and iPad ({meetings}).\nYou read {} and write {}.",
         list_of(&list_words(&modalities.input)),
         list_of(&writes)
     )
@@ -271,7 +273,12 @@ pub fn make_chat_system_prompt(options: &ChatPromptOptions<'_>) -> String {
     let personalization = options.personalization.unwrap_or(&none);
     join_present(
         [
-            Some(make_identity(options.meeting_count, options.modalities, options.tools)),
+            Some(make_identity(
+                options.app_name,
+                options.meeting_count,
+                options.modalities,
+                options.tools,
+            )),
             Some(make_how_to_work(options.tools, options.meeting_count)),
             Some(make_answer_style(personalization)),
             Some(make_rules(options.tools)),

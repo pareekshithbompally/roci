@@ -4,6 +4,7 @@
 //! memories are matched word for word (a short list, already in chat's prompt); knowledge (people, projects, topics…) by
 //! name in the graph. Every result carries the id `read` and the suggest tools take.
 
+use crate::prompts::tool_results::{make_find_scopes, make_memory_off, make_unsearchable_document};
 use std::collections::HashSet;
 
 use futures::future::BoxFuture;
@@ -85,7 +86,7 @@ impl AgentTool for FindTool {
                 "in": {
                     "type": "string",
                     "enum": SCOPES,
-                    "description": "meetings: what was said or decided. chats: only when the user means an earlier chat. documents: the files the user added to Knowledge, or one attached to this chat (give its document id), searched passage by passage, each with its page. todos: their to-dos. memories: what Roci remembers. knowledge: the people, organizations, projects, events and topics across meetings and memory, each with how many meetings discussed it; read one by its id for everything about it."
+                    "description": make_find_scopes(&self.data.app_name)
                 },
                 "query": { "type": "string", "minLength": 1, "description": "Words to look for: topics, names, keywords. Leave out to list the newest." },
                 "from_date": { "type": "string", "description": "meetings without a query: only those on or after this day, YYYY-MM-DD." },
@@ -449,10 +450,7 @@ impl FindTool {
     async fn first_pages_of(&self, path: &str) -> ToolResult {
         let document = read_document(&self.data.indexer, path).await;
         let Some(document) = document.filter(|d| !d.text.is_empty()) else {
-            return ok_counted(
-                "Nothing in that document can be searched: it has no text Roci can read (a scan?), or it is gone.",
-                0,
-            );
+            return ok_counted(make_unsearchable_document(&self.data.app_name), 0);
         };
         let citation = DocumentCitation {
             path: path.to_owned(),
@@ -588,7 +586,7 @@ impl FindTool {
 
     async fn find_memories(&self, query: Option<&str>) -> Result<ToolResult> {
         if !self.data.memory_on {
-            return Ok(ok_counted("Memory is off in Roci.", 0));
+            return Ok(ok_counted(make_memory_off(&self.data.app_name), 0));
         }
         let graph = self
             .data
@@ -844,7 +842,7 @@ mod tests {
         let tool = FindTool::new(data);
         assert_eq!(
             find(&tool, json!({"in": "memories"})).await.content,
-            "Memory is off in Roci."
+            "Memory is off in TestApp."
         );
     }
 

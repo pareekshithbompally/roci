@@ -9,6 +9,7 @@ pub mod personalization;
 pub mod schema_in_prompt;
 pub mod templates;
 pub mod temporal;
+pub mod tool_results;
 pub mod transcript;
 pub mod transcription;
 
@@ -61,9 +62,29 @@ mod tests {
 
     const EXPECTED: &str = include_str!("prompts/fixtures/expected.json");
 
+    /// The root Cargo.toml, whose `[workspace.metadata.identity]` holds the app's display name (docs/adr/0012).
+    const WORKSPACE_MANIFEST: &str = include_str!("../../../Cargo.toml");
+
+    /// The app's display name from the identity values, so these tests stay valid if the app is renamed.
+    fn read_display_name() -> String {
+        let identity = WORKSPACE_MANIFEST
+            .split("[workspace.metadata.identity]")
+            .nth(1)
+            .expect("the root Cargo.toml has [workspace.metadata.identity]");
+        identity
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("display_name = "))
+            .map(|value| value.trim_matches('"').to_string())
+            .expect("the identity values name the display name")
+    }
+
+    /// The old builders' text for `name`, with the app's name (`{app_name}` in the fixture) filled in.
     fn expected(name: &str) -> String {
         let all: Value = serde_json::from_str(EXPECTED).unwrap_or_default();
-        all[name].as_str().unwrap_or_default().to_string()
+        all[name]
+            .as_str()
+            .unwrap_or_default()
+            .replace("{app_name}", &read_display_name())
     }
 
     fn berlin() -> TimeZone {
@@ -117,6 +138,7 @@ mod tests {
         };
         let personalization = full();
         let prompt = make_chat_system_prompt(&ChatPromptOptions {
+            app_name: &read_display_name(),
             tools: &all,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Image, Modality::Pdf],
@@ -128,6 +150,7 @@ mod tests {
         });
         assert_eq!(prompt, expected("chat_all"));
         let none = make_chat_system_prompt(&ChatPromptOptions {
+            app_name: &read_display_name(),
             tools: &NO_TOOLS,
             modalities: &ChatModalities {
                 input: vec![Modality::Text],
@@ -150,6 +173,7 @@ mod tests {
             ..Default::default()
         };
         let one = make_chat_system_prompt(&ChatPromptOptions {
+            app_name: &read_display_name(),
             tools: &web,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Audio, Modality::Video],
@@ -274,7 +298,7 @@ mod tests {
         assert_eq!(make_unreadable_file_text("a.bin"), expected("unreadable"));
         assert_eq!(make_attached_meetings_text("## Meeting: Sync"), expected("meetings"));
         assert_eq!(
-            make_terminology_hint(&["Acme".into(), "Roci".into()]),
+            make_terminology_hint(&["Acme".into(), read_display_name()]),
             Some(expected("hint"))
         );
         assert_eq!(format_temporal_context(&now()), expected("temporal"));

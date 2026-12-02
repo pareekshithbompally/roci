@@ -267,6 +267,8 @@ pub struct ToolData {
     pub live: Option<Arc<dyn LiveTranscript>>,
     /// Memory is on in Settings (find in memories says so when off).
     pub memory_on: bool,
+    /// The app's display name, from the identity values (docs/adr/0012): some tool texts name the app.
+    pub app_name: String,
 }
 
 /// Passed to every call: who confirms a write, and the chat the call is part of (none for an MCP agent's call).
@@ -907,6 +909,7 @@ pub(crate) mod testing {
             indexer,
             live: None,
             memory_on: true,
+            app_name: "TestApp".to_string(),
         }
     }
 
@@ -1093,8 +1096,10 @@ mod tests {
         );
         assert!(description("suggest_todo").contains("task"));
         // Every to-do change is confirmed the same way, scoped to chat (MCP agents read these too).
-        assert!(description("suggest_todo").contains(suggest_todo::CONFIRMED_ON_A_CARD));
-        assert!(suggest_todo::CONFIRMED_ON_A_CARD.contains("In Roci's chat"));
+        assert!(
+            description("suggest_todo").contains(&crate::prompts::tool_results::make_confirmed_on_a_card("TestApp"))
+        );
+        assert!(description("suggest_todo").contains("In TestApp's chat"));
         // find, then read only when the find did not answer.
         assert!(description("find").contains("read one only when the snippets do not answer"));
         assert!(description("read").contains("by the id find returned"));

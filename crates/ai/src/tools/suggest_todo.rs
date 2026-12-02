@@ -21,10 +21,6 @@ pub const SUGGEST_TODO_TOOL: &str = "suggest_todo";
 
 const ACTIONS: [&str; 3] = ["add", "update", "delete"];
 
-/// How a to-do change happens in the app's chat (the same description goes to MCP agents, whose changes save at once, so it
-/// names chat).
-pub const CONFIRMED_ON_A_CARD: &str = "In Roci's chat the user confirms it on a card before it is saved: there, say you proposed it, never that it is done.";
-
 /// What a to-do change does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -212,7 +208,8 @@ impl AgentTool for SuggestTodoTool {
 
     fn description(&self) -> String {
         format!(
-            "Suggest one to-do change. add: when the user asks to add a task, or to be reminded to do something. update: give only what changes (done=true finishes it). delete: remove it for good. todo_id comes from find. {CONFIRMED_ON_A_CARD}"
+            "Suggest one to-do change. add: when the user asks to add a task, or to be reminded to do something. update: give only what changes (done=true finishes it). delete: remove it for good. todo_id comes from find. {}",
+            crate::prompts::tool_results::make_confirmed_on_a_card(&self.data.app_name)
         )
     }
 

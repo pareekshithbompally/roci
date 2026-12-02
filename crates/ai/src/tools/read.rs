@@ -3,6 +3,7 @@
 //! its relations, the meetings that discussed it), by the id `find` returned; read from the database as it is now, and a
 //! meeting being recorded reads its transcript so far.
 
+use crate::prompts::tool_results::make_unreadable_document;
 use futures::future::BoxFuture;
 use roci_core::knowledge::{EntityId, get_entity};
 use roci_core::meetings::MeetingId;
@@ -370,7 +371,7 @@ impl ReadTool {
         };
         let header = format!("## Document: {}{pages} — ID: {path}", document.name);
         let body = if document.text.is_empty() {
-            "It has no text Roci can read (a scan?): ask the user to send it whole."
+            &make_unreadable_document(&self.data.app_name)
         } else {
             &document.text
         };
