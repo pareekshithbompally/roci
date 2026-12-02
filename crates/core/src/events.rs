@@ -118,6 +118,13 @@ pub enum Event {
     SettingChanged { key: String },
     /// Permissions changed (a prompt was answered).
     PermissionsChanged,
+
+    // mcp
+    /// A connected MCP server connected, disconnected, reconnected or changed its tools: read its status and tools
+    /// again.
+    McpServerUpdated { server: String },
+    /// Our own MCP server's state changed (listening, or an agent connected or left): read its status again.
+    McpHostChanged,
 }
 
 /// The sending side of the event stream. Cheap to clone; every clone sends to the same subscribers.

@@ -1,9 +1,10 @@
-//! The prompts: chat, chat extras (titles and follow-ups), meeting analysis, personalization and templates, the
-//! transcript's reading guide, dates and times for prompts, and the @-mentioned meetings as prompt text. Every builder
-//! writes the same text the app always sent for the same inputs.
+//! The prompts: chat, chat extras (titles and follow-ups), our MCP server's instructions, meeting analysis,
+//! personalization and templates, the transcript's reading guide, dates and times for prompts, and the @-mentioned
+//! meetings as prompt text. Every builder writes the same text the app always sent for the same inputs.
 
 pub mod chat;
 pub mod chat_extras;
+pub mod mcp_server;
 pub mod meetings;
 pub mod personalization;
 pub mod schema_in_prompt;
@@ -21,6 +22,7 @@ pub use chat::{
 pub use chat_extras::{
     ChatExtrasWant, build_chat_extras_prompt, make_chat_extras_input, make_chat_extras_instructions,
 };
+pub use mcp_server::make_mcp_server_instructions;
 pub use personalization::{
     NO_PERSONALIZATION, PersonalizationScope, PromptPersonalization, find_terms_within, make_personalization_sections,
     make_terminology_hint,
