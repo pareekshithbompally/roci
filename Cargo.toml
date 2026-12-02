@@ -43,6 +43,8 @@ sqlite-vec = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
 thiserror = "2"
 tracing = "0.1.44"
+# Where binaries send logs: a file in Paths.logs (the cli), never the terminal.
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "std"] }
 parking_lot = "0.12"
 futures = "0.3"
 # Prompt text: local dates and the IANA time zone name, as the TS prompts wrote them.

@@ -26,6 +26,10 @@ cargo run -p roci-cli -- search "launch date"
 cargo run -p roci-cli -- meetings list
 ```
 
+The CLI prints the answer on stdout and tool calls on stderr; its logs go to `<data>/logs/cli.log`. `LLAMA_LOG=debug`
+lets llama.cpp's and transcribe.cpp's own messages into that log; `--base-url` points `--model` at any OpenAI-compatible
+server.
+
 ## Helpers
 
 - `scripts/build-llama-server.sh` builds the `llama-server` binary the Mac app ships.

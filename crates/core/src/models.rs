@@ -9,6 +9,7 @@ pub mod engine;
 pub mod facts;
 pub mod gpu;
 pub mod llama_server;
+pub mod native_log;
 pub mod pricing;
 pub mod readings;
 pub mod registry;
