@@ -94,12 +94,12 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
 - [ ] Give `cli` three commands: `chat "<prompt>"`, `search "<q>"` and `meetings list`.
 
 ## Step 6 — Repo cleanup
-- [ ] Move `src/`, `index.*`, `package.json`, `package-lock.json` and the vite, tailwind, postcss and ts configs into `legacy/web/`.
-- [ ] Move the plugins' Swift sources into `legacy/swift/`.
-- [ ] Delete `src-tauri/`.
-- [ ] Write `ios/README.md` containing "Placeholder. iOS comes after macOS."
-- [ ] Update `.gitignore` (drop the `src-tauri` entries, add `target/` and `app/Sources/FFI/*.xcframework`) and `README.md`.
-- [ ] Do not create `crates/server` or anything else for iOS.
+- [x] Move `src/`, `index.*`, `package.json`, `package-lock.json` and the vite, tailwind, postcss and ts configs into `legacy/web/`.
+- [x] Move the plugins' Swift sources into `legacy/swift/`.
+- [x] Delete `src-tauri/`.
+- [x] Write `ios/README.md` containing "Placeholder. iOS comes after macOS."
+- [x] Update `.gitignore` (drop the `src-tauri` entries, add `target/` and `app/Sources/FFI/*.xcframework`) and `README.md`.
+- [x] Do not create `crates/server` or anything else for iOS.
 
 ## Done when
 - [ ] `cargo fmt --check`, `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` all pass.

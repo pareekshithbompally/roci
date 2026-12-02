@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128@2x.png" width="128" height="128" alt="Roci app icon">
+  <img src="legacy/swift/app/icons/128x128@2x.png" width="128" height="128" alt="Roci app icon">
 </p>
 
 <h1 align="center">Roci</h1>
@@ -19,8 +19,9 @@
 
 - **Records meetings.** On Mac, your microphone and the call's audio; on iPhone and iPad, the microphone. The transcript
   appears while you talk: word by word with a model that streams, every few seconds otherwise.
-- **Transcribes and summarizes** with the speech and text models you pick: a summary, action items and to-dos, and your
-  own notes filled in from what was said. Save a recording for later and summarize it when you want.
+- **Transcribes on your Mac and summarizes** with the text model you pick: a summary, action items and to-dos, and your
+  own notes filled in from what was said. Transcription never leaves the Mac (on-device models, Hex or Apple speech).
+  Save a recording for later and summarize it when you want.
 - **Chat.** Ask about your meetings, including the one you're recording, or about anything else, with any model you've
   added. Answers about meetings point back to the meeting and the moment. Add MCP servers, local or remote, to give chat
   more tools.
@@ -90,7 +91,9 @@ or later on Apple silicon.
 
 ## Build from source
 
-See [BUILDING.md](BUILDING.md) for what to install and how to build, run and test it.
+Roci is being rebuilt as a Rust backend (`crates/`) and a native Mac app (`app/`, `macos/`); the previous Tauri app is
+kept in `legacy/` for reference. See [BUILDING.md](BUILDING.md) for what to install and how to build and test it, and
+`docs/conventions.md` and `docs/architecture.md` for how the code is laid out.
 
 ## Contributing
 

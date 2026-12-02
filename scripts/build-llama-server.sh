@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Builds llama-server (src-tauri/engines/llama.cpp, on transcribe.cpp's ggml) into src-tauri/binaries: the helper Tauri
-# bundles on the Mac, where it runs on-device chat, search and read aloud. Rebuilt only when the engine sources change.
+# Builds llama-server (crates/core/vendor/llama.cpp, on transcribe.cpp's ggml) into target/llama-server-bin: the helper the
+# Mac app bundles and core::models runs for on-device chat, search and read aloud (docs/adr/0001, 0010). Rebuilt only when
+# the engine sources change.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENGINE="$ROOT_DIR/src-tauri/engines/llama.cpp"
-OUT="$ROOT_DIR/src-tauri/binaries"
+ENGINE="$ROOT_DIR/crates/core/vendor/llama.cpp"
+OUT="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/llama-server-bin"
 BIN="$OUT/llama-server-aarch64-apple-darwin"
-BUILD="${CARGO_TARGET_DIR:-$ROOT_DIR/src-tauri/target}/llama-server"
+BUILD="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/llama-server"
 STAMP="$OUT/llama-server.sources"
 
 SOURCES_HASH="$(find -L "$ENGINE" -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.m' -o -name '*.metal' -o -name 'CMakeLists.txt' -o -name '*.cmake' \) -print0 | sort -z | xargs -0 shasum | shasum | cut -d' ' -f1)"
