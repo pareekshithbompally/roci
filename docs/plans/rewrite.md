@@ -43,6 +43,7 @@ Versions confirmed on crates.io: rig-core 0.47.1 and rig-rmcp 0.47.1 (rig-rmcp n
   - Tauri paths become a `Paths` struct passed in at startup.
 - [ ] Open an existing database: a test builds a database with the 1.13.5 schema, and `core` opens it unchanged. Any schema change gets a migration in `core::store`.
 - [ ] Test hybrid search ranking and graph queries.
+- [ ] Test model downloads: resume with HTTP Range from the partial file, and the SHA-256 check before use (ADR 0008).
 - [ ] Run fmt, clippy `-D warnings` and the tests for this crate before moving on.
 
 ## Step 3 — `crates/ai` (Rig, pinned `=0.47.1`)

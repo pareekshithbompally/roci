@@ -394,5 +394,5 @@ Where the starting map in the brief was wrong, by the code:
 - `wake_lock.rs` and `permissions/{mod,state,macos,ios}.rs` are used by recording, so they go to core::recording, not Swift.
 - `call_detection`, `meeting_reminders`, the calendar and notifications plugins, and `document-reader` hold backend logic; see sections 4 and 5.
 - `rag` and `context-pipeline` are thin: search, chunking and embeddings are already in Rust.
-- `mcp/apps.rs` and the MCP Apps screens are dropped (ADR 0005).
+- `mcp/apps.rs` and the MCP Apps screens are deferred, not ported in Phase 1 (ADR 0005).
 - Deepgram and ElevenLabs have no Rust and no files of their own: they are entries in `provider.ts`, the transcription catalog and `vocabularyHints.ts`, removed there.
