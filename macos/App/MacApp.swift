@@ -11,16 +11,16 @@ struct MacApp: App {
         guard let identity = AppIdentity.fromBundle() else {
             fatalError("This build has no identity values: build it with scripts/build-macos.sh.")
         }
-        _session = State(initialValue: AppSession(identity: identity))
+        let session = AppSession(identity: identity)
+        _session = State(initialValue: session)
+        // Before the first event, so an answer that launched the app reaches the backend.
+        delegate.session = session
     }
 
     var body: some Scene {
         WindowGroup(session.identity.displayName) {
             RootView(session: session)
-                .task {
-                    delegate.session = session
-                    await session.start()
-                }
+                .task { await session.start() }
         }
     }
 }

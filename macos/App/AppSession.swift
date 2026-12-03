@@ -14,9 +14,22 @@ final class AppSession {
 
     private(set) var state: State = .starting
     let identity: AppIdentity
+    let notificationDelegate = NotificationDelegate()
+    private let eventKit = EventKitStore()
+    private var calendarObservers: [any NSObjectProtocol] = []
 
     init(identity: AppIdentity) {
         self.identity = identity
+    }
+
+    /// The Apple frameworks the backend uses (ADR 0020).
+    private var platform: PlatformServices {
+        PlatformServices(
+            onDeviceModel: FoundationOnDeviceModel(),
+            speechRecognizer: AnalyzerSpeechRecognizer(appName: identity.displayName),
+            pdfReader: PDFKitTextReader(),
+            calendar: EventKitCalendar(eventKit: eventKit),
+            notices: UserNotificationCenter())
     }
 
     var client: (any BackendClient)? {
@@ -36,7 +49,10 @@ final class AppSession {
             llamaServer: bundle.url(forAuxiliaryExecutable: "llama-server-aarch64-apple-darwin")?.path,
             mcpCommand: bundle.executablePath)
         do {
-            state = .ready(try await LocalClient.start(config: setup, platform: PlatformServices()))
+            let client = try await LocalClient.start(config: setup, platform: platform)
+            notificationDelegate.deliver { client.answerNotification($0) }
+            calendarObservers = eventKit.observeChanges { client.reportCalendarChanged() }
+            state = .ready(client)
         } catch let error as ClientError {
             state = .failed(error)
         } catch {
