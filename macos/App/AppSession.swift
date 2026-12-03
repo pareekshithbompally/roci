@@ -17,6 +17,7 @@ final class AppSession {
     let notificationDelegate = NotificationDelegate()
     private let eventKit = EventKitStore()
     private var calendarObservers: [any NSObjectProtocol] = []
+    private(set) var integrations: Integrations?
 
     init(identity: AppIdentity) {
         self.identity = identity
@@ -51,7 +52,13 @@ final class AppSession {
         do {
             let client = try await LocalClient.start(config: setup, platform: platform)
             notificationDelegate.deliver { client.answerNotification($0) }
-            calendarObservers = eventKit.observeChanges { client.reportCalendarChanged() }
+            let integrations = Integrations(client: client, identity: identity, eventKit: eventKit)
+            calendarObservers = eventKit.observeChanges {
+                client.reportCalendarChanged()
+                Task { @MainActor in integrations.remindersChanged() }
+            }
+            integrations.start()
+            self.integrations = integrations
             state = .ready(client)
         } catch let error as ClientError {
             state = .failed(error)

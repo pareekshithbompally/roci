@@ -14,7 +14,11 @@ extension MockClient {
                 language: "en", model: "mock", createdAt: now.addingTimeInterval(-hour)),
             summary: MeetingSummary(
                 overview: "The team reviewed the launch plan. The beta ships Friday.",
-                data: #"{"decisions":["Ship the beta on Friday"],"action_items":[{"text":"Finish the docs","owner":"Sam"}],"key_points":["Docs are still open"],"next_steps":[]}"#,
+                data: SummaryContent(
+                    overview: "The team reviewed the launch plan. The beta ships Friday.",
+                    keyDiscussionPoints: ["Docs are still open"], decisionsMade: ["Ship the beta on Friday"],
+                    actionItems: [.init(text: "Finish the docs", owner: "Sam")]
+                ).json,
                 createdAt: now.addingTimeInterval(-hour), updatedAt: now.addingTimeInterval(-hour)),
             recordings: [Recording(id: "rec-standup", filename: "standup.wav", durationSeconds: 1800, createdAt: now)],
             notes: [], todos: [])
