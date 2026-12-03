@@ -43,6 +43,45 @@ public final class MockClient: BackendClient {
 
     private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
 
+    /// A reply's stored `data` (AI SDK parts, as the backend saves them) from the events it streamed.
+    static func storedData(of script: [ChatEvent]) -> String {
+        var parts: [[String: Any]] = [["type": "step-start"]]
+        for event in script {
+            switch event {
+            case .textDelta(let text), .reasoningDelta(let text):
+                let type = if case .textDelta = event { "text" } else { "reasoning" }
+                if parts.last?["type"] as? String == type, let current = parts.last?["text"] as? String {
+                    parts[parts.count - 1]["text"] = current + text
+                } else {
+                    parts.append(["type": type, "text": text])
+                }
+            case .toolCallStarted(let id, let name, let input):
+                parts.append([
+                    "type": "tool-" + name, "toolCallId": id, "state": "input-available",
+                    "input": (try? JSONSerialization.jsonObject(with: Data(input.utf8))) ?? [:],
+                ])
+            case .toolCallFinished(let id, let name, let content, let isError, let resultJson):
+                let result = (try? JSONSerialization.jsonObject(with: Data(resultJson.utf8))) as? [String: Any]
+                let output: [String: Any] = ["content": content, "isError": isError, "meta": result?["meta"] ?? [:]]
+                if let index = parts.firstIndex(where: { $0["toolCallId"] as? String == id }) {
+                    parts[index]["state"] = "output-available"
+                    parts[index]["output"] = output
+                } else {
+                    parts.append([
+                        "type": "tool-" + name, "toolCallId": id, "state": "output-available", "input": [:],
+                        "output": output,
+                    ])
+                }
+            case .sourcesFound(let sources):
+                parts += sources.map { ["type": "source-url", "url": $0.url, "title": $0.title ?? ""] }
+            case .finished:
+                break
+            }
+        }
+        let object: [String: Any] = ["parts": parts, "metadata": ["provider": "mock", "model": "mock"]]
+        return (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
     // MARK: Lifecycle
 
     public func capabilities() -> Capabilities { store.withLock { $0.capabilities } }
@@ -87,8 +126,8 @@ public final class MockClient: BackendClient {
                 ChatMessage(id: UUID().uuidString, seq: seq, role: "user", text: input.text, createdAt: now))
             chat.messages.append(
                 ChatMessage(
-                    id: messageId, seq: seq + 1, role: "assistant", text: text, provider: "mock", model: "mock",
-                    createdAt: now))
+                    id: messageId, seq: seq + 1, role: "model", text: text, provider: "mock", model: "mock",
+                    data: Self.storedData(of: script), createdAt: now))
             chat.lastMessageAt = now
             state.chats[sessionId] = chat
         }

@@ -1,0 +1,116 @@
+import Client
+import Foundation
+import Testing
+
+@testable import Features
+
+@MainActor @Suite struct ChatViewModelTests {
+    /// Sends `text` and waits for the reply to finish.
+    private func send(_ text: String, on model: ChatViewModel) async {
+        model.draft = text
+        model.send()
+        while model.isStreaming { await Task.yield() }
+    }
+
+    @Test func sendingStreamsAReplyAndNamesTheChat() async {
+        let client = MockClient()
+        let model = ChatViewModel(client: client)
+        var created: String?
+        model.onCreated = { created = $0 }
+        await model.start()
+        await send("hello", on: model)
+        #expect(model.sessionId != nil)
+        #expect(created == model.sessionId)
+        #expect(model.turns.map(\.isUser) == [true, false])
+        #expect(model.turns.last?.text == "You said: hello")
+        #expect(model.draft.isEmpty)
+        #expect(model.isModelLocked)
+        model.stop()
+    }
+
+    @Test func toolCallsReasoningAndSourcesAreKept() async {
+        let client = MockClient()
+        client.update {
+            $0.chatScript = [
+                .reasoningDelta("Looking"), .toolCallStarted(callId: "c1", toolName: "find", inputJson: #"{"q":"x"}"#),
+                .toolCallFinished(
+                    callId: "c1", toolName: "find", content: "1 meeting", isError: false,
+                    resultJson: #"{"meta":{"tool_name":"find","execution_ms":12,"result_count":1}}"#),
+                .textDelta("Found it."), .sourcesFound([WebSource(url: "https://example.com", title: "Example")]),
+            ]
+        }
+        let model = ChatViewModel(client: client)
+        await send("find x", on: model)
+        let reply = model.turns.last
+        #expect(reply?.text == "Found it.")
+        #expect(reply?.toolCalls.first?.output?.meta?.executionMs == 12)
+        #expect(reply?.toolCalls.first?.input["q"] as? String == "x")
+        #expect(reply?.sources.map(\.url) == ["https://example.com"])
+        #expect(reply?.parts.contains(.reasoning("Looking")) == true)
+    }
+
+    @Test func aFailedReplyShowsItsError() async {
+        let client = MockClient()
+        client.update { $0.failures["streamChat"] = ClientError(code: .unauthorized, detail: "401") }
+        let model = ChatViewModel(client: client)
+        await send("hi", on: model)
+        #expect(model.failure?.recovery == .openSettings(.providers))
+        #expect(model.turns.map(\.isUser) == [true])
+        #expect(!model.isStreaming)
+    }
+
+    @Test func emptyDraftDoesNotSend() {
+        let model = ChatViewModel(client: MockClient())
+        model.draft = "   "
+        #expect(!model.canSend)
+        model.send()
+        #expect(model.turns.isEmpty)
+    }
+
+    @Test func loadsAnExistingChat() async {
+        let model = ChatViewModel(client: MockClient.demo(), sessionId: "chat-launch")
+        await model.start()
+        #expect(model.title == "Launch checklist")
+        #expect(model.turns.count == 2)
+        #expect(model.turns.last?.modelLabel == "mock · mock")
+        model.stop()
+    }
+
+    @Test func approvalsArriveAndAreAnswered() async throws {
+        let client = MockClient()
+        let model = ChatViewModel(client: client)
+        await model.start()
+        let request = ApprovalRequest(approvalId: "a1", kind: "todo", proposalJson: "{}")
+        client.send(.approvalRequested(request))
+        while model.approvals.isEmpty { await Task.yield() }
+        await model.answer(request, approved: true)
+        #expect(model.approvals.isEmpty)
+        #expect(client.state.calls.contains("answerApproval"))
+        model.stop()
+    }
+
+    @Test func choosingAModelSavesItUntilTheChatAnswers() async {
+        let client = MockClient.demo()
+        let model = ChatViewModel(client: client)
+        await model.start()
+        #expect(model.selectedChoice?.label == "GPT-4.1 mini")
+        let other = ModelChoice(value: "openai:o4", provider: "openai", modelId: "o4", label: "o4", ready: true)
+        await model.choose(model: other)
+        #expect(client.state.settings["chatModel"] == #""openai:o4""#)
+        await send("hi", on: model)
+        await model.choose(model: ModelChoice(value: "x:y", provider: "x", modelId: "y", label: "y", ready: true))
+        #expect(model.selectedModel == "openai:o4")
+        model.stop()
+    }
+
+    @Test func suggestionsComeFromTheLastReply() async {
+        let client = MockClient()
+        let model = ChatViewModel(client: client)
+        await send("hi", on: model)
+        #expect(model.suggestions.isEmpty)
+        model.send(suggestion: "Tell me more")
+        while model.isStreaming { await Task.yield() }
+        #expect(model.turns.count == 4)
+        #expect(model.turns[2].text == "Tell me more")
+    }
+}

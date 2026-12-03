@@ -22,8 +22,14 @@ public final class ShellViewModel {
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
 
+    /// Tool calls show in replies (General › Tool Activity).
+    public private(set) var showToolActivity = true
+
     private static let pageSize = 50
     private var listening: Task<Void, Never>?
+    /// Chats kept while the window runs, so leaving and coming back keeps a streaming reply.
+    private var chats: [String: ChatViewModel] = [:]
+    private var draftChat: ChatViewModel?
 
     public init(client: any BackendClient, appName: String) {
         self.client = client
@@ -35,6 +41,7 @@ public final class ShellViewModel {
     public func start() async {
         await reloadHistory()
         recorder = (try? await client.getRecorderState()) ?? .idle
+        showToolActivity = (try? await client.readSetting(.hideToolCalls, as: Bool.self)) != true
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
@@ -52,7 +59,28 @@ public final class ShellViewModel {
     // MARK: Commands
 
     public func newChat() {
+        draftChat = nil
         destination = .newChat
+    }
+
+    /// The chat for `destination` (`.newChat` or `.chat`): the same instance each time it is shown.
+    public func chatModel(for destination: Destination) -> ChatViewModel {
+        if case .chat(let id) = destination {
+            if let model = chats[id] { return model }
+            let model = ChatViewModel(client: client, sessionId: id)
+            chats[id] = model
+            return model
+        }
+        if let draftChat { return draftChat }
+        let model = ChatViewModel(client: client)
+        model.onCreated = { [weak self, weak model] id in
+            guard let self, let model else { return }
+            chats[id] = model
+            draftChat = nil
+            if self.destination == .newChat { self.destination = .chat(id: id) }
+        }
+        draftChat = model
+        return model
     }
 
     public func open(_ destination: Destination) {
@@ -168,11 +196,17 @@ public final class ShellViewModel {
 
     private func receive(_ event: AppEvent) async {
         switch event {
-        case .meetingUpdated, .chatSaved, .chatDeleted, .lagged:
+        case .meetingUpdated, .chatSaved, .lagged:
             await reloadHistory()
         case .meetingDeleted(let id):
             if destination == .meeting(id: id) { destination = .newChat }
             await reloadHistory()
+        case .chatDeleted(let id):
+            chats[id] = nil
+            if destination == .chat(id: id) { destination = .newChat }
+            await reloadHistory()
+        case .settingChanged(let key) where key == SettingKey.hideToolCalls.rawValue:
+            showToolActivity = (try? await client.readSetting(.hideToolCalls, as: Bool.self)) != true
         case .recordingStarted, .recordingStopped, .recordingPauseChanged:
             recorder = (try? await client.getRecorderState()) ?? recorder
         default:

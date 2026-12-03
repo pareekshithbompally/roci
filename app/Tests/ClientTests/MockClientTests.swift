@@ -20,7 +20,7 @@ import Testing
         #expect(text == "You said: hello")
         #expect(finished)
         let chat = try await client.getChat(id: reply.sessionId)
-        #expect(chat.messages.map(\.role) == ["user", "assistant"])
+        #expect(chat.messages.map(\.role) == ["user", "model"])
     }
 
     @Test func queuedFailureThrowsOnce() async throws {

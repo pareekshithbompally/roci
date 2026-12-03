@@ -1,0 +1,263 @@
+import Client
+import Foundation
+import Observation
+
+/// A chat: its messages, the reply streaming in, the composer, the model picker, and the approvals the model asks for.
+@Observable @MainActor
+public final class ChatViewModel {
+    public let client: any BackendClient
+    public private(set) var sessionId: String?
+    /// The meeting this chat is about (a meeting's chat panel).
+    public let meetingId: String?
+    public private(set) var title = ""
+    public private(set) var turns: [ChatTurn] = []
+    public private(set) var isLoading = false
+    public private(set) var isStreaming = false
+    /// The reply failed: shown under the conversation with its recovery.
+    public private(set) var failure: ClientError?
+
+    public var draft = ""
+    public var mentions: [Meeting] = []
+    public var reasoningEffort: ReasoningEffort = .providerDefault
+    public private(set) var modelChoices = ModelChoices(groups: [], needsSetup: [])
+    public private(set) var selectedModel: String?
+    /// To-do and memory proposals waiting for an answer.
+    public private(set) var approvals: [ApprovalRequest] = []
+    /// MCP tool calls waiting for permission, oldest first.
+    public private(set) var mcpApprovals: [McpApprovalRequest] = []
+    /// A local model loading before the reply can start.
+    public private(set) var loadingModel = false
+
+    /// Called when a new chat gets its id, so the window can show it as that chat.
+    public var onCreated: ((String) -> Void)?
+
+    private var streaming: Task<Void, Never>?
+    private var listening: Task<Void, Never>?
+    private var pending: [ChatEvent] = []
+    private var flushScheduled = false
+
+    public init(client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil) {
+        self.client = client
+        self.sessionId = sessionId
+        self.meetingId = meetingId
+    }
+
+    /// The chat has answered: its model stays the one it started with.
+    public var isModelLocked: Bool { turns.contains { !$0.isUser && !$0.isError } }
+
+    public var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isStreaming
+    }
+
+    /// The last reply's follow-up suggestions.
+    public var suggestions: [String] {
+        guard !isStreaming, let last = turns.last, !last.isUser else { return [] }
+        return last.suggestions
+    }
+
+    public func start() async {
+        await loadModels()
+        if let sessionId, !isStreaming { await load(sessionId) }
+        guard listening == nil else { return }
+        let events = client.events()
+        listening = Task { [weak self] in
+            for await event in events {
+                self?.receive(event)
+            }
+        }
+    }
+
+    public func stop() {
+        listening?.cancel()
+        listening = nil
+    }
+
+    // MARK: Sending
+
+    public func send() {
+        guard canSend else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = ""
+        send(text)
+    }
+
+    /// Sends a follow-up suggestion as the next message.
+    public func send(suggestion: String) {
+        guard !isStreaming else { return }
+        send(suggestion)
+    }
+
+    private func send(_ text: String) {
+        failure = nil
+        var question = ChatTurn(id: "local-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
+        question.mentions = mentions
+        var reply = ChatTurn(id: "reply-\(UUID().uuidString)", isUser: false, parts: [])
+        reply.isStreaming = true
+        turns.append(question)
+        turns.append(reply)
+        let input = ChatInput(
+            sessionId: sessionId, text: text, meetingId: meetingId, mentionedMeetingIds: mentions.map(\.id),
+            reasoningEffort: reasoningEffort)
+        mentions = []
+        isStreaming = true
+        streaming = Task { [weak self] in
+            await self?.stream(input)
+        }
+    }
+
+    /// Stops the reply; what was written is kept.
+    public func stopReply() {
+        streaming?.cancel()
+    }
+
+    private func stream(_ input: ChatInput) async {
+        defer {
+            flush()
+            isStreaming = false
+            loadingModel = false
+            if let last = turns.indices.last { turns[last].isStreaming = false }
+        }
+        do {
+            let reply = try await client.streamChat(input)
+            if sessionId == nil {
+                sessionId = reply.sessionId
+                onCreated?(reply.sessionId)
+            }
+            for try await event in reply.events {
+                pending.append(event)
+                scheduleFlush()
+            }
+            flush()
+            await load(reply.sessionId)
+        } catch let error as ClientError {
+            flush()
+            if !error.isCancellation { failure = error }
+            if let last = turns.indices.last, turns[last].parts.isEmpty { turns.removeLast() }
+        } catch is CancellationError {
+        } catch {
+            failure = ClientError(code: .internal, detail: String(describing: error))
+        }
+    }
+
+    /// Streamed events are applied once per frame, so a fast stream redraws at the display's rate, not per token.
+    private func scheduleFlush() {
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(16))
+            self?.flush()
+        }
+    }
+
+    private func flush() {
+        flushScheduled = false
+        guard !pending.isEmpty, let last = turns.indices.last, !turns[last].isUser else {
+            pending = []
+            return
+        }
+        var reply = turns[last]
+        for event in pending {
+            switch event {
+            case .textDelta(let text): reply.append(text: text, reasoning: false)
+            case .reasoningDelta(let text): reply.append(text: text, reasoning: true)
+            case .toolCallStarted(let id, let name, let input):
+                reply.update(ToolCall(id: id, name: name, inputJson: input))
+            case .toolCallFinished(let id, let name, let content, let isError, let resultJson):
+                let existing = reply.toolCalls.first { $0.id == id }
+                let meta = Self.meta(fromResult: resultJson)
+                reply.update(
+                    ToolCall(
+                        id: id, name: name, inputJson: existing?.inputJson ?? "{}",
+                        output: .init(content: content, isError: isError, meta: meta)))
+            case .sourcesFound(let sources): reply.parts += sources.map(ChatPart.source)
+            case .finished: reply.isStreaming = false
+            }
+        }
+        pending = []
+        loadingModel = false
+        turns[last] = reply
+    }
+
+    private static func meta(fromResult json: String) -> ToolResultMeta? {
+        guard let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
+            let meta = object["meta"]
+        else { return nil }
+        return ToolResultMeta.decode(meta)
+    }
+
+    // MARK: Loading
+
+    func load(_ id: String) async {
+        isLoading = turns.isEmpty
+        defer { isLoading = false }
+        do {
+            let chat = try await client.getChat(id: id)
+            title = chat.title
+            let mentionsById = Dictionary(turns.map { ($0.text, $0.mentions) }, uniquingKeysWith: { first, _ in first })
+            turns = chat.messages.map { message in
+                var turn = ChatTurn(message)
+                if turn.isUser { turn.mentions = mentionsById[turn.text] ?? [] }
+                return turn
+            }
+        } catch let error as ClientError {
+            if turns.isEmpty { failure = error }
+        } catch {}
+    }
+
+    // MARK: Models
+
+    public func loadModels() async {
+        modelChoices = (try? await client.listModelChoices(.chat)) ?? modelChoices
+        selectedModel = try? await client.readSetting(.chatModel, as: String.self)
+    }
+
+    /// Picks the chat model (the default for new chats).
+    public func choose(model: ModelChoice) async {
+        guard !isModelLocked, model.ready else { return }
+        selectedModel = model.value
+        try? await client.writeSetting(.chatModel, model.value)
+    }
+
+    public var selectedChoice: ModelChoice? {
+        modelChoices.groups.flatMap(\.choices).first { $0.value == selectedModel }
+    }
+
+    // MARK: Approvals
+
+    public func answer(_ approval: ApprovalRequest, approved: Bool, editedText: String? = nil) async {
+        approvals.removeAll { $0.approvalId == approval.approvalId }
+        do {
+            try await client.answerApproval(approvalId: approval.approvalId, approved: approved, editedText: editedText)
+        } catch let error as ClientError {
+            failure = error
+        } catch {}
+    }
+
+    public func answer(_ request: McpApprovalRequest, decision: McpDecision) async {
+        mcpApprovals.removeAll { $0.callId == request.callId }
+        do {
+            try await client.answerMcpApproval(callId: request.callId, decision: decision)
+        } catch let error as ClientError {
+            failure = error
+        } catch {}
+    }
+
+    private func receive(_ event: AppEvent) {
+        switch event {
+        case .chatSaved(let id) where id == sessionId && !isStreaming:
+            Task { await load(id) }
+        case .approvalRequested(let request) where request.sessionId == nil || request.sessionId == sessionId:
+            approvals.append(request)
+        case .mcpApprovalRequested(let request) where isStreaming:
+            mcpApprovals.append(request)
+        case .modelLoadStarted where isStreaming:
+            loadingModel = true
+        case .modelLoadChanged:
+            loadingModel = false
+        case .lagged:
+            if let sessionId, !isStreaming { Task { await load(sessionId) } }
+        default:
+            break
+        }
+    }
+}

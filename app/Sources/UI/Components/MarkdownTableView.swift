@@ -1,0 +1,56 @@
+import AppKit
+import SwiftUI
+
+/// A Markdown table as a grid, with copy as Markdown or tab-separated values.
+struct MarkdownTableView: View {
+    let header: [String]
+    let rows: [[String]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.small) {
+                    GridRow {
+                        ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
+                            MarkdownView.inline(cell).font(Typography.heading)
+                        }
+                    }
+                    Divider()
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        GridRow {
+                            ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                                MarkdownView.inline(cell)
+                            }
+                        }
+                    }
+                }
+                .padding(Spacing.medium)
+            }
+            .background(Palette.fill, in: .rect(cornerRadius: Radius.medium))
+            .contextMenu {
+                Button("Copy as Markdown") { copy(markdown) }
+                Button("Copy as TSV") { copy(separated(by: "\t")) }
+                Button("Copy as CSV") { copy(separated(by: ",")) }
+            }
+        }
+    }
+
+    private var markdown: String {
+        let line = { (cells: [String]) in "| " + cells.joined(separator: " | ") + " |" }
+        return ([line(header), line(header.map { _ in "---" })] + rows.map(line)).joined(separator: "\n")
+    }
+
+    private func separated(by separator: String) -> String {
+        ([header] + rows).map { row in
+            row.map { cell in
+                separator == "," && (cell.contains(",") || cell.contains("\""))
+                    ? "\"" + cell.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : cell
+            }.joined(separator: separator)
+        }.joined(separator: "\n")
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}

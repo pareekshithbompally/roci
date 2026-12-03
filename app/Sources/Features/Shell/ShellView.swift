@@ -73,9 +73,11 @@ public struct ShellView: View {
     @ViewBuilder private var detail: some View {
         switch model.destination {
         case .newChat, nil:
-            ContentUnavailableView(model.appName, systemImage: "sparkles")
+            ChatView(model: model.chatModel(for: .newChat), showToolActivity: model.showToolActivity)
+                .id("new-chat")
         case .chat(let id):
-            ContentUnavailableView("Chat", systemImage: "bubble.left", description: Text(id))
+            ChatView(model: model.chatModel(for: .chat(id: id)), showToolActivity: model.showToolActivity)
+                .id(id)
         case .meeting(let id):
             ContentUnavailableView("Meeting", systemImage: "waveform", description: Text(id))
         case .todos:

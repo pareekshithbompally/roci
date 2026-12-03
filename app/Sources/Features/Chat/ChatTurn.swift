@@ -1,0 +1,68 @@
+import Client
+import Foundation
+
+/// One message as the chat shows it.
+public struct ChatTurn: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var isUser: Bool
+    public var parts: [ChatPart]
+    /// `Provider · Model` for a reply.
+    public var modelLabel: String?
+    public var createdAt: Date
+    public var suggestions: [String] = []
+    public var isError = false
+    public var isStreaming = false
+    /// Meetings @-mentioned with it (this session only; the backend keeps their text, not their ids).
+    public var mentions: [Meeting] = []
+
+    /// The words, without tool calls or reasoning.
+    public var text: String {
+        parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+    }
+
+    public var sources: [WebSource] {
+        parts.compactMap { if case .source(let source) = $0 { source } else { nil } }
+    }
+
+    public var toolCalls: [ToolCall] {
+        parts.compactMap { if case .tool(let call) = $0 { call } else { nil } }
+    }
+
+    init(_ message: ChatMessage) {
+        id = message.id
+        isUser = message.isUser
+        parts = message.parts
+        if parts.isEmpty, !message.text.isEmpty { parts = [.text(message.text)] }
+        modelLabel =
+            message.isUser ? nil : [message.provider, message.model].compactMap { $0 }.joined(separator: " · ")
+        createdAt = message.createdAt
+        suggestions = message.suggestions
+        isError = message.isErrorReply
+    }
+
+    init(id: String, isUser: Bool, parts: [ChatPart], createdAt: Date = Date()) {
+        self.id = id
+        self.isUser = isUser
+        self.parts = parts
+        self.createdAt = createdAt
+    }
+
+    /// Adds a streamed delta to the last part of `kind`, or starts one.
+    mutating func append(text: String, reasoning: Bool) {
+        switch (parts.last, reasoning) {
+        case (.text(let current)?, false): parts[parts.count - 1] = .text(current + text)
+        case (.reasoning(let current)?, true): parts[parts.count - 1] = .reasoning(current + text)
+        default: parts.append(reasoning ? .reasoning(text) : .text(text))
+        }
+    }
+
+    mutating func update(_ call: ToolCall) {
+        if let index = parts.firstIndex(where: {
+            if case .tool(let existing) = $0 { existing.id == call.id } else { false }
+        }) {
+            parts[index] = .tool(call)
+        } else {
+            parts.append(.tool(call))
+        }
+    }
+}
