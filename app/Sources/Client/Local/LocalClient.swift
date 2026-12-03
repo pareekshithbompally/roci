@@ -163,6 +163,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.saveMeeting(input: input.bindings) }
     }
 
+    @concurrent public func importMeeting(_ input: ImportInput) async throws -> String {
+        try await ClientError.mapping { try await backend.importMeeting(input: input.bindings) }
+    }
+
     @concurrent public func renameMeeting(id: String, title: String) async throws {
         try await ClientError.mapping { try await backend.renameMeeting(id: id, title: title) }
     }

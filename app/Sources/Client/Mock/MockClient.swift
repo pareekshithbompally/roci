@@ -43,6 +43,19 @@ public final class MockClient: BackendClient {
 
     private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
 
+    /// A question's stored `data`: its text, files and mentioned meetings, as the backend saves them.
+    static func questionData(_ input: ChatInput) -> String {
+        var parts: [[String: Any]] = [["type": "text", "text": input.text]]
+        parts += input.attachments.map { file in
+            ["type": "file", "mediaType": file.mediaType, "filename": file.filename, "url": "assets/" + file.filename]
+        }
+        if !input.mentionedMeetingIds.isEmpty {
+            parts.append(["type": "data-meetings", "data": ["context": "", "ids": input.mentionedMeetingIds]])
+        }
+        let data = try? JSONSerialization.data(withJSONObject: ["parts": parts, "metadata": [:]])
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
     /// A reply's stored `data` (AI SDK parts, as the backend saves them) from the events it streamed.
     static func storedData(of script: [ChatEvent]) -> String {
         var parts: [[String: Any]] = [["type": "step-start"]]
@@ -123,7 +136,9 @@ public final class MockClient: BackendClient {
                     messages: [])
             let seq = chat.messages.count
             chat.messages.append(
-                ChatMessage(id: UUID().uuidString, seq: seq, role: "user", text: input.text, createdAt: now))
+                ChatMessage(
+                    id: UUID().uuidString, seq: seq, role: "user", text: input.text,
+                    data: Self.questionData(input), createdAt: now))
             chat.messages.append(
                 ChatMessage(
                     id: messageId, seq: seq + 1, role: "model", text: text, provider: "mock", model: "mock",
@@ -279,6 +294,24 @@ public final class MockClient: BackendClient {
             state.meetings[input.id] = meeting
         }
         send(.meetingUpdated(meetingId: input.id))
+    }
+
+    public func importMeeting(_ input: ImportInput) async throws -> String {
+        try enter()
+        let id = UUID().uuidString
+        let now = Date()
+        store.withLock { state in
+            state.meetings[id] = MeetingDetail(
+                id: id, title: input.title, inputSource: input.audioPath == nil ? "transcript-import" : "audio-import",
+                status: MeetingStatus(status: input.audioPath == nil ? "transcribed" : "captured"),
+                createdAt: input.createdAt ?? now, updatedAt: now, categories: [],
+                transcript: input.transcript.map { Transcript(text: $0, createdAt: now) },
+                recordings: input.audioPath == nil
+                    ? [] : [Recording(id: UUID().uuidString, filename: "\(id).wav", createdAt: now)],
+                notes: [], todos: [])
+        }
+        send(.meetingUpdated(meetingId: id))
+        return id
     }
 
     public func renameMeeting(id: String, title: String) async throws {

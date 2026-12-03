@@ -35,6 +35,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func getMeeting(id: String) async throws -> MeetingDetail
     func listExistingMeetings(ids: [String]) async throws -> [String]
     func saveMeeting(_ input: MeetingInput) async throws
+    /// Creates a meeting from a WAV file or a transcript and starts its pipeline; returns its id.
+    func importMeeting(_ input: ImportInput) async throws -> String
     func renameMeeting(id: String, title: String) async throws
     func deleteMeeting(id: String) async throws
     func listCategories() async throws -> [Category]

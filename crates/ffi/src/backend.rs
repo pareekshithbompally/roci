@@ -364,6 +364,11 @@ impl Backend {
         Ok(convert_all(self.inner.list_due_reminders().await?))
     }
 
+    /// Creates a meeting from a WAV file or a transcript and starts its pipeline; returns its id.
+    pub async fn import_meeting(&self, input: ImportInput) -> Result<String, ApiError> {
+        Ok(self.inner.import_meeting(input.into()).await?)
+    }
+
     /// Runs a meeting from where its status says to ready: transcribe (from the recording), then summarize. Returns once
     /// it has run; nothing to run is fine.
     pub async fn run_meeting(&self, id: String) -> Result<(), ApiError> {

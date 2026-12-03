@@ -195,6 +195,26 @@ impl From<MeetingUpsertInput> for records::MeetingUpsertInput {
     }
 }
 
+/// A meeting made from a file: a WAV recording or a transcript's text.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ImportInput {
+    pub title: String,
+    pub audio_path: Option<String>,
+    pub transcript: Option<String>,
+    pub created_at: Option<i64>,
+}
+
+impl From<ImportInput> for roci_api::ImportInput {
+    fn from(input: ImportInput) -> Self {
+        Self {
+            title: input.title,
+            audio_path: input.audio_path,
+            transcript: input.transcript,
+            created_at: input.created_at,
+        }
+    }
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct NoteUpsertInput {
     pub id: String,

@@ -113,4 +113,25 @@ import Testing
         #expect(model.turns.count == 4)
         #expect(model.turns[2].text == "Tell me more")
     }
+
+    @Test func mentionChipsComeBackWithTheChat() async {
+        let client = MockClient.demo()
+        let model = ChatViewModel(client: client)
+        await model.start()
+        let standup = client.state.meetings["meeting-standup"]!.row
+        model.mentions = [
+            standup,
+            Meeting(
+                id: "gone", title: "Gone", status: MeetingStatus(status: "ready"),
+                createdAt: .now, updatedAt: .now, categories: []),
+        ]
+        await send("What was decided?", on: model)
+        let reopened = ChatViewModel(client: client, sessionId: model.sessionId)
+        await reopened.start()
+        let question = reopened.turns.first
+        #expect(question?.mentionIds == ["meeting-standup", "gone"])
+        #expect(question?.mentions.map(\.title) == ["Weekly standup"])
+        model.stop()
+        reopened.stop()
+    }
 }

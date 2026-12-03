@@ -9,7 +9,9 @@ use jiff::tz::TimeZone;
 use rig_core::DynModel;
 use rig_core::operation::Completion;
 use roci_ai::agent::extras::ask_chat_extras;
-use roci_ai::agent::r#loop::{ChatMessage, ChatRequest, HistoryFiles, read_message_text, stream_chat};
+use roci_ai::agent::r#loop::{
+    ATTACHMENT_SEND_KEY, ChatMessage, ChatRequest, HistoryFiles, read_message_text, stream_chat,
+};
 use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use roci_ai::prompts::chat_extras::ChatExtrasWant;
 use roci_ai::prompts::meetings::load_mentioned_meetings;
@@ -77,6 +79,23 @@ pub struct ChatInput {
     pub reasoning_effort: ReasoningEffort,
     /// Runs the reply on the GGUF chat model at this path, in this process, instead of the chosen model (the CLI).
     pub model_file: Option<String>,
+    /// Files sent with the question: copied into the app's files, kept with the chat.
+    #[serde(default)]
+    pub attachments: Vec<ChatAttachment>,
+}
+
+/// A file sent with a question.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ChatAttachment {
+    /// Where the file is now (it is copied; the original is left alone).
+    pub path: String,
+    pub media_type: String,
+    /// The name the chat shows.
+    pub filename: String,
+    /// A document goes to the model whole instead of being looked up as needed (Search, the default).
+    #[serde(default)]
+    pub send_whole: bool,
 }
 
 /// One event of a reply, in order (`ai::agent::AgentEvent`, one for one).
@@ -435,11 +454,14 @@ impl Backend {
             metadata: json!({ "createdAt": now }),
             created_at: now,
         };
+        question.parts.extend(self.save_attachments(&input.attachments).await?);
         let mentioned = self.load_mentions(&chat, input).await;
-        if !mentioned.is_empty() {
-            question
-                .parts
-                .push(json!({ "type": "data-meetings", "data": { "context": mentioned } }));
+        if !mentioned.is_empty() || !input.mentioned_meeting_ids.is_empty() {
+            // `ids` names the meetings for the chips the chat shows; messages saved before it have only `context`.
+            question.parts.push(json!({
+                "type": "data-meetings",
+                "data": { "context": mentioned, "ids": input.mentioned_meeting_ids },
+            }));
         }
         chat.messages.push(question);
         sessions::save_chat(self.store(), chat.to_input()).await?;
@@ -574,6 +596,54 @@ impl Backend {
             meeting_id: saved.meeting_id.map(|m| m.0),
             messages: saved.messages.iter().map(Message::from_row).collect(),
         })
+    }
+
+    /// Copies each attachment into the app's files as a `file` asset and returns its message part, as the agent reads
+    /// attachments (`assets/` path; a document sent whole marked so).
+    async fn save_attachments(&self, attachments: &[ChatAttachment]) -> ApiResult<Vec<Value>> {
+        let mut parts = Vec::with_capacity(attachments.len());
+        for attachment in attachments {
+            let extension = std::path::Path::new(&attachment.filename)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("bin")
+                .to_lowercase();
+            let path = format!("{}/{}.{extension}", roci_core::library::ASSETS_DIR, roci_core::new_id());
+            let target = self.store().paths().app_data.join(&path);
+            let source = PathBuf::from(&attachment.path);
+            tokio::task::spawn_blocking(move || {
+                if let Some(folder) = target.parent() {
+                    std::fs::create_dir_all(folder)?;
+                }
+                std::fs::copy(source, target).map(|_| ())
+            })
+            .await
+            .map_err(|e| ApiError::new("internal", e.to_string()))?
+            .map_err(|e| ApiError::new("io", e.to_string()))?;
+            roci_core::library::create_asset(
+                self.store(),
+                roci_core::library::assets::NewAsset {
+                    kind: "file".into(),
+                    path: path.clone(),
+                    preview_path: None,
+                    duration_seconds: None,
+                    meta: Some(json!({ "name": attachment.filename, "mediaType": attachment.media_type }).to_string()),
+                    kept: false,
+                },
+            )
+            .await?;
+            let mut part = json!({
+                "type": "file",
+                "mediaType": attachment.media_type,
+                "filename": attachment.filename,
+                "url": path,
+            });
+            if attachment.send_whole {
+                part["providerMetadata"] = json!({ ATTACHMENT_SEND_KEY: { "send": "whole" } });
+            }
+            parts.push(part);
+        }
+        Ok(parts)
     }
 
     /// The @-mentioned meetings (and the chat's own meeting while it is being recorded) as prompt text; empty when
@@ -1125,5 +1195,37 @@ mod tests {
         assert_eq!(saved.messages.len(), 2);
         assert_eq!(saved.messages[1].role, "model");
         assert_eq!(saved.messages[1].text, "Hello there.");
+    }
+
+    #[tokio::test]
+    async fn a_question_keeps_its_attachments_and_mentioned_meeting_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let source = dir.path().join("notes.md");
+        std::fs::write(&source, "# Notes").unwrap();
+        let input = ChatInput {
+            text: "Summarize these".into(),
+            mentioned_meeting_ids: vec!["m1".into()],
+            attachments: vec![ChatAttachment {
+                path: source.display().to_string(),
+                media_type: "text/markdown".into(),
+                filename: "notes.md".into(),
+                send_whole: true,
+            }],
+            ..ChatInput::default()
+        };
+        let posted = backend.post_question(&input).await.unwrap();
+        let question = posted.chat.messages.last().unwrap();
+        let file = question.parts.iter().find(|p| p["type"] == "file").unwrap();
+        let url = file["url"].as_str().unwrap();
+        assert!(url.starts_with("assets/") && url.ends_with(".md"), "{url}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("app").join(url)).unwrap(),
+            "# Notes"
+        );
+        assert_eq!(file["providerMetadata"][ATTACHMENT_SEND_KEY]["send"], "whole");
+        assert!(backend.has_asset(url.into()).await.unwrap());
+        let mentions = question.parts.iter().find(|p| p["type"] == "data-meetings").unwrap();
+        assert_eq!(mentions["data"]["ids"], json!(["m1"]));
     }
 }

@@ -48,11 +48,12 @@ use roci_core::{KeychainItem, Paths};
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 
-pub use chat::{ChatEvent, ChatInput, ChatStream};
+pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, ApprovalRequest, EventStream};
 pub use logging::start_logging;
 pub use mcp::run_mcp_relay;
+pub use meetings::ImportInput;
 pub use models::LocalModelInfo;
 pub use recording::RecordInput;
 pub use sessions::SessionItem;

@@ -5,9 +5,10 @@
 use roci_ai::prompts::transcription::{MeetingContext, Participant, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
+use roci_core::library::assets;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
 use roci_core::meetings::notes::{self, NoteRow, NoteUpsertInput};
-use roci_core::meetings::records::{self, MeetingDetail, MeetingUpsertInput};
+use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, MeetingUpsertInput, NewTranscript};
 use roci_core::meetings::reminders::{self, ReminderDueItem};
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::todos::{self, TodoUpsertInput, TodoWithReminder, TodosListResult};
@@ -21,12 +22,94 @@ use serde_json::{Value, json};
 
 use crate::chat::read_personalization;
 use crate::error::describe_failure;
-use crate::{ApiResult, Backend};
+use crate::{ApiError, ApiResult, Backend};
+use serde::Deserialize;
 
 /// Where a summary's usage rows are filed.
 const SUMMARY_USAGE: &str = "summary";
 
+/// A meeting made from a file: a WAV recording (the Mac app converts other audio first) or a transcript's text.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ImportInput {
+    pub title: String,
+    /// A WAV file, copied in as the meeting's recording.
+    pub audio_path: Option<String>,
+    /// A transcript's plain text (subtitles already stripped of timecodes).
+    pub transcript: Option<String>,
+    /// When the meeting happened; now when not given.
+    pub created_at: Option<i64>,
+}
+
 impl Backend {
+    /// Creates a meeting from an import and starts its pipeline in the background: a recording is transcribed then
+    /// summarized, a transcript summarized. Progress comes as the usual events. Returns the meeting's id.
+    pub async fn import_meeting(&self, input: ImportInput) -> ApiResult<String> {
+        let id = roci_core::new_id();
+        let (source, status, recording_filename, transcript) = match (&input.audio_path, &input.transcript) {
+            (Some(audio), None) => {
+                let filename = format!("{id}.wav");
+                let target = self
+                    .store()
+                    .paths()
+                    .app_data
+                    .join(assets::build_recording_path(&filename));
+                let source = std::path::PathBuf::from(audio);
+                tokio::task::spawn_blocking(move || {
+                    if let Some(folder) = target.parent() {
+                        std::fs::create_dir_all(folder)?;
+                    }
+                    std::fs::copy(source, target).map(|_| ())
+                })
+                .await
+                .map_err(|e| ApiError::new("internal", e.to_string()))?
+                .map_err(|e| ApiError::new("io", e.to_string()))?;
+                ("audio-import", "captured", Some(filename), None)
+            }
+            (None, Some(text)) if !text.trim().is_empty() => (
+                "transcript-import",
+                "transcribed",
+                None,
+                Some(NewTranscript {
+                    text: text.trim().to_string(),
+                    language: None,
+                    model: None,
+                    segments: None,
+                }),
+            ),
+            _ => {
+                return Err(ApiError::new(
+                    "invalid_input",
+                    "an import needs one WAV file or a transcript's text",
+                ));
+            }
+        };
+        meetings::create_meeting(
+            self.store(),
+            MeetingCreateInput {
+                id: MeetingId(id.clone()),
+                title: input.title,
+                status: status.into(),
+                // The names the old app gave imports, kept for saved meetings (docs/adr/0015).
+                input_source: Some(source.into()),
+                recording_filename,
+                calendar_event_id: None,
+                calendar_meta: None,
+                created_at: input.created_at,
+                transcript,
+            },
+        )
+        .await?;
+        let backend = self.clone();
+        let started = id.clone();
+        tokio::spawn(async move {
+            if let Err(error) = backend.run_meeting(started).await {
+                tracing::warn!("an imported meeting's pipeline failed: {}", error.message);
+            }
+        });
+        Ok(id)
+    }
+
     /// A meeting with its transcript, summary, recordings, notes and to-dos.
     pub async fn get_meeting(&self, id: String) -> ApiResult<MeetingDetail> {
         let id = MeetingId(id);
@@ -350,4 +433,55 @@ fn read_meeting_context(meeting: &MeetingDetail) -> Option<MeetingContext> {
         participants,
         scheduled_start: Some(scheduled_start.to_string()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_transcript_import_is_a_transcribed_meeting() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let id = backend
+            .import_meeting(ImportInput {
+                title: "Call".into(),
+                transcript: Some("  Hello there.  ".into()),
+                ..ImportInput::default()
+            })
+            .await
+            .unwrap();
+        let meeting = backend.get_meeting(id).await.unwrap();
+        assert_eq!(meeting.title, "Call");
+        assert_eq!(meeting.input_source.as_deref(), Some("transcript-import"));
+        assert_eq!(meeting.transcript.unwrap().text, "Hello there.");
+    }
+
+    #[tokio::test]
+    async fn an_audio_import_copies_the_recording() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let wav = dir.path().join("call.wav");
+        std::fs::write(&wav, roci_core::transcription::audio::encode_wav(&[0.0; 1600]).unwrap()).unwrap();
+        let id = backend
+            .import_meeting(ImportInput {
+                title: "Call".into(),
+                audio_path: Some(wav.display().to_string()),
+                ..ImportInput::default()
+            })
+            .await
+            .unwrap();
+        assert!(dir.path().join(format!("app/assets/{id}.wav")).exists());
+        let meeting = backend.get_meeting(id).await.unwrap();
+        assert_eq!(meeting.input_source.as_deref(), Some("audio-import"));
+        assert_eq!(meeting.recordings.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_import_needs_one_file_or_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let error = backend.import_meeting(ImportInput::default()).await.unwrap_err();
+        assert_eq!(error.code, "invalid_input");
+    }
 }

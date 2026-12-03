@@ -12,12 +12,18 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var suggestions: [String] = []
     public var isError = false
     public var isStreaming = false
-    /// Meetings @-mentioned with it (this session only; the backend keeps their text, not their ids).
+    /// The meetings @-mentioned with it, by id.
+    public var mentionIds: [String] = []
+    /// Those meetings as they are now; one missing was deleted.
     public var mentions: [Meeting] = []
 
     /// The words, without tool calls or reasoning.
     public var text: String {
         parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+    }
+
+    public var files: [AttachedFile] {
+        parts.compactMap { if case .file(let file) = $0 { file } else { nil } }
     }
 
     public var sources: [WebSource] {
@@ -38,6 +44,9 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         createdAt = message.createdAt
         suggestions = message.suggestions
         isError = message.isErrorReply
+        mentionIds = parts.flatMap { part -> [String] in
+            if case .mentions(let ids) = part { ids } else { [] }
+        }
     }
 
     init(id: String, isUser: Bool, parts: [ChatPart], createdAt: Date = Date()) {

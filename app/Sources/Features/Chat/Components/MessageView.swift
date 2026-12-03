@@ -14,13 +14,23 @@ struct MessageView: View {
             HStack {
                 Spacer(minLength: 80)
                 VStack(alignment: .trailing, spacing: Spacing.xSmall) {
-                    if !turn.mentions.isEmpty {
+                    if !turn.mentionIds.isEmpty {
                         HStack {
-                            ForEach(turn.mentions) { meeting in
-                                Label(meeting.title, systemImage: "waveform").font(Typography.caption)
+                            ForEach(turn.mentionIds, id: \.self) { id in
+                                if let meeting = turn.mentions.first(where: { $0.id == id }) {
+                                    Label(meeting.title, systemImage: "waveform")
+                                } else {
+                                    Label("Removed meeting", systemImage: "waveform.slash")
+                                }
                             }
                         }
+                        .font(Typography.caption)
                         .foregroundStyle(Palette.secondaryText)
+                    }
+                    ForEach(turn.files, id: \.path) { file in
+                        Label(file.filename, systemImage: file.isImage ? "photo" : "doc")
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.secondaryText)
                     }
                     Text(turn.text)
                         .textSelection(.enabled)
@@ -58,7 +68,7 @@ struct MessageView: View {
                     ReasoningBlock(text: text, isActive: turn.isStreaming && index == turn.parts.count - 1)
                 case .tool(let call):
                     if showToolActivity || call.output?.meta?.view != nil { ToolCallRow(call: call) }
-                case .source, .stepStart:
+                case .source, .stepStart, .mentions, .file:
                     EmptyView()
                 }
             }

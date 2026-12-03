@@ -8,6 +8,10 @@ public enum ChatPart: Sendable, Hashable {
     case source(WebSource)
     /// A new step began (after tool calls): the views may separate steps.
     case stepStart
+    /// The meetings @-mentioned with a question, by id (messages saved before ids were kept have none).
+    case mentions([String])
+    /// A file sent with a question.
+    case file(AttachedFile)
 
     /// The parts of a stored message's `data`; unknown parts are skipped.
     static func parse(data: String?) -> (parts: [ChatPart], metadata: [String: Any]) {
@@ -24,6 +28,15 @@ public enum ChatPart: Sendable, Hashable {
         case "text": return (raw["text"] as? String).map(ChatPart.text)
         case "reasoning": return (raw["text"] as? String).map(ChatPart.reasoning)
         case "step-start": return .stepStart
+        case "data-meetings":
+            let ids = (raw["data"] as? [String: Any])?["ids"] as? [String] ?? []
+            return ids.isEmpty ? nil : .mentions(ids)
+        case "file":
+            guard let url = raw["url"] as? String else { return nil }
+            return .file(
+                AttachedFile(
+                    path: url, filename: raw["filename"] as? String ?? "", mediaType: raw["mediaType"] as? String ?? "")
+            )
         case "source-url":
             guard let url = raw["url"] as? String else { return nil }
             return .source(WebSource(url: url, title: raw["title"] as? String))

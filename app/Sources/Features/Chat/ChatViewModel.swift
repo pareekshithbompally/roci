@@ -91,6 +91,7 @@ public final class ChatViewModel {
         failure = nil
         var question = ChatTurn(id: "local-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
         question.mentions = mentions
+        question.mentionIds = mentions.map(\.id)
         var reply = ChatTurn(id: "reply-\(UUID().uuidString)", isUser: false, parts: [])
         reply.isStreaming = true
         turns.append(question)
@@ -193,12 +194,16 @@ public final class ChatViewModel {
         do {
             let chat = try await client.getChat(id: id)
             title = chat.title
-            let mentionsById = Dictionary(turns.map { ($0.text, $0.mentions) }, uniquingKeysWith: { first, _ in first })
-            turns = chat.messages.map { message in
-                var turn = ChatTurn(message)
-                if turn.isUser { turn.mentions = mentionsById[turn.text] ?? [] }
-                return turn
+            var loaded = chat.messages.map(ChatTurn.init)
+            let ids = Array(Set(loaded.flatMap(\.mentionIds)))
+            if !ids.isEmpty {
+                let found = (try? await client.getItems(kind: .meeting, ids: ids)) ?? []
+                let meetings = found.compactMap { if case .meeting(let meeting) = $0 { meeting } else { nil } }
+                for index in loaded.indices where !loaded[index].mentionIds.isEmpty {
+                    loaded[index].mentions = meetings.filter { loaded[index].mentionIds.contains($0.id) }
+                }
             }
+            turns = loaded
         } catch let error as ClientError {
             if turns.isEmpty { failure = error }
         } catch {}

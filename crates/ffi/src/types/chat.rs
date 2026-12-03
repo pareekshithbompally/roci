@@ -23,6 +23,30 @@ pub struct ChatInput {
     pub reasoning_effort: ReasoningEffort,
     /// Runs the reply on the GGUF chat model at this path, in this process, instead of the chosen model.
     pub model_file: Option<String>,
+    /// Files sent with the question.
+    pub attachments: Vec<ChatAttachment>,
+}
+
+/// A file sent with a question.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChatAttachment {
+    /// Where the file is now; it is copied in.
+    pub path: String,
+    pub media_type: String,
+    pub filename: String,
+    /// A document goes whole instead of being looked up as needed.
+    pub send_whole: bool,
+}
+
+impl From<ChatAttachment> for roci_api::ChatAttachment {
+    fn from(attachment: ChatAttachment) -> Self {
+        Self {
+            path: attachment.path,
+            media_type: attachment.media_type,
+            filename: attachment.filename,
+            send_whole: attachment.send_whole,
+        }
+    }
 }
 
 impl From<ChatInput> for roci_api::ChatInput {
@@ -34,6 +58,7 @@ impl From<ChatInput> for roci_api::ChatInput {
             mentioned_meeting_ids: input.mentioned_meeting_ids,
             reasoning_effort: input.reasoning_effort.into(),
             model_file: input.model_file,
+            attachments: input.attachments.into_iter().map(Into::into).collect(),
         }
     }
 }

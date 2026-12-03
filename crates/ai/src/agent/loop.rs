@@ -66,7 +66,7 @@ const UNTITLED_ATTACHMENT: &str = "Attachment";
 const MAX_TEXT_ATTACHMENT_CHARS: usize = 100_000;
 /// The app's own note on an attached file part (`providerMetadata` under this key, never sent): how it is sent. The key
 /// is the one saved messages already carry, so it keeps the stored name (docs/adr/0015).
-const ATTACHMENT_SEND_KEY: &str = "roci";
+pub const ATTACHMENT_SEND_KEY: &str = "roci";
 /// The folder kept files live in, relative to app data.
 const ASSETS_PREFIX: &str = "assets/";
 /// The tools a document set to Search is looked up with; without them every document goes whole.
