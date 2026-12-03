@@ -7,7 +7,7 @@ import Foundation
 let arguments = CommandLine.arguments
 guard arguments.count == 4 else {
     FileHandle.standardError.write(
-        "usage: BindingsSmoke <data folder> <app name> <keychain service>\n".data(using: .utf8)!)
+        Data("usage: BindingsSmoke <data folder> <app name> <keychain service>\n".utf8))
     exit(2)
 }
 let data = arguments[1]
