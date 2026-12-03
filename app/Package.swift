@@ -13,6 +13,10 @@ let package = Package(
         .library(name: "UI", targets: ["UI"]),
         .library(name: "Features", targets: ["Features"]),
     ],
+    dependencies: [
+        // LaTeX drawn natively (docs/adr/0024).
+        .package(url: "https://github.com/mgriebling/SwiftMath", exact: "1.8.0")
+    ],
     targets: [
         .binaryTarget(name: "FFI", path: "Sources/FFI/BackendFFI.xcframework"),
         .target(
@@ -35,9 +39,10 @@ let package = Package(
             ]
         ),
         .target(name: "Client", dependencies: ["Bindings"]),
-        .target(name: "UI"),
+        .target(name: "UI", dependencies: [.product(name: "SwiftMath", package: "SwiftMath")]),
         .target(name: "Features", dependencies: ["Client", "UI"]),
         .testTarget(name: "ClientTests", dependencies: ["Client", "Bindings"]),
+        .testTarget(name: "UIComponentTests", dependencies: ["UI"]),
         .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client"]),
     ]
 )

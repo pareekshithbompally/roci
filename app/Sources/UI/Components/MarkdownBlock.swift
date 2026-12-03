@@ -8,6 +8,8 @@ public enum MarkdownBlock: Hashable, Sendable {
     case numberedList(start: Int, items: [String])
     case quote(String)
     case code(language: String?, code: String)
+    /// A display formula (LaTeX).
+    case math(String)
     case table(header: [String], rows: [[String]])
     case rule
 
@@ -31,7 +33,27 @@ public enum MarkdownBlock: Hashable, Sendable {
                 while let next = lines.popFirst(), !next.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
                     code.append(next)
                 }
-                blocks.append(.code(language: language.isEmpty ? nil : language, code: code.joined(separator: "\n")))
+                let body = code.joined(separator: "\n")
+                blocks.append(
+                    language.lowercased() == "math" || language.lowercased() == "latex"
+                        ? .math(body) : .code(language: language.isEmpty ? nil : language, code: body))
+            } else if let opener = ["$$", "\\["].first(where: { trimmed.hasPrefix($0) }) {
+                endParagraph()
+                let closer = opener == "$$" ? "$$" : "\\]"
+                var body = String(trimmed.dropFirst(2))
+                if body.hasSuffix(closer), body.count >= 2 {
+                    body = String(body.dropLast(2))
+                } else {
+                    while let next = lines.popFirst() {
+                        let line = next.trimmingCharacters(in: .whitespaces)
+                        if line.hasSuffix(closer) {
+                            body += "\n" + line.dropLast(2)
+                            break
+                        }
+                        body += "\n" + next
+                    }
+                }
+                blocks.append(.math(body.trimmingCharacters(in: .whitespacesAndNewlines)))
             } else if trimmed.isEmpty {
                 endParagraph()
             } else if let level = headingLevel(trimmed) {

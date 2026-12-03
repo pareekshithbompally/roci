@@ -3,6 +3,7 @@ import SwiftUI
 
 /// A Markdown table as a grid, with copy as Markdown or tab-separated values.
 struct MarkdownTableView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let header: [String]
     let rows: [[String]]
 
@@ -12,14 +13,14 @@ struct MarkdownTableView: View {
                 Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.small) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
-                            MarkdownView.inline(cell).font(Typography.heading)
+                            MarkdownView.inline(cell, dark: colorScheme == .dark).font(Typography.heading)
                         }
                     }
                     Divider()
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow {
                             ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                MarkdownView.inline(cell)
+                                MarkdownView.inline(cell, dark: colorScheme == .dark)
                             }
                         }
                     }

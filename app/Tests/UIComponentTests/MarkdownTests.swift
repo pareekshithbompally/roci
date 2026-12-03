@@ -1,0 +1,62 @@
+import Testing
+
+@testable import UI
+
+@Suite struct MarkdownTests {
+    @Test func blocksParse() {
+        let blocks = MarkdownBlock.parse(
+            """
+            # Title
+            Some **bold** text.
+
+            - one
+            - two
+
+            1. first
+            2. second
+
+            | a | b |
+            |---|---|
+            | 1 | 2 |
+
+            ```swift
+            let x = 1
+            ```
+            """)
+        #expect(
+            blocks == [
+                .heading(level: 1, text: "Title"), .paragraph("Some **bold** text."), .bulletList(["one", "two"]),
+                .numberedList(start: 1, items: ["first", "second"]), .table(header: ["a", "b"], rows: [["1", "2"]]),
+                .code(language: "swift", code: "let x = 1"),
+            ])
+    }
+
+    @Test func displayMathParses() {
+        #expect(MarkdownBlock.parse("$$E = mc^2$$") == [.math("E = mc^2")])
+        #expect(MarkdownBlock.parse("\\[\n\\frac{a}{b}\n\\]") == [.math("\\frac{a}{b}")])
+        #expect(MarkdownBlock.parse("```math\nx^2\n```") == [.math("x^2")])
+    }
+
+    @Test func mermaidStaysCode() {
+        #expect(
+            MarkdownBlock.parse("```mermaid\ngraph TD; A-->B\n```") == [
+                .code(language: "mermaid", code: "graph TD; A-->B")
+            ])
+    }
+
+    @Test func anUnclosedFenceRunsToTheEnd() {
+        #expect(MarkdownBlock.parse("```\nstreaming") == [.code(language: nil, code: "streaming")])
+    }
+
+    @Test func inlineMathFollowsPandocsRule() {
+        #expect(InlineMath.split("Area is $\\pi r^2$ here") == [.text("Area is "), .math("\\pi r^2"), .text(" here")])
+        #expect(InlineMath.split("It costs $5 and $10") == [.text("It costs $5 and $10")])
+        #expect(InlineMath.split("Use \\(x+1\\) now") == [.text("Use "), .math("x+1"), .text(" now")])
+        #expect(InlineMath.split("$ not math $") == [.text("$ not math $")])
+    }
+
+    @MainActor @Test func formulasRenderAndBadOnesFail() {
+        #expect(MathRenderer.image(latex: "\\frac{a}{b}", fontSize: 14, inline: false, dark: false) != nil)
+        #expect(MathRenderer.image(latex: "\\frac{a}{", fontSize: 14, inline: false, dark: false) == nil)
+    }
+}
