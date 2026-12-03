@@ -45,7 +45,7 @@ Branch: `rebuild/phase-2-macos`, cut from `main` at `83cb3a06`. Conventional Com
 - [x] `MockClient`: in-memory, scripted chat streams and events, for tests and previews.
 - [x] Callback threading: adapters assert off main; `LocalClient` never calls the backend on the caller's thread
       (`CallbackThreadTests`, real backend).
-- [ ] Tests: error mapping, type mapping, MockClient behavior.
+- [x] Tests: error mapping, type mapping, MockClient behavior.
 
 ## Step 4 — Platform (`macos/Platform/`)
 - [ ] AppleIntelligence (FoundationModels), speech (SpeechAnalyzer), PDFKit reader, Calendar (EventKit),

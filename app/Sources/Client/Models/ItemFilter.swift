@@ -2,16 +2,16 @@ import Foundation
 
 public struct ItemFilter: Sendable, Hashable {
     public var kind: ItemKind?
-    public var since: Int?
-    public var until: Int?
+    public var since: Date?
+    public var until: Date?
     public var words: [String]?
     public var statuses: [String]?
     public var calendarEvent: String?
 
     public init(
         kind: ItemKind? = nil,
-        since: Int? = nil,
-        until: Int? = nil,
+        since: Date? = nil,
+        until: Date? = nil,
         words: [String]? = nil,
         statuses: [String]? = nil,
         calendarEvent: String? = nil
