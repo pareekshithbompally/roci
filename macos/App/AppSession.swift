@@ -52,7 +52,9 @@ final class AppSession {
             identity: identity,
             resources: bundle.resourceURL?.appending(path: "resources").path ?? "",
             llamaServer: bundle.url(forAuxiliaryExecutable: "llama-server-aarch64-apple-darwin")?.path,
-            mcpCommand: bundle.executablePath)
+            mcpCommand: bundle.executablePath
+        )
+        .usingDataFolder(Self.dataFolderArgument())
         do {
             let client = try await LocalClient.start(config: setup, platform: platform)
             notificationDelegate.deliver { client.answerNotification($0) }
@@ -70,6 +72,14 @@ final class AppSession {
         } catch {
             state = .failed(ClientError(code: .internal, detail: String(describing: error)))
         }
+    }
+
+    /// `--data <folder>`: run on another data folder (development, or trying a copy of the data while another build
+    /// has the real one open).
+    private static func dataFolderArgument() -> URL? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "--data"), index + 1 < arguments.count else { return nil }
+        return URL(filePath: (arguments[index + 1] as NSString).expandingTildeInPath, directoryHint: .isDirectory)
     }
 
     func shutdown() async {
