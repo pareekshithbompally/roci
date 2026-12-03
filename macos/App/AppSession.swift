@@ -1,4 +1,5 @@
 import Client
+import Features
 import Foundation
 import Observation
 
@@ -8,7 +9,7 @@ import Observation
 final class AppSession {
     enum State {
         case starting
-        case ready(any BackendClient)
+        case ready(ShellViewModel)
         case failed(ClientError)
     }
 
@@ -34,14 +35,16 @@ final class AppSession {
             notices: UserNotificationCenter())
     }
 
-    var client: (any BackendClient)? {
-        if case .ready(let client) = state { client } else { nil }
+    var shell: ShellViewModel? {
+        if case .ready(let shell) = state { shell } else { nil }
     }
+
+    var client: (any BackendClient)? { shell?.client }
 
     func start() async {
         guard case .starting = state else { return }
         if ProcessInfo.processInfo.arguments.contains("--mock") {
-            state = .ready(MockClient.demo())
+            state = .ready(ShellViewModel(client: MockClient.demo(), appName: identity.displayName))
             return
         }
         let bundle = Bundle.main
@@ -61,7 +64,7 @@ final class AppSession {
             integrations.start()
             network = NetworkMonitor { Task { await client.noteNetworkRestored() } }
             self.integrations = integrations
-            state = .ready(client)
+            state = .ready(ShellViewModel(client: client, appName: identity.displayName))
         } catch let error as ClientError {
             state = .failed(error)
         } catch {

@@ -79,12 +79,16 @@ public final class MockClient: BackendClient {
         store.withLock { state in
             var chat =
                 state.chats[sessionId]
-                ?? Chat(id: sessionId, title: String(input.text.prefix(40)), meetingId: input.meetingId, lastMessageAt: now, messages: [])
+                ?? Chat(
+                    id: sessionId, title: String(input.text.prefix(40)), meetingId: input.meetingId, lastMessageAt: now,
+                    messages: [])
             let seq = chat.messages.count
             chat.messages.append(
                 ChatMessage(id: UUID().uuidString, seq: seq, role: "user", text: input.text, createdAt: now))
             chat.messages.append(
-                ChatMessage(id: messageId, seq: seq + 1, role: "assistant", text: text, provider: "mock", model: "mock", createdAt: now))
+                ChatMessage(
+                    id: messageId, seq: seq + 1, role: "assistant", text: text, provider: "mock", model: "mock",
+                    createdAt: now))
             chat.lastMessageAt = now
             state.chats[sessionId] = chat
         }
@@ -151,7 +155,9 @@ public final class MockClient: BackendClient {
         return store.withLock { state in
             let meetings = state.meetings.values.compactMap { meeting -> SessionHit? in
                 let text = meeting.transcript?.text ?? ""
-                guard meeting.title.lowercased().contains(needle) || text.lowercased().contains(needle) else { return nil }
+                guard meeting.title.lowercased().contains(needle) || text.lowercased().contains(needle) else {
+                    return nil
+                }
                 return SessionHit(
                     sourceType: "meeting", sourceId: meeting.id, title: meeting.title,
                     excerpt: String(text.prefix(120)), timestamp: meeting.createdAt, matchType: "content")
@@ -223,7 +229,8 @@ public final class MockClient: BackendClient {
                 state.meetings[input.id]
                 ?? MeetingDetail(
                     id: input.id, title: input.title ?? "", status: MeetingStatus(status: "ready"),
-                    createdAt: input.createdAt ?? now, updatedAt: now, categories: [], recordings: [], notes: [], todos: [])
+                    createdAt: input.createdAt ?? now, updatedAt: now, categories: [], recordings: [], notes: [],
+                    todos: [])
             if let title = input.title { meeting.title = title }
             if let categories = input.categories { meeting.categories = categories }
             meeting.inputSource = input.inputSource ?? meeting.inputSource
@@ -272,7 +279,9 @@ public final class MockClient: BackendClient {
         store.withLock { state in
             let now = Date()
             let created = state.notes[input.id]?.note.createdAt ?? input.createdAt ?? now
-            state.notes[input.id] = (input.meetingId, Note(id: input.id, text: input.text, createdAt: created, updatedAt: now))
+            state.notes[input.id] = (
+                input.meetingId, Note(id: input.id, text: input.text, createdAt: created, updatedAt: now)
+            )
         }
         send(.meetingUpdated(meetingId: input.meetingId))
     }
@@ -295,7 +304,9 @@ public final class MockClient: BackendClient {
 
     public func listMeetingTodos(meetingId: String) async throws -> [TodoItem] {
         try enter()
-        return store.withLock { $0.todos.values.filter { $0.meetingId == meetingId }.sorted { $0.createdAt < $1.createdAt } }
+        return store.withLock {
+            $0.todos.values.filter { $0.meetingId == meetingId }.sorted { $0.createdAt < $1.createdAt }
+        }
     }
 
     public func getTodos(ids: [String]) async throws -> [TodoItem] {
@@ -311,7 +322,8 @@ public final class MockClient: BackendClient {
             state.todos[input.id] = TodoItem(
                 id: input.id, meetingId: input.meetingId, meetingTitle: meeting?.title,
                 meetingCreatedAt: meeting?.createdAt, text: input.text, owner: input.owner, dueDate: input.dueDate,
-                completed: input.completed ?? existing?.completed ?? false, source: input.source ?? existing?.source ?? "user",
+                completed: input.completed ?? existing?.completed ?? false,
+                source: input.source ?? existing?.source ?? "user",
                 createdAt: existing?.createdAt ?? input.createdAt ?? Date(), reminder: existing?.reminder)
             return input.meetingId
         }
@@ -375,8 +387,10 @@ public final class MockClient: BackendClient {
         let now = Date()
         store.withLock { state in
             state.meetings[id] = MeetingDetail(
-                id: id, title: input.title, inputSource: input.source.rawValue, status: MeetingStatus(status: "recording"),
-                calendarEventId: input.calendarEventId, calendarMeta: input.calendarMeta, createdAt: now, updatedAt: now,
+                id: id, title: input.title, inputSource: input.source.rawValue,
+                status: MeetingStatus(status: "recording"),
+                calendarEventId: input.calendarEventId, calendarMeta: input.calendarMeta, createdAt: now,
+                updatedAt: now,
                 categories: [], recordings: [], notes: [], todos: [])
             state.recorder = .recording(meetingId: id, recorded: .zero, paused: false, liveStreaming: true)
             state.liveDraft = LiveDraft(meetingId: id, entries: [], live: true, reason: "", partial: [])
@@ -390,8 +404,10 @@ public final class MockClient: BackendClient {
         let id = store.withLock { state -> String? in
             guard let id = state.recorder.meetingId else { return nil }
             state.recorder = .idle
-            state.meetings[id]?.status = MeetingStatus(status: saveForLater ? "not_transcribed" : "ready")
-            state.meetings[id]?.recordings = [Recording(id: UUID().uuidString, filename: "\(id).wav", durationSeconds: 1, createdAt: Date())]
+            state.meetings[id]?.status = MeetingStatus(status: saveForLater ? "captured" : "ready")
+            state.meetings[id]?.recordings = [
+                Recording(id: UUID().uuidString, filename: "\(id).wav", durationSeconds: 1, createdAt: Date())
+            ]
             return id
         }
         if let id {
@@ -506,7 +522,9 @@ public final class MockClient: BackendClient {
         let needle = query.lowercased()
         return store.withLock { state in
             state.chats.values.compactMap { chat -> ChatHit? in
-                guard let message = chat.messages.first(where: { $0.text.lowercased().contains(needle) }) else { return nil }
+                guard let message = chat.messages.first(where: { $0.text.lowercased().contains(needle) }) else {
+                    return nil
+                }
                 return ChatHit(
                     chatId: chat.id, chatTitle: chat.title, chunkText: message.text, chunkType: "message", score: 1,
                     lastMessageAt: chat.lastMessageAt)
@@ -531,7 +549,8 @@ public final class MockClient: BackendClient {
     public func getIndexStats() async throws -> IndexStats {
         try enter()
         return store.withLock {
-            IndexStats(indexedMeetings: $0.meetings.count, indexedChats: $0.chats.count, transcriptPieces: 0, chatPieces: 0)
+            IndexStats(
+                indexedMeetings: $0.meetings.count, indexedChats: $0.chats.count, transcriptPieces: 0, chatPieces: 0)
         }
     }
 
@@ -578,11 +597,14 @@ public final class MockClient: BackendClient {
             let id = input.id ?? UUID().uuidString
             var entityId: String?
             if let about = input.about {
-                if let entity = state.memoryEntities.first(where: { $0.name == about.name && $0.entityType == about.entityType }) {
+                if let entity = state.memoryEntities.first(where: {
+                    $0.name == about.name && $0.entityType == about.entityType
+                }) {
                     entityId = entity.id
                 } else {
                     let entity = MemoryEntity(
-                        id: UUID().uuidString, name: about.name, entityType: about.entityType, createdAt: now, updatedAt: now)
+                        id: UUID().uuidString, name: about.name, entityType: about.entityType, createdAt: now,
+                        updatedAt: now)
                     state.memoryEntities.append(entity)
                     entityId = entity.id
                 }
@@ -664,7 +686,9 @@ public final class MockClient: BackendClient {
     public func startModelDownload(id: String) async throws {
         try enter()
         store.withLock { state in
-            if let index = state.localModels.firstIndex(where: { $0.id == id }) { state.localModels[index].downloading = true }
+            if let index = state.localModels.firstIndex(where: { $0.id == id }) {
+                state.localModels[index].downloading = true
+            }
         }
         send(.modelDownloadProgressed(modelId: id, downloadedBytes: 0, totalBytes: 100))
     }
@@ -672,14 +696,18 @@ public final class MockClient: BackendClient {
     public func cancelModelDownload(id: String) async throws {
         try enter()
         store.withLock { state in
-            if let index = state.localModels.firstIndex(where: { $0.id == id }) { state.localModels[index].downloading = false }
+            if let index = state.localModels.firstIndex(where: { $0.id == id }) {
+                state.localModels[index].downloading = false
+            }
         }
     }
 
     public func deleteModel(id: String) async throws {
         try enter()
         store.withLock { state in
-            if let index = state.localModels.firstIndex(where: { $0.id == id }) { state.localModels[index].installed = false }
+            if let index = state.localModels.firstIndex(where: { $0.id == id }) {
+                state.localModels[index].installed = false
+            }
         }
     }
 
@@ -825,7 +853,8 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.codingAgents }
     }
 
-    public func registerCodingAgent(_ agent: CodingAgentKind, replaceExisting: Bool) async throws -> RegistrationReport {
+    public func registerCodingAgent(_ agent: CodingAgentKind, replaceExisting: Bool) async throws -> RegistrationReport
+    {
         try enter()
         return RegistrationReport(status: setRegistration(agent, .current), backups: [], commandsRun: [])
     }
@@ -837,7 +866,8 @@ public final class MockClient: BackendClient {
 
     private func setRegistration(_ agent: CodingAgentKind, _ registration: Registration) -> CodingAgent {
         store.withLock { state in
-            let status = CodingAgent(id: agent, installed: true, registration: registration, configPath: "~/.\(agent.rawValue)")
+            let status = CodingAgent(
+                id: agent, installed: true, registration: registration, configPath: "~/.\(agent.rawValue)")
             if let index = state.codingAgents.firstIndex(where: { $0.id == agent }) {
                 state.codingAgents[index] = status
             } else {
@@ -897,7 +927,9 @@ public final class MockClient: BackendClient {
     public func listCalendarEvents(start: Date, end: Date) async throws -> [CalendarEvent] {
         try enter()
         return store.withLock { state in
-            state.calendarEvents.filter { $0.endMs >= start.timeIntervalSince1970 * 1000 && $0.startMs <= end.timeIntervalSince1970 * 1000 }
+            state.calendarEvents.filter {
+                $0.endMs >= start.timeIntervalSince1970 * 1000 && $0.startMs <= end.timeIntervalSince1970 * 1000
+            }
         }
     }
 

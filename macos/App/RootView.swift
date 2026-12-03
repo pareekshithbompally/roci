@@ -11,8 +11,8 @@ struct RootView: View {
         case .starting:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .ready(let client):
-            ShellView(client: client, appName: session.identity.displayName)
+        case .ready(let shell):
+            ShellView(model: shell)
         case .failed(let error):
             ContentUnavailableView(
                 "\(session.identity.displayName) couldn't start", systemImage: "exclamationmark.triangle",

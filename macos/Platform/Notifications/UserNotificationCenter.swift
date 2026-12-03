@@ -45,7 +45,8 @@ final class UserNotificationCenter: NoticeCenter {
         content.categoryIdentifier = notice.category ?? ""
         content.userInfo = notice.userInfo
         do {
-            try await center.add(UNNotificationRequest(identifier: notice.id, content: content, trigger: Self.trigger(at)))
+            try await center.add(
+                UNNotificationRequest(identifier: notice.id, content: content, trigger: Self.trigger(at)))
         } catch {
             throw PlatformFailure.failed(error.localizedDescription)
         }

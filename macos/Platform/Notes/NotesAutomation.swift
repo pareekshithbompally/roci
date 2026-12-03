@@ -23,7 +23,8 @@ enum NotesAutomation {
         }
         guard created == noErr else { return .notDetermined }
         defer { AEDisposeDesc(&target) }
-        switch AEDeterminePermissionToAutomateTarget(&target, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask) {
+        switch AEDeterminePermissionToAutomateTarget(&target, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
+        {
         case noErr: return .authorized
         case OSStatus(errAEEventNotPermitted): return .denied
         default: return .notDetermined

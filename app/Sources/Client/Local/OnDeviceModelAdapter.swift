@@ -30,7 +30,8 @@ final class OnDeviceModelAdapter: AppleOnDeviceModel {
         let model = model
         return try bridging {
             try BlockingCall.run {
-                try await model.generate(requestId: requestId, instructions: instructions, prompt: prompt, schema: schema)
+                try await model.generate(
+                    requestId: requestId, instructions: instructions, prompt: prompt, schema: schema)
             }
         }
     }

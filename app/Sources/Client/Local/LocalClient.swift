@@ -109,7 +109,8 @@ public final class LocalClient: BackendClient {
 
     // MARK: Sessions
 
-    @concurrent public func listItems(before: ItemCursor?, limit: Int, filter: ItemFilter) async throws -> [SessionItem] {
+    @concurrent public func listItems(before: ItemCursor?, limit: Int, filter: ItemFilter) async throws -> [SessionItem]
+    {
         try await ClientError.mapping {
             try await backend.listItems(before: before?.bindings, limit: UInt32(limit), filter: filter.bindings)
                 .compactMap(SessionItem.init)
@@ -275,7 +276,9 @@ public final class LocalClient: BackendClient {
     }
 
     @concurrent public func transcribeDictation(samples: [Float], dictationId: String) async throws -> String {
-        try await ClientError.mapping { try await backend.transcribeDictation(samples: samples, dictationId: dictationId) }
+        try await ClientError.mapping {
+            try await backend.transcribeDictation(samples: samples, dictationId: dictationId)
+        }
     }
 
     @concurrent public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
@@ -315,7 +318,9 @@ public final class LocalClient: BackendClient {
     }
 
     @concurrent public func searchChats(query: String, limit: Int) async throws -> [ChatHit] {
-        try await ClientError.mapping { try await backend.searchChats(query: query, limit: UInt32(limit)).map(ChatHit.init) }
+        try await ClientError.mapping {
+            try await backend.searchChats(query: query, limit: UInt32(limit)).map(ChatHit.init)
+        }
     }
 
     @concurrent public func searchDocuments(query: String, limit: Int, paths: [String]?) async throws -> [DocumentHit] {
@@ -348,7 +353,9 @@ public final class LocalClient: BackendClient {
     // MARK: Knowledge and memories
 
     @concurrent public func findEntities(query: String, limit: Int) async throws -> [Entity] {
-        try await ClientError.mapping { try await backend.findEntities(query: query, limit: Int64(limit)).map(Entity.init) }
+        try await ClientError.mapping {
+            try await backend.findEntities(query: query, limit: Int64(limit)).map(Entity.init)
+        }
     }
 
     @concurrent public func getEntity(id: String) async throws -> EntityDetail? {
@@ -356,7 +363,9 @@ public final class LocalClient: BackendClient {
     }
 
     @concurrent public func getKnowledgeGraph(focus: String?, limit: Int) async throws -> KnowledgeGraph {
-        try await ClientError.mapping { KnowledgeGraph(try await backend.getKnowledgeGraph(focus: focus, limit: Int64(limit))) }
+        try await ClientError.mapping {
+            KnowledgeGraph(try await backend.getKnowledgeGraph(focus: focus, limit: Int64(limit)))
+        }
     }
 
     @concurrent public func getMemoryGraph() async throws -> MemoryGraph {
@@ -377,7 +386,9 @@ public final class LocalClient: BackendClient {
 
     // MARK: Library
 
-    @concurrent public func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws -> [Asset] {
+    @concurrent public func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws
+        -> [Asset]
+    {
         try await ClientError.mapping {
             try await backend.listAssets(kind: kind, kept: kept, before: before?.bindings, limit: UInt32(limit))
                 .map(Asset.init)
@@ -445,7 +456,9 @@ public final class LocalClient: BackendClient {
     }
 
     @concurrent public func listSessionUsage(sessionId: String) async throws -> [SessionUsage] {
-        try await ClientError.mapping { try await backend.listSessionUsage(sessionId: sessionId).map(SessionUsage.init) }
+        try await ClientError.mapping {
+            try await backend.listSessionUsage(sessionId: sessionId).map(SessionUsage.init)
+        }
     }
 
     @concurrent public func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int {
@@ -546,14 +559,19 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.listCodingAgents().map(CodingAgent.init) }
     }
 
-    @concurrent public func registerCodingAgent(_ agent: CodingAgentKind, replaceExisting: Bool) async throws -> RegistrationReport {
+    @concurrent public func registerCodingAgent(_ agent: CodingAgentKind, replaceExisting: Bool) async throws
+        -> RegistrationReport
+    {
         try await ClientError.mapping {
-            RegistrationReport(try await backend.registerCodingAgent(agent: agent.bindings, replaceExisting: replaceExisting))
+            RegistrationReport(
+                try await backend.registerCodingAgent(agent: agent.bindings, replaceExisting: replaceExisting))
         }
     }
 
     @concurrent public func unregisterCodingAgent(_ agent: CodingAgentKind) async throws -> RegistrationReport {
-        try await ClientError.mapping { RegistrationReport(try await backend.unregisterCodingAgent(agent: agent.bindings)) }
+        try await ClientError.mapping {
+            RegistrationReport(try await backend.unregisterCodingAgent(agent: agent.bindings))
+        }
     }
 
     // MARK: Settings, system
@@ -580,7 +598,9 @@ public final class LocalClient: BackendClient {
         }
     }
 
-    @concurrent public func getNotificationStatus() async -> NotificationStatus { NotificationStatus(backend.getNotificationStatus()) }
+    @concurrent public func getNotificationStatus() async -> NotificationStatus {
+        NotificationStatus(backend.getNotificationStatus())
+    }
 
     @concurrent public func requestNotificationPermission() async throws -> NotificationStatus {
         try await ClientError.mapping { NotificationStatus(try await backend.requestNotificationPermission()) }

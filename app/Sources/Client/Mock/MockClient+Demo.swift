@@ -24,8 +24,9 @@ extension MockClient {
             notes: [], todos: [])
         state.meetings[standup.id] = standup
         let review = MeetingDetail(
-            id: "meeting-review", title: "Design review", status: MeetingStatus(status: "not_transcribed"),
-            createdAt: now.addingTimeInterval(-26 * hour), updatedAt: now.addingTimeInterval(-26 * hour), categories: [],
+            id: "meeting-review", title: "Design review", status: MeetingStatus(status: "captured"),
+            createdAt: now.addingTimeInterval(-26 * hour), updatedAt: now.addingTimeInterval(-26 * hour),
+            categories: [],
             recordings: [Recording(id: "rec-review", filename: "review.wav", durationSeconds: 900, createdAt: now)],
             notes: [], todos: [])
         state.meetings[review.id] = review
@@ -41,12 +42,15 @@ extension MockClient {
             ])
         state.todos["todo-docs"] = TodoItem(
             id: "todo-docs", meetingId: standup.id, meetingTitle: standup.title, meetingCreatedAt: standup.createdAt,
-            text: "Finish the docs", owner: "Sam", completed: false, source: "ai", createdAt: now.addingTimeInterval(-hour))
+            text: "Finish the docs", owner: "Sam", completed: false, source: "ai",
+            createdAt: now.addingTimeInterval(-hour))
         state.memories["memory-role"] = Memory(
-            id: "memory-role", text: "Leads the launch team.", source: "user", pinned: true, createdAt: now, updatedAt: now)
+            id: "memory-role", text: "Leads the launch team.", source: "user", pinned: true, createdAt: now,
+            updatedAt: now)
         state.providers["openai"] = Provider(provider: "openai", active: true, updatedAt: now)
         let chatChoice = ModelChoice(
-            value: "openai:gpt-4.1-mini", provider: "openai", modelId: "gpt-4.1-mini", label: "GPT-4.1 mini", ready: true)
+            value: "openai:gpt-4.1-mini", provider: "openai", modelId: "gpt-4.1-mini", label: "GPT-4.1 mini",
+            ready: true)
         state.modelChoices[.chat] = ModelChoices(
             groups: [ModelChoiceGroup(provider: "openai", choices: [chatChoice])], needsSetup: [])
         state.settings["chatModel"] = #""openai:gpt-4.1-mini""#

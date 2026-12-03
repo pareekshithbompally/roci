@@ -27,11 +27,15 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
             case .openSettings(.integrations): String(localized: "Finish setting this up in Settings › Integrations.")
             default: String(localized: "Choose a model in Settings › Default Models to continue.")
             }
-        case .unauthorized: String(localized: "The provider rejected the API key. Enter a new one in Settings › Providers.")
+        case .unauthorized:
+            String(localized: "The provider rejected the API key. Enter a new one in Settings › Providers.")
         case .network: String(localized: "Can't reach the provider. Check your connection and try again.")
         case .provider: String(localized: "The provider couldn't answer. Try again in a moment.")
         case .contextTooLong:
-            String(localized: "This conversation is too long for the model. Start a new chat or pick a model with a bigger window.")
+            String(
+                localized:
+                    "This conversation is too long for the model. Start a new chat or pick a model with a bigger window."
+            )
         case .invalidOutput: String(localized: "The model's answer wasn't in the expected form. Try again.")
         case .toolFailed: String(localized: "A tool failed.")
         case .mcp: String(localized: "The MCP server failed or refused the request.")

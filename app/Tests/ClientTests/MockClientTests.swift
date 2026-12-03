@@ -6,7 +6,8 @@ import Testing
 @Suite struct MockClientTests {
     @Test func streamsAReplyAndSavesTheChat() async throws {
         let client = MockClient()
-        let reply = try await client.streamChat(ChatInput(text: "hello", mentionedMeetingIds: [], reasoningEffort: .none))
+        let reply = try await client.streamChat(
+            ChatInput(text: "hello", mentionedMeetingIds: [], reasoningEffort: .none))
         var text = ""
         var finished = false
         for try await event in reply.events {
@@ -66,6 +67,8 @@ import Testing
     @Test func missingPermissionRefusesToRecord() async throws {
         let client = MockClient()
         client.update { $0.permissions[.systemAudio] = .needsSettings }
-        #expect(try await client.startRecording(RecordInput(source: .system, title: "x")) == .missingPermission(.systemAudio))
+        #expect(
+            try await client.startRecording(RecordInput(source: .system, title: "x"))
+                == .missingPermission(.systemAudio))
     }
 }

@@ -96,7 +96,8 @@ final class RecordingNotices: NoticeCenter {
 extension BackendSetup {
     /// A backend on its own data folder and Keychain item, so tests never touch the user's.
     static func forTests(data: URL) -> BackendSetup {
-        let identity = AppIdentity(bundleId: "test.backend", displayName: "BackendTests", urlScheme: "test", version: "0")
+        let identity = AppIdentity(
+            bundleId: "test.backend", displayName: "BackendTests", urlScheme: "test", version: "0")
         var setup = BackendSetup(identity: identity, resources: resourcesPath, llamaServer: nil, mcpCommand: nil)
         setup.appData = data.path
         setup.database = data.appending(path: "tests.db").path

@@ -59,7 +59,9 @@ final class EventKitStore: @unchecked Sendable {
     /// time-zone change, or the Mac woke. Returns the observers to keep.
     func observeChanges(_ onChange: @escaping @Sendable () -> Void) -> [any NSObjectProtocol] {
         let center = NotificationCenter.default
-        var observers = [center.addObserver(forName: .EKEventStoreChanged, object: store, queue: nil) { _ in onChange() }]
+        var observers = [
+            center.addObserver(forName: .EKEventStoreChanged, object: store, queue: nil) { _ in onChange() }
+        ]
         for name in [Notification.Name.NSCalendarDayChanged, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
             observers.append(center.addObserver(forName: name, object: nil, queue: nil) { _ in onChange() })
         }

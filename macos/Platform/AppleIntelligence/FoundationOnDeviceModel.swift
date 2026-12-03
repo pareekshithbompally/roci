@@ -75,7 +75,8 @@ final class FoundationOnDeviceModel: OnDeviceModel {
         }
     }
 
-    private static func transcript(instructions: String, turns: ArraySlice<OnDeviceTurn>) -> FoundationModels.Transcript {
+    private static func transcript(instructions: String, turns: ArraySlice<OnDeviceTurn>) -> FoundationModels.Transcript
+    {
         let lead: [FoundationModels.Transcript.Entry] =
             instructions.isEmpty
             ? [] : [.instructions(.init(segments: [segment(instructions)], toolDefinitions: []))]
