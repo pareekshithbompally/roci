@@ -37,13 +37,16 @@ legacy/        old app, reference only, not built. Deleted at the end of Phase 2
 Appears ONLY in identity fields:
 - Cargo package names: roci-core, roci-ai, roci-api, roci-ffi, roci-cli
   (Rust imports therefore read roci_core::…, like OpenCode's @opencode/core)
-- Bundle ID and display name in macos/project.yml
+- Bundle ID and display name: written once, in the root Cargo.toml [workspace.metadata.identity].
+  scripts/build-macos.sh passes them to macos/project.yml as ${BUNDLE_ID} and ${DISPLAY_NAME}; the app
+  reads them from its bundle at run time (ADR 0019).
 Never in folders, Swift targets, types, functions, files or comments.
 
 ## Dependency direction (enforced)
 Rust:  cli, ffi → api → ai → core.  Never upward. Only ffi depends on uniffi.
 Swift: macos → Features → (UI, Client);  Client → Bindings → FFI.
-Views use BackendClient only, never Bindings or FFI.
+Views use BackendClient only, never Bindings or FFI. macos never imports Bindings: it implements
+Client's platform protocols, which LocalClient adapts (ADR 0020).
 
 ## Boundary names (fixed)
 - Rust api::Backend: the API object. UniFFI exports it as Swift class Backend.
