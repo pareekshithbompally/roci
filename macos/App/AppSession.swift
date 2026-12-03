@@ -18,6 +18,7 @@ final class AppSession {
     private let eventKit = EventKitStore()
     private var calendarObservers: [any NSObjectProtocol] = []
     private(set) var integrations: Integrations?
+    private var network: NetworkMonitor?
 
     init(identity: AppIdentity) {
         self.identity = identity
@@ -58,6 +59,7 @@ final class AppSession {
                 Task { @MainActor in integrations.remindersChanged() }
             }
             integrations.start()
+            network = NetworkMonitor { Task { await client.noteNetworkRestored() } }
             self.integrations = integrations
             state = .ready(client)
         } catch let error as ClientError {
