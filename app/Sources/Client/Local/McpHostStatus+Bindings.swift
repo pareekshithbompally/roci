@@ -1,0 +1,13 @@
+import Bindings
+import Foundation
+
+extension McpHostStatus {
+    init(_ value: Bindings.HostStatus) {
+        self.init(
+            listening: value.listening,
+            clients: Int(value.clients),
+            agents: value.agents.map(ConnectedAgent.init),
+            error: value.error
+        )
+    }
+}

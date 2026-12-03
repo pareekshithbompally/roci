@@ -1,0 +1,19 @@
+import Bindings
+import Foundation
+
+extension Capabilities {
+    init(_ value: Bindings.Capabilities) {
+        self.init(
+            appleOnDeviceModel: value.appleOnDeviceModel,
+            appleSpeech: value.appleSpeech,
+            documentReader: value.documentReader,
+            calendar: value.calendar,
+            notifications: value.notifications,
+            callDetection: value.callDetection,
+            llamaServer: value.llamaServer,
+            localEmbeddingModel: value.localEmbeddingModel,
+            systemAudio: value.systemAudio,
+            mcp: value.mcp
+        )
+    }
+}

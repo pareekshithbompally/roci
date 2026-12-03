@@ -1,0 +1,20 @@
+/// The Apple frameworks the backend uses, as the Mac app provides them. Nil turns the feature off in
+/// `capabilities()`.
+public struct PlatformServices: Sendable {
+    public var onDeviceModel: (any OnDeviceModel)?
+    public var speechRecognizer: (any SpeechRecognizer)?
+    public var pdfReader: (any PDFTextReader)?
+    public var calendar: (any CalendarStore)?
+    public var notices: (any NoticeCenter)?
+
+    public init(
+        onDeviceModel: (any OnDeviceModel)? = nil, speechRecognizer: (any SpeechRecognizer)? = nil,
+        pdfReader: (any PDFTextReader)? = nil, calendar: (any CalendarStore)? = nil, notices: (any NoticeCenter)? = nil
+    ) {
+        self.onDeviceModel = onDeviceModel
+        self.speechRecognizer = speechRecognizer
+        self.pdfReader = pdfReader
+        self.calendar = calendar
+        self.notices = notices
+    }
+}

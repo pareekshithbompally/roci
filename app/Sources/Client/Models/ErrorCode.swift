@@ -1,0 +1,24 @@
+/// The backend's stable error codes (docs/handoff/phase-2.md). The UI keys its text and action on these.
+public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
+    case setupRequired = "setup_required"
+    case unauthorized
+    case network
+    case provider
+    case contextTooLong = "context_too_long"
+    case invalidOutput = "invalid_output"
+    case toolFailed = "tool_failed"
+    case mcp
+    case unavailable
+    case notFound = "not_found"
+    case conflict
+    case constraint
+    case invalidInput = "invalid_input"
+    case checksumMismatch = "checksum_mismatch"
+    case keychain
+    case database
+    case io
+    case `internal`
+    case cancelled
+    /// A code this app doesn't know yet: treated as `internal`.
+    case unknown
+}

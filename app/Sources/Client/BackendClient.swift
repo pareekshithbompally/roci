@@ -1,0 +1,175 @@
+import Foundation
+
+/// What the features call: the backend's API in Swift's own terms (docs/conventions.md). Every throwing method throws
+/// `ClientError`. `LocalClient` runs the backend in-process; `MockClient` serves tests and previews.
+///
+/// Only `capabilities()` answers synchronously. Every other call reaches the backend off the caller's thread (the
+/// synchronous ones without a result return at once), so a call from the main actor never runs a platform callback on
+/// the main thread (`CallbackThread`).
+public protocol BackendClient: AnyObject, Sendable {
+    // MARK: Lifecycle
+
+    func capabilities() -> Capabilities
+    /// A new subscription to the backend's events; ends when the iterating task is cancelled.
+    func events() -> AsyncStream<AppEvent>
+    func shutdown() async
+
+    // MARK: Chat
+
+    func streamChat(_ input: ChatInput) async throws -> ChatReply
+    func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws
+
+    // MARK: Sessions
+
+    func listItems(before: ItemCursor?, limit: Int, filter: ItemFilter) async throws -> [SessionItem]
+    func getItems(kind: ItemKind, ids: [String]) async throws -> [SessionItem]
+    func countItems() async throws -> ItemCounts
+    func searchSessions(query: String, limit: Int) async throws -> [SessionHit]
+    func getChat(id: String) async throws -> Chat
+    func saveChat(_ input: ChatSaveInput) async throws
+    func renameChat(id: String, title: String) async throws
+    func deleteChat(id: String) async throws
+
+    // MARK: Meetings
+
+    func getMeeting(id: String) async throws -> MeetingDetail
+    func listExistingMeetings(ids: [String]) async throws -> [String]
+    func saveMeeting(_ input: MeetingInput) async throws
+    func renameMeeting(id: String, title: String) async throws
+    func deleteMeeting(id: String) async throws
+    func listCategories() async throws -> [Category]
+    func listNotes(meetingId: String) async throws -> [Note]
+    func saveNote(_ input: NoteInput) async throws
+    func deleteNote(id: String) async throws
+    func listTodos(completed: Bool?, limit: Int?, offset: Int?) async throws -> TodoPage
+    func listMeetingTodos(meetingId: String) async throws -> [TodoItem]
+    func getTodos(ids: [String]) async throws -> [TodoItem]
+    func saveTodo(_ input: TodoInput) async throws
+    func setTodoCompleted(id: String, completed: Bool) async throws
+    func deleteTodo(id: String) async throws
+    func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws
+    func setReminderStatus(todoId: String, status: String) async throws
+    func listDueReminders() async throws -> [DueReminder]
+    func runMeeting(id: String) async throws
+    func summarizeMeeting(id: String) async throws -> StepOutcome
+    func cancelMeeting(id: String)
+
+    // MARK: Recording
+
+    func startRecording(_ input: RecordInput) async throws -> RecordingStart
+    /// The meeting's id, or nil when nothing was recording.
+    func stopRecording(saveForLater: Bool) async throws -> String?
+    func pauseRecording() async
+    func resumeRecording() async throws
+    func getRecorderState() async throws -> RecorderState
+    func getLiveDraft() async -> LiveDraft
+    func recoverMeetings() async throws -> [String]
+    func getPermissionState(_ kind: PermissionKind) async -> PermissionState
+
+    // MARK: Transcription
+
+    func transcribeMeeting(id: String) async throws -> StepOutcome
+    func transcribeDictation(samples: [Float], dictationId: String) async throws -> String
+    func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage
+    func createDictation(_ dictation: Dictation) async throws
+    func deleteDictation(id: String) async throws
+    func listSpeechModels() async throws -> [SpeechModelOption]
+    func getAppleSpeechStatus() async throws -> AppleSpeechStatus
+    func requestAppleSpeechAccess() async throws -> Bool
+
+    // MARK: Search
+
+    func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit]
+    func searchChats(query: String, limit: Int) async throws -> [ChatHit]
+    func searchDocuments(query: String, limit: Int, paths: [String]?) async throws -> [DocumentHit]
+    func listRelatedSources(kind: ItemKind, id: String, minScore: Double, limit: Int) async throws -> [RelatedSource]
+    func getIndexStats() async throws -> IndexStats
+    func listIndexStates(kind: ItemKind) async throws -> [SourceStatus]
+    func rebuildIndex(_ scope: IndexScope) async throws
+
+    // MARK: Knowledge and memories
+
+    func findEntities(query: String, limit: Int) async throws -> [Entity]
+    func getEntity(id: String) async throws -> EntityDetail?
+    func getKnowledgeGraph(focus: String?, limit: Int) async throws -> KnowledgeGraph
+    func getMemoryGraph() async throws -> MemoryGraph
+    func saveMemory(_ input: MemoryInput) async throws -> Memory
+    func deleteMemory(id: String) async throws
+    func deleteAllMemories() async throws
+
+    // MARK: Library
+
+    func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws -> [Asset]
+    func countAssets(kind: String, kept: Bool) async throws -> Int
+    func hasAsset(path: String) async throws -> Bool
+    func createAsset(_ asset: NewAsset) async throws -> String
+    func keepAsset(path: String) async throws
+    func deleteAsset(id: String) async throws
+    func getDocumentPages(path: String) async throws -> DocumentPages
+
+    // MARK: Local models, usage, voices
+
+    func listLocalModels() async throws -> [LocalModel]
+    func startModelDownload(id: String) async throws
+    func cancelModelDownload(id: String) async throws
+    func deleteModel(id: String) async throws
+    func getModelMemory(id: String, contextTokens: Int, kvType: String) async throws -> Int
+    func getFreeSpace() async throws -> Int
+    /// False when the folder can't hold models.
+    func setModelDirectory(_ dir: String?) async throws -> Bool
+    func summarizeUsage(_ query: UsageQuery) async throws -> UsageSummary
+    func listSessionUsage(sessionId: String) async throws -> [SessionUsage]
+    func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int
+    func listVoices(engine: String) async throws -> [Voice]
+    func speakReply(requestId: UInt64, text: String, engine: String, voice: String?) async throws
+    func renderSpeech(text: String, engine: String, voice: String?) async throws -> Data
+    func stopSpeech()
+
+    // MARK: Providers, keys
+
+    func listProviders() async throws -> [Provider]
+    func saveProvider(_ input: ProviderInput) async throws
+    func deleteProvider(_ provider: String) async throws
+    func listProviderModels(_ provider: String) async throws -> [ListedModel]
+    func listLocalServers(scanThisDevice: Bool) async throws -> [LocalServerEntry]
+    func listModelChoices(_ job: ModelJob) async throws -> ModelChoices
+    func getApiKey(provider: String) async throws -> String?
+    func setApiKey(provider: String, apiKey: String) async throws
+
+    // MARK: MCP
+
+    func readMcpConfig() async throws -> String
+    func saveMcpConfig(_ config: String) async throws
+    func startMcpServer(name: String, entry: String) async throws
+    func stopMcpServer(name: String) async
+    func listMcpServers() async -> [McpServer]
+    func listMcpTools() async -> [McpTool]
+    func trustMcpServer(_ server: String) async throws
+    func cancelMcpToolCall(cancellationToken: String)
+    func answerMcpApproval(callId: String, decision: McpDecision) async throws
+    func noteNetworkRestored() async
+    func getMcpHostStatus() async -> McpHostStatus
+    func listCodingAgents() async throws -> [CodingAgent]
+    func registerCodingAgent(_ agent: CodingAgentKind, replaceExisting: Bool) async throws -> RegistrationReport
+    func unregisterCodingAgent(_ agent: CodingAgentKind) async throws -> RegistrationReport
+
+    // MARK: Settings, system
+
+    func listSettings() async throws -> [Setting]
+    /// The value as JSON text, or nil when unset.
+    func getSetting(_ key: String) async throws -> String?
+    func setSetting(_ key: String, value: String) async throws
+    func getStorageUsage() async throws -> StorageUsage
+    func purgeStorage(keepDays: [String: Int]) async throws -> PurgeResult
+    func getNotificationStatus() async -> NotificationStatus
+    func requestNotificationPermission() async throws -> NotificationStatus
+    func answerNotification(_ response: NotificationResponse)
+    func listCalendarEvents(start: Date, end: Date) async throws -> [CalendarEvent]
+    func reportCalendarChanged()
+    func snoozeCalendarCall(keys: [String], until: Date)
+    func setCallDetectionMuted(_ muted: Bool)
+    func getHexStatus() async throws -> HexStatus
+    func listHexMeetings() async throws -> [HexMeeting]
+    func getHexMeeting(id: String) async throws -> HexMeetingDetail
+    func setHexWatch(_ on: Bool) async throws
+}

@@ -1,0 +1,18 @@
+import Bindings
+import Foundation
+
+/// `CalendarStore` as the backend's `CalendarSource` callback (ADR 0020).
+final class CalendarStoreAdapter: CalendarSource {
+    private let store: any CalendarStore
+
+    init(_ store: any CalendarStore) {
+        self.store = store
+    }
+
+    func listEvents(startAt: Int64, endAt: Int64) throws -> [Bindings.CalendarEvent] {
+        if CallbackThread.assertOffMain() != nil { throw PlatformError.Failed(message: "called on the main thread") }
+        return try PlatformError.bridging {
+            try store.events(start: Date(unixMs: startAt), end: Date(unixMs: endAt)).map(\.bindings)
+        }
+    }
+}

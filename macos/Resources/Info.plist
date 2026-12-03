@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleName</key>
+    <string>$(PRODUCT_NAME)</string>
+    <key>CFBundleDisplayName</key>
+    <string>$(DISPLAY_NAME)</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key>
+    <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>$(URL_SCHEME)</string>
+            </array>
+        </dict>
+    </array>
+
+    <key>NSMicrophoneUsageDescription</key>
+    <string>$(DISPLAY_NAME) uses your microphone to record your side of a meeting and for dictation, and keeps recordings on this Mac.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>$(DISPLAY_NAME) records the other participants' audio only while you record a meeting, and keeps it on this Mac.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>$(DISPLAY_NAME) uses Screen &amp; System Audio Recording only to hear the other participants of a meeting when System Audio Recording is unavailable. It never records your screen.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>$(DISPLAY_NAME) reads your calendar to notify you about upcoming meetings and help identify speakers during transcription.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>$(DISPLAY_NAME) adds your meeting action items to Reminders and marks them done in $(DISPLAY_NAME) when you complete them there.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>$(DISPLAY_NAME) transcribes your recordings on this Mac with Apple's speech recognition when you choose it as your transcription model.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>$(DISPLAY_NAME) saves each meeting's summary and transcript as a note in Apple Notes when you turn on the Apple Notes integration.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>$(DISPLAY_NAME) connects to model servers you run on your network, such as Ollama or llama-server on another computer.</string>
+    <key>NSUserNotificationAlertStyle</key>
+    <string>alert</string>
+</dict>
+</plist>

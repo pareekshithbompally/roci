@@ -1,0 +1,624 @@
+import Bindings
+import Foundation
+
+/// `BackendClient` over the Rust backend, in this process. Maps the bindings' types to Client's and every `ApiError`
+/// to `ClientError`.
+public final class LocalClient: BackendClient {
+    private let backend: Backend
+    private let caps: Capabilities
+
+    private init(backend: Backend) {
+        self.backend = backend
+        self.caps = Capabilities(backend.capabilities())
+    }
+
+    /// Starts the backend: once per app run, then `shutdown()` before quitting. Logs go to `<logs>/app.log`.
+    @concurrent public static func start(config: BackendSetup, platform: PlatformServices) async throws -> LocalClient {
+        try ClientError.mapping { try startLogging(logs: config.logs, fileName: "app.log") }
+        let backend = try await ClientError.mapping {
+            try await Backend.start(
+                config: config.bindings,
+                appleOnDevice: platform.onDeviceModel.map { OnDeviceModelAdapter($0) },
+                appleSpeech: platform.speechRecognizer.map { SpeechRecognizerAdapter($0) },
+                documentReader: platform.pdfReader.map { PDFTextReaderAdapter($0) },
+                calendar: platform.calendar.map { CalendarStoreAdapter($0) },
+                notifier: platform.notices.map { NoticeCenterAdapter($0) }
+            )
+        }
+        return LocalClient(backend: backend)
+    }
+
+    /// What the app binary does when a coding agent launches it with `mcp`: relays stdio to the app's MCP socket,
+    /// opening the app when its socket isn't up. Blocks until the agent hangs up. Call it off the main thread: the
+    /// relay calls `opener` on the calling thread (`CallbackThread`).
+    public static func runMcpRelay(appData: String, opener: any AppOpener) throws {
+        try ClientError.mapping { try Bindings.runMcpRelay(appData: appData, launcher: AppOpenerAdapter(opener)) }
+    }
+
+    /// Runs a call that returns nothing off the caller's thread (`CallbackThread`).
+    private func detached(_ call: @escaping @Sendable (Backend) -> Void) {
+        let backend = backend
+        Task.detached { call(backend) }
+    }
+
+    // MARK: Lifecycle
+
+    public func capabilities() -> Capabilities { caps }
+
+    public func events() -> AsyncStream<AppEvent> {
+        let stream = backend.subscribeEvents()
+        return AsyncStream { continuation in
+            let task = Task {
+                while let event = await stream.next() {
+                    continuation.yield(AppEvent(event))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+                stream.cancel()
+            }
+        }
+    }
+
+    @concurrent public func shutdown() async { await backend.shutdown() }
+
+    // MARK: Chat
+
+    @concurrent public func streamChat(_ input: ChatInput) async throws -> ChatReply {
+        let stream = try await ClientError.mapping { try await backend.streamChat(input: input.bindings) }
+        let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
+            let task = Task {
+                while let event = await stream.next() {
+                    switch event {
+                    case .textDelta(let text): continuation.yield(.textDelta(text))
+                    case .reasoningDelta(let text): continuation.yield(.reasoningDelta(text))
+                    case .toolCallStarted(let callId, let toolName, let inputJson):
+                        continuation.yield(.toolCallStarted(callId: callId, toolName: toolName, inputJson: inputJson))
+                    case .toolCallFinished(let callId, let toolName, let content, let isError, let resultJson):
+                        continuation.yield(
+                            .toolCallFinished(
+                                callId: callId, toolName: toolName, content: content, isError: isError,
+                                resultJson: resultJson))
+                    case .sourcesFound(let sources): continuation.yield(.sourcesFound(sources.map(WebSource.init)))
+                    case .finished(let sessionId, let messageId, let text, let usage):
+                        continuation.yield(
+                            .finished(sessionId: sessionId, messageId: messageId, text: text, usage: TokenUsage(usage)))
+                        continuation.finish()
+                        return
+                    case .failed(let error):
+                        continuation.finish(throwing: ClientError(error))
+                        return
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { termination in
+                task.cancel()
+                if case .cancelled = termination { stream.cancel() }
+            }
+        }
+        return ChatReply(sessionId: stream.sessionId(), events: events)
+    }
+
+    @concurrent public func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws {
+        try await ClientError.mapping {
+            try await backend.answerApproval(approvalId: approvalId, approved: approved, editedText: editedText)
+        }
+    }
+
+    // MARK: Sessions
+
+    @concurrent public func listItems(before: ItemCursor?, limit: Int, filter: ItemFilter) async throws -> [SessionItem] {
+        try await ClientError.mapping {
+            try await backend.listItems(before: before?.bindings, limit: UInt32(limit), filter: filter.bindings)
+                .compactMap(SessionItem.init)
+        }
+    }
+
+    @concurrent public func getItems(kind: ItemKind, ids: [String]) async throws -> [SessionItem] {
+        try await ClientError.mapping {
+            try await backend.getItems(kind: kind.bindings, ids: ids).compactMap(SessionItem.init)
+        }
+    }
+
+    @concurrent public func countItems() async throws -> ItemCounts {
+        try await ClientError.mapping { ItemCounts(try await backend.countItems()) }
+    }
+
+    @concurrent public func searchSessions(query: String, limit: Int) async throws -> [SessionHit] {
+        try await ClientError.mapping {
+            try await backend.searchSessions(query: query, limit: UInt32(limit)).map(SessionHit.init)
+        }
+    }
+
+    @concurrent public func getChat(id: String) async throws -> Chat {
+        try await ClientError.mapping { Chat(try await backend.getChat(id: id)) }
+    }
+
+    @concurrent public func saveChat(_ input: ChatSaveInput) async throws {
+        try await ClientError.mapping { try await backend.saveChat(input: input.bindings) }
+    }
+
+    @concurrent public func renameChat(id: String, title: String) async throws {
+        try await ClientError.mapping { try await backend.renameChat(id: id, title: title) }
+    }
+
+    @concurrent public func deleteChat(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteChat(id: id) }
+    }
+
+    // MARK: Meetings
+
+    @concurrent public func getMeeting(id: String) async throws -> MeetingDetail {
+        try await ClientError.mapping { MeetingDetail(try await backend.getMeeting(id: id)) }
+    }
+
+    @concurrent public func listExistingMeetings(ids: [String]) async throws -> [String] {
+        try await ClientError.mapping { try await backend.listExistingMeetings(ids: ids) }
+    }
+
+    @concurrent public func saveMeeting(_ input: MeetingInput) async throws {
+        try await ClientError.mapping { try await backend.saveMeeting(input: input.bindings) }
+    }
+
+    @concurrent public func renameMeeting(id: String, title: String) async throws {
+        try await ClientError.mapping { try await backend.renameMeeting(id: id, title: title) }
+    }
+
+    @concurrent public func deleteMeeting(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteMeeting(id: id) }
+    }
+
+    @concurrent public func listCategories() async throws -> [Category] {
+        try await ClientError.mapping { try await backend.listCategories().map(Category.init) }
+    }
+
+    @concurrent public func listNotes(meetingId: String) async throws -> [Note] {
+        try await ClientError.mapping { try await backend.listNotes(meetingId: meetingId).map(Note.init) }
+    }
+
+    @concurrent public func saveNote(_ input: NoteInput) async throws {
+        try await ClientError.mapping { try await backend.saveNote(input: input.bindings) }
+    }
+
+    @concurrent public func deleteNote(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteNote(id: id) }
+    }
+
+    @concurrent public func listTodos(completed: Bool?, limit: Int?, offset: Int?) async throws -> TodoPage {
+        try await ClientError.mapping {
+            TodoPage(
+                try await backend.listTodos(
+                    completed: completed, limit: limit.map { UInt32($0) }, offset: offset.map { UInt32($0) }))
+        }
+    }
+
+    @concurrent public func listMeetingTodos(meetingId: String) async throws -> [TodoItem] {
+        try await ClientError.mapping { try await backend.listMeetingTodos(meetingId: meetingId).map(TodoItem.init) }
+    }
+
+    @concurrent public func getTodos(ids: [String]) async throws -> [TodoItem] {
+        try await ClientError.mapping { try await backend.getTodos(ids: ids).map(TodoItem.init) }
+    }
+
+    @concurrent public func saveTodo(_ input: TodoInput) async throws {
+        try await ClientError.mapping { try await backend.saveTodo(input: input.bindings) }
+    }
+
+    @concurrent public func setTodoCompleted(id: String, completed: Bool) async throws {
+        try await ClientError.mapping { try await backend.setTodoCompleted(id: id, completed: completed) }
+    }
+
+    @concurrent public func deleteTodo(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteTodo(id: id) }
+    }
+
+    @concurrent public func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws {
+        try await ClientError.mapping {
+            try await backend.saveReminder(todoId: todoId, notificationId: notificationId, fireAt: fireAt.unixMs)
+        }
+    }
+
+    @concurrent public func setReminderStatus(todoId: String, status: String) async throws {
+        try await ClientError.mapping { try await backend.setReminderStatus(todoId: todoId, status: status) }
+    }
+
+    @concurrent public func listDueReminders() async throws -> [DueReminder] {
+        try await ClientError.mapping { try await backend.listDueReminders().map(DueReminder.init) }
+    }
+
+    @concurrent public func runMeeting(id: String) async throws {
+        try await ClientError.mapping { try await backend.runMeeting(id: id) }
+    }
+
+    @concurrent public func summarizeMeeting(id: String) async throws -> StepOutcome {
+        try await ClientError.mapping { StepOutcome(try await backend.summarizeMeeting(id: id)) }
+    }
+
+    public func cancelMeeting(id: String) { detached { $0.cancelMeeting(id: id) } }
+
+    // MARK: Recording
+
+    @concurrent public func startRecording(_ input: RecordInput) async throws -> RecordingStart {
+        try await ClientError.mapping { RecordingStart(try await backend.startRecording(input: input.bindings)) }
+    }
+
+    @concurrent public func stopRecording(saveForLater: Bool) async throws -> String? {
+        try await ClientError.mapping { try await backend.stopRecording(saveForLater: saveForLater) }
+    }
+
+    @concurrent public func pauseRecording() async { await backend.pauseRecording() }
+
+    @concurrent public func resumeRecording() async throws {
+        try await ClientError.mapping { try await backend.resumeRecording() }
+    }
+
+    @concurrent public func getRecorderState() async throws -> RecorderState {
+        try await ClientError.mapping { RecorderState(try await backend.getRecorderState()) }
+    }
+
+    @concurrent public func getLiveDraft() async -> LiveDraft { LiveDraft(backend.getLiveDraft()) }
+
+    @concurrent public func recoverMeetings() async throws -> [String] {
+        try await ClientError.mapping { try await backend.recoverMeetings() }
+    }
+
+    @concurrent public func getPermissionState(_ kind: PermissionKind) async -> PermissionState {
+        PermissionState(backend.getPermissionState(kind: kind.bindings))
+    }
+
+    // MARK: Transcription
+
+    @concurrent public func transcribeMeeting(id: String) async throws -> StepOutcome {
+        try await ClientError.mapping { StepOutcome(try await backend.transcribeMeeting(id: id)) }
+    }
+
+    @concurrent public func transcribeDictation(samples: [Float], dictationId: String) async throws -> String {
+        try await ClientError.mapping { try await backend.transcribeDictation(samples: samples, dictationId: dictationId) }
+    }
+
+    @concurrent public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
+        try await ClientError.mapping {
+            DictationPage(
+                try await backend.listDictations(limit: limit.map { UInt32($0) }, offset: offset.map { UInt32($0) }))
+        }
+    }
+
+    @concurrent public func createDictation(_ dictation: Dictation) async throws {
+        try await ClientError.mapping { try await backend.createDictation(dictation: dictation.bindings) }
+    }
+
+    @concurrent public func deleteDictation(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteDictation(id: id) }
+    }
+
+    @concurrent public func listSpeechModels() async throws -> [SpeechModelOption] {
+        try await ClientError.mapping { try await backend.listSpeechModels().map(SpeechModelOption.init) }
+    }
+
+    @concurrent public func getAppleSpeechStatus() async throws -> AppleSpeechStatus {
+        try await ClientError.mapping { AppleSpeechStatus(try await backend.getAppleSpeechStatus()) }
+    }
+
+    @concurrent public func requestAppleSpeechAccess() async throws -> Bool {
+        try await ClientError.mapping { try await backend.requestAppleSpeechAccess() }
+    }
+
+    // MARK: Search
+
+    @concurrent public func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit] {
+        try await ClientError.mapping {
+            try await backend.searchMeetings(query: query, limit: UInt32(limit), meetingId: meetingId)
+                .map(MeetingHit.init)
+        }
+    }
+
+    @concurrent public func searchChats(query: String, limit: Int) async throws -> [ChatHit] {
+        try await ClientError.mapping { try await backend.searchChats(query: query, limit: UInt32(limit)).map(ChatHit.init) }
+    }
+
+    @concurrent public func searchDocuments(query: String, limit: Int, paths: [String]?) async throws -> [DocumentHit] {
+        try await ClientError.mapping {
+            try await backend.searchDocuments(query: query, limit: UInt32(limit), paths: paths).map(DocumentHit.init)
+        }
+    }
+
+    @concurrent public func listRelatedSources(kind: ItemKind, id: String, minScore: Double, limit: Int) async throws
+        -> [RelatedSource]
+    {
+        try await ClientError.mapping {
+            try await backend.listRelatedSources(kind: kind.bindings, id: id, minScore: minScore, limit: UInt32(limit))
+                .map(RelatedSource.init)
+        }
+    }
+
+    @concurrent public func getIndexStats() async throws -> IndexStats {
+        try await ClientError.mapping { IndexStats(try await backend.getIndexStats()) }
+    }
+
+    @concurrent public func listIndexStates(kind: ItemKind) async throws -> [SourceStatus] {
+        try await ClientError.mapping { try await backend.listIndexStates(kind: kind.bindings).map(SourceStatus.init) }
+    }
+
+    @concurrent public func rebuildIndex(_ scope: IndexScope) async throws {
+        try await ClientError.mapping { try await backend.rebuildIndex(scope: scope.bindings) }
+    }
+
+    // MARK: Knowledge and memories
+
+    @concurrent public func findEntities(query: String, limit: Int) async throws -> [Entity] {
+        try await ClientError.mapping { try await backend.findEntities(query: query, limit: Int64(limit)).map(Entity.init) }
+    }
+
+    @concurrent public func getEntity(id: String) async throws -> EntityDetail? {
+        try await ClientError.mapping { try await backend.getEntity(id: id).map(EntityDetail.init) }
+    }
+
+    @concurrent public func getKnowledgeGraph(focus: String?, limit: Int) async throws -> KnowledgeGraph {
+        try await ClientError.mapping { KnowledgeGraph(try await backend.getKnowledgeGraph(focus: focus, limit: Int64(limit))) }
+    }
+
+    @concurrent public func getMemoryGraph() async throws -> MemoryGraph {
+        try await ClientError.mapping { MemoryGraph(try await backend.getMemoryGraph()) }
+    }
+
+    @concurrent public func saveMemory(_ input: MemoryInput) async throws -> Memory {
+        try await ClientError.mapping { Memory(try await backend.saveMemory(input: input.bindings)) }
+    }
+
+    @concurrent public func deleteMemory(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteMemory(id: id) }
+    }
+
+    @concurrent public func deleteAllMemories() async throws {
+        try await ClientError.mapping { try await backend.deleteAllMemories() }
+    }
+
+    // MARK: Library
+
+    @concurrent public func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws -> [Asset] {
+        try await ClientError.mapping {
+            try await backend.listAssets(kind: kind, kept: kept, before: before?.bindings, limit: UInt32(limit))
+                .map(Asset.init)
+        }
+    }
+
+    @concurrent public func countAssets(kind: String, kept: Bool) async throws -> Int {
+        try await ClientError.mapping { Int(try await backend.countAssets(kind: kind, kept: kept)) }
+    }
+
+    @concurrent public func hasAsset(path: String) async throws -> Bool {
+        try await ClientError.mapping { try await backend.hasAsset(path: path) }
+    }
+
+    @concurrent public func createAsset(_ asset: NewAsset) async throws -> String {
+        try await ClientError.mapping { try await backend.createAsset(asset: asset.bindings) }
+    }
+
+    @concurrent public func keepAsset(path: String) async throws {
+        try await ClientError.mapping { try await backend.keepAsset(path: path) }
+    }
+
+    @concurrent public func deleteAsset(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteAsset(id: id) }
+    }
+
+    @concurrent public func getDocumentPages(path: String) async throws -> DocumentPages {
+        try await ClientError.mapping { DocumentPages(try await backend.getDocumentPages(path: path)) }
+    }
+
+    // MARK: Local models, usage, voices
+
+    @concurrent public func listLocalModels() async throws -> [LocalModel] {
+        try await ClientError.mapping { try await backend.listLocalModels().map(LocalModel.init) }
+    }
+
+    @concurrent public func startModelDownload(id: String) async throws {
+        try ClientError.mapping { try backend.startModelDownload(id: id) }
+    }
+
+    @concurrent public func cancelModelDownload(id: String) async throws {
+        try ClientError.mapping { try backend.cancelModelDownload(id: id) }
+    }
+
+    @concurrent public func deleteModel(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteModel(id: id) }
+    }
+
+    @concurrent public func getModelMemory(id: String, contextTokens: Int, kvType: String) async throws -> Int {
+        try await ClientError.mapping {
+            Int(try await backend.getModelMemory(id: id, contextTokens: UInt32(contextTokens), kvType: kvType))
+        }
+    }
+
+    @concurrent public func getFreeSpace() async throws -> Int {
+        try await ClientError.mapping { Int(try await backend.getFreeSpace()) }
+    }
+
+    @concurrent public func setModelDirectory(_ dir: String?) async throws -> Bool {
+        try await ClientError.mapping { try await backend.setModelDirectory(dir: dir) }
+    }
+
+    @concurrent public func summarizeUsage(_ query: UsageQuery) async throws -> UsageSummary {
+        try await ClientError.mapping { UsageSummary(try await backend.summarizeUsage(query: query.bindings)) }
+    }
+
+    @concurrent public func listSessionUsage(sessionId: String) async throws -> [SessionUsage] {
+        try await ClientError.mapping { try await backend.listSessionUsage(sessionId: sessionId).map(SessionUsage.init) }
+    }
+
+    @concurrent public func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int {
+        try await ClientError.mapping {
+            Int(try await backend.priceUnpricedUsage(provider: provider, model: model, price: price.bindings))
+        }
+    }
+
+    @concurrent public func listVoices(engine: String) async throws -> [Voice] {
+        try ClientError.mapping { try backend.listVoices(engine: engine).map(Voice.init) }
+    }
+
+    @concurrent public func speakReply(requestId: UInt64, text: String, engine: String, voice: String?) async throws {
+        try await ClientError.mapping {
+            try await backend.speakReply(requestId: requestId, text: text, engine: engine, voice: voice)
+        }
+    }
+
+    @concurrent public func renderSpeech(text: String, engine: String, voice: String?) async throws -> Data {
+        try await ClientError.mapping { try await backend.renderSpeech(text: text, engine: engine, voice: voice) }
+    }
+
+    public func stopSpeech() { detached { $0.stopSpeech() } }
+
+    // MARK: Providers, keys
+
+    @concurrent public func listProviders() async throws -> [Provider] {
+        try await ClientError.mapping { try await backend.listProviders().map(Provider.init) }
+    }
+
+    @concurrent public func saveProvider(_ input: ProviderInput) async throws {
+        try await ClientError.mapping { try await backend.saveProvider(input: input.bindings) }
+    }
+
+    @concurrent public func deleteProvider(_ provider: String) async throws {
+        try await ClientError.mapping { try await backend.deleteProvider(provider: provider) }
+    }
+
+    @concurrent public func listProviderModels(_ provider: String) async throws -> [ListedModel] {
+        try await ClientError.mapping { try await backend.listProviderModels(provider: provider).map(ListedModel.init) }
+    }
+
+    @concurrent public func listLocalServers(scanThisDevice: Bool) async throws -> [LocalServerEntry] {
+        try await ClientError.mapping {
+            try await backend.listLocalServers(scanThisDevice: scanThisDevice).map(LocalServerEntry.init)
+        }
+    }
+
+    @concurrent public func listModelChoices(_ job: ModelJob) async throws -> ModelChoices {
+        try await ClientError.mapping { ModelChoices(try await backend.listModelChoices(job: job.bindings)) }
+    }
+
+    @concurrent public func getApiKey(provider: String) async throws -> String? {
+        try await ClientError.mapping { try await backend.getApiKey(provider: provider) }
+    }
+
+    @concurrent public func setApiKey(provider: String, apiKey: String) async throws {
+        try await ClientError.mapping { try await backend.setApiKey(provider: provider, apiKey: apiKey) }
+    }
+
+    // MARK: MCP
+
+    @concurrent public func readMcpConfig() async throws -> String {
+        try await ClientError.mapping { try await backend.readMcpConfig() }
+    }
+
+    @concurrent public func saveMcpConfig(_ config: String) async throws {
+        try await ClientError.mapping { try await backend.saveMcpConfig(config: config) }
+    }
+
+    @concurrent public func startMcpServer(name: String, entry: String) async throws {
+        try await ClientError.mapping { try await backend.startMcpServer(name: name, entry: entry) }
+    }
+
+    @concurrent public func stopMcpServer(name: String) async { await backend.stopMcpServer(name: name) }
+
+    @concurrent public func listMcpServers() async -> [McpServer] { await backend.listMcpServers().map(McpServer.init) }
+
+    @concurrent public func listMcpTools() async -> [McpTool] { await backend.listMcpTools().map(McpTool.init) }
+
+    @concurrent public func trustMcpServer(_ server: String) async throws {
+        try await ClientError.mapping { try await backend.trustMcpServer(server: server) }
+    }
+
+    public func cancelMcpToolCall(cancellationToken: String) {
+        detached { $0.cancelMcpToolCall(cancellationToken: cancellationToken) }
+    }
+
+    @concurrent public func answerMcpApproval(callId: String, decision: McpDecision) async throws {
+        try ClientError.mapping { try backend.answerMcpApproval(callId: callId, decision: decision.bindings) }
+    }
+
+    @concurrent public func noteNetworkRestored() async { await backend.noteNetworkRestored() }
+
+    @concurrent public func getMcpHostStatus() async -> McpHostStatus { McpHostStatus(backend.getMcpHostStatus()) }
+
+    @concurrent public func listCodingAgents() async throws -> [CodingAgent] {
+        try await ClientError.mapping { try await backend.listCodingAgents().map(CodingAgent.init) }
+    }
+
+    @concurrent public func registerCodingAgent(_ agent: CodingAgentKind, replaceExisting: Bool) async throws -> RegistrationReport {
+        try await ClientError.mapping {
+            RegistrationReport(try await backend.registerCodingAgent(agent: agent.bindings, replaceExisting: replaceExisting))
+        }
+    }
+
+    @concurrent public func unregisterCodingAgent(_ agent: CodingAgentKind) async throws -> RegistrationReport {
+        try await ClientError.mapping { RegistrationReport(try await backend.unregisterCodingAgent(agent: agent.bindings)) }
+    }
+
+    // MARK: Settings, system
+
+    @concurrent public func listSettings() async throws -> [Setting] {
+        try await ClientError.mapping { try await backend.listSettings().map(Setting.init) }
+    }
+
+    @concurrent public func getSetting(_ key: String) async throws -> String? {
+        try await ClientError.mapping { try await backend.getSetting(key: key) }
+    }
+
+    @concurrent public func setSetting(_ key: String, value: String) async throws {
+        try await ClientError.mapping { try await backend.setSetting(key: key, value: value) }
+    }
+
+    @concurrent public func getStorageUsage() async throws -> StorageUsage {
+        try await ClientError.mapping { StorageUsage(try await backend.getStorageUsage()) }
+    }
+
+    @concurrent public func purgeStorage(keepDays: [String: Int]) async throws -> PurgeResult {
+        try await ClientError.mapping {
+            PurgeResult(try await backend.purgeStorage(keepDays: keepDays.mapValues { UInt32($0) }))
+        }
+    }
+
+    @concurrent public func getNotificationStatus() async -> NotificationStatus { NotificationStatus(backend.getNotificationStatus()) }
+
+    @concurrent public func requestNotificationPermission() async throws -> NotificationStatus {
+        try await ClientError.mapping { NotificationStatus(try await backend.requestNotificationPermission()) }
+    }
+
+    public func answerNotification(_ response: NotificationResponse) {
+        let response = response.bindings
+        detached { $0.answerNotification(response: response) }
+    }
+
+    @concurrent public func listCalendarEvents(start: Date, end: Date) async throws -> [CalendarEvent] {
+        try await ClientError.mapping {
+            try await backend.listCalendarEvents(startAt: start.unixMs, endAt: end.unixMs).map(CalendarEvent.init)
+        }
+    }
+
+    public func reportCalendarChanged() { detached { $0.reportCalendarChanged() } }
+
+    public func snoozeCalendarCall(keys: [String], until: Date) {
+        let untilMs = until.unixMs
+        detached { $0.snoozeCalendarCall(keys: keys, untilMs: untilMs) }
+    }
+
+    public func setCallDetectionMuted(_ muted: Bool) { detached { $0.setCallDetectionMuted(muted: muted) } }
+
+    @concurrent public func getHexStatus() async throws -> HexStatus {
+        try await ClientError.mapping { HexStatus(try await backend.getHexStatus()) }
+    }
+
+    @concurrent public func listHexMeetings() async throws -> [HexMeeting] {
+        try await ClientError.mapping { try await backend.listHexMeetings().map(HexMeeting.init) }
+    }
+
+    @concurrent public func getHexMeeting(id: String) async throws -> HexMeetingDetail {
+        try await ClientError.mapping { HexMeetingDetail(try await backend.getHexMeeting(id: id)) }
+    }
+
+    @concurrent public func setHexWatch(_ on: Bool) async throws {
+        try ClientError.mapping { try backend.setHexWatch(on: on) }
+    }
+}

@@ -1,0 +1,13 @@
+import Bindings
+import Foundation
+
+extension Recording {
+    init(_ value: Bindings.RecordingRow) {
+        self.init(
+            id: value.id,
+            filename: value.filename,
+            durationSeconds: value.durationSeconds,
+            createdAt: Date(unixMs: value.createdAt)
+        )
+    }
+}

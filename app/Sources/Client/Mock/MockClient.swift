@@ -1,0 +1,932 @@
+import Foundation
+import Synchronization
+
+/// `BackendClient` in memory, for tests, previews and the app's `--mock` mode. Changes emit the events the real
+/// backend would; `state` can be read and changed directly; `send(_:)` emits any event.
+public final class MockClient: BackendClient {
+    private let store: Mutex<MockState>
+    private let subscribers = Mutex<[UUID: AsyncStream<AppEvent>.Continuation]>([:])
+
+    public init(state: MockState = MockState()) {
+        store = Mutex(state)
+    }
+
+    /// The state as it is now.
+    public var state: MockState { store.withLock { $0 } }
+
+    /// Changes the state directly (no events).
+    public func update(_ change: (inout MockState) -> Void) {
+        store.withLock { change(&$0) }
+    }
+
+    /// Emits `event` to every subscriber.
+    public func send(_ event: AppEvent) {
+        for continuation in subscribers.withLock({ Array($0.values) }) {
+            continuation.yield(event)
+        }
+    }
+
+    /// Records the call and throws when a failure was queued for it.
+    private func enter(_ name: String = #function) throws {
+        let method = String(name.prefix { $0 != "(" })
+        let failure = store.withLock { state -> ClientError? in
+            state.calls.append(method)
+            return state.failures.removeValue(forKey: method)
+        }
+        if let failure { throw failure }
+    }
+
+    private func log(_ name: String = #function) {
+        let method = String(name.prefix { $0 != "(" })
+        store.withLock { $0.calls.append(method) }
+    }
+
+    private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
+
+    // MARK: Lifecycle
+
+    public func capabilities() -> Capabilities { store.withLock { $0.capabilities } }
+
+    public func events() -> AsyncStream<AppEvent> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<AppEvent>.makeStream()
+        subscribers.withLock { $0[id] = continuation }
+        continuation.onTermination = { [weak self] _ in
+            _ = self?.subscribers.withLock { $0.removeValue(forKey: id) }
+        }
+        return stream
+    }
+
+    public func shutdown() async {
+        log()
+        for continuation in subscribers.withLock({ Array($0.values) }) { continuation.finish() }
+    }
+
+    // MARK: Chat
+
+    public func streamChat(_ input: ChatInput) async throws -> ChatReply {
+        try enter()
+        let sessionId = input.sessionId ?? UUID().uuidString
+        let script = store.withLock { state -> [ChatEvent] in
+            defer { state.chatScript = nil }
+            return state.chatScript ?? [.textDelta("You said: "), .textDelta(input.text)]
+        }
+        let text = script.reduce(into: "") { text, event in
+            if case .textDelta(let piece) = event { text += piece }
+        }
+        let now = Date()
+        let messageId = UUID().uuidString
+        store.withLock { state in
+            var chat =
+                state.chats[sessionId]
+                ?? Chat(id: sessionId, title: String(input.text.prefix(40)), meetingId: input.meetingId, lastMessageAt: now, messages: [])
+            let seq = chat.messages.count
+            chat.messages.append(
+                ChatMessage(id: UUID().uuidString, seq: seq, role: "user", text: input.text, createdAt: now))
+            chat.messages.append(
+                ChatMessage(id: messageId, seq: seq + 1, role: "assistant", text: text, provider: "mock", model: "mock", createdAt: now))
+            chat.lastMessageAt = now
+            state.chats[sessionId] = chat
+        }
+        let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
+            for event in script { continuation.yield(event) }
+            continuation.yield(
+                .finished(
+                    sessionId: sessionId, messageId: messageId, text: text,
+                    usage: TokenUsage(inputTokens: 10, outputTokens: text.count, totalTokens: 10 + text.count)))
+            continuation.finish()
+        }
+        send(.chatSaved(sessionId: sessionId))
+        return ChatReply(sessionId: sessionId, events: events)
+    }
+
+    public func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws { try enter() }
+
+    // MARK: Sessions
+
+    public func listItems(before: ItemCursor?, limit: Int, filter: ItemFilter) async throws -> [SessionItem] {
+        try enter()
+        let all = store.withLock { state -> [SessionItem] in
+            let meetings = state.meetings.values.map { SessionItem.meeting($0.row) }
+            let chats = state.chats.values.map { SessionItem.chat($0.summary) }
+            return meetings + chats
+        }
+        let words = filter.words?.map { $0.lowercased() } ?? []
+        return
+            all
+            .filter { item in
+                switch (filter.kind, item) {
+                case (nil, _), (.meeting, .meeting), (.chat, .chat): true
+                default: false
+                }
+            }
+            .filter { item in words.allSatisfy { item.title.lowercased().contains($0) } }
+            .sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+            .filter { item in before.map { (item.at, item.cursor.id) < ($0.at, $0.id) } ?? true }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    public func getItems(kind: ItemKind, ids: [String]) async throws -> [SessionItem] {
+        try enter()
+        return store.withLock { state in
+            ids.compactMap { id in
+                switch kind {
+                case .meeting: state.meetings[id].map { .meeting($0.row) }
+                case .chat: state.chats[id].map { .chat($0.summary) }
+                case .file: nil
+                }
+            }
+        }
+    }
+
+    public func countItems() async throws -> ItemCounts {
+        try enter()
+        return store.withLock { ItemCounts(meetings: $0.meetings.count, chats: $0.chats.count) }
+    }
+
+    public func searchSessions(query: String, limit: Int) async throws -> [SessionHit] {
+        try enter()
+        let needle = query.lowercased()
+        return store.withLock { state in
+            let meetings = state.meetings.values.compactMap { meeting -> SessionHit? in
+                let text = meeting.transcript?.text ?? ""
+                guard meeting.title.lowercased().contains(needle) || text.lowercased().contains(needle) else { return nil }
+                return SessionHit(
+                    sourceType: "meeting", sourceId: meeting.id, title: meeting.title,
+                    excerpt: String(text.prefix(120)), timestamp: meeting.createdAt, matchType: "content")
+            }
+            let chats = state.chats.values.compactMap { chat -> SessionHit? in
+                let text = chat.messages.map(\.text).joined(separator: " ")
+                guard chat.title.lowercased().contains(needle) || text.lowercased().contains(needle) else { return nil }
+                return SessionHit(
+                    sourceType: "chat", sourceId: chat.id, title: chat.title, excerpt: String(text.prefix(120)),
+                    timestamp: chat.lastMessageAt, matchType: "content")
+            }
+            return Array((meetings + chats).sorted { $0.timestamp > $1.timestamp }.prefix(limit))
+        }
+    }
+
+    public func getChat(id: String) async throws -> Chat {
+        try enter()
+        guard let chat = store.withLock({ $0.chats[id] }) else { throw notFound("chat") }
+        return chat
+    }
+
+    public func saveChat(_ input: ChatSaveInput) async throws {
+        try enter()
+        store.withLock { state in
+            state.chats[input.id] = Chat(
+                id: input.id, title: input.title, meetingId: input.meetingId, lastMessageAt: input.lastMessageAt,
+                messages: input.messages.enumerated().map { index, message in
+                    ChatMessage(
+                        id: message.id, seq: index, role: message.role, text: message.text, provider: message.provider,
+                        model: message.model, data: message.data, createdAt: message.createdAt)
+                })
+        }
+        send(.chatSaved(sessionId: input.id))
+    }
+
+    public func renameChat(id: String, title: String) async throws {
+        try enter()
+        try store.withLock { state in
+            guard state.chats[id] != nil else { throw notFound("chat") }
+            state.chats[id]?.title = title
+        }
+        send(.chatSaved(sessionId: id))
+    }
+
+    public func deleteChat(id: String) async throws {
+        try enter()
+        _ = store.withLock { $0.chats.removeValue(forKey: id) }
+        send(.chatDeleted(sessionId: id))
+    }
+
+    // MARK: Meetings
+
+    public func getMeeting(id: String) async throws -> MeetingDetail {
+        try enter()
+        guard let meeting = store.withLock({ $0.meetings[id] }) else { throw notFound("meeting") }
+        return meeting
+    }
+
+    public func listExistingMeetings(ids: [String]) async throws -> [String] {
+        try enter()
+        return store.withLock { state in ids.filter { state.meetings[$0] != nil } }
+    }
+
+    public func saveMeeting(_ input: MeetingInput) async throws {
+        try enter()
+        store.withLock { state in
+            let now = Date()
+            var meeting =
+                state.meetings[input.id]
+                ?? MeetingDetail(
+                    id: input.id, title: input.title ?? "", status: MeetingStatus(status: "ready"),
+                    createdAt: input.createdAt ?? now, updatedAt: now, categories: [], recordings: [], notes: [], todos: [])
+            if let title = input.title { meeting.title = title }
+            if let categories = input.categories { meeting.categories = categories }
+            meeting.inputSource = input.inputSource ?? meeting.inputSource
+            meeting.calendarEventId = input.calendarEventId ?? meeting.calendarEventId
+            meeting.calendarMeta = input.calendarMeta ?? meeting.calendarMeta
+            meeting.updatedAt = now
+            state.meetings[input.id] = meeting
+        }
+        send(.meetingUpdated(meetingId: input.id))
+    }
+
+    public func renameMeeting(id: String, title: String) async throws {
+        try enter()
+        try store.withLock { state in
+            guard state.meetings[id] != nil else { throw notFound("meeting") }
+            state.meetings[id]?.title = title
+        }
+        send(.meetingUpdated(meetingId: id))
+    }
+
+    public func deleteMeeting(id: String) async throws {
+        try enter()
+        store.withLock { state in
+            state.meetings.removeValue(forKey: id)
+            state.todos = state.todos.filter { $0.value.meetingId != id }
+            state.notes = state.notes.filter { $0.value.meetingId != id }
+        }
+        send(.meetingDeleted(meetingId: id))
+    }
+
+    public func listCategories() async throws -> [Category] {
+        try enter()
+        let names = store.withLock { Set($0.meetings.values.flatMap(\.categories)) }
+        return names.sorted().map { Category(id: $0, name: $0, createdAt: .distantPast) }
+    }
+
+    public func listNotes(meetingId: String) async throws -> [Note] {
+        try enter()
+        return store.withLock { state in
+            state.notes.values.filter { $0.meetingId == meetingId }.map(\.note).sorted { $0.createdAt < $1.createdAt }
+        }
+    }
+
+    public func saveNote(_ input: NoteInput) async throws {
+        try enter()
+        store.withLock { state in
+            let now = Date()
+            let created = state.notes[input.id]?.note.createdAt ?? input.createdAt ?? now
+            state.notes[input.id] = (input.meetingId, Note(id: input.id, text: input.text, createdAt: created, updatedAt: now))
+        }
+        send(.meetingUpdated(meetingId: input.meetingId))
+    }
+
+    public func deleteNote(id: String) async throws {
+        try enter()
+        let meetingId = store.withLock { $0.notes.removeValue(forKey: id)?.meetingId }
+        if let meetingId { send(.meetingUpdated(meetingId: meetingId)) }
+    }
+
+    public func listTodos(completed: Bool?, limit: Int?, offset: Int?) async throws -> TodoPage {
+        try enter()
+        let all = store.withLock { Array($0.todos.values) }
+            .filter { completed == nil || $0.completed == completed }
+            .sorted { $0.createdAt > $1.createdAt }
+        let start = min(offset ?? 0, all.count)
+        let end = limit.map { min(start + $0, all.count) } ?? all.count
+        return TodoPage(items: Array(all[start..<end]), total: all.count)
+    }
+
+    public func listMeetingTodos(meetingId: String) async throws -> [TodoItem] {
+        try enter()
+        return store.withLock { $0.todos.values.filter { $0.meetingId == meetingId }.sorted { $0.createdAt < $1.createdAt } }
+    }
+
+    public func getTodos(ids: [String]) async throws -> [TodoItem] {
+        try enter()
+        return store.withLock { state in ids.compactMap { state.todos[$0] } }
+    }
+
+    public func saveTodo(_ input: TodoInput) async throws {
+        try enter()
+        let meetingId = store.withLock { state -> String? in
+            let existing = state.todos[input.id]
+            let meeting = input.meetingId.flatMap { state.meetings[$0] }
+            state.todos[input.id] = TodoItem(
+                id: input.id, meetingId: input.meetingId, meetingTitle: meeting?.title,
+                meetingCreatedAt: meeting?.createdAt, text: input.text, owner: input.owner, dueDate: input.dueDate,
+                completed: input.completed ?? existing?.completed ?? false, source: input.source ?? existing?.source ?? "user",
+                createdAt: existing?.createdAt ?? input.createdAt ?? Date(), reminder: existing?.reminder)
+            return input.meetingId
+        }
+        if let meetingId { send(.meetingUpdated(meetingId: meetingId)) }
+    }
+
+    public func setTodoCompleted(id: String, completed: Bool) async throws {
+        try enter()
+        try store.withLock { state in
+            guard state.todos[id] != nil else { throw notFound("to-do") }
+            state.todos[id]?.completed = completed
+            if completed { state.todos[id]?.reminder = nil }
+        }
+    }
+
+    public func deleteTodo(id: String) async throws {
+        try enter()
+        _ = store.withLock { $0.todos.removeValue(forKey: id) }
+    }
+
+    public func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws {
+        try enter()
+        store.withLock { state in
+            state.todos[todoId]?.reminder = Reminder(
+                notificationId: Int(notificationId), fireAt: fireAt, status: "scheduled", createdAt: Date())
+        }
+    }
+
+    public func setReminderStatus(todoId: String, status: String) async throws {
+        try enter()
+        store.withLock { $0.todos[todoId]?.reminder?.status = status }
+    }
+
+    public func listDueReminders() async throws -> [DueReminder] {
+        try enter()
+        return []
+    }
+
+    public func runMeeting(id: String) async throws {
+        try enter()
+        send(.meetingUpdated(meetingId: id))
+    }
+
+    public func summarizeMeeting(id: String) async throws -> StepOutcome {
+        try enter()
+        send(.meetingUpdated(meetingId: id))
+        return .done
+    }
+
+    public func cancelMeeting(id: String) { log() }
+
+    // MARK: Recording
+
+    public func startRecording(_ input: RecordInput) async throws -> RecordingStart {
+        try enter()
+        let refused = store.withLock { state -> PermissionKind? in
+            PermissionKind.allCases.first { state.permissions[$0] != .ready }
+        }
+        if let refused { return .missingPermission(refused) }
+        let id = UUID().uuidString
+        let now = Date()
+        store.withLock { state in
+            state.meetings[id] = MeetingDetail(
+                id: id, title: input.title, inputSource: input.source.rawValue, status: MeetingStatus(status: "recording"),
+                calendarEventId: input.calendarEventId, calendarMeta: input.calendarMeta, createdAt: now, updatedAt: now,
+                categories: [], recordings: [], notes: [], todos: [])
+            state.recorder = .recording(meetingId: id, recorded: .zero, paused: false, liveStreaming: true)
+            state.liveDraft = LiveDraft(meetingId: id, entries: [], live: true, reason: "", partial: [])
+        }
+        send(.recordingStarted(meetingId: id))
+        return .started(meetingId: id)
+    }
+
+    public func stopRecording(saveForLater: Bool) async throws -> String? {
+        try enter()
+        let id = store.withLock { state -> String? in
+            guard let id = state.recorder.meetingId else { return nil }
+            state.recorder = .idle
+            state.meetings[id]?.status = MeetingStatus(status: saveForLater ? "not_transcribed" : "ready")
+            state.meetings[id]?.recordings = [Recording(id: UUID().uuidString, filename: "\(id).wav", durationSeconds: 1, createdAt: Date())]
+            return id
+        }
+        if let id {
+            send(.recordingStopped(meetingId: id))
+            send(.meetingUpdated(meetingId: id))
+        }
+        return id
+    }
+
+    public func pauseRecording() async {
+        log()
+        setPaused(true)
+    }
+
+    public func resumeRecording() async throws {
+        try enter()
+        setPaused(false)
+    }
+
+    private func setPaused(_ paused: Bool) {
+        let id = store.withLock { state -> String? in
+            guard case .recording(let id, let recorded, _, let live) = state.recorder else { return nil }
+            state.recorder = .recording(meetingId: id, recorded: recorded, paused: paused, liveStreaming: live)
+            return id
+        }
+        if let id { send(.recordingPauseChanged(meetingId: id, paused: paused)) }
+    }
+
+    public func getRecorderState() async throws -> RecorderState {
+        try enter()
+        return store.withLock { $0.recorder }
+    }
+
+    public func getLiveDraft() async -> LiveDraft { store.withLock { $0.liveDraft } }
+
+    public func recoverMeetings() async throws -> [String] {
+        try enter()
+        return []
+    }
+
+    public func getPermissionState(_ kind: PermissionKind) async -> PermissionState {
+        store.withLock { $0.permissions[kind] ?? .needsRequest }
+    }
+
+    // MARK: Transcription
+
+    public func transcribeMeeting(id: String) async throws -> StepOutcome {
+        try enter()
+        send(.meetingUpdated(meetingId: id))
+        return .done
+    }
+
+    public func transcribeDictation(samples: [Float], dictationId: String) async throws -> String {
+        try enter()
+        return "Dictated text"
+    }
+
+    public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
+        try enter()
+        let all = store.withLock { $0.dictations.values.sorted { $0.createdAt > $1.createdAt } }
+        let start = min(offset ?? 0, all.count)
+        let end = limit.map { min(start + $0, all.count) } ?? all.count
+        return DictationPage(items: Array(all[start..<end]), total: all.count)
+    }
+
+    public func createDictation(_ dictation: Dictation) async throws {
+        try enter()
+        store.withLock { $0.dictations[dictation.id] = dictation }
+    }
+
+    public func deleteDictation(id: String) async throws {
+        try enter()
+        _ = store.withLock { $0.dictations.removeValue(forKey: id) }
+    }
+
+    public func listSpeechModels() async throws -> [SpeechModelOption] {
+        try enter()
+        return store.withLock { $0.speechModels }
+    }
+
+    public func getAppleSpeechStatus() async throws -> AppleSpeechStatus {
+        try enter()
+        return AppleSpeechStatus(available: true, authorization: "authorized", installed: true, languages: ["en"])
+    }
+
+    public func requestAppleSpeechAccess() async throws -> Bool {
+        try enter()
+        return true
+    }
+
+    // MARK: Search
+
+    public func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit] {
+        try enter()
+        let needle = query.lowercased()
+        return store.withLock { state in
+            state.meetings.values
+                .filter { meetingId == nil || $0.id == meetingId }
+                .compactMap { meeting -> MeetingHit? in
+                    guard let text = meeting.transcript?.text, text.lowercased().contains(needle) else { return nil }
+                    return MeetingHit(
+                        meetingId: meeting.id, meetingTitle: meeting.title, chunkText: String(text.prefix(200)),
+                        chunkType: "transcript", score: 1, createdAt: meeting.createdAt)
+                }
+                .prefix(limit)
+                .map { $0 }
+        }
+    }
+
+    public func searchChats(query: String, limit: Int) async throws -> [ChatHit] {
+        try enter()
+        let needle = query.lowercased()
+        return store.withLock { state in
+            state.chats.values.compactMap { chat -> ChatHit? in
+                guard let message = chat.messages.first(where: { $0.text.lowercased().contains(needle) }) else { return nil }
+                return ChatHit(
+                    chatId: chat.id, chatTitle: chat.title, chunkText: message.text, chunkType: "message", score: 1,
+                    lastMessageAt: chat.lastMessageAt)
+            }
+            .prefix(limit)
+            .map { $0 }
+        }
+    }
+
+    public func searchDocuments(query: String, limit: Int, paths: [String]?) async throws -> [DocumentHit] {
+        try enter()
+        return []
+    }
+
+    public func listRelatedSources(kind: ItemKind, id: String, minScore: Double, limit: Int) async throws
+        -> [RelatedSource]
+    {
+        try enter()
+        return []
+    }
+
+    public func getIndexStats() async throws -> IndexStats {
+        try enter()
+        return store.withLock {
+            IndexStats(indexedMeetings: $0.meetings.count, indexedChats: $0.chats.count, transcriptPieces: 0, chatPieces: 0)
+        }
+    }
+
+    public func listIndexStates(kind: ItemKind) async throws -> [SourceStatus] {
+        try enter()
+        return []
+    }
+
+    public func rebuildIndex(_ scope: IndexScope) async throws {
+        try enter()
+        send(.indexRebuilt)
+    }
+
+    // MARK: Knowledge and memories
+
+    public func findEntities(query: String, limit: Int) async throws -> [Entity] {
+        try enter()
+        let needle = query.lowercased()
+        return store.withLock { state in
+            state.entities.values.map(\.entity).filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
+                .prefix(limit).map { $0 }
+        }
+    }
+
+    public func getEntity(id: String) async throws -> EntityDetail? {
+        try enter()
+        return store.withLock { $0.entities[id] }
+    }
+
+    public func getKnowledgeGraph(focus: String?, limit: Int) async throws -> KnowledgeGraph {
+        try enter()
+        return store.withLock { $0.knowledgeGraph }
+    }
+
+    public func getMemoryGraph() async throws -> MemoryGraph {
+        try enter()
+        return store.withLock { MemoryGraph(entities: $0.memoryEntities, memories: Array($0.memories.values)) }
+    }
+
+    public func saveMemory(_ input: MemoryInput) async throws -> Memory {
+        try enter()
+        return store.withLock { state in
+            let now = Date()
+            let id = input.id ?? UUID().uuidString
+            var entityId: String?
+            if let about = input.about {
+                if let entity = state.memoryEntities.first(where: { $0.name == about.name && $0.entityType == about.entityType }) {
+                    entityId = entity.id
+                } else {
+                    let entity = MemoryEntity(
+                        id: UUID().uuidString, name: about.name, entityType: about.entityType, createdAt: now, updatedAt: now)
+                    state.memoryEntities.append(entity)
+                    entityId = entity.id
+                }
+            }
+            let memory = Memory(
+                id: id, text: input.text, source: input.source, entityId: entityId, pinned: input.pinned,
+                createdAt: state.memories[id]?.createdAt ?? now, updatedAt: now)
+            state.memories[id] = memory
+            return memory
+        }
+    }
+
+    public func deleteMemory(id: String) async throws {
+        try enter()
+        _ = store.withLock { $0.memories.removeValue(forKey: id) }
+    }
+
+    public func deleteAllMemories() async throws {
+        try enter()
+        store.withLock {
+            $0.memories = [:]
+            $0.memoryEntities = []
+        }
+    }
+
+    // MARK: Library
+
+    public func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws -> [Asset] {
+        try enter()
+        return store.withLock { state in
+            state.assets.values.filter { $0.kind == kind }
+                .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+                .filter { asset in before.map { (asset.createdAt, asset.id) < ($0.at, $0.id) } ?? true }
+                .prefix(limit).map { $0 }
+        }
+    }
+
+    public func countAssets(kind: String, kept: Bool) async throws -> Int {
+        try enter()
+        return store.withLock { $0.assets.values.filter { $0.kind == kind }.count }
+    }
+
+    public func hasAsset(path: String) async throws -> Bool {
+        try enter()
+        return store.withLock { $0.assets.values.contains { $0.path == path } }
+    }
+
+    public func createAsset(_ asset: NewAsset) async throws -> String {
+        try enter()
+        let id = UUID().uuidString
+        store.withLock { state in
+            state.assets[id] = Asset(
+                id: id, kind: asset.kind, path: asset.path, previewPath: asset.previewPath,
+                durationSeconds: asset.durationSeconds, meta: asset.meta, createdAt: Date())
+        }
+        send(.fileAdded(assetId: id))
+        return id
+    }
+
+    public func keepAsset(path: String) async throws { try enter() }
+
+    public func deleteAsset(id: String) async throws {
+        try enter()
+        _ = store.withLock { $0.assets.removeValue(forKey: id) }
+    }
+
+    public func getDocumentPages(path: String) async throws -> DocumentPages {
+        try enter()
+        return DocumentPages(name: URL(filePath: path).lastPathComponent, pages: ["Page one."])
+    }
+
+    // MARK: Local models, usage, voices
+
+    public func listLocalModels() async throws -> [LocalModel] {
+        try enter()
+        return store.withLock { $0.localModels }
+    }
+
+    public func startModelDownload(id: String) async throws {
+        try enter()
+        store.withLock { state in
+            if let index = state.localModels.firstIndex(where: { $0.id == id }) { state.localModels[index].downloading = true }
+        }
+        send(.modelDownloadProgressed(modelId: id, downloadedBytes: 0, totalBytes: 100))
+    }
+
+    public func cancelModelDownload(id: String) async throws {
+        try enter()
+        store.withLock { state in
+            if let index = state.localModels.firstIndex(where: { $0.id == id }) { state.localModels[index].downloading = false }
+        }
+    }
+
+    public func deleteModel(id: String) async throws {
+        try enter()
+        store.withLock { state in
+            if let index = state.localModels.firstIndex(where: { $0.id == id }) { state.localModels[index].installed = false }
+        }
+    }
+
+    public func getModelMemory(id: String, contextTokens: Int, kvType: String) async throws -> Int {
+        try enter()
+        return contextTokens * 1024
+    }
+
+    public func getFreeSpace() async throws -> Int {
+        try enter()
+        return 100_000_000_000
+    }
+
+    public func setModelDirectory(_ dir: String?) async throws -> Bool {
+        try enter()
+        return true
+    }
+
+    public func summarizeUsage(_ query: UsageQuery) async throws -> UsageSummary {
+        try enter()
+        return UsageSummary(
+            totalCost: 0, totalInputTokens: 0, totalOutputTokens: 0, totalCacheReadTokens: 0, totalCalls: 0,
+            unpricedCalls: 0, byProviderModel: [], byCategory: [], byTool: [], trend: [], trendByModel: [],
+            trendByUseCase: [], byModelUseCase: [])
+    }
+
+    public func listSessionUsage(sessionId: String) async throws -> [SessionUsage] {
+        try enter()
+        return []
+    }
+
+    public func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int {
+        try enter()
+        return 0
+    }
+
+    public func listVoices(engine: String) async throws -> [Voice] {
+        try enter()
+        return [Voice(id: "default", name: "Default")]
+    }
+
+    public func speakReply(requestId: UInt64, text: String, engine: String, voice: String?) async throws {
+        try enter()
+        send(.speechChunkStarted(requestId: requestId, index: 0, text: text))
+        send(.speechFinished(requestId: requestId))
+    }
+
+    public func renderSpeech(text: String, engine: String, voice: String?) async throws -> Data {
+        try enter()
+        return Data()
+    }
+
+    public func stopSpeech() { log() }
+
+    // MARK: Providers, keys
+
+    public func listProviders() async throws -> [Provider] {
+        try enter()
+        return store.withLock { $0.providers.values.sorted { $0.provider < $1.provider } }
+    }
+
+    public func saveProvider(_ input: ProviderInput) async throws {
+        try enter()
+        store.withLock { state in
+            let existing = state.providers[input.provider]
+            state.providers[input.provider] = Provider(
+                provider: input.provider, active: input.active ?? existing?.active ?? true,
+                apiKey: input.apiKey ?? existing?.apiKey, baseUrl: input.baseUrl ?? existing?.baseUrl,
+                data: input.data ?? existing?.data, updatedAt: Date())
+        }
+    }
+
+    public func deleteProvider(_ provider: String) async throws {
+        try enter()
+        _ = store.withLock { $0.providers.removeValue(forKey: provider) }
+    }
+
+    public func listProviderModels(_ provider: String) async throws -> [ListedModel] {
+        try enter()
+        return []
+    }
+
+    public func listLocalServers(scanThisDevice: Bool) async throws -> [LocalServerEntry] {
+        try enter()
+        return []
+    }
+
+    public func listModelChoices(_ job: ModelJob) async throws -> ModelChoices {
+        try enter()
+        return store.withLock { $0.modelChoices[job] ?? ModelChoices(groups: [], needsSetup: []) }
+    }
+
+    public func getApiKey(provider: String) async throws -> String? {
+        try enter()
+        return store.withLock { $0.apiKeys[provider] }
+    }
+
+    public func setApiKey(provider: String, apiKey: String) async throws {
+        try enter()
+        store.withLock { $0.apiKeys[provider] = apiKey }
+    }
+
+    // MARK: MCP
+
+    public func readMcpConfig() async throws -> String {
+        try enter()
+        return store.withLock { $0.mcpConfig }
+    }
+
+    public func saveMcpConfig(_ config: String) async throws {
+        try enter()
+        store.withLock { $0.mcpConfig = config }
+    }
+
+    public func startMcpServer(name: String, entry: String) async throws {
+        try enter()
+        send(.mcpServerUpdated(server: name))
+    }
+
+    public func stopMcpServer(name: String) async {
+        log()
+        send(.mcpServerUpdated(server: name))
+    }
+
+    public func listMcpServers() async -> [McpServer] { store.withLock { $0.mcpServers } }
+
+    public func listMcpTools() async -> [McpTool] { store.withLock { $0.mcpTools } }
+
+    public func trustMcpServer(_ server: String) async throws { try enter() }
+
+    public func cancelMcpToolCall(cancellationToken: String) { log() }
+
+    public func answerMcpApproval(callId: String, decision: McpDecision) async throws { try enter() }
+
+    public func noteNetworkRestored() async { log() }
+
+    public func getMcpHostStatus() async -> McpHostStatus {
+        McpHostStatus(listening: true, clients: 0, agents: [])
+    }
+
+    public func listCodingAgents() async throws -> [CodingAgent] {
+        try enter()
+        return store.withLock { $0.codingAgents }
+    }
+
+    public func registerCodingAgent(_ agent: CodingAgentKind, replaceExisting: Bool) async throws -> RegistrationReport {
+        try enter()
+        return RegistrationReport(status: setRegistration(agent, .current), backups: [], commandsRun: [])
+    }
+
+    public func unregisterCodingAgent(_ agent: CodingAgentKind) async throws -> RegistrationReport {
+        try enter()
+        return RegistrationReport(status: setRegistration(agent, .none), backups: [], commandsRun: [])
+    }
+
+    private func setRegistration(_ agent: CodingAgentKind, _ registration: Registration) -> CodingAgent {
+        store.withLock { state in
+            let status = CodingAgent(id: agent, installed: true, registration: registration, configPath: "~/.\(agent.rawValue)")
+            if let index = state.codingAgents.firstIndex(where: { $0.id == agent }) {
+                state.codingAgents[index] = status
+            } else {
+                state.codingAgents.append(status)
+            }
+            return status
+        }
+    }
+
+    // MARK: Settings, system
+
+    public func listSettings() async throws -> [Setting] {
+        try enter()
+        return store.withLock { $0.settings.map { Setting(key: $0.key, value: $0.value) }.sorted { $0.key < $1.key } }
+    }
+
+    public func getSetting(_ key: String) async throws -> String? {
+        try enter()
+        return store.withLock { $0.settings[key] }
+    }
+
+    public func setSetting(_ key: String, value: String) async throws {
+        try enter()
+        store.withLock { $0.settings[key] = value }
+        send(.settingChanged(key: key))
+    }
+
+    public func getStorageUsage() async throws -> StorageUsage {
+        try enter()
+        return store.withLock {
+            StorageUsage(
+                meetings: $0.meetings.count, chats: $0.chats.count, dictations: $0.dictations.count, assets: [],
+                databaseBytes: 1_000_000, cacheBytes: 0, modelsBytes: 0)
+        }
+    }
+
+    public func purgeStorage(keepDays: [String: Int]) async throws -> PurgeResult {
+        try enter()
+        return PurgeResult(meetings: 0, chats: 0, dictations: 0, assets: 0, chatIds: [])
+    }
+
+    public func getNotificationStatus() async -> NotificationStatus { store.withLock { $0.notificationStatus } }
+
+    public func requestNotificationPermission() async throws -> NotificationStatus {
+        try enter()
+        return store.withLock {
+            if $0.notificationStatus == .notDetermined { $0.notificationStatus = .authorized }
+            return $0.notificationStatus
+        }
+    }
+
+    public func answerNotification(_ response: NotificationResponse) {
+        log()
+        send(.notificationAnswered(noticeId: response.id, action: response.action, userInfo: response.userInfo))
+    }
+
+    public func listCalendarEvents(start: Date, end: Date) async throws -> [CalendarEvent] {
+        try enter()
+        return store.withLock { state in
+            state.calendarEvents.filter { $0.endMs >= start.timeIntervalSince1970 * 1000 && $0.startMs <= end.timeIntervalSince1970 * 1000 }
+        }
+    }
+
+    public func reportCalendarChanged() {
+        log()
+        send(.calendarChanged)
+    }
+
+    public func snoozeCalendarCall(keys: [String], until: Date) { log() }
+
+    public func setCallDetectionMuted(_ muted: Bool) { log() }
+
+    public func getHexStatus() async throws -> HexStatus {
+        try enter()
+        return HexStatus(running: false, models: [])
+    }
+
+    public func listHexMeetings() async throws -> [HexMeeting] {
+        try enter()
+        return []
+    }
+
+    public func getHexMeeting(id: String) async throws -> HexMeetingDetail {
+        try enter()
+        throw notFound("Hex meeting")
+    }
+
+    public func setHexWatch(_ on: Bool) async throws {
+        try enter()
+        send(.hexWatchChanged(state: on ? "live" : "off"))
+    }
+}

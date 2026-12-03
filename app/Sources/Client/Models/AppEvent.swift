@@ -1,0 +1,45 @@
+import Foundation
+
+/// What the backend announces. Most cases mean "re-read this"; the views refresh what they show.
+public enum AppEvent: Sendable, Hashable {
+    /// The subscriber fell behind and `missed` events were dropped: re-read everything on screen.
+    case lagged(missed: Int)
+    case approvalRequested(ApprovalRequest)
+    case mcpApprovalRequested(McpApprovalRequest)
+    case calendarChanged
+
+    case storeOpened
+    case meetingUpdated(meetingId: String)
+    case meetingDeleted(meetingId: String)
+    case callDetected(appName: String, bundleId: String)
+    case callOfferWithdrawn(bundleId: String)
+    case chatSaved(sessionId: String)
+    case chatDeleted(sessionId: String)
+    case fileAdded(assetId: String)
+    case indexProgressed(done: Int, total: Int)
+    case sourceIndexed(ownerKind: String, ownerId: String, state: String)
+    case indexRebuilt
+    case modelDownloadProgressed(modelId: String, downloadedBytes: Int, totalBytes: Int)
+    case modelDownloadFinished(modelId: String, error: String?)
+    case modelLoadStarted(modelId: String)
+    case modelLoadChanged(modelId: String, loaded: Bool)
+    case modelFactsUpdated
+    case recordingStarted(meetingId: String)
+    case recordingStopped(meetingId: String)
+    case recordingPauseChanged(meetingId: String, paused: Bool)
+    case levelMeasured(microphone: Float, system: Float)
+    /// `levels` is the frame's bands as little-endian f32.
+    case levelFrameMeasured(levels: Data, level: Float, peak: Float)
+    case inputDeviceChanged(name: String?)
+    case liveTextUpdated(meetingId: String?, committed: String, tentative: String)
+    case transcriptionProgressed(meetingId: String, current: Int, total: Int)
+    case speechChunkStarted(requestId: UInt64, index: Int, text: String)
+    case speechFinished(requestId: UInt64)
+    case hexMeetingFinished(hexMeetingId: String)
+    case hexWatchChanged(state: String)
+    case notificationAnswered(noticeId: String, action: String, userInfo: [String: String])
+    case settingChanged(key: String)
+    case permissionsChanged
+    case mcpServerUpdated(server: String)
+    case mcpHostChanged
+}

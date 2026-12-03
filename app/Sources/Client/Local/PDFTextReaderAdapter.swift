@@ -1,0 +1,15 @@
+import Bindings
+
+/// `PDFTextReader` as the backend's `DocumentReader` callback (ADR 0020).
+final class PDFTextReaderAdapter: DocumentReader {
+    private let reader: any PDFTextReader
+
+    init(_ reader: any PDFTextReader) {
+        self.reader = reader
+    }
+
+    func readPdfPages(path: String) throws -> [String] {
+        if CallbackThread.assertOffMain() != nil { throw PlatformError.Failed(message: "called on the main thread") }
+        return try PlatformError.bridging { try reader.pages(path: path) }
+    }
+}

@@ -1,0 +1,87 @@
+# The Mac app's Xcode project (XcodeGen). Generate it with scripts/build-macos.sh, which supplies the values written
+# once elsewhere: BUNDLE_ID, DISPLAY_NAME, URL_SCHEME (docs/adr/0019), DEPLOYMENT_TARGET (docs/adr/0022),
+# APP_VERSION and LLAMA_SERVER. The generated Mac.xcodeproj is not committed.
+name: Mac
+options:
+  deploymentTarget:
+    macOS: "${DEPLOYMENT_TARGET}"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+packages:
+  App:
+    path: ../app
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "${DEPLOYMENT_TARGET}"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEAD_CODE_STRIPPING: YES
+    # Signed to run locally until release (docs/plans/phase-2-macos.md, step 7).
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+targets:
+  Mac:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      - path: Platform
+      - path: Resources
+        excludes:
+          - Info.plist
+          - Mac.entitlements
+      # The VAD model the backend loads from BackendConfig.resources.
+      - path: ../crates/core/resources
+        type: folder
+        buildPhase: resources
+      # The llama-server binary, beside the app's executable.
+      - path: "${LLAMA_SERVER}"
+        buildPhase:
+          copyFiles:
+            destination: executables
+        attributes: [CodeSignOnCopy]
+    dependencies:
+      - package: App
+        product: Client
+      - package: App
+        product: UI
+      - package: App
+        product: Features
+    settings:
+      base:
+        PRODUCT_NAME: "${DISPLAY_NAME}"
+        PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}"
+        DISPLAY_NAME: "${DISPLAY_NAME}"
+        URL_SCHEME: "${URL_SCHEME}"
+        MARKETING_VERSION: "${APP_VERSION}"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Resources/Mac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  MacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Mac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.uitests"
+        TEST_TARGET_NAME: Mac
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Mac:
+    build:
+      targets:
+        Mac: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MacUITests
+    archive:
+      config: Release
