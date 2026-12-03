@@ -12,8 +12,8 @@ license = "MIT"
 repository = "https://github.com/pareekshithbompally/roci"
 publish = false
 
-# The app's identity values that existing user data depends on (docs/adr/0012). Read by the cli's build script;
-# the Mac app takes the same values from macos/project.yml.
+# The app's identity values that existing user data depends on (docs/adr/0012). Written only here (docs/adr/0019):
+# the cli's build script reads them, and scripts/build-macos.sh passes them to the Mac app's project.
 [workspace.metadata.identity]
 bundle_id = "ai.roci.roci"
 display_name = "Roci"

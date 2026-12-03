@@ -7,7 +7,13 @@ use std::path::{Path, PathBuf};
 fn main() {
     let ggml_lib =
         PathBuf::from(env::var("DEP_TRANSCRIBE_LIB_DIR").expect("transcribe-cpp-sys exports DEP_TRANSCRIBE_LIB_DIR"));
-    let out = cmake::Config::new(env!("CARGO_MANIFEST_DIR"))
+    let mut config = cmake::Config::new(env!("CARGO_MANIFEST_DIR"));
+    // CMake keeps the deployment target of its first configure; pass the current one every time.
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
+    if let Ok(target) = env::var("MACOSX_DEPLOYMENT_TARGET") {
+        config.define("CMAKE_OSX_DEPLOYMENT_TARGET", target);
+    }
+    let out = config
         .define("LLAMA_USE_SYSTEM_GGML", "ON")
         .define("ggml_DIR", ggml_lib.join("cmake/ggml"))
         .define("BUILD_SHARED_LIBS", "OFF")

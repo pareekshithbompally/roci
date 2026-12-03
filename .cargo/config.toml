@@ -2,3 +2,11 @@
 # OS's copy in /usr/lib/swift. core's build.rs finds the toolchain's Swift libraries for linking through xcrun.
 [target.aarch64-apple-darwin]
 rustflags = ["-C", "link-arg=-Wl,-rpath,/usr/lib/swift"]
+
+# The minimum macOS (docs/adr/0022): the one place it is written. rustc and the C/C++ engines' build scripts target
+# it, and scripts/build-macos.sh passes it to the Mac app's project. CMake keeps the target of its first configure, so
+# the engines get it as a define too (transcribe.cpp reads CMAKE_ARGS; llama-sys passes MACOSX_DEPLOYMENT_TARGET on)
+# and rebuild when it changes. The two lines must name the same version; build-macos.sh checks they do.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "26.0"
+CMAKE_ARGS = "-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0"

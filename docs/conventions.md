@@ -78,6 +78,11 @@ tools (one file each), mcp, structured, prompts
 - serde rename_all = "snake_case". tokio only. No unwrap/expect outside tests.
 - Unit tests in the same file; integration tests in crates/<name>/tests/.
 
+## Platform
+- Minimum macOS 26.0 (ADR 0022), written once in .cargo/config.toml [env]
+  (MACOSX_DEPLOYMENT_TARGET); app/Package.swift says .macOS(.v26) and scripts/build-macos.sh
+  checks it. Use macOS 26 APIs directly: no #available / @available for earlier systems.
+
 ## Swift rules
 - Swift 6 strict concurrency, swift-format (committed config).
 - One primary type per file; file name = type name.

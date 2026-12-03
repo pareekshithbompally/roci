@@ -21,6 +21,12 @@ pub use types::*;
 
 uniffi::setup_scaffolding!("backend");
 
+/// Sends the backend's logs to `<logs>/<file_name>`. Call once, before `Backend::start`.
+#[uniffi::export]
+pub fn start_logging(logs: String, file_name: String) -> Result<(), ApiError> {
+    Ok(roci_api::start_logging(Path::new(&logs), &file_name)?)
+}
+
 /// Relays a coding agent's stdio to the app's MCP socket: what the app binary runs when launched with the `mcp`
 /// argument. `launcher` opens the app when its socket isn't up. Blocks until the agent hangs up.
 #[uniffi::export]
