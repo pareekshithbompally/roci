@@ -55,7 +55,7 @@ targets:
         DISPLAY_NAME: "${DISPLAY_NAME}"
         URL_SCHEME: "${URL_SCHEME}"
         MARKETING_VERSION: "${APP_VERSION}"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "${APP_VERSION}"
         INFOPLIST_FILE: Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Resources/Mac.entitlements
         ENABLE_HARDENED_RUNTIME: YES
