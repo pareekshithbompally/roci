@@ -21,7 +21,7 @@ app/           Swift package: shared client, UI and features
     Client/    BackendClient protocol, LocalClient, domain models
     UI/        theme and components. Imports nothing else from this repo.
     Features/  Chat/, Meetings/, Knowledge/, Library/, Memories/, Models/,
-               Settings/, Onboarding/
+               Settings/, Onboarding/, Shell/, Search/, Todos/, Calendar/, Dictations/ (ADR 0023)
   Tests/
 macos/         Mac app shell (XcodeGen project.yml)
   App/         app entry, delegate, menu commands
