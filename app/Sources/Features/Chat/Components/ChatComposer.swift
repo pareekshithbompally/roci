@@ -1,18 +1,28 @@
 import Client
 import SwiftUI
 import UI
+import UniformTypeIdentifiers
 
-/// The message box: Return sends, Shift-Return adds a line. Beside it the model and thinking pickers, and Send or
-/// Stop.
+/// The message box. Files picked with + or dropped on it ride above the text; Return sends, Shift-Return adds a line.
+/// Under the text: +, the model and thinking menus; at the end Stop while a reply streams, Send when there is text, the
+/// red Record dot when there isn't.
 struct ChatComposer: View {
     @Bindable var model: ChatViewModel
     @FocusState.Binding var focused: Bool
+    let recorder: RecorderState
+    let onRecord: () -> Void
+    @State private var isPickingFiles = false
+    @State private var isDropTarget = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            TextField("Ask anything", text: $model.draft, axis: .vertical)
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            if !model.attachments.isEmpty { attachments }
+            TextField(String(localized: "Type @ to add meeting context"), text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .lineLimit(1...10)
+                .font(Typography.prose)
+                .lineSpacing(Typography.proseLineSpacing)
+                .lineLimit(1...Layout.composerMaxLines)
+                .frame(minHeight: Layout.composerMinText, alignment: .topLeading)
                 .focused($focused)
                 .onKeyPress(.return, phases: .down) { press in
                     guard !press.modifiers.contains(.shift) else { return .ignored }
@@ -20,33 +30,77 @@ struct ChatComposer: View {
                     return .handled
                 }
                 .accessibilityIdentifier("chat.composer")
-            HStack(spacing: Spacing.small) {
-                ModelPicker(model: model)
-                if model.selectedChoice?.profile?.reasoning == true {
-                    Picker("Thinking", selection: $model.reasoningEffort) {
-                        Text("Default").tag(ReasoningEffort.providerDefault)
-                        Text("Off").tag(ReasoningEffort.none)
-                        Text("Low").tag(ReasoningEffort.low)
-                        Text("Medium").tag(ReasoningEffort.medium)
-                        Text("High").tag(ReasoningEffort.high)
-                        Text("Max").tag(ReasoningEffort.max)
-                    }
-                    .fixedSize()
+            HStack(spacing: Spacing.xSmall) {
+                RoundButton(systemImage: "plus", tint: Palette.secondaryText, help: String(localized: "Add files")) {
+                    isPickingFiles = true
                 }
+                ModelPicker(model: model)
+                if model.selectedChoice?.profile?.reasoning == true { ThinkingPicker(model: model) }
                 Spacer()
-                if model.isStreaming {
-                    Button("Stop", systemImage: "stop.fill") { model.stopReply() }
-                        .keyboardShortcut(".", modifiers: .command)
-                } else {
-                    Button("Send", systemImage: "arrow.up") { model.send() }
-                        .disabled(!model.canSend)
-                        .accessibilityIdentifier("chat.send")
+                trailing
+            }
+        }
+        .padding(.horizontal, Spacing.large)
+        .padding(.top, Spacing.large)
+        .padding(.bottom, Spacing.medium)
+        .background(Palette.raised, in: .rect(cornerRadius: Radius.composer))
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.composer)
+                .strokeBorder(isDropTarget ? Palette.copper : Palette.hairline)
+        )
+        .shadow(color: Palette.shadow, radius: Spacing.large, y: Spacing.xSmall)
+        .contentShape(.rect)
+        .onTapGesture { focused = true }
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) {
+            if case .success(let urls) = $0 { model.attach(urls) }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            model.attach(urls)
+            return !urls.isEmpty
+        } isTargeted: {
+            isDropTarget = $0
+        }
+    }
+
+    private var attachments: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Spacing.small) {
+                ForEach(model.attachments, id: \.path) { attachment in
+                    HStack(spacing: Spacing.xSmall) {
+                        Image(systemName: attachment.mediaType.hasPrefix("image/") ? "photo" : "doc")
+                        Text(attachment.filename).lineLimit(1)
+                        Button("Remove", systemImage: "xmark") { model.removeAttachment(attachment) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.plain)
+                    }
+                    .font(Typography.callout)
+                    .foregroundStyle(Palette.secondaryText)
+                    .padding(.horizontal, Spacing.small)
+                    .padding(.vertical, Spacing.xSmall)
+                    .background(Palette.fill, in: .capsule)
                 }
             }
-            .labelStyle(.iconOnly)
-            .controlSize(.regular)
         }
-        .padding(Spacing.medium)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card))
+        .scrollIndicators(.never)
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if model.isStreaming {
+            RoundButton(systemImage: "stop.fill", tint: Palette.primaryText, help: String(localized: "Stop")) {
+                model.stopReply()
+            }
+            .keyboardShortcut(".", modifiers: .command)
+        } else if model.canSend {
+            RoundButton(systemImage: "arrow.up", tint: Palette.copper, filled: true, help: String(localized: "Send")) {
+                model.send()
+            }
+            .accessibilityIdentifier("chat.send")
+        } else {
+            let recording = recorder.meetingId != nil
+            RoundButton(
+                systemImage: recording ? "stop.fill" : "circle.fill", tint: Palette.recording,
+                help: recording ? String(localized: "Stop recording") : String(localized: "Record a meeting"),
+                action: onRecord)
+        }
     }
 }

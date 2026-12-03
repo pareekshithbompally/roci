@@ -17,7 +17,7 @@ public struct KeyCaps: View {
                     .frame(minWidth: 18)
                     .padding(.horizontal, Spacing.xSmall)
                     .padding(.vertical, 1)
-                    .background(Palette.fill, in: .rect(cornerRadius: Radius.small / 1.5))
+                    .background(Palette.layer2, in: .rect(cornerRadius: Radius.keyCap))
             }
         }
         .accessibilityLabel(keys.joined(separator: " "))

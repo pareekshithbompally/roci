@@ -13,7 +13,7 @@ struct ResultViewCard: View {
             switch view {
             case .chart(_, let source, let chartType, let labels, let series, let unit):
                 chart(type: chartType, labels: labels, series: series, unit: unit)
-                    .frame(height: 220)
+                    .frame(height: Layout.chartHeight)
                 sourceLine(source)
             case .stats(_, let source, let stats, let asOf):
                 HStack(alignment: .top, spacing: Spacing.xLarge) {

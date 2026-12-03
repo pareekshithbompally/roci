@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 /// A chat: its messages, the reply streaming in, the composer, the model picker, and the approvals the model asks for.
 @Observable @MainActor
@@ -18,6 +19,8 @@ public final class ChatViewModel {
 
     public var draft = ""
     public var mentions: [Meeting] = []
+    /// Files to send with the next question.
+    public var attachments: [ChatAttachment] = []
     public var reasoningEffort: ReasoningEffort = .providerDefault
     public private(set) var modelChoices = ModelChoices(groups: [], needsSetup: [])
     public private(set) var selectedModel: String?
@@ -28,13 +31,37 @@ public final class ChatViewModel {
     /// A local model loading before the reply can start.
     public private(set) var loadingModel = false
 
+    /// The thoughts the user opened, by `thoughtKey(turn:part:)`.
+    public var openThoughts: Set<String> = []
+    /// The landing page's greeting, picked once per chat.
+    public let greeting = ChatViewModel.greetings.randomElement() ?? ""
+
     /// Called when a new chat gets its id, so the window can show it as that chat.
     public var onCreated: ((String) -> Void)?
 
     private var streaming: Task<Void, Never>?
     private var listening: Task<Void, Never>?
+    /// Streamed events not shown yet: text is revealed a little each frame, so bursts read as steady motion.
     private var pending: [ChatEvent] = []
-    private var flushScheduled = false
+    private var revealing: Task<Void, Never>?
+
+    /// One frame of the reveal.
+    static let frame: Duration = .milliseconds(16)
+    /// Waiting text is shown over about this many frames, however it arrived.
+    static let revealFrames = 8
+    /// The least text a frame reveals.
+    static let minimumReveal = 2
+
+    static let greetings = [
+        String(localized: "Ready to explore some new ideas?"), String(localized: "What’s on your mind today?"),
+        String(localized: "Let’s dive into something new!"), String(localized: "What shall we discover right now?"),
+        String(localized: "Tell me what you’re seeking"), String(localized: "Where would you like to start?"),
+        String(localized: "I’m listening, go ahead!"), String(localized: "Ready when you are!"),
+        String(localized: "How can I help?"),
+    ]
+
+    /// The key of a thought's open state: its turn and part, by position (ids change when a reply is saved).
+    public static func thoughtKey(turn: Int, part: Int) -> String { "\(turn):\(part)" }
 
     public init(client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil) {
         self.client = client
@@ -92,18 +119,34 @@ public final class ChatViewModel {
         var question = ChatTurn(id: "local-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
         question.mentions = mentions
         question.mentionIds = mentions.map(\.id)
+        question.parts += attachments.map {
+            .file(AttachedFile(path: $0.path, filename: $0.filename, mediaType: $0.mediaType))
+        }
         var reply = ChatTurn(id: "reply-\(UUID().uuidString)", isUser: false, parts: [])
         reply.isStreaming = true
         turns.append(question)
         turns.append(reply)
         let input = ChatInput(
             sessionId: sessionId, text: text, meetingId: meetingId, mentionedMeetingIds: mentions.map(\.id),
-            reasoningEffort: reasoningEffort)
+            reasoningEffort: reasoningEffort, attachments: attachments)
         mentions = []
+        attachments = []
         isStreaming = true
         streaming = Task { [weak self] in
             await self?.stream(input)
         }
+    }
+
+    /// Adds files picked or dropped in the composer.
+    public func attach(_ urls: [URL]) {
+        for url in urls where !attachments.contains(where: { $0.path == url.path }) {
+            let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            attachments.append(ChatAttachment(path: url.path, mediaType: type, filename: url.lastPathComponent))
+        }
+    }
+
+    public func removeAttachment(_ attachment: ChatAttachment) {
+        attachments.removeAll { $0 == attachment }
     }
 
     /// Stops the reply; what was written is kept.
@@ -113,7 +156,7 @@ public final class ChatViewModel {
 
     private func stream(_ input: ChatInput) async {
         defer {
-            flush()
+            revealAll()
             isStreaming = false
             loadingModel = false
             if let last = turns.indices.last { turns[last].isStreaming = false }
@@ -126,12 +169,12 @@ public final class ChatViewModel {
             }
             for try await event in reply.events {
                 pending.append(event)
-                scheduleFlush()
+                startRevealing()
             }
-            flush()
+            await waitUntilRevealed()
             await load(reply.sessionId)
         } catch let error as ClientError {
-            flush()
+            revealAll()
             if !error.isCancellation { failure = error }
             if let last = turns.indices.last, turns[last].parts.isEmpty { turns.removeLast() }
         } catch is CancellationError {
@@ -140,18 +183,65 @@ public final class ChatViewModel {
         }
     }
 
-    /// Streamed events are applied once per frame, so a fast stream redraws at the display's rate, not per token.
-    private func scheduleFlush() {
-        guard !flushScheduled else { return }
-        flushScheduled = true
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(16))
-            self?.flush()
+    // MARK: Revealing
+
+    private func startRevealing() {
+        guard revealing == nil else { return }
+        revealing = Task { [weak self] in
+            while let self, !self.pending.isEmpty {
+                self.revealFrame()
+                try? await Task.sleep(for: Self.frame)
+            }
+            self?.revealing = nil
         }
     }
 
-    private func flush() {
-        flushScheduled = false
+    private func waitUntilRevealed() async {
+        while !pending.isEmpty, !Task.isCancelled { try? await Task.sleep(for: Self.frame) }
+    }
+
+    /// Shows a frame's share of the waiting text, and every other event up to where the text stops.
+    private func revealFrame() {
+        guard let last = turns.indices.last, !turns[last].isUser else {
+            pending = []
+            return
+        }
+        let waiting = pending.reduce(0) { count, event in
+            switch event {
+            case .textDelta(let text), .reasoningDelta(let text): count + text.count
+            default: count
+            }
+        }
+        var budget = max(Self.minimumReveal, waiting / Self.revealFrames)
+        var reply = turns[last]
+        while let event = pending.first {
+            switch event {
+            case .textDelta(let text), .reasoningDelta(let text):
+                guard budget > 0 else { break }
+                let isReasoning = if case .reasoningDelta = event { true } else { false }
+                let shown = String(text.prefix(budget))
+                reply.append(text: shown, reasoning: isReasoning)
+                budget -= shown.count
+                let rest = String(text.dropFirst(shown.count))
+                if rest.isEmpty {
+                    pending.removeFirst()
+                } else {
+                    pending[0] = isReasoning ? .reasoningDelta(rest) : .textDelta(rest)
+                }
+                continue
+            default:
+                apply(event, to: &reply)
+                pending.removeFirst()
+                continue
+            }
+            break
+        }
+        loadingModel = false
+        turns[last] = reply
+    }
+
+    /// Shows everything waiting at once (the reply stopped or failed).
+    private func revealAll() {
         guard !pending.isEmpty, let last = turns.indices.last, !turns[last].isUser else {
             pending = []
             return
@@ -161,22 +251,30 @@ public final class ChatViewModel {
             switch event {
             case .textDelta(let text): reply.append(text: text, reasoning: false)
             case .reasoningDelta(let text): reply.append(text: text, reasoning: true)
-            case .toolCallStarted(let id, let name, let input):
-                reply.update(ToolCall(id: id, name: name, inputJson: input))
-            case .toolCallFinished(let id, let name, let content, let isError, let resultJson):
-                let existing = reply.toolCalls.first { $0.id == id }
-                let meta = Self.meta(fromResult: resultJson)
-                reply.update(
-                    ToolCall(
-                        id: id, name: name, inputJson: existing?.inputJson ?? "{}",
-                        output: .init(content: content, isError: isError, meta: meta)))
-            case .sourcesFound(let sources): reply.parts += sources.map(ChatPart.source)
-            case .finished: reply.isStreaming = false
+            default: apply(event, to: &reply)
             }
         }
         pending = []
-        loadingModel = false
         turns[last] = reply
+    }
+
+    private func apply(_ event: ChatEvent, to reply: inout ChatTurn) {
+        switch event {
+        case .textDelta, .reasoningDelta:
+            break
+        case .toolCallStarted(let id, let name, let input):
+            reply.update(ToolCall(id: id, name: name, inputJson: input))
+        case .toolCallFinished(let id, let name, let content, let isError, let resultJson):
+            let existing = reply.toolCalls.first { $0.id == id }
+            reply.update(
+                ToolCall(
+                    id: id, name: name, inputJson: existing?.inputJson ?? "{}",
+                    output: .init(content: content, isError: isError, meta: Self.meta(fromResult: resultJson))))
+        case .sourcesFound(let sources):
+            reply.parts += sources.map(ChatPart.source)
+        case .finished:
+            reply.isStreaming = false
+        }
     }
 
     private static func meta(fromResult json: String) -> ToolResultMeta? {

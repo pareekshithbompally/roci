@@ -2,63 +2,119 @@ import Client
 import SwiftUI
 import UI
 
-/// A chat: the conversation, the approvals waiting, and the composer.
+/// A chat. Empty, it is the landing page: the glow, the mark, a greeting and the composer, centred. Once it has
+/// messages the composer glides to the bottom under the conversation.
 public struct ChatView: View {
     @Bindable private var model: ChatViewModel
+    private let appName: String
     private let showToolActivity: Bool
+    private let recorder: RecorderState
+    private let onRecord: () -> Void
     @FocusState private var composerFocused: Bool
 
-    public init(model: ChatViewModel, showToolActivity: Bool = true) {
+    public init(
+        model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
+        onRecord: @escaping () -> Void = {}
+    ) {
         self.model = model
+        self.appName = appName
         self.showToolActivity = showToolActivity
+        self.recorder = recorder
+        self.onRecord = onRecord
     }
 
+    private var isLanding: Bool { model.turns.isEmpty && !model.isLoading }
+
     public var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: Spacing.xLarge) {
-                        if model.turns.isEmpty, !model.isLoading {
-                            ContentUnavailableView(
-                                "Start a conversation", systemImage: "bubble.left.and.text.bubble.right"
-                            )
-                            .padding(.top, 120)
-                        }
-                        ForEach(model.turns) { turn in
-                            MessageView(turn: turn, showToolActivity: showToolActivity).id(turn.id)
-                        }
-                        if let failure = model.failure { failureView(failure) }
-                        if !model.suggestions.isEmpty { suggestions }
-                    }
-                    .frame(maxWidth: 760)
-                    .padding(Spacing.xLarge)
-                    .frame(maxWidth: .infinity)
+        Group {
+            if isLanding {
+                landingPage
+            } else {
+                VStack(spacing: 0) {
+                    conversation
+                    composerColumn.padding(.bottom, Spacing.xLarge)
                 }
-                .defaultScrollAnchor(.bottom)
-                .onChange(of: model.turns.count) { proxy.scrollTo(model.turns.last?.id, anchor: .bottom) }
             }
-            VStack(spacing: Spacing.small) {
-                if let request = model.mcpApprovals.first {
-                    McpApprovalBanner(request: request, waiting: model.mcpApprovals.count - 1) { decision in
-                        Task { await model.answer(request, decision: decision) }
-                    }
-                }
-                ForEach(model.approvals, id: \.approvalId) { request in
-                    ApprovalCard(request: request) { approved, edited in
-                        Task { await model.answer(request, approved: approved, editedText: edited) }
-                    }
-                }
-                ChatComposer(model: model, focused: $composerFocused)
-            }
-            .frame(maxWidth: 760)
-            .padding(Spacing.large)
         }
-        .navigationTitle(model.title.isEmpty ? String(localized: "New Chat") : model.title)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .motion(Motion.emphasized, value: isLanding)
+        .navigationTitle(isLanding ? "" : model.title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .task {
             await model.start()
             composerFocused = true
         }
         .onDisappear { model.stop() }
+    }
+
+    /// The mark, greeting and composer as one block, centred in the window.
+    private var landingPage: some View {
+        VStack(spacing: Spacing.xLarge) {
+            landing
+            composerColumn
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private var composerColumn: some View {
+        VStack(spacing: Spacing.small) {
+            approvals
+            ChatComposer(model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord)
+        }
+        .frame(maxWidth: Layout.chatColumn)
+        .padding(.horizontal, Spacing.xLarge)
+    }
+
+    /// The mark and greeting; the glow sits behind them without taking up room.
+    private var landing: some View {
+        VStack(spacing: Spacing.medium) {
+            AppMark(size: Layout.markLarge)
+            Text(model.greeting).font(Typography.greeting)
+        }
+        .background { LandingGlow() }
+        .transition(.opacity)
+    }
+
+    private var conversation: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Spacing.xxLarge) {
+                ForEach(Array(model.turns.enumerated()), id: \.element.id) { index, turn in
+                    MessageView(turn: turn, showToolActivity: showToolActivity) { part in
+                        openBinding(turn: index, part: part)
+                    }
+                }
+                if let failure = model.failure { failureView(failure) }
+                if !model.suggestions.isEmpty { suggestions }
+            }
+            .frame(maxWidth: Layout.chatColumn)
+            .padding(.horizontal, Spacing.xLarge)
+            .padding(.vertical, Spacing.xLarge)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+    }
+
+    @ViewBuilder private var approvals: some View {
+        if let request = model.mcpApprovals.first {
+            McpApprovalBanner(request: request, waiting: model.mcpApprovals.count - 1) { decision in
+                Task { await model.answer(request, decision: decision) }
+            }
+        }
+        ForEach(model.approvals, id: \.approvalId) { request in
+            ApprovalCard(request: request) { approved, edited in
+                Task { await model.answer(request, approved: approved, editedText: edited) }
+            }
+        }
+    }
+
+    private func openBinding(turn: Int, part: Int) -> Binding<Bool> {
+        let key = ChatViewModel.thoughtKey(turn: turn, part: part)
+        return Binding(
+            get: { model.openThoughts.contains(key) },
+            set: { open in
+                if open { model.openThoughts.insert(key) } else { model.openThoughts.remove(key) }
+            })
     }
 
     private var suggestions: some View {
@@ -68,6 +124,8 @@ public struct ChatView: View {
                     model.send(suggestion: suggestion)
                 } label: {
                     Label(suggestion, systemImage: "arrow.turn.down.right")
+                        .font(Typography.body)
+                        .foregroundStyle(Palette.secondaryText)
                 }
                 .buttonStyle(.borderless)
             }
@@ -76,6 +134,7 @@ public struct ChatView: View {
 
     private func failureView(_ failure: ClientError) -> some View {
         Label(failure.text, systemImage: failure.isSetupPrompt ? "gearshape" : "exclamationmark.triangle")
+            .font(Typography.body)
             .foregroundStyle(failure.isSetupPrompt ? Palette.secondaryText : Palette.failure)
     }
 }

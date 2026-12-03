@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The main window: a sidebar of destinations and history beside the selected screen.
+/// The main window: the sidebar (mark, search, destinations, recents, settings) beside the selected screen.
 public struct ShellView: View {
     @Bindable private var model: ShellViewModel
     @State private var renaming: SessionItem?
@@ -16,12 +16,27 @@ public struct ShellView: View {
     public var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
+                .navigationSplitViewColumnWidth(
+                    min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax
+                )
+                .toolbar {
+                    ToolbarItem {
+                        Button("New Chat", systemImage: "square.and.pencil") { model.newChat() }
+                            .help("New chat (⌘N)")
+                    }
+                }
         } detail: {
             detail
+                .background(Palette.page)
         }
-        .toolbar { recordButton }
+        .tint(Palette.copper)
         .task { await model.start() }
+        .sheet(isPresented: $model.isSearchPresented) {
+            SearchView(model: SearchViewModel(client: model.client)) { destination in
+                model.isSearchPresented = false
+                model.open(destination)
+            }
+        }
         .alert(
             "Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
             presenting: renaming
@@ -43,18 +58,38 @@ public struct ShellView: View {
     private var sidebar: some View {
         List(selection: $model.destination) {
             Section {
-                Label("New Chat", systemImage: "square.and.pencil").tag(Destination.newChat)
-                Label("To-dos", systemImage: "checklist").tag(Destination.todos)
-                if model.capabilities.calendar {
-                    Label("Upcoming", systemImage: "calendar").tag(Destination.calendar)
+                Button {
+                    model.newChat()
+                } label: {
+                    HStack(spacing: Spacing.small) {
+                        AppMark()
+                        Text(model.appName).font(Typography.heading)
+                    }
                 }
-                Label("Knowledge", systemImage: "books.vertical").tag(Destination.knowledge)
-                Label("Library", systemImage: "photo.on.rectangle").tag(Destination.library)
-                Label("Dictations", systemImage: "mic").tag(Destination.dictations)
+                .buttonStyle(.plain)
+                Button {
+                    model.showSearch()
+                } label: {
+                    HStack {
+                        SidebarLabel(String(localized: "Search"), systemImage: "magnifyingglass")
+                        Spacer()
+                        KeyCaps(["⌘", "K"])
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                SidebarLabel(String(localized: "To-dos"), systemImage: "checklist").tag(Destination.todos)
+                if model.capabilities.calendar {
+                    SidebarLabel(String(localized: "Upcoming"), systemImage: "calendar").tag(Destination.calendar)
+                }
+                SidebarLabel(String(localized: "Knowledge"), systemImage: "books.vertical").tag(Destination.knowledge)
+                SidebarLabel(String(localized: "Gallery"), systemImage: "photo.on.rectangle").tag(Destination.library)
+                SidebarLabel(String(localized: "Dictations"), systemImage: "mic").tag(Destination.dictations)
             }
             Section("Recents") {
                 if model.history.isEmpty, !model.isLoadingHistory {
                     Text("No recordings or chats yet")
+                        .font(Typography.body)
                         .foregroundStyle(Palette.secondaryText)
                 }
                 ForEach(model.history) { item in
@@ -68,44 +103,49 @@ public struct ShellView: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Palette.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            SettingsLink {
+                SidebarLabel(String(localized: "Settings"), systemImage: "gearshape")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, Spacing.large)
+            .padding(.vertical, Spacing.medium)
+        }
     }
 
     @ViewBuilder private var detail: some View {
         switch model.destination {
         case .newChat, nil:
-            ChatView(model: model.chatModel(for: .newChat), showToolActivity: model.showToolActivity)
-                .id("new-chat")
+            chat(model.chatModel(for: .newChat)).id("new-chat")
         case .chat(let id):
-            ChatView(model: model.chatModel(for: .chat(id: id)), showToolActivity: model.showToolActivity)
-                .id(id)
-        case .meeting(let id):
-            ContentUnavailableView("Meeting", systemImage: "waveform", description: Text(id))
+            chat(model.chatModel(for: .chat(id: id))).id(id)
+        case .meeting:
+            ContentUnavailableView("Meeting", systemImage: "waveform", description: Text("This screen comes next."))
         case .todos:
-            ContentUnavailableView("To-dos", systemImage: "checklist")
+            ContentUnavailableView("To-dos", systemImage: "checklist", description: Text("This screen comes next."))
         case .calendar:
-            ContentUnavailableView("Upcoming", systemImage: "calendar")
+            ContentUnavailableView("Upcoming", systemImage: "calendar", description: Text("This screen comes next."))
         case .knowledge:
-            ContentUnavailableView("Knowledge", systemImage: "books.vertical")
+            ContentUnavailableView(
+                "Knowledge", systemImage: "books.vertical", description: Text("This screen comes next."))
         case .library:
-            ContentUnavailableView("Library", systemImage: "photo.on.rectangle")
+            ContentUnavailableView(
+                "Gallery", systemImage: "photo.on.rectangle", description: Text("This screen comes next."))
         case .dictations:
-            ContentUnavailableView("Dictations", systemImage: "mic")
+            ContentUnavailableView("Dictations", systemImage: "mic", description: Text("This screen comes next."))
         }
     }
 
-    @ToolbarContentBuilder private var recordButton: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                Task { await model.toggleRecording() }
-            } label: {
-                if model.recorder.meetingId != nil {
-                    Label("Stop Recording", systemImage: "stop.circle.fill")
-                        .foregroundStyle(Palette.recording)
-                } else {
-                    Label("Record", systemImage: "record.circle")
-                }
-            }
-            .help(model.recorder.meetingId != nil ? "Stop recording" : "Record a meeting")
+    private func chat(_ chat: ChatViewModel) -> some View {
+        ChatView(
+            model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
+            recorder: model.recorder
+        ) {
+            Task { await model.toggleRecording() }
         }
     }
 

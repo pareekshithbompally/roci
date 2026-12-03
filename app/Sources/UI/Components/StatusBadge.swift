@@ -27,9 +27,12 @@ public struct StatusBadge: View {
         .foregroundStyle(color)
         .padding(.horizontal, Spacing.small)
         .padding(.vertical, Spacing.hairline)
-        .background(color.opacity(0.14), in: .capsule)
+        .background(color.opacity(Self.tintStrength), in: .capsule)
         .accessibilityElement(children: .combine)
     }
+
+    /// How strongly the badge's colour tints its ground.
+    private static let tintStrength = 0.14
 
     private var color: Color {
         switch tone {

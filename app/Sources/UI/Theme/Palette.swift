@@ -1,26 +1,104 @@
+import AppKit
 import SwiftUI
 
-/// The app's colours, all semantic: they follow light and dark mode, the accent colour and Increase Contrast.
-/// Never a literal colour in a view.
+/// The app's colours: the old app's tokens (legacy/web/src/styles/tokens.css), primitives then roles, each role with
+/// its light and dark value. Views use the role names, never a literal colour.
 public enum Palette {
-    public static let accent = Color.accentColor
-    public static let primaryText = Color.primary
-    public static let secondaryText = Color.secondary
-    public static let tertiaryText = Color(nsColor: .tertiaryLabelColor)
-    public static let separator = Color(nsColor: .separatorColor)
-    public static let surface = Color(nsColor: .controlBackgroundColor)
-    public static let window = Color(nsColor: .windowBackgroundColor)
-    public static let fill = Color(nsColor: .quaternarySystemFill)
-    public static let recording = Color(nsColor: .systemRed)
-    public static let success = Color(nsColor: .systemGreen)
-    public static let warning = Color(nsColor: .systemOrange)
-    public static let failure = Color(nsColor: .systemRed)
-    public static let info = Color(nsColor: .systemBlue)
+    // MARK: Grounds
 
-    /// The colours the knowledge graph and legends give entity kinds, in order.
+    /// The page (chat, screens): white / grey-1100.
+    public static let page = role(light: Grey.g50, dark: Grey.g1100)
+    /// The sidebar: a step below the page.
+    public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
+    /// Cards and the composer over the page.
+    public static let raised = role(light: Grey.g100, dark: Grey.g1000)
+    /// Chips, key caps and bubbles on a raised ground.
+    public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
+    public static let window = page
+
+    // MARK: Text
+
+    public static let primaryText = role(light: Grey.g1100, dark: Grey.g100)
+    public static let secondaryText = role(light: Grey.g700, dark: Grey.g500)
+    public static let tertiaryText = role(light: Grey.g600, dark: Grey.g600)
+
+    // MARK: Lines and states
+
+    public static let hairline = role(light: Overlay.black(0.1), dark: Overlay.white(0.1))
+    public static let separator = hairline
+    /// A hovered row or control.
+    public static let fill = role(light: Overlay.black(0.04), dark: Overlay.white(0.06))
+    public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))
+    /// A user's message.
+    public static let bubble = layer2
+    public static let surface = raised
+    /// The soft shadow under raised cards.
+    public static let shadow = Color(nsColor: Overlay.black(0.3))
+
+    // MARK: Brand
+
+    /// The accent: copper-600 in light mode, copper-400 in dark.
+    public static let copper = role(light: Copper.c600, dark: Copper.c400)
+    public static let accent = copper
+    /// The mark's lit port wing and shaded starboard wing.
+    public static let shipLight = Color(nsColor: hex(0xE8925A))
+    public static let shipShade = Color(nsColor: hex(0xA9461F))
+    /// The landing glow's three layers: copper core, amber companion, copper wash.
+    public static let glowCore = Color(nsColor: Copper.c500)
+    public static let glowCompanion = Color(nsColor: Copper.c400)
+    public static let glowWash = Color(nsColor: Copper.c600)
+
+    // MARK: Status
+
+    public static let recording = role(light: hex(0xF1484F), dark: hex(0xF17471))
+    public static let failure = recording
+    public static let success = role(light: hex(0x198B43), dark: hex(0x6BD586))
+    public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
+    public static let info = role(light: hex(0x24796F), dark: hex(0x5CC2B4))
+
+    /// Chart and graph series, in fixed order.
     public static let categories: [Color] = [
-        Color(nsColor: .systemBlue), Color(nsColor: .systemPurple), Color(nsColor: .systemOrange),
-        Color(nsColor: .systemTeal), Color(nsColor: .systemPink), Color(nsColor: .systemGreen),
-        Color(nsColor: .systemYellow), Color(nsColor: .systemIndigo),
-    ]
+        0x3987E5, 0xD95926, 0x199E70, 0xC98500, 0xD55181, 0x0CA30C, 0x9085E9, 0xE66767,
+    ].map { Color(nsColor: hex($0)) }
+
+    // MARK: Primitives
+
+    private enum Grey {
+        static let g50 = hex(0xFFFFFF)
+        static let g100 = hex(0xFAFAFA)
+        static let g200 = hex(0xF2F2F2)
+        static let g500 = hex(0xAEAEAE)
+        static let g600 = hex(0x808080)
+        static let g700 = hex(0x5C5C5C)
+        static let g900 = hex(0x2E2E2E)
+        static let g1000 = hex(0x242424)
+        static let g1100 = hex(0x161616)
+        static let g1200 = hex(0x080808)
+        /// Light mode's deep ground: grey-100 and grey-200 mixed.
+        static let deepLight = hex(0xF6F6F6)
+    }
+
+    private enum Copper {
+        static let c400 = hex(0xE39B4A)
+        static let c500 = hex(0xCF7440)
+        static let c600 = hex(0xB4532A)
+    }
+
+    private enum Overlay {
+        static func white(_ alpha: CGFloat) -> NSColor { NSColor(white: 1, alpha: alpha) }
+        static func black(_ alpha: CGFloat) -> NSColor { NSColor(white: 0, alpha: alpha) }
+    }
+
+    private static func hex(_ value: Int) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+
+    private static func role(light: NSColor, dark: NSColor) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            })
+    }
 }

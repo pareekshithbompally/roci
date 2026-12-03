@@ -1,67 +1,29 @@
 import SwiftUI
 
-/// Markdown drawn natively: headings, paragraphs with inline styles and links, lists, quotes, code with a copy
-/// button, tables. Text is selectable.
+/// Markdown drawn natively: headings, paragraphs with inline styles, links and formulas, lists, quotes, code with a
+/// copy button, tables, display math. Text is selectable. Blocks are compared, so while a reply streams only the block
+/// that changed is drawn again.
 public struct MarkdownView: View {
-    @Environment(\.colorScheme) private var colorScheme
     private let blocks: [MarkdownBlock]
+    private let style: MarkdownStyle
 
-    public init(_ markdown: String) {
+    public init(_ markdown: String, style: MarkdownStyle = .prose) {
         blocks = MarkdownBlock.parse(markdown)
+        self.style = style
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
+        VStack(alignment: .leading, spacing: style.blockSpacing) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                view(for: block)
+                MarkdownBlockView(block: block, style: style).equatable()
             }
         }
+        .font(style.font)
+        .lineSpacing(style.lineSpacing)
+        .foregroundStyle(style.color)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    @ViewBuilder private func view(for block: MarkdownBlock) -> some View {
-        switch block {
-        case .heading(let level, let text):
-            Self.inline(text, dark: dark).font(
-                level <= 1 ? Typography.title : level == 2 ? .title3.weight(.semibold) : Typography.heading)
-        case .paragraph(let text):
-            Self.inline(text, dark: dark)
-        case .bulletList(let items):
-            VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                        Text("•").foregroundStyle(Palette.secondaryText)
-                        Self.inline(item, dark: dark)
-                    }
-                }
-            }
-        case .numberedList(let start, let items):
-            VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                        Text("\(start + index).").monospacedDigit().foregroundStyle(Palette.secondaryText)
-                        Self.inline(item, dark: dark)
-                    }
-                }
-            }
-        case .quote(let text):
-            Self.inline(text, dark: dark)
-                .foregroundStyle(Palette.secondaryText)
-                .padding(.leading, Spacing.medium)
-                .overlay(alignment: .leading) { Capsule().fill(Palette.separator).frame(width: 3) }
-        case .code(let language, let code):
-            CodeBlockView(language: language, code: code)
-        case .math(let latex):
-            MathBlockView(latex: latex)
-        case .table(let header, let rows):
-            MarkdownTableView(header: header, rows: rows)
-        case .rule:
-            Divider()
-        }
-    }
-
-    private var dark: Bool { colorScheme == .dark }
 
     /// Inline Markdown (bold, italic, code, links) with inline formulas drawn in the line; plain text where it doesn't
     /// parse.
@@ -73,7 +35,7 @@ public struct MarkdownView: View {
             case .text(let text):
                 return Text("\(line)\(markdown(text))")
             case .math(let latex):
-                let size = NSFont.preferredFont(forTextStyle: .body).pointSize
+                let size = Typography.proseSize
                 guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
                     return Text("\(line)\(Text(verbatim: "$\(latex)$"))")
                 }
@@ -89,5 +51,57 @@ public struct MarkdownView: View {
             return Text(attributed)
         }
         return Text(verbatim: text)
+    }
+}
+
+/// One block of Markdown; equal blocks aren't drawn again.
+struct MarkdownBlockView: View, Equatable {
+    let block: MarkdownBlock
+    let style: MarkdownStyle
+    @Environment(\.colorScheme) private var colorScheme
+
+    nonisolated static func == (lhs: MarkdownBlockView, rhs: MarkdownBlockView) -> Bool {
+        lhs.block == rhs.block && lhs.style == rhs.style
+    }
+
+    var body: some View {
+        switch block {
+        case .heading(let level, let text):
+            inline(text).font(style.headingFont(level: level))
+        case .paragraph(let text):
+            inline(text)
+        case .bulletList(let items):
+            list(items.map { ("•", $0) })
+        case .numberedList(let start, let items):
+            list(items.enumerated().map { ("\(start + $0.offset).", $0.element) })
+        case .quote(let text):
+            inline(text)
+                .foregroundStyle(Palette.secondaryText)
+                .padding(.leading, Spacing.medium)
+                .overlay(alignment: .leading) { Capsule().fill(Palette.hairline).frame(width: Spacing.hairline) }
+        case .code(let language, let code):
+            CodeBlockView(language: language, code: code)
+        case .math(let latex):
+            MathBlockView(latex: latex)
+        case .table(let header, let rows):
+            MarkdownTableView(header: header, rows: rows)
+        case .rule:
+            Divider()
+        }
+    }
+
+    private func inline(_ text: String) -> Text {
+        MarkdownView.inline(text, dark: colorScheme == .dark)
+    }
+
+    private func list(_ items: [(marker: String, text: String)]) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                    Text(item.marker).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                    inline(item.text)
+                }
+            }
+        }
     }
 }

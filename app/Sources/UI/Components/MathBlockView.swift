@@ -6,7 +6,9 @@ struct MathBlockView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if let image = MathRenderer.image(latex: latex, fontSize: 17, inline: false, dark: colorScheme == .dark) {
+        if let image = MathRenderer.image(
+            latex: latex, fontSize: Typography.displayMathSize, inline: false, dark: colorScheme == .dark)
+        {
             ScrollView(.horizontal) {
                 Image(nsImage: image)
                     .accessibilityLabel(latex)

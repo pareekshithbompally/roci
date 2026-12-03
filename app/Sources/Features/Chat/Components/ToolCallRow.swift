@@ -35,7 +35,7 @@ struct ToolCallRow: View {
                     }
                     if call.output?.isError == true { StatusBadge("Failed", tone: .failure) }
                 }
-                .font(Typography.callout)
+                .font(Typography.body)
             }
             if let meetings = call.output?.meta?.meetings, !meetings.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xSmall) {
@@ -76,7 +76,7 @@ struct ToolCallRow: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 200)
+            .frame(maxHeight: Layout.toolOutputMaxHeight)
             .padding(Spacing.small)
             .background(Palette.fill, in: .rect(cornerRadius: Radius.small))
         }
