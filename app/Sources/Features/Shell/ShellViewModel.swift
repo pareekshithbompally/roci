@@ -22,6 +22,9 @@ public final class ShellViewModel {
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
 
+    /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
+    public private(set) var settings: SettingsViewModel?
+
     /// Tool calls show in replies (General › Tool Activity).
     public private(set) var showToolActivity = true
 
@@ -59,6 +62,7 @@ public final class ShellViewModel {
     // MARK: Commands
 
     public func newChat() {
+        settings = nil
         draftChat = nil
         destination = .newChat
     }
@@ -84,7 +88,22 @@ public final class ShellViewModel {
     }
 
     public func open(_ destination: Destination) {
+        settings = nil
         self.destination = destination
+    }
+
+    /// Opens Settings in the window, at `pane`.
+    public func openSettings(_ pane: SettingsPane = .general) {
+        if let settings {
+            settings.pane = pane
+        } else {
+            settings = SettingsViewModel(client: client, appName: appName, pane: pane)
+        }
+    }
+
+    /// Back to the app from Settings.
+    public func closeSettings() {
+        settings = nil
     }
 
     public func showSearch() {

@@ -9,7 +9,8 @@ struct ModelPicker: View {
 
     var body: some View {
         Chip(
-            title: model.selectedChoice?.label ?? String(localized: "Choose a Model"), systemImage: nil,
+            title: model.selectedChoice?.label ?? String(localized: "Choose a Model"),
+            glyph: model.selectedChoice.map { .art(Art.logo(BrandLogo.provider($0.provider))) },
             help: model.isModelLocked
                 ? String(localized: "This chat keeps its model. Start a new chat to use another.") : ""
         ) { close in
@@ -30,7 +31,9 @@ struct ModelPicker: View {
             ChoiceMenu<String>.Section(
                 title: group.provider,
                 items: group.choices.map { choice in
-                    .init(id: choice.value, title: choice.label, subtitle: facts(choice), isEnabled: choice.ready)
+                    .init(
+                        id: choice.value, title: choice.label, subtitle: facts(choice),
+                        glyph: .art(Art.logo(BrandLogo.provider(choice.provider))), isEnabled: choice.ready)
                 })
         }
         if !model.modelChoices.needsSetup.isEmpty {
@@ -38,7 +41,9 @@ struct ModelPicker: View {
                 .init(
                     title: String(localized: "Needs Setup"),
                     items: model.modelChoices.needsSetup.map { choice in
-                        .init(id: choice.value, title: choice.label, subtitle: choice.hint, isEnabled: false)
+                        .init(
+                            id: choice.value, title: choice.label, subtitle: choice.hint,
+                            glyph: .art(Art.logo(BrandLogo.provider(choice.provider))), isEnabled: false)
                     }))
         }
         return sections

@@ -25,8 +25,14 @@ public struct ShellView: View {
             )
             .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax)
         } detail: {
-            detail
-                .background(Palette.page)
+            Group {
+                if let settings = model.settings {
+                    SettingsPaneView(model: settings)
+                } else {
+                    detail
+                }
+            }
+            .background(Palette.page)
         }
         .tint(Palette.copper)
         .task { await model.start() }

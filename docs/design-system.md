@@ -77,6 +77,9 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 | `CodeBlock`, `Table` | `raised` ground, radius 8, monospace 12.5, copy on hover |
 | `KeyCaps` | caption, `layer2`, radius 4 |
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
+| `Glyph` | What leads a row or menu item: an SF Symbol (thin, grey) or art (a logo tile, a pane's icon) |
+| `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
+| `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`) |
 
 ## 6. Motion
 
@@ -89,6 +92,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   as `Row`s; "Recents" label; recents as `Row`s, each with its kind's symbol from `SessionSymbol` (chat `bubble.left`,
   meeting `waveform`; the one source for every list), a meeting's phase symbol while it works, a red mark when it failed. Settings `Row` sits in a footer on the
   `sidebar` ground below the list; the list ends above it, so nothing scrolls under it. Ground `sidebar`, no system tint.
+- **Settings:** in the main window. The sidebar swaps to Back to App (Esc) and the panes in their groups (AI, Data,
+  App) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer).
 - **Scrolling:** every scroll view fades at its edges (`scrollEdgeFade`): 16 inside views (sidebar), 40 at a page's top

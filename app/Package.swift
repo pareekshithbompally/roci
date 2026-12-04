@@ -39,7 +39,9 @@ let package = Package(
             ]
         ),
         .target(name: "Client", dependencies: ["Bindings"]),
-        .target(name: "UI", dependencies: [.product(name: "SwiftMath", package: "SwiftMath")]),
+        .target(
+            name: "UI", dependencies: [.product(name: "SwiftMath", package: "SwiftMath")],
+            resources: [.process("Resources")]),
         .target(name: "Features", dependencies: ["Client", "UI"]),
         .testTarget(name: "ClientTests", dependencies: ["Client", "Bindings"]),
         .testTarget(name: "UIComponentTests", dependencies: ["UI"]),

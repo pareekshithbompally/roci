@@ -4,18 +4,18 @@ import SwiftUI
 /// (docs/design-system.md §5).
 public struct Chip<Popover: View>: View {
     private let title: String?
-    private let systemImage: String?
+    private let glyph: Glyph?
     private let help: String
     private let popover: (_ close: @escaping () -> Void) -> Popover
     @State private var isOpen = false
     @State private var isHovered = false
 
     public init(
-        title: String?, systemImage: String? = nil, help: String = "",
+        title: String?, glyph: Glyph? = nil, help: String = "",
         @ViewBuilder popover: @escaping (_ close: @escaping () -> Void) -> Popover
     ) {
         self.title = title
-        self.systemImage = systemImage
+        self.glyph = glyph
         self.help = help
         self.popover = popover
     }
@@ -25,9 +25,7 @@ public struct Chip<Popover: View>: View {
             isOpen.toggle()
         } label: {
             HStack(spacing: Spacing.xSmall) {
-                if let systemImage {
-                    Image(systemName: systemImage).fontWeight(.light).font(.system(size: IconSize.xSmall))
-                }
+                glyph?.view(size: IconSize.small, tint: Palette.secondaryText)
                 if let title {
                     Text(title).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: IconSize.xSmall * 0.7, weight: .semibold))

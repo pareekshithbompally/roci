@@ -1,0 +1,12 @@
+{
+ "images": [
+  {
+   "filename": "macos-finder-sm.png",
+   "idiom": "universal"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

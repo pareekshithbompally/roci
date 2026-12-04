@@ -11,7 +11,7 @@ public struct Row<Trailing: View>: View {
     }
 
     private let title: String
-    private let systemImage: String?
+    private let glyph: Glyph?
     private let tint: Color
     private let size: Size
     private let isSelected: Bool
@@ -19,11 +19,11 @@ public struct Row<Trailing: View>: View {
     @State private var isHovered = false
 
     public init(
-        _ title: String, systemImage: String? = nil, tint: Color = Palette.secondaryText, size: Size = .regular,
+        _ title: String, glyph: Glyph?, tint: Color = Palette.secondaryText, size: Size = .regular,
         isSelected: Bool = false, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
-        self.systemImage = systemImage
+        self.glyph = glyph
         self.tint = tint
         self.size = size
         self.isSelected = isSelected
@@ -32,14 +32,7 @@ public struct Row<Trailing: View>: View {
 
     public var body: some View {
         HStack(spacing: Spacing.small) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .symbolRenderingMode(.monochrome)
-                    .fontWeight(.light)
-                    .font(.system(size: IconSize.xSmall))
-                    .foregroundStyle(tint)
-                    .frame(width: IconSize.small)
-            }
+            glyph?.view(size: IconSize.small, tint: tint)
             Text(title).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
             trailing
@@ -59,11 +52,27 @@ public struct Row<Trailing: View>: View {
     }
 }
 
+extension Row {
+    /// A row led by an SF Symbol.
+    public init(
+        _ title: String, systemImage: String? = nil, tint: Color = Palette.secondaryText, size: Size = .regular,
+        isSelected: Bool = false, @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.init(
+            title, glyph: systemImage.map(Glyph.symbol), tint: tint, size: size, isSelected: isSelected,
+            trailing: trailing)
+    }
+}
+
 extension Row where Trailing == EmptyView {
     public init(
         _ title: String, systemImage: String? = nil, tint: Color = Palette.secondaryText, size: Size = .regular,
         isSelected: Bool = false
     ) {
         self.init(title, systemImage: systemImage, tint: tint, size: size, isSelected: isSelected) { EmptyView() }
+    }
+
+    public init(_ title: String, glyph: Glyph?, size: Size = .regular, isSelected: Bool = false) {
+        self.init(title, glyph: glyph, size: size, isSelected: isSelected) { EmptyView() }
     }
 }

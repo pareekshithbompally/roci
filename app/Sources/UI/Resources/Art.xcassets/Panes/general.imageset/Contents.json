@@ -1,0 +1,22 @@
+{
+ "images": [
+  {
+   "filename": "general-light.png",
+   "idiom": "universal"
+  },
+  {
+   "filename": "general-dark.png",
+   "idiom": "universal",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

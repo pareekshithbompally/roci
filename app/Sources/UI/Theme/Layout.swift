@@ -4,6 +4,12 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings.
     public static let chatColumn: CGFloat = 768
+    /// A settings pane's column.
+    public static let settingsColumn: CGFloat = 560
+    /// A settings pane's art in its header.
+    public static let paneArt: CGFloat = 64
+    /// A text field in a settings row.
+    public static let settingsField: CGFloat = 260
     public static let sidebarMin: CGFloat = 220
     public static let sidebarIdeal: CGFloat = 260
     public static let sidebarMax: CGFloat = 360

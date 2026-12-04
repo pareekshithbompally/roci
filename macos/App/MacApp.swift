@@ -1,11 +1,13 @@
 import Client
 import Features
 import SwiftUI
+import UI
 
 /// The app's scenes.
 struct MacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session: AppSession
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
 
     init() {
         guard let identity = AppIdentity.fromBundle() else {
@@ -20,7 +22,14 @@ struct MacApp: App {
     var body: some Scene {
         WindowGroup(session.identity.displayName) {
             RootView(session: session)
+                .preferredColorScheme(appearance.colorScheme)
                 .task { await session.start() }
+        }
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { session.shell?.openSettings() }
+                    .keyboardShortcut(",")
+            }
         }
     }
 }

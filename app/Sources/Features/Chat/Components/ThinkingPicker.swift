@@ -8,7 +8,7 @@ struct ThinkingPicker: View {
 
     var body: some View {
         Chip(
-            title: nil, systemImage: model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb",
+            title: nil, glyph: .symbol(model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb"),
             help: String(localized: "Thinking: \(label(model.reasoningEffort))")
         ) { close in
             ChoiceMenu(

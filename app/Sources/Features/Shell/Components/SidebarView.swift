@@ -12,25 +12,33 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    button(Row(String(localized: "Search"), systemImage: "magnifyingglass") { KeyCaps(["⌘", "K"]) }) {
-                        model.showSearch()
-                    }
-                    destination(.todos, String(localized: "To-dos"), "checklist")
-                    if model.capabilities.calendar { destination(.calendar, String(localized: "Upcoming"), "calendar") }
-                    destination(.knowledge, String(localized: "Knowledge"), "books.vertical")
-                    destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
-                    destination(.dictations, String(localized: "Dictations"), "mic")
-                    recents
-                }
-                .padding(.horizontal, Spacing.small)
+            if let settings = model.settings {
+                SettingsSidebarView(model: settings) { model.closeSettings() }
+            } else {
+                destinations
+                footer
             }
-            .scrollIndicators(.never)
-            .scrollEdgeFade()
-            footer
         }
         .background(Palette.sidebar)
+    }
+
+    private var destinations: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                button(Row(String(localized: "Search"), systemImage: "magnifyingglass") { KeyCaps(["⌘", "K"]) }) {
+                    model.showSearch()
+                }
+                destination(.todos, String(localized: "To-dos"), "checklist")
+                if model.capabilities.calendar { destination(.calendar, String(localized: "Upcoming"), "calendar") }
+                destination(.knowledge, String(localized: "Knowledge"), "books.vertical")
+                destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
+                destination(.dictations, String(localized: "Dictations"), "mic")
+                recents
+            }
+            .padding(.horizontal, Spacing.small)
+        }
+        .scrollIndicators(.never)
+        .scrollEdgeFade()
     }
 
     private var header: some View {
@@ -72,7 +80,9 @@ struct SidebarView: View {
     }
 
     private var footer: some View {
-        SettingsLink {
+        Button {
+            model.openSettings()
+        } label: {
             Row(String(localized: "Settings"), systemImage: "gearshape")
         }
         .buttonStyle(.plain)

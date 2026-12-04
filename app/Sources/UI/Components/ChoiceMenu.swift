@@ -7,15 +7,14 @@ public struct ChoiceMenu<ID: Hashable>: View {
         public var id: ID
         public var title: String
         public var subtitle: String?
-        public var systemImage: String?
+        public var glyph: Glyph?
         public var isEnabled: Bool
 
-        public init(id: ID, title: String, subtitle: String? = nil, systemImage: String? = nil, isEnabled: Bool = true)
-        {
+        public init(id: ID, title: String, subtitle: String? = nil, glyph: Glyph? = nil, isEnabled: Bool = true) {
             self.id = id
             self.title = title
             self.subtitle = subtitle
-            self.systemImage = systemImage
+            self.glyph = glyph
             self.isEnabled = isEnabled
         }
     }
@@ -66,7 +65,7 @@ public struct ChoiceMenu<ID: Hashable>: View {
             onChoose(item.id)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Row(item.title, systemImage: item.systemImage) {
+                Row(item.title, glyph: item.glyph) {
                     if item.id == selected {
                         Image(systemName: "checkmark")
                             .font(.system(size: IconSize.xSmall, weight: .semibold))
@@ -78,7 +77,7 @@ public struct ChoiceMenu<ID: Hashable>: View {
                         .font(Typography.caption)
                         .foregroundStyle(Palette.tertiaryText)
                         .padding(
-                            .leading, Spacing.snug + (item.systemImage == nil ? 0 : IconSize.small + Spacing.small)
+                            .leading, Spacing.snug + (item.glyph == nil ? 0 : IconSize.small + Spacing.small)
                         )
                         .padding(.bottom, Spacing.xSmall)
                 }

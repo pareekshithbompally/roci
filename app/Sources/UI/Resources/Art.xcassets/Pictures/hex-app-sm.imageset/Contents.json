@@ -1,0 +1,12 @@
+{
+ "images": [
+  {
+   "filename": "hex-app-sm.png",
+   "idiom": "universal"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}
