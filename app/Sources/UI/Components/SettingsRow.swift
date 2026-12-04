@@ -38,3 +38,15 @@ extension SettingsRow where Accessory == EmptyView {
         self.init(title, detail: detail, glyph: glyph) { EmptyView() }
     }
 }
+
+#Preview("Settings rows") {
+    SettingsSection {
+        SettingsRow("Plain")
+        SettingsRow("With detail", detail: "A second line explains it.")
+        SettingsRow("With a logo", glyph: .logo("anthropic")) { StatusBadge("On", tone: .success) }
+        SettingsRow("Switch") { Toggle("Switch", isOn: .constant(false)).settingsSwitch() }
+    }
+    .frame(width: Layout.settingsColumn)
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

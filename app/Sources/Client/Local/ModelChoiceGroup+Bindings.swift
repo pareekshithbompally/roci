@@ -5,6 +5,7 @@ extension ModelChoiceGroup {
     init(_ value: Bindings.ModelChoiceGroup) {
         self.init(
             provider: value.provider,
+            title: value.title,
             choices: value.choices.map(ModelChoice.init)
         )
     }

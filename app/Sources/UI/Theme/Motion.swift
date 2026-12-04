@@ -28,3 +28,16 @@ private struct MotionModifier<V: Equatable>: ViewModifier {
         content.animation(Motion.animation(animation, reduceMotion: reduceMotion), value: value)
     }
 }
+
+extension EnvironmentValues {
+    /// Motion held still: continuous animations (the glow, shimmers) draw one frame, as under Reduce Motion. Set for
+    /// tests and snapshots, which need a screen that settles (docs/adr/0025).
+    @Entry public var motionHeld = false
+}
+
+extension View {
+    /// Whether this view's continuous animations run: not under Reduce Motion and not while motion is held.
+    public func motionStill(_ held: Bool) -> some View {
+        environment(\.motionHeld, held)
+    }
+}

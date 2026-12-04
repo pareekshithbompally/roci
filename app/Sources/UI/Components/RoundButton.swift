@@ -30,3 +30,13 @@ public struct RoundButton: View {
         .accessibilityLabel(help)
     }
 }
+
+#Preview("Round buttons") {
+    HStack(spacing: Spacing.small) {
+        RoundButton(systemImage: "arrow.up", tint: Palette.copper, filled: true, help: "Send") {}
+        RoundButton(systemImage: "stop.fill", tint: Palette.primaryText, help: "Stop") {}
+        RoundButton(systemImage: "circle.fill", tint: Palette.recording, help: "Record") {}
+    }
+    .padding(Spacing.large)
+    .background(Palette.raised)
+}

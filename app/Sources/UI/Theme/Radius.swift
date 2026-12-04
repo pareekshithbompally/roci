@@ -3,6 +3,8 @@ import CoreGraphics
 /// Corner radii (docs/design-system.md §4).
 public enum Radius {
     public static let keyCap: CGFloat = 4
+    /// A logo tile's corners, as a share of its size.
+    public static let tileCorner: CGFloat = 0.22
     /// Rows, chips, small controls.
     public static let small: CGFloat = 6
     /// Blocks inside content: code, tables, tool output.

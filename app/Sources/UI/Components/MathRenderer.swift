@@ -19,10 +19,7 @@ enum MathRenderer {
         let key = "\(inline ? "i" : "d")|\(fontSize)|\(dark)|\(latex)"
         if failed.contains(key) { return nil }
         if let cached = cache.object(forKey: key as NSString) { return cached }
-        var color = NSColor.labelColor
-        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
-            color = NSColor(cgColor: NSColor.labelColor.cgColor) ?? .labelColor
-        }
+        let color = Palette.textColor(dark: dark)
         var math = MathImage(
             latex: latex, fontSize: fontSize, textColor: color, labelMode: inline ? .text : .display,
             textAlignment: .left)

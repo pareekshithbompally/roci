@@ -14,12 +14,22 @@ public struct KeyCaps: View {
                 Text(key)
                     .font(Typography.caption.monospaced())
                     .foregroundStyle(Palette.secondaryText)
-                    .frame(minWidth: 18)
+                    .frame(minWidth: Layout.keyCapMinWidth)
                     .padding(.horizontal, Spacing.xSmall)
-                    .padding(.vertical, 1)
+                    .padding(.vertical, Spacing.pixel)
                     .background(Palette.layer2, in: .rect(cornerRadius: Radius.keyCap))
             }
         }
         .accessibilityLabel(keys.joined(separator: " "))
     }
+}
+
+#Preview("Key caps") {
+    VStack(alignment: .leading, spacing: Spacing.small) {
+        KeyCaps(["⌘", "K"])
+        KeyCaps(["⌥", "⇧", "R"])
+        KeyCaps(["esc"])
+    }
+    .padding(Spacing.large)
+    .background(Palette.sidebar)
 }

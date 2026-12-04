@@ -38,7 +38,10 @@ struct ChatComposer: View {
                 }
                 .accessibilityIdentifier("chat.composer")
             HStack(spacing: Spacing.hairline) {
-                IconButton("plus", help: String(localized: "Add files")) { isPickingFiles = true }
+                Button(String(localized: "Add files"), systemImage: "plus") { isPickingFiles = true }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.chip)
+                    .help(String(localized: "Add files"))
                 ModelPicker(model: model)
                 if model.selectedChoice?.profile?.reasoning == true { ThinkingPicker(model: model) }
                 Spacer()

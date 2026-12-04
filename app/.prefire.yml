@@ -1,0 +1,13 @@
+# Prefire (docs/adr/0025): every #Preview in UI becomes a snapshot test in UIComponentTests, compared with the approved
+# images in Tests/UIComponentTests/__Snapshots__. The SwiftPM plugin passes the sources and the test folder itself.
+# macOS renders each preview at its fitting size.
+test_configuration:
+  target: UI
+  preview_default_enabled: true
+  use_grouped_snapshots: true
+  snapshot_wait_for_idle: true
+  imports:
+    - AppKit
+    - SwiftUI
+  testable_imports:
+    - UI

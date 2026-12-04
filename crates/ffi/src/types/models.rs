@@ -614,9 +614,10 @@ impl From<ai_providers::GroupedChoices> for GroupedChoices {
             groups: choices
                 .groups
                 .into_iter()
-                .map(|(provider, choices)| ModelChoiceGroup {
-                    provider,
-                    choices: convert_all(choices),
+                .map(|group| ModelChoiceGroup {
+                    provider: group.provider,
+                    title: group.title,
+                    choices: convert_all(group.choices),
                 })
                 .collect(),
             needs_setup: convert_all(choices.needs_setup),
@@ -624,10 +625,11 @@ impl From<ai_providers::GroupedChoices> for GroupedChoices {
     }
 }
 
-/// One provider's ready choices (a `(provider, choices)` pair in the API).
+/// One provider's ready choices, under its name as the app shows it.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ModelChoiceGroup {
     pub provider: String,
+    pub title: String,
     pub choices: Vec<ModelChoice>,
 }
 

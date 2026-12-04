@@ -29,3 +29,13 @@ public struct IconButton: View {
         .accessibilityLabel(help)
     }
 }
+
+#Preview("Icon buttons") {
+    HStack(spacing: Spacing.hairline) {
+        IconButton("square.and.pencil", help: "New chat") {}
+        IconButton("plus", help: "Add") {}
+        IconButton("minus.circle", help: "Remove") {}
+    }
+    .padding(Spacing.large)
+    .background(Palette.sidebar)
+}

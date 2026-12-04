@@ -130,22 +130,35 @@ pub fn resolve_chat_model(
 #[serde(rename_all = "snake_case")]
 pub struct GroupedChoices {
     /// Each provider with its ready choices, in the order the providers first appear.
-    pub groups: Vec<(String, Vec<ModelChoice>)>,
+    pub groups: Vec<ChoiceGroup>,
     pub needs_setup: Vec<ModelChoice>,
 }
 
-/// Usable models by provider, then the ones that need setup.
-pub fn group_choices(choices: Vec<ModelChoice>) -> GroupedChoices {
-    let mut groups: Vec<(String, Vec<ModelChoice>)> = Vec::new();
+/// One provider's ready choices, under the provider's name as the app shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ChoiceGroup {
+    pub provider: String,
+    pub title: String,
+    pub choices: Vec<ModelChoice>,
+}
+
+/// Usable models by provider, each group titled by `title_of`, then the ones that need setup.
+pub fn group_choices(choices: Vec<ModelChoice>, title_of: impl Fn(&str) -> String) -> GroupedChoices {
+    let mut groups: Vec<ChoiceGroup> = Vec::new();
     let mut needs_setup = Vec::new();
     for choice in choices {
         if !choice.ready {
             needs_setup.push(choice);
             continue;
         }
-        match groups.iter_mut().find(|(provider, _)| *provider == choice.provider) {
-            Some((_, group)) => group.push(choice),
-            None => groups.push((choice.provider.clone(), vec![choice])),
+        match groups.iter_mut().find(|group| group.provider == choice.provider) {
+            Some(group) => group.choices.push(choice),
+            None => groups.push(ChoiceGroup {
+                title: title_of(&choice.provider),
+                provider: choice.provider.clone(),
+                choices: vec![choice],
+            }),
         }
     }
     GroupedChoices { groups, needs_setup }
@@ -1245,18 +1258,30 @@ mod tests {
 
     #[test]
     fn choices_group_by_provider_with_the_unready_apart() {
-        let grouped = group_choices(vec![
-            choice("openai", "a", true),
-            choice("gemini", "b", false),
-            choice("gemini", "c", true),
-            choice("openai", "d", true),
-        ]);
-        let groups: Vec<(&str, Vec<&str>)> = grouped
+        let grouped = group_choices(
+            vec![
+                choice("openai", "a", true),
+                choice("gemini", "b", false),
+                choice("gemini", "c", true),
+                choice("openai", "d", true),
+            ],
+            |provider| provider.to_uppercase(),
+        );
+        let groups: Vec<(&str, &str, Vec<&str>)> = grouped
             .groups
             .iter()
-            .map(|(p, c)| (p.as_str(), c.iter().map(|c| c.model_id.as_str()).collect()))
+            .map(|g| {
+                (
+                    g.provider.as_str(),
+                    g.title.as_str(),
+                    g.choices.iter().map(|c| c.model_id.as_str()).collect(),
+                )
+            })
             .collect();
-        assert_eq!(groups, vec![("openai", vec!["a", "d"]), ("gemini", vec!["c"])]);
+        assert_eq!(
+            groups,
+            vec![("openai", "OPENAI", vec!["a", "d"]), ("gemini", "GEMINI", vec!["c"])]
+        );
         assert_eq!(grouped.needs_setup.len(), 1);
     }
 

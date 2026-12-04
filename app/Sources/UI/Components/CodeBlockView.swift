@@ -36,3 +36,10 @@ struct CodeBlockView: View {
         .background(Palette.fill, in: .rect(cornerRadius: Radius.medium))
     }
 }
+
+#Preview("Code block") {
+    CodeBlockView(language: "swift", code: "let answer = 42\nprint(answer)")
+        .frame(width: Layout.chatColumn)
+        .padding(Spacing.large)
+        .background(Palette.page)
+}

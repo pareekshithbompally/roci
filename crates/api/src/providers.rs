@@ -6,7 +6,7 @@ use roci_ai::providers::{GroupedChoices, fetch_provider_models, group_choices};
 use roci_core::models::registry::ModelProvider;
 use roci_core::models::registry::records::{list_job_choices, make_record_key};
 use roci_core::models::registry::report::ListedModel;
-use roci_core::models::registry::sources::list_model_sources;
+use roci_core::models::registry::sources::{get_provider_title, list_model_sources};
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::settings::providers::{self, ProviderRow, ProviderUpsertInput};
 
@@ -54,11 +54,9 @@ impl Backend {
         let local = self.inner.models.list_models().await?;
         let sources: Vec<ModelProvider> = list_model_sources(&providers, &settings, &local);
         let catalog = self.inner.models_dev.get_catalog();
-        Ok(group_choices(list_job_choices(
-            &catalog,
-            &sources,
-            job,
-            make_record_key,
-        )))
+        let choices = list_job_choices(&catalog, &sources, job, make_record_key);
+        Ok(group_choices(choices, |provider| {
+            get_provider_title(provider, &sources)
+        }))
     }
 }

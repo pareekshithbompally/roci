@@ -1,0 +1,59 @@
+# Design rules (docs/design-system.md, docs/adr/0025). Views take every size, colour, font, radius and animation from
+# app/Sources/UI/Theme; menus are native; empty states use EmptyState. Run: swiftlint lint --strict.
+included:
+  - app/Sources/UI
+  - app/Sources/Features
+  - app/Sources/Gallery
+  - macos
+excluded:
+  - app/Sources/UI/Theme
+  - app/.build
+
+only_rules:
+  - custom_rules
+  - force_cast
+  - force_try
+  - force_unwrapping
+
+custom_rules:
+  design_literal_spacing:
+    name: "Spacing from tokens"
+    regex: '\.padding\([^)\n]*\b[1-9]\d*(\.\d+)?\s*\)|spacing:\s*[1-9]'
+    message: "Use Spacing or Layout tokens, not a literal padding or spacing."
+    severity: error
+  design_literal_size:
+    name: "Sizes from tokens"
+    regex: '\b(width|height|minWidth|maxWidth|idealWidth|minHeight|maxHeight|idealHeight|radius|size|lineWidth|y|x):\s*-?\d+(\.\d+)?\b'
+    message: "Use Layout, Control, IconSize or Spacing tokens, not a literal size."
+    severity: error
+  design_literal_radius:
+    name: "Radii from tokens"
+    regex: 'cornerRadius:\s*\d'
+    message: "Use Radius tokens."
+    severity: error
+  design_literal_font:
+    name: "Fonts from Typography"
+    regex: '\.font\(\.(body|title|title2|title3|headline|subheadline|caption|caption2|callout|footnote|largeTitle)\b|\.font\(\.system\(size:\s*\d|Font\.system\('
+    message: "Use Typography styles (or a token size)."
+    severity: error
+  design_literal_color:
+    name: "Colours from Palette"
+    regex: 'Color\(\s*(red|white|hue|nsColor|\.sRGB)|Color\.(black|white|red|blue|green|gray|orange|yellow|purple|pink|primary|secondary)\b|NSColor\(|\.opacity\(\s*0?\.\d'
+    message: "Use Palette roles; opacity steps belong in Palette too."
+    severity: error
+  design_literal_animation:
+    name: "Animations from Motion"
+    regex: '\.animation\(\.(easeIn|easeOut|easeInOut|linear|spring|snappy|smooth|bouncy)|withAnimation\(\.(easeIn|easeOut|easeInOut|linear|spring|snappy|smooth|bouncy)'
+    message: "Use Motion tokens."
+    severity: error
+  design_empty_state:
+    name: "One empty state"
+    regex: 'ContentUnavailableView'
+    excluded: 'app/Sources/UI/Components/EmptyState\.swift'
+    message: "Use EmptyState."
+    severity: error
+  design_native_menus:
+    name: "Native menus"
+    regex: '\.popover\('
+    message: "Menus are native (Menu, Picker). A popover needs the design system's approval."
+    severity: error

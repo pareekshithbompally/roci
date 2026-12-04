@@ -52,7 +52,7 @@ extension MockClient {
             value: "openai:gpt-4.1-mini", provider: "openai", modelId: "gpt-4.1-mini", label: "GPT-4.1 mini",
             ready: true)
         state.modelChoices[.chat] = ModelChoices(
-            groups: [ModelChoiceGroup(provider: "openai", choices: [chatChoice])], needsSetup: [])
+            groups: [ModelChoiceGroup(provider: "openai", title: "OpenAI", choices: [chatChoice])], needsSetup: [])
         state.settings["chatModel"] = #""openai:gpt-4.1-mini""#
         return MockClient(state: state)
     }

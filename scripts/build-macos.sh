@@ -45,6 +45,10 @@ grep -q "\.macOS(\.v$MAJOR)" app/Package.swift \
 [[ "$(cargo_env CMAKE_ARGS)" == *"CMAKE_OSX_DEPLOYMENT_TARGET=$DEPLOYMENT_TARGET"* ]] \
   || { echo "macos: CMAKE_ARGS in .cargo/config.toml must target $DEPLOYMENT_TARGET" >&2; exit 1; }
 
+# The design rules first: a design break fails the build before anything compiles (docs/adr/0025).
+command -v swiftlint >/dev/null || { echo "macos: swiftlint is missing (brew install swiftlint)" >&2; exit 1; }
+scripts/audit-design.sh lint
+
 scripts/build-xcframework.sh ${FFI_FLAGS[@]+"${FFI_FLAGS[@]}"}
 scripts/build-llama-server.sh
 LLAMA_SERVER="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/llama-server-bin/llama-server-aarch64-apple-darwin"

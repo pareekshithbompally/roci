@@ -47,10 +47,17 @@ public struct MarkdownView: View {
 
     private static func markdown(_ text: String) -> Text {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if let attributed = try? AttributedString(markdown: text, options: options) {
-            return Text(attributed)
+        guard var attributed = try? AttributedString(markdown: text, options: options) else {
+            return Text(verbatim: text)
         }
-        return Text(verbatim: text)
+        for run in attributed.runs {
+            if run.inlinePresentationIntent?.contains(.code) == true {
+                attributed[run.range].font = Typography.inlineCode
+                attributed[run.range].backgroundColor = Palette.layer2
+            }
+            if run.link != nil { attributed[run.range].foregroundColor = Palette.copper }
+        }
+        return Text(attributed)
     }
 }
 
@@ -104,4 +111,40 @@ struct MarkdownBlockView: View, Equatable {
             }
         }
     }
+}
+
+#Preview("Markdown: reply", traits: .fixedLayout(width: Layout.chatColumn, height: Layout.previewTall)) {
+    ScrollView {
+        MarkdownView(
+            """
+            # A heading
+            A paragraph with **bold**, *italic*, `code` and a [link](https://example.com), and $E = mc^2$ inline.
+
+            - First point
+            - Second point
+
+            1. Step one
+            2. Step two
+
+            > A quote that runs a little long to show how it wraps across the column's width.
+
+            | Name | Value |
+            |---|---|
+            | Alpha | 1 |
+
+            ```swift
+            let answer = 42
+            ```
+
+            $$\\frac{a}{b}$$
+            """)
+        .padding(Spacing.xLarge)
+    }
+    .background(Palette.page)
+}
+
+#Preview("Markdown: thinking", traits: .fixedLayout(width: Layout.chatColumn, height: Layout.previewShort)) {
+    MarkdownView("**Comparing frameworks**\n\nI'm weighing the two architectures and their data layers.", style: .aside)
+        .padding(Spacing.xLarge)
+        .background(Palette.page)
 }

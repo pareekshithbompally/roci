@@ -9,13 +9,19 @@ let package = Package(
     // The minimum macOS is written in .cargo/config.toml (docs/adr/0022); scripts/build-macos.sh checks this matches.
     platforms: [.macOS(.v26)],
     products: [
+        .library(name: "Gallery", targets: ["Gallery"]),
         .library(name: "Client", targets: ["Client"]),
         .library(name: "UI", targets: ["UI"]),
         .library(name: "Features", targets: ["Features"]),
     ],
     dependencies: [
         // LaTeX drawn natively (docs/adr/0024).
-        .package(url: "https://github.com/mgriebling/SwiftMath", exact: "1.8.0")
+        .package(url: "https://github.com/mgriebling/SwiftMath", exact: "1.8.0"),
+        // Design checks, development and tests only (docs/adr/0025): every #Preview becomes a snapshot test (Prefire on
+        // swift-snapshot-testing); the previews browse as a gallery (SnapshotPreviews' PreviewGallery).
+        .package(url: "https://github.com/BarredEwe/Prefire", exact: "6.6.2"),
+        .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", exact: "1.19.7"),
+        .package(url: "https://github.com/getsentry/SnapshotPreviews", exact: "0.20.0"),
     ],
     targets: [
         .binaryTarget(name: "FFI", path: "Sources/FFI/BackendFFI.xcframework"),
@@ -43,8 +49,20 @@ let package = Package(
             name: "UI", dependencies: [.product(name: "SwiftMath", package: "SwiftMath")],
             resources: [.process("Resources")]),
         .target(name: "Features", dependencies: ["Client", "UI"]),
+        /// The component gallery: every #Preview in UI and Features, browsable (docs/adr/0025). Linked only by the
+        /// Gallery app target, never by the shipping app.
+        .target(
+            name: "Gallery",
+            dependencies: ["UI", "Features", .product(name: "PreviewGallery", package: "SnapshotPreviews")]),
         .testTarget(name: "ClientTests", dependencies: ["Client", "Bindings"]),
-        .testTarget(name: "UIComponentTests", dependencies: ["UI"]),
+        .testTarget(
+            name: "UIComponentTests",
+            dependencies: [
+                "UI", .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
+                .product(name: "Prefire", package: "Prefire"),
+            ],
+            exclude: ["__Snapshots__"],
+            plugins: [.plugin(name: "PrefireTestsPlugin", package: "Prefire")]),
         .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client"]),
     ]
 )

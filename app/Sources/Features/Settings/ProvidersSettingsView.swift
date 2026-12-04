@@ -16,7 +16,7 @@ struct ProvidersSettingsView: View {
                 ) {
                     ForEach(ProviderCatalog.all) { provider in
                         NavigationLink(value: provider) {
-                            SettingsRow(provider.title, glyph: .art(Art.logo(BrandLogo.provider(provider.id)))) {
+                            SettingsRow(provider.title, glyph: .logo(BrandLogo.provider(provider.id))) {
                                 StatusBadge(statusTitle(provider), tone: tone(provider))
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: IconSize.xSmall))

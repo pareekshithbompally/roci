@@ -4,6 +4,13 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings.
     public static let chatColumn: CGFloat = 768
+    /// Preview canvases (#Preview traits) for whole columns and panes.
+    public static let previewTall: CGFloat = 640
+    public static let previewShort: CGFloat = 200
+    public static let previewWindowWidth: CGFloat = 1100
+    public static let previewWindowHeight: CGFloat = 720
+    public static let previewPaneWidth: CGFloat = 720
+    public static let previewPaneHeight: CGFloat = 560
     /// A settings pane's column.
     public static let settingsColumn: CGFloat = 560
     /// A settings pane's art in its header.
@@ -20,12 +27,22 @@ public enum Layout {
     public static let menuMaxWidth: CGFloat = 340
     public static let menuMaxHeight: CGFloat = 420
     public static let paletteWidth: CGFloat = 576
-    public static let paletteHeight: CGFloat = 420
+    /// The palette's rows scroll past this height.
+    public static let paletteHeight: CGFloat = 380
+    /// The palette's search field row.
+    public static let paletteField: CGFloat = 48
+    /// The palette's empty state.
+    public static let paletteEmptyHeight: CGFloat = 160
+    /// The palette sits this far below the window's top.
+    public static let paletteTop: CGFloat = 96
     /// The landing glow's square and blur.
     public static let glowSize: CGFloat = 352
     public static let glowBlur: CGFloat = 56
     /// A user message leaves at least this much of the column empty beside it.
     public static let bubbleInset: CGFloat = 80
+    /// A progress ring's stroke, and a key cap's least width.
+    public static let ringLine: CGFloat = 2
+    public static let keyCapMinWidth: CGFloat = 18
     public static let toolOutputMaxHeight: CGFloat = 200
     public static let chartHeight: CGFloat = 220
     /// How far content fades at a scroll view's edges: inside a view (sidebar), and at a page's edge (chat).

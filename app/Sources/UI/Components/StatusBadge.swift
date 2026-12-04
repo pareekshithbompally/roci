@@ -44,3 +44,15 @@ public struct StatusBadge: View {
         }
     }
 }
+
+#Preview("Status badges") {
+    HStack(spacing: Spacing.small) {
+        StatusBadge("Off")
+        StatusBadge("Transcribing", tone: .active)
+        StatusBadge("On", tone: .success)
+        StatusBadge("Needs key", tone: .warning)
+        StatusBadge("Failed", tone: .failure, systemImage: "exclamationmark.triangle")
+    }
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

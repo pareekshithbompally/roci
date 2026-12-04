@@ -142,3 +142,13 @@ public struct ChatView: View {
             .foregroundStyle(failure.isSetupPrompt ? Palette.secondaryText : Palette.failure)
     }
 }
+
+#Preview("Chat: conversation", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
+    ChatView(model: ChatViewModel(client: MockClient.demo(), sessionId: "chat-launch"), appName: "App")
+        .background(Palette.page)
+}
+
+#Preview("Chat: landing", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
+    ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
+        .background(Palette.page)
+}

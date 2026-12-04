@@ -11,7 +11,8 @@ public final class ShellViewModel {
     public let capabilities: Capabilities
 
     public var destination: Destination? = .newChat
-    public var isSearchPresented = false
+    /// The ⌘K palette, while it is open.
+    public private(set) var search: SearchViewModel?
     public private(set) var history: [SessionItem] = []
     public private(set) var hasMoreHistory = true
     public private(set) var isLoadingHistory = false
@@ -106,8 +107,49 @@ public final class ShellViewModel {
         settings = nil
     }
 
+    /// Opens the ⌘K palette on the recent items and the commands.
     public func showSearch() {
-        isSearchPresented = true
+        search = SearchViewModel(client: client, recents: history, commands: paletteCommands)
+    }
+
+    public func closeSearch() {
+        search = nil
+    }
+
+    /// Runs a palette row and closes the palette.
+    public func run(_ action: PaletteItem.Action) {
+        closeSearch()
+        switch action {
+        case .open(let destination): open(destination)
+        case .newChat: newChat()
+        case .toggleRecording: Task { await toggleRecording() }
+        case .openSettings: openSettings()
+        }
+    }
+
+    /// The palette's commands: actions, then destinations.
+    var paletteCommands: [PaletteItem] {
+        let actions = [
+            PaletteItem(
+                id: "new-chat", title: String(localized: "New Chat"), systemImage: "square.and.pencil", keys: ["⌘", "N"],
+                action: .newChat),
+            PaletteItem(
+                id: "record",
+                title: recorder.meetingId == nil ? String(localized: "Start Recording") : String(localized: "Stop Recording"),
+                systemImage: "record.circle", keys: ["⌥", "⇧", "R"], action: .toggleRecording),
+            PaletteItem(
+                id: "settings", title: String(localized: "Settings"), systemImage: "gearshape", keys: ["⌘", ","],
+                action: .openSettings),
+        ]
+        var destinations: [(Destination, String, String)] = [(.todos, String(localized: "To-dos"), "checklist")]
+        if capabilities.calendar { destinations.append((.calendar, String(localized: "Upcoming"), "calendar")) }
+        destinations += [
+            (.knowledge, String(localized: "Knowledge"), "books.vertical"),
+            (.library, String(localized: "Gallery"), "photo.on.rectangle"),
+            (.dictations, String(localized: "Dictations"), "mic"),
+        ]
+        return actions
+            + destinations.map { PaletteItem(id: "go-\($0.1)", title: $0.1, systemImage: $0.2, action: .open($0.0)) }
     }
 
     /// Starts a recording with the capture source from Settings › General, or stops the one running.

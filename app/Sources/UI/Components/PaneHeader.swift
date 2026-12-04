@@ -28,3 +28,10 @@ public struct PaneHeader: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.hairline))
     }
 }
+
+#Preview("Pane header") {
+    PaneHeader(art: Art.pane("general"), title: "General", description: "How the app records, imports and looks.")
+        .frame(width: Layout.settingsColumn)
+        .padding(Spacing.large)
+        .background(Palette.page)
+}

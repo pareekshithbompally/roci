@@ -9,13 +9,23 @@ struct MathBlockView: View {
         if let image = MathRenderer.image(
             latex: latex, fontSize: Typography.displayMathSize, inline: false, dark: colorScheme == .dark)
         {
-            ScrollView(.horizontal) {
-                Image(nsImage: image)
-                    .accessibilityLabel(latex)
+            ViewThatFits(in: .horizontal) {
+                Image(nsImage: image).frame(maxWidth: .infinity)
+                ScrollView(.horizontal) { Image(nsImage: image) }
             }
-            .frame(maxWidth: .infinity)
+            .accessibilityLabel(latex)
         } else {
             CodeBlockView(language: "latex", code: latex)
         }
     }
+}
+
+#Preview("Formula") {
+    VStack(spacing: Spacing.large) {
+        MathBlockView(latex: "\\int_0^1 x^2\\,dx = \\frac{1}{3}")
+        MathBlockView(latex: "\\frac{a}{")
+    }
+    .frame(width: Layout.chatColumn)
+    .padding(Spacing.large)
+    .background(Palette.page)
 }

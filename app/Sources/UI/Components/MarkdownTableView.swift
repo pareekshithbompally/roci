@@ -55,3 +55,10 @@ struct MarkdownTableView: View {
         NSPasteboard.general.setString(text, forType: .string)
     }
 }
+
+#Preview("Table") {
+    MarkdownTableView(header: ["Name", "Role"], rows: [["Sam", "Docs"], ["Alex", "Launch"]])
+        .frame(width: Layout.chatColumn)
+        .padding(Spacing.large)
+        .background(Palette.page)
+}

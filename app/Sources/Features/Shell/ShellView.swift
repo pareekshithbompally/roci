@@ -36,12 +36,17 @@ public struct ShellView: View {
         }
         .tint(Palette.copper)
         .task { await model.start() }
-        .sheet(isPresented: $model.isSearchPresented) {
-            SearchView(model: SearchViewModel(client: model.client)) { destination in
-                model.isSearchPresented = false
-                model.open(destination)
+        .overlay(alignment: .top) {
+            if let search = model.search {
+                ZStack(alignment: .top) {
+                    Palette.scrim.ignoresSafeArea().onTapGesture { model.closeSearch() }
+                    SearchView(model: search, onChoose: { model.run($0.action) }, onClose: { model.closeSearch() })
+                        .padding(.top, Layout.paletteTop)
+                }
+                .transition(.opacity)
             }
         }
+        .motion(Motion.quick, value: model.search == nil)
         .alert(
             "Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
             presenting: renaming
@@ -67,20 +72,17 @@ public struct ShellView: View {
         case .chat(let id):
             chat(model.chatModel(for: .chat(id: id))).id(id)
         case .meeting:
-            ContentUnavailableView(
-                "Meeting", systemImage: SessionSymbol.meeting, description: Text("This screen comes next."))
+            EmptyState("Meeting", systemImage: SessionSymbol.meeting, message: "This screen comes next.")
         case .todos:
-            ContentUnavailableView("To-dos", systemImage: "checklist", description: Text("This screen comes next."))
+            EmptyState("To-dos", systemImage: "checklist", message: "This screen comes next.")
         case .calendar:
-            ContentUnavailableView("Upcoming", systemImage: "calendar", description: Text("This screen comes next."))
+            EmptyState("Upcoming", systemImage: "calendar", message: "This screen comes next.")
         case .knowledge:
-            ContentUnavailableView(
-                "Knowledge", systemImage: "books.vertical", description: Text("This screen comes next."))
+            EmptyState("Knowledge", systemImage: "books.vertical", message: "This screen comes next.")
         case .library:
-            ContentUnavailableView(
-                "Gallery", systemImage: "photo.on.rectangle", description: Text("This screen comes next."))
+            EmptyState("Gallery", systemImage: "photo.on.rectangle", message: "This screen comes next.")
         case .dictations:
-            ContentUnavailableView("Dictations", systemImage: "mic", description: Text("This screen comes next."))
+            EmptyState("Dictations", systemImage: "mic", message: "This screen comes next.")
         }
     }
 
@@ -111,4 +113,26 @@ public struct ShellView: View {
         case .chat: String(localized: "The conversation is deleted.")
         }
     }
+}
+
+#Preview("Window: landing", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)) {
+    ShellView(model: ShellViewModel(client: MockClient.demo(), appName: "App"))
+}
+
+#Preview("Window: settings", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)) {
+    let model = ShellViewModel(client: MockClient.demo(), appName: "App")
+    model.openSettings(.general)
+    return ShellView(model: model)
+}
+
+#Preview("Window: providers", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)) {
+    let model = ShellViewModel(client: MockClient.demo(), appName: "App")
+    model.openSettings(.providers)
+    return ShellView(model: model)
+}
+
+#Preview("Window: search", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)) {
+    let model = ShellViewModel(client: MockClient.demo(), appName: "App")
+    model.showSearch()
+    return ShellView(model: model)
 }

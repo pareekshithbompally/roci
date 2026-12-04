@@ -2,68 +2,134 @@ import Client
 import SwiftUI
 import UI
 
-/// The ⌘K palette: a search field over meetings and chats; Return or a click opens the result, Esc closes.
+/// The ⌘K palette: a floating panel with its field on top, the rows in their groups, and the keys at its foot. ↑ and ↓
+/// move, Return opens, Esc closes (docs/design-system.md §7).
 public struct SearchView: View {
     @Bindable private var model: SearchViewModel
-    private let onOpen: (Destination) -> Void
-    @Environment(\.dismiss) private var dismiss
+    private let onChoose: (PaletteItem) -> Void
+    private let onClose: () -> Void
     @FocusState private var focused: Bool
 
-    public init(model: SearchViewModel, onOpen: @escaping (Destination) -> Void) {
+    public init(model: SearchViewModel, onChoose: @escaping (PaletteItem) -> Void, onClose: @escaping () -> Void) {
         self.model = model
-        self.onOpen = onOpen
+        self.onChoose = onChoose
+        self.onClose = onClose
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: Spacing.small) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondaryText)
-                TextField("Search meetings and chats", text: $model.query)
-                    .textFieldStyle(.plain)
-                    .font(Typography.prose)
-                    .focused($focused)
-                    .onSubmit { open(model.results.first) }
-                if model.isSearching { ProgressView().controlSize(.small) }
-            }
-            .padding(Spacing.large)
-            Divider()
-            results
+            field
+            Divider().overlay(Palette.hairline)
+            rows
+            Divider().overlay(Palette.hairline)
+            footer
         }
-        .frame(width: Layout.paletteWidth, height: Layout.paletteHeight)
+        .frame(width: Layout.paletteWidth)
+        .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
+        .shadow(color: Palette.shadow, radius: Spacing.xLarge, y: Spacing.small)
         .onAppear { focused = true }
-        .onExitCommand { dismiss() }
     }
 
-    @ViewBuilder private var results: some View {
-        if let failure = model.failure {
-            ContentUnavailableView(failure.text, systemImage: "exclamationmark.magnifyingglass")
-        } else if model.results.isEmpty {
-            ContentUnavailableView(
-                model.query.isEmpty ? String(localized: "Type to search") : String(localized: "No results"),
-                systemImage: "magnifyingglass")
-        } else {
-            List(model.results, id: \.sourceId) { hit in
-                Button {
-                    open(hit)
-                } label: {
-                    VStack(alignment: .leading, spacing: Spacing.hairline) {
-                        Row(hit.title, systemImage: SessionSymbol.of(sourceType: hit.sourceType))
-                        Text(hit.excerpt)
-                            .font(Typography.callout)
-                            .foregroundStyle(Palette.secondaryText)
-                            .lineLimit(2)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
+    private var field: some View {
+        HStack(spacing: Spacing.small) {
+            Image(systemName: "magnifyingglass").fontWeight(.light).foregroundStyle(Palette.secondaryText)
+            TextField(String(localized: "Search meetings and chats, or type a command…"), text: $model.query)
+                .textFieldStyle(.plain)
+                .font(Typography.prose)
+                .focused($focused)
+                .onKeyPress(.downArrow) {
+                    model.move(1)
+                    return .handled
                 }
-                .buttonStyle(.plain)
+                .onKeyPress(.upArrow) {
+                    model.move(-1)
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    onClose()
+                    return .handled
+                }
+                .onSubmit { if let item = model.selected { onChoose(item) } }
+            if model.isSearching { ProgressView().controlSize(.small) }
+        }
+        .padding(.horizontal, Spacing.large)
+        .frame(height: Layout.paletteField)
+    }
+
+    @ViewBuilder private var rows: some View {
+        if model.items.isEmpty {
+            EmptyState(
+                model.failure?.text ?? String(localized: "No results for “\(model.query)”"),
+                systemImage: "magnifyingglass"
+            )
+            .frame(height: Layout.paletteEmptyHeight)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.groups) { group in
+                        Text(group.title)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.tertiaryText)
+                            .padding(.horizontal, Spacing.snug)
+                            .padding(.top, Spacing.small)
+                            .padding(.bottom, Spacing.xSmall)
+                        ForEach(group.items) { item in
+                            Button {
+                                onChoose(item)
+                            } label: {
+                                Row(item.title, systemImage: item.systemImage, isSelected: item.id == model.selected?.id) {
+                                    if !item.keys.isEmpty { KeyCaps(item.keys) }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(Spacing.small)
             }
-            .listStyle(.plain)
+            .frame(maxHeight: Layout.paletteHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollEdgeFade()
         }
     }
 
-    private func open(_ hit: SessionHit?) {
-        guard let hit, let destination = model.destination(of: hit) else { return }
-        onOpen(destination)
+    private var footer: some View {
+        HStack(spacing: Spacing.large) {
+            hint(["↑", "↓"], String(localized: "Navigate"))
+            hint(["↩"], String(localized: "Open"))
+            hint(["esc"], String(localized: "Close"))
+            Spacer()
+        }
+        .padding(.horizontal, Spacing.large)
+        .frame(height: Control.medium)
     }
+
+    private func hint(_ keys: [String], _ title: String) -> some View {
+        HStack(spacing: Spacing.xSmall) {
+            KeyCaps(keys)
+            Text(title).font(Typography.caption).foregroundStyle(Palette.tertiaryText)
+        }
+    }
+}
+
+#Preview("Palette: before typing") {
+    SearchView(
+        model: SearchViewModel(
+            client: MockClient.demo(), recents: [],
+            commands: [
+                PaletteItem(id: "n", title: "New Chat", systemImage: "square.and.pencil", keys: ["⌘", "N"], action: .newChat),
+                PaletteItem(id: "t", title: "To-dos", systemImage: "checklist", action: .open(.todos)),
+            ]), onChoose: { _ in }, onClose: {}
+    )
+    .padding(Spacing.xLarge)
+    .background(Palette.page)
+}
+
+#Preview("Palette: no results") {
+    let model = SearchViewModel(client: MockClient.demo(), recents: [], commands: [])
+    model.query = "zzz"
+    return SearchView(model: model, onChoose: { _ in }, onClose: {})
+        .padding(Spacing.xLarge)
+        .background(Palette.page)
 }

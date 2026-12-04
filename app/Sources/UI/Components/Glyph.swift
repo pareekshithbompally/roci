@@ -4,6 +4,8 @@ import SwiftUI
 /// icon) drawn as it is.
 public enum Glyph {
     case symbol(String)
+    /// A brand's logo tile (`LogoTile`), by name.
+    case logo(String)
     case art(Image)
 
     /// Draws the glyph at `size`, a symbol in `tint`.
@@ -16,6 +18,8 @@ public enum Glyph {
                 .font(.system(size: size * Self.symbolScale))
                 .foregroundStyle(tint)
                 .frame(width: size, height: size)
+        case .logo(let name):
+            LogoTile(name, size: size)
         case .art(let image):
             image.resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: size, height: size)
         }

@@ -23,9 +23,17 @@ struct MacApp: App {
         WindowGroup(session.identity.displayName) {
             RootView(session: session)
                 .preferredColorScheme(appearance.colorScheme)
+                // Tests and snapshots run with motion held, so every screen settles (docs/adr/0025).
+                .motionStill(ProcessInfo.processInfo.arguments.contains("--still"))
                 .task { await session.start() }
         }
         .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Chat") { session.shell?.newChat() }
+                    .keyboardShortcut("n")
+                Button("Search…") { session.shell?.showSearch() }
+                    .keyboardShortcut("k")
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { session.shell?.openSettings() }
                     .keyboardShortcut(",")

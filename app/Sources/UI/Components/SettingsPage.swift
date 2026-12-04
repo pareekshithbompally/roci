@@ -36,3 +36,12 @@ public struct SettingsPage<Content: View>: View {
         .background(Palette.page)
     }
 }
+
+#Preview("Settings page", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
+    SettingsPage(header: PaneHeader(art: Art.pane("general"), title: "General", description: "How the app looks.")) {
+        SettingsSection("Appearance", footer: "A footnote under the group.") {
+            SettingsRow("Theme") { Text("System").font(Typography.body) }
+            SettingsRow("Tool Activity") { Toggle("Tool Activity", isOn: .constant(true)).settingsSwitch() }
+        }
+    }
+}

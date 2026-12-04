@@ -48,3 +48,12 @@ private struct Wing: Shape {
         CGPoint(x: x * mirror, y: y)
     }
 }
+
+#Preview("Mark") {
+    HStack(spacing: Spacing.large) {
+        AppMark(size: IconSize.small)
+        AppMark(size: IconSize.xLarge)
+    }
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

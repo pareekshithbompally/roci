@@ -19,6 +19,8 @@ public enum Typography {
     /// The landing greeting: 26 on a 32 line.
     public static let greeting = Font.system(size: 26, weight: .semibold)
     public static let monospaced = Font.system(size: 12.5, design: .monospaced)
+    /// Code inside a line of prose.
+    public static let inlineCode = Font.system(size: 13, design: .monospaced)
     public static let monospacedDigits = Font.system(size: 13).monospacedDigit()
     public static let displayMathSize: CGFloat = 17
 

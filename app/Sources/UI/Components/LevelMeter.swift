@@ -26,3 +26,13 @@ public struct LevelMeter: View {
         .accessibilityHidden(true)
     }
 }
+
+#Preview("Level meter") {
+    VStack(spacing: Spacing.medium) {
+        LevelMeter(levels: [0.1, 0.3, 0.6, 0.9, 0.5, 0.2, 0.7, 0.4])
+        LevelMeter(levels: Array(repeating: 0, count: 8))
+    }
+    .frame(width: Layout.menuMinWidth, height: Control.large)
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

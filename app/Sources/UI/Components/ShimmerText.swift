@@ -3,7 +3,10 @@ import SwiftUI
 /// Text with a light sweeping across it while work runs ("Thinking…", "Writing the summary…"). Static under Reduce
 /// Motion.
 public struct ShimmerText: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotionSetting
+    @Environment(\.motionHeld) private var motionHeld
+
+    private var reduceMotion: Bool { reduceMotionSetting || motionHeld }
     private let text: String
 
     public init(_ text: String) {
@@ -27,4 +30,8 @@ public struct ShimmerText: View {
             }
         }
     }
+}
+
+#Preview("Shimmer") {
+    ShimmerText("Thinking…").font(Typography.body).motionStill(true).padding(Spacing.large).background(Palette.page)
 }

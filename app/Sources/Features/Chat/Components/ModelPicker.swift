@@ -2,51 +2,51 @@ import Client
 import SwiftUI
 import UI
 
-/// The chat model chip and its menu: models by provider with what each can do, models that need setup apart.
-/// Locked once the chat has answered.
+/// The chat model as a native menu, as the old app had it on Mac: models under their provider's name, each with its
+/// logo and what it can do, a check on the chosen one, models that need setup apart. Locked once the chat has
+/// answered.
 struct ModelPicker: View {
     let model: ChatViewModel
 
     var body: some View {
-        Chip(
-            title: model.selectedChoice?.label ?? String(localized: "Choose a Model"),
-            glyph: model.selectedChoice.map { .art(Art.logo(BrandLogo.provider($0.provider))) },
-            help: model.isModelLocked
-                ? String(localized: "This chat keeps its model. Start a new chat to use another.") : ""
-        ) { close in
-            ChoiceMenu(sections: sections, selected: model.selectedModel) { value in
-                guard let choice = model.modelChoices.groups.flatMap(\.choices).first(where: { $0.value == value })
-                else {
-                    return
+        Menu {
+            ForEach(model.modelChoices.groups, id: \.provider) { group in
+                Section(group.title) {
+                    ForEach(group.choices, id: \.value) { choice in item(choice) }
                 }
-                Task { await model.choose(model: choice) }
-                close()
+            }
+            if !model.modelChoices.needsSetup.isEmpty {
+                Section(String(localized: "Needs Setup")) {
+                    ForEach(model.modelChoices.needsSetup, id: \.value) { choice in item(choice).disabled(true) }
+                }
+            }
+        } label: {
+            HStack(spacing: Spacing.compact) {
+                if let selected = model.selectedChoice { LogoTile(BrandLogo.provider(selected.provider), size: IconSize.small) }
+                Text(model.selectedChoice?.label ?? String(localized: "Choose a Model")).lineLimit(1)
             }
         }
+        .menuStyle(.button)
+        .buttonStyle(.chip)
+        .menuIndicator(.visible)
+        .fixedSize()
         .disabled(model.isModelLocked)
+        .help(model.isModelLocked ? String(localized: "This chat keeps its model. Start a new chat to use another.") : "")
     }
 
-    private var sections: [ChoiceMenu<String>.Section] {
-        var sections = model.modelChoices.groups.map { group in
-            ChoiceMenu<String>.Section(
-                title: group.provider,
-                items: group.choices.map { choice in
-                    .init(
-                        id: choice.value, title: choice.label, subtitle: facts(choice),
-                        glyph: .art(Art.logo(BrandLogo.provider(choice.provider))), isEnabled: choice.ready)
-                })
+    private func item(_ choice: ModelChoice) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { choice.value == model.selectedModel },
+                set: { _ in Task { await model.choose(model: choice) } })
+        ) {
+            Label {
+                Text(choice.label)
+                if let facts = facts(choice) ?? choice.hint { Text(facts) }
+            } icon: {
+                LogoTile.menuImage(BrandLogo.provider(choice.provider))
+            }
         }
-        if !model.modelChoices.needsSetup.isEmpty {
-            sections.append(
-                .init(
-                    title: String(localized: "Needs Setup"),
-                    items: model.modelChoices.needsSetup.map { choice in
-                        .init(
-                            id: choice.value, title: choice.label, subtitle: choice.hint,
-                            glyph: .art(Art.logo(BrandLogo.provider(choice.provider))), isEnabled: false)
-                    }))
-        }
-        return sections
     }
 
     private func facts(_ choice: ModelChoice) -> String? {

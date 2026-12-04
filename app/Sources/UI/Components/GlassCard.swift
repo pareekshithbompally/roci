@@ -14,3 +14,9 @@ public struct GlassCard<Content: View>: View {
             .glassEffect(.regular, in: .rect(cornerRadius: Radius.card))
     }
 }
+
+#Preview("Glass card") {
+    GlassCard { Text("A card over the page").font(Typography.body) }
+        .padding(Spacing.large)
+        .background(Palette.page)
+}

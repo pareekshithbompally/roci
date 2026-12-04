@@ -1,6 +1,7 @@
 import Client
 import Features
 import SwiftUI
+import UI
 
 /// The window's content: a launch state until the backend is up, then the app.
 struct RootView: View {
@@ -14,9 +15,9 @@ struct RootView: View {
         case .ready(let shell):
             ShellView(model: shell)
         case .failed(let error):
-            ContentUnavailableView(
+            EmptyState(
                 "\(session.identity.displayName) couldn't start", systemImage: "exclamationmark.triangle",
-                description: Text(error.text))
+                message: error.text)
         }
     }
 }

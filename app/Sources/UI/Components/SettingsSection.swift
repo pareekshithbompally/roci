@@ -40,3 +40,14 @@ public struct SettingsSection<Content: View>: View {
         }
     }
 }
+
+#Preview("Settings section") {
+    SettingsSection("A group", footer: "What the group does, in a line.") {
+        SettingsRow("First")
+        SettingsRow("Second")
+        SettingsRow("Third")
+    }
+    .frame(width: Layout.settingsColumn)
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

@@ -2,6 +2,7 @@ import CoreGraphics
 
 /// The 4-point spacing scale (docs/design-system.md §4): every padding and gap is one of these.
 public enum Spacing {
+    public static let pixel: CGFloat = 1
     public static let hairline: CGFloat = 2
     public static let xSmall: CGFloat = 4
     public static let compact: CGFloat = 6

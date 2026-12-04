@@ -26,6 +26,8 @@ public enum Palette {
 
     // MARK: Lines and states
 
+    /// A logo tile's faint edge.
+    public static let logoEdge = role(light: Grey.g1000.withAlphaComponent(0.1), dark: Grey.g50.withAlphaComponent(0.12))
     public static let hairline = role(light: Overlay.black(0.1), dark: Overlay.white(0.1))
     public static let separator = hairline
     /// A hovered row or control.
@@ -34,9 +36,14 @@ public enum Palette {
     /// A user's message.
     public static let bubble = layer2
     public static let surface = raised
+    /// The dim behind a floating panel (the palette).
+    public static let scrim = role(light: Overlay.black(0.2), dark: Overlay.black(0.4))
     /// The bar shadow: a faint ring and a soft drop.
     public static let shadow = Color(nsColor: Overlay.black(0.25))
     public static let shadowRing = role(light: Overlay.black(0.08), dark: Overlay.white(0.12))
+
+    /// The text colour for something drawn outside SwiftUI (formulas), in one appearance.
+    public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g100 : Grey.g1100 }
 
     // MARK: Brand
 
