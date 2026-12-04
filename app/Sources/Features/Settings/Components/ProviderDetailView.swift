@@ -65,9 +65,7 @@ struct ProviderDetailView: View {
                     if let url = provider.modelsURL { Link("Browse models", destination: url).font(Typography.callout) }
                 }
             }
-            if let failure = model.failure {
-                Text(failure.text).font(Typography.callout).foregroundStyle(Palette.failure)
-            }
+            if let failure = model.saving.failure { FailureNote(failure) }
         }
         .task { await model.open(provider) }
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The design audit (docs/adr/0025, docs/design-system.md). Fails on the first problem:
 #   1. lint      SwiftLint's design rules: sizes, colours, fonts, radii and animations only from UI/Theme; one
-#                EmptyState; native menus.
+#                EmptyState; native menus; screens through Page; and swift-format (.swift-format).
 #   2. previews  every view in UI/Components has #Previews (the gallery and the snapshots come from them).
 #   3. snapshots each preview rendered and compared with its approved image (Prefire on swift-snapshot-testing).
 #   4. a11y      Apple's accessibility audit on each screen of the app in --mock mode (contrast, clipped text, hit
@@ -16,6 +16,15 @@ STEP="${1:-all}"
 lint() {
   echo "audit: lint"
   swiftlint lint --strict --quiet
+  # Formatting, by the committed .swift-format (the generated Bindings are left as UniFFI writes them).
+  local warnings
+  warnings="$(swift format lint -r app/Sources macos/App macos/Platform macos/UITests macos/Gallery 2>&1 \
+    | grep -v 'Sources/Bindings/' || true)"
+  if [[ -n "$warnings" ]]; then
+    echo "$warnings" >&2
+    echo "audit: swift-format found issues (fix: swift format --in-place <file>)" >&2
+    return 1
+  fi
 }
 
 previews() {

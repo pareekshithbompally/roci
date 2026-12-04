@@ -27,7 +27,8 @@ public enum Palette {
     // MARK: Lines and states
 
     /// A logo tile's faint edge.
-    public static let logoEdge = role(light: Grey.g1000.withAlphaComponent(0.1), dark: Grey.g50.withAlphaComponent(0.12))
+    public static let logoEdge = role(
+        light: Grey.g1000.withAlphaComponent(0.1), dark: Grey.g50.withAlphaComponent(0.12))
     public static let hairline = role(light: Overlay.black(0.1), dark: Overlay.white(0.1))
     public static let separator = hairline
     /// A hovered row or control.

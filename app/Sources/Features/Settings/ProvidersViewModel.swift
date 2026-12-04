@@ -23,7 +23,8 @@ public final class ProvidersViewModel {
     public private(set) var test: Test = .idle
     /// Models the provider offers, from its last test.
     public private(set) var offered: [ListedModel] = []
-    public private(set) var failure: ClientError?
+    /// The last failed load or save, shown under the pane's header.
+    public let saving = SaveTracker()
 
     private let client: any BackendClient
 
@@ -32,14 +33,12 @@ public final class ProvidersViewModel {
     }
 
     public func load() async {
-        do {
+        await saving.run {
             rows = Dictionary(uniqueKeysWithValues: try await client.listProviders().map { ($0.provider, $0) })
             for provider in ProviderCatalog.all {
                 keys[provider.id] = (try? await client.getApiKey(provider: provider.id))?.isEmpty == false
             }
-        } catch let error as ClientError {
-            failure = error
-        } catch {}
+        }
     }
 
     public func status(of provider: ProviderCatalog) -> Status {
@@ -66,13 +65,11 @@ public final class ProvidersViewModel {
     /// Saves the key (and base URL) and turns the provider on.
     public func saveConnection(for provider: ProviderCatalog) async {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
+        let saved = await saving.run {
             try await client.setApiKey(provider: provider.id, apiKey: key)
             keys[provider.id] = !key.isEmpty
-        } catch let error as ClientError {
-            failure = error
-            return
-        } catch {}
+        }
+        guard saved else { return }
         let url = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         await save(ProviderInput(provider: provider.id, active: !key.isEmpty, baseUrl: url.isEmpty ? nil : url))
     }
@@ -101,12 +98,6 @@ public final class ProvidersViewModel {
     }
 
     private func save(_ input: ProviderInput) async {
-        do {
-            try await client.saveProvider(input)
-            failure = nil
-            await load()
-        } catch let error as ClientError {
-            failure = error
-        } catch {}
+        if await saving.run({ try await client.saveProvider(input) }) { await load() }
     }
 }

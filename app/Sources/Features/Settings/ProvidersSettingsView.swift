@@ -8,28 +8,19 @@ struct ProvidersSettingsView: View {
     let header: PaneHeader
 
     var body: some View {
-        NavigationStack {
-            SettingsPage(header: header) {
-                SettingsSection(
-                    String(localized: "Online Providers"),
-                    footer: String(localized: "Keys are kept in the Keychain-sealed database on this Mac.")
-                ) {
-                    ForEach(ProviderCatalog.all) { provider in
-                        NavigationLink(value: provider) {
-                            SettingsRow(provider.title, glyph: .logo(BrandLogo.provider(provider.id))) {
-                                StatusBadge(statusTitle(provider), tone: tone(provider))
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: IconSize.xSmall))
-                                    .foregroundStyle(Palette.tertiaryText)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
+        SettingsPage(header: header, failure: model.saving.failure) {
+            SettingsSection(
+                String(localized: "Online Providers"),
+                footer: String(localized: "Keys are kept in the Keychain-sealed database on this Mac.")
+            ) {
+                ForEach(ProviderCatalog.all) { provider in
+                    SettingsLink(provider.title, glyph: .logo(BrandLogo.provider(provider.id)), value: provider) {
+                        StatusBadge(statusTitle(provider), tone: tone(provider))
                     }
                 }
             }
-            .navigationDestination(for: ProviderCatalog.self) { ProviderDetailView(model: model, provider: $0) }
         }
+        .navigationDestination(for: ProviderCatalog.self) { ProviderDetailView(model: model, provider: $0) }
         .task { await model.load() }
     }
 

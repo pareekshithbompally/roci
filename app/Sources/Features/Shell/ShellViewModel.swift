@@ -8,6 +8,8 @@ import Observation
 public final class ShellViewModel {
     public let client: any BackendClient
     public let appName: String
+    /// macOS beyond the backend: permissions, System Settings, Finder, other apps (ADR 0026).
+    public let system: any SystemServices
     public let capabilities: Capabilities
 
     public var destination: Destination? = .newChat
@@ -37,9 +39,10 @@ public final class ShellViewModel {
     private var chats: [String: ChatViewModel] = [:]
     private var draftChat: ChatViewModel?
 
-    public init(client: any BackendClient, appName: String) {
+    public init(client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices()) {
         self.client = client
         self.appName = appName
+        self.system = system
         capabilities = client.capabilities()
     }
 
@@ -100,7 +103,7 @@ public final class ShellViewModel {
         if let settings {
             settings.pane = pane
         } else {
-            settings = SettingsViewModel(client: client, appName: appName, pane: pane)
+            settings = SettingsViewModel(client: client, appName: appName, system: system, pane: pane)
         }
     }
 
@@ -133,11 +136,13 @@ public final class ShellViewModel {
     var paletteCommands: [PaletteItem] {
         let actions = [
             PaletteItem(
-                id: "new-chat", title: String(localized: "New Chat"), systemImage: "square.and.pencil", keys: ["⌘", "N"],
+                id: "new-chat", title: String(localized: "New Chat"), systemImage: "square.and.pencil",
+                keys: ["⌘", "N"],
                 action: .newChat),
             PaletteItem(
                 id: "record",
-                title: recorder.meetingId == nil ? String(localized: "Start Recording") : String(localized: "Stop Recording"),
+                title: recorder.meetingId == nil
+                    ? String(localized: "Start Recording") : String(localized: "Stop Recording"),
                 systemImage: "record.circle", keys: ["⌥", "⇧", "R"], action: .toggleRecording),
             PaletteItem(
                 id: "settings", title: String(localized: "Settings"), systemImage: "gearshape", keys: ["⌘", ","],

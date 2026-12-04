@@ -9,7 +9,7 @@ struct GeneralSettingsView: View {
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
 
     var body: some View {
-        SettingsPage(header: header) {
+        SettingsPage(header: header, failure: model.saving.failure) {
             SettingsSection(
                 String(localized: "Appearance"),
                 footer: String(

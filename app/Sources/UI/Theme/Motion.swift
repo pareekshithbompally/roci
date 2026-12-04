@@ -5,6 +5,8 @@ public enum Motion {
     public static let quick = Animation.snappy(duration: 0.18)
     public static let standard = Animation.smooth(duration: 0.28)
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
+    /// How long a control shows that its action worked (Copy's check) before it returns.
+    public static let confirmation = Duration.seconds(1.5)
 
     /// `animation`, or none when the user asked for reduced motion.
     public static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {

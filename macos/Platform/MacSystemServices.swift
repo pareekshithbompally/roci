@@ -1,0 +1,98 @@
+import AppKit
+import Client
+import Features
+import Foundation
+import SwiftUI
+import UI
+
+/// The Mac's `SystemServices` (ADR 0026): EventKit and Automation permissions, System Settings panes, Finder and
+/// other apps through NSWorkspace, Reminders lists through the app's one EventKit store.
+@MainActor
+final class MacSystemServices: SystemServices {
+    let dataFolder: URL
+    let appVersion: String
+    private let eventKit: EventKitStore
+    private let reminders: () -> RemindersSync?
+
+    init(dataFolder: URL, appVersion: String, eventKit: EventKitStore, reminders: @escaping () -> RemindersSync?) {
+        self.dataFolder = dataFolder
+        self.appVersion = appVersion
+        self.eventKit = eventKit
+        self.reminders = reminders
+    }
+
+    func access(_ permission: SystemPermission) async -> PermissionAction.State {
+        switch permission {
+        case .calendars: state(eventKit.access(to: .event))
+        case .reminders: state(eventKit.access(to: .reminder))
+        case .notesAutomation: state(await NotesAutomation.access(ask: false))
+        }
+    }
+
+    func requestAccess(_ permission: SystemPermission) async -> PermissionAction.State {
+        switch permission {
+        case .calendars: _ = try? await eventKit.requestAccess(to: .event)
+        case .reminders: _ = try? await eventKit.requestAccess(to: .reminder)
+        case .notesAutomation: _ = await NotesAutomation.access(ask: true)
+        }
+        return await access(permission)
+    }
+
+    func openSettings(_ pane: SystemSettingsPane) {
+        guard let url = URL(string: Self.settingsURLs[pane] ?? "") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func reveal(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func openApp(bundleId: String) -> Bool {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else { return false }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        return true
+    }
+
+    func isRunning(bundleId: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty
+    }
+
+    func icon(bundleId: String) -> Image? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else { return nil }
+        return Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+    }
+
+    func reminderLists() async -> [ReminderList] {
+        guard let reminders = reminders() else { return [] }
+        return await reminders.lists().map { ReminderList(id: $0.id, title: $0.title) }
+    }
+
+    func ensureReminderList(titled title: String) async throws -> String {
+        guard let reminders = reminders() else { throw PlatformFailure.unavailable("Reminders isn't ready") }
+        return try await reminders.ensureList(titled: title)
+    }
+
+    private func state(_ access: EventKitStore.Access) -> PermissionAction.State {
+        switch access {
+        case .authorized: .allowed
+        case .notDetermined: .askable
+        case .denied, .restricted: .deniedInSettings
+        }
+    }
+
+    private func state(_ access: NotesAutomation.Access) -> PermissionAction.State {
+        switch access {
+        case .authorized: .allowed
+        case .notDetermined: .askable
+        case .denied: .deniedInSettings
+        }
+    }
+
+    /// System Settings' own links to its panes.
+    private static let settingsURLs: [SystemSettingsPane: String] = [
+        .calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
+        .reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+        .automation: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+        .notifications: "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+    ]
+}

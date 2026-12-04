@@ -137,7 +137,8 @@ struct MarkdownBlockView: View, Equatable {
             ```
 
             $$\\frac{a}{b}$$
-            """)
+            """
+        )
         .padding(Spacing.xLarge)
     }
     .background(Palette.page)

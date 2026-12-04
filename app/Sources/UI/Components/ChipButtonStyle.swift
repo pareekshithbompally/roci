@@ -21,7 +21,8 @@ public struct ChipButtonStyle: ButtonStyle {
                 .padding(.horizontal, Spacing.small)
                 .frame(minWidth: Control.small, minHeight: Control.small)
                 .background(
-                    isPressed ? Palette.pressed : isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small)
+                    isPressed ? Palette.pressed : isHovered ? Palette.fill : .clear,
+                    in: .rect(cornerRadius: Radius.small)
                 )
                 .contentShape(.rect)
                 .onHover { isHovered = $0 }
@@ -35,7 +36,10 @@ extension ButtonStyle where Self == ChipButtonStyle {
 
 #Preview("Chip") {
     HStack {
-        Button {} label: { Label("Add", systemImage: "plus").labelStyle(.iconOnly) }
+        Button {
+        } label: {
+            Label("Add", systemImage: "plus").labelStyle(.iconOnly)
+        }
         Menu {
             Button("One") {}
         } label: {

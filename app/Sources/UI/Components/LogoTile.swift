@@ -20,7 +20,8 @@ public struct LogoTile: View {
             .clipShape(.rect(cornerRadius: size * Radius.tileCorner, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: size * Radius.tileCorner, style: .continuous)
-                    .strokeBorder(Palette.logoEdge))
+                    .strokeBorder(Palette.logoEdge)
+            )
             .accessibilityHidden(true)
     }
 
@@ -35,7 +36,9 @@ public struct LogoTile: View {
 
 #Preview("Logo tiles") {
     HStack(spacing: Spacing.small) {
-        ForEach(["openai", "anthropic", "gemini", "llamacpp", "ollama", "device-mac", "ai"], id: \.self) { LogoTile($0) }
+        ForEach(["openai", "anthropic", "gemini", "llamacpp", "ollama", "device-mac", "ai"], id: \.self) {
+            LogoTile($0)
+        }
     }
     .padding(Spacing.large)
     .background(Palette.page)

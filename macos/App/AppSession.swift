@@ -66,7 +66,10 @@ final class AppSession {
             integrations.start()
             network = NetworkMonitor { Task { await client.noteNetworkRestored() } }
             self.integrations = integrations
-            state = .ready(ShellViewModel(client: client, appName: identity.displayName))
+            let system = MacSystemServices(
+                dataFolder: URL(filePath: setup.appData, directoryHint: .isDirectory), appVersion: identity.version,
+                eventKit: eventKit, reminders: { [weak self] in self?.integrations?.reminders })
+            state = .ready(ShellViewModel(client: client, appName: identity.displayName, system: system))
         } catch let error as ClientError {
             state = .failed(error)
         } catch {

@@ -78,7 +78,9 @@ public struct SearchView: View {
                             Button {
                                 onChoose(item)
                             } label: {
-                                Row(item.title, systemImage: item.systemImage, isSelected: item.id == model.selected?.id) {
+                                Row(
+                                    item.title, systemImage: item.systemImage, isSelected: item.id == model.selected?.id
+                                ) {
                                     if !item.keys.isEmpty { KeyCaps(item.keys) }
                                 }
                             }
@@ -118,7 +120,8 @@ public struct SearchView: View {
         model: SearchViewModel(
             client: MockClient.demo(), recents: [],
             commands: [
-                PaletteItem(id: "n", title: "New Chat", systemImage: "square.and.pencil", keys: ["⌘", "N"], action: .newChat),
+                PaletteItem(
+                    id: "n", title: "New Chat", systemImage: "square.and.pencil", keys: ["⌘", "N"], action: .newChat),
                 PaletteItem(id: "t", title: "To-dos", systemImage: "checklist", action: .open(.todos)),
             ]), onChoose: { _ in }, onClose: {}
     )

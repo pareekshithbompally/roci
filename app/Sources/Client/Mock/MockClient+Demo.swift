@@ -73,7 +73,8 @@ extension MockClient {
                 ModelChoiceGroup(
                     provider: "openai", title: "OpenAI",
                     choices: [
-                        choice("openai", "gpt-4.1-mini", "GPT-4.1 mini", profile([.image], tools: true, reasoning: false)),
+                        choice(
+                            "openai", "gpt-4.1-mini", "GPT-4.1 mini", profile([.image], tools: true, reasoning: false)),
                         choice("openai", "gpt-4.1", "GPT-4.1", profile([.image, .pdf], tools: true, reasoning: false)),
                         choice("openai", "o4-mini", "o4-mini", profile([.image], tools: true, reasoning: true)),
                     ]),

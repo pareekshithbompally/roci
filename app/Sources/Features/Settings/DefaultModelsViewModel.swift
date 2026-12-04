@@ -16,7 +16,8 @@ public final class DefaultModelsViewModel {
     public private(set) var image: SpeechKey?
     public private(set) var titles = true
     public private(set) var followUps = true
-    public private(set) var failure: ClientError?
+    /// The last failed save, shown under the pane's header.
+    public let saving = SaveTracker()
 
     /// A provider-and-model pair, as transcription and images are saved.
     public struct SpeechKey: Hashable, Sendable {
@@ -86,11 +87,6 @@ public final class DefaultModelsViewModel {
     }
 
     private func save(_ write: (any BackendClient) async throws -> Void) async {
-        do {
-            try await write(client)
-            failure = nil
-        } catch let error as ClientError {
-            failure = error
-        } catch {}
+        await saving.run { try await write(client) }
     }
 }

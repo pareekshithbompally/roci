@@ -1,15 +1,19 @@
 import SwiftUI
 
-/// A group of settings rows on one card, hairlines between rows, with an optional heading and footnote
-/// (docs/design-system.md §5).
+/// A group of settings rows on one card, hairlines between rows, with an optional heading, footnote and the failure of
+/// its last action, shown under the card (docs/design-system.md §5).
 public struct SettingsSection<Content: View>: View {
     private let title: String?
     private let footer: String?
+    private let failure: String?
     private let content: Content
 
-    public init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: () -> Content) {
+    public init(
+        _ title: String? = nil, footer: String? = nil, failure: String? = nil, @ViewBuilder content: () -> Content
+    ) {
         self.title = title
         self.footer = footer
+        self.failure = failure
         self.content = content()
     }
 
@@ -31,6 +35,7 @@ public struct SettingsSection<Content: View>: View {
             }
             .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
             .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.hairline))
+            if let failure { FailureNote(failure) }
             if let footer {
                 Text(footer)
                     .font(Typography.callout)

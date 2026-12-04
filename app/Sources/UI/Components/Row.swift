@@ -83,7 +83,9 @@ extension Row where Trailing == EmptyView {
         Row("Selected", systemImage: "checklist", isSelected: true)
         Row("Weekly standup", systemImage: "waveform")
         Row("Launch checklist", systemImage: "bubble.left")
-        Row("A very long title that has to truncate before it reaches the edge of the sidebar", systemImage: "bubble.left")
+        Row(
+            "A very long title that has to truncate before it reaches the edge of the sidebar",
+            systemImage: "bubble.left")
         Row("Failed recording", systemImage: "exclamationmark.circle", tint: Palette.failure)
         Row("GPT-4.1 mini", glyph: .logo("openai"))
         Row("Compact row", systemImage: "sparkle", size: .compact)

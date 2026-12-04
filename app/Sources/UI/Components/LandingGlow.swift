@@ -35,7 +35,8 @@ public struct LandingGlow: View {
     private func drift(_ time: TimeInterval, _ layer: Glow.Layer) -> CGSize {
         let angle = time / layer.period * 2 * .pi
         return CGSize(
-            width: cos(angle) * layer.radius, height: sin(angle * Glow.verticalRate) * layer.radius * Glow.verticalReach)
+            width: cos(angle) * layer.radius, height: sin(angle * Glow.verticalRate) * layer.radius * Glow.verticalReach
+        )
     }
 }
 

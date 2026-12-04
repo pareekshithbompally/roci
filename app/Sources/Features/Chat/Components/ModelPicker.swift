@@ -27,7 +27,9 @@ struct ModelPicker: View {
             }
         } label: {
             HStack(spacing: Spacing.compact) {
-                if let selected = model.selectedChoice { LogoTile(BrandLogo.provider(selected.provider), size: IconSize.small) }
+                if let selected = model.selectedChoice {
+                    LogoTile(BrandLogo.provider(selected.provider), size: IconSize.small)
+                }
                 Text(model.selectedChoice?.label ?? String(localized: "Choose a Model")).lineLimit(1)
             }
         }
@@ -35,7 +37,8 @@ struct ModelPicker: View {
         .menuIndicator(.visible)
         .fixedSize()
         .disabled(model.isModelLocked)
-        .help(model.isModelLocked ? String(localized: "This chat keeps its model. Start a new chat to use another.") : "")
+        .help(
+            model.isModelLocked ? String(localized: "This chat keeps its model. Start a new chat to use another.") : "")
     }
 
     private func logo(_ choice: ModelChoice) -> Image {

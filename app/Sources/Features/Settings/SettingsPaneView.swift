@@ -10,8 +10,9 @@ public struct SettingsPaneView: View {
         self.model = model
     }
 
+    /// Every pane drills into its pages on one stack, which starts over when the pane changes.
     public var body: some View {
-        pane
+        NavigationStack { pane }.id(model.pane)
     }
 
     @ViewBuilder private var pane: some View {

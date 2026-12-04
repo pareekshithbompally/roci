@@ -1,0 +1,63 @@
+import Foundation
+import SwiftUI
+import UI
+
+/// What Settings needs from macOS beyond the backend (ADR 0026): privacy permissions, System Settings panes, Finder,
+/// other apps, and Reminders lists. The app provides the Mac's; previews and tests use `PreviewSystemServices`.
+@MainActor
+public protocol SystemServices: AnyObject {
+    /// The folder Roci keeps its data in.
+    var dataFolder: URL { get }
+    /// The app's version, as its bundle has it.
+    var appVersion: String { get }
+
+    func access(_ permission: SystemPermission) async -> PermissionAction.State
+    /// Raises macOS's prompt while undecided; returns where the permission then stands.
+    func requestAccess(_ permission: SystemPermission) async -> PermissionAction.State
+    func openSettings(_ pane: SystemSettingsPane)
+    func reveal(_ url: URL)
+    /// Opens another app by its bundle id; false when it isn't installed.
+    @discardableResult func openApp(bundleId: String) -> Bool
+    func isRunning(bundleId: String) -> Bool
+    /// The app's own icon, for an integration's row; nil when it isn't installed.
+    func icon(bundleId: String) -> Image?
+    func reminderLists() async -> [ReminderList]
+    /// The id of the Reminders list titled `title`, made when missing.
+    func ensureReminderList(titled title: String) async throws -> String
+}
+
+/// A permission macOS asks the user for.
+public enum SystemPermission: Sendable, CaseIterable {
+    case calendars
+    case reminders
+    /// Sending meetings to Notes (Automation).
+    case notesAutomation
+
+    /// The System Settings pane where it is turned back on.
+    public var settingsPane: SystemSettingsPane {
+        switch self {
+        case .calendars: .calendars
+        case .reminders: .reminders
+        case .notesAutomation: .automation
+        }
+    }
+}
+
+/// A pane of System Settings › Privacy & Security, or Notifications.
+public enum SystemSettingsPane: Sendable {
+    case calendars
+    case reminders
+    case automation
+    case notifications
+}
+
+/// A Reminders list to sync to-dos with.
+public struct ReminderList: Sendable, Hashable, Identifiable {
+    public let id: String
+    public let title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}

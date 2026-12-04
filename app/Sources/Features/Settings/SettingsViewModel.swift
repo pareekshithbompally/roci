@@ -25,7 +25,10 @@ public final class SettingsViewModel {
     public let providers: ProvidersViewModel
     public let defaultModels: DefaultModelsViewModel
 
-    public init(client: any BackendClient, appName: String, pane: SettingsPane = .general) {
+    public init(
+        client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
+        pane: SettingsPane = .general
+    ) {
         self.appName = appName
         self.pane = pane
         general = GeneralSettingsViewModel(client: client)

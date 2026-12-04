@@ -137,17 +137,21 @@ public struct ShellView: View {
     }
 }
 
-#Preview("Window: landing", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)) {
+#Preview("Window: landing", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight))
+{
     ShellView(model: ShellViewModel(client: MockClient.demo(), appName: "App"))
 }
 
-#Preview("Window: settings", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)) {
+#Preview("Window: settings", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight))
+{
     let model = ShellViewModel(client: MockClient.demo(), appName: "App")
     model.openSettings(.general)
     return ShellView(model: model)
 }
 
-#Preview("Window: providers", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)) {
+#Preview(
+    "Window: providers", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewWindowHeight)
+) {
     let model = ShellViewModel(client: MockClient.demo(), appName: "App")
     model.openSettings(.providers)
     return ShellView(model: model)

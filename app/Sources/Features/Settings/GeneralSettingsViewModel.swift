@@ -21,7 +21,8 @@ public final class GeneralSettingsViewModel {
     public private(set) var transcribe: Transcribe = .after
     /// Imports processed at once (1 is one at a time).
     public private(set) var importsAtOnce = 1
-    public private(set) var failure: ClientError?
+    /// The last failed save, shown under the pane's header.
+    public let saving = SaveTracker()
 
     private let client: any BackendClient
     static let maxImportsAtOnce = 5
@@ -72,11 +73,6 @@ public final class GeneralSettingsViewModel {
     }
 
     private func save(_ write: (any BackendClient) async throws -> Void) async {
-        do {
-            try await write(client)
-            failure = nil
-        } catch let error as ClientError {
-            failure = error
-        } catch {}
+        await saving.run { try await write(client) }
     }
 }
