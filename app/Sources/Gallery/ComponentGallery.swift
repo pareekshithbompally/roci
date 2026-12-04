@@ -7,6 +7,6 @@ public struct ComponentGallery: View {
     public init() {}
 
     public var body: some View {
-        PreviewGallery()
+        NavigationStack { PreviewGallery() }
     }
 }
