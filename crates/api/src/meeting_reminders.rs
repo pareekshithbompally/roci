@@ -60,7 +60,10 @@ struct ReminderSetting {
 
 impl Default for ReminderSetting {
     fn default() -> Self {
-        Self { meeting_reminders: true, meeting_lead_minutes: DEFAULT_LEAD_MINUTES }
+        Self {
+            meeting_reminders: true,
+            meeting_lead_minutes: DEFAULT_LEAD_MINUTES,
+        }
     }
 }
 
@@ -98,7 +101,9 @@ pub(crate) struct MeetingReminders {
 impl MeetingReminders {
     /// Starts reminders when there is a calendar to read; None without one.
     pub(crate) fn start(
-        store: &Store, calendar: Option<Arc<dyn CalendarSource>>, notifications: &Arc<Notifications>,
+        store: &Store,
+        calendar: Option<Arc<dyn CalendarSource>>,
+        notifications: &Arc<Notifications>,
         own_events: &OwnEvents,
     ) -> Option<Arc<Self>> {
         let reminders = Arc::new(Self {
@@ -144,8 +149,15 @@ impl MeetingReminders {
             state.enabled = calendar && setting.meeting_reminders;
             state.lead_ms = setting.meeting_lead_minutes.max(0) * MINUTE_MS;
             state.meetings = list_calendar_meetings(&events);
-            state.events = events.into_iter().map(|event| (event.event_id.clone(), event)).collect();
-            let meetings = if state.enabled { state.meetings.clone() } else { Vec::new() };
+            state.events = events
+                .into_iter()
+                .map(|event| (event.event_id.clone(), event))
+                .collect();
+            let meetings = if state.enabled {
+                state.meetings.clone()
+            } else {
+                Vec::new()
+            };
             let (lead_ms, recording) = (state.lead_ms, state.recording);
             state.scheduler.reconcile(&meetings, now, lead_ms, recording)
         };
@@ -155,7 +167,10 @@ impl MeetingReminders {
     }
 
     async fn read_setting<T: for<'de> Deserialize<'de> + Default>(&self, key: &'static str) -> T {
-        let text = self.store.run_blocking(move |conn| values::get_setting(conn, key)).await;
+        let text = self
+            .store
+            .run_blocking(move |conn| values::get_setting(conn, key))
+            .await;
         match text {
             Ok(Some(text)) => serde_json::from_str(&text).unwrap_or_default(),
             Ok(None) => T::default(),
@@ -216,14 +231,19 @@ impl MeetingReminders {
             tracing::info!("meeting reminders: already recording; Record ignored");
             return;
         }
-        self.own_events.send_event(ApiEvent::MeetingRecordRequested { event, join });
+        self.own_events
+            .send_event(ApiEvent::MeetingRecordRequested { event, join });
     }
 
     /// Marks the occurrence answered and snoozes its call; returns its event.
     fn answered(&self, occurrence: &str) -> Option<CalendarEvent> {
         let mut state = self.state.lock();
         state.scheduler.mark_answered(occurrence);
-        let meeting = state.meetings.iter().find(|meeting| meeting.occurrence() == occurrence)?.clone();
+        let meeting = state
+            .meetings
+            .iter()
+            .find(|meeting| meeting.occurrence() == occurrence)?
+            .clone();
         let (keys, until_ms) = call_snooze(&meeting);
         call_detection::snooze_calendar_call(keys, until_ms);
         state.events.get(&meeting.id).cloned()
@@ -239,7 +259,9 @@ async fn run(reminders: Weak<MeetingReminders>) {
     loop {
         let Some(this) = reminders.upgrade() else { return };
         this.refresh().await;
-        let wait = this.next_deadline_at().map(|at| u64::try_from(at - now_ms()).unwrap_or(0));
+        let wait = this
+            .next_deadline_at()
+            .map(|at| u64::try_from(at - now_ms()).unwrap_or(0));
         let wake = this.wake.clone();
         // Not holding the reminders while asleep, so they end with the backend.
         drop(this);
@@ -287,7 +309,10 @@ fn follow_changes(reminders: Weak<MeetingReminders>, store: &Store, own_events: 
 }
 
 fn categories() -> [Category; 2] {
-    let action = |id: &str, title: &str| Action { id: id.into(), title: title.into() };
+    let action = |id: &str, title: &str| Action {
+        id: id.into(),
+        title: title.into(),
+    };
     [
         Category {
             id: CATEGORY.into(),
@@ -309,7 +334,14 @@ fn notice(meeting: &CalendarMeeting, at_ms: i64) -> Notice {
         id: format!("{ID_PREFIX}{}", meeting.occurrence()),
         title: meeting.display_title(),
         body: body(meeting, at_ms),
-        category: Some(if meeting.link.is_some() { CATEGORY_WITH_LINK } else { CATEGORY }.into()),
+        category: Some(
+            if meeting.link.is_some() {
+                CATEGORY_WITH_LINK
+            } else {
+                CATEGORY
+            }
+            .into(),
+        ),
         user_info: HashMap::new(),
         // On and off is this watcher's own switch (Settings › Notifications › Meeting reminders).
         kind: None,
@@ -331,7 +363,14 @@ fn body(meeting: &CalendarMeeting, at_ms: i64) -> String {
 /// An answered reminder's snooze: its service's calls until the meeting ends, else any call near the start.
 fn call_snooze(meeting: &CalendarMeeting) -> (Vec<String>, i64) {
     match &meeting.link {
-        Some(link) => (link.provider.detection_keys().iter().map(|key| key.to_string()).collect(), meeting.end_at),
+        Some(link) => (
+            link.provider
+                .detection_keys()
+                .iter()
+                .map(|key| key.to_string())
+                .collect(),
+            meeting.end_at,
+        ),
         None => (Vec::new(), (meeting.start_at + LATE_GRACE_MS).min(meeting.end_at)),
     }
 }
@@ -363,7 +402,10 @@ mod tests {
         let mut sync = meeting(100, 30);
         assert_eq!(body(&sync, 98 * MINUTE_MS), "Starts in 2 min");
         assert_eq!(body(&sync, 100 * MINUTE_MS), "Starting now");
-        sync.link = Some(CallLink { provider: CallProvider::Zoom, url: "https://zoom.us/j/1".into() });
+        sync.link = Some(CallLink {
+            provider: CallProvider::Zoom,
+            url: "https://zoom.us/j/1".into(),
+        });
         assert_eq!(body(&sync, 98 * MINUTE_MS), "Starts in 2 min · Zoom");
     }
 
@@ -371,20 +413,29 @@ mod tests {
     fn a_reminder_with_a_link_offers_join() {
         let mut sync = meeting(100, 30);
         assert_eq!(notice(&sync, 0).category.as_deref(), Some(CATEGORY));
-        sync.link = Some(CallLink { provider: CallProvider::Zoom, url: "https://zoom.us/j/1".into() });
+        sync.link = Some(CallLink {
+            provider: CallProvider::Zoom,
+            url: "https://zoom.us/j/1".into(),
+        });
         assert_eq!(notice(&sync, 0).category.as_deref(), Some(CATEGORY_WITH_LINK));
     }
 
     #[test]
     fn call_snooze_without_link_lapses_after_grace() {
-        assert_eq!(call_snooze(&meeting(100, 240)), (Vec::new(), 100 * MINUTE_MS + LATE_GRACE_MS));
+        assert_eq!(
+            call_snooze(&meeting(100, 240)),
+            (Vec::new(), 100 * MINUTE_MS + LATE_GRACE_MS)
+        );
         assert_eq!(call_snooze(&meeting(100, 3)), (Vec::new(), 103 * MINUTE_MS));
     }
 
     #[test]
     fn call_snooze_with_link_covers_its_service_until_the_end() {
         let mut zoom = meeting(100, 240);
-        zoom.link = Some(CallLink { provider: CallProvider::Zoom, url: "https://zoom.us/j/1".into() });
+        zoom.link = Some(CallLink {
+            provider: CallProvider::Zoom,
+            url: "https://zoom.us/j/1".into(),
+        });
         let (keys, until_ms) = call_snooze(&zoom);
         assert!(keys.iter().any(|key| key == "us.zoom.xos"), "{keys:?}");
         assert_eq!(until_ms, zoom.end_at);

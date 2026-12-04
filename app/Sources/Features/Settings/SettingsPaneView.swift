@@ -10,12 +10,8 @@ public struct SettingsPaneView: View {
         self.model = model
     }
 
-    /// Every pane drills into its pages on one stack, which starts over when the pane changes.
-    public var body: some View {
-        NavigationStack { pane }.id(model.pane)
-    }
-
-    @ViewBuilder private var pane: some View {
+    /// A pane drills into its pages on the detail's navigation stack (`ShellView`).
+    @ViewBuilder public var body: some View {
         let header = model.pane.header(appName: model.appName)
         switch model.pane {
         case .general: GeneralSettingsView(model: model.general, header: header)

@@ -438,6 +438,16 @@ impl Backend {
         Ok(self.inner.get_free_space().await?)
     }
 
+    /// The on-device engine runs with settings that have changed since it started: Restart applies them.
+    pub async fn is_engine_restart_pending(&self) -> bool {
+        self.inner.is_engine_restart_pending().await
+    }
+
+    /// Restarts the on-device engine with the current settings.
+    pub async fn restart_engine(&self) -> Result<(), ApiError> {
+        Ok(self.inner.restart_engine().await?)
+    }
+
     /// Moves where models live (nil: the app's own folder); true when it changed.
     pub async fn set_model_directory(&self, dir: Option<String>) -> Result<bool, ApiError> {
         Ok(self.inner.set_model_directory(dir).await?)
@@ -525,9 +535,15 @@ impl Backend {
         Ok(convert_all(self.inner.list_provider_models(provider).await?))
     }
 
-    /// The Local list: servers found on this device beside the saved ones.
+    /// The Local list: servers found on this device beside the saved ones; saved servers that answer have their
+    /// models synced.
     pub async fn list_local_servers(&self, scan_this_device: bool) -> Result<Vec<LocalRow>, ApiError> {
         Ok(convert_all(self.inner.list_local_servers(scan_this_device).await?))
+    }
+
+    /// Saves a server by its address and returns its provider id; `require_answer` asks it for its models first.
+    pub async fn add_local_server(&self, address: String, require_answer: bool) -> Result<String, ApiError> {
+        Ok(self.inner.add_local_server(address, require_answer).await?)
     }
 
     /// The picker for one job: usable models by provider, then the ones that need setup.

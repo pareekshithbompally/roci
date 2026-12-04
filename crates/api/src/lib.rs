@@ -4,6 +4,7 @@
 
 mod approvals;
 pub mod chat;
+mod engine;
 mod error;
 pub mod events;
 mod knowledge;
@@ -239,6 +240,7 @@ impl Backend {
             tracing::error!("muted notification kinds not read: {error}");
         }
         follow_notification_setting(&store, &notifications);
+        engine::follow_engine_settings(&store);
         if call_detection && let Err(error) = roci_core::meetings::call_detection::start_call_detection(&store) {
             tracing::error!("call detection not started: {error}");
         }

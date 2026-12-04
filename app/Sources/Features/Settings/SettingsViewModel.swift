@@ -30,7 +30,7 @@ public final class SettingsViewModel {
 
     public init(
         client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
-        pane: SettingsPane = .general
+        pane: SettingsPane = .providers
     ) {
         self.appName = appName
         self.system = system

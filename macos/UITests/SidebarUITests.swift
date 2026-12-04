@@ -21,6 +21,10 @@ final class SidebarUITests: XCTestCase {
         XCTAssertFalse(app.buttons["New Chat"].exists)
         attach(app, "sidebar-settings")
 
+        button(app, "General").click()
+        XCTAssertTrue(app.staticTexts["Appearance"].waitForExistence(timeout: 5))
+        attach(app, "settings-general")
+
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(button(app, "Search").waitForExistence(timeout: 5))
     }

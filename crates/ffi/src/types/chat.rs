@@ -253,7 +253,10 @@ pub enum ApiEvent {
     CalendarChanged,
     /// A meeting reminder's Record or Join & record was pressed: record this event (open its call link first when
     /// `join`).
-    MeetingRecordRequested { event: crate::types::platform::CalendarEvent, join: bool },
+    MeetingRecordRequested {
+        event: crate::types::platform::CalendarEvent,
+        join: bool,
+    },
 }
 
 impl From<roci_api::ApiEvent> for ApiEvent {

@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 
 use super::pricing::ModelPrice;
 use crate::Result;
-use crate::settings::providers::ProviderRow;
+use crate::settings::providers::{ProviderRow, ProviderUpsertInput};
 use crate::settings::values::list_settings;
 use report::ModelReport;
 
@@ -154,6 +154,32 @@ impl ModelProvider {
             settings: data["settings"].as_array().cloned().unwrap_or_default(),
             models,
             server_app: data["server_app"].as_str().map(str::to_string),
+        }
+    }
+
+    /// The row that saves this provider: its `data` JSON is `old_data` (a saved row's, so fields this type doesn't
+    /// read are kept) with the settings, models and server app replaced.
+    pub fn to_upsert_input(&self, old_data: Option<&str>) -> ProviderUpsertInput {
+        let mut data: Value = old_data
+            .and_then(|text| serde_json::from_str(text).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| Value::Object(Map::new()));
+        data["settings"] = Value::Array(self.settings.clone());
+        data["models"] = serde_json::to_value(&self.models).unwrap_or_else(|_| Value::Array(Vec::new()));
+        match &self.server_app {
+            Some(app) => data["server_app"] = Value::String(app.clone()),
+            None => {
+                if let Some(object) = data.as_object_mut() {
+                    object.remove("server_app");
+                }
+            }
+        }
+        ProviderUpsertInput {
+            provider: self.provider.clone(),
+            active: Some(self.active),
+            api_key: self.api_key.clone(),
+            base_url: self.base_url.clone(),
+            data: Some(data.to_string()),
         }
     }
 

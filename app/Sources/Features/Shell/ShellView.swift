@@ -33,13 +33,18 @@ public struct ShellView: View {
                 }
             }
         } detail: {
-            Page(title: pageTitle) {
-                if let settings = model.settings {
-                    SettingsPaneView(model: settings)
-                } else {
-                    detail
+            // One navigation stack for the detail: a settings pane drills into its pages on it, and it starts over when
+            // the pane changes.
+            NavigationStack {
+                Page(title: pageTitle) {
+                    if let settings = model.settings {
+                        SettingsPaneView(model: settings)
+                    } else {
+                        detail
+                    }
                 }
             }
+            .id(model.settings?.pane)
         }
         .tint(Palette.copper)
         .task { await model.start() }

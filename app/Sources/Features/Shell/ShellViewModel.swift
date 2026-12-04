@@ -125,7 +125,7 @@ public final class ShellViewModel {
         composerFocusRequest += 1
     }
 
-    public func openSettings(_ pane: SettingsPane = .general) {
+    public func openSettings(_ pane: SettingsPane = .providers) {
         if let settings {
             settings.pane = pane
         } else {
