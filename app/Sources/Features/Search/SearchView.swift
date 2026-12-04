@@ -47,7 +47,7 @@ public struct SearchView: View {
                     open(hit)
                 } label: {
                     VStack(alignment: .leading, spacing: Spacing.hairline) {
-                        SidebarLabel(hit.title, systemImage: hit.sourceType == "meeting" ? "waveform" : "bubble.left")
+                        Row(hit.title, systemImage: hit.sourceType == "meeting" ? "waveform" : "bubble.left")
                         Text(hit.excerpt)
                             .font(Typography.callout)
                             .foregroundStyle(Palette.secondaryText)

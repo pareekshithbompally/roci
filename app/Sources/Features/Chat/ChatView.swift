@@ -32,7 +32,7 @@ public struct ChatView: View {
             } else {
                 VStack(spacing: 0) {
                     conversation
-                    composerColumn.padding(.bottom, Spacing.xLarge)
+                    composerColumn.padding(.bottom, Layout.sectionGap)
                 }
             }
         }
@@ -49,7 +49,7 @@ public struct ChatView: View {
 
     /// The mark, greeting and composer as one block, centred in the window.
     private var landingPage: some View {
-        VStack(spacing: Spacing.xLarge) {
+        VStack(spacing: Layout.sectionGap) {
             landing
             composerColumn
         }
@@ -68,7 +68,7 @@ public struct ChatView: View {
     /// The mark and greeting; the glow sits behind them without taking up room.
     private var landing: some View {
         VStack(spacing: Spacing.medium) {
-            AppMark(size: Layout.markLarge)
+            AppMark(size: IconSize.xLarge)
             Text(model.greeting).font(Typography.greeting)
         }
         .background { LandingGlow() }
@@ -77,7 +77,7 @@ public struct ChatView: View {
 
     private var conversation: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Spacing.xxLarge) {
+            LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
                 ForEach(Array(model.turns.enumerated()), id: \.element.id) { index, turn in
                     MessageView(turn: turn, showToolActivity: showToolActivity) { part in
                         openBinding(turn: index, part: part)

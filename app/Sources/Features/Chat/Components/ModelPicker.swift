@@ -8,7 +8,7 @@ struct ModelPicker: View {
     let model: ChatViewModel
 
     var body: some View {
-        ComposerChip(
+        Chip(
             title: model.selectedChoice?.label ?? String(localized: "Choose a Model"), systemImage: nil,
             help: model.isModelLocked
                 ? String(localized: "This chat keeps its model. Start a new chat to use another.") : ""

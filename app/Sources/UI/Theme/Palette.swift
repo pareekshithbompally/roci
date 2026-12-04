@@ -12,6 +12,8 @@ public enum Palette {
     public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
     public static let raised = role(light: Grey.g100, dark: Grey.g1000)
+    /// The composer and floating bars: translucent over the page.
+    public static let bar = role(light: Overlay.black(0.06), dark: Grey.g1000.withAlphaComponent(0.82))
     /// Chips, key caps and bubbles on a raised ground.
     public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
     public static let window = page
@@ -32,8 +34,9 @@ public enum Palette {
     /// A user's message.
     public static let bubble = layer2
     public static let surface = raised
-    /// The soft shadow under raised cards.
-    public static let shadow = Color(nsColor: Overlay.black(0.3))
+    /// The bar shadow: a faint ring and a soft drop.
+    public static let shadow = Color(nsColor: Overlay.black(0.25))
+    public static let shadowRing = role(light: Overlay.black(0.08), dark: Overlay.white(0.12))
 
     // MARK: Brand
 

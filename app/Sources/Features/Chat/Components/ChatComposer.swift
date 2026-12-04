@@ -15,14 +15,21 @@ struct ChatComposer: View {
     @State private var isDropTarget = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            if !model.attachments.isEmpty { attachments }
+        VStack(alignment: .leading, spacing: 0) {
+            if !model.attachments.isEmpty {
+                attachments
+                    .padding(.horizontal, Spacing.medium)
+                    .padding(.top, Spacing.medium)
+            }
             TextField(String(localized: "Type @ to add meeting context"), text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(Typography.prose)
                 .lineSpacing(Typography.proseLineSpacing)
                 .lineLimit(1...Layout.composerMaxLines)
                 .frame(minHeight: Layout.composerMinText, alignment: .topLeading)
+                .padding(.horizontal, Spacing.medium)
+                .padding(.top, Spacing.medium)
+                .padding(.bottom, Spacing.xSmall)
                 .focused($focused)
                 .onKeyPress(.return, phases: .down) { press in
                     guard !press.modifiers.contains(.shift) else { return .ignored }
@@ -30,25 +37,23 @@ struct ChatComposer: View {
                     return .handled
                 }
                 .accessibilityIdentifier("chat.composer")
-            HStack(spacing: Spacing.xSmall) {
-                RoundButton(systemImage: "plus", tint: Palette.secondaryText, help: String(localized: "Add files")) {
-                    isPickingFiles = true
-                }
+            HStack(spacing: Spacing.hairline) {
+                IconButton("plus", help: String(localized: "Add files")) { isPickingFiles = true }
                 ModelPicker(model: model)
                 if model.selectedChoice?.profile?.reasoning == true { ThinkingPicker(model: model) }
                 Spacer()
                 trailing
             }
+            .padding(.horizontal, Spacing.small)
+            .padding(.bottom, Spacing.small)
         }
-        .padding(.horizontal, Spacing.large)
-        .padding(.top, Spacing.large)
-        .padding(.bottom, Spacing.medium)
-        .background(Palette.raised, in: .rect(cornerRadius: Radius.composer))
+        .background(Palette.bar, in: .rect(cornerRadius: Radius.composer))
+        .background(.ultraThinMaterial, in: .rect(cornerRadius: Radius.composer))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.composer)
-                .strokeBorder(isDropTarget ? Palette.copper : Palette.hairline)
+                .strokeBorder(isDropTarget ? Palette.copper : Palette.shadowRing)
         )
-        .shadow(color: Palette.shadow, radius: Spacing.large, y: Spacing.xSmall)
+        .shadow(color: Palette.shadow, radius: Spacing.snug, y: Spacing.hairline)
         .contentShape(.rect)
         .onTapGesture { focused = true }
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) {

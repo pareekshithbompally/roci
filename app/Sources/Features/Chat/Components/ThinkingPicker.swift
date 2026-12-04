@@ -7,7 +7,7 @@ struct ThinkingPicker: View {
     @Bindable var model: ChatViewModel
 
     var body: some View {
-        ComposerChip(
+        Chip(
             title: nil, systemImage: model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb",
             help: String(localized: "Thinking: \(label(model.reasoningEffort))")
         ) { close in

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A round icon button: Send (filled), Stop, Record.
+/// The composer's end button, 28 round: Send (copper, filled), Stop, Record (docs/design-system.md §5).
 public struct RoundButton: View {
     private let systemImage: String
     private let tint: Color
@@ -19,10 +19,10 @@ public struct RoundButton: View {
     public var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(Typography.body.weight(.semibold))
-                .foregroundStyle(filled ? Palette.window : tint)
-                .frame(width: Layout.composerControl, height: Layout.composerControl)
-                .background(filled ? tint : Palette.fill, in: .circle)
+                .font(.system(size: IconSize.xSmall, weight: .semibold))
+                .foregroundStyle(filled ? Palette.page : tint)
+                .frame(width: Control.small, height: Control.small)
+                .background(filled ? tint : .clear, in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)

@@ -22,8 +22,8 @@ struct MessageView: View {
                     .font(Typography.prose)
                     .lineSpacing(Typography.proseLineSpacing)
                     .textSelection(.enabled)
-                    .padding(.horizontal, Spacing.large)
-                    .padding(.vertical, Spacing.small + Spacing.hairline)
+                    .padding(.horizontal, Spacing.medium)
+                    .padding(.vertical, Spacing.small)
                     .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
             }
         }

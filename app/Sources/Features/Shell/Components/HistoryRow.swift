@@ -2,13 +2,18 @@ import Client
 import SwiftUI
 import UI
 
-/// A meeting or chat in Recents: its title; a meeting with the waveform, or its phase when it is working or failed.
+/// A meeting or chat in Recents. A chat is its title; a meeting has the waveform, or its phase when it is working or
+/// failed (docs/design-system.md §7).
 struct HistoryRow: View {
     let item: SessionItem
+    let isSelected: Bool
 
     var body: some View {
-        SidebarLabel(item.title.isEmpty ? String(localized: "Untitled") : item.title, systemImage: icon, tint: tint)
-            .help(helpText)
+        Row(
+            item.title.isEmpty ? String(localized: "Untitled") : item.title, systemImage: icon, tint: tint,
+            isSelected: isSelected
+        )
+        .help(helpText)
     }
 
     private var phase: MeetingPhase? {

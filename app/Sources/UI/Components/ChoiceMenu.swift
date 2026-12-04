@@ -34,7 +34,6 @@ public struct ChoiceMenu<ID: Hashable>: View {
     private let sections: [Section]
     private let selected: ID?
     private let onChoose: (ID) -> Void
-    @State private var hovered: ID?
 
     public init(sections: [Section], selected: ID?, onChoose: @escaping (ID) -> Void) {
         self.sections = sections
@@ -44,19 +43,19 @@ public struct ChoiceMenu<ID: Hashable>: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(sections) { section in
                     if let title = section.title {
                         Text(title)
-                            .font(Typography.callout.weight(.medium))
-                            .foregroundStyle(Palette.secondaryText)
-                            .padding(.horizontal, Spacing.small)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.tertiaryText)
+                            .padding(.horizontal, Spacing.snug)
                             .padding(.top, Spacing.small)
                     }
                     ForEach(section.items) { item in row(item) }
                 }
             }
-            .padding(Spacing.small)
+            .padding(Spacing.xSmall)
         }
         .frame(minWidth: Layout.menuMinWidth, maxWidth: Layout.menuMaxWidth, maxHeight: Layout.menuMaxHeight)
         .fixedSize(horizontal: false, vertical: true)
@@ -66,33 +65,29 @@ public struct ChoiceMenu<ID: Hashable>: View {
         Button {
             onChoose(item.id)
         } label: {
-            HStack(spacing: Spacing.small) {
-                if let systemImage = item.systemImage {
-                    Image(systemName: systemImage)
-                        .foregroundStyle(Palette.secondaryText)
-                        .frame(width: Layout.menuIcon)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(Typography.body)
-                    if let subtitle = item.subtitle {
-                        Text(subtitle).font(Typography.caption).foregroundStyle(Palette.secondaryText)
+            VStack(alignment: .leading, spacing: 0) {
+                Row(item.title, systemImage: item.systemImage) {
+                    if item.id == selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: IconSize.xSmall, weight: .semibold))
+                            .foregroundStyle(Palette.copper)
                     }
                 }
-                Spacer(minLength: Spacing.medium)
-                if item.id == selected {
-                    Image(systemName: "checkmark").font(Typography.callout.weight(.semibold)).foregroundStyle(
-                        Palette.copper)
+                if let subtitle = item.subtitle {
+                    Text(subtitle)
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.tertiaryText)
+                        .padding(
+                            .leading, Spacing.snug + (item.systemImage == nil ? 0 : IconSize.small + Spacing.small)
+                        )
+                        .padding(.bottom, Spacing.xSmall)
                 }
             }
-            .padding(.horizontal, Spacing.small)
-            .padding(.vertical, Spacing.xSmall + Spacing.hairline)
-            .contentShape(.rect)
-            .background(
-                hovered == item.id && item.isEnabled ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
         }
         .buttonStyle(.plain)
         .disabled(!item.isEnabled)
-        .opacity(item.isEnabled ? 1 : 0.45)
-        .onHover { hovered = $0 ? item.id : (hovered == item.id ? nil : hovered) }
+        .opacity(item.isEnabled ? 1 : Self.disabledOpacity)
     }
+
+    private static var disabledOpacity: Double { 0.45 }
 }

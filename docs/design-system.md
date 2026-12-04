@@ -1,0 +1,93 @@
+# Design system: the Mac app
+
+The old app's design (`legacy/web/src/styles/tokens.css`, `tailwind.config.js`, `shared/ui/*`), ported value for value
+to Swift. Every view takes its colours, sizes, type and motion from `app/Sources/UI/Theme` and is built from
+`app/Sources/UI/Components`; no literal value appears in a view. A screen is built from components, never styled in
+place. Approved before any further UI is written.
+
+## 1. Principles
+
+- **Quiet by default.** Content first; controls recede (secondary grey) until hovered or needed.
+- **One weight of chrome.** Hairline borders, one soft shadow, no heavy fills. Nothing is "fat": controls are the
+  macOS sizes below, padding is the 4-point scale.
+- **Copper means the app.** Copper is used for the mark, the glow, the primary action (Send) and focus; never as
+  decoration on ordinary controls.
+- **Native behaviour, Roci's look.** SwiftUI and macOS for behaviour (menus, keyboard, focus, accessibility); the
+  tokens below for the look.
+
+## 2. Colour (roles; light / dark)
+
+| Role | Light | Dark | Used for |
+|---|---|---|---|
+| `page` | #FFFFFF | #161616 | Chat, screens |
+| `sidebar` | #F6F6F6 | #080808 | The sidebar |
+| `raised` | #FAFAFA | #242424 | Cards, popovers |
+| `bar` | #161616 at 6% | #242424 at 82%, blurred | The composer and floating bars |
+| `layer2` | #F2F2F2 | #2E2E2E | Chips, key caps, user bubbles |
+| `primaryText` | #161616 | #FAFAFA | Text |
+| `secondaryText` | #5C5C5C | #AEAEAE | Icons, labels, placeholders |
+| `tertiaryText` | #808080 | #808080 | Times, section labels |
+| `hairline` | black 10% | white 10% | Borders, dividers |
+| `hover` | black 4% | white 6% | Hovered row or control |
+| `pressed` | black 8% | white 10% | Selected row, pressed control |
+| `copper` | #B4532A | #E39B4A | Accent, Send, focus |
+| `recording` / `failure` | #F1484F | #F17471 | Record dot, errors |
+| `success` | #198B43 | #6BD586 | |
+| `warning` | #CB9F34 | #F2CF76 | |
+| `info` | #24796F | #5CC2B4 | |
+
+Brand: ship light #E8925A, ship shade #A9461F (the mark). Glow: copper-500 20%, copper-400 16%, copper-600 16% (dark;
+light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
+
+## 3. Type (SF Pro, macOS sizes; size / line height)
+
+| Style | Size / line | Weight | Used for |
+|---|---|---|---|
+| `caption` | 11 / 14 | regular | Times, badges |
+| `callout` | 12 / 16 | regular | Secondary lines, thinking, tool rows |
+| `body` | 13 / 16 | regular | Controls, sidebar rows, menus |
+| `section` | 13 / 16 | semibold | Group headings |
+| `prose` | 14 / 22 | regular | Replies, the composer, user bubbles |
+| `title3` | 15 / 20 | semibold | Markdown h1–h2, card titles |
+| `title2` | 17 / 22 | semibold | Screen titles |
+| `title1` | 22 / 26 | semibold | |
+| `greeting` | 26 / 32 | semibold | The landing greeting |
+
+## 4. Space, size, shape
+
+- **Spacing** (4-point): 2, 4, 6, 8, 10, 12, 16, 20, 24, 32.
+- **Controls:** xs 24, sm 28, md 32, lg 36 (height of icon buttons, rows, chips).
+- **Icons:** xs 14, sm 16, md 20, lg 24, xl 40; SF Symbols at light weight (lucide's 1.5 stroke).
+- **Rows:** sidebar and menu rows `md`: min height 32, padding 4 vertical / 10 horizontal, icon xs + 8 gap, radius 6.
+  Content rows `sm` (thinking, tools, suggestions): min height 28, callout. Settings rows: min height 44, icon gap 10.
+- **Radius:** small 6 (rows, chips), block 8 (code, tables, tool output), card 12, sheet 16, bubble 18, composer 12.
+- **Layout:** chat column 768, sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
+
+## 5. Components (`UI/Components`)
+
+| Component | Spec |
+|---|---|
+| `Row` | 32 min, 4/10 padding, icon xs, 8 gap, radius 6; hover `hover`, selected `pressed`; body type |
+| `IconButton` | control sm (28) square, icon sm, radius 6; secondary until hovered |
+| `Chip` (composer menus) | control sm height, 8 horizontal padding, body type, optional icon xs and chevron; hover `hover` |
+| `ChoiceMenu` (popover) | `raised` ground, radius 12, rows as `Row`, section labels caption tertiary, check in copper |
+| `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Trailing: Send (copper, filled), Stop, Record (red dot), mic |
+| `Bubble` | `layer2`, radius 18, prose, padding 8 / 14 |
+| `Disclosure` (thinking, tools) | `Row` sm; chevron xs rotates 90°; whole row clickable; content callout secondary, indent 16 |
+| `CodeBlock`, `Table` | `raised` ground, radius 8, monospace 12.5, copy on hover |
+| `KeyCaps` | caption, `layer2`, radius 4 |
+| `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
+
+## 6. Motion
+
+Quick 0.18 s (hover, toggles), standard 0.28 s (layout), emphasized spring 0.4 s with little bounce (the composer's glide).
+Streamed text appears at the display's rate. Reduce Motion makes every one of them instant.
+
+## 7. Screens
+
+- **Sidebar:** header row (mark sm, name in body semibold, new-chat icon button); Search row with ⌘K caps; destinations
+  as `Row`s; "Recents" label; recents as `Row`s: a chat's title starts at the row's leading edge (no icon, no gap kept for
+  one), a meeting has its waveform icon before its title, a failed one a red mark. Settings `Row` sits in a footer on the
+  `sidebar` ground below the list; the list ends above it, so nothing scrolls under it. Ground `sidebar`, no system tint.
+- **Landing:** glow behind mark xl and greeting; composer 24 below; the block centred in the page.
+- **Chat:** column 768; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.

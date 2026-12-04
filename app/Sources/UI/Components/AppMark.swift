@@ -4,7 +4,7 @@ import SwiftUI
 public struct AppMark: View {
     private let size: CGFloat
 
-    public init(size: CGFloat = Layout.markSmall) {
+    public init(size: CGFloat = IconSize.small) {
         self.size = size
     }
 

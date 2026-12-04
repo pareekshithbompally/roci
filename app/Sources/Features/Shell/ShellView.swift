@@ -15,16 +15,15 @@ public struct ShellView: View {
 
     public var body: some View {
         NavigationSplitView {
-            sidebar
-                .navigationSplitViewColumnWidth(
-                    min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax
-                )
-                .toolbar {
-                    ToolbarItem {
-                        Button("New Chat", systemImage: "square.and.pencil") { model.newChat() }
-                            .help("New chat (⌘N)")
-                    }
-                }
+            SidebarView(
+                model: model,
+                onRename: { item in
+                    newTitle = item.title
+                    renaming = item
+                },
+                onDelete: { deleting = $0 }
+            )
+            .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax)
         } detail: {
             detail
                 .background(Palette.page)
@@ -52,68 +51,6 @@ public struct ShellView: View {
             Button("Delete", role: .destructive) { Task { await model.delete(item) } }
         } message: { item in
             Text(deleteMessage(item))
-        }
-    }
-
-    private var sidebar: some View {
-        List(selection: $model.destination) {
-            Section {
-                Button {
-                    model.newChat()
-                } label: {
-                    HStack(spacing: Spacing.small) {
-                        AppMark()
-                        Text(model.appName).font(Typography.heading)
-                    }
-                }
-                .buttonStyle(.plain)
-                Button {
-                    model.showSearch()
-                } label: {
-                    HStack {
-                        SidebarLabel(String(localized: "Search"), systemImage: "magnifyingglass")
-                        Spacer()
-                        KeyCaps(["⌘", "K"])
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                SidebarLabel(String(localized: "To-dos"), systemImage: "checklist").tag(Destination.todos)
-                if model.capabilities.calendar {
-                    SidebarLabel(String(localized: "Upcoming"), systemImage: "calendar").tag(Destination.calendar)
-                }
-                SidebarLabel(String(localized: "Knowledge"), systemImage: "books.vertical").tag(Destination.knowledge)
-                SidebarLabel(String(localized: "Gallery"), systemImage: "photo.on.rectangle").tag(Destination.library)
-                SidebarLabel(String(localized: "Dictations"), systemImage: "mic").tag(Destination.dictations)
-            }
-            Section("Recents") {
-                if model.history.isEmpty, !model.isLoadingHistory {
-                    Text("No recordings or chats yet")
-                        .font(Typography.body)
-                        .foregroundStyle(Palette.secondaryText)
-                }
-                ForEach(model.history) { item in
-                    HistoryRow(item: item)
-                        .tag(destination(of: item))
-                        .contextMenu { menu(for: item) }
-                        .onAppear {
-                            if item.id == model.history.last?.id { Task { await model.loadMoreHistory() } }
-                        }
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
-        .background(Palette.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            SettingsLink {
-                SidebarLabel(String(localized: "Settings"), systemImage: "gearshape")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, Spacing.large)
-            .padding(.vertical, Spacing.medium)
         }
     }
 
@@ -146,22 +83,6 @@ public struct ShellView: View {
             recorder: model.recorder
         ) {
             Task { await model.toggleRecording() }
-        }
-    }
-
-    @ViewBuilder private func menu(for item: SessionItem) -> some View {
-        Button("Rename…") {
-            newTitle = item.title
-            renaming = item
-        }
-        Divider()
-        Button("Delete…", role: .destructive) { deleting = item }
-    }
-
-    private func destination(of item: SessionItem) -> Destination {
-        switch item {
-        case .meeting(let meeting): .meeting(id: meeting.id)
-        case .chat(let chat): .chat(id: chat.id)
         }
     }
 
