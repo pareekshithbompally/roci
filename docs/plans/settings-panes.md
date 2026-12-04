@@ -1,5 +1,7 @@
 # Settings: the remaining eight panes
 
+Status: superseded by `docs/plans/settings-rebuild.md` (2026-12-05).
+
 Goal: every Settings pane rebuilt with the old app's content and behaviour, on shared components and typed settings,
 wired to the real backend. No pane-specific styling, no literals, no per-pane copies of save/error logic.
 

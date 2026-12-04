@@ -1,6 +1,6 @@
 # 0017. What crosses the FFI, and how
 
-Status: accepted, 2026-12-02
+Status: accepted, 2026-12-02. Amended 2026-12-05 (typed settings and provider data, below).
 
 ## Context
 `crates/ffi` exports `api::Backend` to Swift with UniFFI 0.33 (proc-macros, no UDL). The API's types come from core and ai, carry serde derives, id newtypes, `serde_json::Value`s, a tuple and `usize`s, none of which UniFFI exports as they are. UniFFI can export another crate's type (`#[uniffi::remote]`) only by restating it, and not with those fields.
@@ -18,3 +18,20 @@ Status: accepted, 2026-12-02
 - A change to an API type needs its mirror changed too; the compiler catches a missing field or variant.
 - Swift parses the JSON strings it needs; Rust never sees them as anything but text until the API does.
 - `scripts/build-xcframework.sh` builds the XCFramework and regenerates the Swift from the built library.
+
+## Amended 2026-12-05
+JSON text for settings and provider data let Swift decode a value into its own struct and write the whole JSON back,
+dropping fields it didn't know and holding defaults Rust should own (`docs/investigations/settings-logic-boundary.md`).
+Plan `docs/plans/settings-rebuild.md` (P4) replaces it:
+
+- Settings values and provider data cross as typed UniFFI records and enums: each setting's typed value, provider rows
+  for the screen, saved models and their overrides, the connection check, notification and integration settings.
+- Changes cross as one typed change enum per area, sent to one call per area (`update_providers(ProviderChange)`,
+  `update_general(GeneralChange)`, …). Actions that do more than change a field keep calls of their own
+  (`test_provider`, `add_local_server`, `delete_all`, `clear_cache`, `restart_engine`).
+- JSON text crosses only for: JSON the user writes (the MCP JSON sheets), tool schemas and arguments, and stored
+  message data.
+- `set_setting` (raw JSON) stays for the CLI only.
+
+This replaces the second bullet of the Decision for settings values, a saved model's other fields and a provider's
+settings fields; the Consequence "Swift parses the JSON strings it needs" now applies only to the three cases above.
