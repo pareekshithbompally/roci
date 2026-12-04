@@ -11,13 +11,10 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::events::{Event, Events};
-use crate::settings::values::get_setting;
+use crate::settings::notification_prefs::read_notification_prefs;
+use crate::settings::values::read_setting_values;
 use crate::store::Store;
 use crate::{Result, now_ms};
-
-/// The setting that holds Settings › Notifications: `{ "<kind>": bool, …, "meetingLeadMinutes": n }` (JSON text);
-/// a kind set to `false` is muted.
-const NOTIFICATIONS_SETTING: &str = "notifications";
 
 /// Delivers notifications. The Mac app implements it with UserNotifications; without one nothing posts.
 pub trait Notifier: Send + Sync {
@@ -211,7 +208,7 @@ impl Notifications {
         }
     }
 
-    /// Reads the muted kinds from Settings › Notifications (the `notifications` setting) and applies them. Call it once
+    /// Reads the muted kinds from Settings › Notifications and applies them. Call it once
     /// the database opens, and again whenever that setting changes (`Event::SettingChanged`).
     pub fn load_muted_kinds(&self, conn: &Connection) -> Result<()> {
         let kinds = read_muted_kinds(conn)?;
@@ -339,22 +336,13 @@ impl Notifications {
     }
 }
 
-/// The kinds switched off in the `notifications` setting (none while it was never saved or can't be read).
+/// The kinds switched off in Settings › Notifications (none while it was never saved or can't be read).
 pub fn read_muted_kinds(conn: &Connection) -> Result<Vec<String>> {
-    let Some(text) = get_setting(conn, NOTIFICATIONS_SETTING)? else {
-        return Ok(Vec::new());
-    };
-    let preferences = match serde_json::from_str::<Option<serde_json::Map<String, serde_json::Value>>>(&text) {
-        Ok(preferences) => preferences.unwrap_or_default(),
-        Err(error) => {
-            tracing::warn!("the notifications setting can't be read: {error}");
-            return Ok(Vec::new());
-        }
-    };
-    Ok(preferences
+    let prefs = read_notification_prefs(&read_setting_values(conn)?);
+    Ok(prefs
+        .list_muted()
         .into_iter()
-        .filter(|(_, on)| on.as_bool() == Some(false))
-        .map(|(kind, _)| kind)
+        .map(|kind| kind.as_str().to_string())
         .collect())
 }
 

@@ -6,18 +6,22 @@ use serde::Serialize;
 use super::apple::AppleSpeechStatus;
 use super::hex::list_installed_hex_models;
 use super::types::SpeechSelection;
-use crate::events::Event;
 use crate::integrations::hex::HexStatus;
 use crate::models::catalog::Kind;
-use crate::models::registry::defaults::{OnDeviceSet, get_on_device_set};
+use crate::models::registry::defaults::{OnDeviceSet, get_on_device_set, make_speech_settings};
+use crate::models::registry::keys::ModelRef;
 use crate::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, get_provider_title, is_apple_intelligence_enabled,
 };
-use crate::models::registry::{SettingValues, get_setting_text, read_setting_values};
+use crate::models::registry::{SettingValues, get_setting_text};
 use crate::models::status::ModelStatus;
-use crate::settings::values::{SettingsSetInput, set_setting};
+use crate::settings::default_models::ModelChoiceJob;
+use crate::settings::default_models::list_patches;
+use crate::settings::integrations::{IntegrationKind, is_integration_on};
+use crate::settings::personalization::read_personalization;
+use crate::settings::{SettingKey, read_settings, update_settings};
 use crate::store::Store;
-use crate::{Error, Result};
+use crate::{Error, Recovery, Result};
 
 /// The running Hex app (no key; its models come from Hex).
 pub const HEX_PROVIDER: &str = "hex";
@@ -27,8 +31,6 @@ pub const APPLE_SPEECH_MODEL: &str = "apple-speech";
 const APPLE_SPEECH_LABEL: &str = "Apple Speech";
 /// Hex models not offered: Apple speech runs natively (Apple Intelligence), never through Hex.
 const HIDDEN_HEX_MODELS: &[&str] = &["apple_speech"];
-/// The setting that turns the Hex integration on (`{ enabled }`).
-const HEX_SETTING: &str = "hexIntegration";
 /// Hex exists on the Mac only.
 const HAS_HEX: bool = cfg!(target_os = "macos");
 /// Where the user turns each integration on, for messages that send them there.
@@ -36,6 +38,10 @@ const INTEGRATIONS_PATH: &str = "Settings › Integrations";
 const APPLE_INTELLIGENCE_PATH: &str = "Settings › Providers › On this device";
 /// No speech model chosen.
 pub(crate) const CHOOSE_SPEECH_MODEL: &str = "Choose a transcription model in Settings › Default Models.";
+/// Its recovery.
+pub(crate) const CHOOSE_TRANSCRIPTION: Recovery = Recovery::ChooseModel {
+    job: ModelChoiceJob::Transcription,
+};
 
 /// The engine a speech model runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -276,41 +282,41 @@ pub fn get_default_speech_selection() -> SpeechSelection {
 
 /// The saved selection, or None when none was chosen.
 pub fn read_speech_selection(settings: &SettingValues) -> Option<SpeechSelection> {
-    let provider = get_setting_text(settings, "transcriptionProvider").filter(|p| !p.is_empty())?;
-    let model = get_setting_text(settings, "transcriptionModel").unwrap_or_default();
+    let provider = get_setting_text(settings, SettingKey::TranscriptionProvider).filter(|p| !p.is_empty())?;
+    let model = get_setting_text(settings, SettingKey::TranscriptionModel).unwrap_or_default();
     Some(SpeechSelection::new(provider, model))
 }
 
 /// The language speech recognition is told the user speaks: the one chosen in Personalization, else `device` (BCP 47).
 pub fn read_spoken_language(settings: &SettingValues, device: &str) -> String {
-    settings
-        .get("personalization")
-        .and_then(|p| p["spokenLanguage"].as_str())
-        .unwrap_or(device)
-        .to_string()
+    read_personalization(settings)
+        .spoken_language
+        .filter(|language| !language.is_empty())
+        .unwrap_or_else(|| device.to_string())
 }
 
 fn is_hex_enabled(settings: &SettingValues) -> bool {
-    HAS_HEX
-        && settings
-            .get(HEX_SETTING)
-            .is_some_and(|v| v["enabled"].as_bool().unwrap_or(false))
+    HAS_HEX && is_integration_on(settings, IntegrationKind::Hex)
 }
 
 /// The chosen speech model, when it can run: chosen, and its integration on (for recordings, live chunks and streams
 /// alike). `SetupRequired` says what to do otherwise.
 pub fn require_speech_selection(settings: &SettingValues) -> Result<SpeechSelection> {
-    let selection = read_speech_selection(settings).ok_or_else(|| Error::SetupRequired(CHOOSE_SPEECH_MODEL.into()))?;
-    let off_path = match selection.provider.as_str() {
-        HEX_PROVIDER if !is_hex_enabled(settings) => Some(INTEGRATIONS_PATH),
-        APPLE_SPEECH_PROVIDER if !is_apple_intelligence_enabled(settings) => Some(APPLE_INTELLIGENCE_PATH),
+    let selection = read_speech_selection(settings)
+        .ok_or_else(|| Error::setup_required(CHOOSE_TRANSCRIPTION, CHOOSE_SPEECH_MODEL))?;
+    let off = match selection.provider.as_str() {
+        HEX_PROVIDER if !is_hex_enabled(settings) => Some((INTEGRATIONS_PATH, IntegrationKind::Hex)),
+        APPLE_SPEECH_PROVIDER if !is_apple_intelligence_enabled(settings) => {
+            Some((APPLE_INTELLIGENCE_PATH, IntegrationKind::AppleIntelligence))
+        }
         _ => None,
     };
-    if let Some(path) = off_path {
+    if let Some((path, kind)) = off {
         let name = get_provider_title(&selection.provider, &[]);
-        return Err(Error::SetupRequired(format!(
-            "{name} is off in {path}. Turn it on, or choose another transcription model."
-        )));
+        return Err(Error::setup_required(
+            Recovery::EnableIntegration { kind },
+            format!("{name} is off in {path}. Turn it on, or choose another transcription model."),
+        ));
     }
     Ok(selection)
 }
@@ -319,48 +325,30 @@ pub fn require_speech_selection(settings: &SettingValues) -> Result<SpeechSelect
 /// docs/adr/0016) is replaced by the default local engine, the old choice logged. Once replaced it is local, so this
 /// acts once. The new choice, when it replaced one.
 pub async fn replace_cloud_speech_choice(store: &Store) -> Result<Option<SpeechSelection>> {
-    let replaced = store
-        .run_blocking(|conn| {
-            let settings = read_setting_values(conn)?;
-            let Some(saved) = read_speech_selection(&settings) else {
-                return Ok(None);
-            };
-            if is_local_speech_provider(&saved.provider) {
-                return Ok(None);
-            }
-            let local = get_default_speech_selection();
-            for (key, value) in [
-                ("transcriptionProvider", &local.provider),
-                ("transcriptionModel", &local.model),
-            ] {
-                set_setting(
-                    conn,
-                    &SettingsSetInput {
-                        key: key.into(),
-                        value: serde_json::to_string(value)?,
-                    },
-                )?;
-            }
-            tracing::warn!(
-                old = %saved.key(),
-                new = %local.key(),
-                "transcription is on-device only now: the saved cloud speech model was replaced"
-            );
-            Ok(Some(local))
-        })
-        .await?;
-    if replaced.is_some() {
-        for key in ["transcriptionProvider", "transcriptionModel"] {
-            store.events().send_event(Event::SettingChanged { key: key.into() });
-        }
+    let saved = read_settings(store).await?;
+    let Some(saved) = read_speech_selection(&saved) else {
+        return Ok(None);
+    };
+    if is_local_speech_provider(&saved.provider) {
+        return Ok(None);
     }
-    Ok(replaced)
+    let local = get_default_speech_selection();
+    let model = ModelRef::new(&local.provider, &local.model);
+    update_settings(store, move |_| list_patches(make_speech_settings(Some(&model)))).await?;
+    tracing::warn!(
+        old = %saved.key(),
+        new = %local.key(),
+        "transcription is on-device only now: the saved cloud speech model was replaced"
+    );
+    Ok(Some(local))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::integrations::hex::HexModel;
+    use crate::models::registry::read_setting_values;
+    use crate::settings::values::{SettingsSetInput, set_setting};
     use serde_json::json;
 
     fn speech_model(id: &'static str, name: &'static str, streams: bool, bytes_installed: bool) -> ModelStatus {

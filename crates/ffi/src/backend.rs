@@ -219,6 +219,7 @@ impl Backend {
         let entry = serde_json::from_str(&entry).map_err(|error| ApiError::Failed {
             code: "invalid_input".into(),
             message: format!("the MCP server entry isn't JSON: {error}"),
+            recovery: None,
         })?;
         Ok(self.inner.start_mcp_server(name, entry).await?)
     }
@@ -448,9 +449,14 @@ impl Backend {
         Ok(self.inner.restart_engine().await?)
     }
 
-    /// Moves where models live (nil: the app's own folder); true when it changed.
+    /// Moves where models live (nil: the app's own folder) and saves the choice; true when it changed.
     pub async fn set_model_directory(&self, dir: Option<String>) -> Result<bool, ApiError> {
         Ok(self.inner.set_model_directory(dir).await?)
+    }
+
+    /// The model directory Settings saved; nil: the app's own folder.
+    pub async fn get_model_directory(&self) -> Result<Option<String>, ApiError> {
+        Ok(self.inner.get_model_directory().await?)
     }
 
     pub async fn summarize_usage(&self, query: UsageQuery) -> Result<UsageSummary, ApiError> {
@@ -488,25 +494,21 @@ impl Backend {
             .collect())
     }
 
-    /// Speaks a reply's markdown; `SpeechChunkStarted` and `SpeechFinished` carry `request_id`.
-    pub async fn speak_reply(
-        &self,
-        request_id: u64,
-        text: String,
-        engine: String,
-        voice: Option<String>,
-    ) -> Result<(), ApiError> {
-        Ok(self.inner.speak_reply(request_id, text, engine, voice).await?)
+    /// Speaks a reply's markdown in the read-aloud engine and voice Settings chose; `SpeechChunkStarted` and
+    /// `SpeechFinished` carry `request_id`.
+    pub async fn speak_reply(&self, request_id: u64, text: String) -> Result<(), ApiError> {
+        Ok(self.inner.speak_reply(request_id, text).await?)
     }
 
-    /// A reply spoken into a WAV file's bytes, without playing it.
-    pub async fn render_speech(
-        &self,
-        text: String,
-        engine: String,
-        voice: Option<String>,
-    ) -> Result<Vec<u8>, ApiError> {
-        Ok(self.inner.render_speech(text, engine, voice).await?)
+    /// Plays the voice sample in `engine` and `voice`; returns once spoken or stopped (its events carry the request
+    /// id `u64::MAX`).
+    pub async fn speak_sample(&self, engine: ReadAloudEngine, voice: Option<String>) -> Result<(), ApiError> {
+        Ok(self.inner.speak_sample(engine.into(), voice).await?)
+    }
+
+    /// A reply spoken into a WAV file's bytes in the read-aloud engine and voice, without playing it.
+    pub async fn render_speech(&self, text: String) -> Result<Vec<u8>, ApiError> {
+        Ok(self.inner.render_speech(text).await?)
     }
 
     pub fn stop_speech(&self) {
@@ -727,19 +729,45 @@ impl Backend {
 
     // ── Settings ──
 
-    /// Every saved setting, its value as JSON text.
-    pub async fn list_settings(&self) -> Result<Vec<SettingsEntry>, ApiError> {
-        Ok(convert_all(self.inner.list_settings().await?))
+    /// Settings › General.
+    pub async fn get_general(&self) -> Result<GeneralSettings, ApiError> {
+        Ok(self.inner.get_general().await?.into())
     }
 
-    /// A setting's value as JSON text.
-    pub async fn get_setting(&self, key: String) -> Result<Option<String>, ApiError> {
-        Ok(self.inner.get_setting(key).await?)
+    pub async fn update_general(&self, change: GeneralChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_general(change.into()).await?)
     }
 
-    /// Saves a setting (its value as JSON text) and announces it (`SettingChanged`).
-    pub async fn set_setting(&self, key: String, value: String) -> Result<(), ApiError> {
-        Ok(self.inner.set_setting(key, value).await?)
+    /// Settings › Default Models.
+    pub async fn get_default_models(&self) -> Result<DefaultModels, ApiError> {
+        Ok(self.inner.get_default_models().await?.into())
+    }
+
+    pub async fn update_default_models(&self, change: DefaultModelsChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_default_models(change.into()).await?)
+    }
+
+    /// Makes `provider`'s default models (this device's `set`, where it has several) the default for every job.
+    pub async fn apply_default_set(&self, provider: String, set: Option<OnDeviceSet>) -> Result<(), ApiError> {
+        Ok(self.inner.apply_default_set(provider, set.map(Into::into)).await?)
+    }
+
+    /// Settings › Notifications.
+    pub async fn get_notifications(&self) -> Result<NotificationSettings, ApiError> {
+        Ok(self.inner.get_notifications().await?.into())
+    }
+
+    pub async fn update_notifications(&self, change: NotificationsChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_notifications(change.into()).await?)
+    }
+
+    /// An integration's switch and the fields it carries.
+    pub async fn get_integration(&self, kind: IntegrationKind) -> Result<IntegrationSetting, ApiError> {
+        Ok(self.inner.get_integration(kind.into()).await?.into())
+    }
+
+    pub async fn update_integration(&self, kind: IntegrationKind, change: IntegrationChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_integration(kind.into(), change.into()).await?)
     }
 
     /// What the app keeps on disk, by kind.

@@ -229,6 +229,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::Error;
+    use crate::Recovery;
     use crate::transcription::LiveText;
     use crate::transcription::streaming::tests::FakeStream;
 
@@ -263,7 +264,7 @@ pub(crate) mod tests {
         let stream = Mutex::new(Some(stream));
         Arc::new(move |_| {
             let next = stream.lock().take().unwrap_or_else(|| Err("opened twice".into()));
-            Box::pin(async move { next.map_err(Error::SetupRequired) })
+            Box::pin(async move { next.map_err(|message| Error::setup_required(Recovery::Retry, message)) })
         })
     }
 

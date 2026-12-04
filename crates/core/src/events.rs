@@ -5,6 +5,8 @@
 use serde::Serialize;
 use tokio::sync::broadcast;
 
+use crate::settings::SettingKey;
+
 /// How many events a slow subscriber may fall behind before it misses some.
 const CHANNEL_CAPACITY: usize = 1024;
 
@@ -114,8 +116,8 @@ pub enum Event {
     },
 
     // settings
-    /// A setting changed.
-    SettingChanged { key: String },
+    /// A setting changed: read it again.
+    SettingChanged { key: SettingKey },
     /// Permissions changed (a prompt was answered).
     PermissionsChanged,
 

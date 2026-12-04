@@ -3,13 +3,20 @@
 use std::path::PathBuf;
 
 use roci_core::models::catalog::{self, Kind};
+use roci_core::models::read_model_directory;
 use roci_core::models::status::ModelStatus;
 use roci_core::models::usage::{self, SessionUsageRow, UsageQuery, UsageSummary};
 use roci_core::models::{ModelId, pricing::ModelPrice};
+use roci_core::settings::default_models::{ReadAloud, ReadAloudEngine, read_read_aloud};
+use roci_core::settings::patch::Patch;
+use roci_core::settings::{SettingKey, read_settings, update_settings};
 use roci_core::speech::{self, VoiceOption};
 use serde::Serialize;
 
 use crate::{ApiResult, Backend};
+
+/// The request id a voice sample's speech events carry (replies are numbered by the app from 0).
+pub const SAMPLE_REQUEST_ID: u64 = u64::MAX;
 
 /// One curated local model and its state (`core::models::status::ModelStatus`, with owned text).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -134,14 +141,28 @@ impl Backend {
         Ok(self.inner.models.get_free_space().await?)
     }
 
-    /// Moves where models live (None: the app's own folder); true when it changed. Search catches up when its model
-    /// is in the new folder.
+    /// Moves where models live (None: the app's own folder) and saves the choice (`modelDirectory`), so the next
+    /// launch uses it; true when it changed. Search catches up when its model is in the new folder.
     pub async fn set_model_directory(&self, dir: Option<String>) -> ApiResult<bool> {
-        let changed = self.inner.models.set_model_directory(dir.map(PathBuf::from)).await?;
+        let changed = self
+            .inner
+            .models
+            .set_model_directory(dir.as_ref().map(PathBuf::from))
+            .await?;
+        update_settings(self.store(), move |_| {
+            Ok(vec![Patch::set(SettingKey::ModelDirectory, dir)])
+        })
+        .await?;
         if changed {
             self.inner.indexer.notify_embedder_ready();
         }
         Ok(changed)
+    }
+
+    /// The model directory Settings saved; None: the app's own folder.
+    pub async fn get_model_directory(&self) -> ApiResult<Option<String>> {
+        let saved = read_settings(self.store()).await?;
+        Ok(read_model_directory(&saved).map(|dir| dir.to_string_lossy().into_owned()))
     }
 
     /// AI usage summed over a window, with its trend.
@@ -169,20 +190,43 @@ impl Backend {
         Ok(speech::list_voices(&engine)?.into_iter().map(VoiceInfo::from).collect())
     }
 
-    /// Speaks a reply's markdown; `SpeechChunkStarted` and `SpeechFinished` carry `request_id`.
-    pub async fn speak_reply(
-        &self,
-        request_id: u64,
-        text: String,
-        engine: String,
-        voice: Option<String>,
-    ) -> ApiResult<()> {
-        Ok(self.inner.speech.speak_reply(request_id, &text, &engine, voice).await?)
+    /// Speaks a reply's markdown in Settings › Default Models' read-aloud engine and voice; `SpeechChunkStarted` and
+    /// `SpeechFinished` carry `request_id`.
+    pub async fn speak_reply(&self, request_id: u64, text: String) -> ApiResult<()> {
+        let ReadAloud { engine, voice } = self.read_read_aloud().await?;
+        Ok(self
+            .inner
+            .speech
+            .speak_reply(request_id, &text, engine.as_stored(), voice)
+            .await?)
     }
 
-    /// A reply spoken into a WAV file's bytes, without playing it.
-    pub async fn render_speech(&self, text: String, engine: String, voice: Option<String>) -> ApiResult<Vec<u8>> {
-        Ok(self.inner.speech.render_speech(&text, &engine, voice).await?)
+    /// Plays the sample sentence in `engine` and `voice` (Default Models › Read aloud's Play); returns once it has
+    /// been spoken or stopped. Its events carry `SAMPLE_REQUEST_ID`.
+    pub async fn speak_sample(&self, engine: ReadAloudEngine, voice: Option<String>) -> ApiResult<()> {
+        let text = format!(
+            "Hi! This is how your replies will sound when {} reads them aloud.",
+            self.inner.app_name
+        );
+        Ok(self
+            .inner
+            .speech
+            .speak_reply(SAMPLE_REQUEST_ID, &text, engine.as_stored(), voice)
+            .await?)
+    }
+
+    /// A reply spoken into a WAV file's bytes in the read-aloud engine and voice, without playing it.
+    pub async fn render_speech(&self, text: String) -> ApiResult<Vec<u8>> {
+        let ReadAloud { engine, voice } = self.read_read_aloud().await?;
+        Ok(self
+            .inner
+            .speech
+            .render_speech(&text, engine.as_stored(), voice)
+            .await?)
+    }
+
+    pub(crate) async fn read_read_aloud(&self) -> ApiResult<ReadAloud> {
+        Ok(read_read_aloud(&read_settings(self.store()).await?))
     }
 
     pub fn stop_speech(&self) {

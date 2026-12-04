@@ -22,9 +22,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 
 use crate::events::Events;
+use crate::settings::SettingKey;
+use crate::settings::values::{SettingValues, get_setting_text, read_setting_values};
 use crate::{Paths, Result};
 
 pub use embedder::LocalEmbedder;
@@ -57,9 +59,6 @@ pub fn idle_after() -> Option<Duration> {
 pub fn set_idle_minutes(minutes: u64) {
     IDLE_MINUTES.store(minutes, Ordering::Relaxed);
 }
-
-/// The setting that holds the model directory the user chose (`modelDirectory`, JSON text).
-const DIRECTORY_SETTING: &str = "modelDirectory";
 
 /// The read-aloud voices' language, and a transcription's when none is given.
 pub const LANGUAGE: &str = "en";
@@ -148,17 +147,15 @@ pub fn apply_saved_model_directory(conn: &Connection) -> Result<()> {
 
 /// The model directory Settings saved; None when it holds the app's own (never set, or cleared to `null`).
 fn read_saved_model_directory(conn: &Connection) -> Option<PathBuf> {
-    let text: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = ?1",
-            [DIRECTORY_SETTING],
-            |row| row.get(0),
-        )
-        .optional()
+    let settings = read_setting_values(conn)
         .inspect_err(|error| tracing::error!("the saved model folder couldn't be read: {error}"))
-        .ok()??;
-    serde_json::from_str::<Option<String>>(&text)
-        .ok()
-        .flatten()
+        .ok()?;
+    read_model_directory(&settings)
+}
+
+/// The model directory in the saved settings; None: the app's own folder.
+pub fn read_model_directory(settings: &SettingValues) -> Option<PathBuf> {
+    get_setting_text(settings, SettingKey::ModelDirectory)
+        .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
 }

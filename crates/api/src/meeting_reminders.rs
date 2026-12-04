@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
-use serde::Deserialize;
 use tokio::sync::Notify;
 use tokio::sync::broadcast::error::RecvError;
 
@@ -18,7 +17,10 @@ use roci_core::meetings::call_detection;
 use roci_core::meetings::reminder_schedule::{
     CalendarMeeting, LATE_GRACE_MS, ReminderScheduler, ReminderUpdate, list_calendar_meetings, minutes_until,
 };
-use roci_core::settings::values;
+use roci_core::settings::integrations::{IntegrationKind, is_integration_on};
+use roci_core::settings::notification_prefs::read_notification_prefs;
+use roci_core::settings::values::SettingValues;
+use roci_core::settings::{SettingKey, read_settings};
 use roci_core::store::Store;
 
 use crate::events::{ApiEvent, OwnEvents};
@@ -35,45 +37,7 @@ const ACTION_RECORD: &str = "record";
 const ACTION_JOIN_RECORD: &str = "join_record";
 const ACTION_NOT_NOW: &str = "not_now";
 
-const CALENDAR_SETTING: &str = "calendarIntegration";
-const NOTIFICATIONS_SETTING: &str = "notifications";
-/// The old app's default lead, when Settings › Notifications was never saved.
-const DEFAULT_LEAD_MINUTES: i64 = 2;
 const MINUTE_MS: i64 = 60_000;
-
-/// Settings › Integrations › Calendar's switch.
-#[derive(Deserialize, Default)]
-struct CalendarSetting {
-    #[serde(default)]
-    enabled: bool,
-}
-
-/// The parts of Settings › Notifications reminders follow.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ReminderSetting {
-    #[serde(default = "default_on")]
-    meeting_reminders: bool,
-    #[serde(default = "default_lead")]
-    meeting_lead_minutes: i64,
-}
-
-impl Default for ReminderSetting {
-    fn default() -> Self {
-        Self {
-            meeting_reminders: true,
-            meeting_lead_minutes: DEFAULT_LEAD_MINUTES,
-        }
-    }
-}
-
-fn default_on() -> bool {
-    true
-}
-
-fn default_lead() -> i64 {
-    DEFAULT_LEAD_MINUTES
-}
 
 #[derive(Default)]
 struct State {
@@ -140,14 +104,21 @@ impl MeetingReminders {
 
     /// Rereads the settings and the calendar, then hands macOS what changed.
     async fn refresh(&self) {
-        let calendar = self.read_setting::<CalendarSetting>(CALENDAR_SETTING).await.enabled;
-        let setting = self.read_setting::<ReminderSetting>(NOTIFICATIONS_SETTING).await;
+        let saved = match read_settings(&self.store).await {
+            Ok(saved) => saved,
+            Err(error) => {
+                tracing::warn!("meeting reminders: settings not read: {error}");
+                SettingValues::new()
+            }
+        };
+        let calendar = is_integration_on(&saved, IntegrationKind::Calendar);
+        let prefs = read_notification_prefs(&saved);
         let events = if calendar { self.read_events().await } else { Vec::new() };
         let now = now_ms();
         let updates = {
             let mut state = self.state.lock();
-            state.enabled = calendar && setting.meeting_reminders;
-            state.lead_ms = setting.meeting_lead_minutes.max(0) * MINUTE_MS;
+            state.enabled = calendar && prefs.meeting_reminders;
+            state.lead_ms = i64::from(prefs.meeting_lead_minutes) * MINUTE_MS;
             state.meetings = list_calendar_meetings(&events);
             state.events = events
                 .into_iter()
@@ -163,21 +134,6 @@ impl MeetingReminders {
         };
         for update in updates {
             self.apply(update);
-        }
-    }
-
-    async fn read_setting<T: for<'de> Deserialize<'de> + Default>(&self, key: &'static str) -> T {
-        let text = self
-            .store
-            .run_blocking(move |conn| values::get_setting(conn, key))
-            .await;
-        match text {
-            Ok(Some(text)) => serde_json::from_str(&text).unwrap_or_default(),
-            Ok(None) => T::default(),
-            Err(error) => {
-                tracing::warn!("meeting reminders: {key} not read: {error}");
-                T::default()
-            }
         }
     }
 
@@ -231,8 +187,10 @@ impl MeetingReminders {
             tracing::info!("meeting reminders: already recording; Record ignored");
             return;
         }
-        self.own_events
-            .send_event(ApiEvent::MeetingRecordRequested { event, join });
+        self.own_events.send_event(ApiEvent::MeetingRecordRequested {
+            event: Box::new(event),
+            join,
+        });
     }
 
     /// Marks the occurrence answered and snoozes its call; returns its event.
@@ -283,7 +241,9 @@ fn follow_changes(reminders: Weak<MeetingReminders>, store: &Store, own_events: 
             let event = core.recv().await;
             let Some(reminders) = watching.upgrade() else { return };
             match event {
-                Ok(Event::SettingChanged { key }) if key == CALENDAR_SETTING || key == NOTIFICATIONS_SETTING => {
+                Ok(Event::SettingChanged {
+                    key: SettingKey::CalendarIntegration | SettingKey::Notifications,
+                }) => {
                     reminders.changed();
                 }
                 Ok(Event::RecordingStarted { .. }) => reminders.set_recording(true),
@@ -443,12 +403,16 @@ mod tests {
 
     #[test]
     fn settings_default_to_the_old_app() {
-        let setting: ReminderSetting = serde_json::from_str("{}").unwrap();
-        assert!(setting.meeting_reminders);
-        assert_eq!(setting.meeting_lead_minutes, DEFAULT_LEAD_MINUTES);
-        let setting: ReminderSetting =
-            serde_json::from_str(r#"{"meetingReminders": false, "meetingLeadMinutes": 5}"#).unwrap();
-        assert!(!setting.meeting_reminders);
-        assert_eq!(setting.meeting_lead_minutes, 5);
+        let prefs = read_notification_prefs(&SettingValues::new());
+        assert!(prefs.meeting_reminders);
+        assert_eq!(prefs.meeting_lead_minutes, 2);
+        let mut saved = SettingValues::new();
+        saved.insert(
+            SettingKey::Notifications.to_string(),
+            serde_json::json!({ "meetingReminders": false, "meetingLeadMinutes": 5 }),
+        );
+        let prefs = read_notification_prefs(&saved);
+        assert!(!prefs.meeting_reminders);
+        assert_eq!(prefs.meeting_lead_minutes, 5);
     }
 }

@@ -240,6 +240,10 @@ impl From<roci_api::ApprovalRequest> for ApprovalRequest {
 
 /// One event on the API's stream.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a UniFFI enum's fields cross by value; one event at a time is passed"
+)]
 pub enum ApiEvent {
     /// Something core announced.
     Core { event: Event },
@@ -273,7 +277,7 @@ impl From<roci_api::ApiEvent> for ApiEvent {
             },
             Api::CalendarChanged => Self::CalendarChanged,
             Api::MeetingRecordRequested { event, join } => Self::MeetingRecordRequested {
-                event: event.into(),
+                event: (*event).into(),
                 join,
             },
         }
@@ -423,6 +427,7 @@ pub enum Event {
     },
 
     // settings
+    /// A setting changed (its stored name, `chatModel` …): read its area again.
     SettingChanged {
         key: String,
     },
@@ -519,7 +524,7 @@ impl From<core_events::Event> for Event {
                 action,
                 user_info: user_info.into_iter().collect(),
             },
-            Core::SettingChanged { key } => Self::SettingChanged { key },
+            Core::SettingChanged { key } => Self::SettingChanged { key: key.to_string() },
             Core::PermissionsChanged => Self::PermissionsChanged,
             Core::McpServerUpdated { server } => Self::McpServerUpdated { server },
             Core::McpHostChanged => Self::McpHostChanged,

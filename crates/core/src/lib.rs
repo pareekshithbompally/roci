@@ -18,7 +18,7 @@ pub mod speech;
 pub mod store;
 pub mod transcription;
 
-pub use error::{Error, Result};
+pub use error::{Error, Recovery, Result};
 
 use std::path::PathBuf;
 

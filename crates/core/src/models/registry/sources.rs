@@ -10,6 +10,8 @@ use super::spine::Modality;
 use super::{ModelProvider, SavedModel, SettingValues};
 use crate::models::catalog::Kind;
 use crate::models::status::ModelStatus;
+use crate::settings::SettingKey;
+use crate::settings::integrations::{IntegrationKind, is_integration_on};
 
 /// The on-device provider: every model on this device belongs to it, in Providers and every picker.
 pub const ON_DEVICE_PROVIDER: &str = "on-device";
@@ -22,8 +24,6 @@ pub const LOCAL_PROVIDER_PREFIX: &str = "local:";
 pub const APPLE_INTELLIGENCE_PROVIDER: &str = "apple-intelligence";
 pub const APPLE_INTELLIGENCE_MODEL: &str = "apple-intelligence";
 const APPLE_INTELLIGENCE_NAME: &str = "Apple Intelligence";
-/// The setting that turns the Apple Intelligence integration on (`{ enabled }`).
-pub const APPLE_INTELLIGENCE_SETTING: &str = "appleIntelligenceIntegration";
 /// Apple Intelligence exists on Apple's platforms only.
 const HAS_APPLE_INTELLIGENCE: bool = cfg!(any(target_os = "macos", target_os = "ios"));
 
@@ -232,12 +232,9 @@ pub fn read_readiness(
     )
 }
 
-/// Whether an integration's switch is on (`{ enabled: true }`), on a device that has it.
+/// Whether the Apple Intelligence integration's switch is on, on a device that has it.
 pub fn is_apple_intelligence_enabled(settings: &SettingValues) -> bool {
-    HAS_APPLE_INTELLIGENCE
-        && settings
-            .get(APPLE_INTELLIGENCE_SETTING)
-            .is_some_and(|v| v["enabled"].as_bool().unwrap_or(false))
+    HAS_APPLE_INTELLIGENCE && is_integration_on(settings, IntegrationKind::AppleIntelligence)
 }
 
 /// Apple Intelligence as a provider entry (no key, one model).
@@ -325,7 +322,7 @@ pub fn resolve_summary_model(settings: &SettingValues, sources: &[ModelProvider]
 /// The Summary model's saved key: `analyzeModel`, else `chatModel` (an empty one counts as unset).
 pub fn read_summary_key(settings: &SettingValues) -> Option<&str> {
     let text = |key| super::get_setting_text(settings, key).filter(|s| !s.is_empty());
-    text("analyzeModel").or_else(|| text("chatModel"))
+    text(SettingKey::AnalyzeModel).or_else(|| text(SettingKey::ChatModel))
 }
 
 #[cfg(test)]

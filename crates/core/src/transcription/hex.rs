@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use crate::integrations::hex::{HexModel, HexStatus, get_hex_status};
-use crate::{Error, Result};
+use crate::{Error, Recovery, Result};
 
 /// Hex's downloaded models; none when Hex isn't known to run.
 pub fn list_installed_hex_models(status: Option<&HexStatus>) -> Vec<&HexModel> {
@@ -20,7 +20,10 @@ pub async fn find_default_hex_model(hex_data_dir: &Path) -> Result<String> {
         .first()
         .map(|m| m.id.clone())
         .ok_or_else(|| {
-            Error::SetupRequired("Hex isn't running or has no downloaded model. Open Hex, then retry.".into())
+            Error::setup_required(
+                Recovery::Retry,
+                "Hex isn't running or has no downloaded model. Open Hex, then retry.",
+            )
         })
 }
 

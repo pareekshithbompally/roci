@@ -42,6 +42,9 @@ use roci_core::models::usage::{UsageCall, log_usage};
 use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput};
 use roci_core::sessions::items::count_items;
 use roci_core::sessions::{self, SessionId};
+use roci_core::settings::SettingKey;
+use roci_core::settings::default_models::read_default_models;
+use roci_core::settings::values::get_value;
 use roci_core::transcription::meeting_live::MeetingLive;
 use roci_core::transcription::pipeline::CancelToken;
 use serde::{Deserialize, Serialize};
@@ -285,7 +288,9 @@ pub(crate) fn read_personalization(
     settings: &SettingValues,
     memories: Option<Vec<MemoryLine>>,
 ) -> PromptPersonalization {
-    let saved = settings.get("personalization").cloned().unwrap_or(Value::Null);
+    let saved = get_value(settings, SettingKey::Personalization)
+        .cloned()
+        .unwrap_or(Value::Null);
     let text = |value: &Value| value.as_str().map(str::to_string);
     let templates = saved
         .get("templates")
@@ -310,10 +315,9 @@ pub(crate) fn read_personalization(
 
 /// Memory is on unless the user turned it off.
 fn is_memory_on(settings: &SettingValues) -> bool {
-    settings
-        .get("personalization")
-        .and_then(|p| p["memory"]["enabled"].as_bool())
-        != Some(false)
+    roci_core::settings::personalization::read_personalization(settings)
+        .memory
+        .enabled
 }
 
 /// The Tools picker's switches (every tool on until turned off).
@@ -327,17 +331,13 @@ struct ToolChoices {
 }
 
 fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
-    let saved = settings.get("chatTools");
-    let on = |key: &str| saved.and_then(|s| s[key].as_bool()).unwrap_or(true);
+    let saved = read_default_models(settings).chat_tools;
     ToolChoices {
-        meetings: on("meetingTools"),
-        image: on("imageGeneration"),
-        views: on("resultViews"),
-        web_search: on("webSearch"),
-        disabled_mcp_tools: saved
-            .and_then(|s| s["disabledMcpTools"].as_array())
-            .map(|keys| keys.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-            .unwrap_or_default(),
+        meetings: saved.meeting_tools,
+        image: saved.image_generation,
+        views: saved.result_views,
+        web_search: saved.web_search,
+        disabled_mcp_tools: saved.disabled_mcp_tools.into_iter().collect(),
     }
 }
 
@@ -552,11 +552,12 @@ impl Backend {
         request.web_search = chosen.web_search;
         request.settings = chosen.model.settings.clone();
 
+        let defaults = read_default_models(&settings);
         let reply = Reply {
             backend: self.clone(),
             want: ChatExtrasWant {
-                title: is_new && settings.get("chatTitles").and_then(Value::as_bool) != Some(false),
-                suggestions: settings.get("followUps").and_then(Value::as_bool) != Some(false),
+                title: is_new && defaults.chat_titles,
+                suggestions: defaults.follow_ups,
             },
             chat,
             request,

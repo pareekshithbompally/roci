@@ -844,7 +844,9 @@ mod tests {
             meeting_id: "lost".into(),
         });
         for _ in 0..2_000 {
-            store.events().send_event(Event::SettingChanged { key: "noise".into() });
+            store.events().send_event(Event::SettingChanged {
+                key: crate::settings::SettingKey::Haptics,
+            });
         }
         // Subscribed after the flood, so this receiver doesn't lag too.
         let mut seen = store.events().subscribe_events();

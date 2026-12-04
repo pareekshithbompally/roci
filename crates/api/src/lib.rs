@@ -35,11 +35,14 @@ use roci_core::integrations::calendar::CalendarSource;
 use roci_core::integrations::hex::HexWatch;
 use roci_core::integrations::notifications::{Notifications, Notifier};
 use roci_core::library::DocumentReader;
+use roci_core::meetings::imports::ImportQueue;
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::{ModelProvider, SettingValues, read_setting_values};
 use roci_core::models::{Models, ModelsDev};
 use roci_core::search::Indexer;
 use roci_core::secrets::Secrets;
+use roci_core::settings::SettingKey;
+use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::speech::{Speech, VoiceRunner};
 use roci_core::store::Store;
 use roci_core::transcription::adapters::SpeechEngines;
@@ -59,22 +62,19 @@ pub use meetings::ImportInput;
 pub use models::LocalModelInfo;
 pub use recording::RecordInput;
 pub use sessions::SessionItem;
+pub use settings::{NotificationKindOffer, NotificationSettings};
 
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {
     pub use roci_core::search::SearchHit;
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
+    pub use roci_core::settings::default_models::DefaultModelsChange;
     pub use roci_core::settings::providers::ProviderUpsertInput;
     pub use roci_core::{KeychainItem, Paths};
 }
 
 use approvals::ChatApprovals;
 use events::OwnEvents;
-
-/// The Settings › Notifications kind for detected calls: muted, call detection idles.
-const DETECTED_CALLS_KIND: &str = "detectedCalls";
-/// The setting that holds Settings › Notifications.
-const NOTIFICATIONS_SETTING: &str = "notifications";
 
 /// What the app hands the backend at startup: where everything lives, the Keychain item for API keys, the app's
 /// display name (prompts name it), Hex's data folder, and the Apple frameworks the Mac app implements (docs/adr/0002;
@@ -157,6 +157,8 @@ pub(crate) struct Inner {
     pub(crate) replies: Mutex<Vec<(CancelToken, tokio::task::JoinHandle<()>)>>,
     pub(crate) approvals: Arc<ChatApprovals>,
     pub(crate) mcp: mcp::McpParts,
+    /// Imported meetings waiting for and running their pipeline (Settings › General › Imports).
+    pub(crate) imports: ImportQueue,
     /// Calendar meeting reminders, while there is a calendar to read: held so they run as long as the backend.
     #[expect(dead_code, reason = "held only to keep the reminders running")]
     pub(crate) meeting_reminders: Option<Arc<meeting_reminders::MeetingReminders>>,
@@ -241,6 +243,8 @@ impl Backend {
         }
         follow_notification_setting(&store, &notifications);
         engine::follow_engine_settings(&store);
+        let imports = ImportQueue::new(1);
+        imports.follow_settings(&store);
         if call_detection && let Err(error) = roci_core::meetings::call_detection::start_call_detection(&store) {
             tracing::error!("call detection not started: {error}");
         }
@@ -286,6 +290,7 @@ impl Backend {
                 replies: Mutex::default(),
                 approvals,
                 mcp,
+                imports,
                 meeting_reminders,
             }),
         })
@@ -398,7 +403,9 @@ fn apply_call_detection_mute(notifications: &Weak<Notifications>) {
         return;
     };
     if notifications.is_muted_known() {
-        roci_core::meetings::call_detection::set_call_detection_muted(notifications.is_muted(DETECTED_CALLS_KIND));
+        roci_core::meetings::call_detection::set_call_detection_muted(
+            notifications.is_muted(NotificationKind::DetectedCalls.as_str()),
+        );
     }
 }
 
@@ -410,7 +417,7 @@ fn follow_notification_setting(store: &Store, notifications: &Arc<Notifications>
     tokio::spawn(async move {
         loop {
             let reload = match events.recv().await {
-                Ok(Event::SettingChanged { key }) => key == NOTIFICATIONS_SETTING,
+                Ok(Event::SettingChanged { key }) => key == SettingKey::Notifications,
                 Ok(_) => false,
                 Err(RecvError::Lagged(_)) => true,
                 Err(RecvError::Closed) => return,

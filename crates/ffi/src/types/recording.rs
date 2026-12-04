@@ -8,7 +8,8 @@ use super::convert_all;
 /// What Record needs. `calendar_meta` is the calendar event as JSON text, stored with the meeting.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RecordInput {
-    pub source: CaptureSource,
+    /// None: Settings › General's capture source.
+    pub source: Option<CaptureSource>,
     pub title: String,
     pub calendar_event_id: Option<String>,
     pub calendar_meta: Option<String>,
@@ -17,7 +18,7 @@ pub struct RecordInput {
 impl From<RecordInput> for roci_api::RecordInput {
     fn from(input: RecordInput) -> Self {
         Self {
-            source: input.source.into(),
+            source: input.source.map(Into::into),
             title: input.title,
             calendar_event_id: input.calendar_event_id,
             calendar_meta: input.calendar_meta,
@@ -31,6 +32,16 @@ pub enum CaptureSource {
     System,
     Microphone,
     SystemAndMicrophone,
+}
+
+impl From<core_recording::CaptureSource> for CaptureSource {
+    fn from(source: core_recording::CaptureSource) -> Self {
+        match source {
+            core_recording::CaptureSource::System => Self::System,
+            core_recording::CaptureSource::Microphone => Self::Microphone,
+            core_recording::CaptureSource::SystemAndMicrophone => Self::SystemAndMicrophone,
+        }
+    }
 }
 
 impl From<CaptureSource> for core_recording::CaptureSource {

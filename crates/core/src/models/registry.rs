@@ -18,14 +18,12 @@ pub mod sources;
 pub mod spine;
 pub mod summary;
 
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::pricing::ModelPrice;
-use crate::Result;
 use crate::settings::providers::{ProviderRow, ProviderUpsertInput};
-use crate::settings::values::list_settings;
+pub use crate::settings::values::{SettingValues, get_setting_text, read_setting_values};
 use report::ModelReport;
 
 /// The user's corrections from a model's ⋯ menu; each set one wins over every source, the rest come from the sources.
@@ -191,28 +189,6 @@ impl ModelProvider {
             .and_then(|s| s["controller_props"]["value"].as_str())
             .unwrap_or_default()
     }
-}
-
-/// The saved settings, each value its JSON (a cleared one is `null`).
-pub type SettingValues = Map<String, Value>;
-
-/// Every saved setting with its JSON read; a value that isn't JSON is left out (logged).
-pub fn read_setting_values(conn: &Connection) -> Result<SettingValues> {
-    Ok(list_settings(conn)?
-        .into_iter()
-        .filter_map(|entry| match serde_json::from_str(&entry.value) {
-            Ok(value) => Some((entry.key, value)),
-            Err(error) => {
-                tracing::warn!("setting {} unreadable: {error}", entry.key);
-                None
-            }
-        })
-        .collect())
-}
-
-/// A setting's text; None when unset, cleared or not text.
-pub fn get_setting_text<'a>(settings: &'a SettingValues, key: &str) -> Option<&'a str> {
-    settings.get(key).and_then(Value::as_str)
 }
 
 #[cfg(test)]

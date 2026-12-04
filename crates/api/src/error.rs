@@ -1,6 +1,8 @@
-//! The one error the apps see (docs/adr/0007): a stable snake_case `code` they key their sentences on, and a `message`
-//! for logs. Core's and ai's codes pass through unchanged.
+//! The one error the apps see (docs/adr/0007): a stable snake_case `code` they key their sentences on, a `message`
+//! for logs, and the `recovery` when the user can do something about it (the app names the place and writes the
+//! words). Core's and ai's codes and recoveries pass through unchanged.
 
+use roci_core::Recovery;
 use serde::Serialize;
 
 /// Every failure at the API boundary.
@@ -12,6 +14,8 @@ pub struct ApiError {
     pub code: String,
     /// For logs; the app writes its own sentence from `code`.
     pub message: String,
+    /// What the user can do about it, set where the failure is raised.
+    pub recovery: Option<Recovery>,
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
@@ -21,6 +25,7 @@ impl ApiError {
         Self {
             code: code.into(),
             message: message.into(),
+            recovery: None,
         }
     }
 
@@ -32,13 +37,19 @@ impl ApiError {
 
 impl From<roci_core::Error> for ApiError {
     fn from(error: roci_core::Error) -> Self {
-        Self::new(error.code(), error.to_string())
+        Self {
+            recovery: error.recovery(),
+            ..Self::new(error.code(), error.to_string())
+        }
     }
 }
 
 impl From<roci_ai::Error> for ApiError {
     fn from(error: roci_ai::Error) -> Self {
-        Self::new(error.code(), error.to_string())
+        Self {
+            recovery: error.recovery(),
+            ..Self::new(error.code(), error.to_string())
+        }
     }
 }
 
@@ -58,7 +69,7 @@ pub(crate) fn describe_failure(error: &roci_ai::Error) -> String {
             | Core::ChecksumMismatch(m)
             | Core::Keychain(m)
             | Core::Unavailable(m)
-            | Core::SetupRequired(m)
+            | Core::SetupRequired { message: m, .. }
             | Core::Internal(m),
         )
         | Ai::Provider(m)
@@ -98,10 +109,13 @@ mod tests {
             (Core::ChecksumMismatch("x".into()).into(), "checksum_mismatch"),
             (Core::Keychain("x".into()).into(), "keychain"),
             (Core::Unavailable("x".into()).into(), "unavailable"),
-            (Core::SetupRequired("x".into()).into(), "setup_required"),
+            (Core::setup_required(Recovery::Retry, "x").into(), "setup_required"),
             (Core::Cancelled.into(), "cancelled"),
             (core().into(), "internal"),
-            (Ai::Core(Core::SetupRequired("x".into())).into(), "setup_required"),
+            (
+                Ai::Core(Core::setup_required(Recovery::Retry, "x")).into(),
+                "setup_required",
+            ),
             (Ai::Core(core()).into(), "internal"),
             (Ai::Provider("x".into()).into(), "provider"),
             (Ai::Network("x".into()).into(), "network"),
@@ -136,7 +150,7 @@ mod tests {
             | Core::ChecksumMismatch(_)
             | Core::Keychain(_)
             | Core::Unavailable(_)
-            | Core::SetupRequired(_)
+            | Core::SetupRequired { .. }
             | Core::Cancelled
             | Core::Internal(_) => {}
         };
@@ -152,5 +166,29 @@ mod tests {
             | Ai::InvalidInput(_)
             | Ai::Cancelled => {}
         };
+    }
+
+    #[test]
+    fn the_recovery_crosses_from_where_the_failure_was_raised() {
+        use roci_core::Error as Core;
+        use roci_core::settings::default_models::ModelChoiceJob;
+        let choose = Recovery::ChooseModel {
+            job: ModelChoiceJob::Summary,
+        };
+        let error = ApiError::from(Core::setup_required(choose.clone(), "Choose one"));
+        assert_eq!(error.recovery, Some(choose));
+        assert_eq!(
+            ApiError::from(Core::ChecksumMismatch("x".into())).recovery,
+            Some(Recovery::DownloadAgain)
+        );
+        assert_eq!(
+            ApiError::from(Core::Keychain("x".into())).recovery,
+            Some(Recovery::AllowKeychain)
+        );
+        assert_eq!(
+            ApiError::from(roci_ai::Error::Network("x".into())).recovery,
+            Some(Recovery::Retry)
+        );
+        assert_eq!(ApiError::from(Core::NotFound("x".into())).recovery, None);
     }
 }

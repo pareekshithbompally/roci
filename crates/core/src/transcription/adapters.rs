@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::Transcription;
 use super::apple::{AppleSpeech, transcribe_with_apple_speech};
 use super::audio::encode_wav;
-use super::catalog::{CHOOSE_SPEECH_MODEL, HEX_PROVIDER, SpeechAdapter, find_speech_adapter};
+use super::catalog::{CHOOSE_SPEECH_MODEL, CHOOSE_TRANSCRIPTION, HEX_PROVIDER, SpeechAdapter, find_speech_adapter};
 use super::hex::{describe_hex_error, find_default_hex_model};
 use super::types::{SpeechSelection, TranscriptResult};
 use super::vad::SpeechSpan;
@@ -87,11 +87,14 @@ pub async fn prepare_speech_job(
     language: &str,
 ) -> Result<SpeechJob> {
     let adapter = find_speech_adapter(selection).ok_or_else(|| {
-        Error::SetupRequired(format!(
-            "{} \"{}\" can't transcribe audio. Choose a speech model in Settings › Default Models.",
-            get_provider_title(&selection.provider, &[]),
-            selection.model
-        ))
+        Error::setup_required(
+            CHOOSE_TRANSCRIPTION,
+            format!(
+                "{} \"{}\" can't transcribe audio. Choose a speech model in Settings › Default Models.",
+                get_provider_title(&selection.provider, &[]),
+                selection.model
+            ),
+        )
     })?;
     let model = if selection.model.is_empty() && selection.provider == HEX_PROVIDER {
         find_default_hex_model(&engines.hex_data_dir).await?
@@ -99,7 +102,7 @@ pub async fn prepare_speech_job(
         selection.model.clone()
     };
     if model.is_empty() {
-        return Err(Error::SetupRequired(CHOOSE_SPEECH_MODEL.into()));
+        return Err(Error::setup_required(CHOOSE_TRANSCRIPTION, CHOOSE_SPEECH_MODEL));
     }
     Ok(SpeechJob {
         engines: engines.clone(),
@@ -179,9 +182,10 @@ pub(super) fn describe_on_device_error(error: Error, model: &str) -> Error {
         Error::NotFound(message) if message.ends_with("isn't downloaded") => Error::NotFound(format!(
             "{model} isn't downloaded. Download it in Settings › Default Models."
         )),
-        Error::NotFound(message) if message.starts_with("unknown model") => {
-            Error::SetupRequired("Choose a speech model in Settings › Default Models.".into())
-        }
+        Error::NotFound(message) if message.starts_with("unknown model") => Error::setup_required(
+            CHOOSE_TRANSCRIPTION,
+            "Choose a speech model in Settings › Default Models.",
+        ),
         Error::InvalidInput(message) if message.contains("choose its language") => Error::InvalidInput(format!(
             "{model} doesn't take this language. Choose the one you speak in Settings › Personalization › Vocabulary."
         )),
@@ -272,7 +276,7 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(matches!(error, Error::SetupRequired(_)));
+        assert!(matches!(error, Error::SetupRequired { .. }));
     }
 
     pub(crate) fn test_paths() -> Paths {

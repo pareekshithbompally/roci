@@ -64,6 +64,18 @@ impl Error {
     }
 }
 
+impl Error {
+    /// What the user can do about it, when there is something: core's recovery, or try again when the provider
+    /// couldn't be reached.
+    pub fn recovery(&self) -> Option<roci_core::Recovery> {
+        match self {
+            Error::Core(error) => error.recovery(),
+            Error::Network(_) => Some(roci_core::Recovery::Retry),
+            _ => None,
+        }
+    }
+}
+
 impl From<serde_json::Error> for Error {
     fn from(error: serde_json::Error) -> Self {
         Error::InvalidOutput(error.to_string())
@@ -76,7 +88,10 @@ mod tests {
 
     #[test]
     fn core_errors_keep_their_code() {
-        let error = Error::from(roci_core::Error::SetupRequired("add a key".into()));
+        let error = Error::from(roci_core::Error::setup_required(
+            roci_core::Recovery::Retry,
+            "add a key",
+        ));
         assert_eq!(error.code(), "setup_required");
         assert_eq!(Error::ContextTooLong("x".into()).code(), "context_too_long");
     }

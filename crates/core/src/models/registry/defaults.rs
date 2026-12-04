@@ -8,18 +8,16 @@ use super::keys::{ModelRef, make_model_key};
 use super::profile::read_profile;
 use super::records::fits_job;
 use super::report::ListedModel;
-use super::sources::{
-    APPLE_INTELLIGENCE_MODEL, APPLE_INTELLIGENCE_PROVIDER, APPLE_INTELLIGENCE_SETTING, is_local_provider,
-};
+use super::sources::{APPLE_INTELLIGENCE_MODEL, APPLE_INTELLIGENCE_PROVIDER, is_local_provider};
 use super::spine::ModelJob;
 use super::{SavedModel, SettingValues};
 use crate::models::facts::Catalog;
+use crate::settings::SettingKey;
+use crate::speech::SYSTEM_VOICES;
 
 /// Apple's own speech recognition, offered by the Apple Intelligence integration.
 const APPLE_SPEECH_PROVIDER: &str = "apple-intelligence";
 const APPLE_SPEECH_MODEL: &str = "apple-speech";
-/// The system voices' read-aloud engine (`macos` predates iPhone support and stays, so saved choices keep working).
-const SYSTEM_VOICES_ENGINE: &str = "macos";
 
 /// One model id per job a provider offers together; a job left out has none of the provider's.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -192,15 +190,18 @@ fn optional_text(text: Option<&str>) -> Value {
 pub fn make_speech_settings(model: Option<&ModelRef>) -> SettingValues {
     let mut settings = SettingValues::new();
     settings.insert(
-        "transcriptionProvider".into(),
+        SettingKey::TranscriptionProvider.to_string(),
         optional_text(model.map(|m| m.provider.as_str())),
     );
     settings.insert(
-        "transcriptionModel".into(),
+        SettingKey::TranscriptionModel.to_string(),
         json!(model.map_or("", |m| m.model.as_str())),
     );
     if is_apple_speech(model) {
-        settings.insert(APPLE_INTELLIGENCE_SETTING.into(), json!({ "enabled": true }));
+        settings.insert(
+            SettingKey::AppleIntelligenceIntegration.to_string(),
+            json!({ "enabled": true }),
+        );
     }
     settings
 }
@@ -209,24 +210,24 @@ pub fn make_speech_settings(model: Option<&ModelRef>) -> SettingValues {
 pub fn make_default_settings(defaults: &SetupDefaults) -> SettingValues {
     let chat = defaults.chat.as_ref().map(make_model_key).unwrap_or_default();
     let mut settings = SettingValues::new();
-    settings.insert("chatModel".into(), json!(chat));
-    settings.insert("analyzeModel".into(), json!(chat));
+    settings.insert(SettingKey::ChatModel.to_string(), json!(chat));
+    settings.insert(SettingKey::AnalyzeModel.to_string(), json!(chat));
     settings.insert(
-        "readAloudEngine".into(),
+        SettingKey::ReadAloudEngine.to_string(),
         json!(
             defaults
                 .read_aloud
                 .as_ref()
-                .map_or_else(|| SYSTEM_VOICES_ENGINE.to_string(), make_model_key)
+                .map_or_else(|| SYSTEM_VOICES.to_string(), make_model_key)
         ),
     );
-    settings.insert("readAloudVoice".into(), Value::Null);
+    settings.insert(SettingKey::ReadAloudVoice.to_string(), Value::Null);
     settings.insert(
-        "imageProvider".into(),
+        SettingKey::ImageProvider.to_string(),
         optional_text(defaults.images.as_ref().map(|m| m.provider.as_str())),
     );
     settings.insert(
-        "imageModel".into(),
+        SettingKey::ImageModel.to_string(),
         optional_text(defaults.images.as_ref().map(|m| m.model.as_str())),
     );
     if !is_apple_speech(defaults.transcription.as_ref()) {
@@ -237,7 +238,10 @@ pub fn make_default_settings(defaults: &SetupDefaults) -> SettingValues {
         .as_ref()
         .is_some_and(|c| c.provider == APPLE_INTELLIGENCE_PROVIDER)
     {
-        settings.insert(APPLE_INTELLIGENCE_SETTING.into(), json!({ "enabled": true }));
+        settings.insert(
+            SettingKey::AppleIntelligenceIntegration.to_string(),
+            json!({ "enabled": true }),
+        );
     }
     settings
 }
@@ -249,15 +253,16 @@ pub fn is_defaults_in_use(settings: &SettingValues, defaults: &SetupDefaults) ->
     }
     let mut expected = make_default_settings(defaults);
     let speech = make_speech_settings(defaults.transcription.as_ref());
-    for key in ["transcriptionProvider", "transcriptionModel"] {
-        if let Some(value) = speech.get(key) {
-            expected.insert(key.into(), value.clone());
+    for key in [SettingKey::TranscriptionProvider, SettingKey::TranscriptionModel] {
+        if let Some(value) = speech.get(key.as_str()) {
+            expected.insert(key.to_string(), value.clone());
         }
     }
     let set = |value: Option<&Value>| value.filter(|v| !v.is_null()).cloned();
+    let ignored = [SettingKey::AppleIntelligenceIntegration, SettingKey::ReadAloudVoice].map(SettingKey::as_str);
     expected
         .iter()
-        .filter(|(key, _)| *key != APPLE_INTELLIGENCE_SETTING && *key != "readAloudVoice")
+        .filter(|(key, _)| !ignored.contains(&key.as_str()))
         .all(|(key, value)| set(settings.get(key)) == set(Some(value)))
 }
 

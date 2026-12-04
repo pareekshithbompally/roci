@@ -20,7 +20,7 @@ use crate::{Error, Paths, Result};
 pub use voice_model::samples_of;
 
 /// The system voices' engine (its id predates iPhone support); every other engine id is a downloaded voice model.
-const SYSTEM_VOICES: &str = "macos";
+pub const SYSTEM_VOICES: &str = "macos";
 
 /// A voice an engine can speak in: `id` is passed back to speak with it.
 #[derive(Debug, Clone, Serialize)]

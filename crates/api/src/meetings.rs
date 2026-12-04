@@ -42,8 +42,9 @@ pub struct ImportInput {
 }
 
 impl Backend {
-    /// Creates a meeting from an import and starts its pipeline in the background: a recording is transcribed then
-    /// summarized, a transcript summarized. Progress comes as the usual events. Returns the meeting's id.
+    /// Creates a meeting from an import and starts its pipeline in the background once the import queue gives it a
+    /// turn: a recording is transcribed then summarized, a transcript summarized. Progress comes as the usual events.
+    /// Returns the meeting's id.
     pub async fn import_meeting(&self, input: ImportInput) -> ApiResult<String> {
         let id = roci_core::new_id();
         let (source, status, recording_filename, transcript) = match (&input.audio_path, &input.transcript) {
@@ -102,7 +103,10 @@ impl Backend {
         .await?;
         let backend = self.clone();
         let started = id.clone();
+        let imports = self.inner.imports.clone();
         tokio::spawn(async move {
+            // At most Settings › General's imports at once run their pipeline; the rest wait their turn.
+            let _turn = imports.acquire_slot().await;
             if let Err(error) = backend.run_meeting(started).await {
                 tracing::warn!("an imported meeting's pipeline failed: {}", error.message);
             }

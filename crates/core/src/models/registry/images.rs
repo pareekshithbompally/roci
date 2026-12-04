@@ -8,7 +8,9 @@ use super::sources::{ResolvedModel, resolve_provider_model};
 use super::spine::ModelJob;
 use super::{ModelProvider, SettingValues, get_setting_text};
 use crate::models::facts::Catalog;
-use crate::{Error, Result};
+use crate::settings::SettingKey;
+use crate::settings::default_models::ModelChoiceJob;
+use crate::{Error, Recovery, Result};
 
 /// Providers the app makes images with; their models are the ones the user added.
 const IMAGE_ENGINES: &[&str] = &["openai", "gemini"];
@@ -43,9 +45,9 @@ pub fn list_image_model_options(catalog: &Catalog, providers: &[ModelProvider]) 
 }
 
 /// The chosen image model's provider and model, when both are set.
-fn read_image_choice(settings: &SettingValues) -> Option<(&str, &str)> {
+pub fn read_image_choice(settings: &SettingValues) -> Option<(&str, &str)> {
     let text = |key| get_setting_text(settings, key).filter(|s| !s.is_empty());
-    Some((text("imageProvider")?, text("imageModel")?))
+    Some((text(SettingKey::ImageProvider)?, text(SettingKey::ImageModel)?))
 }
 
 /// Chat can make images: an image model is chosen.
@@ -55,12 +57,24 @@ pub fn has_image_model(settings: &SettingValues) -> bool {
 
 /// The chosen image model with its key; `Error::SetupRequired` with the user-facing reason when it can't run.
 pub fn resolve_image_model(settings: &SettingValues, providers: &[ModelProvider]) -> Result<ResolvedModel> {
-    let (provider, model) =
-        read_image_choice(settings).ok_or_else(|| Error::SetupRequired(CHOOSE_IMAGE_MODEL.into()))?;
+    let choose = || {
+        Error::setup_required(
+            Recovery::ChooseModel {
+                job: ModelChoiceJob::Image,
+            },
+            CHOOSE_IMAGE_MODEL,
+        )
+    };
+    let (provider, model) = read_image_choice(settings).ok_or_else(choose)?;
     if let Some(error) = find_credentials_error(provider, providers) {
-        return Err(Error::SetupRequired(error));
+        return Err(Error::setup_required(
+            Recovery::AddApiKey {
+                provider: provider.to_string(),
+            },
+            error,
+        ));
     }
-    resolve_provider_model(provider, model, providers).ok_or_else(|| Error::SetupRequired(CHOOSE_IMAGE_MODEL.into()))
+    resolve_provider_model(provider, model, providers).ok_or_else(choose)
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use roci_api::types::{ItemFilter, ItemKind, KeychainItem, Paths, ProviderUpsertInput};
+use roci_api::types::{DefaultModelsChange, ItemFilter, ItemKind, KeychainItem, Paths, ProviderUpsertInput};
 use roci_api::{ApiError, Backend, BackendConfig, ChatEvent, ChatInput};
 
 const BUNDLE_ID: &str = env!("IDENTITY_BUNDLE_ID");
@@ -126,8 +126,9 @@ async fn choose_chat_model(backend: &Backend, model: &str, base_url: Option<Stri
             data: Some(serde_json::json!({ "models": [{ "id": model_id }] }).to_string()),
         })
         .await?;
-    let value = serde_json::to_string(model).map_err(|e| ApiError::new("invalid_input", e.to_string()))?;
-    backend.set_setting("chatModel".into(), value).await
+    backend
+        .update_default_models(DefaultModelsChange::SetChatModel(model.to_string()))
+        .await
 }
 
 async fn run_chat(

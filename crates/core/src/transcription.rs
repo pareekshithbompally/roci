@@ -220,7 +220,7 @@ pub(crate) fn describe_error(error: &Error) -> String {
         | Error::ChecksumMismatch(m)
         | Error::Keychain(m)
         | Error::Unavailable(m)
-        | Error::SetupRequired(m)
+        | Error::SetupRequired { message: m, .. }
         | Error::Internal(m) => m.clone(),
         Error::Io(_) | Error::Cancelled => error.to_string(),
     }

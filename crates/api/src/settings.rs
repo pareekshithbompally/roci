@@ -1,4 +1,7 @@
 //! Settings, storage, and the integrations the Mac app drives: notifications, the calendar, call detection and Hex.
+//!
+//! Each settings area is read as a typed value and changed by one typed change (`core::settings`); raw JSON text
+//! (`list_settings`, `get_setting`, `set_setting`) is for the developer CLI only.
 
 use std::collections::HashMap;
 
@@ -7,19 +10,148 @@ use roci_core::integrations::hex::{self, HexMeeting, HexMeetingDetail, HexStatus
 use roci_core::integrations::notifications::{NotificationStatus, Response};
 use roci_core::meetings::call_detection;
 use roci_core::meetings::call_links::fill_call_links;
+use roci_core::models::registry::defaults::{
+    OnDeviceSet, find_offered_defaults, get_on_device_set, make_default_settings, make_speech_settings,
+};
+use roci_core::models::registry::report::ListedModel;
+use roci_core::settings::default_models::{DefaultModels, DefaultModelsChange, list_patches, read_default_models};
+use roci_core::settings::general::{GeneralChange, GeneralSettings, read_general};
+use roci_core::settings::integrations::{IntegrationChange, IntegrationKind, IntegrationSetting, read_integration};
+use roci_core::settings::notification_prefs::{
+    MEETING_LEAD_MINUTES_OPTIONS, NotificationKind, NotificationPrefs, NotificationsChange, read_notification_prefs,
+};
 use roci_core::settings::values::{self, SettingsEntry, SettingsSetInput};
+use roci_core::settings::{self as core_settings, read_settings, update_settings};
 use roci_core::store::retention::{PurgeResult, purge_storage};
 use roci_core::store::usage::{StorageUsage, get_storage_usage};
 
 use crate::events::ApiEvent;
-use crate::{ApiError, ApiResult, Backend};
+use crate::{ApiError, ApiResult, Backend, Capabilities};
+
+/// Settings › Notifications: the switches, the kinds this device offers in their order, and the lead times offered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotificationSettings {
+    pub prefs: NotificationPrefs,
+    pub kinds: Vec<NotificationKindOffer>,
+    pub meeting_lead_minutes_options: Vec<u32>,
+}
+
+/// A kind of notification, and whether this device can send it (a kind it can't is not shown).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotificationKindOffer {
+    pub kind: NotificationKind,
+    pub available: bool,
+}
+
+/// Whether this device sends `kind`: meeting reminders need a calendar, detected calls call detection, model downloads
+/// the on-device engine.
+fn is_kind_available(kind: NotificationKind, capabilities: &Capabilities) -> bool {
+    match kind {
+        NotificationKind::MeetingReminders => capabilities.calendar,
+        NotificationKind::DetectedCalls => capabilities.call_detection,
+        NotificationKind::ModelDownloads => capabilities.llama_server,
+        NotificationKind::RecordingReady
+        | NotificationKind::HexImports
+        | NotificationKind::ChatReplies
+        | NotificationKind::TodoReminders => true,
+    }
+}
 
 impl Backend {
-    /// Every saved setting, its value as JSON text.
+    /// Settings › General.
+    pub async fn get_general(&self) -> ApiResult<GeneralSettings> {
+        Ok(read_general(&read_settings(self.store()).await?))
+    }
+
+    pub async fn update_general(&self, change: GeneralChange) -> ApiResult<()> {
+        Ok(core_settings::update_general(self.store(), change).await?)
+    }
+
+    /// Settings › Default Models.
+    pub async fn get_default_models(&self) -> ApiResult<DefaultModels> {
+        Ok(read_default_models(&read_settings(self.store()).await?))
+    }
+
+    pub async fn update_default_models(&self, change: DefaultModelsChange) -> ApiResult<()> {
+        Ok(core_settings::update_default_models(self.store(), change).await?)
+    }
+
+    /// Makes `provider`'s default models (this device's `set`, where it has several) the default for every job, in one
+    /// change: chat and summaries, speech, read aloud and images.
+    pub async fn apply_default_set(&self, provider: String, set: Option<OnDeviceSet>) -> ApiResult<()> {
+        let (_, providers) = self.read_settings_and_providers().await?;
+        let saved: Vec<ListedModel> = providers
+            .iter()
+            .find(|p| p.provider == provider)
+            .map(|p| {
+                p.models
+                    .iter()
+                    .map(|m| ListedModel {
+                        report: m.reported.clone().unwrap_or_default(),
+                        ..ListedModel::new(&m.id)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let set = set.map(get_on_device_set);
+        let catalog = self.inner.models_dev.get_catalog();
+        let defaults = find_offered_defaults(
+            &catalog,
+            &provider,
+            &saved,
+            self.inner.apple_speech.is_some(),
+            set.as_ref(),
+        );
+        if defaults.chat.is_none() {
+            return Err(ApiError::new(
+                "not_found",
+                format!("{provider} offers no default chat model"),
+            ));
+        }
+        let mut values = make_default_settings(&defaults);
+        values.extend(make_speech_settings(defaults.transcription.as_ref()));
+        update_settings(self.store(), move |_| list_patches(values)).await?;
+        Ok(())
+    }
+
+    /// Settings › Notifications.
+    pub async fn get_notifications(&self) -> ApiResult<NotificationSettings> {
+        let prefs = read_notification_prefs(&read_settings(self.store()).await?);
+        let capabilities = self.capabilities();
+        Ok(NotificationSettings {
+            prefs,
+            kinds: NotificationKind::ALL
+                .into_iter()
+                .map(|kind| NotificationKindOffer {
+                    kind,
+                    available: is_kind_available(kind, &capabilities),
+                })
+                .collect(),
+            meeting_lead_minutes_options: MEETING_LEAD_MINUTES_OPTIONS.to_vec(),
+        })
+    }
+
+    pub async fn update_notifications(&self, change: NotificationsChange) -> ApiResult<()> {
+        Ok(core_settings::update_notifications(self.store(), change).await?)
+    }
+
+    /// An integration's switch and the fields it carries.
+    pub async fn get_integration(&self, kind: IntegrationKind) -> ApiResult<IntegrationSetting> {
+        Ok(read_integration(&read_settings(self.store()).await?, kind))
+    }
+
+    pub async fn update_integration(&self, kind: IntegrationKind, change: IntegrationChange) -> ApiResult<()> {
+        Ok(core_settings::update_integration(self.store(), kind, change).await?)
+    }
+}
+
+impl Backend {
+    /// Every saved setting, its value as JSON text (the developer CLI).
     pub async fn list_settings(&self) -> ApiResult<Vec<SettingsEntry>> {
         Ok(self.store().run_blocking(|conn| values::list_settings(conn)).await?)
     }
 
+    /// A setting's value as JSON text (the developer CLI).
     pub async fn get_setting(&self, key: String) -> ApiResult<Option<String>> {
         Ok(self
             .store()
@@ -27,7 +159,7 @@ impl Backend {
             .await?)
     }
 
-    /// Saves a setting (its value as JSON text) and announces it (`SettingChanged`).
+    /// Saves a setting's raw JSON text and announces it (`SettingChanged`): the developer CLI only.
     pub async fn set_setting(&self, key: String, value: String) -> ApiResult<()> {
         Ok(roci_core::settings::set_setting(self.store(), SettingsSetInput { key, value }).await?)
     }
@@ -120,5 +252,202 @@ impl Backend {
             .inner
             .hex_watch
             .set_hex_watch(on, self.inner.hex_data_dir.clone(), self.inner.events.clone())?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use roci_core::recording::CaptureSource;
+    use roci_core::settings::default_models::ReadAloudEngine;
+    use roci_core::settings::general::Transcribe;
+
+    use super::*;
+    use crate::testing::start_test_backend;
+
+    /// Waits for a follower to apply a change (it runs on its own task).
+    async fn eventually(check: impl Fn() -> bool) -> bool {
+        for _ in 0..100 {
+            if check() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn the_transcribe_choice_and_capture_source_reach_recording() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        let plan = backend.read_recording_plan(None).await.unwrap();
+        assert_eq!(plan.source, CaptureSource::SystemAndMicrophone);
+        assert_eq!(plan.transcribe, Transcribe::Manual);
+
+        backend
+            .update_general(GeneralChange::SetTranscribe(Transcribe::Live))
+            .await
+            .unwrap();
+        backend
+            .update_general(GeneralChange::SetCaptureSource(CaptureSource::Microphone))
+            .await
+            .unwrap();
+        let plan = backend.read_recording_plan(None).await.unwrap();
+        assert!(plan.transcribe.is_live() && plan.transcribe.transcribes_on_stop());
+        assert_eq!(plan.source, CaptureSource::Microphone);
+        // The caller's source wins over the setting's.
+        let plan = backend.read_recording_plan(Some(CaptureSource::System)).await.unwrap();
+        assert_eq!(plan.source, CaptureSource::System);
+
+        backend
+            .update_general(GeneralChange::SetTranscribe(Transcribe::After))
+            .await
+            .unwrap();
+        let plan = backend.read_recording_plan(None).await.unwrap();
+        assert!(!plan.transcribe.is_live() && plan.transcribe.transcribes_on_stop());
+        assert_eq!(backend.get_general().await.unwrap().transcribe, Transcribe::After);
+    }
+
+    #[tokio::test]
+    async fn imports_at_once_reaches_the_import_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        let imports = backend.inner.imports.clone();
+        assert!(eventually(|| imports.get_limit() == 1).await);
+        backend
+            .update_general(GeneralChange::SetImportsAtOnce(3))
+            .await
+            .unwrap();
+        assert!(eventually(|| imports.get_limit() == 3).await);
+        assert_eq!(backend.get_general().await.unwrap().imports_at_once(), 3);
+        backend
+            .update_general(GeneralChange::SetImportsAtOnce(1))
+            .await
+            .unwrap();
+        assert!(eventually(|| imports.get_limit() == 1).await);
+    }
+
+    #[tokio::test]
+    async fn a_muted_kind_reaches_the_notifications() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        let notifications = backend.inner.notifications.clone();
+        assert!(!notifications.is_muted(NotificationKind::RecordingReady.as_str()));
+        backend
+            .update_notifications(NotificationsChange::SetKind {
+                kind: NotificationKind::RecordingReady,
+                on: false,
+            })
+            .await
+            .unwrap();
+        assert!(eventually(|| notifications.is_muted(NotificationKind::RecordingReady.as_str())).await);
+        let settings = backend.get_notifications().await.unwrap();
+        assert!(!settings.prefs.recording_ready);
+        assert_eq!(settings.meeting_lead_minutes_options, vec![1, 2, 5, 10]);
+        // No calendar and no call detection here: those kinds aren't offered; the rest are, in order.
+        let offered: Vec<(NotificationKind, bool)> = settings.kinds.iter().map(|k| (k.kind, k.available)).collect();
+        assert_eq!(offered[0], (NotificationKind::MeetingReminders, false));
+        assert_eq!(offered[1], (NotificationKind::DetectedCalls, false));
+        assert_eq!(offered[2], (NotificationKind::RecordingReady, true));
+        assert_eq!(offered.len(), 7);
+    }
+
+    #[tokio::test]
+    async fn the_model_directory_is_saved_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        assert_eq!(backend.get_model_directory().await.unwrap(), None);
+        let folder = dir.path().join("my-models").to_string_lossy().into_owned();
+        let set = backend.set_model_directory(Some(folder.clone())).await;
+        // The directory in use is process-wide: back to the app's own before anything else can fail.
+        let reset = backend.set_model_directory(None).await;
+        set.unwrap();
+        reset.unwrap();
+        let mut events = backend.store().events().subscribe_events();
+        backend.set_model_directory(Some(folder.clone())).await.unwrap();
+        let saved = backend.get_model_directory().await;
+        backend.set_model_directory(None).await.unwrap();
+        assert_eq!(saved.unwrap(), Some(folder));
+        assert_eq!(
+            events.try_recv().unwrap(),
+            roci_core::events::Event::SettingChanged {
+                key: roci_core::settings::SettingKey::ModelDirectory
+            }
+        );
+        assert_eq!(backend.get_model_directory().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn the_read_aloud_choice_reaches_speech() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        assert_eq!(
+            backend.read_read_aloud().await.unwrap().engine,
+            ReadAloudEngine::SystemVoices
+        );
+        let soprano = ReadAloudEngine::Model { id: "soprano".into() };
+        backend
+            .update_default_models(DefaultModelsChange::SetReadAloudEngine(soprano.clone()))
+            .await
+            .unwrap();
+        backend
+            .update_default_models(DefaultModelsChange::SetReadAloudVoice(Some("tara".into())))
+            .await
+            .unwrap();
+        let read = backend.read_read_aloud().await.unwrap();
+        assert_eq!(read.engine, soprano);
+        assert_eq!(read.voice.as_deref(), Some("tara"));
+    }
+
+    #[tokio::test]
+    async fn a_default_set_is_applied_in_one_change_keeping_unknown_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        backend
+            .set_setting(
+                "appleIntelligenceIntegration".into(),
+                r#"{"enabled":false,"zzUnknown":1}"#.into(),
+            )
+            .await
+            .unwrap();
+        backend.apply_default_set("gemini".into(), None).await.unwrap();
+        let models = backend.get_default_models().await.unwrap();
+        assert_eq!(models.chat_model, "gemini::gemini-3.1-flash-lite");
+        assert_eq!(models.analyze_model, "gemini::gemini-3.1-flash-lite");
+        assert_eq!(
+            models.image,
+            Some(roci_core::models::registry::keys::ModelRef::new(
+                "gemini",
+                "gemini-3.1-flash-lite-image"
+            ))
+        );
+        let saved = backend
+            .get_setting("appleIntelligenceIntegration".into())
+            .await
+            .unwrap();
+        assert!(saved.unwrap().contains("zzUnknown"));
+        assert!(
+            backend
+                .apply_default_set("no-such-provider".into(), None)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn an_integration_switch_is_read_back_and_feeds_speech() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        backend
+            .update_integration(IntegrationKind::Hex, IntegrationChange::SetEnabled(true))
+            .await
+            .unwrap();
+        assert!(backend.get_integration(IntegrationKind::Hex).await.unwrap().enabled);
+        let saved = read_settings(backend.store()).await.unwrap();
+        assert!(roci_core::settings::integrations::is_integration_on(
+            &saved,
+            IntegrationKind::Hex
+        ));
     }
 }

@@ -3,7 +3,8 @@
 
 use super::ModelProvider;
 use super::sources::{ResolvedModel, get_provider_title, read_provider_credentials, resolve_provider_model};
-use crate::{Error, Result};
+use crate::settings::default_models::ModelChoiceJob;
+use crate::{Error, Recovery, Result};
 
 /// Why a keyed provider can't run (off, or no API key), or None when it can.
 pub fn find_credentials_error(provider_id: &str, providers: &[ModelProvider]) -> Option<String> {
@@ -25,10 +26,21 @@ pub fn find_credentials_error(provider_id: &str, providers: &[ModelProvider]) ->
 /// can't run.
 pub fn resolve_speech_model(provider_id: &str, model_id: &str, providers: &[ModelProvider]) -> Result<ResolvedModel> {
     if let Some(error) = find_credentials_error(provider_id, providers) {
-        return Err(Error::SetupRequired(error));
+        return Err(Error::setup_required(
+            Recovery::AddApiKey {
+                provider: provider_id.to_string(),
+            },
+            error,
+        ));
     }
-    resolve_provider_model(provider_id, model_id, providers)
-        .ok_or_else(|| Error::SetupRequired("Choose a transcription model in Settings › Default Models.".into()))
+    resolve_provider_model(provider_id, model_id, providers).ok_or_else(|| {
+        Error::setup_required(
+            Recovery::ChooseModel {
+                job: ModelChoiceJob::ReadAloud,
+            },
+            "Choose a transcription model in Settings › Default Models.",
+        )
+    })
 }
 
 #[cfg(test)]

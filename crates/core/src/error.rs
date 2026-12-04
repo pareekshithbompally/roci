@@ -1,4 +1,28 @@
-//! Core's one error type. Every code is stable snake_case: the api crate passes it on as `ApiError.code`.
+//! Core's one error type. Every code is stable snake_case: the api crate passes it on as `ApiError.code`, with the
+//! error's recovery: what the user can do about it, as a fact the app turns into words and a place to go.
+
+use serde::Serialize;
+
+use crate::settings::default_models::ModelChoiceJob;
+use crate::settings::integrations::IntegrationKind;
+
+/// What the user can do about a failure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum Recovery {
+    /// Add (or fix) the provider's API key in Settings › Providers.
+    AddApiKey { provider: String },
+    /// Choose a model for the job in Settings › Default Models.
+    ChooseModel { job: ModelChoiceJob },
+    /// Turn the integration on.
+    EnableIntegration { kind: IntegrationKind },
+    /// Try again (the network, or an app that wasn't running).
+    Retry,
+    /// Download the model again (its files are damaged).
+    DownloadAgain,
+    /// Let the app use its Keychain item.
+    AllowKeychain,
+}
 
 /// Every core failure.
 #[derive(Debug, thiserror::Error)]
@@ -23,9 +47,10 @@ pub enum Error {
     Keychain(String),
     #[error("unavailable: {0}")]
     Unavailable(String),
-    /// The user must set something up first (a model to choose, an API key to add); the message says what.
-    #[error("setup required: {0}")]
-    SetupRequired(String),
+    /// The user must set something up first (a model to choose, an API key to add): the message says what, the
+    /// recovery where.
+    #[error("setup required: {message}")]
+    SetupRequired { message: String, recovery: Recovery },
     #[error("cancelled")]
     Cancelled,
     #[error("{0}")]
@@ -48,9 +73,29 @@ impl Error {
             Error::ChecksumMismatch(_) => "checksum_mismatch",
             Error::Keychain(_) => "keychain",
             Error::Unavailable(_) => "unavailable",
-            Error::SetupRequired(_) => "setup_required",
+            Error::SetupRequired { .. } => "setup_required",
             Error::Cancelled => "cancelled",
             Error::Internal(_) => "internal",
+        }
+    }
+}
+
+impl Error {
+    pub fn setup_required(recovery: Recovery, message: impl Into<String>) -> Self {
+        Error::SetupRequired {
+            message: message.into(),
+            recovery,
+        }
+    }
+
+    /// What the user can do about it, when there is something.
+    pub fn recovery(&self) -> Option<Recovery> {
+        match self {
+            Error::SetupRequired { recovery, .. } => Some(recovery.clone()),
+            Error::Network(_) => Some(Recovery::Retry),
+            Error::ChecksumMismatch(_) => Some(Recovery::DownloadAgain),
+            Error::Keychain(_) => Some(Recovery::AllowKeychain),
+            _ => None,
         }
     }
 }

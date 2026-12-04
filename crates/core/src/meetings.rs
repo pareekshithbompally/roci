@@ -1,4 +1,5 @@
-//! Meetings and what belongs to them: transcripts, summaries, notes, categories, to-dos and reminders.
+//! Meetings and what belongs to them: transcripts, summaries, notes, categories, to-dos and reminders, and the queue
+//! imports wait in.
 //!
 //! The submodules' functions take a connection and do one write or read (in one transaction where it writes more than
 //! one row). The functions here take the store: they run that work on the blocking pool, then announce the change
@@ -7,6 +8,7 @@
 pub mod call_detection;
 pub mod call_links;
 pub mod categories;
+pub mod imports;
 pub mod notes;
 pub mod records;
 pub mod reminder_schedule;

@@ -38,6 +38,8 @@ use roci_core::models::registry::sources::{
 use roci_core::models::registry::{ModelProvider, SettingValues, get_setting_text};
 use roci_core::models::status::ModelStatus;
 use roci_core::models::{Catalog, registry::profile::read_profile};
+use roci_core::settings::SettingKey;
+use roci_core::settings::default_models::ModelChoiceJob;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -111,7 +113,7 @@ pub fn resolve_chat_model(
 ) -> Option<ResolvedModel> {
     let sources = list_model_sources(providers, settings, local);
     let Some(locked) = locked else {
-        return resolve_model(get_setting_text(settings, "chatModel"), &sources);
+        return resolve_model(get_setting_text(settings, SettingKey::ChatModel), &sources);
     };
     // The locked model as its provider still lists it: a model removed since is gone, so the chat says so.
     let listed = sources
@@ -304,7 +306,12 @@ pub fn to_ai_error(error: ProviderError) -> Error {
         ProviderError::Http(_) | ProviderError::Stalled(_) => Error::Network(error.to_string()),
         ProviderError::InvalidAuthentication(_) => Error::Unauthorized(error.to_string()),
         // The model can't do what was asked: the user picks another in Settings.
-        ProviderError::UnsupportedOption(option) => Error::Core(roci_core::Error::SetupRequired(option.to_string())),
+        ProviderError::UnsupportedOption(option) => Error::Core(roci_core::Error::setup_required(
+            roci_core::Recovery::ChooseModel {
+                job: ModelChoiceJob::Chat,
+            },
+            option.to_string(),
+        )),
         ProviderError::Json(_) => Error::InvalidOutput(error.to_string()),
         other => apple_on_device::to_apple_error(&other).unwrap_or_else(|| Error::Provider(other.to_string())),
     }

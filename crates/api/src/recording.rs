@@ -5,23 +5,22 @@ use std::sync::Arc;
 
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::steps::Step;
-use roci_core::models::registry::read_setting_values;
 use roci_core::recording::permissions::{PermissionKind, PermissionState, get_permission_state};
 use roci_core::recording::{self, CaptureSource, MeetingSource, RecorderState, RecordingOptions, RecordingStart};
+use roci_core::settings::general::{Transcribe, read_general};
+use roci_core::settings::read_settings;
 use roci_core::transcription::meeting::TranscribeFrom;
 use roci_core::transcription::meeting_live::{ChunkTranscriber, JobTranscriber, LiveDraft};
 use serde::Deserialize;
 
 use crate::{ApiResult, Backend};
 
-/// The setting that transcribes a recording as soon as it stops.
-const AUTO_TRANSCRIBE_SETTING: &str = "autoTranscribe";
-
 /// What Record needs.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct RecordInput {
-    pub source: CaptureSource,
+    /// None: Settings › General's capture source.
+    pub source: Option<CaptureSource>,
     pub title: String,
     pub calendar_event_id: Option<String>,
     /// The calendar event as JSON, stored with the meeting.
@@ -36,24 +35,48 @@ fn list_sides(source: CaptureSource) -> &'static [MeetingSource] {
     }
 }
 
+/// What Record and Stop do, from Settings › General.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RecordingPlan {
+    /// What is captured: the caller's choice, else the setting's.
+    pub source: CaptureSource,
+    /// Live: an in-call transcript while recording; After: transcribed once it stops; Manual: only when asked.
+    pub transcribe: Transcribe,
+}
+
 impl Backend {
-    /// Starts recording a new meeting. With a speech model that can run, its live audio is transcribed as it is
-    /// recorded (frames for a model that streams, chunks otherwise). A missing permission is an outcome, not an error.
+    /// What Record does with `source` (None: the setting's) and Settings › General.
+    pub(crate) async fn read_recording_plan(&self, source: Option<CaptureSource>) -> ApiResult<RecordingPlan> {
+        let general = read_general(&read_settings(self.store()).await?);
+        Ok(RecordingPlan {
+            source: source.unwrap_or(general.capture_source),
+            transcribe: general.transcribe,
+        })
+    }
+
+    /// Starts recording a new meeting (capturing `input.source`, else Settings › General's). While Transcribe is Live
+    /// and a speech model can run, its live audio is transcribed as it is recorded (frames for a model that streams,
+    /// chunks otherwise). A missing permission is an outcome, not an error.
     pub async fn start_recording(&self, input: RecordInput) -> ApiResult<RecordingStart> {
+        let plan = self.read_recording_plan(input.source).await?;
         let live = &self.inner.meeting_live;
-        let transcriber: Option<Arc<dyn ChunkTranscriber>> = match self.prepare_speech_job().await {
-            Ok(job) => Some(Arc::new(JobTranscriber {
-                job,
-                store: self.store().clone(),
-            })),
-            Err(error) => {
-                tracing::info!("recording without an in-call transcript: {error}");
-                None
+        let transcriber: Option<Arc<dyn ChunkTranscriber>> = if plan.transcribe.is_live() {
+            match self.prepare_speech_job().await {
+                Ok(job) => Some(Arc::new(JobTranscriber {
+                    job,
+                    store: self.store().clone(),
+                })),
+                Err(error) => {
+                    tracing::info!("recording without an in-call transcript: {error}");
+                    None
+                }
             }
+        } else {
+            None
         };
         let streaming = match &transcriber {
             Some(transcriber) => {
-                live.prepare_live_streams(transcriber.as_ref(), list_sides(input.source))
+                live.prepare_live_streams(transcriber.as_ref(), list_sides(plan.source))
                     .await
             }
             None => false,
@@ -66,7 +89,7 @@ impl Backend {
             None => (None, None),
         };
         let options = RecordingOptions {
-            source: input.source,
+            source: plan.source,
             title: input.title,
             calendar_event_id: input.calendar_event_id,
             calendar_meta: input.calendar_meta,
@@ -83,20 +106,14 @@ impl Backend {
     }
 
     /// Stops the recording; returns its meeting's id (None when none was running). Then, as before: with an in-call
-    /// transcript the meeting is transcribed from it at once, without one only when `autoTranscribe` is on; the summary
+    /// transcript the meeting is transcribed from it at once, without one only when Transcribe isn't Manual; the summary
     /// follows once the transcript is saved. `save_for_later` keeps a whole in-call transcript and runs nothing more.
     pub async fn stop_recording(&self, save_for_later: bool) -> ApiResult<Option<String>> {
         let Some(id) = recording::stop_recording(self.store()).await? else {
             return Ok(None);
         };
         let live = self.inner.meeting_live.is_live_transcript_active(id.as_str());
-        let auto_transcribe = self
-            .store()
-            .run_blocking(|conn| read_setting_values(conn))
-            .await?
-            .get(AUTO_TRANSCRIBE_SETTING)
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
+        let auto_transcribe = self.read_recording_plan(None).await?.transcribe.transcribes_on_stop();
         let backend = self.clone();
         let meeting = id.clone();
         if save_for_later {

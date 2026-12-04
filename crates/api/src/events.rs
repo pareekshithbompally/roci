@@ -40,7 +40,7 @@ pub enum ApiEvent {
     /// A meeting reminder's Record or Join & record was pressed: the app records this event (and opens its call link
     /// first when `join`).
     MeetingRecordRequested {
-        event: roci_core::integrations::calendar::CalendarEvent,
+        event: Box<roci_core::integrations::calendar::CalendarEvent>,
         join: bool,
     },
 }

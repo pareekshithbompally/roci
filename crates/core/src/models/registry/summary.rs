@@ -7,9 +7,10 @@ use super::keys::parse_model_key;
 use super::sources::{ResolvedModel, get_provider_title, list_model_sources, read_summary_key, resolve_summary_model};
 use super::{ModelProvider, SettingValues, read_setting_values};
 use crate::models::Models;
+use crate::settings::default_models::ModelChoiceJob;
 use crate::settings::list_providers;
 use crate::store::Store;
-use crate::{Error, Result};
+use crate::{Error, Recovery, Result};
 
 /// The Summary model (summaries and live notes) among `sources` (`list_model_sources`), or the setup problem in the way.
 pub fn get_summary_model(settings: &SettingValues, sources: &[ModelProvider]) -> Result<ResolvedModel> {
@@ -21,9 +22,12 @@ pub fn get_summary_model(settings: &SettingValues, sources: &[ModelProvider]) ->
             ),
             None => "No Summary model is chosen.".to_string(),
         };
-        return Err(Error::SetupRequired(format!(
-            "{which} Choose one in Settings › Default Models."
-        )));
+        return Err(Error::setup_required(
+            Recovery::ChooseModel {
+                job: ModelChoiceJob::Summary,
+            },
+            format!("{which} Choose one in Settings › Default Models."),
+        ));
     };
     match find_missing_key(&model, sources) {
         Some(problem) => Err(problem),
@@ -37,10 +41,15 @@ pub fn find_missing_key(model: &ResolvedModel, providers: &[ModelProvider]) -> O
     if !model.requires_api_key() || !model.api_key.is_empty() {
         return None;
     }
-    Some(Error::SetupRequired(format!(
-        "Add your {} API key in Settings › Providers.",
-        get_provider_title(&model.provider, providers)
-    )))
+    Some(Error::setup_required(
+        Recovery::AddApiKey {
+            provider: model.provider.clone(),
+        },
+        format!(
+            "Add your {} API key in Settings › Providers.",
+            get_provider_title(&model.provider, providers)
+        ),
+    ))
 }
 
 /// The Summary model read from the saved settings, providers and this device's chat models, or the setup problem in the
@@ -64,7 +73,7 @@ mod tests {
 
     fn message(result: Result<ResolvedModel>) -> String {
         match result {
-            Err(Error::SetupRequired(message)) => message,
+            Err(Error::SetupRequired { message, .. }) => message,
             other => panic!("expected a setup problem, got {other:?}"),
         }
     }
