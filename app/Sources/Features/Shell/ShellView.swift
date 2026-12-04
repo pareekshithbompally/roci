@@ -24,6 +24,14 @@ public struct ShellView: View {
                 onDelete: { deleting = $0 }
             )
             .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax)
+            .toolbar {
+                if model.settings == nil {
+                    ToolbarItem {
+                        Button(String(localized: "New Chat"), systemImage: "square.and.pencil") { model.newChat() }
+                            .help(String(localized: "New chat (⌘N)"))
+                    }
+                }
+            }
         } detail: {
             Group {
                 if let settings = model.settings {

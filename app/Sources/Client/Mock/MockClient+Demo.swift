@@ -48,12 +48,50 @@ extension MockClient {
             id: "memory-role", text: "Leads the launch team.", source: "user", pinned: true, createdAt: now,
             updatedAt: now)
         state.providers["openai"] = Provider(provider: "openai", active: true, updatedAt: now)
-        let chatChoice = ModelChoice(
-            value: "openai:gpt-4.1-mini", provider: "openai", modelId: "gpt-4.1-mini", label: "GPT-4.1 mini",
-            ready: true)
-        state.modelChoices[.chat] = ModelChoices(
-            groups: [ModelChoiceGroup(provider: "openai", title: "OpenAI", choices: [chatChoice])], needsSetup: [])
+        state.modelChoices[.chat] = demoChatChoices
+        state.providers["anthropic"] = Provider(provider: "anthropic", active: true, updatedAt: now)
         state.settings["chatModel"] = #""openai:gpt-4.1-mini""#
         return MockClient(state: state)
+    }
+
+    /// A chat menu with what a real one has: two providers, models that see, use tools and think, one that needs setup.
+    static var demoChatChoices: ModelChoices {
+        let catalog = FactSources(
+            input: .catalog, output: .catalog, tools: .catalog, reasoning: .catalog, contextTokens: .catalog)
+        func profile(_ input: [Modality], tools: Bool, reasoning: Bool) -> ModelProfile {
+            ModelProfile(
+                input: [.text] + input, output: [.text], tools: tools, reasoning: reasoning, known: true,
+                sourceOf: catalog, correctedInputs: [])
+        }
+        func choice(_ provider: String, _ id: String, _ label: String, _ profile: ModelProfile) -> ModelChoice {
+            ModelChoice(
+                value: "\(provider):\(id)", provider: provider, modelId: id, label: label, ready: true,
+                profile: profile)
+        }
+        return ModelChoices(
+            groups: [
+                ModelChoiceGroup(
+                    provider: "openai", title: "OpenAI",
+                    choices: [
+                        choice("openai", "gpt-4.1-mini", "GPT-4.1 mini", profile([.image], tools: true, reasoning: false)),
+                        choice("openai", "gpt-4.1", "GPT-4.1", profile([.image, .pdf], tools: true, reasoning: false)),
+                        choice("openai", "o4-mini", "o4-mini", profile([.image], tools: true, reasoning: true)),
+                    ]),
+                ModelChoiceGroup(
+                    provider: "anthropic", title: "Anthropic",
+                    choices: [
+                        choice(
+                            "anthropic", "claude-sonnet-4-5", "Claude Sonnet 4.5",
+                            profile([.image, .pdf], tools: true, reasoning: true)),
+                        choice(
+                            "anthropic", "claude-haiku-4-5", "Claude Haiku 4.5",
+                            profile([.image], tools: true, reasoning: false)),
+                    ]),
+            ],
+            needsSetup: [
+                ModelChoice(
+                    value: "gemini:gemini-2.5-pro", provider: "gemini", modelId: "gemini-2.5-pro",
+                    label: "Gemini 2.5 Pro", ready: false, hint: "Add an API key in Settings › Providers")
+            ])
     }
 }

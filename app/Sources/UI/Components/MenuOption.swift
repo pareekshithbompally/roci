@@ -1,0 +1,51 @@
+import SwiftUI
+
+/// One item of a native menu: an image, the title and an optional grey detail line under it, drawn by the system as one
+/// item (one highlight, one click, its check). The title and image are a `Label` shown with its icon (macOS hides menu
+/// icons otherwise) and the detail a second `Text`, which the system shows as the item's subtitle; inside a `Label`
+/// the subtitle would be dropped (docs/design-system.md §5).
+public struct MenuOption: View {
+    private let title: String
+    private let detail: String?
+    private let image: Image?
+
+    public init(_ title: String, detail: String? = nil, image: Image? = nil) {
+        self.title = title
+        self.detail = detail
+        self.image = image
+    }
+
+    public var body: some View {
+        if let image {
+            Label {
+                Text(title)
+            } icon: {
+                image
+            }
+            .labelStyle(.titleAndIcon)
+        } else {
+            Text(title)
+        }
+        if let detail, !detail.isEmpty { Text(detail) }
+    }
+
+    /// An option whose detail line lists `facts` in order (Vision · Tools · Thinking).
+    public init(_ title: String, facts: [String], image: Image? = nil) {
+        self.init(title, detail: facts.joined(separator: Self.factSeparator), image: image)
+    }
+
+    /// Between the facts of one detail line, as the old app joined them.
+    public static let factSeparator = " · "
+
+}
+
+#Preview("Menu options") {
+    Menu("Options") {
+        MenuOption("Title only")
+        MenuOption("With detail", detail: "A grey line under the title")
+        MenuOption("With facts", facts: ["Vision", "Tools"], image: Image(systemName: "sparkle"))
+    }
+    .fixedSize()
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

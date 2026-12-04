@@ -2,64 +2,61 @@ import Client
 import SwiftUI
 import UI
 
-/// The sidebar: the header (mark, name, new chat), Search, the destinations, Recents, and Settings in its footer
-/// (docs/design-system.md §7).
+/// The sidebar, as the old app laid it out: the mark and Search (or Back to App in Settings) fixed at the top, the
+/// destinations and Recents (or the settings panes) scrolling between, paged as they scroll, and Settings fixed at
+/// the foot (docs/design-system.md §7). New Chat and the sidebar toggle sit in the window's toolbar above it.
 struct SidebarView: View {
     @Bindable var model: ShellViewModel
     let onRename: (SessionItem) -> Void
     let onDelete: (SessionItem) -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        Group {
             if let settings = model.settings {
-                SettingsSidebarView(model: settings) { model.closeSettings() }
+                PinnedScrollColumn {
+                    markRow
+                    button(Row(String(localized: "Back to App"), systemImage: "chevron.left") { KeyCaps(["esc"]) }) {
+                        model.closeSettings()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                } content: {
+                    SettingsSidebarView(model: settings)
+                }
             } else {
-                destinations
-                footer
+                PinnedScrollColumn(paging: paging) {
+                    markRow
+                    button(Row(String(localized: "Search"), systemImage: "magnifyingglass") { KeyCaps(["⌘", "K"]) }) {
+                        model.showSearch()
+                    }
+                } content: {
+                    destinations
+                    recents
+                } footer: {
+                    button(Row(String(localized: "Settings"), systemImage: "gearshape")) { model.openSettings() }
+                        .padding(.vertical, Spacing.small)
+                }
             }
         }
+        .padding(.horizontal, Spacing.small)
         .background(Palette.sidebar)
     }
 
-    private var destinations: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                button(Row(String(localized: "Search"), systemImage: "magnifyingglass") { KeyCaps(["⌘", "K"]) }) {
-                    model.showSearch()
-                }
-                destination(.todos, String(localized: "To-dos"), "checklist")
-                if model.capabilities.calendar { destination(.calendar, String(localized: "Upcoming"), "calendar") }
-                destination(.knowledge, String(localized: "Knowledge"), "books.vertical")
-                destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
-                destination(.dictations, String(localized: "Dictations"), "mic")
-                recents
-            }
-            .padding(.horizontal, Spacing.small)
-        }
-        .scrollIndicators(.never)
-        .scrollEdgeFade()
+    /// The app's mark and name; a new chat, as the pen is.
+    private var markRow: some View {
+        button(Row(model.appName, glyph: .mark).fontWeight(.semibold)) { model.newChat() }
+            .accessibilityLabel(Text("New chat in \(model.appName)"))
     }
 
-    private var header: some View {
-        HStack(spacing: Spacing.small) {
-            AppMark()
-            Text(model.appName).font(Typography.section)
-            Spacer()
-            IconButton("square.and.pencil", help: String(localized: "New chat (⌘N)")) { model.newChat() }
-        }
-        .padding(.leading, Spacing.large)
-        .padding(.trailing, Spacing.small)
-        .padding(.vertical, Spacing.small)
+    @ViewBuilder private var destinations: some View {
+        destination(.todos, String(localized: "To-dos"), "checklist")
+        if model.capabilities.calendar { destination(.calendar, String(localized: "Upcoming"), "calendar") }
+        destination(.knowledge, String(localized: "Knowledge"), "books.vertical")
+        destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
+        destination(.dictations, String(localized: "Dictations"), "mic")
     }
 
     @ViewBuilder private var recents: some View {
-        Text("Recents")
-            .font(Typography.caption)
-            .foregroundStyle(Palette.tertiaryText)
-            .padding(.horizontal, Spacing.snug)
-            .padding(.top, Spacing.medium)
-            .padding(.bottom, Spacing.xSmall)
+        SidebarSectionLabel(String(localized: "Recents"))
         if model.history.isEmpty, !model.isLoadingHistory {
             Text("No recordings or chats yet")
                 .font(Typography.body)
@@ -73,22 +70,18 @@ struct SidebarView: View {
                     Divider()
                     Button("Delete…", role: .destructive) { onDelete(item) }
                 }
-                .onAppear {
-                    if item.id == model.history.last?.id { Task { await model.loadMoreHistory() } }
-                }
         }
     }
 
-    private var footer: some View {
-        Button {
-            model.openSettings()
-        } label: {
-            Row(String(localized: "Settings"), systemImage: "gearshape")
+    /// Recents load page by page as they scroll; placeholder rows stand under the list while a page loads, and in
+    /// place of it while the first one does.
+    private var paging: Paging {
+        Paging(
+            hasMore: model.hasMoreHistory,
+            isLoading: model.isLoadingMoreHistory || (model.history.isEmpty && model.isLoadingHistory)
+        ) {
+            Task { await model.loadMoreHistory() }
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, Spacing.small)
-        .padding(.vertical, Spacing.small)
-        .background(Palette.sidebar)
     }
 
     private func destination(_ destination: Destination, _ title: String, _ icon: String) -> some View {

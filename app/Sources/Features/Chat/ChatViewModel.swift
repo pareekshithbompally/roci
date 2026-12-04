@@ -321,6 +321,12 @@ public final class ChatViewModel {
         try? await client.writeSetting(.chatModel, model.value)
     }
 
+    /// Picks the chat model by its value (a menu's selection).
+    public func choose(value: String) async {
+        guard let choice = modelChoices.groups.flatMap(\.choices).first(where: { $0.value == value }) else { return }
+        await choose(model: choice)
+    }
+
     public var selectedChoice: ModelChoice? {
         modelChoices.groups.flatMap(\.choices).first { $0.value == selectedModel }
     }

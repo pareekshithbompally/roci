@@ -7,9 +7,11 @@ public enum Glyph {
     /// A brand's logo tile (`LogoTile`), by name.
     case logo(String)
     case art(Image)
+    /// The app's mark (`AppMark`).
+    case mark
 
     /// Draws the glyph at `size`, a symbol in `tint`.
-    @ViewBuilder func view(size: CGFloat, tint: Color) -> some View {
+    @MainActor @ViewBuilder func view(size: CGFloat, tint: Color) -> some View {
         switch self {
         case .symbol(let name):
             Image(systemName: name)
@@ -20,6 +22,8 @@ public enum Glyph {
                 .frame(width: size, height: size)
         case .logo(let name):
             LogoTile(name, size: size)
+        case .mark:
+            AppMark(size: size)
         case .art(let image):
             image.resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: size, height: size)
         }

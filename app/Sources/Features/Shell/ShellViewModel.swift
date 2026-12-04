@@ -16,6 +16,8 @@ public final class ShellViewModel {
     public private(set) var history: [SessionItem] = []
     public private(set) var hasMoreHistory = true
     public private(set) var isLoadingHistory = false
+    /// The next page of history is loading (the sidebar shows placeholder rows under the list).
+    public private(set) var isLoadingMoreHistory = false
     public private(set) var historyError: ClientError?
     public private(set) var recorder: RecorderState = .idle
     /// macOS refused to start a recording for this permission: the window shows the permission checklist.
@@ -194,6 +196,8 @@ public final class ShellViewModel {
 
     public func loadMoreHistory() async {
         guard hasMoreHistory, !isLoadingHistory else { return }
+        isLoadingMoreHistory = true
+        defer { isLoadingMoreHistory = false }
         await loadHistory(after: history.last?.cursor, replacing: false)
     }
 

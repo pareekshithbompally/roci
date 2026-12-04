@@ -51,4 +51,8 @@ public enum Layout {
     /// Space between chat turns, and above the composer at the bottom.
     public static let turnGap: CGFloat = 32
     public static let sectionGap: CGFloat = 24
+    /// A paged list asks for its next page once the end of its content is this close below the visible part.
+    public static let loadMoreDistance: CGFloat = 200
+    /// Placeholder rows shown while a list's next page loads (the old app's three).
+    public static let placeholderRows = 3
 }
