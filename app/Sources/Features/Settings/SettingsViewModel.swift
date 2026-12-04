@@ -79,7 +79,7 @@ extension SettingsPane {
     public var art: Image { Art.pane(rawValue) }
 
     /// The header that leads the pane.
-    public func header(appName: String) -> PaneHeader {
+    @MainActor public func header(appName: String) -> PaneHeader {
         PaneHeader(art: art, title: title, description: description(appName: appName))
     }
 
