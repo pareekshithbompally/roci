@@ -43,7 +43,7 @@ struct ToolCallRow: View {
                         Label {
                             Text("\(meeting.title)  \(Text(meeting.date).foregroundStyle(Palette.tertiaryText))")
                         } icon: {
-                            Image(systemName: "waveform")
+                            Image(systemName: SessionSymbol.meeting)
                         }
                         .font(Typography.callout)
                     }

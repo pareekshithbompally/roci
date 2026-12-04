@@ -22,6 +22,9 @@ public enum Layout {
     public static let bubbleInset: CGFloat = 80
     public static let toolOutputMaxHeight: CGFloat = 200
     public static let chartHeight: CGFloat = 220
+    /// How far content fades at a scroll view's edges: inside a view (sidebar), and at a page's edge (chat).
+    public static let scrollFade: CGFloat = 16
+    public static let pageScrollFade: CGFloat = 40
     /// Space between chat turns, and above the composer at the bottom.
     public static let turnGap: CGFloat = 32
     public static let sectionGap: CGFloat = 24

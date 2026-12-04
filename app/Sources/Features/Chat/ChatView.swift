@@ -47,13 +47,16 @@ public struct ChatView: View {
         .onDisappear { model.stop() }
     }
 
-    /// The mark, greeting and composer as one block, centred in the window.
+    /// The composer centred in the page, horizontally and vertically; the mark and greeting sit above it without moving
+    /// it.
     private var landingPage: some View {
-        VStack(spacing: Layout.sectionGap) {
-            landing
-            composerColumn
-        }
-        .frame(maxHeight: .infinity)
+        composerColumn
+            .overlay(alignment: .top) {
+                landing
+                    .alignmentGuide(.top) { $0[.bottom] + Layout.sectionGap }
+                    .fixedSize()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var composerColumn: some View {
@@ -93,6 +96,7 @@ public struct ChatView: View {
         }
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
     }
 
     @ViewBuilder private var approvals: some View {

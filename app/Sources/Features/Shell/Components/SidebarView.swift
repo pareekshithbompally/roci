@@ -27,6 +27,7 @@ struct SidebarView: View {
                 .padding(.horizontal, Spacing.small)
             }
             .scrollIndicators(.never)
+            .scrollEdgeFade()
             footer
         }
         .background(Palette.sidebar)

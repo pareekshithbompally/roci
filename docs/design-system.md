@@ -86,8 +86,11 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 ## 7. Screens
 
 - **Sidebar:** header row (mark sm, name in body semibold, new-chat icon button); Search row with ⌘K caps; destinations
-  as `Row`s; "Recents" label; recents as `Row`s: a chat's title starts at the row's leading edge (no icon, no gap kept for
-  one), a meeting has its waveform icon before its title, a failed one a red mark. Settings `Row` sits in a footer on the
+  as `Row`s; "Recents" label; recents as `Row`s, each with its kind's symbol from `SessionSymbol` (chat `bubble.left`,
+  meeting `waveform`; the one source for every list), a meeting's phase symbol while it works, a red mark when it failed. Settings `Row` sits in a footer on the
   `sidebar` ground below the list; the list ends above it, so nothing scrolls under it. Ground `sidebar`, no system tint.
-- **Landing:** glow behind mark xl and greeting; composer 24 below; the block centred in the page.
+- **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
+  glow behind them (they never move the composer).
+- **Scrolling:** every scroll view fades at its edges (`scrollEdgeFade`): 16 inside views (sidebar), 40 at a page's top
+  (chat).
 - **Chat:** column 768; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.

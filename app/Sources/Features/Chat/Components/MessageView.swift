@@ -34,7 +34,7 @@ struct MessageView: View {
         HStack(spacing: Spacing.small) {
             ForEach(turn.mentionIds, id: \.self) { id in
                 if let meeting = turn.mentions.first(where: { $0.id == id }) {
-                    Label(meeting.title, systemImage: "waveform")
+                    Label(meeting.title, systemImage: SessionSymbol.meeting)
                 } else {
                     Label("Removed meeting", systemImage: "waveform.slash")
                 }

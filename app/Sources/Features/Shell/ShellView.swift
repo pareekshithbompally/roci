@@ -61,7 +61,8 @@ public struct ShellView: View {
         case .chat(let id):
             chat(model.chatModel(for: .chat(id: id))).id(id)
         case .meeting:
-            ContentUnavailableView("Meeting", systemImage: "waveform", description: Text("This screen comes next."))
+            ContentUnavailableView(
+                "Meeting", systemImage: SessionSymbol.meeting, description: Text("This screen comes next."))
         case .todos:
             ContentUnavailableView("To-dos", systemImage: "checklist", description: Text("This screen comes next."))
         case .calendar:

@@ -2,8 +2,8 @@ import Client
 import SwiftUI
 import UI
 
-/// A meeting or chat in Recents. A chat is its title; a meeting has the waveform, or its phase when it is working or
-/// failed (docs/design-system.md §7).
+/// A meeting or chat in Recents: its kind's symbol (`SessionSymbol`), or a meeting's phase when it is working or failed
+/// (docs/design-system.md §7).
 struct HistoryRow: View {
     let item: SessionItem
     let isSelected: Bool
@@ -20,12 +20,11 @@ struct HistoryRow: View {
         if case .meeting(let meeting) = item { MeetingPhase(meeting.status) } else { nil }
     }
 
-    private var icon: String? {
-        guard case .meeting = item else { return nil }
+    private var icon: String {
         switch phase {
-        case .failed: return "exclamationmark.circle"
-        case .recording, .transcribing, .summarizing: return phase?.systemImage
-        default: return "waveform"
+        case .failed: "exclamationmark.circle"
+        case .recording, .transcribing, .summarizing: phase?.systemImage ?? SessionSymbol.of(item)
+        default: SessionSymbol.of(item)
         }
     }
 
