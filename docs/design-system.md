@@ -96,6 +96,6 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   App) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer).
-- **Scrolling:** every scroll view fades at its edges (`scrollEdgeFade`): 16 inside views (sidebar), 40 at a page's top
+- **Scrolling:** a scroll view fades an edge only while content lies past it (`scrollEdgeFade`); nothing at rest is faded: 16 inside views (sidebar), 40 at a page's top
   (chat).
 - **Chat:** column 768; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.
