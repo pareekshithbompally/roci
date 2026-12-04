@@ -48,7 +48,8 @@ let package = Package(
         .target(
             name: "UI", dependencies: [.product(name: "SwiftMath", package: "SwiftMath")],
             resources: [.process("Resources")]),
-        .target(name: "Features", dependencies: ["Client", "UI"]),
+        // Resources: the acknowledgements and the licence texts About shows.
+        .target(name: "Features", dependencies: ["Client", "UI"], resources: [.process("Resources")]),
         /// The component gallery: every #Preview in UI and Features, browsable (docs/adr/0025). Linked only by the
         /// Gallery app target, never by the shipping app.
         .target(

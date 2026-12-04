@@ -7,6 +7,9 @@ public enum AppEvent: Sendable, Hashable {
     case approvalRequested(ApprovalRequest)
     case mcpApprovalRequested(McpApprovalRequest)
     case calendarChanged
+    /// A meeting reminder's Record or Join & record was pressed: record this event, opening its call link first when
+    /// `join`.
+    case meetingRecordRequested(event: CalendarEvent, join: Bool)
 
     case storeOpened
     case meetingUpdated(meetingId: String)

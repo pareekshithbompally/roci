@@ -7,12 +7,21 @@ public struct AppIdentity: Sendable, Hashable {
     public var displayName: String
     public var urlScheme: String
     public var version: String
+    /// "Copyright © …", for About.
+    public var copyright: String
+    /// The project's source, for About.
+    public var repository: URL?
 
-    public init(bundleId: String, displayName: String, urlScheme: String, version: String) {
+    public init(
+        bundleId: String, displayName: String, urlScheme: String, version: String, copyright: String = "",
+        repository: URL? = nil
+    ) {
         self.bundleId = bundleId
         self.displayName = displayName
         self.urlScheme = urlScheme
         self.version = version
+        self.copyright = copyright
+        self.repository = repository
     }
 
     /// The running app's identity; nil when the bundle lacks it (a build not made by scripts/build-macos.sh).
@@ -23,7 +32,11 @@ public struct AppIdentity: Sendable, Hashable {
         let types = bundle.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
         let scheme = (types?.first?["CFBundleURLSchemes"] as? [String])?.first ?? name.lowercased()
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
-        return AppIdentity(bundleId: bundleId, displayName: name, urlScheme: scheme, version: version)
+        let copyright = bundle.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String ?? ""
+        let repository = (bundle.object(forInfoDictionaryKey: "AppRepositoryURL") as? String).flatMap(URL.init(string:))
+        return AppIdentity(
+            bundleId: bundleId, displayName: name, urlScheme: scheme, version: version, copyright: copyright,
+            repository: repository)
     }
 
     /// `~/Library/Application Support/<bundle id>`.

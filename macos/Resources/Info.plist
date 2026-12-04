@@ -10,6 +10,10 @@
     <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleName</key>
     <string>$(PRODUCT_NAME)</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>$(COPYRIGHT)</string>
+    <key>AppRepositoryURL</key>
+    <string>$(REPOSITORY_URL)</string>
     <key>CFBundleDisplayName</key>
     <string>$(DISPLAY_NAME)</string>
     <key>CFBundlePackageType</key>

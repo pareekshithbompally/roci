@@ -1,3 +1,4 @@
+import Client
 import Foundation
 import SwiftUI
 import UI
@@ -7,7 +8,9 @@ import UI
 @MainActor
 public final class PreviewSystemServices: SystemServices {
     public var dataFolder = URL(filePath: "/Users/you/Library/Application Support/Roci")
-    public var appVersion = "2.0.0"
+    public var identity = AppIdentity(
+        bundleId: "app.preview", displayName: "App", urlScheme: "app", version: "2.0.0",
+        copyright: "Copyright © 2026 The App's Author", repository: URL(string: "https://example.com/app"))
     public var permissions: [SystemPermission: PermissionAction.State] = Dictionary(
         uniqueKeysWithValues: SystemPermission.allCases.map { ($0, .allowed) })
     public var lists = [ReminderList(id: "list-roci", title: "Roci")]
@@ -15,6 +18,7 @@ public final class PreviewSystemServices: SystemServices {
     public private(set) var opened: [SystemSettingsPane] = []
     public private(set) var openedApps: [String] = []
     public private(set) var revealed: [URL] = []
+    public private(set) var openedLinks: [URL] = []
 
     public init() {}
 
@@ -29,6 +33,7 @@ public final class PreviewSystemServices: SystemServices {
 
     public func openSettings(_ pane: SystemSettingsPane) { opened.append(pane) }
     public func reveal(_ url: URL) { revealed.append(url) }
+    public func open(_ url: URL) { openedLinks.append(url) }
 
     public func openApp(bundleId: String) -> Bool {
         openedApps.append(bundleId)

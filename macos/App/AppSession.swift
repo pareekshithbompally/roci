@@ -1,3 +1,4 @@
+import AppKit
 import Client
 import Features
 import Foundation
@@ -41,8 +42,22 @@ final class AppSession {
 
     var client: (any BackendClient)? { shell?.client }
 
+    /// Runs a shortcut's command from the menu or a system-wide hot key. All but recording bring Roci's window up.
+    func run(_ command: AppShortcut.Command) {
+        if command != .toggleRecording { showWindow() }
+        guard let shell else { return }
+        Task { await shell.perform(command) }
+    }
+
+    /// Brings Roci in front with its main window.
+    func showWindow() {
+        NSApp.activate()
+        NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+    }
+
     func start() async {
         guard case .starting = state else { return }
+        GlobalHotKeys.register { [weak self] command in self?.run(command) }
         if ProcessInfo.processInfo.arguments.contains("--mock") {
             state = .ready(ShellViewModel(client: MockClient.demo(), appName: identity.displayName))
             return
@@ -67,7 +82,7 @@ final class AppSession {
             network = NetworkMonitor { Task { await client.noteNetworkRestored() } }
             self.integrations = integrations
             let system = MacSystemServices(
-                dataFolder: URL(filePath: setup.appData, directoryHint: .isDirectory), appVersion: identity.version,
+                dataFolder: URL(filePath: setup.appData, directoryHint: .isDirectory), identity: identity,
                 eventKit: eventKit, reminders: { [weak self] in self?.integrations?.reminders })
             state = .ready(ShellViewModel(client: client, appName: identity.displayName, system: system))
         } catch let error as ClientError {

@@ -1,3 +1,4 @@
+import Client
 import Foundation
 import SwiftUI
 import UI
@@ -8,14 +9,16 @@ import UI
 public protocol SystemServices: AnyObject {
     /// The folder Roci keeps its data in.
     var dataFolder: URL { get }
-    /// The app's version, as its bundle has it.
-    var appVersion: String { get }
+    /// The app's name, version, copyright and source, as its bundle has them.
+    var identity: AppIdentity { get }
 
     func access(_ permission: SystemPermission) async -> PermissionAction.State
     /// Raises macOS's prompt while undecided; returns where the permission then stands.
     func requestAccess(_ permission: SystemPermission) async -> PermissionAction.State
     func openSettings(_ pane: SystemSettingsPane)
     func reveal(_ url: URL)
+    /// Opens a link in its app or the browser (a call link, a website).
+    func open(_ url: URL)
     /// Opens another app by its bundle id; false when it isn't installed.
     @discardableResult func openApp(bundleId: String) -> Bool
     func isRunning(bundleId: String) -> Bool

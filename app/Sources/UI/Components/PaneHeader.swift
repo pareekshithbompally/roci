@@ -1,16 +1,37 @@
 import SwiftUI
 
 /// A settings pane's header, as macOS System Settings leads a pane: its art, its name and a line on what it covers, on a
-/// card above its rows (docs/design-system.md §5).
+/// card above its rows; About adds a caption (the version) and a footer (a link, the copyright)
+/// (docs/design-system.md §5).
 public struct PaneHeader: View {
+    /// A link under the header.
+    public struct HeaderLink: Sendable {
+        public let title: String
+        public let url: URL
+
+        public init(_ title: String, url: URL) {
+            self.title = title
+            self.url = url
+        }
+    }
+
     private let art: Image
     private let title: String
     private let description: String
+    private let caption: String?
+    private let link: HeaderLink?
+    private let footnote: String?
 
-    public init(art: Image, title: String, description: String) {
+    public init(
+        art: Image, title: String, description: String, caption: String? = nil, link: HeaderLink? = nil,
+        footnote: String? = nil
+    ) {
         self.art = art
         self.title = title
         self.description = description
+        self.caption = caption
+        self.link = link
+        self.footnote = footnote
     }
 
     public var body: some View {
@@ -21,12 +42,35 @@ public struct PaneHeader: View {
                 .font(Typography.body)
                 .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
+            if let caption {
+                Text(caption).font(Typography.callout).foregroundStyle(Palette.tertiaryText)
+            }
+            if link != nil || footnote != nil {
+                VStack(spacing: Spacing.xSmall) {
+                    if let link { Link(link.title, destination: link.url).font(Typography.callout) }
+                    if let footnote {
+                        Text(footnote).font(Typography.caption).foregroundStyle(Palette.tertiaryText)
+                    }
+                }
+                .padding(.top, Spacing.small)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(Spacing.xLarge)
         .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.hairline))
     }
+}
+
+#Preview("Pane header: about") {
+    let link = PaneHeader.HeaderLink("App on GitHub", url: URL(filePath: "/"))
+    PaneHeader(
+        art: Art.pane("about"), title: "App", description: "What the app is, in a line.", caption: "Version 2.0.0",
+        link: link, footnote: "Copyright © 2026 Its Author"
+    )
+    .frame(width: Layout.settingsColumn)
+    .padding(Spacing.large)
+    .background(Palette.page)
 }
 
 #Preview("Pane header") {

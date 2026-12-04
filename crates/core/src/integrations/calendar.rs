@@ -12,7 +12,7 @@ pub trait CalendarSource: Send + Sync {
 }
 
 /// A calendar event from macOS EventKit.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct CalendarEvent {
     pub event_id: String,
@@ -49,7 +49,7 @@ pub struct CalendarEvent {
 }
 
 /// A meeting participant.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct Attendee {
     pub name: Option<String>,

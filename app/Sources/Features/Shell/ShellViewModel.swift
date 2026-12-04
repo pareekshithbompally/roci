@@ -99,6 +99,32 @@ public final class ShellViewModel {
     }
 
     /// Opens Settings in the window, at `pane`.
+    /// Asks the chat on screen to focus its composer; the chat view watches it.
+    public private(set) var composerFocusRequest = 0
+
+    /// Runs a shortcut's command (the menu, a system-wide hot key). Showing the window is the app's own part.
+    public func perform(_ command: AppShortcut.Command) async {
+        switch command {
+        case .search: showSearch()
+        case .focusComposer: focusComposer()
+        case .newChat: newChat()
+        case .openSettings: openSettings()
+        case .leaveSettings: closeSettings()
+        case .toggleRecording: await toggleRecording()
+        case .showWindow: break
+        }
+    }
+
+    /// Focuses the chat composer, leaving Settings or another screen for a new chat first.
+    public func focusComposer() {
+        closeSettings()
+        switch destination {
+        case .newChat, .chat: break
+        default: newChat()
+        }
+        composerFocusRequest += 1
+    }
+
     public func openSettings(_ pane: SettingsPane = .general) {
         if let settings {
             settings.pane = pane
@@ -186,6 +212,17 @@ public final class ShellViewModel {
         } catch let error as ClientError {
             notice = error
         } catch {}
+    }
+
+    /// Records a calendar meeting (a reminder's Record, the calendar's Record): its title and attendees go with the
+    /// recording; `join` opens its call link first. Ignored while already recording.
+    public func record(_ event: CalendarEvent, join: Bool) async {
+        if join, let link = event.meetingUrl.flatMap(URL.init(string:)) { system.open(link) }
+        guard recorder.meetingId == nil else { return }
+        let title = event.title.trimmingCharacters(in: .whitespaces)
+        await startRecording(
+            title: title.isEmpty ? String(localized: "Meeting") : title, calendarEventId: event.eventId,
+            calendarMeta: CalendarMeta(event).json)
     }
 
     public func stopRecording(saveForLater: Bool) async {
@@ -277,6 +314,8 @@ public final class ShellViewModel {
             await reloadHistory()
         case .settingChanged(let key) where key == SettingKey.hideToolCalls.rawValue:
             showToolActivity = (try? await client.readSetting(.hideToolCalls, as: Bool.self)) != true
+        case .meetingRecordRequested(let event, let join):
+            await record(event, join: join)
         case .recordingStarted, .recordingStopped, .recordingPauseChanged:
             recorder = (try? await client.getRecorderState()) ?? recorder
         default:

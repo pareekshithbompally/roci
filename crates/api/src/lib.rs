@@ -10,6 +10,7 @@ mod knowledge;
 mod library;
 mod logging;
 pub mod mcp;
+mod meeting_reminders;
 mod meetings;
 mod memories;
 mod models;
@@ -155,6 +156,9 @@ pub(crate) struct Inner {
     pub(crate) replies: Mutex<Vec<(CancelToken, tokio::task::JoinHandle<()>)>>,
     pub(crate) approvals: Arc<ChatApprovals>,
     pub(crate) mcp: mcp::McpParts,
+    /// Calendar meeting reminders, while there is a calendar to read: held so they run as long as the backend.
+    #[expect(dead_code, reason = "held only to keep the reminders running")]
+    pub(crate) meeting_reminders: Option<Arc<meeting_reminders::MeetingReminders>>,
 }
 
 impl std::fmt::Debug for Backend {
@@ -240,6 +244,8 @@ impl Backend {
         }
 
         let own_events = OwnEvents::new();
+        let meeting_reminders =
+            meeting_reminders::MeetingReminders::start(&store, calendar.clone(), &notifications, &own_events);
         let approvals = Arc::new(ChatApprovals::new(store.clone(), own_events.clone()));
         let mcp = mcp::start_mcp(mcp::McpStart {
             store: &store,
@@ -278,6 +284,7 @@ impl Backend {
                 replies: Mutex::default(),
                 approvals,
                 mcp,
+                meeting_reminders,
             }),
         })
     }

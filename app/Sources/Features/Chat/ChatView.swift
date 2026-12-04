@@ -10,17 +10,20 @@ public struct ChatView: View {
     private let showToolActivity: Bool
     private let recorder: RecorderState
     private let onRecord: () -> Void
+    /// Each change focuses the composer (⌘L).
+    private let focusRequest: Int
     @FocusState private var composerFocused: Bool
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
-        onRecord: @escaping () -> Void = {}
+        focusRequest: Int = 0, onRecord: @escaping () -> Void = {}
     ) {
         self.model = model
         self.appName = appName
         self.showToolActivity = showToolActivity
         self.recorder = recorder
         self.onRecord = onRecord
+        self.focusRequest = focusRequest
     }
 
     private var isLanding: Bool { model.turns.isEmpty && !model.isLoading }
@@ -42,6 +45,7 @@ public struct ChatView: View {
             await model.start()
             composerFocused = true
         }
+        .onChange(of: focusRequest) { composerFocused = true }
         .onDisappear { model.stop() }
     }
 

@@ -10,13 +10,13 @@ import UI
 @MainActor
 final class MacSystemServices: SystemServices {
     let dataFolder: URL
-    let appVersion: String
+    let identity: AppIdentity
     private let eventKit: EventKitStore
     private let reminders: () -> RemindersSync?
 
-    init(dataFolder: URL, appVersion: String, eventKit: EventKitStore, reminders: @escaping () -> RemindersSync?) {
+    init(dataFolder: URL, identity: AppIdentity, eventKit: EventKitStore, reminders: @escaping () -> RemindersSync?) {
         self.dataFolder = dataFolder
-        self.appVersion = appVersion
+        self.identity = identity
         self.eventKit = eventKit
         self.reminders = reminders
     }
@@ -45,6 +45,10 @@ final class MacSystemServices: SystemServices {
 
     func reveal(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func open(_ url: URL) {
+        NSWorkspace.shared.open(url)
     }
 
     func openApp(bundleId: String) -> Bool {

@@ -21,19 +21,24 @@ public final class SettingsViewModel {
 
     public var pane: SettingsPane
     public let appName: String
+    /// macOS beyond the backend, for the panes that need it (ADR 0026).
+    public let system: any SystemServices
     public let general: GeneralSettingsViewModel
     public let providers: ProvidersViewModel
     public let defaultModels: DefaultModelsViewModel
+    public let notifications: NotificationsSettingsViewModel
 
     public init(
         client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
         pane: SettingsPane = .general
     ) {
         self.appName = appName
+        self.system = system
         self.pane = pane
         general = GeneralSettingsViewModel(client: client)
         providers = ProvidersViewModel(client: client)
         defaultModels = DefaultModelsViewModel(client: client)
+        notifications = NotificationsSettingsViewModel(client: client, system: system)
     }
 }
 

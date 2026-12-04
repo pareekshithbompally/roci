@@ -29,15 +29,19 @@ struct MacApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Chat") { session.shell?.newChat() }
-                    .keyboardShortcut("n")
-                Button("Search…") { session.shell?.showSearch() }
-                    .keyboardShortcut("k")
+                menuItem("New Chat", .newChat)
+                menuItem("Search…", .search)
+                menuItem("Jump to Chat Composer", .focusComposer)
             }
             CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { session.shell?.openSettings() }
-                    .keyboardShortcut(",")
+                menuItem("Settings…", .openSettings)
             }
         }
+    }
+
+    /// A menu command with its shortcut from `AppShortcut`.
+    private func menuItem(_ title: LocalizedStringKey, _ shortcut: AppShortcut) -> some View {
+        Button(title) { session.run(shortcut.command) }
+            .keyboardShortcut(shortcut.keyboardShortcut)
     }
 }

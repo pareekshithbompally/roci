@@ -15,17 +15,17 @@ struct SidebarView: View {
             if let settings = model.settings {
                 PinnedScrollColumn {
                     markRow
-                    button(Row(String(localized: "Back to App"), systemImage: "chevron.left") { KeyCaps(["esc"]) }) {
+                    shortcutRow(String(localized: "Back to App"), systemImage: "chevron.left", .leaveSettings) {
                         model.closeSettings()
                     }
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(AppShortcut.leaveSettings.keyboardShortcut)
                 } content: {
                     SettingsSidebarView(model: settings)
                 }
             } else {
                 PinnedScrollColumn(paging: paging) {
                     markRow
-                    button(Row(String(localized: "Search"), systemImage: "magnifyingglass") { KeyCaps(["⌘", "K"]) }) {
+                    shortcutRow(String(localized: "Search"), systemImage: "magnifyingglass", .search) {
                         model.showSearch()
                     }
                 } content: {
@@ -88,6 +88,13 @@ struct SidebarView: View {
         button(Row(title, systemImage: icon, isSelected: model.destination == destination)) {
             model.open(destination)
         }
+    }
+
+    /// A row with its shortcut's keys at the end.
+    private func shortcutRow(
+        _ title: String, systemImage: String, _ shortcut: AppShortcut, action: @escaping () -> Void
+    ) -> some View {
+        button(Row(title, systemImage: systemImage) { KeyCaps(shortcut.keyCaps) }, action: action)
     }
 
     private func button(_ label: some View, action: @escaping () -> Void) -> some View {

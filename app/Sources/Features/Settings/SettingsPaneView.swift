@@ -21,6 +21,9 @@ public struct SettingsPaneView: View {
         case .general: GeneralSettingsView(model: model.general, header: header)
         case .providers: ProvidersSettingsView(model: model.providers, header: header)
         case .defaultModels: DefaultModelsSettingsView(model: model.defaultModels, header: header)
+        case .notifications: NotificationsSettingsView(model: model.notifications, header: header)
+        case .shortcuts: ShortcutsSettingsView(header: header)
+        case .about: AboutSettingsView(system: model.system, pane: .about)
         default:
             SettingsPage(header: header) {
                 Text("This pane comes next.").font(Typography.body).foregroundStyle(Palette.secondaryText)

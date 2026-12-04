@@ -251,6 +251,9 @@ pub enum ApiEvent {
     McpApprovalRequested { request: McpApprovalRequest },
     /// The calendar's events changed: read them again.
     CalendarChanged,
+    /// A meeting reminder's Record or Join & record was pressed: record this event (open its call link first when
+    /// `join`).
+    MeetingRecordRequested { event: crate::types::platform::CalendarEvent, join: bool },
 }
 
 impl From<roci_api::ApiEvent> for ApiEvent {
@@ -266,6 +269,10 @@ impl From<roci_api::ApiEvent> for ApiEvent {
                 request: request.into(),
             },
             Api::CalendarChanged => Self::CalendarChanged,
+            Api::MeetingRecordRequested { event, join } => Self::MeetingRecordRequested {
+                event: event.into(),
+                join,
+            },
         }
     }
 }

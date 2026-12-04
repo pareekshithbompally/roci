@@ -37,6 +37,9 @@ pub enum ApiEvent {
     McpApprovalRequested { request: roci_ai::mcp::McpApprovalRequest },
     /// The calendar's events changed (the Mac app reported it): read them again.
     CalendarChanged,
+    /// A meeting reminder's Record or Join & record was pressed: the app records this event (and opens its call link
+    /// first when `join`).
+    MeetingRecordRequested { event: roci_core::integrations::calendar::CalendarEvent, join: bool },
 }
 
 /// The API's own events, sent beside core's.
@@ -55,7 +58,7 @@ impl OwnEvents {
         let _ = self.sender.send(event);
     }
 
-    fn subscribe(&self) -> broadcast::Receiver<ApiEvent> {
+    pub(crate) fn subscribe_events(&self) -> broadcast::Receiver<ApiEvent> {
         self.sender.subscribe()
     }
 }
@@ -70,7 +73,7 @@ impl EventStream {
     pub(crate) fn new(core: broadcast::Receiver<Event>, own: &OwnEvents) -> Self {
         Self {
             core: Some(core),
-            own: Some(own.subscribe()),
+            own: Some(own.subscribe_events()),
         }
     }
 
