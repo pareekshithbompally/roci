@@ -11,7 +11,7 @@ public struct SettingsPaneView: View {
     }
 
     public var body: some View {
-        pane.navigationTitle(model.pane.title)
+        pane
     }
 
     @ViewBuilder private var pane: some View {

@@ -38,8 +38,6 @@ public struct ChatView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .motion(Motion.emphasized, value: isLanding)
-        .navigationTitle(isLanding ? "" : model.title)
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .task {
             await model.start()
             composerFocused = true
@@ -145,10 +143,8 @@ public struct ChatView: View {
 
 #Preview("Chat: conversation", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
     ChatView(model: ChatViewModel(client: MockClient.demo(), sessionId: "chat-launch"), appName: "App")
-        .background(Palette.page)
 }
 
 #Preview("Chat: landing", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
     ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
-        .background(Palette.page)
 }

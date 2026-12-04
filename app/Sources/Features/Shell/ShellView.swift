@@ -33,14 +33,13 @@ public struct ShellView: View {
                 }
             }
         } detail: {
-            Group {
+            Page(title: pageTitle) {
                 if let settings = model.settings {
                     SettingsPaneView(model: settings)
                 } else {
                     detail
                 }
             }
-            .background(Palette.page)
         }
         .tint(Palette.copper)
         .task { await model.start() }
@@ -91,6 +90,21 @@ public struct ShellView: View {
             EmptyState("Gallery", systemImage: "photo.on.rectangle", message: "This screen comes next.")
         case .dictations:
             EmptyState("Dictations", systemImage: "mic", message: "This screen comes next.")
+        }
+    }
+
+    /// The detail's title: the settings pane, the chat's name (none on the landing), else the screen's name.
+    private var pageTitle: String {
+        if let settings = model.settings { return settings.pane.title }
+        switch model.destination {
+        case .newChat, nil: return model.chatModel(for: .newChat).title
+        case .chat(let id): return model.chatModel(for: .chat(id: id)).title
+        case .meeting: return String(localized: "Meeting")
+        case .todos: return String(localized: "To-dos")
+        case .calendar: return String(localized: "Upcoming")
+        case .knowledge: return String(localized: "Knowledge")
+        case .library: return String(localized: "Gallery")
+        case .dictations: return String(localized: "Dictations")
         }
     }
 

@@ -98,4 +98,6 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   glow behind them (they never move the composer).
 - **Scrolling:** a scroll view fades an edge only while content lies past it (`scrollEdgeFade`); nothing at rest is faded: 16 inside views (sidebar), 40 at a page's top
   (chat).
+- **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
+  and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 768; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.

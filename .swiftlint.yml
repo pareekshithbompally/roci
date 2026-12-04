@@ -57,3 +57,9 @@ custom_rules:
     regex: '\.popover\('
     message: "Menus are native (Menu, Picker). A popover needs the design system's approval."
     severity: error
+  design_page_chrome:
+    name: "Page chrome"
+    regex: '\.(navigationTitle|toolbarBackgroundVisibility)\('
+    excluded: 'app/Sources/UI/Components/Page\.swift'
+    message: "A screen's title and toolbar come from Page (docs/design-system.md §7)."
+    severity: error
