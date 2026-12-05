@@ -50,6 +50,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func setTodoCompleted(id: String, completed: Bool) async throws
     func deleteTodo(id: String) async throws
     func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws
+    /// Reminds of a to-do at `fireAt` (Settings › Notifications › To-do reminders).
+    func scheduleTodoReminder(todoId: String, fireAt: Date) async throws
     func setReminderStatus(todoId: String, status: String) async throws
     func listDueReminders() async throws -> [DueReminder]
     func runMeeting(id: String) async throws

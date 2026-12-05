@@ -353,6 +353,11 @@ impl Backend {
         Ok(self.inner.delete_todo(id).await?)
     }
 
+    /// Reminds of a to-do at `at_ms`: a To-do reminders notice handed to the system, recorded on the to-do.
+    pub async fn schedule_todo_reminder(&self, todo_id: String, at_ms: i64) -> Result<(), ApiError> {
+        Ok(self.inner.schedule_todo_reminder(todo_id, at_ms).await?)
+    }
+
     pub async fn save_reminder(&self, todo_id: String, notification_id: i32, fire_at: i64) -> Result<(), ApiError> {
         Ok(self.inner.save_reminder(todo_id, notification_id, fire_at).await?)
     }

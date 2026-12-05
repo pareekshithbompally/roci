@@ -222,6 +222,37 @@ impl Backend {
             .await?)
     }
 
+    /// Reminds of a to-do at `at_ms` (Settings › Notifications › To-do reminders): the notice is handed to the system
+    /// for that time and recorded on the to-do, replacing an earlier one.
+    pub async fn schedule_todo_reminder(&self, todo_id: String, at_ms: i64) -> ApiResult<()> {
+        let todo = self
+            .get_todos(vec![todo_id.clone()])
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| ApiError::new("not_found", format!("no to-do {todo_id}")))?;
+        let notice_id = format!("todo-reminder:{todo_id}");
+        self.inner.notifications.schedule_notice(
+            crate::notices::make_notice(
+                roci_core::settings::notification_prefs::NotificationKind::TodoReminders,
+                notice_id.clone(),
+                todo.meeting_title.clone().unwrap_or_else(|| "To-do".into()),
+                todo.text.clone(),
+                todo.meeting_id.as_ref().map(|id| format!("meeting:{}", id.as_str())),
+            ),
+            at_ms,
+        );
+        let id = TodoId(todo_id);
+        // The notice's own id, hashed: the number the old app recorded as the notification's.
+        let notification_id = notice_id
+            .bytes()
+            .fold(0i32, |h, b| h.wrapping_mul(31).wrapping_add(i32::from(b)));
+        Ok(self
+            .store()
+            .run_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, at_ms))
+            .await?)
+    }
+
     pub async fn set_reminder_status(&self, todo_id: String, status: String) -> ApiResult<()> {
         let id = TodoId(todo_id);
         Ok(self
@@ -327,6 +358,9 @@ impl Backend {
         };
         if let Err(error) = meetings::end_step(store, id.clone(), Step::Summarize, end).await {
             tracing::error!(%id, "ending the summarize step failed: {error}");
+        }
+        if outcome == StepOutcome::Done {
+            self.post_recording_ready(id).await;
         }
         Ok(outcome)
     }
@@ -437,6 +471,33 @@ fn read_meeting_context(meeting: &MeetingDetail) -> Option<MeetingContext> {
         participants,
         scheduled_start: Some(scheduled_start.to_string()),
     })
+}
+
+impl Backend {
+    /// "Recording ready": the meeting's summary is written (Settings › Notifications › Recording ready).
+    async fn post_recording_ready(&self, id: &MeetingId) {
+        let lookup = id.clone();
+        let Ok(meeting) = self
+            .store()
+            .run_blocking(move |conn| records::get_meeting(conn, &lookup))
+            .await
+        else {
+            return;
+        };
+        let body = meeting
+            .summary
+            .as_ref()
+            .map(|summary| crate::notices::make_excerpt(&summary.overview))
+            .filter(|excerpt| !excerpt.is_empty())
+            .unwrap_or_else(|| "Its transcript and summary are ready.".into());
+        self.inner.notifications.post_notice(&crate::notices::make_notice(
+            roci_core::settings::notification_prefs::NotificationKind::RecordingReady,
+            format!("recording-ready:{}", id.as_str()),
+            meeting.title.clone(),
+            body,
+            Some(format!("meeting:{}", id.as_str())),
+        ));
+    }
 }
 
 #[cfg(test)]

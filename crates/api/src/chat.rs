@@ -1026,6 +1026,17 @@ async fn run_reply(reply: Reply) {
         return;
     }
     let Some((answer, usage)) = outcome else { return };
+    backend.inner.notifications.post_notice(&crate::notices::make_notice(
+        roci_core::settings::notification_prefs::NotificationKind::ChatReplies,
+        format!("chat-reply:{}", chat.id),
+        if chat.title.trim().is_empty() {
+            "Chat reply".into()
+        } else {
+            chat.title.clone()
+        },
+        crate::notices::make_excerpt(&answer),
+        Some(format!("chat:{}", chat.id)),
+    ));
     let _ = sender
         .send(ChatEvent::Finished {
             session_id: chat.id.clone(),

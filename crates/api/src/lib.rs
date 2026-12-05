@@ -15,6 +15,7 @@ mod meeting_reminders;
 mod meetings;
 mod memories;
 mod models;
+mod notices;
 mod providers;
 mod recording;
 mod search;
@@ -245,6 +246,7 @@ impl Backend {
             tracing::error!("muted notification kinds not read: {error}");
         }
         follow_notification_setting(&store, &notifications);
+        notices::follow_notices(&store, &notifications);
         engine::follow_engine_settings(&store);
         let imports = ImportQueue::new(1);
         imports.follow_settings(&store);

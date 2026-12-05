@@ -225,6 +225,10 @@ public final class LocalClient: BackendClient {
         }
     }
 
+    @concurrent public func scheduleTodoReminder(todoId: String, fireAt: Date) async throws {
+        try await ClientError.mapping { try await backend.scheduleTodoReminder(todoId: todoId, atMs: fireAt.unixMs) }
+    }
+
     @concurrent public func setReminderStatus(todoId: String, status: String) async throws {
         try await ClientError.mapping { try await backend.setReminderStatus(todoId: todoId, status: status) }
     }

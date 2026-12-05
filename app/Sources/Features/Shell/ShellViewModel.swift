@@ -319,6 +319,16 @@ public final class ShellViewModel {
             chats[id] = nil
             if destination == .chat(id: id) { destination = .newChat }
             await reloadHistory()
+        case .notificationAnswered(_, "open", let userInfo):
+            // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`).
+            let target = userInfo["open"]?.split(separator: ":", maxSplits: 1).map(String.init) ?? []
+            if target.count == 2 {
+                switch target[0] {
+                case "meeting": open(.meeting(id: target[1]))
+                case "chat": open(.chat(id: target[1]))
+                default: break
+                }
+            }
         case .settingChanged(.hideToolCalls):
             showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
         case .meetingRecordRequested(let event, let join):

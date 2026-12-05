@@ -424,6 +424,8 @@ public final class MockClient: BackendClient {
         }
     }
 
+    public func scheduleTodoReminder(todoId: String, fireAt: Date) async throws { try enter() }
+
     public func setReminderStatus(todoId: String, status: String) async throws {
         try enter()
         store.withLock { $0.todos[todoId]?.reminder?.status = status }
