@@ -156,6 +156,13 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: MCP
 
+    func getPersonalization() async throws -> Personalization
+    /// One change; a value the rules refuse comes back as its problem, and nothing is saved.
+    func updatePersonalization(_ change: PersonalizationChange) async throws -> PersonalizationProblem?
+    func getModelTuning() async throws -> ModelTuningSettings
+    /// What the chat model is sent with every message.
+    func getSystemPromptPreview() async throws -> String
+
     /// Settings › MCP Servers: the limits, and every server with its status.
     func getMcpSettings() async throws -> McpSettings
     /// One change; the servers it affects are reconfigured (failures reported, and saved off).

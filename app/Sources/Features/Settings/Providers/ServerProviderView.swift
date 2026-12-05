@@ -7,8 +7,6 @@ import UI
 struct ServerProviderView: View {
     @Bindable var model: ProvidersViewModel
     let provider: String
-    @State private var key = ""
-    @State private var baseURL = ""
 
     var body: some View {
         if let row = model.row(provider) { content(row) }
@@ -39,16 +37,16 @@ struct ServerProviderView: View {
                 )
             ) {
                 SettingsRow(String(localized: "API Key")) {
-                    SecureField("local", text: $key)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Layout.settingsField)
-                        .onSubmit { Task { await model.setKey(key, for: provider) } }
+                    CommitField("local", text: row.apiKey ?? "", secure: true) { key in
+                        Task { await model.setKey(key, for: provider) }
+                    }
+                    .frame(width: Layout.settingsField)
                 }
                 SettingsRow(String(localized: "Base URL")) {
-                    TextField(row.defaultBaseUrl ?? "http://localhost:", text: $baseURL)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Layout.settingsField)
-                        .onSubmit { Task { await model.setBaseURL(baseURL, for: provider) } }
+                    CommitField(row.defaultBaseUrl ?? "http://localhost:", text: row.baseUrl ?? "") { url in
+                        Task { await model.setBaseURL(url, for: provider) }
+                    }
+                    .frame(width: Layout.settingsField)
                 }
             }
             // Synced from what the server lists: none until it answers.
@@ -57,10 +55,6 @@ struct ServerProviderView: View {
                     ForEach(row.models) { ProviderModelRow(model: model, provider: provider, saved: $0) }
                 }
             }
-        }
-        .task(id: provider) {
-            key = row.apiKey ?? ""
-            baseURL = row.baseUrl ?? ""
         }
     }
 }

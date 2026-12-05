@@ -114,6 +114,9 @@ public final class ProvidersViewModel {
     /// Lists the provider's models: proves the key works and saves the outcome, which the Status row shows.
     public func test(_ provider: String) async {
         testing = provider
+        // A key typed just before is saved first.
+        await Task.yield()
+        await chain?.value
         await saving.run { _ = try await client.testProvider(provider) }
         testing = nil
         await refresh()
@@ -160,7 +163,16 @@ public final class ProvidersViewModel {
         init(_ sentence: String) { self.sentence = sentence }
     }
 
+    /// The changes in flight, one after another, so a Test started as a field saves runs on what was typed.
+    private var chain: Task<Void, Never>?
+
     private func change(_ change: ProviderChange) async {
-        if await saving.run({ try await client.updateProviders(change) }) { await refresh() }
+        let previous = chain
+        let task = Task { @MainActor in
+            await previous?.value
+            if await saving.run({ try await client.updateProviders(change) }) { await refresh() }
+        }
+        chain = task
+        await task.value
     }
 }

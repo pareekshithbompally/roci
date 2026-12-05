@@ -7,7 +7,6 @@ import UI
 struct CloudProviderView: View {
     @Bindable var model: ProvidersViewModel
     let provider: String
-    @State private var key = ""
     @State private var addingModel = false
 
     var body: some View {
@@ -19,11 +18,11 @@ struct CloudProviderView: View {
             ProviderHeaderCard(model: model, row: row)
             SettingsSection(String(localized: "Connection"), footer: ProviderWords.connectionFooter(row)) {
                 SettingsRow(String(localized: "API Key")) {
-                    SecureField(String(localized: "Insert API Key"), text: $key)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Layout.settingsField)
-                        .onSubmit { Task { await model.setKey(key, for: provider) } }
-                        .accessibilityIdentifier("provider-key")
+                    CommitField(String(localized: "Insert API Key"), text: row.apiKey ?? "", secure: true) { key in
+                        Task { await model.setKey(key, for: provider) }
+                    }
+                    .frame(width: Layout.settingsField)
+                    .accessibilityIdentifier("provider-key")
                 }
                 if row.testable {
                     let (text, tone) = ProviderWords.check(row, testing: model.testing == provider)
@@ -31,7 +30,7 @@ struct CloudProviderView: View {
                     SettingsAction(
                         String(localized: "Test Connection"), isBusy: model.testing == provider,
                         busyTitle: String(localized: "Checking…")
-                    ) { Task { await saveFieldsThenTest() } }
+                    ) { Task { await model.test(provider) } }
                 }
             }
             SettingsSection(
@@ -48,16 +47,8 @@ struct CloudProviderView: View {
         .sheet(isPresented: $addingModel) {
             AddModelSheet(model: model, provider: provider) { addingModel = false }
         }
-        .task(id: provider) {
-            key = row.apiKey ?? ""
-        }
     }
 
-    /// Test checks what's typed: a key not yet saved is saved first.
-    private func saveFieldsThenTest() async {
-        await model.setKey(key, for: provider)
-        await model.test(provider)
-    }
 }
 
 /// A provider page's header card: its logo and name, `host:port` for a server, and its switch.

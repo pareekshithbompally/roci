@@ -549,6 +549,26 @@ public final class LocalClient: BackendClient {
 
     // MARK: MCP
 
+    @concurrent public func getPersonalization() async throws -> Personalization {
+        try await ClientError.mapping { Personalization(try await backend.getPersonalization()) }
+    }
+
+    @concurrent public func updatePersonalization(_ change: PersonalizationChange) async throws
+        -> PersonalizationProblem?
+    {
+        try await ClientError.mapping {
+            try await backend.updatePersonalization(change: change.bindings).map(PersonalizationProblem.init)
+        }
+    }
+
+    @concurrent public func getModelTuning() async throws -> ModelTuningSettings {
+        try await ClientError.mapping { ModelTuningSettings(try await backend.getModelTuning()) }
+    }
+
+    @concurrent public func getSystemPromptPreview() async throws -> String {
+        try await ClientError.mapping { try await backend.getSystemPromptPreview() }
+    }
+
     @concurrent public func getMcpSettings() async throws -> McpSettings {
         try await ClientError.mapping { McpSettings(try await backend.getMcpSettings()) }
     }

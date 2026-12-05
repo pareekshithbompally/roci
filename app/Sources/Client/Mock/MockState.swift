@@ -30,6 +30,10 @@ public struct MockState: Sendable {
     public var engine = EngineSettings()
     public var defaultSets: [DefaultSetRow] = []
     public var storage = StorageSettings()
+    public var personalization = Personalization()
+    /// The problem every Personalization change answers (canned); nil: saved.
+    public var personalizationProblem: PersonalizationProblem?
+    public var modelTuning = ModelTuningSettings()
     public var modelDirectory: String?
     public var appleIntelligence: OnDeviceAvailability = .available
     public var engineRestartPending = false

@@ -1,0 +1,297 @@
+import Client
+import Foundation
+import Observation
+
+/// Settings › Personalization: Prompts, Saved Prompts, Memory, Vocabulary and Model Tuning. Rust owns every limit,
+/// rule and default (and what the vocabulary and tuning drive); this sends one change at a time and words the problems.
+@Observable @MainActor
+public final class PersonalizationViewModel {
+    /// Where the landing's rows lead.
+    public enum Route: Hashable, Sendable {
+        case prompts, savedPrompts, memory, vocabulary, modelTuning
+    }
+
+    public private(set) var settings = Personalization()
+    public private(set) var memories = MemoryGraph(entities: [], memories: [])
+    public private(set) var tuning = ModelTuningSettings()
+    public private(set) var tuningLoaded = false
+    public private(set) var restartPending = false
+    public let saving = SaveTracker()
+
+    private let client: any BackendClient
+
+    public init(client: any BackendClient) {
+        self.client = client
+    }
+
+    public func load() async {
+        await saving.load {
+            async let settings = client.getPersonalization()
+            async let memories = client.getMemoryGraph()
+            self.settings = try await settings
+            self.memories = (try? await memories) ?? self.memories
+        }
+    }
+
+    private func refresh() async {
+        if let settings = try? await client.getPersonalization() { self.settings = settings }
+    }
+
+    /// Sends one change; returns the problem's sentence when the rules refuse it (nothing saved).
+    @discardableResult
+    public func change(_ change: PersonalizationChange) async -> String? {
+        var problem: PersonalizationProblem?
+        let ok = await saving.run { problem = try await client.updatePersonalization(change) }
+        await refresh()
+        if let problem { return PersonalizationWords.problem(problem) }
+        return ok ? nil : saving.failure
+    }
+
+    // MARK: Memory
+
+    public func saveMemory(_ input: MemoryInput) async {
+        await saving.run { _ = try await client.saveMemory(input) }
+        await reloadMemories()
+    }
+
+    public func deleteMemory(_ id: String) async {
+        memories.memories.removeAll { $0.id == id }
+        await saving.run { try await client.deleteMemory(id: id) }
+        await reloadMemories()
+    }
+
+    public func deleteAllMemories() async {
+        await saving.run { try await client.deleteAllMemories() }
+        await reloadMemories()
+    }
+
+    private func reloadMemories() async {
+        if let graph = try? await client.getMemoryGraph() { memories = graph }
+    }
+
+    /// What a memory is about: its entity, or the user.
+    public func entity(of memory: Memory) -> MemoryEntity? {
+        memory.entityId.flatMap { id in memories.entities.first { $0.id == id } }
+    }
+
+    // MARK: Model Tuning
+
+    public func loadTuning() async {
+        await saving.run {
+            tuning = try await client.getModelTuning()
+            restartPending = await client.isEngineRestartPending()
+        }
+        tuningLoaded = true
+    }
+
+    public func tune(_ model: String, _ change: TuningChange) async {
+        await self.change(.tune(model: model, change))
+        await loadTuning()
+    }
+
+    public func restartEngine() async {
+        await saving.run { try await client.restartEngine() }
+        restartPending = await client.isEngineRestartPending()
+    }
+
+    /// The memory llama.cpp projects for `model` at `tokens` of context with `kv`'s cache, bytes.
+    public func memory(of model: String, tokens: Int, kv: KvType) async -> Int? {
+        let type =
+            switch kv {
+            case .f16: "f16"
+            case .q8: "q8_0"
+            case .q4: "q4_0"
+            }
+        return try? await client.getModelMemory(id: model, contextTokens: tokens, kvType: type)
+    }
+
+    public func systemPrompt() async -> String {
+        (try? await client.getSystemPromptPreview()) ?? ""
+    }
+}
+
+/// The words of Personalization (Rust sends the enums and problems).
+enum PersonalizationWords {
+    static func problem(_ problem: PersonalizationProblem) -> String {
+        switch problem {
+        case .tooLong(let max): String(localized: "This holds at most \(max) characters.")
+        case .emptyTerm: String(localized: "Enter a term.")
+        case .termTooLong(let text): String(localized: "“\(text)” is longer than 64 characters.")
+        case .tooManySpellings: String(localized: "A term can have at most 16 “sounds like” spellings.")
+        case .tooManyTerms: String(localized: "Your vocabulary holds at most 500 terms.")
+        case .duplicateTerm(let term): String(localized: "“\(term)” is already in your vocabulary.")
+        case .promptNeedsNameAndText: String(localized: "A saved prompt needs a name and a prompt.")
+        case .tooManyPrompts: String(localized: "You can save at most 200 prompts.")
+        }
+    }
+
+    static func length(_ v: ResponseLength) -> String {
+        switch v {
+        case .brief: String(localized: "Brief")
+        case .balanced: String(localized: "Balanced")
+        case .detailed: String(localized: "Detailed")
+        }
+    }
+
+    static func tone(_ v: ResponseTone) -> String {
+        switch v {
+        case .default: String(localized: "Default")
+        case .direct: String(localized: "Direct")
+        case .friendly: String(localized: "Friendly")
+        case .formal: String(localized: "Formal")
+        }
+    }
+
+    static func format(_ v: ResponseFormat) -> String {
+        switch v {
+        case .prose: String(localized: "Prose")
+        case .auto: String(localized: "Automatic")
+        case .structured: String(localized: "Structured")
+        }
+    }
+
+    static func template(_ id: PromptTemplateId) -> String {
+        switch id {
+        case .chatStyle: String(localized: "Chat Answer Style")
+        case .chatTitles: String(localized: "Chat Titles")
+        case .summaryRules: String(localized: "Meeting Summary Rules")
+        }
+    }
+
+    static func boost(_ v: RecognitionBoost) -> String {
+        switch v {
+        case .off: String(localized: "Off")
+        case .light: String(localized: "Light")
+        case .normal: String(localized: "Normal")
+        case .strong: String(localized: "Strong")
+        }
+    }
+
+    static func style(_ v: StyleChoice) -> String {
+        switch v {
+        case .precise: String(localized: "Precise")
+        case .balanced: String(localized: "Balanced")
+        case .creative: String(localized: "Creative")
+        }
+    }
+
+    static func repeats(_ v: RepeatsChoice) -> String {
+        switch v {
+        case .off: String(localized: "Off")
+        case .light: String(localized: "Light")
+        case .strong: String(localized: "Strong")
+        }
+    }
+
+    static func replyTokens(_ tokens: Int) -> String {
+        switch tokens {
+        case 512: String(localized: "About 400 words")
+        case 2048: String(localized: "About 1,500 words")
+        case 8192: String(localized: "About 6,000 words")
+        case -1: String(localized: "No Limit")
+        default: String(localized: "\(tokens) tokens")
+        }
+    }
+
+    static func thinkingTokens(_ tokens: Int) -> String {
+        switch tokens {
+        case 0: String(localized: "Off")
+        case 512: String(localized: "About 400 words")
+        case 1024: String(localized: "About 750 words")
+        case 4096: String(localized: "About 3,000 words")
+        case -1: String(localized: "No Limit")
+        default: String(localized: "\(tokens) tokens")
+        }
+    }
+
+    static func memorySaver(_ v: KvType) -> String {
+        switch v {
+        case .f16: String(localized: "Off")
+        case .q8: String(localized: "Half")
+        case .q4: String(localized: "Quarter")
+        }
+    }
+
+    static func sampling(_ key: SamplingKey) -> (label: String, help: String) {
+        switch key {
+        case .temp:
+            (
+                String(localized: "Temperature"),
+                String(
+                    localized:
+                        "How playful the model is with words. Turn it down for steady, predictable answers; turn it up for more variety and ideas, with more slip-ups."
+                )
+            )
+        case .topP:
+            (
+                String(localized: "Top P"),
+                String(
+                    localized:
+                        "How many likely words the model considers before picking one. Lower keeps it on the obvious choices; 1 lets it consider them all."
+                )
+            )
+        case .topK:
+            (
+                String(localized: "Top K"),
+                String(
+                    localized:
+                        "A hard cap on how many likely words the model chooses between. Lower keeps it focused; 0 means no cap."
+                )
+            )
+        case .minP:
+            (
+                String(localized: "Min P"),
+                String(
+                    localized:
+                        "Tells the model to ignore words that are a long shot. A little, like 0.05, cuts out odd words; 0 leaves it off."
+                )
+            )
+        case .repeatPenalty:
+            (
+                String(localized: "Repeat Penalty"),
+                String(
+                    localized:
+                        "Nudges the model away from words it just used, so it doesn’t go in circles. 1 is off; too high and it avoids words it actually needs."
+                )
+            )
+        case .presencePenalty:
+            (
+                String(localized: "Presence Penalty"),
+                String(
+                    localized:
+                        "Encourages the model to bring up something new instead of circling back to what it already said. 0 is off."
+                )
+            )
+        case .frequencyPenalty:
+            (
+                String(localized: "Frequency Penalty"),
+                String(
+                    localized:
+                        "Discourages the model from leaning on the same word or phrase again and again; the more it’s used, the stronger the push. 0 is off."
+                )
+            )
+        case .dryMultiplier:
+            (
+                String(localized: "DRY Multiplier"),
+                String(
+                    localized:
+                        "Stops the model repeating whole runs of words it already wrote (“Don’t Repeat Yourself”). Higher stops them sooner; 0 is off."
+                )
+            )
+        case .repeatLastN:
+            (
+                String(localized: "Penalties Look Back"),
+                String(
+                    localized:
+                        "How far back the repeat, presence and frequency penalties look when spotting repeats, counted in tokens (a token is about ¾ of a word). 0 turns them off."
+                )
+            )
+        }
+    }
+
+    /// "Priya Raman (person)" or "You".
+    static func about(_ entity: MemoryEntity?) -> String {
+        guard let entity else { return String(localized: "You") }
+        return "\(entity.name) (\(entity.entityType))"
+    }
+}

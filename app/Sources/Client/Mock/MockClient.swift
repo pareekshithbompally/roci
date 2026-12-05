@@ -948,6 +948,60 @@ public final class MockClient: BackendClient {
 
     // MARK: MCP
 
+    public func getPersonalization() async throws -> Personalization {
+        try enter()
+        return store.withLock { $0.personalization }
+    }
+
+    /// Keeps the stored record in step with the change; no rules (the canned problem, when set, comes back instead).
+    public func updatePersonalization(_ change: PersonalizationChange) async throws -> PersonalizationProblem? {
+        try enter()
+        return store.withLock { state in
+            if let problem = state.personalizationProblem { return problem }
+            switch change {
+            case .setName(let v): state.personalization.name = v
+            case .setAbout(let v): state.personalization.about = v
+            case .setLength(let v): state.personalization.length = v
+            case .setTone(let v): state.personalization.tone = v
+            case .setFormat(let v): state.personalization.format = v
+            case .setCustomInstructions(let v): state.personalization.customInstructions = v
+            case .setMemoryEnabled(let v): state.personalization.memoryEnabled = v
+            case .setRecognitionBoost(let v): state.personalization.recognitionBoost = v
+            case .setSpokenLanguage(let v): state.personalization.spokenLanguage = v
+            case .savePrompt(let id, let name, let prompt):
+                if let id, let i = state.personalization.savedPrompts.firstIndex(where: { $0.id == id }) {
+                    state.personalization.savedPrompts[i] = SavedPrompt(id: id, name: name, prompt: prompt)
+                } else {
+                    state.personalization.savedPrompts.append(
+                        SavedPrompt(id: UUID().uuidString, name: name, prompt: prompt))
+                }
+            case .deletePrompt(let id): state.personalization.savedPrompts.removeAll { $0.id == id }
+            case .saveTerm(let previous, let term, let soundsLike):
+                let entry = VocabularyTerm(
+                    term: term,
+                    soundsLike: soundsLike.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+                if let previous, let i = state.personalization.vocabulary.firstIndex(where: { $0.term == previous }) {
+                    state.personalization.vocabulary[i] = entry
+                } else {
+                    state.personalization.vocabulary.append(entry)
+                }
+            case .deleteTerm(let term): state.personalization.vocabulary.removeAll { $0.term == term }
+            case .setTemplate, .tune: break
+            }
+            return nil
+        }
+    }
+
+    public func getModelTuning() async throws -> ModelTuningSettings {
+        try enter()
+        return store.withLock { $0.modelTuning }
+    }
+
+    public func getSystemPromptPreview() async throws -> String {
+        try enter()
+        return "You are Roci."
+    }
+
     public func getMcpSettings() async throws -> McpSettings {
         try enter()
         return store.withLock { $0.mcp }
