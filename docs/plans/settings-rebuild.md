@@ -287,14 +287,15 @@ Spec `settings-specs/providers.md`. All data from `list_provider_settings()`; al
 - **D8 Haptics:** hidden on the Mac; key kept for iOS.
 - **D9 Phase 1 split:** 1a foundation (no new screens), 1b Providers screens.
 
-## Progress (updated 2026-12-05, session stopped by the owner)
+## Progress (updated 2026-12-05)
 
 | Step | State | Evidence |
 |---|---|---|
 | Phase 0 — ADRs 0007/0015/0017/0023 amended, ADR 0027, `default-models-general.md`, `settings-panes.md` superseded | **Done** | `94f1b73c`, `0acb1ac5`, `060517d2` |
 | Phase 1a — Rust settings core (key registry, typed readers, patch engine, change enums for General / Default Models / Notifications / Integrations, import queue, Transcribe + capture source in recording, model directory persisted, read-aloud reader, Recovery in errors, ffi; `set_setting` removed from ffi) | **Done, green** | `6b89e632`; 599 Rust tests pass, clippy clean |
-| Phase 1a — Rust provider catalog + provider operations | **Partial, uncommitted, does not build** | ~16 files under `crates/` modified (`git diff --stat -- crates`); `cargo build` fails (private/missing items in `openai_compatible.rs`) |
-| Phase 1a — Swift (client, mock, callers, shared sheet/segmented, `--backend-temp`) | **Not started** | Swift doesn't build: it still calls `getSetting`/`setSetting`/`listSettings`, removed from the ffi in `6b89e632` |
+| Phase 1a — Rust provider catalog + provider operations | **Done, green** | `8dee160f`; tests, clippy, fmt, check-bindings green; key tests: provider edits keep the row, typed Test failure |
+| Phase 1a — Swift client, mock, callers; minimal Providers screen on typed rows | **Done, green** | `bb3887a0`; swift test (55), audit lint, build-macos green; tests cut per `docs/testing.md` |
+| Phase 1a — shared form sheet + segmented choice, `--backend-temp` | Not started | — |
 | Phase 1b — Providers screens | Not started | — |
 | Reviewer sign-off, proof (screenshots + tests) | Not started | — |
 

@@ -128,10 +128,19 @@ public final class ShellViewModel {
     public func openSettings(_ pane: SettingsPane = .providers) {
         if let settings {
             settings.pane = pane
-        } else {
-            settings = SettingsViewModel(client: client, appName: appName, system: system, pane: pane)
+            return
         }
+        // Kept while the app runs: a pane opened again shows its last values at once and refreshes in place.
+        let model = keptSettings ?? SettingsViewModel(client: client, appName: appName, system: system, pane: pane)
+        model.pane = pane
+        if keptSettings == nil {
+            keptSettings = model
+            Task { await model.load() }
+        }
+        settings = model
     }
+
+    private var keptSettings: SettingsViewModel?
 
     /// Back to the app from Settings.
     public func closeSettings() {

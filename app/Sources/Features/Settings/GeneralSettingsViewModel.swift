@@ -27,7 +27,7 @@ public final class GeneralSettingsViewModel {
     public var maxImportsAtOnce: Int { settings.maxImportsAtOnce }
 
     public func load() async {
-        await saving.run { settings = try await client.getGeneral() }
+        await saving.load { settings = try await client.getGeneral() }
     }
 
     public func setShowToolActivity(_ on: Bool) async {

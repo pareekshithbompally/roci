@@ -1,14 +1,22 @@
 import Client
 import Observation
 
-/// Runs a pane's writes and keeps the sentence for the last failure, which the pane shows in place, under its header
-/// or the section it belongs to (docs/design-system.md §7); the next success clears it. Every settings view model
-/// saves through one.
+/// A pane's state: whether its data has arrived (until then it shows as placeholders, docs/design-system.md §6), and
+/// the sentence for the last failed load or write, shown in place under its header or section (§7); the next success
+/// clears it. Every settings view model loads and saves through one.
 @Observable @MainActor
 public final class SaveTracker {
     public private(set) var failure: String?
+    /// The first load finished (or failed): the pane shows its content. Later loads refresh in place.
+    public private(set) var isLoaded = false
 
     public init() {}
+
+    /// Loads the pane's data; the first load ends its placeholders, whether it worked or not.
+    public func load(_ work: () async throws -> Void) async {
+        await run(work)
+        isLoaded = true
+    }
 
     /// Runs `work`; a failure shows as `message`, or as the backend's own sentence when there is none.
     /// Returns whether it succeeded.

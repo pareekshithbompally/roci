@@ -26,8 +26,23 @@ public final class ProvidersViewModel {
         self.client = client
     }
 
-    public func load(scan: Bool = false) async {
-        await saving.run { settings = try await client.listProviderSettings(scanThisDevice: scan) }
+    /// This device's known ports were scanned: the servers section is complete.
+    public private(set) var scanned = false
+
+    /// The saved and catalog rows first, then the servers once this device is scanned.
+    public func load() async {
+        await saving.load { settings = try await client.listProviderSettings(scanThisDevice: false) }
+        await rescan()
+    }
+
+    /// Scans this device's known ports for servers (Rescan).
+    public func rescan() async {
+        await saving.run { settings = try await client.listProviderSettings(scanThisDevice: true) }
+        scanned = true
+    }
+
+    private func refresh() async {
+        await saving.run { settings = try await client.listProviderSettings(scanThisDevice: false) }
     }
 
     public func row(_ provider: String) -> ProviderSetting? {
@@ -62,7 +77,7 @@ public final class ProvidersViewModel {
         if case .done(let check) = test, check.ok {
             offered = (try? await client.listProviderModels(provider)) ?? []
         }
-        await load()
+        await refresh()
     }
 
     public func addModel(_ id: String, to provider: String) async {
@@ -74,6 +89,6 @@ public final class ProvidersViewModel {
     }
 
     private func change(_ change: ProviderChange) async {
-        if await saving.run({ try await client.updateProviders(change) }) { await load() }
+        if await saving.run({ try await client.updateProviders(change) }) { await refresh() }
     }
 }

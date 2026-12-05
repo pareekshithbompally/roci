@@ -8,7 +8,7 @@ struct DefaultModelsSettingsView: View {
     let header: PaneHeader
 
     var body: some View {
-        SettingsPage(header: header, failure: model.saving.failure) {
+        SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
             SettingsSection(String(localized: "Chat")) {
                 SettingsRow(String(localized: "Chat Model")) {
                     Picker("Chat Model", selection: .saving(model.chatModel, model.setChatModel)) {

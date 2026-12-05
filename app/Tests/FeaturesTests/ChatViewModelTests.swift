@@ -135,3 +135,14 @@ import Testing
         reopened.stop()
     }
 }
+
+@MainActor @Suite struct ChatOpeningTests {
+    // T1: a saved chat is loading from its first frame, so it never draws the landing page.
+    @Test func aSavedChatIsNeverTheLanding() async {
+        let model = ChatViewModel(client: MockClient.demo(), sessionId: "chat-launch")
+        #expect(model.isLoading && model.turns.isEmpty)
+        await model.start()
+        #expect(!model.isLoading && !model.turns.isEmpty)
+        model.stop()
+    }
+}

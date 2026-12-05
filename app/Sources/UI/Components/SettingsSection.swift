@@ -25,16 +25,19 @@ public struct SettingsSection<Content: View>: View {
                     .foregroundStyle(Palette.primaryText)
                     .padding(.horizontal, Spacing.xSmall)
             }
-            VStack(spacing: 0) {
-                Group(subviews: content) { rows in
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { Divider().overlay(Palette.hairline).padding(.leading, Spacing.medium) }
-                        row
+            // No rows, no card: an empty outline reads as broken.
+            Group(subviews: content) { rows in
+                if !rows.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            if index > 0 { Divider().overlay(Palette.hairline).padding(.leading, Spacing.medium) }
+                            row
+                        }
                     }
+                    .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.hairline))
                 }
             }
-            .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.hairline))
             if let failure { FailureNote(failure) }
             if let footer {
                 Text(footer)

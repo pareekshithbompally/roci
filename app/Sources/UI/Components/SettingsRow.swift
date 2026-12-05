@@ -7,6 +7,7 @@ public struct SettingsRow<Accessory: View>: View {
     private let detail: String?
     private let glyph: Glyph?
     private let accessory: Accessory
+    @Environment(\.redactionReasons) private var redaction
 
     public init(_ title: String, detail: String? = nil, glyph: Glyph? = nil, @ViewBuilder accessory: () -> Accessory) {
         self.title = title
@@ -25,7 +26,13 @@ public struct SettingsRow<Accessory: View>: View {
                 }
             }
             Spacer(minLength: Spacing.large)
-            accessory
+            // Redaction greys text but not controls: a loading row hides its control's value behind a bar of its size,
+            // so no switch or menu shows a default that then flips (docs/design-system.md §6).
+            if redaction.contains(.placeholder) {
+                accessory.hidden().overlay { Capsule().fill(Palette.pressed) }
+            } else {
+                accessory
+            }
         }
         .padding(.horizontal, Spacing.medium)
         .padding(.vertical, Spacing.small)

@@ -9,7 +9,7 @@ struct NotificationsSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        SettingsPage(header: header, failure: model.saving.failure) {
+        SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
             SettingsSection(
                 String(localized: "macOS notifications"),
                 footer: String(localized: "Roci notifies you while it is in the background.")

@@ -40,6 +40,15 @@ public final class SettingsViewModel {
         defaultModels = DefaultModelsViewModel(client: client)
         notifications = NotificationsSettingsViewModel(client: client, system: system)
     }
+
+    /// Loads every pane at once when Settings first opens, so switching panes finds their data there.
+    public func load() async {
+        async let general: Void = general.load()
+        async let providers: Void = providers.load()
+        async let defaultModels: Void = defaultModels.load()
+        async let notifications: Void = notifications.load()
+        _ = await (general, providers, defaultModels, notifications)
+    }
 }
 
 extension SettingsPane {

@@ -6,21 +6,27 @@ public struct SettingsPage<Content: View>: View {
     private let header: PaneHeader?
     private let title: String?
     private let failure: String?
+    private let isLoading: Bool
     private let content: Content
 
-    /// A pane's top level, under its header; `failure` is the pane's last failed action, shown under the header.
-    public init(header: PaneHeader, failure: String? = nil, @ViewBuilder content: () -> Content) {
+    /// A pane's top level, under its header; `failure` is the pane's last failed action, shown under the header. While
+    /// `isLoading` the header shows and the content waits as placeholders (`loading(_:)`).
+    public init(
+        header: PaneHeader, failure: String? = nil, isLoading: Bool = false, @ViewBuilder content: () -> Content
+    ) {
         self.header = header
         title = nil
         self.failure = failure
+        self.isLoading = isLoading
         self.content = content()
     }
 
     /// A page drilled into from a pane, under its title.
-    public init(_ title: String, failure: String? = nil, @ViewBuilder content: () -> Content) {
+    public init(_ title: String, failure: String? = nil, isLoading: Bool = false, @ViewBuilder content: () -> Content) {
         header = nil
         self.title = title
         self.failure = failure
+        self.isLoading = isLoading
         self.content = content()
     }
 
@@ -30,7 +36,8 @@ public struct SettingsPage<Content: View>: View {
                 if let header { header }
                 if let title { Text(title).font(Typography.title2) }
                 if let failure { FailureNote(failure) }
-                content
+                VStack(alignment: .leading, spacing: Layout.sectionGap) { content }
+                    .loading(isLoading)
             }
             .frame(maxWidth: Layout.settingsColumn, alignment: .leading)
             .padding(Layout.sectionGap)

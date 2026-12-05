@@ -31,10 +31,17 @@ public final class DefaultModelsViewModel {
     public var followUps: Bool { models.followUps }
 
     public func load() async {
-        chatChoices = (try? await client.listModelChoices(.chat))?.groups.flatMap(\.choices).filter(\.ready) ?? []
-        imageChoices = (try? await client.listModelChoices(.image))?.groups.flatMap(\.choices).filter(\.ready) ?? []
-        speechChoices = (try? await client.listSpeechModels()) ?? []
-        await saving.run { models = try await client.getDefaultModels() }
+        // Choices and values arrive together, so no picker shows a value its menu doesn't have yet.
+        await saving.load {
+            async let chat = client.listModelChoices(.chat)
+            async let image = client.listModelChoices(.image)
+            async let speech = client.listSpeechModels()
+            async let saved = client.getDefaultModels()
+            chatChoices = ((try? await chat)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
+            imageChoices = ((try? await image)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
+            speechChoices = (try? await speech) ?? []
+            models = try await saved
+        }
     }
 
     public func setChatModel(_ value: String) async {

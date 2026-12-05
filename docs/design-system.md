@@ -86,6 +86,20 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 Quick 0.18 s (hover, toggles), standard 0.28 s (layout), emphasized spring 0.4 s with little bounce (the composer's glide).
 Streamed text appears at the display's rate. Reduce Motion makes every one of them instant.
 
+**Loading** (one rule, every screen):
+- A screen never draws data it doesn't have as if it were real. Its frame and header show at once. Its content waits in
+  its real layout as Apple's placeholder redaction (`loading(_:)`, `SettingsPage(isLoading:)`), or, for a list, as
+  `SettingsPlaceholderRows` / `PlaceholderRows`. The content then fades in place (standard). No spinner for a load
+  under a second.
+- View models say when their first load ended (`SaveTracker.isLoaded`, `ChatViewModel.isLoading`). Later loads refresh
+  in place with no placeholders.
+- A saved chat is loading from its first frame and never shows the landing page. The composer's glide plays only when
+  a first message is sent.
+- Data that comes in two parts shows the first part at once and placeholders for the rest (Providers: rows, then the
+  servers after the scan).
+- Settings stays loaded while the app runs. Panes crossfade when switched (standard). A section with no rows draws no
+  card.
+
 ## 7. Screens
 
 - **Sidebar:** header row (mark sm, name in body semibold, new-chat icon button); Search row with ⌘K caps; destinations

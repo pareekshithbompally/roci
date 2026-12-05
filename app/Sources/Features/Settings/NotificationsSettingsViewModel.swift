@@ -19,7 +19,7 @@ public final class NotificationsSettingsViewModel {
     }
 
     public func load() async {
-        await saving.run { settings = try await client.getNotifications() }
+        await saving.load { settings = try await client.getNotifications() }
         await refreshAccess()
     }
 

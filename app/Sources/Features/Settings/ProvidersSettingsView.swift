@@ -8,7 +8,7 @@ struct ProvidersSettingsView: View {
     let header: PaneHeader
 
     var body: some View {
-        SettingsPage(header: header, failure: model.saving.failure) {
+        SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
             SettingsSection(
                 String(localized: "Cloud"),
                 footer: String(
@@ -16,6 +16,7 @@ struct ProvidersSettingsView: View {
                         "Hosted models, reached with your own API key and paid to the provider per use. The fastest and most capable; your key stays encrypted on this device."
                 )
             ) {
+                if model.settings.providers.isEmpty, !model.saving.isLoaded { SettingsPlaceholderRows(count: 6) }
                 ForEach(model.settings.providers) { row($0) }
             }
             SettingsSection(
@@ -23,13 +24,16 @@ struct ProvidersSettingsView: View {
                 footer: String(localized: "OpenAI-compatible servers, local or hosted.")
             ) {
                 ForEach(model.settings.servers) { row($0) }
+                if !model.scanned, model.saving.isLoaded { SettingsPlaceholderRows(count: 1) }
                 SettingsRow(String(localized: "Rescan")) {
-                    Button("Rescan") { Task { await model.load(scan: true) } }
+                    Button("Rescan") { Task { await model.rescan() } }
+                        .disabled(!model.scanned)
                 }
             }
         }
         .navigationDestination(for: String.self) { ProviderDetailView(model: model, provider: $0) }
-        .task { await model.load(scan: true) }
+        .motion(Motion.standard, value: model.settings)
+        .task { await model.load() }
     }
 
     private func row(_ provider: ProviderSetting) -> some View {

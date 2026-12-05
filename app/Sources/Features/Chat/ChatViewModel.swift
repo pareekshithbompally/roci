@@ -67,6 +67,8 @@ public final class ChatViewModel {
         self.client = client
         self.sessionId = sessionId
         self.meetingId = meetingId
+        // A saved chat is loading from its first frame: it never shows as the landing page.
+        isLoading = sessionId != nil
     }
 
     /// The chat has answered: its model stays the one it started with.
@@ -83,8 +85,10 @@ public final class ChatViewModel {
     }
 
     public func start() async {
-        await loadModels()
+        // The messages first, the model menu beside them.
+        async let models: Void = loadModels()
         if let sessionId, !isStreaming { await load(sessionId) }
+        await models
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
@@ -287,7 +291,7 @@ public final class ChatViewModel {
     // MARK: Loading
 
     func load(_ id: String) async {
-        isLoading = turns.isEmpty
+        // The turns and the end of loading land in one update, so they fade in together.
         defer { isLoading = false }
         do {
             let chat = try await client.getChat(id: id)
