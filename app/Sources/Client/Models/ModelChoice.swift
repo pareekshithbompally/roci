@@ -6,7 +6,10 @@ public struct ModelChoice: Sendable, Hashable {
     public var modelId: String
     public var label: String
     public var ready: Bool
-    public var hint: String?
+    /// What it needs first when it can't run yet.
+    public var step: SetupStep?
+    /// The Hugging Face org that made it, for its icon; nil while Model Icons is off.
+    public var maker: String?
     public var profile: ModelProfile?
 
     public init(
@@ -15,7 +18,8 @@ public struct ModelChoice: Sendable, Hashable {
         modelId: String,
         label: String,
         ready: Bool,
-        hint: String? = nil,
+        step: SetupStep? = nil,
+        maker: String? = nil,
         profile: ModelProfile? = nil
     ) {
         self.value = value
@@ -23,7 +27,8 @@ public struct ModelChoice: Sendable, Hashable {
         self.modelId = modelId
         self.label = label
         self.ready = ready
-        self.hint = hint
+        self.step = step
+        self.maker = maker
         self.profile = profile
     }
 }

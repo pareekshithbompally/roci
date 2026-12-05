@@ -30,6 +30,11 @@ public enum BrandLogo {
         return brands.contains(brand) ? brand : generic
     }
 
+    /// A model's tile: its maker's, while Model Icons gives one that has a tile, else its provider's.
+    public static func model(provider: String, maker: String?) -> String {
+        maker.flatMap { makers[$0.lowercased()] } ?? self.provider(provider)
+    }
+
     /// A model maker's tile name.
     public static func maker(_ org: String) -> String {
         makers[org.lowercased()] ?? generic

@@ -30,11 +30,7 @@ struct DefaultModelsSettingsView: View {
                 String(localized: "Conversation"), footer: String(localized: "The model new chats start with.")
             ) {
                 SettingsRow(String(localized: "Chat")) {
-                    Picker(String(localized: "Chat"), selection: .saving(model.chatModel, model.setChatModel)) {
-                        Text("None").tag("")
-                        ForEach(model.chatChoices, id: \.value) { Text($0.label).tag($0.value) }
-                    }
-                    .settingsMenu()
+                    chatMenu(model.chatModel, none: String(localized: "None"), choose: model.setChatModel)
                 }
             }
             SettingsSection(
@@ -56,12 +52,16 @@ struct DefaultModelsSettingsView: View {
                 String(localized: "Images"), footer: String(localized: "Used when you ask chat for an image.")
             ) {
                 SettingsRow(String(localized: "Image generation")) {
-                    Picker(String(localized: "Image generation"), selection: .saving(model.image, model.setImage)) {
-                        Text("Off").tag(ModelRef?.none)
-                        ForEach(model.imageChoices, id: \.value) { choice in
-                            Text(choice.label)
-                                .tag(ModelRef?.some(.init(provider: choice.provider, model: choice.modelId)))
-                        }
+                    let ref: (ModelChoice) -> ModelRef? = { .init(provider: $0.provider, model: $0.modelId) }
+                    ModelMenu(
+                        selection: model.image, leading: [(nil, String(localized: "Off"))],
+                        groups: model.imageChoices.menuGroups(ref), needsSetup: model.imageChoices.menuNeedsSetup(ref),
+                        choose: model.setImage
+                    ) {
+                        Text(
+                            model.image.flatMap { image in
+                                model.imageChoices.choice(image)?.label ?? image.model
+                            } ?? String(localized: "Off"))
                     }
                     .settingsMenu()
                 }
@@ -72,6 +72,7 @@ struct DefaultModelsSettingsView: View {
             if let set = model.sets.first(where: { $0.id == route.id }) { DefaultSetView(model: model, defaults: set) }
         }
         .task { await model.load() }
+        .onChange(of: onDevice.models) { Task { await model.reloadSpeech() } }
     }
 
     private var speechSection: some View {
@@ -83,22 +84,35 @@ struct DefaultModelsSettingsView: View {
             )
         ) {
             SettingsRow(String(localized: "Transcription")) {
-                Picker(String(localized: "Transcription"), selection: .saving(model.speech, model.setSpeech)) {
-                    Text("None").tag(ModelRef?.none)
-                    ForEach(model.speechChoices, id: \.self) { option in
-                        Text(option.label + (option.live ? " · " + String(localized: "Live") : ""))
-                            .tag(ModelRef?.some(.init(provider: option.provider, model: option.model)))
-                    }
+                let ref: (SpeechModelOption) -> ModelRef? = { .init(provider: $0.provider, model: $0.model) }
+                ModelMenu(
+                    selection: model.speech, leading: [(nil, String(localized: "None"))],
+                    groups: model.speechChoices.menuGroups(ref), needsSetup: model.speechChoices.menuNeedsSetup(ref),
+                    progress: onDevice.progress, choose: model.setSpeech, setUp: setUpSpeech
+                ) {
+                    Text(
+                        model.speech.map { speech in
+                            model.speechChoices.first { $0.provider == speech.provider && $0.model == speech.model }?
+                                .label ?? speech.model
+                        } ?? String(localized: "None"))
                 }
                 .settingsMenu()
             }
             SettingsRow(String(localized: "Speech")) {
-                Picker(
-                    String(localized: "Speech"),
-                    selection: .saving(model.readAloudEngine, model.setReadAloudEngine)
+                let engine: (ModelChoice) -> ReadAloudEngine = { .model(id: $0.value) }
+                ModelMenu(
+                    selection: model.readAloudEngine, leading: [(.systemVoices, String(localized: "macOS voices"))],
+                    groups: model.speakChoices.menuGroups(engine),
+                    needsSetup: model.speakChoices.menuNeedsSetup(engine),
+                    choose: model.setReadAloudEngine
                 ) {
-                    Text("macOS voices").tag(ReadAloudEngine.systemVoices)
-                    ForEach(model.speakChoices, id: \.value) { Text($0.label).tag(ReadAloudEngine.model(id: $0.value)) }
+                    Text(
+                        {
+                            if case .model(let id) = model.readAloudEngine {
+                                return model.speakChoices.choice(id)?.label ?? id
+                            }
+                            return String(localized: "macOS voices")
+                        }())
                 }
                 .settingsMenu()
             }
@@ -129,11 +143,7 @@ struct DefaultModelsSettingsView: View {
             )
         ) {
             SettingsRow(String(localized: "Summaries")) {
-                Picker(String(localized: "Summaries"), selection: .saving(model.summaryModel, model.setSummaryModel)) {
-                    Text("Same as Chat").tag("")
-                    ForEach(model.chatChoices, id: \.value) { Text($0.label).tag($0.value) }
-                }
-                .settingsMenu()
+                chatMenu(model.summaryModel, none: String(localized: "Same as Chat"), choose: model.setSummaryModel)
             }
             if let embedding = onDevice.models(.embedding).first {
                 SettingsRow(String(localized: "Search")) {
@@ -153,6 +163,30 @@ struct DefaultModelsSettingsView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+extension DefaultModelsSettingsView {
+    /// A chat model menu (Chat, Summaries): `none` first, saved as "".
+    fileprivate func chatMenu(
+        _ value: String, none: String, choose: @escaping @MainActor (String) async -> Void
+    ) -> some View {
+        ModelMenu(
+            selection: value, leading: [("", none)], groups: model.chatChoices.menuGroups(\.value),
+            needsSetup: model.chatChoices.menuNeedsSetup(\.value), choose: choose
+        ) {
+            Text(value.isEmpty ? none : model.chatChoices.choice(value)?.label ?? value)
+        }
+        .settingsMenu()
+    }
+
+    /// Runs a speech model's step: its download, or Speech Recognition access.
+    fileprivate func setUpSpeech(_ step: SetupStep) async {
+        switch step {
+        case .download(let id, _): await onDevice.download(id)
+        case .allowSpeechRecognition: await model.allowSpeechRecognition()
+        default: break
         }
     }
 }

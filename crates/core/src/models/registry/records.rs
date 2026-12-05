@@ -43,9 +43,29 @@ pub struct ModelRecord {
     pub source: ModelSource,
     #[serde(flatten)]
     pub profile: ModelProfile,
-    /// Can run now; otherwise `hint` is the next step.
+    /// Can run now; otherwise `step` is what it needs first.
     pub ready: bool,
-    pub hint: Option<String>,
+    pub step: Option<SetupStep>,
+}
+
+/// What a model that can't run yet needs first, as a picker says it (and runs it, where the app can).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SetupStep {
+    /// Its provider has no API key.
+    AddApiKey { provider: String, title: String },
+    /// A model on this device, not downloaded yet.
+    Download { model: String, bytes: u64 },
+    /// Speech Recognition access, not granted yet.
+    AllowSpeechRecognition,
+    /// Apple's speech model for the spoken language, not downloaded yet.
+    DownloadSpeechLanguage,
+    /// Hex isn't running.
+    OpenHex,
+    /// Hex runs but has no speech model.
+    DownloadInHex,
+    /// This Mac can't run it.
+    Unavailable,
 }
 
 fn make_record(
@@ -54,7 +74,7 @@ fn make_record(
     model: &SavedModel,
     sources: &[ModelProvider],
 ) -> ModelRecord {
-    let (ready, hint) = read_readiness(provider, model, sources);
+    let (ready, step) = read_readiness(provider, model, sources);
     ModelRecord {
         provider: provider.provider.clone(),
         id: model.id.clone(),
@@ -62,7 +82,7 @@ fn make_record(
         source: read_model_source(&provider.provider),
         profile: read_profile(catalog, &provider.provider, model),
         ready,
-        hint,
+        step,
     }
 }
 
@@ -89,10 +109,11 @@ pub struct ModelChoice {
     pub provider: String,
     pub model_id: String,
     pub label: String,
-    /// Can run now; otherwise listed under "Needs setup" with `hint`.
+    /// Can run now; otherwise listed under "Needs setup" with what it needs.
     pub ready: bool,
-    /// Next step when not ready ("Add OpenAI API key").
-    pub hint: Option<String>,
+    pub step: Option<SetupStep>,
+    /// The Hugging Face org that made it, for its icon while Model Icons is on (`find_model_maker`).
+    pub maker: Option<String>,
     /// What it takes, gives and can do, for its picker row's chips; None when only its provider's default describes it.
     pub profile: Option<ModelProfile>,
 }
@@ -113,11 +134,12 @@ pub fn list_job_choices(
         .into_iter()
         .map(|r| ModelChoice {
             value: value_of(&r),
+            maker: super::sources::find_model_maker(&r.provider, &r.id),
             provider: r.provider,
             model_id: r.id,
             label: r.label,
             ready: r.ready,
-            hint: r.hint,
+            step: r.step,
             profile: r.profile.shown(),
         })
         .collect()
@@ -169,7 +191,7 @@ pub(crate) mod tests {
                 corrected_inputs: vec![],
             },
             ready: true,
-            hint: None,
+            step: None,
         }
     }
 
@@ -224,7 +246,7 @@ pub(crate) mod tests {
             ModelJob::Transcribe,
         );
         assert!(records[0].ready);
-        assert_eq!(records[0].hint, None);
+        assert_eq!(records[0].step, None);
     }
 
     #[test]
@@ -280,7 +302,13 @@ pub(crate) mod tests {
                 ("openai", "whisper-1", ModelSource::Cloud, false),
             ]
         );
-        assert_eq!(records[1].hint.as_deref(), Some("Add OpenAI API key"));
+        assert_eq!(
+            records[1].step,
+            Some(SetupStep::AddApiKey {
+                provider: "openai".into(),
+                title: "OpenAI".into()
+            })
+        );
     }
 
     #[test]

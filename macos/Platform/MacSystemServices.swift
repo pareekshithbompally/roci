@@ -108,5 +108,6 @@ final class MacSystemServices: SystemServices {
         .reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
         .automation: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
         .notifications: "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+        .speechRecognition: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition",
     ]
 }

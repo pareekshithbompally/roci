@@ -25,6 +25,7 @@ use roci_core::settings::engine::{
     CACHE_RAM_MIB_OPTIONS, EngineChange, IDLE_MINUTES_OPTIONS, MEMORY_MARGIN_MIB_OPTIONS, MODELS_MAX_OPTIONS,
     read_engine_settings,
 };
+use roci_core::settings::general::read_general;
 use roci_core::settings::providers::{
     ConnectionCheck, ConnectionFailure, ProviderChange, ProviderRow, ProviderStatus, ProviderUpsertInput,
     read_connection_check, read_provider_status, read_server_status,
@@ -360,7 +361,10 @@ impl Backend {
         let local = self.inner.models.list_models().await?;
         let sources: Vec<ModelProvider> = list_model_sources(&providers, &settings, &local);
         let catalog = self.inner.models_dev.get_catalog();
-        let choices = list_job_choices(&catalog, &sources, job, make_record_key);
+        let mut choices = list_job_choices(&catalog, &sources, job, make_record_key);
+        if !read_general(&settings).show_model_avatars {
+            choices.iter_mut().for_each(|choice| choice.maker = None);
+        }
         Ok(group_choices(choices, |provider| {
             get_provider_title(provider, &sources)
         }))

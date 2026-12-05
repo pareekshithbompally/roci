@@ -5,6 +5,7 @@ use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::{self, MeetingId};
 use roci_core::models::LANGUAGE;
 use roci_core::models::registry::read_setting_values;
+use roci_core::settings::general::read_general;
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
 use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status, request_apple_speech_access};
 use roci_core::transcription::capture::transcribe_dictation_clip;
@@ -103,11 +104,16 @@ impl Backend {
             Some(_) => Some(self.get_apple_speech_status().await.ok()),
             None => None,
         };
-        Ok(list_speech_model_options(&SpeechSources {
+        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
+        let mut options = list_speech_model_options(&SpeechSources {
             on_device: Some(on_device),
             hex: Some(hex),
             apple_speech,
-        }))
+        });
+        if !read_general(&settings).show_model_avatars {
+            options.iter_mut().for_each(|option| option.maker = None);
+        }
+        Ok(options)
     }
 
     /// Whether Apple speech can run for the spoken language.

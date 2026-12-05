@@ -54,6 +54,7 @@ public enum SystemSettingsPane: Sendable {
     case reminders
     case automation
     case notifications
+    case speechRecognition
     /// Apple Intelligence & Siri.
     case appleIntelligence
 }

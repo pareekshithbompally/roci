@@ -1,0 +1,202 @@
+import Client
+import SwiftUI
+import UI
+
+/// One model in a `ModelMenu`: its value, name, icon and grey line, or the step it needs first.
+struct ModelMenuItem<Value: Hashable & Sendable>: Identifiable {
+    let value: Value
+    let label: String
+    let provider: String
+    /// The Hugging Face org that made it, while Model Icons is on (Rust leaves it out otherwise).
+    let maker: String?
+    /// What it takes in and can do (Vision · Tools), for a ready model.
+    let facts: [String]
+    /// What it needs first, for one under Needs Setup.
+    let step: SetupStep?
+
+    var id: Value { value }
+
+    init(
+        value: Value, label: String, provider: String, maker: String? = nil, facts: [String] = [],
+        step: SetupStep? = nil
+    ) {
+        self.value = value
+        self.label = label
+        self.provider = provider
+        self.maker = maker
+        self.facts = facts
+        self.step = step
+    }
+}
+
+extension ModelMenuItem {
+    /// A chat, image or voice model from Rust's choices, saved as `value`.
+    init(_ choice: ModelChoice, value: Value) {
+        self.init(
+            value: value, label: choice.label, provider: choice.provider, maker: choice.maker,
+            facts: ModelWords.facts(choice.profile), step: choice.step)
+    }
+
+    /// A speech model, saved as `value`.
+    init(_ option: SpeechModelOption, value: Value) {
+        self.init(
+            value: value, label: option.label, provider: option.provider, maker: option.maker,
+            facts: option.live ? [String(localized: "Live")] : [], step: option.step)
+    }
+}
+
+extension ModelChoices {
+    /// The ready models under their provider's name, each saved as `value(choice)`.
+    func menuGroups<V>(_ value: (ModelChoice) -> V) -> [ModelMenuGroup<V>] {
+        groups.map { group in
+            ModelMenuGroup(title: group.title, items: group.choices.map { ModelMenuItem($0, value: value($0)) })
+        }
+    }
+
+    func menuNeedsSetup<V>(_ value: (ModelChoice) -> V) -> [ModelMenuItem<V>] {
+        needsSetup.map { ModelMenuItem($0, value: value($0)) }
+    }
+
+    /// The choice saved as `value`, ready or not.
+    func choice(_ value: String) -> ModelChoice? {
+        (groups.flatMap(\.choices) + needsSetup).first { $0.value == value }
+    }
+
+    /// The choice of a provider's model, ready or not.
+    func choice(_ ref: ModelRef) -> ModelChoice? {
+        (groups.flatMap(\.choices) + needsSetup).first { $0.provider == ref.provider && $0.modelId == ref.model }
+    }
+}
+
+extension [SpeechModelOption] {
+    /// The ready speech models under their provider's name, in Rust's order.
+    func menuGroups<V>(_ value: (SpeechModelOption) -> V) -> [ModelMenuGroup<V>] {
+        var groups: [ModelMenuGroup<V>] = []
+        for option in self where option.ready {
+            let item = ModelMenuItem(option, value: value(option))
+            if let last = groups.last, last.title == option.providerTitle {
+                groups[groups.count - 1] = ModelMenuGroup(title: last.title, items: last.items + [item])
+            } else {
+                groups.append(ModelMenuGroup(title: option.providerTitle, items: [item]))
+            }
+        }
+        return groups
+    }
+
+    func menuNeedsSetup<V>(_ value: (SpeechModelOption) -> V) -> [ModelMenuItem<V>] {
+        filter { !$0.ready }.map { ModelMenuItem($0, value: value($0)) }
+    }
+}
+
+/// A group of a `ModelMenu`, under its provider's name.
+struct ModelMenuGroup<Value: Hashable & Sendable>: Identifiable {
+    let title: String
+    let items: [ModelMenuItem<Value>]
+    var id: String { title }
+}
+
+/// The one model menu, for the chat composer and every Default Models picker, as the old app's native menu: leading
+/// rows (None, Same as Chat), models under their provider's name, each with its icon, name and grey line of what it can
+/// do, a check on the chosen one, then "Needs Setup" with the step each needs. Choosing one whose step the app can run
+/// (a download, Speech Recognition access) runs it; the rest stay greyed with their step.
+struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
+    let selection: Value
+    var leading: [(value: Value, label: String)] = []
+    let groups: [ModelMenuGroup<Value>]
+    var needsSetup: [ModelMenuItem<Value>] = []
+    /// Downloads in progress by model id: the fraction done, nil while preparing.
+    var progress: [String: Double?] = [:]
+    let choose: @MainActor (Value) async -> Void
+    /// Runs a step; nil where the menu offers no setup (needs-setup rows stay greyed).
+    var setUp: (@MainActor (SetupStep) async -> Void)?
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        SelectionMenu(selection: Binding(get: { selection }, set: pick)) { option in
+            ForEach(Array(leading.enumerated()), id: \.offset) { _, row in
+                option(row.value) { MenuOption(row.label) }
+            }
+            ForEach(groups) { group in
+                Section(group.title) {
+                    ForEach(group.items) { item in
+                        option(item.value) { MenuOption(item.label, facts: item.facts, image: icon(item)) }
+                    }
+                }
+            }
+            if !needsSetup.isEmpty {
+                Section(String(localized: "Needs Setup")) {
+                    ForEach(needsSetup) { item in
+                        option(item.value) {
+                            MenuOption(item.label, detail: item.step.map(detail), image: icon(item))
+                        }
+                        .disabled(!canRun(item.step))
+                    }
+                }
+            }
+        } label: {
+            label()
+        }
+    }
+
+    private func pick(_ value: Value) {
+        if let step = needsSetup.first(where: { $0.value == value })?.step {
+            guard canRun(step), let setUp else { return }
+            Task { await setUp(step) }
+        } else {
+            Task { await choose(value) }
+        }
+    }
+
+    /// The steps the app runs itself; the others are done elsewhere (a key in Providers, Hex).
+    private func canRun(_ step: SetupStep?) -> Bool {
+        guard setUp != nil, let step else { return false }
+        switch step {
+        case .download(let model, _): return progress[model] == nil
+        case .allowSpeechRecognition: return true
+        default: return false
+        }
+    }
+
+    private func detail(_ step: SetupStep) -> String {
+        if case .download(let model, _) = step, let fraction = progress[model] {
+            return ModelWords.downloading(fraction)
+        }
+        return ModelWords.step(step)
+    }
+
+    private func icon(_ item: ModelMenuItem<Value>) -> Image {
+        LogoTile.menuImage(BrandLogo.model(provider: item.provider, maker: item.maker))
+    }
+}
+
+/// The words of model menus (Rust sends the facts and steps).
+enum ModelWords {
+    /// What a model takes in and can do, in the old app's order.
+    static func facts(_ profile: ModelProfile?) -> [String] {
+        guard let profile else { return [] }
+        var facts: [String] = []
+        if profile.input.contains(.image) { facts.append(String(localized: "Vision")) }
+        if profile.input.contains(.audio) { facts.append(String(localized: "Audio")) }
+        if profile.input.contains(.pdf) { facts.append(String(localized: "PDF")) }
+        if profile.tools { facts.append(String(localized: "Tools")) }
+        if profile.reasoning { facts.append(String(localized: "Thinking")) }
+        return facts
+    }
+
+    static func step(_ step: SetupStep) -> String {
+        switch step {
+        case .addApiKey(_, let title): String(localized: "Add \(title) API key")
+        case .download(_, let bytes):
+            String(localized: "Download") + MenuOption.factSeparator + bytes.formatted(.byteCount(style: .file))
+        case .allowSpeechRecognition: String(localized: "Allow Speech Recognition")
+        case .downloadSpeechLanguage: String(localized: "Download the speech model for your spoken language")
+        case .openHex: String(localized: "Open Hex")
+        case .downloadInHex: String(localized: "Download a model in Hex")
+        case .unavailable: String(localized: "Not available on this Mac")
+        }
+    }
+
+    static func downloading(_ fraction: Double?) -> String {
+        fraction.map { String(localized: "Downloading \(Int($0 * 100))%") } ?? String(localized: "Preparing…")
+    }
+}

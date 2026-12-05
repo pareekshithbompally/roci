@@ -9,7 +9,8 @@ extension ModelChoice {
             modelId: value.modelId,
             label: value.label,
             ready: value.ready,
-            hint: value.hint,
+            step: value.step.map(SetupStep.init),
+            maker: value.maker,
             profile: value.profile.map { ModelProfile($0) }
         )
     }

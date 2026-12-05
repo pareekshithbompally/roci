@@ -25,8 +25,8 @@ pub struct ImageModelOption {
     pub label: String,
     /// Its provider is on and has a key.
     pub ready: bool,
-    /// Next step when not ready ("Add OpenAI API key").
-    pub hint: Option<String>,
+    /// What it needs when not ready.
+    pub step: Option<super::records::SetupStep>,
 }
 
 /// The image models the user added, on providers the app can make images with.
@@ -39,7 +39,7 @@ pub fn list_image_model_options(catalog: &Catalog, providers: &[ModelProvider]) 
             model: r.id,
             label: r.label,
             ready: r.ready,
-            hint: r.hint,
+            step: r.step,
         })
         .collect()
 }
@@ -96,7 +96,13 @@ mod tests {
             options.iter().map(|o| (o.model.as_str(), o.ready)).collect::<Vec<_>>(),
             vec![("gpt-image-2", true), ("imagen-4", false)]
         );
-        assert_eq!(options[1].hint.as_deref(), Some("Add Gemini API key"));
+        assert_eq!(
+            options[1].step,
+            Some(super::super::records::SetupStep::AddApiKey {
+                provider: "gemini".into(),
+                title: "Gemini".into()
+            })
+        );
     }
 
     #[test]

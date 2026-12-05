@@ -280,24 +280,30 @@ impl From<dictations::DictationsListResult> for DictationsListResult {
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SpeechModelOption {
     pub provider: String,
+    /// Its provider's name, the menu group it shows under.
+    pub provider_title: String,
     pub model: String,
     pub label: String,
     pub ready: bool,
     /// Known to stream.
     pub live: bool,
-    /// Short next step when not ready.
-    pub hint: Option<String>,
+    /// What it needs when not ready.
+    pub step: Option<super::models::SetupStep>,
+    /// The Hugging Face org that made it, for its icon; None while Model Icons is off.
+    pub maker: Option<String>,
 }
 
 impl From<catalog::SpeechModelOption> for SpeechModelOption {
     fn from(option: catalog::SpeechModelOption) -> Self {
         Self {
+            provider_title: roci_core::models::registry::sources::get_provider_title(&option.provider, &[]),
             provider: option.provider,
             model: option.model,
             label: option.label,
             ready: option.ready,
             live: option.live,
-            hint: option.hint,
+            step: option.step.map(Into::into),
+            maker: option.maker,
         }
     }
 }

@@ -1,6 +1,7 @@
 //! The speech model catalog: what can be picked, whether it can run now, and which engine runs it. Every engine runs on
 //! on-device (docs/adr/0016): transcribe.cpp models (`on-device`), Hex, and Apple speech.
 
+use crate::models::registry::records::SetupStep;
 use serde::Serialize;
 
 use super::apple::AppleSpeechStatus;
@@ -86,8 +87,10 @@ pub struct SpeechModelOption {
     pub ready: bool,
     /// Known to stream (its engine's catalog says so).
     pub live: bool,
-    /// Short next step when not ready ("Open Hex", a download's size).
-    pub hint: Option<String>,
+    /// What it needs when not ready.
+    pub step: Option<SetupStep>,
+    /// The Hugging Face org that made it, for its icon while Model Icons is on.
+    pub maker: Option<String>,
 }
 
 impl SpeechModelOption {
@@ -133,33 +136,14 @@ pub fn find_apple_speech_step(status: Option<&AppleSpeechStatus>) -> Option<Appl
 }
 
 /// The next step when Apple speech can't run yet; None when ready.
-pub fn describe_apple_speech_step(status: Option<&AppleSpeechStatus>) -> Option<String> {
+pub fn find_apple_speech_setup(status: Option<&AppleSpeechStatus>) -> Option<SetupStep> {
     if !status.is_some_and(|s| s.available) {
-        return Some("Not available on this Mac".into());
+        return Some(SetupStep::Unavailable);
     }
-    find_apple_speech_step(status).map(|step| {
-        match step {
-            AppleSpeechStep::Ask | AppleSpeechStep::Denied => "Allow Speech Recognition",
-            AppleSpeechStep::Download => "Download the speech model for your spoken language",
-        }
-        .to_string()
+    find_apple_speech_step(status).map(|step| match step {
+        AppleSpeechStep::Ask | AppleSpeechStep::Denied => SetupStep::AllowSpeechRecognition,
+        AppleSpeechStep::Download => SetupStep::DownloadSpeechLanguage,
     })
-}
-
-/// A size as the picker shows it: "731.4 MB", "2.4 GB" (decimal units, at most one decimal).
-fn format_file_size(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["kB", "MB", "GB", "TB"];
-    if bytes < 1000 {
-        return format!("{bytes} bytes");
-    }
-    let exponent = ((bytes as f64).log10() / 3.0).floor().min(UNITS.len() as f64) as i32;
-    let value = ((bytes as f64 / 1000_f64.powi(exponent)) * 10.0).round() / 10.0;
-    let unit = UNITS[(exponent - 1) as usize];
-    if value.fract() == 0.0 {
-        format!("{value:.0} {unit}")
-    } else {
-        format!("{value:.1} {unit}")
-    }
 }
 
 /// The on-device engine: every curated speech model; one not downloaded yet shows its size.
@@ -173,7 +157,11 @@ fn list_on_device_options(models: &[ModelStatus]) -> Vec<SpeechModelOption> {
             label: m.name.into(),
             ready: m.installed,
             live: m.streams,
-            hint: (!m.installed).then(|| format_file_size(m.bytes)),
+            step: (!m.installed).then(|| SetupStep::Download {
+                model: m.id.to_string(),
+                bytes: m.bytes,
+            }),
+            maker: Some(m.maker.to_string()),
         })
         .collect()
 }
@@ -192,14 +180,15 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
                 label: m.name.clone(),
                 ready: true,
                 live: false,
-                hint: None,
+                step: None,
+                maker: None,
             })
             .collect();
     }
-    let hint = if status.is_some_and(|s| s.running) {
-        "Download a model in Hex"
+    let step = if status.is_some_and(|s| s.running) {
+        SetupStep::DownloadInHex
     } else {
-        "Open Hex"
+        SetupStep::OpenHex
     };
     vec![SpeechModelOption {
         provider: HEX_PROVIDER.into(),
@@ -207,7 +196,8 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
         label: "Hex".into(),
         ready: false,
         live: false,
-        hint: Some(hint.into()),
+        step: Some(step),
+        maker: None,
     }]
 }
 
@@ -218,7 +208,8 @@ fn make_apple_speech_option(status: Option<&AppleSpeechStatus>) -> SpeechModelOp
         label: APPLE_SPEECH_LABEL.into(),
         ready: is_apple_speech_ready(status),
         live: true,
-        hint: describe_apple_speech_step(status),
+        step: find_apple_speech_setup(status),
+        maker: None,
     }
 }
 
@@ -400,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn lists_every_curated_model_and_one_not_downloaded_shows_its_size() {
+    fn lists_every_curated_model_and_one_not_downloaded_needs_its_download() {
         let sources = SpeechSources {
             on_device: Some(on_device()),
             ..Default::default()
@@ -415,7 +406,8 @@ mod tests {
                     label: "Parakeet".into(),
                     ready: true,
                     live: true,
-                    hint: None,
+                    step: None,
+                    maker: Some("nvidia".into()),
                 },
                 SpeechModelOption {
                     provider: "on-device".into(),
@@ -423,7 +415,11 @@ mod tests {
                     label: "Cohere Transcribe".into(),
                     ready: false,
                     live: false,
-                    hint: Some("2.4 GB".into()),
+                    step: Some(SetupStep::Download {
+                        model: "cohere-transcribe".into(),
+                        bytes: 2_410_655_232,
+                    }),
+                    maker: Some("nvidia".into()),
                 },
             ]
         );
@@ -468,7 +464,7 @@ mod tests {
             hex: Some(None),
             ..Default::default()
         };
-        assert_eq!(list_speech_model_options(&none)[0].hint.as_deref(), Some("Open Hex"));
+        assert_eq!(list_speech_model_options(&none)[0].step, Some(SetupStep::OpenHex));
         let status = HexStatus {
             running: true,
             models: vec![
@@ -514,17 +510,7 @@ mod tests {
             Some(AppleSpeechStep::Download)
         );
         assert_eq!(find_apple_speech_step(Some(&status("authorized", true))), None);
-        assert_eq!(
-            describe_apple_speech_step(None).as_deref(),
-            Some("Not available on this Mac")
-        );
-    }
-
-    #[test]
-    fn sizes_read_as_the_picker_shows_them() {
-        assert_eq!(format_file_size(999), "999 bytes");
-        assert_eq!(format_file_size(731_357_568), "731.4 MB");
-        assert_eq!(format_file_size(2_000_000_000), "2 GB");
+        assert_eq!(find_apple_speech_setup(None), Some(SetupStep::Unavailable));
     }
 
     fn settings(value: serde_json::Value) -> SettingValues {

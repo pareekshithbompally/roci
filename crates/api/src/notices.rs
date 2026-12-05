@@ -1,6 +1,7 @@
 //! The notifications Roci posts at its own events (Settings › Notifications), each under its kind so the user's switch
-//! for it mutes it (`Notifications::is_muted`): a recording ready, a Hex meeting imported, a model downloaded, a chat
-//! reply finished, a to-do's reminder. Meeting reminders are `meeting_reminders`'s; detected calls are call detection's.
+//! for it mutes it (`Notifications::is_muted`): a recording ready, a model downloaded, a chat reply finished, a to-do's
+//! reminder. Meeting reminders are `meeting_reminders`'s; detected calls are call detection's. Hex imports post from the
+//! Hex import once it has imported, with the count (Phase 3), not on Hex's own finished event.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -48,7 +49,7 @@ pub(crate) fn make_excerpt(text: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// Posts the notices that follow the backend's own events: models downloaded, Hex meetings imported.
+/// Posts the notices that follow the backend's own events: models downloaded.
 pub(crate) fn follow_notices(store: &Store, notifications: &Arc<Notifications>) {
     let mut events = store.events().subscribe_events();
     let notifications = Arc::downgrade(notifications);
@@ -90,13 +91,6 @@ fn make_event_notice(event: &Event) -> Option<Notice> {
                 None,
             ))
         }
-        Event::HexMeetingFinished { hex_meeting_id } => Some(make_notice(
-            NotificationKind::HexImports,
-            format!("hex-import:{hex_meeting_id}"),
-            "Hex meeting imported".into(),
-            "Its transcript is in Roci, and the summary is on its way.".into(),
-            None,
-        )),
         _ => None,
     }
 }
@@ -121,11 +115,11 @@ mod tests {
         };
         assert!(make_event_notice(&cancelled).is_none());
         assert_eq!(done.kind.as_deref(), Some("modelDownloads"));
-        let hex = make_event_notice(&Event::HexMeetingFinished {
+        // Hex finishing a meeting isn't an import: nothing is posted until the import runs.
+        let hex = Event::HexMeetingFinished {
             hex_meeting_id: "h".into(),
-        })
-        .unwrap();
-        assert_eq!(hex.kind.as_deref(), Some("hexImports"));
+        };
+        assert!(make_event_notice(&hex).is_none());
         assert!(make_event_notice(&Event::IndexRebuilt).is_none());
         assert_eq!(make_excerpt("a  b\nc"), "a b c");
     }

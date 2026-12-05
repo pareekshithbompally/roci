@@ -45,7 +45,7 @@ public final class SettingsViewModel {
         self.pane = pane
         general = GeneralSettingsViewModel(client: client)
         providers = ProvidersViewModel(client: client)
-        defaultModels = DefaultModelsViewModel(client: client)
+        defaultModels = DefaultModelsViewModel(client: client, system: system)
         notifications = NotificationsSettingsViewModel(client: client, system: system)
         onDevice = OnDeviceViewModel(client: client, system: system)
         storage = StorageViewModel(client: client, system: system)

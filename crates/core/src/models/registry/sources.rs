@@ -362,6 +362,25 @@ pub fn get_server_host(base_url: &str) -> Option<String> {
     })
 }
 
+/// The Hugging Face org that made a model on this device or on a server (`hf.co/unsloth/Qwen3-8B-GGUF` → `unsloth`),
+/// for its icon; None for a cloud model or an id with no org.
+pub fn find_model_maker(provider: &str, model_id: &str) -> Option<String> {
+    if provider == ON_DEVICE_PROVIDER {
+        return crate::models::catalog::find_model(model_id)
+            .ok()
+            .map(|m| m.maker.to_string());
+    }
+    if !is_local_provider(provider) {
+        return None;
+    }
+    let repo = ["hf.co/", "huggingface.co/"]
+        .iter()
+        .find_map(|host| model_id.strip_prefix(host))
+        .unwrap_or(model_id);
+    let org = repo.split_once('/')?.0.trim_start_matches('~');
+    (!org.is_empty()).then(|| org.to_string())
+}
+
 /// Servers the user runs (`local:ollama`, `local:mac-mini.tailnet.ts.net`), on this Mac or another computer.
 pub fn is_local_provider(provider: &str) -> bool {
     provider.starts_with(LOCAL_PROVIDER_PREFIX)
@@ -404,11 +423,6 @@ pub fn get_provider_title(provider: &str, providers: &[ModelProvider]) -> String
                 .unwrap_or_default()
         }
     }
-}
-
-/// The next step for a provider that has no API key yet.
-pub fn make_api_key_hint(provider: &str, providers: &[ModelProvider]) -> String {
-    format!("Add {} API key", get_provider_title(provider, providers))
 }
 
 /// The provider settings field that holds its base URL (`settings[]`, as the old app saved it).
@@ -516,13 +530,16 @@ pub fn read_readiness(
     provider: &ModelProvider,
     model: &SavedModel,
     providers: &[ModelProvider],
-) -> (bool, Option<String>) {
+) -> (bool, Option<super::records::SetupStep>) {
     // The model need not be in the provider's list (a suggested model): the provider and its key decide.
     let resolved = resolve_provider_model(&provider.provider, &model.id, std::slice::from_ref(provider));
     let ready = resolved.is_some_and(|r| !r.requires_api_key() || !r.api_key.is_empty());
     (
         ready,
-        (!ready).then(|| make_api_key_hint(&provider.provider, providers)),
+        (!ready).then(|| super::records::SetupStep::AddApiKey {
+            provider: provider.provider.clone(),
+            title: get_provider_title(&provider.provider, providers),
+        }),
     )
 }
 
@@ -663,6 +680,25 @@ pub(crate) mod tests {
             vision: Some(true),
             quant: Some("Q4_0"),
             drafts: true,
+        }
+    }
+
+    // Model Icons: the maker of a model on this device or a server; a cloud model has none.
+    #[test]
+    fn finds_the_maker_of_a_local_model() {
+        let cases = [
+            ("on-device", "gemma-4-e4b", Some("google")),
+            ("local:ollama", "hf.co/unsloth/Qwen3-8B-GGUF:Q4_K_M", Some("unsloth")),
+            ("local:lmstudio", "~qwen/qwen3-8b", Some("qwen")),
+            ("local:ollama", "llama3.2", None),
+            ("openai", "openai/gpt-5", None),
+        ];
+        for (provider, model, maker) in cases {
+            assert_eq!(
+                find_model_maker(provider, model).as_deref(),
+                maker,
+                "{provider} {model}"
+            );
         }
     }
 

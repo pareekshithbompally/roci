@@ -94,7 +94,8 @@ extension MockClient {
             needsSetup: [
                 ModelChoice(
                     value: "gemini:gemini-2.5-pro", provider: "gemini", modelId: "gemini-2.5-pro",
-                    label: "Gemini 2.5 Pro", ready: false, hint: "Add an API key in Settings › Providers")
+                    label: "Gemini 2.5 Pro", ready: false,
+                    step: .addApiKey(provider: "gemini", title: "Gemini"))
             ])
     }
 }

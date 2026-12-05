@@ -489,9 +489,11 @@ pub struct ModelChoice {
     pub provider: String,
     pub model_id: String,
     pub label: String,
-    /// Can run now; otherwise listed under "Needs setup" with `hint`.
+    /// Can run now; otherwise listed under "Needs setup" with what it needs.
     pub ready: bool,
-    pub hint: Option<String>,
+    pub step: Option<SetupStep>,
+    /// The Hugging Face org that made it, for its icon; None while Model Icons is off.
+    pub maker: Option<String>,
     pub profile: Option<ModelProfile>,
 }
 
@@ -503,8 +505,43 @@ impl From<records::ModelChoice> for ModelChoice {
             model_id: choice.model_id,
             label: choice.label,
             ready: choice.ready,
-            hint: choice.hint,
+            step: choice.step.map(Into::into),
+            maker: choice.maker,
             profile: choice.profile.map(Into::into),
+        }
+    }
+}
+
+/// What a model that can't run yet needs first; the app words it and runs it where it can.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SetupStep {
+    /// Its provider has no API key.
+    AddApiKey { provider: String, title: String },
+    /// A model on this device, not downloaded yet.
+    Download { model: String, bytes: u64 },
+    /// Speech Recognition access, not granted yet.
+    AllowSpeechRecognition,
+    /// Apple's speech model for the spoken language, not downloaded yet.
+    DownloadSpeechLanguage,
+    /// Hex isn't running.
+    OpenHex,
+    /// Hex runs but has no speech model.
+    DownloadInHex,
+    /// This Mac can't run it.
+    Unavailable,
+}
+
+impl From<records::SetupStep> for SetupStep {
+    fn from(step: records::SetupStep) -> Self {
+        use records::SetupStep as S;
+        match step {
+            S::AddApiKey { provider, title } => Self::AddApiKey { provider, title },
+            S::Download { model, bytes } => Self::Download { model, bytes },
+            S::AllowSpeechRecognition => Self::AllowSpeechRecognition,
+            S::DownloadSpeechLanguage => Self::DownloadSpeechLanguage,
+            S::OpenHex => Self::OpenHex,
+            S::DownloadInHex => Self::DownloadInHex,
+            S::Unavailable => Self::Unavailable,
         }
     }
 }

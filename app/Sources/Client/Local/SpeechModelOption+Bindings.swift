@@ -5,11 +5,13 @@ extension SpeechModelOption {
     init(_ value: Bindings.SpeechModelOption) {
         self.init(
             provider: value.provider,
+            providerTitle: value.providerTitle,
             model: value.model,
             label: value.label,
             ready: value.ready,
             live: value.live,
-            hint: value.hint
+            step: value.step.map(SetupStep.init),
+            maker: value.maker
         )
     }
 }

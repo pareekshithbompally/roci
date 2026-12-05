@@ -2,25 +2,34 @@ import Foundation
 
 public struct SpeechModelOption: Sendable, Hashable {
     public var provider: String
+    /// Its provider's name, the menu group it shows under.
+    public var providerTitle: String
     public var model: String
     public var label: String
     public var ready: Bool
     public var live: Bool
-    public var hint: String?
+    /// What it needs first when it can't run yet.
+    public var step: SetupStep?
+    /// The Hugging Face org that made it, for its icon; nil while Model Icons is off.
+    public var maker: String?
 
     public init(
         provider: String,
+        providerTitle: String,
         model: String,
         label: String,
         ready: Bool,
         live: Bool,
-        hint: String? = nil
+        step: SetupStep? = nil,
+        maker: String? = nil
     ) {
         self.provider = provider
+        self.providerTitle = providerTitle
         self.model = model
         self.label = label
         self.ready = ready
         self.live = live
-        self.hint = hint
+        self.step = step
+        self.maker = maker
     }
 }

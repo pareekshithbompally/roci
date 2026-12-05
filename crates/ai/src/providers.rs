@@ -1264,7 +1264,8 @@ mod tests {
             model_id: model.into(),
             label: model.into(),
             ready,
-            hint: None,
+            step: None,
+            maker: None,
             profile: None,
         }
     }

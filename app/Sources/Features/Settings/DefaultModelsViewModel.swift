@@ -10,9 +10,9 @@ public final class DefaultModelsViewModel {
     /// A provider-and-model pair, as transcription and images are saved.
     public typealias SpeechKey = ModelRef
 
-    public private(set) var chatChoices: [ModelChoice] = []
-    public private(set) var imageChoices: [ModelChoice] = []
-    public private(set) var speakChoices: [ModelChoice] = []
+    public private(set) var chatChoices = ModelChoices(groups: [], needsSetup: [])
+    public private(set) var imageChoices = ModelChoices(groups: [], needsSetup: [])
+    public private(set) var speakChoices = ModelChoices(groups: [], needsSetup: [])
     public private(set) var speechChoices: [SpeechModelOption] = []
     public private(set) var voices: [Voice] = []
     public private(set) var sets: [DefaultSetRow] = []
@@ -24,9 +24,11 @@ public final class DefaultModelsViewModel {
     public let saving = SaveTracker()
 
     private let client: any BackendClient
+    private let system: any SystemServices
 
-    public init(client: any BackendClient) {
+    public init(client: any BackendClient, system: any SystemServices) {
         self.client = client
+        self.system = system
     }
 
     public var chatModel: String { models.chatModel }
@@ -50,20 +52,26 @@ public final class DefaultModelsViewModel {
             async let sets = client.listDefaultSets()
             async let saved = client.getDefaultModels()
             models = try await saved
-            // Ready models, and the saved one even when it isn't ready (a download pending, its provider off), so
-            // the picker never shows blank.
-            let keep = [models.chatModel, models.analyzeModel]
-            func usable(_ choices: ModelChoices?) -> [ModelChoice] {
-                let all = (choices?.groups.flatMap(\.choices) ?? []) + (choices?.needsSetup ?? [])
-                return all.filter { $0.ready || keep.contains($0.value) }
-            }
-            chatChoices = usable(try? await chat)
-            imageChoices = usable(try? await image)
-            speakChoices = usable(try? await speak)
-            speechChoices = (try? await speech) ?? []
+            chatChoices = (try? await chat) ?? chatChoices
+            imageChoices = (try? await image) ?? imageChoices
+            speakChoices = (try? await speak) ?? speakChoices
+            speechChoices = (try? await speech) ?? speechChoices
             self.sets = (try? await sets) ?? []
             voices = (try? await client.listVoices(engine: models.readAloud.engine)) ?? []
         }
+    }
+
+    /// The speech models again, after a download or an access change.
+    public func reloadSpeech() async {
+        if let speech = try? await client.listSpeechModels() { speechChoices = speech }
+    }
+
+    /// Runs a speech model's step: Speech Recognition access (System Settings once it was refused). Downloads run in
+    /// On this device's model, which reports their progress.
+    public func allowSpeechRecognition() async {
+        let granted = (try? await client.requestAppleSpeechAccess()) ?? false
+        if !granted { system.openSettings(.speechRecognition) }
+        await reloadSpeech()
     }
 
     public func setChatModel(_ value: String) async {
