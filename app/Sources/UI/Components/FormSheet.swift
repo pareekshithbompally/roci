@@ -51,6 +51,8 @@ public struct FormSheet<Content: View>: View {
         .padding(Spacing.large)
         .frame(width: Layout.sheetWidth)
         .background(Palette.page)
+        // A sheet is its own window: it takes the app's accent itself.
+        .tint(Palette.copper)
         .interactiveDismissDisabled(isDirty)
         .confirmationDialog(
             String(localized: "Discard changes?"), isPresented: $confirmingDiscard, titleVisibility: .visible

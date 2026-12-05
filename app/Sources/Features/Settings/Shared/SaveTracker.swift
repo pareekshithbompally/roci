@@ -34,6 +34,11 @@ public final class SaveTracker {
         return false
     }
 
+    /// Shows `failure` as the pane's last failure (a step that half-worked, such as servers that didn't start).
+    public func report(_ failure: String) {
+        self.failure = failure
+    }
+
     public func clear() {
         failure = nil
     }

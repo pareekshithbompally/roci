@@ -203,29 +203,38 @@ impl Backend {
         Ok(self.inner.answer_mcp_approval(call_id, decision.into())?)
     }
 
-    /// The MCP config, as saved (JSON text).
-    pub async fn read_mcp_config(&self) -> Result<String, ApiError> {
-        Ok(write_json(&self.inner.read_mcp_config().await?))
+    /// Settings › MCP Servers: the limits, and every server with its status.
+    pub async fn get_mcp_settings(&self) -> Result<McpSettings, ApiError> {
+        Ok(self.inner.get_mcp_settings().await?.into())
     }
 
-    /// Saves the MCP config (the whole JSON text).
-    pub async fn save_mcp_config(&self, config: String) -> Result<(), ApiError> {
-        Ok(self.inner.save_mcp_config(config).await?)
+    /// One change; the servers it affects are reconfigured, and any that fail to start are reported (and saved off).
+    pub async fn update_mcp(&self, change: McpChange) -> Result<McpUpdate, ApiError> {
+        Ok(self.inner.update_mcp(change.into()).await?.into())
     }
 
-    /// Connects one server from its config entry (JSON text).
-    pub async fn start_mcp_server(&self, name: String, entry: String) -> Result<(), ApiError> {
-        let entry = serde_json::from_str(&entry).map_err(|error| ApiError::Failed {
-            code: "invalid_input".into(),
-            message: format!("the MCP server entry isn't JSON: {error}"),
-            recovery: None,
-        })?;
-        Ok(self.inner.start_mcp_server(name, entry).await?)
+    /// One server's JSON, for its JSON sheet.
+    pub async fn get_mcp_server_json(&self, name: String) -> Result<String, ApiError> {
+        Ok(self.inner.get_mcp_server_json(name).await?)
     }
 
-    /// Disconnects one server.
-    pub async fn stop_mcp_server(&self, name: String) {
-        self.inner.stop_mcp_server(name).await;
+    /// The whole config's JSON, for "Edit all MCP servers as JSON".
+    pub async fn get_mcp_config_json(&self) -> Result<String, ApiError> {
+        Ok(self.inner.get_mcp_config_json().await?)
+    }
+
+    /// Saves the servers a JSON sheet holds; `replacing` is the server being edited.
+    pub async fn save_mcp_servers_json(
+        &self,
+        text: String,
+        replacing: Option<String>,
+    ) -> Result<McpJsonOutcome, ApiError> {
+        Ok(self.inner.save_mcp_servers_json(text, replacing).await?.into())
+    }
+
+    /// Saves the whole config from its JSON sheet.
+    pub async fn save_mcp_config_json(&self, text: String) -> Result<McpJsonOutcome, ApiError> {
+        Ok(self.inner.save_mcp_config_json(text).await?.into())
     }
 
     /// Every configured server with its state.
@@ -236,11 +245,6 @@ impl Backend {
     /// Every connected server's tools.
     pub async fn list_mcp_tools(&self) -> Vec<McpToolInfo> {
         convert_all(self.inner.list_mcp_tools().await)
-    }
-
-    /// Marks a server "always allow".
-    pub async fn trust_mcp_server(&self, server: String) -> Result<(), ApiError> {
-        Ok(self.inner.trust_mcp_server(server).await?)
     }
 
     /// Stops a running MCP tool call.

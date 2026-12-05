@@ -6,6 +6,7 @@
 pub mod agents;
 pub mod client;
 pub mod config;
+pub mod edit;
 pub mod relay;
 pub mod server;
 pub mod shell_path;

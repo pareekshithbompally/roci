@@ -549,27 +549,35 @@ public final class LocalClient: BackendClient {
 
     // MARK: MCP
 
-    @concurrent public func readMcpConfig() async throws -> String {
-        try await ClientError.mapping { try await backend.readMcpConfig() }
+    @concurrent public func getMcpSettings() async throws -> McpSettings {
+        try await ClientError.mapping { McpSettings(try await backend.getMcpSettings()) }
     }
 
-    @concurrent public func saveMcpConfig(_ config: String) async throws {
-        try await ClientError.mapping { try await backend.saveMcpConfig(config: config) }
+    @concurrent public func updateMcp(_ change: McpChange) async throws -> McpUpdate {
+        try await ClientError.mapping { McpUpdate(try await backend.updateMcp(change: change.bindings)) }
     }
 
-    @concurrent public func startMcpServer(name: String, entry: String) async throws {
-        try await ClientError.mapping { try await backend.startMcpServer(name: name, entry: entry) }
+    @concurrent public func getMcpServerJson(_ name: String) async throws -> String {
+        try await ClientError.mapping { try await backend.getMcpServerJson(name: name) }
     }
 
-    @concurrent public func stopMcpServer(name: String) async { await backend.stopMcpServer(name: name) }
+    @concurrent public func getMcpConfigJson() async throws -> String {
+        try await ClientError.mapping { try await backend.getMcpConfigJson() }
+    }
+
+    @concurrent public func saveMcpServersJson(_ text: String, replacing: String?) async throws -> McpJsonOutcome {
+        try await ClientError.mapping {
+            McpJsonOutcome(try await backend.saveMcpServersJson(text: text, replacing: replacing))
+        }
+    }
+
+    @concurrent public func saveMcpConfigJson(_ text: String) async throws -> McpJsonOutcome {
+        try await ClientError.mapping { McpJsonOutcome(try await backend.saveMcpConfigJson(text: text)) }
+    }
 
     @concurrent public func listMcpServers() async -> [McpServer] { await backend.listMcpServers().map(McpServer.init) }
 
     @concurrent public func listMcpTools() async -> [McpTool] { await backend.listMcpTools().map(McpTool.init) }
-
-    @concurrent public func trustMcpServer(_ server: String) async throws {
-        try await ClientError.mapping { try await backend.trustMcpServer(server: server) }
-    }
 
     public func cancelMcpToolCall(cancellationToken: String) {
         detached { $0.cancelMcpToolCall(cancellationToken: cancellationToken) }

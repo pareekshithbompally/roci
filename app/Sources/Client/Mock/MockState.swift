@@ -37,6 +37,10 @@ public struct MockState: Sendable {
     public var modelChoices: [ModelJob: ModelChoices] = [:]
     public var speechModels: [SpeechModelOption] = []
     public var mcpConfig = #"{"mcpServers":{}}"#
+    public var mcp = McpSettings()
+    /// What an MCP change and a JSON sheet's save answer (canned).
+    public var mcpUpdate = McpUpdate()
+    public var mcpJsonOutcome = McpJsonOutcome.saved(McpUpdate())
     public var mcpServers: [McpServer] = []
     public var mcpTools: [McpTool] = []
     public var codingAgents: [CodingAgent] = []

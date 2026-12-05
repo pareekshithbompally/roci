@@ -156,13 +156,17 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: MCP
 
-    func readMcpConfig() async throws -> String
-    func saveMcpConfig(_ config: String) async throws
-    func startMcpServer(name: String, entry: String) async throws
-    func stopMcpServer(name: String) async
+    /// Settings › MCP Servers: the limits, and every server with its status.
+    func getMcpSettings() async throws -> McpSettings
+    /// One change; the servers it affects are reconfigured (failures reported, and saved off).
+    func updateMcp(_ change: McpChange) async throws -> McpUpdate
+    func getMcpServerJson(_ name: String) async throws -> String
+    func getMcpConfigJson() async throws -> String
+    /// Saves the servers a JSON sheet holds; `replacing` is the server being edited.
+    func saveMcpServersJson(_ text: String, replacing: String?) async throws -> McpJsonOutcome
+    func saveMcpConfigJson(_ text: String) async throws -> McpJsonOutcome
     func listMcpServers() async -> [McpServer]
     func listMcpTools() async -> [McpTool]
-    func trustMcpServer(_ server: String) async throws
     func cancelMcpToolCall(cancellationToken: String)
     func answerMcpApproval(callId: String, decision: McpDecision) async throws
     func noteNetworkRestored() async

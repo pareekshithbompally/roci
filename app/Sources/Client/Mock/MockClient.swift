@@ -948,31 +948,62 @@ public final class MockClient: BackendClient {
 
     // MARK: MCP
 
-    public func readMcpConfig() async throws -> String {
+    public func getMcpSettings() async throws -> McpSettings {
+        try enter()
+        return store.withLock { $0.mcp }
+    }
+
+    /// Keeps the stored rows in step with the change; no rules (statuses stay as stored).
+    public func updateMcp(_ change: McpChange) async throws -> McpUpdate {
+        try enter()
+        store.withLock { state in
+            switch change {
+            case .setAllowAllTools(let on): state.mcp.allowAllTools = on
+            case .setToolTimeout(let s): state.mcp.toolTimeoutSeconds = s
+            case .setMaxToolCalls(let n): state.mcp.maxToolCalls = n
+            case .setMaxOutput(let n): state.mcp.maxOutputChars = n
+            case .saveServer(let name, let previous, let entry):
+                if let i = state.mcp.servers.firstIndex(where: { $0.name == (previous ?? name) }) {
+                    state.mcp.servers[i].name = name
+                    state.mcp.servers[i].entry = entry
+                } else {
+                    state.mcp.servers.append(McpServerRow(name: name, entry: entry, active: true))
+                }
+            case .deleteServer(let name): state.mcp.servers.removeAll { $0.name == name }
+            case .setActive(let name, let on):
+                if let i = state.mcp.servers.firstIndex(where: { $0.name == name }) { state.mcp.servers[i].active = on }
+            case .setTrusted(let name, let on):
+                if let i = state.mcp.servers.firstIndex(where: { $0.name == name }) {
+                    state.mcp.servers[i].trusted = on
+                }
+            }
+        }
+        return store.withLock { $0.mcpUpdate }
+    }
+
+    public func getMcpServerJson(_ name: String) async throws -> String {
+        try enter()
+        return "{ \"\(name)\": {} }"
+    }
+
+    public func getMcpConfigJson() async throws -> String {
         try enter()
         return store.withLock { $0.mcpConfig }
     }
 
-    public func saveMcpConfig(_ config: String) async throws {
+    public func saveMcpServersJson(_ text: String, replacing: String?) async throws -> McpJsonOutcome {
         try enter()
-        store.withLock { $0.mcpConfig = config }
+        return store.withLock { $0.mcpJsonOutcome }
     }
 
-    public func startMcpServer(name: String, entry: String) async throws {
+    public func saveMcpConfigJson(_ text: String) async throws -> McpJsonOutcome {
         try enter()
-        send(.mcpServerUpdated(server: name))
-    }
-
-    public func stopMcpServer(name: String) async {
-        log()
-        send(.mcpServerUpdated(server: name))
+        return store.withLock { $0.mcpJsonOutcome }
     }
 
     public func listMcpServers() async -> [McpServer] { store.withLock { $0.mcpServers } }
 
     public func listMcpTools() async -> [McpTool] { store.withLock { $0.mcpTools } }
-
-    public func trustMcpServer(_ server: String) async throws { try enter() }
 
     public func cancelMcpToolCall(cancellationToken: String) { log() }
 

@@ -74,6 +74,15 @@ pub struct McpServerInfo {
     pub website_url: Option<String>,
 }
 
+/// Where a server stands in this run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerState {
+    Connected,
+    Connecting,
+    /// On, but its connection is down (a reconnect is waiting).
+    Offline,
+}
+
 /// One live server: its connection (cloned per call), and what tells it from a later one under the same name.
 struct Connection {
     connection: McpConnection,
@@ -232,6 +241,21 @@ impl McpClient {
     /// Last-resort teardown on quit: signal every launched server's process group so no `npx`/`node` outlives the app.
     pub fn reap_processes(&self) {
         self.inner.processes.reap_all_processes();
+    }
+
+    /// Where each server it knows of stands now: connected, connecting, or on but disconnected (a reconnect waiting).
+    pub async fn list_server_states(&self) -> std::collections::HashMap<String, ServerState> {
+        let mut states = std::collections::HashMap::new();
+        for name in self.inner.active.lock().await.keys() {
+            states.insert(name.clone(), ServerState::Offline);
+        }
+        for name in self.inner.starting.lock().await.iter() {
+            states.insert(name.clone(), ServerState::Connecting);
+        }
+        for name in self.inner.servers.lock().await.keys() {
+            states.insert(name.clone(), ServerState::Connected);
+        }
+        states
     }
 
     pub async fn list_connected_servers(&self) -> Vec<String> {

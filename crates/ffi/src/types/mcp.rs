@@ -1,6 +1,6 @@
 //! MCP: connected servers and their tools, the app's own server, coding-agent registrations, and tool-call approvals.
 
-use roci_ai::mcp::{self as ai_mcp, agents, server};
+use roci_ai::mcp::{self as ai_mcp, agents, edit, server};
 
 use super::write_json;
 
@@ -219,6 +219,287 @@ impl From<agents::RegistrationReport> for RegistrationReport {
             status: report.status.into(),
             backups: report.backups,
             commands_run: report.commands_run,
+        }
+    }
+}
+
+// ── Settings › MCP Servers ──
+
+/// Settings › MCP Servers.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpSettings {
+    pub allow_all_tools: bool,
+    pub tool_timeout_seconds: u64,
+    pub tool_timeout_options: Vec<u64>,
+    pub max_tool_calls: u64,
+    pub max_tool_calls_options: Vec<u64>,
+    /// Characters; 0: no limit.
+    pub max_output_chars: u64,
+    pub max_output_options: Vec<u64>,
+    pub connect_timeout_options: Vec<u64>,
+    pub servers: Vec<McpServerRow>,
+}
+
+impl From<roci_api::McpSettingsView> for McpSettings {
+    fn from(view: roci_api::McpSettingsView) -> Self {
+        let limits = view.limits;
+        Self {
+            allow_all_tools: limits.allow_all_tools,
+            tool_timeout_seconds: limits.tool_timeout_seconds,
+            tool_timeout_options: limits.tool_timeout_options,
+            max_tool_calls: limits.max_tool_calls,
+            max_tool_calls_options: limits.max_tool_calls_options,
+            max_output_chars: limits.max_output_chars,
+            max_output_options: limits.max_output_options,
+            connect_timeout_options: edit::CONNECT_TIMEOUT_OPTIONS.to_vec(),
+            servers: view
+                .servers
+                .into_iter()
+                .map(|server| McpServerRow {
+                    name: server.row.name,
+                    entry: server.row.entry.into(),
+                    active: server.row.active,
+                    trusted: server.row.trusted,
+                    masked_url: server.row.masked_url,
+                    status: server.status.into(),
+                    icon: server.icon,
+                    icon_dark: server.icon_dark,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// One server as Settings lists it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpServerRow {
+    pub name: String,
+    pub entry: McpServerEntry,
+    pub active: bool,
+    pub trusted: bool,
+    /// Its URL with secrets masked (remote servers).
+    pub masked_url: Option<String>,
+    pub status: McpServerStatus,
+    pub icon: Option<String>,
+    pub icon_dark: Option<String>,
+}
+
+/// A server as its form edits it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpServerEntry {
+    pub transport: McpTransport,
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: Vec<McpPair>,
+    pub url: String,
+    pub headers: Vec<McpPair>,
+    /// Seconds; nil: the default.
+    pub timeout: Option<u64>,
+    pub allow_screen_code: bool,
+}
+
+/// A name and its value (an environment variable, a header).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpPair {
+    pub name: String,
+    pub value: String,
+}
+
+fn to_pairs(pairs: Vec<(String, String)>) -> Vec<McpPair> {
+    pairs.into_iter().map(|(name, value)| McpPair { name, value }).collect()
+}
+
+fn from_pairs(pairs: Vec<McpPair>) -> Vec<(String, String)> {
+    pairs.into_iter().map(|p| (p.name, p.value)).collect()
+}
+
+impl From<edit::ServerEntry> for McpServerEntry {
+    fn from(entry: edit::ServerEntry) -> Self {
+        Self {
+            transport: entry.kind.into(),
+            command: entry.command,
+            args: entry.args,
+            env: to_pairs(entry.env),
+            url: entry.url,
+            headers: to_pairs(entry.headers),
+            timeout: entry.timeout,
+            allow_screen_code: entry.allow_screen_code,
+        }
+    }
+}
+
+impl From<McpServerEntry> for edit::ServerEntry {
+    fn from(entry: McpServerEntry) -> Self {
+        Self {
+            kind: entry.transport.into(),
+            command: entry.command,
+            args: entry.args,
+            env: from_pairs(entry.env),
+            url: entry.url,
+            headers: from_pairs(entry.headers),
+            timeout: entry.timeout,
+            allow_screen_code: entry.allow_screen_code,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum McpTransport {
+    Stdio,
+    Http,
+    Sse,
+}
+
+impl From<edit::TransportKind> for McpTransport {
+    fn from(kind: edit::TransportKind) -> Self {
+        match kind {
+            edit::TransportKind::Stdio => Self::Stdio,
+            edit::TransportKind::Http => Self::Http,
+            edit::TransportKind::Sse => Self::Sse,
+        }
+    }
+}
+
+impl From<McpTransport> for edit::TransportKind {
+    fn from(kind: McpTransport) -> Self {
+        match kind {
+            McpTransport::Stdio => Self::Stdio,
+            McpTransport::Http => Self::Http,
+            McpTransport::Sse => Self::Sse,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum McpServerStatus {
+    Connected,
+    Connecting,
+    Offline,
+    NotConnected,
+    Off,
+}
+
+impl From<roci_api::McpServerStatus> for McpServerStatus {
+    fn from(status: roci_api::McpServerStatus) -> Self {
+        use roci_api::McpServerStatus as S;
+        match status {
+            S::Connected => Self::Connected,
+            S::Connecting => Self::Connecting,
+            S::Offline => Self::Offline,
+            S::NotConnected => Self::NotConnected,
+            S::Off => Self::Off,
+        }
+    }
+}
+
+/// One change to the MCP config.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum McpChange {
+    SetAllowAllTools {
+        on: bool,
+    },
+    SetToolTimeout {
+        seconds: u64,
+    },
+    SetMaxToolCalls {
+        calls: u64,
+    },
+    SetMaxOutput {
+        chars: u64,
+    },
+    /// Adds or replaces a server; `previous` renames it from that name.
+    SaveServer {
+        name: String,
+        previous: Option<String>,
+        entry: McpServerEntry,
+    },
+    DeleteServer {
+        name: String,
+    },
+    SetActive {
+        name: String,
+        on: bool,
+    },
+    SetTrusted {
+        name: String,
+        on: bool,
+    },
+}
+
+impl From<McpChange> for edit::McpChange {
+    fn from(change: McpChange) -> Self {
+        match change {
+            McpChange::SetAllowAllTools { on } => Self::SetAllowAllTools(on),
+            McpChange::SetToolTimeout { seconds } => Self::SetToolTimeout(seconds),
+            McpChange::SetMaxToolCalls { calls } => Self::SetMaxToolCalls(calls),
+            McpChange::SetMaxOutput { chars } => Self::SetMaxOutput(chars),
+            McpChange::SaveServer { name, previous, entry } => Self::SaveServer {
+                name,
+                previous,
+                entry: entry.into(),
+            },
+            McpChange::DeleteServer { name } => Self::DeleteServer(name),
+            McpChange::SetActive { name, on } => Self::SetActive { name, on },
+            McpChange::SetTrusted { name, on } => Self::SetTrusted { name, on },
+        }
+    }
+}
+
+/// Servers that failed to start after a change (saved off), each with why.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpUpdate {
+    pub failures: Vec<McpPair>,
+}
+
+impl From<roci_api::McpUpdate> for McpUpdate {
+    fn from(update: roci_api::McpUpdate) -> Self {
+        Self {
+            failures: to_pairs(update.failures),
+        }
+    }
+}
+
+/// What a JSON sheet's save did.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum McpJsonOutcome {
+    Saved { update: McpUpdate },
+    Problem { problem: McpJsonProblem },
+}
+
+impl From<roci_api::McpJsonOutcome> for McpJsonOutcome {
+    fn from(outcome: roci_api::McpJsonOutcome) -> Self {
+        match outcome {
+            roci_api::McpJsonOutcome::Saved(update) => Self::Saved { update: update.into() },
+            roci_api::McpJsonOutcome::Problem(problem) => Self::Problem {
+                problem: problem.into(),
+            },
+        }
+    }
+}
+
+/// Why a JSON sheet's text can't be saved.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum McpJsonProblem {
+    Invalid { message: String },
+    NotObject,
+    Unwrapped,
+    EmptyName,
+    EntryNotObject { name: String },
+    UnknownType { name: String, kind: String },
+    ServersNotObject,
+}
+
+impl From<edit::JsonProblem> for McpJsonProblem {
+    fn from(problem: edit::JsonProblem) -> Self {
+        use edit::JsonProblem as P;
+        match problem {
+            P::Invalid { message } => Self::Invalid { message },
+            P::NotObject => Self::NotObject,
+            P::Unwrapped => Self::Unwrapped,
+            P::EmptyName => Self::EmptyName,
+            P::EntryNotObject { name } => Self::EntryNotObject { name },
+            P::UnknownType { name, kind } => Self::UnknownType { name, kind },
+            P::ServersNotObject => Self::ServersNotObject,
         }
     }
 }
