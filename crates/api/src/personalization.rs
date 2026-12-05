@@ -544,7 +544,10 @@ pub(crate) fn follow_vocabulary(store: &Store) {
 
 #[cfg(test)]
 mod tests {
+    use roci_core::transcription::vocabulary::VocabularySlot;
+
     use super::*;
+    use crate::testing::{eventually, start_test_backend};
 
     // T1: vocabulary rules: spellings cleaned, a repeat merges, an edit can't take another term's name, limits hold.
     #[test]
@@ -585,5 +588,139 @@ mod tests {
                 &["templates", "chatTitles"]
             )]
         );
+    }
+
+    // T3: each change patches only its own path of `personalization`, so the rest of it (and fields the app doesn't
+    // know) is kept.
+    #[test]
+    fn each_change_patches_only_its_path() {
+        let saved = Personalization {
+            saved_prompts: vec![SavedPrompt {
+                id: "p1".into(),
+                name: "Recap".into(),
+                prompt: "Recap this.".into(),
+            }],
+            vocabulary: vec![VocabularyEntry {
+                term: "Roci".into(),
+                sounds_like: vec!["rocky".into()],
+            }],
+            ..Personalization::default()
+        };
+        use PersonalizationChange as C;
+        let cases: Vec<(C, &str)> = vec![
+            (C::SetName("Ana".into()), "profile.name"),
+            (C::SetAbout(String::new()), "profile.about"),
+            (C::SetLength(ResponseLength::Brief), "responses.length"),
+            (C::SetCustomInstructions("Be short.".into()), "customInstructions"),
+            (
+                C::SetTemplate {
+                    id: PromptTemplateId::ChatStyle,
+                    text: Some("Plain.".into()),
+                },
+                "templates.chatStyle",
+            ),
+            (
+                C::SavePrompt {
+                    id: None,
+                    name: "Todo".into(),
+                    prompt: "List todos.".into(),
+                },
+                "savedPrompts",
+            ),
+            (C::DeletePrompt("p1".into()), "savedPrompts"),
+            (C::SetMemoryEnabled(false), "memory.enabled"),
+            (
+                C::SaveTerm {
+                    previous: None,
+                    term: "Ottobit".into(),
+                    sounds_like: String::new(),
+                },
+                "vocabulary",
+            ),
+            (C::DeleteTerm("Roci".into()), "vocabulary"),
+            (C::SetRecognitionBoost(RecognitionBoost::Strong), "recognitionBoost"),
+            (C::SetSpokenLanguage(None), "spokenLanguage"),
+            (
+                C::Tune {
+                    model: "gemma-4-e2b".into(),
+                    change: TuningChange::ReplyTokens(512),
+                },
+                "modelTuning.gemma-4-e2b",
+            ),
+        ];
+        for (change, expected) in cases {
+            let label = format!("{change:?}");
+            let patches = make_patches(&saved, change).unwrap();
+            let written: Vec<(SettingKey, String)> = patches.iter().map(|p| (p.key, p.path.join("."))).collect();
+            assert_eq!(
+                written,
+                [(SettingKey::Personalization, expected.to_string())],
+                "{label}"
+            );
+        }
+    }
+
+    // T4: a saved term, at the chosen boost, reaches what speech recognition runs with.
+    #[tokio::test]
+    async fn a_saved_term_reaches_speech_recognition() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        let save = PersonalizationChange::SaveTerm {
+            previous: None,
+            term: "Ottobit".into(),
+            sounds_like: "otto bit".into(),
+        };
+        assert_eq!(backend.update_personalization(save).await.unwrap(), None);
+        // The vocabulary is process-wide and every test backend sends its own as it starts: ours is sent again (a boost
+        // change) until it holds.
+        let mut held = false;
+        for (boost, strength) in [(RecognitionBoost::Strong, 4.0), (RecognitionBoost::Light, 2.0)]
+            .into_iter()
+            .cycle()
+            .take(20)
+        {
+            let change = PersonalizationChange::SetRecognitionBoost(boost);
+            assert_eq!(backend.update_personalization(change).await.unwrap(), None);
+            held = eventually(|| {
+                let run = VocabularySlot::Bias.add_vocabulary(Default::default(), false);
+                run.vocabulary == ["Ottobit"] && run.vocabulary_boost == Some(strength)
+            })
+            .await;
+            if held {
+                break;
+            }
+        }
+        assert!(held, "the saved term never reached speech recognition");
+    }
+
+    // T5: a tuning change resolves into the options the on-device engine loads the model with; Restore goes back.
+    #[tokio::test]
+    async fn a_tuning_change_reaches_the_engines_options() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        let model = MODELS.iter().find(|m| m.kind == Kind::Chat).unwrap().id;
+        let engine_options = || async {
+            let saved = read_personalization(&read_settings(backend.store()).await.unwrap());
+            make_server_tuning(&saved).remove(model).unwrap()
+        };
+        let before = engine_options().await;
+        let tune = |change| PersonalizationChange::Tune {
+            model: model.to_string(),
+            change,
+        };
+        for change in [TuningChange::ReplyTokens(777), TuningChange::ContextTokens(16_384)] {
+            assert_eq!(backend.update_personalization(tune(change)).await.unwrap(), None);
+        }
+        let tuned = engine_options().await;
+        assert_eq!(tuned.get("n-predict"), Some(&json!(777)));
+        assert_eq!(tuned.get("ctx-size"), Some(&json!(16_384)));
+        assert_eq!(
+            backend
+                .update_personalization(tune(TuningChange::Restore))
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(engine_options().await, before);
     }
 }

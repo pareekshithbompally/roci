@@ -419,6 +419,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn each_storage_change_touches_only_its_paths() {
+        use storage::{RetentionClass, StorageChange};
+        let cases: Vec<(RetentionClass, Option<u32>, &[&str])> = vec![
+            (RetentionClass::Recordings, Some(90), &["storageRetention.recording"]),
+            (RetentionClass::Meetings, Some(120), &["storageRetention.meetings"]),
+            (RetentionClass::Meetings, None, &["storageRetention.meetings"]),
+        ];
+        for (class, days, expected) in cases {
+            let change = StorageChange::SetRetention { class, days };
+            let (changed, announced) = changed_by(|store| async move { update_storage(&store, change).await }).await;
+            assert_eq!(changed, paths(expected), "{change:?}");
+            assert_eq!(announced, BTreeSet::from([SettingKey::StorageRetention]));
+        }
+    }
+
+    #[tokio::test]
     async fn invalid_changes_are_refused_without_writing() {
         let (changed, _) = changed_by(|store| async move {
             assert!(
@@ -431,6 +447,11 @@ mod tests {
                     .await
                     .is_err()
             );
+            let unoffered = storage::StorageChange::SetRetention {
+                class: storage::RetentionClass::Chats,
+                days: Some(45),
+            };
+            assert!(update_storage(&store, unoffered).await.is_err());
             Ok(())
         })
         .await;

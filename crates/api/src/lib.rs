@@ -457,6 +457,17 @@ pub(crate) mod testing {
 
     use super::{Backend, BackendConfig};
 
+    /// Waits for a follower to apply a change (it runs on its own task).
+    pub(crate) async fn eventually(check: impl Fn() -> bool) -> bool {
+        for _ in 0..100 {
+            if check() {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        false
+    }
+
     /// A backend on `dir` with none of the Apple frameworks, a Keychain item of its own, and a fresh models.dev catalog
     /// already on disk (so starting fetches nothing).
     pub(crate) async fn start_test_backend(dir: &Path) -> Backend {

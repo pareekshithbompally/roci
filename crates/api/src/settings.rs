@@ -384,25 +384,12 @@ impl Backend {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use roci_core::recording::CaptureSource;
     use roci_core::settings::default_models::ReadAloudEngine;
     use roci_core::settings::general::Transcribe;
 
     use super::*;
-    use crate::testing::start_test_backend;
-
-    /// Waits for a follower to apply a change (it runs on its own task).
-    async fn eventually(check: impl Fn() -> bool) -> bool {
-        for _ in 0..100 {
-            if check() {
-                return true;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        false
-    }
+    use crate::testing::{eventually, start_test_backend};
 
     #[tokio::test]
     async fn the_transcribe_choice_and_capture_source_reach_recording() {
@@ -560,21 +547,5 @@ mod tests {
                 .await
                 .is_err()
         );
-    }
-
-    #[tokio::test]
-    async fn an_integration_switch_is_read_back_and_feeds_speech() {
-        let dir = tempfile::tempdir().unwrap();
-        let backend = start_test_backend(dir.path()).await;
-        backend
-            .update_integration(IntegrationKind::Hex, IntegrationChange::SetEnabled(true))
-            .await
-            .unwrap();
-        assert!(backend.get_integration(IntegrationKind::Hex).await.unwrap().enabled);
-        let saved = read_settings(backend.store()).await.unwrap();
-        assert!(roci_core::settings::integrations::is_integration_on(
-            &saved,
-            IntegrationKind::Hex
-        ));
     }
 }

@@ -458,4 +458,23 @@ mod tests {
         let ok = parse_servers_json(r#"{"s":{"url":"https://x"}}"#).unwrap();
         assert_eq!(ok["s"]["type"], "http");
     }
+
+    // T3: each limit change is read back by the settings the chat turn and the MCP client run with.
+    #[test]
+    fn limit_changes_reach_the_settings_chat_runs_with() {
+        let mut config = json!({ "mcpServers": {}, "mcpSettings": { "zzUnknown": 1 } });
+        for change in [
+            McpChange::SetMaxToolCalls(20),
+            McpChange::SetToolTimeout(60),
+            McpChange::SetMaxOutput(0),
+            McpChange::SetAllowAllTools(true),
+        ] {
+            apply_change(&mut config, &change);
+        }
+        let settings = parse_settings(&config);
+        assert_eq!(settings.max_tool_calls(), 20);
+        assert_eq!(settings.tool_call_timeout(), std::time::Duration::from_secs(60));
+        assert_eq!(settings.max_tool_output_chars, 0);
+        assert!(settings.allow_all_tools);
+    }
 }

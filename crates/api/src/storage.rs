@@ -197,3 +197,64 @@ async fn purge(store: &Store) -> Option<i64> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::start_test_backend;
+
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+
+    // T1: a shorter period reaches the purge for each class: what is now older goes, what is newer stays.
+    #[tokio::test]
+    async fn a_shorter_period_purges_older_items_of_its_class() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        let (old, new) = (now_ms() - 40 * DAY_MS, now_ms() - 5 * DAY_MS);
+        backend
+            .store()
+            .run_now(|conn| {
+                Ok(conn.execute_batch(&format!(
+                    "INSERT INTO meetings (id, title, status, created_at, updated_at) VALUES
+                         ('m-old', 'Old', 'ready', {old}, 0), ('m-new', 'New', 'ready', {new}, 0);
+                     INSERT INTO transcripts (meeting_id, text, created_at) VALUES ('m-old', 't', 0), ('m-new', 't', 0);
+                     INSERT INTO chats (id, title, created_at, last_message_at) VALUES
+                         ('c-old', 'C', 0, {old}), ('c-new', 'C', 0, {new});
+                     INSERT INTO assets (id, kind, path, meeting_id, created_at) VALUES
+                         ('r-old', 'recording', 'recordings/old.wav', 'm-old', {old});
+                     INSERT INTO assets (id, kind, path, chat_id, created_at) VALUES
+                         ('i-old', 'image', 'images/old.png', 'c-old', {old});
+                     INSERT INTO dictations (id, text, created_at) VALUES ('d-old', 'x', {old}), ('d-new', 'y', {new});"
+                ))?)
+            })
+            .unwrap();
+        let ids = |table: &str| -> Vec<String> {
+            let sql = format!("SELECT id FROM {table} ORDER BY id");
+            backend
+                .store()
+                .run_now(|conn| {
+                    let mut query = conn.prepare(&sql)?;
+                    let rows = query.query_map([], |r| r.get(0))?.collect::<Result<Vec<String>, _>>();
+                    Ok(rows?)
+                })
+                .unwrap()
+        };
+        // Files first: a meeting's or chat's going takes its files with it.
+        let cases = [
+            (RetentionClass::Recordings, "assets", "r-old"),
+            (RetentionClass::Images, "assets", "i-old"),
+            (RetentionClass::Meetings, "meetings", "m-old"),
+            (RetentionClass::Chats, "chats", "c-old"),
+            (RetentionClass::Dictations, "dictations", "d-old"),
+        ];
+        for (class, table, gone) in cases {
+            assert!(ids(table).contains(&gone.to_string()), "{class:?}");
+            let change = StorageChange::SetRetention { class, days: Some(30) };
+            backend.update_storage(change).await.unwrap();
+            assert!(!ids(table).contains(&gone.to_string()), "{class:?}");
+        }
+        assert_eq!(ids("meetings"), ["m-new"]);
+        assert_eq!(ids("chats"), ["c-new"]);
+        assert_eq!(ids("dictations"), ["d-new"]);
+    }
+}
