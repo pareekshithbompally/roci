@@ -15,9 +15,21 @@ public struct MockState: Sendable {
     public var entities: [String: EntityDetail] = [:]
     public var dictations: [String: Dictation] = [:]
     public var assets: [String: Asset] = [:]
-    public var settings: [String: String] = [:]
-    public var providers: [String: Provider] = [:]
-    public var apiKeys: [String: String] = [:]
+    public var general = GeneralSettings()
+    public var defaultModels = DefaultModels()
+    public var notifications = NotificationSettings(
+        kinds: NotificationKind.allCases, meetingLeadMinutesOptions: [1, 2, 5, 10])
+    public var integrations: [IntegrationKind: IntegrationSetting] = [:]
+    public var providerSettings = ProviderSettings()
+    /// What Add Model lists, by provider.
+    public var providerModels: [String: [ListedModel]] = [:]
+    /// Test Connection's canned outcome, by provider; none: ok with the listed models' count.
+    public var connectionChecks: [String: ConnectionCheck] = [:]
+    /// Add Server's canned outcome; none: saved as `local:<address>`.
+    public var addServerOutcome: AddServerOutcome?
+    public var engine = EngineSettings()
+    public var appleIntelligence: OnDeviceAvailability = .available
+    public var engineRestartPending = false
     public var localModels: [LocalModel] = []
     public var modelChoices: [ModelJob: ModelChoices] = [:]
     public var speechModels: [SpeechModelOption] = []
@@ -38,4 +50,19 @@ public struct MockState: Sendable {
     public var calls: [String] = []
 
     public init() {}
+}
+
+extension MockState {
+    /// Changes a stored provider row (cloud or server), keeping the rest of it; a provider not listed gets a row.
+    mutating func editProvider(_ provider: String, _ edit: (inout ProviderSetting) -> Void) {
+        if let i = providerSettings.providers.firstIndex(where: { $0.provider == provider }) {
+            edit(&providerSettings.providers[i])
+        } else if let i = providerSettings.servers.firstIndex(where: { $0.provider == provider }) {
+            edit(&providerSettings.servers[i])
+        } else {
+            var row = ProviderSetting(provider: provider, title: provider, saved: true)
+            edit(&row)
+            providerSettings.providers.append(row)
+        }
+    }
 }

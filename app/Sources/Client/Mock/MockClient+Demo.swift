@@ -47,10 +47,12 @@ extension MockClient {
         state.memories["memory-role"] = Memory(
             id: "memory-role", text: "Leads the launch team.", source: "user", pinned: true, createdAt: now,
             updatedAt: now)
-        state.providers["openai"] = Provider(provider: "openai", active: true, updatedAt: now)
+        state.providerSettings.providers = [
+            ProviderSetting(provider: "openai", title: "OpenAI", saved: true, active: true, status: .on),
+            ProviderSetting(provider: "anthropic", title: "Anthropic", saved: true, active: true, status: .on),
+        ]
         state.modelChoices[.chat] = demoChatChoices
-        state.providers["anthropic"] = Provider(provider: "anthropic", active: true, updatedAt: now)
-        state.settings["chatModel"] = #""openai:gpt-4.1-mini""#
+        state.defaultModels.chatModel = "openai:gpt-4.1-mini"
         return MockClient(state: state)
     }
 

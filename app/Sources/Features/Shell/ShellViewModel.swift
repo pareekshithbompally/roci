@@ -50,7 +50,7 @@ public final class ShellViewModel {
     public func start() async {
         await reloadHistory()
         recorder = (try? await client.getRecorderState()) ?? .idle
-        showToolActivity = (try? await client.readSetting(.hideToolCalls, as: Bool.self)) != true
+        showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
@@ -195,11 +195,9 @@ public final class ShellViewModel {
     }
 
     public func startRecording(title: String?, calendarEventId: String? = nil, calendarMeta: String? = nil) async {
-        let source =
-            (try? await client.readSetting(.defaultAudioSource, as: String.self)).flatMap(CaptureSource.init(rawValue:))
-            ?? .systemAndMicrophone
+        // The capture source is Settings › General's: Rust applies it.
         let input = RecordInput(
-            source: source, title: title ?? Self.defaultTitle(), calendarEventId: calendarEventId,
+            title: title ?? Self.defaultTitle(), calendarEventId: calendarEventId,
             calendarMeta: calendarMeta)
         do {
             switch try await client.startRecording(input) {
@@ -312,8 +310,8 @@ public final class ShellViewModel {
             chats[id] = nil
             if destination == .chat(id: id) { destination = .newChat }
             await reloadHistory()
-        case .settingChanged(let key) where key == SettingKey.hideToolCalls.rawValue:
-            showToolActivity = (try? await client.readSetting(.hideToolCalls, as: Bool.self)) != true
+        case .settingChanged(.hideToolCalls):
+            showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
         case .meetingRecordRequested(let event, let join):
             await record(event, join: join)
         case .recordingStarted, .recordingStopped, .recordingPauseChanged:

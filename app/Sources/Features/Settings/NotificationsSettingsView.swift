@@ -21,12 +21,14 @@ struct NotificationsSettingsView: View {
                 }
             }
             SettingsSection(String(localized: "Notify me about")) {
-                ForEach(model.kinds) { kind in
-                    SettingsRow(kind.title) {
-                        Toggle(kind.title, isOn: model.prefs.binding(kind.id)).settingsSwitch()
+                ForEach(model.kinds, id: \.self) { kind in
+                    let title = NotificationsSettingsViewModel.title(kind)
+                    SettingsRow(title) {
+                        Toggle(title, isOn: .saving(model.isOn(kind)) { await model.setKind(kind, on: $0) })
+                            .settingsSwitch()
                     }
                     .disabled(model.isBlocked)
-                    if kind.id == \NotificationPrefs.meetingReminders { leadRow }
+                    if kind == .meetingReminders { leadRow }
                 }
             }
         }
@@ -39,15 +41,16 @@ struct NotificationsSettingsView: View {
     private var leadRow: some View {
         SettingsRow(String(localized: "Remind me")) {
             Picker(
-                String(localized: "Meeting reminder lead time"), selection: model.prefs.binding(\.meetingLeadMinutes)
+                String(localized: "Meeting reminder lead time"),
+                selection: .saving(model.leadMinutes, model.setLeadMinutes)
             ) {
-                ForEach(NotificationsSettingsViewModel.leadMinutes, id: \.self) { minutes in
+                ForEach(model.settings.meetingLeadMinutesOptions, id: \.self) { minutes in
                     Text("\(minutes) min before").tag(minutes)
                 }
             }
             .settingsMenu()
         }
-        .disabled(!model.prefs.value.meetingReminders || model.isBlocked)
+        .disabled(!model.isOn(.meetingReminders) || model.isBlocked)
     }
 }
 

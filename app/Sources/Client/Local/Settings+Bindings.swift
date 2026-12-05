@@ -1,0 +1,414 @@
+import Bindings
+import Foundation
+
+// MARK: General
+
+extension Transcribe {
+    init(_ value: Bindings.Transcribe) {
+        switch value {
+        case .live: self = .live
+        case .after: self = .after
+        case .manual: self = .manual
+        }
+    }
+
+    var bindings: Bindings.Transcribe {
+        switch self {
+        case .live: .live
+        case .after: .after
+        case .manual: .manual
+        }
+    }
+}
+
+extension GeneralSettings {
+    init(_ value: Bindings.GeneralSettings) {
+        self.init(
+            hideToolCalls: value.hideToolCalls,
+            showModelAvatars: value.showModelAvatars,
+            captureSource: CaptureSource(value.captureSource),
+            transcribe: Transcribe(value.transcribe),
+            importsAtOnce: Int(value.importsAtOnce),
+            maxImportsAtOnce: Int(value.maxImportsAtOnce)
+        )
+    }
+}
+
+extension GeneralChange {
+    var bindings: Bindings.GeneralChange {
+        switch self {
+        case .setHideToolCalls(let on): .setHideToolCalls(on: on)
+        case .setShowModelAvatars(let on): .setShowModelAvatars(on: on)
+        case .setCaptureSource(let source): .setCaptureSource(source: source.bindings)
+        case .setTranscribe(let when): .setTranscribe(when: when.bindings)
+        case .setImportsAtOnce(let count): .setImportsAtOnce(count: UInt32(clamping: count))
+        }
+    }
+}
+
+// MARK: Default Models
+
+extension ModelRef {
+    init(_ value: Bindings.ModelRef) {
+        self.init(provider: value.provider, model: value.model)
+    }
+
+    var bindings: Bindings.ModelRef { .init(provider: provider, model: model) }
+}
+
+extension ModelChoiceJob {
+    init(_ value: Bindings.ModelChoiceJob) {
+        switch value {
+        case .chat: self = .chat
+        case .summary: self = .summary
+        case .transcription: self = .transcription
+        case .image: self = .image
+        case .readAloud: self = .readAloud
+        }
+    }
+}
+
+extension ReadAloudEngine {
+    init(_ value: Bindings.ReadAloudEngine) {
+        switch value {
+        case .systemVoices: self = .systemVoices
+        case .model(let id): self = .model(id: id)
+        }
+    }
+
+    var bindings: Bindings.ReadAloudEngine {
+        switch self {
+        case .systemVoices: .systemVoices
+        case .model(let id): .model(id: id)
+        }
+    }
+}
+
+extension ChatTool {
+    var bindings: Bindings.ChatTool {
+        switch self {
+        case .meetingTools: .meetingTools
+        case .imageGeneration: .imageGeneration
+        case .resultViews: .resultViews
+        case .webSearch: .webSearch
+        }
+    }
+}
+
+extension DefaultModels {
+    init(_ value: Bindings.DefaultModels) {
+        self.init()
+        chatModel = value.chatModel
+        analyzeModel = value.analyzeModel
+        transcription = value.transcription.map(ModelRef.init)
+        image = value.image.map(ModelRef.init)
+        readAloud = ReadAloud(engine: ReadAloudEngine(value.readAloud.engine), voice: value.readAloud.voice)
+        chatTitles = value.chatTitles
+        followUps = value.followUps
+        chatTools.meetingTools = value.chatTools.meetingTools
+        chatTools.imageGeneration = value.chatTools.imageGeneration
+        chatTools.resultViews = value.chatTools.resultViews
+        chatTools.webSearch = value.chatTools.webSearch
+        chatTools.disabledMcpTools = value.chatTools.disabledMcpTools
+    }
+}
+
+extension DefaultModelsChange {
+    var bindings: Bindings.DefaultModelsChange {
+        switch self {
+        case .setChatModel(let key): .setChatModel(key: key)
+        case .setAnalyzeModel(let key): .setAnalyzeModel(key: key)
+        case .setTranscriptionModel(let model): .setTranscriptionModel(model: model?.bindings)
+        case .setImageModel(let model): .setImageModel(model: model?.bindings)
+        case .setReadAloudEngine(let engine): .setReadAloudEngine(engine: engine.bindings)
+        case .setReadAloudVoice(let voice): .setReadAloudVoice(voice: voice)
+        case .setChatTitles(let on): .setChatTitles(on: on)
+        case .setFollowUps(let on): .setFollowUps(on: on)
+        case .setChatTool(let tool, let on): .setChatTool(tool: tool.bindings, on: on)
+        case .setMcpTool(let key, let on): .setMcpTool(key: key, on: on)
+        }
+    }
+}
+
+// MARK: Notifications
+
+extension NotificationKind {
+    init(_ value: Bindings.NotificationKind) {
+        switch value {
+        case .meetingReminders: self = .meetingReminders
+        case .detectedCalls: self = .detectedCalls
+        case .recordingReady: self = .recordingReady
+        case .hexImports: self = .hexImports
+        case .modelDownloads: self = .modelDownloads
+        case .chatReplies: self = .chatReplies
+        case .todoReminders: self = .todoReminders
+        }
+    }
+
+    var bindings: Bindings.NotificationKind {
+        switch self {
+        case .meetingReminders: .meetingReminders
+        case .detectedCalls: .detectedCalls
+        case .recordingReady: .recordingReady
+        case .hexImports: .hexImports
+        case .modelDownloads: .modelDownloads
+        case .chatReplies: .chatReplies
+        case .todoReminders: .todoReminders
+        }
+    }
+}
+
+extension NotificationSettings {
+    init(_ value: Bindings.NotificationSettings) {
+        let p = value.prefs
+        self.init(
+            prefs: NotificationPrefs(
+                on: [
+                    .meetingReminders: p.meetingReminders, .detectedCalls: p.detectedCalls,
+                    .recordingReady: p.recordingReady, .hexImports: p.hexImports,
+                    .modelDownloads: p.modelDownloads, .chatReplies: p.chatReplies,
+                    .todoReminders: p.todoReminders,
+                ],
+                meetingLeadMinutes: Int(p.meetingLeadMinutes)
+            ),
+            kinds: value.kinds.filter(\.available).map { NotificationKind($0.kind) },
+            meetingLeadMinutesOptions: value.meetingLeadMinutesOptions.map(Int.init)
+        )
+    }
+}
+
+extension NotificationsChange {
+    var bindings: Bindings.NotificationsChange {
+        switch self {
+        case .setKind(let kind, let on): .setKind(kind: kind.bindings, on: on)
+        case .setMeetingLeadMinutes(let minutes): .setMeetingLeadMinutes(minutes: UInt32(clamping: minutes))
+        }
+    }
+}
+
+// MARK: Integrations
+
+extension IntegrationKind {
+    init(_ value: Bindings.IntegrationKind) {
+        switch value {
+        case .appleIntelligence: self = .appleIntelligence
+        case .calendar: self = .calendar
+        case .reminders: self = .reminders
+        case .appleNotes: self = .appleNotes
+        case .spotlight: self = .spotlight
+        case .hex: self = .hex
+        }
+    }
+
+    var bindings: Bindings.IntegrationKind {
+        switch self {
+        case .appleIntelligence: .appleIntelligence
+        case .calendar: .calendar
+        case .reminders: .reminders
+        case .appleNotes: .appleNotes
+        case .spotlight: .spotlight
+        case .hex: .hex
+        }
+    }
+}
+
+extension IntegrationSetting {
+    init(_ value: Bindings.IntegrationSetting) {
+        self.init(enabled: value.enabled, since: value.since.map(Date.init(unixMs:)), listId: value.listId)
+    }
+}
+
+extension IntegrationChange {
+    var bindings: Bindings.IntegrationChange {
+        switch self {
+        case .setEnabled(let on): .setEnabled(on: on)
+        case .setListId(let id): .setListId(listId: id)
+        }
+    }
+}
+
+// MARK: Engine, Apple Intelligence
+
+extension EngineSettings {
+    init(_ value: Bindings.EngineSettings) {
+        self.init(
+            idleMinutes: Int(value.idleMinutes),
+            memoryMarginMib: Int(value.memoryMarginMib),
+            cacheRamMib: Int(value.cacheRamMib),
+            modelsMax: Int(value.modelsMax),
+            idleMinutesOptions: value.idleMinutesOptions.map(Int.init),
+            memoryMarginMibOptions: value.memoryMarginMibOptions.map(Int.init),
+            cacheRamMibOptions: value.cacheRamMibOptions.map(Int.init),
+            modelsMaxOptions: value.modelsMaxOptions.map(Int.init),
+            restartPending: value.restartPending
+        )
+    }
+}
+
+extension EngineChange {
+    var bindings: Bindings.EngineChange {
+        switch self {
+        case .setIdleMinutes(let minutes): .setIdleMinutes(minutes: UInt64(max(0, minutes)))
+        case .setMemoryMarginMib(let mib): .setMemoryMarginMib(mib: UInt32(clamping: mib))
+        case .setCacheRamMib(let mib): .setCacheRamMib(mib: UInt32(clamping: mib))
+        case .setModelsMax(let count): .setModelsMax(count: UInt32(clamping: count))
+        }
+    }
+}
+
+extension OnDeviceAvailability {
+    init(_ value: Bindings.AppleAvailability) {
+        switch value {
+        case .available: self = .available
+        case .deviceNotEligible: self = .deviceNotEligible
+        case .appleIntelligenceOff: self = .appleIntelligenceOff
+        case .modelNotReady: self = .modelNotReady
+        case .unsupportedSystem: self = .unsupportedSystem
+        case .unknown: self = .unknown
+        }
+    }
+}
+
+// MARK: Providers
+
+extension ProviderSettings {
+    init(_ value: Bindings.ProviderSettings) {
+        self.init(
+            providers: value.providers.map(ProviderSetting.init), servers: value.servers.map(ProviderSetting.init))
+    }
+}
+
+extension ProviderSetting {
+    init(_ value: Bindings.ProviderSetting) {
+        self.init(
+            provider: value.provider,
+            kind: ProviderKind(value.kind),
+            title: value.title,
+            logo: value.logo,
+            host: value.host,
+            serverApp: value.serverApp,
+            knownServer: value.knownServer,
+            saved: value.saved,
+            active: value.active,
+            apiKey: value.apiKey,
+            baseUrl: value.baseUrl,
+            defaultBaseUrl: value.defaultBaseUrl,
+            editsBaseUrl: value.editsBaseUrl,
+            needsKey: value.needsKey,
+            testable: value.testable,
+            browseUrl: value.browseUrl.flatMap(URL.init(string:)),
+            status: ProviderStatus(value.status),
+            check: value.check.map(ConnectionCheck.init),
+            models: value.models.map(ProviderModel.init)
+        )
+    }
+}
+
+extension ProviderKind {
+    init(_ value: Bindings.ProviderKind) {
+        switch value {
+        case .cloud: self = .cloud
+        case .remote: self = .remote
+        case .server: self = .server
+        case .onDevice: self = .onDevice
+        }
+    }
+}
+
+extension ProviderStatus {
+    init(_ value: Bindings.ProviderStatus) {
+        switch value {
+        case .off: self = .off
+        case .needsKey: self = .needsKey
+        case .needsBaseUrl: self = .needsBaseUrl
+        case .cantConnect: self = .cantConnect
+        case .on: self = .on
+        case .notRunning: self = .notRunning
+        case .models(let count): self = .models(count: Int(count))
+        }
+    }
+}
+
+extension ConnectionCheck {
+    init(_ value: Bindings.ConnectionCheck) {
+        self.init(
+            ok: value.ok, at: Date(unixMs: value.at), models: value.models.map(Int.init),
+            failure: value.failure.map(ConnectionFailure.init))
+    }
+}
+
+extension ConnectionFailure {
+    init(_ value: Bindings.ConnectionFailure) {
+        switch value {
+        case .unauthorized: self = .unauthorized
+        case .forbidden: self = .forbidden
+        case .notFound: self = .notFound
+        case .network(let baseUrl): self = .network(baseUrl: baseUrl)
+        case .other(let message): self = .other(message: message)
+        }
+    }
+}
+
+extension ModelFeature {
+    init(_ value: Bindings.ModelFeature) {
+        switch value {
+        case .vision: self = .vision
+        case .audio: self = .audio
+        case .video: self = .video
+        case .pdf: self = .pdf
+        case .tools: self = .tools
+        case .thinking: self = .thinking
+        }
+    }
+
+    var bindings: Bindings.ModelFeature {
+        switch self {
+        case .vision: .vision
+        case .audio: .audio
+        case .video: .video
+        case .pdf: .pdf
+        case .tools: .tools
+        case .thinking: .thinking
+        }
+    }
+}
+
+extension ProviderModel {
+    init(_ value: Bindings.ProviderModel) {
+        self.init(
+            id: value.id,
+            name: value.name,
+            displayName: value.displayName,
+            features: value.features.map { ShownFeature(feature: ModelFeature($0.feature), guessed: $0.guessed) },
+            overrides: ModelOverrides(value.overrides)
+        )
+    }
+}
+
+extension ProviderChange {
+    var bindings: Bindings.ProviderChange {
+        switch self {
+        case .setActive(let provider, let on): .setActive(provider: provider, on: on)
+        case .setApiKey(let provider, let key): .setApiKey(provider: provider, key: key)
+        case .setBaseUrl(let provider, let url): .setBaseUrl(provider: provider, url: url)
+        case .setServerApp(let provider, let app): .setServerApp(provider: provider, app: app)
+        case .addModel(let provider, let model): .addModel(provider: provider, model: model)
+        case .removeModel(let provider, let model): .removeModel(provider: provider, model: model)
+        case .renameModel(let provider, let model, let name):
+            .renameModel(provider: provider, model: model, name: name)
+        case .setModelOverride(let provider, let model, let feature, let value):
+            .setModelOverride(provider: provider, model: model, feature: feature.bindings, value: value)
+        }
+    }
+}
+
+extension AddServerOutcome {
+    init(_ value: Bindings.AddServerOutcome) {
+        switch value {
+        case .saved(let provider): self = .saved(provider: provider)
+        case .invalid: self = .invalid
+        case .needsHttps: self = .needsHttps
+        case .noAnswer(let baseUrl): self = .noAnswer(baseUrl: baseUrl)
+        }
+    }
+}

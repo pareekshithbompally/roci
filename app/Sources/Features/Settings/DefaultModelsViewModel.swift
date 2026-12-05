@@ -3,27 +3,18 @@ import Foundation
 import Observation
 
 /// Settings › Default Models: the model each job uses (chat, summaries, transcription, images), and chat's titles and
-/// follow-ups.
+/// follow-ups. Rust owns each value; every change is one typed `DefaultModelsChange`.
 @Observable @MainActor
 public final class DefaultModelsViewModel {
+    /// A provider-and-model pair, as transcription and images are saved.
+    public typealias SpeechKey = ModelRef
+
     public private(set) var chatChoices: [ModelChoice] = []
     public private(set) var imageChoices: [ModelChoice] = []
     public private(set) var speechChoices: [SpeechModelOption] = []
-    public private(set) var chatModel = ""
-    /// Empty: summaries use the chat model.
-    public private(set) var summaryModel = ""
-    public private(set) var speech: SpeechKey?
-    public private(set) var image: SpeechKey?
-    public private(set) var titles = true
-    public private(set) var followUps = true
+    public private(set) var models = DefaultModels()
     /// The last failed save, shown under the pane's header.
     public let saving = SaveTracker()
-
-    /// A provider-and-model pair, as transcription and images are saved.
-    public struct SpeechKey: Hashable, Sendable {
-        public var provider: String
-        public var model: String
-    }
 
     private let client: any BackendClient
 
@@ -31,62 +22,52 @@ public final class DefaultModelsViewModel {
         self.client = client
     }
 
+    public var chatModel: String { models.chatModel }
+    /// Empty: summaries use the chat model.
+    public var summaryModel: String { models.analyzeModel }
+    public var speech: SpeechKey? { models.transcription }
+    public var image: SpeechKey? { models.image }
+    public var titles: Bool { models.chatTitles }
+    public var followUps: Bool { models.followUps }
+
     public func load() async {
         chatChoices = (try? await client.listModelChoices(.chat))?.groups.flatMap(\.choices).filter(\.ready) ?? []
         imageChoices = (try? await client.listModelChoices(.image))?.groups.flatMap(\.choices).filter(\.ready) ?? []
         speechChoices = (try? await client.listSpeechModels()) ?? []
-        chatModel = (try? await client.readSetting(.chatModel, as: String.self)) ?? ""
-        summaryModel = (try? await client.readSetting(.analyzeModel, as: String.self)) ?? ""
-        speech = await pair(.transcriptionProvider, .transcriptionModel)
-        image = await pair(.imageProvider, .imageModel)
-        titles = (try? await client.readSetting(.chatTitles, as: Bool.self)) != false
-        followUps = (try? await client.readSetting(.followUps, as: Bool.self)) != false
+        await saving.run { models = try await client.getDefaultModels() }
     }
 
     public func setChatModel(_ value: String) async {
-        chatModel = value
-        await save { try await $0.writeSetting(.chatModel, value) }
+        models.chatModel = value
+        await save(.setChatModel(value))
     }
 
     public func setSummaryModel(_ value: String) async {
-        summaryModel = value
-        await save { try await $0.writeSetting(.analyzeModel, value) }
+        models.analyzeModel = value
+        await save(.setAnalyzeModel(value))
     }
 
     public func setSpeech(_ key: SpeechKey?) async {
-        speech = key
-        await save { client in
-            try await client.writeSetting(.transcriptionProvider, key?.provider ?? "")
-            try await client.writeSetting(.transcriptionModel, key?.model ?? "")
-        }
+        models.transcription = key
+        await save(.setTranscriptionModel(key))
     }
 
     public func setImage(_ key: SpeechKey?) async {
-        image = key
-        await save { client in
-            try await client.writeSetting(.imageProvider, key?.provider ?? "")
-            try await client.writeSetting(.imageModel, key?.model ?? "")
-        }
+        models.image = key
+        await save(.setImageModel(key))
     }
 
     public func setTitles(_ on: Bool) async {
-        titles = on
-        await save { try await $0.writeSetting(.chatTitles, on) }
+        models.chatTitles = on
+        await save(.setChatTitles(on))
     }
 
     public func setFollowUps(_ on: Bool) async {
-        followUps = on
-        await save { try await $0.writeSetting(.followUps, on) }
+        models.followUps = on
+        await save(.setFollowUps(on))
     }
 
-    private func pair(_ provider: SettingKey, _ model: SettingKey) async -> SpeechKey? {
-        guard let provider = try? await client.readSetting(provider, as: String.self), !provider.isEmpty else {
-            return nil
-        }
-        return SpeechKey(provider: provider, model: (try? await client.readSetting(model, as: String.self)) ?? "")
-    }
-
-    private func save(_ write: (any BackendClient) async throws -> Void) async {
-        await saving.run { try await write(client) }
+    private func save(_ change: DefaultModelsChange) async {
+        await saving.run { try await client.updateDefaultModels(change) }
     }
 }

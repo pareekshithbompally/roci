@@ -35,15 +35,6 @@ import Testing
         #expect(model.destination == .newChat)
     }
 
-    @Test func recordingUsesTheCaptureSetting() async throws {
-        let client = MockClient()
-        try await client.writeSetting(.defaultAudioSource, "microphone")
-        let model = ShellViewModel(client: client, appName: "App")
-        await model.toggleRecording()
-        guard case .meeting(let id) = model.destination else { return }
-        #expect(client.state.meetings[id]?.inputSource == "microphone")
-    }
-
     @Test func deletingTheOpenMeetingLeavesIt() async {
         let client = MockClient.demo()
         let model = ShellViewModel(client: client, appName: "App")

@@ -765,3 +765,78 @@ impl From<roci_api::Capabilities> for Capabilities {
         }
     }
 }
+
+/// A setting's key, as `SettingChanged` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum SettingKey {
+    ChatModel,
+    AnalyzeModel,
+    TranscriptionProvider,
+    TranscriptionModel,
+    ImageProvider,
+    ImageModel,
+    ReadAloudEngine,
+    ReadAloudVoice,
+    ChatTitles,
+    FollowUps,
+    ChatTools,
+    HideToolCalls,
+    ShowModelAvatars,
+    DefaultAudioSource,
+    LiveTranscription,
+    AutoTranscribe,
+    JobProcessing,
+    ModelIdleMinutes,
+    OnDeviceEngine,
+    ModelDirectory,
+    AppleIntelligenceIntegration,
+    CalendarIntegration,
+    RemindersIntegration,
+    AppleNotesIntegration,
+    SpotlightIntegration,
+    HexIntegration,
+    Notifications,
+    Personalization,
+    StorageRetention,
+    Onboarding,
+    Haptics,
+}
+
+impl From<roci_core::settings::SettingKey> for SettingKey {
+    fn from(key: roci_core::settings::SettingKey) -> Self {
+        use roci_core::settings::SettingKey as K;
+        match key {
+            K::ChatModel => Self::ChatModel,
+            K::AnalyzeModel => Self::AnalyzeModel,
+            K::TranscriptionProvider => Self::TranscriptionProvider,
+            K::TranscriptionModel => Self::TranscriptionModel,
+            K::ImageProvider => Self::ImageProvider,
+            K::ImageModel => Self::ImageModel,
+            K::ReadAloudEngine => Self::ReadAloudEngine,
+            K::ReadAloudVoice => Self::ReadAloudVoice,
+            K::ChatTitles => Self::ChatTitles,
+            K::FollowUps => Self::FollowUps,
+            K::ChatTools => Self::ChatTools,
+            K::HideToolCalls => Self::HideToolCalls,
+            K::ShowModelAvatars => Self::ShowModelAvatars,
+            K::DefaultAudioSource => Self::DefaultAudioSource,
+            K::LiveTranscription => Self::LiveTranscription,
+            K::AutoTranscribe => Self::AutoTranscribe,
+            K::JobProcessing => Self::JobProcessing,
+            K::ModelIdleMinutes => Self::ModelIdleMinutes,
+            K::OnDeviceEngine => Self::OnDeviceEngine,
+            K::ModelDirectory => Self::ModelDirectory,
+            K::AppleIntelligenceIntegration => Self::AppleIntelligenceIntegration,
+            K::CalendarIntegration => Self::CalendarIntegration,
+            K::RemindersIntegration => Self::RemindersIntegration,
+            K::AppleNotesIntegration => Self::AppleNotesIntegration,
+            K::SpotlightIntegration => Self::SpotlightIntegration,
+            K::HexIntegration => Self::HexIntegration,
+            K::Notifications => Self::Notifications,
+            K::Personalization => Self::Personalization,
+            K::StorageRetention => Self::StorageRetention,
+            K::Onboarding => Self::Onboarding,
+            K::Haptics => Self::Haptics,
+        }
+    }
+}

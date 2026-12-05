@@ -31,8 +31,8 @@ struct LiveChatTests {
     @Test(.timeLimit(.minutes(10))) func chatsWithAToolCall() async throws {
         let (client, data) = try await startClient()
         defer { try? FileManager.default.removeItem(at: data) }
-        try await client.setSetting("chatTitles", value: "false")
-        try await client.setSetting("followUps", value: "false")
+        try await client.updateDefaultModels(.setChatTitles(false))
+        try await client.updateDefaultModels(.setFollowUps(false))
         // A meeting for the tool to find.
         _ = try await client.importMeeting(
             ImportInput(title: "Budget review", transcript: "We agreed the Q3 marketing budget is 40,000 euros."))
@@ -40,9 +40,8 @@ struct LiveChatTests {
         switch environment["LIVE_CHAT"] {
         case "openai":
             let key = try #require(environment["OPENAI_API_KEY"])
-            try await client.saveProvider(ProviderInput(provider: "openai", active: true))
-            try await client.setApiKey(provider: "openai", apiKey: key)
-            try await client.writeSetting(.chatModel, "openai::gpt-4.1-mini")
+            try await client.updateProviders(.setApiKey(provider: "openai", key: key))
+            try await client.updateDefaultModels(.setChatModel("openai::gpt-4.1-mini"))
         default:
             let dir = try #require(environment["LIVE_MODEL_DIR"])
             #expect(try await client.setModelDirectory(dir))
@@ -52,7 +51,7 @@ struct LiveChatTests {
             let ready = choices.groups.flatMap(\.choices).filter(\.ready)
             print("ready chat choices:", ready.map(\.value), "needs setup:", choices.needsSetup.map(\.value))
             let local = try #require(ready.first { $0.provider != "openai" })
-            try await client.writeSetting(.chatModel, local.value)
+            try await client.updateDefaultModels(.setChatModel(local.value))
         }
 
         let chat = ChatViewModel(client: client)
@@ -80,15 +79,15 @@ struct LiveChatTests {
     @Test(.timeLimit(.minutes(10))) func everyStartedToolCallFinishes() async throws {
         let (client, data) = try await startClient()
         defer { try? FileManager.default.removeItem(at: data) }
-        try await client.setSetting("chatTitles", value: "false")
-        try await client.setSetting("followUps", value: "false")
+        try await client.updateDefaultModels(.setChatTitles(false))
+        try await client.updateDefaultModels(.setFollowUps(false))
         _ = try await client.importMeeting(
             ImportInput(title: "Budget review", transcript: "We agreed the Q3 marketing budget is 40,000 euros."))
         let dir = try #require(environment["LIVE_MODEL_DIR"])
         _ = try await client.setModelDirectory(dir)
         let local = try #require(
             try await client.listModelChoices(.chat).groups.flatMap(\.choices).first(where: \.ready))
-        try await client.writeSetting(.chatModel, local.value)
+        try await client.updateDefaultModels(.setChatModel(local.value))
         let reply = try await client.streamChat(
             ChatInput(
                 text: "Find my meeting about the marketing budget, read its notes, then tell me the amount.",

@@ -5,15 +5,18 @@ import Foundation
 public struct ClientError: Error, Sendable, Hashable, LocalizedError {
     public var code: ErrorCode
     public var detail: String
+    /// What the user can do, as the backend set it where the failure was raised.
+    public var meaning: RecoveryMeaning?
 
-    public init(code: ErrorCode, detail: String) {
+    public init(code: ErrorCode, detail: String, meaning: RecoveryMeaning? = nil) {
         self.code = code
         self.detail = detail
+        self.meaning = meaning
     }
 
     /// The backend's code as it was sent; unknown codes become `.unknown`.
-    public init(rawCode: String, detail: String) {
-        self.init(code: ErrorCode(rawValue: rawCode) ?? .unknown, detail: detail)
+    public init(rawCode: String, detail: String, meaning: RecoveryMeaning? = nil) {
+        self.init(code: ErrorCode(rawValue: rawCode) ?? .unknown, detail: detail, meaning: meaning)
     }
 
     public var errorDescription: String? { text }
@@ -40,6 +43,11 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .toolFailed: String(localized: "A tool failed.")
         case .mcp: String(localized: "The MCP server failed or refused the request.")
         case .unavailable: String(localized: "This isn't available on this Mac.")
+        case .invalidAddress: String(localized: "That isn't a valid address.")
+        case .needsHttps:
+            String(
+                localized:
+                    "A server on another computer needs an https:// address, such as the one tailscale serve gives it.")
         case .notFound: String(localized: "It's no longer there.")
         case .checksumMismatch: String(localized: "The download was damaged and was deleted. Download it again.")
         case .keychain: String(localized: "Couldn't use the Keychain. Allow access when macOS asks, then try again.")
@@ -51,18 +59,24 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
 
     /// What the UI offers with the error.
     public var recovery: Recovery {
+        switch meaning {
+        case .addApiKey: return .openSettings(.providers)
+        case .chooseModel: return .openSettings(.defaultModels)
+        case .enableIntegration: return .openSettings(.integrations)
+        case .retry: return .retry
+        case .downloadAgain: return .downloadAgain
+        case .allowKeychain: return .allowKeychain
+        case nil: break
+        }
         switch code {
-        case .setupRequired:
-            let detail = detail.lowercased()
-            if detail.contains("key") { return .openSettings(.providers) }
-            if detail.contains("hex") { return .openSettings(.integrations) }
-            return .openSettings(.defaultModels)
+        case .setupRequired: return .openSettings(.defaultModels)
         case .unauthorized: return .openSettings(.providers)
         case .network, .provider, .invalidOutput: return .retry
         case .mcp: return .openSettings(.mcp)
         case .checksumMismatch: return .downloadAgain
         case .keychain: return .allowKeychain
-        case .contextTooLong, .toolFailed, .unavailable, .notFound, .conflict, .constraint, .invalidInput, .database,
+        case .contextTooLong, .toolFailed, .unavailable, .invalidAddress, .needsHttps, .notFound, .conflict,
+            .constraint, .invalidInput, .database,
             .io, .internal, .unknown, .cancelled:
             return .none
         }

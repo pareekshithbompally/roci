@@ -101,7 +101,7 @@ actor RemindersSync {
 
     /// The list to sync with, or nil when the integration is off or access is gone.
     private func readyList() async -> String? {
-        guard let setting = try? await client.readSetting(.remindersIntegration, as: IntegrationSetting.self),
+        guard let setting = try? await client.getIntegration(.reminders),
             setting.enabled, let listId = setting.listId, eventKit.access(to: .reminder) == .authorized
         else { return nil }
         return listId

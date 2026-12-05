@@ -6,20 +6,15 @@ import UI
 @testable import Features
 
 @MainActor @Suite struct NotificationsSettingsTests {
-    @Test func aSwitchSavesItsKindAndKeepsTheRest() async throws {
+    @Test func aSwitchSendsItsKindOnly() async {
         var state = MockState()
-        state.settings["notifications"] = #"{"chatReplies": false, "meetingLeadMinutes": 5}"#
+        state.notifications.prefs = NotificationPrefs(on: [.chatReplies: false, .recordingReady: true], meetingLeadMinutes: 5)
         let client = MockClient(state: state)
         let model = NotificationsSettingsViewModel(client: client, system: PreviewSystemServices())
         await model.load()
-        #expect(model.prefs.value.chatReplies == false)
-        #expect(model.prefs.value.meetingLeadMinutes == 5)
-        #expect(model.prefs.value.recordingReady)
-
-        await model.prefs.set(\.recordingReady, false)
-        let saved = try #require(client.state.settings["notifications"])
-        let prefs = try JSONDecoder().decode(NotificationPrefs.self, from: Data(saved.utf8))
-        #expect(prefs.recordingReady == false && prefs.chatReplies == false && prefs.meetingLeadMinutes == 5)
+        await model.setKind(.recordingReady, on: false)
+        #expect(client.state.notifications.prefs.on == [.chatReplies: false, .recordingReady: false])
+        #expect(client.state.notifications.prefs.meetingLeadMinutes == 5)
     }
 
     @Test func permissionIsAskedThenAllowed() async {

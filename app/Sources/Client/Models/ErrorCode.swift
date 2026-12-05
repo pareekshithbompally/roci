@@ -9,6 +9,8 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case toolFailed = "tool_failed"
     case mcp
     case unavailable
+    case invalidAddress = "invalid_address"
+    case needsHttps = "needs_https"
     case notFound = "not_found"
     case conflict
     case constraint

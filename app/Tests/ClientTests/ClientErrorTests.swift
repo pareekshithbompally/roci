@@ -17,21 +17,22 @@ import Testing
     }
 
     @Test func apiErrorKeepsItsCodeAndMessage() {
-        let error = ClientError(ApiError.Failed(code: "network", message: "connect refused"))
+        let error = ClientError(ApiError.Failed(code: "network", message: "connect refused", recovery: .retry))
         #expect(error.code == .network)
         #expect(error.detail == "connect refused")
         #expect(error.recovery == .retry)
     }
 
-    @Test func setupRequiredOpensTheRightPane() {
-        #expect(
-            ClientError(code: .setupRequired, detail: "Choose a speech model in Settings › Default Models.").recovery
-                == .openSettings(.defaultModels))
-        #expect(ClientError(code: .setupRequired, detail: "add a key").recovery == .openSettings(.providers))
-        #expect(
-            ClientError(code: .setupRequired, detail: "Hex isn't running or has no downloaded model.").recovery
-                == .openSettings(.integrations))
-        #expect(ClientError(code: .setupRequired, detail: "").isSetupPrompt)
+    /// The pane comes from Rust's recovery, never from the message's words.
+    @Test func setupRequiredOpensThePaneRustNames() {
+        let key = ClientError(
+            ApiError.Failed(code: "setup_required", message: "choose a model", recovery: .addApiKey(provider: "openai")))
+        #expect(key.recovery == .openSettings(.providers))
+        let hex = ClientError(
+            ApiError.Failed(code: "setup_required", message: "add a key", recovery: .enableIntegration(kind: .hex)))
+        #expect(hex.recovery == .openSettings(.integrations))
+        #expect(ClientError(code: .setupRequired, detail: "add a key").recovery == .openSettings(.defaultModels))
+        #expect(key.isSetupPrompt)
     }
 
     @Test func recoveriesFollowTheHandoff() {

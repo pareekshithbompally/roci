@@ -41,7 +41,8 @@ public enum AppEvent: Sendable, Hashable {
     case hexMeetingFinished(hexMeetingId: String)
     case hexWatchChanged(state: String)
     case notificationAnswered(noticeId: String, action: String, userInfo: [String: String])
-    case settingChanged(key: String)
+    case settingChanged(SettingKey)
+    case providersChanged(provider: String)
     case permissionsChanged
     case mcpServerUpdated(server: String)
     case mcpHostChanged

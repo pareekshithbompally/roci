@@ -51,7 +51,8 @@ extension AppEvent {
         case .hexWatchChanged(let state): self = .hexWatchChanged(state: state)
         case .notificationAnswered(let id, let action, let userInfo):
             self = .notificationAnswered(noticeId: id, action: action, userInfo: userInfo)
-        case .settingChanged(let key): self = .settingChanged(key: key)
+        case .settingChanged(let key): self = .settingChanged(SettingKey(key))
+        case .providersChanged(let provider): self = .providersChanged(provider: provider)
         case .permissionsChanged: self = .permissionsChanged
         case .mcpServerUpdated(let server): self = .mcpServerUpdated(server: server)
         case .mcpHostChanged: self = .mcpHostChanged

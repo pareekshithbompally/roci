@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Providers: the providers with their status; one opens to its connection and models.
+/// Settings › Providers: cloud providers and servers with their status; one opens to its connection and models.
 struct ProvidersSettingsView: View {
     @Bindable var model: ProvidersViewModel
     let header: PaneHeader
@@ -10,32 +10,54 @@ struct ProvidersSettingsView: View {
     var body: some View {
         SettingsPage(header: header, failure: model.saving.failure) {
             SettingsSection(
-                String(localized: "Online Providers"),
-                footer: String(localized: "Keys are kept in the Keychain-sealed database on this Mac.")
+                String(localized: "Cloud"),
+                footer: String(
+                    localized:
+                        "Hosted models, reached with your own API key and paid to the provider per use. The fastest and most capable; your key stays encrypted on this device."
+                )
             ) {
-                ForEach(ProviderCatalog.all) { provider in
-                    SettingsLink(provider.title, glyph: .logo(BrandLogo.provider(provider.id)), value: provider) {
-                        StatusBadge(statusTitle(provider), tone: tone(provider))
-                    }
+                ForEach(model.settings.providers) { row($0) }
+            }
+            SettingsSection(
+                String(localized: "OpenAI-Compatible"),
+                footer: String(localized: "OpenAI-compatible servers, local or hosted.")
+            ) {
+                ForEach(model.settings.servers) { row($0) }
+                SettingsRow(String(localized: "Rescan")) {
+                    Button("Rescan") { Task { await model.load(scan: true) } }
                 }
             }
         }
-        .navigationDestination(for: ProviderCatalog.self) { ProviderDetailView(model: model, provider: $0) }
-        .task { await model.load() }
+        .navigationDestination(for: String.self) { ProviderDetailView(model: model, provider: $0) }
+        .task { await model.load(scan: true) }
     }
 
-    private func statusTitle(_ provider: ProviderCatalog) -> String {
-        switch model.status(of: provider) {
-        case .on: String(localized: "On")
+    private func row(_ provider: ProviderSetting) -> some View {
+        SettingsLink(provider.title, glyph: .logo(BrandLogo.provider(provider.logo)), value: provider.provider) {
+            StatusBadge(ProviderStatusText.title(provider.status), tone: ProviderStatusText.tone(provider))
+        }
+    }
+}
+
+/// A provider's status in words and colour.
+enum ProviderStatusText {
+    static func title(_ status: ProviderStatus) -> String {
+        switch status {
         case .off: String(localized: "Off")
         case .needsKey: String(localized: "Needs key")
+        case .needsBaseUrl: String(localized: "Needs address")
+        case .cantConnect: String(localized: "Can't connect")
+        case .on: String(localized: "On")
+        case .notRunning: String(localized: "Not running")
+        case .models(let count): String(localized: "\(count) models")
         }
     }
 
-    private func tone(_ provider: ProviderCatalog) -> StatusBadge.Tone {
-        switch model.status(of: provider) {
+    static func tone(_ provider: ProviderSetting) -> StatusBadge.Tone {
+        switch provider.status {
         case .on: .success
-        case .off, .needsKey: .neutral
+        case .models: provider.active ? .success : .neutral
+        case .off, .needsKey, .needsBaseUrl, .cantConnect, .notRunning: .neutral
         }
     }
 }

@@ -119,24 +119,36 @@ public protocol BackendClient: AnyObject, Sendable {
     func getFreeSpace() async throws -> Int
     /// False when the folder can't hold models.
     func setModelDirectory(_ dir: String?) async throws -> Bool
+    /// The on-device engine runs with settings changed since it started: Restart applies them.
+    func isEngineRestartPending() async -> Bool
+    func restartEngine() async throws
     func summarizeUsage(_ query: UsageQuery) async throws -> UsageSummary
     func listSessionUsage(sessionId: String) async throws -> [SessionUsage]
     func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int
     func listVoices(engine: String) async throws -> [Voice]
-    func speakReply(requestId: UInt64, text: String, engine: String, voice: String?) async throws
-    func renderSpeech(text: String, engine: String, voice: String?) async throws -> Data
+    /// Speaks a reply with the read-aloud engine and voice the settings name.
+    func speakReply(requestId: UInt64, text: String) async throws
+    /// Speaks a short sample with `engine` and `voice` (Default Models › Read Aloud › Play).
+    func speakSample(engine: ReadAloudEngine, voice: String?) async throws
+    func renderSpeech(text: String) async throws -> Data
     func stopSpeech()
 
-    // MARK: Providers, keys
+    // MARK: Providers
 
-    func listProviders() async throws -> [Provider]
-    func saveProvider(_ input: ProviderInput) async throws
+    /// Settings › Providers; `scanThisDevice` also probes the known apps' ports (Rescan).
+    func listProviderSettings(scanThisDevice: Bool) async throws -> ProviderSettings
+    /// One change to a provider; the rest of its row is kept.
+    func updateProviders(_ change: ProviderChange) async throws
+    /// Test Connection: lists the provider's models and saves the outcome.
+    func testProvider(_ provider: String) async throws -> ConnectionCheck
     func deleteProvider(_ provider: String) async throws
     func listProviderModels(_ provider: String) async throws -> [ListedModel]
-    func listLocalServers(scanThisDevice: Bool) async throws -> [LocalServerEntry]
+    /// Saves a server by its address; `requireAnswer` asks it for its models first.
+    func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome
     func listModelChoices(_ job: ModelJob) async throws -> ModelChoices
-    func getApiKey(provider: String) async throws -> String?
-    func setApiKey(provider: String, apiKey: String) async throws
+    func getEngineSettings() async throws -> EngineSettings
+    func updateEngine(_ change: EngineChange) async throws
+    func getAppleIntelligenceStatus() async -> OnDeviceAvailability
 
     // MARK: MCP
 
@@ -157,10 +169,14 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Settings, system
 
-    func listSettings() async throws -> [Setting]
-    /// The value as JSON text, or nil when unset.
-    func getSetting(_ key: String) async throws -> String?
-    func setSetting(_ key: String, value: String) async throws
+    func getGeneral() async throws -> GeneralSettings
+    func updateGeneral(_ change: GeneralChange) async throws
+    func getDefaultModels() async throws -> DefaultModels
+    func updateDefaultModels(_ change: DefaultModelsChange) async throws
+    func getNotifications() async throws -> NotificationSettings
+    func updateNotifications(_ change: NotificationsChange) async throws
+    func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting
+    func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws
     func getStorageUsage() async throws -> StorageUsage
     func purgeStorage(keepDays: [String: Int]) async throws -> PurgeResult
     func getNotificationStatus() async -> NotificationStatus

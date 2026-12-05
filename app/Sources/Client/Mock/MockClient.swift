@@ -459,7 +459,7 @@ public final class MockClient: BackendClient {
         let now = Date()
         store.withLock { state in
             state.meetings[id] = MeetingDetail(
-                id: id, title: input.title, inputSource: input.source.rawValue,
+                id: id, title: input.title, inputSource: input.source?.rawValue ?? "",
                 status: MeetingStatus(status: "recording"),
                 calendarEventId: input.calendarEventId, calendarMeta: input.calendarMeta, createdAt: now,
                 updatedAt: now,
@@ -793,6 +793,13 @@ public final class MockClient: BackendClient {
         return 100_000_000_000
     }
 
+    public func isEngineRestartPending() async -> Bool { store.withLock { $0.engineRestartPending } }
+
+    public func restartEngine() async throws {
+        try enter()
+        store.withLock { $0.engineRestartPending = false }
+    }
+
     public func setModelDirectory(_ dir: String?) async throws -> Bool {
         try enter()
         return true
@@ -821,50 +828,90 @@ public final class MockClient: BackendClient {
         return [Voice(id: "default", name: "Default")]
     }
 
-    public func speakReply(requestId: UInt64, text: String, engine: String, voice: String?) async throws {
+    public func speakReply(requestId: UInt64, text: String) async throws {
         try enter()
         send(.speechChunkStarted(requestId: requestId, index: 0, text: text))
         send(.speechFinished(requestId: requestId))
     }
 
-    public func renderSpeech(text: String, engine: String, voice: String?) async throws -> Data {
+    public func speakSample(engine: ReadAloudEngine, voice: String?) async throws { try enter() }
+
+    public func renderSpeech(text: String) async throws -> Data {
         try enter()
         return Data()
     }
 
     public func stopSpeech() { log() }
 
-    // MARK: Providers, keys
+    // MARK: Providers (typed rows kept as stored; no rules: statuses and checks are canned)
 
-    public func listProviders() async throws -> [Provider] {
+    public func listProviderSettings(scanThisDevice: Bool) async throws -> ProviderSettings {
         try enter()
-        return store.withLock { $0.providers.values.sorted { $0.provider < $1.provider } }
+        return store.withLock { $0.providerSettings }
     }
 
-    public func saveProvider(_ input: ProviderInput) async throws {
+    public func updateProviders(_ change: ProviderChange) async throws {
         try enter()
+        let provider: String
+        switch change {
+        case .setActive(let p, _), .setApiKey(let p, _), .setBaseUrl(let p, _), .setServerApp(let p, _),
+            .addModel(let p, _), .removeModel(let p, _), .renameModel(let p, _, _), .setModelOverride(let p, _, _, _):
+            provider = p
+        }
         store.withLock { state in
-            let existing = state.providers[input.provider]
-            state.providers[input.provider] = Provider(
-                provider: input.provider, active: input.active ?? existing?.active ?? true,
-                apiKey: input.apiKey ?? existing?.apiKey, baseUrl: input.baseUrl ?? existing?.baseUrl,
-                data: input.data ?? existing?.data, updatedAt: Date())
+            state.editProvider(provider) { row in
+                switch change {
+                case .setActive(_, let on): row.active = on
+                case .setApiKey(_, let key): row.apiKey = key
+                case .setBaseUrl(_, let url): row.baseUrl = url
+                case .setServerApp(_, let app): row.serverApp = app
+                case .addModel(_, let model): row.models.append(ProviderModel(id: model, name: model))
+                case .removeModel(_, let model): row.models.removeAll { $0.id == model }
+                case .renameModel(_, let model, let name):
+                    if let i = row.models.firstIndex(where: { $0.id == model }) { row.models[i].displayName = name }
+                case .setModelOverride: break
+                }
+            }
+        }
+        send(.providersChanged(provider: provider))
+    }
+
+    public func testProvider(_ provider: String) async throws -> ConnectionCheck {
+        try enter()
+        return store.withLock { state in
+            let check =
+                state.connectionChecks[provider]
+                ?? ConnectionCheck(ok: true, at: Date(), models: state.providerModels[provider]?.count ?? 0)
+            state.editProvider(provider) { $0.check = check }
+            return check
         }
     }
 
     public func deleteProvider(_ provider: String) async throws {
         try enter()
-        _ = store.withLock { $0.providers.removeValue(forKey: provider) }
+        store.withLock { state in
+            state.providerSettings.providers.removeAll { $0.provider == provider }
+            state.providerSettings.servers.removeAll { $0.provider == provider }
+        }
     }
 
     public func listProviderModels(_ provider: String) async throws -> [ListedModel] {
         try enter()
-        return []
+        return store.withLock { $0.providerModels[provider] ?? [] }
     }
 
-    public func listLocalServers(scanThisDevice: Bool) async throws -> [LocalServerEntry] {
+    public func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome {
         try enter()
-        return []
+        return store.withLock { state in
+            if let outcome = state.addServerOutcome { return outcome }
+            let id = "local:\(address)"
+            if !state.providerSettings.servers.contains(where: { $0.provider == id }) {
+                state.providerSettings.servers.append(
+                    ProviderSetting(
+                        provider: id, kind: .server, title: address, logo: "server", saved: true, active: true))
+            }
+            return .saved(provider: id)
+        }
     }
 
     public func listModelChoices(_ job: ModelJob) async throws -> ModelChoices {
@@ -872,15 +919,29 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.modelChoices[job] ?? ModelChoices(groups: [], needsSetup: []) }
     }
 
-    public func getApiKey(provider: String) async throws -> String? {
+    public func getEngineSettings() async throws -> EngineSettings {
         try enter()
-        return store.withLock { $0.apiKeys[provider] }
+        return store.withLock { state in
+            var engine = state.engine
+            engine.restartPending = state.engineRestartPending
+            return engine
+        }
     }
 
-    public func setApiKey(provider: String, apiKey: String) async throws {
+    public func updateEngine(_ change: EngineChange) async throws {
         try enter()
-        store.withLock { $0.apiKeys[provider] = apiKey }
+        store.withLock { state in
+            switch change {
+            case .setIdleMinutes(let v): state.engine.idleMinutes = v
+            case .setMemoryMarginMib(let v): state.engine.memoryMarginMib = v
+            case .setCacheRamMib(let v): state.engine.cacheRamMib = v
+            case .setModelsMax(let v): state.engine.modelsMax = v
+            }
+        }
+        send(.settingChanged(.onDeviceEngine))
     }
+
+    public func getAppleIntelligenceStatus() async -> OnDeviceAvailability { store.withLock { $0.appleIntelligence } }
 
     // MARK: MCP
 
@@ -951,20 +1012,106 @@ public final class MockClient: BackendClient {
 
     // MARK: Settings, system
 
-    public func listSettings() async throws -> [Setting] {
+    public func getGeneral() async throws -> GeneralSettings {
         try enter()
-        return store.withLock { $0.settings.map { Setting(key: $0.key, value: $0.value) }.sorted { $0.key < $1.key } }
+        return store.withLock { $0.general }
     }
 
-    public func getSetting(_ key: String) async throws -> String? {
+    public func updateGeneral(_ change: GeneralChange) async throws {
         try enter()
-        return store.withLock { $0.settings[key] }
+        let key: SettingKey = store.withLock { state in
+            switch change {
+            case .setHideToolCalls(let on):
+                state.general.hideToolCalls = on
+                return .hideToolCalls
+            case .setShowModelAvatars(let on):
+                state.general.showModelAvatars = on
+                return .showModelAvatars
+            case .setCaptureSource(let source):
+                state.general.captureSource = source
+                return .defaultAudioSource
+            case .setTranscribe(let when):
+                state.general.transcribe = when
+                return .liveTranscription
+            case .setImportsAtOnce(let count):
+                state.general.importsAtOnce = count
+                return .jobProcessing
+            }
+        }
+        send(.settingChanged(key))
     }
 
-    public func setSetting(_ key: String, value: String) async throws {
+    public func getDefaultModels() async throws -> DefaultModels {
         try enter()
-        store.withLock { $0.settings[key] = value }
-        send(.settingChanged(key: key))
+        return store.withLock { $0.defaultModels }
+    }
+
+    public func updateDefaultModels(_ change: DefaultModelsChange) async throws {
+        try enter()
+        let key: SettingKey = store.withLock { state in
+            switch change {
+            case .setChatModel(let key):
+                state.defaultModels.chatModel = key
+                return .chatModel
+            case .setAnalyzeModel(let key):
+                state.defaultModels.analyzeModel = key
+                return .analyzeModel
+            case .setTranscriptionModel(let model):
+                state.defaultModels.transcription = model
+                return .transcriptionModel
+            case .setImageModel(let model):
+                state.defaultModels.image = model
+                return .imageModel
+            case .setReadAloudEngine(let engine):
+                state.defaultModels.readAloud.engine = engine
+                return .readAloudEngine
+            case .setReadAloudVoice(let voice):
+                state.defaultModels.readAloud.voice = voice
+                return .readAloudVoice
+            case .setChatTitles(let on):
+                state.defaultModels.chatTitles = on
+                return .chatTitles
+            case .setFollowUps(let on):
+                state.defaultModels.followUps = on
+                return .followUps
+            case .setChatTool, .setMcpTool:
+                return .chatTools
+            }
+        }
+        send(.settingChanged(key))
+    }
+
+    public func getNotifications() async throws -> NotificationSettings {
+        try enter()
+        return store.withLock { $0.notifications }
+    }
+
+    public func updateNotifications(_ change: NotificationsChange) async throws {
+        try enter()
+        store.withLock { state in
+            switch change {
+            case .setKind(let kind, let on): state.notifications.prefs.on[kind] = on
+            case .setMeetingLeadMinutes(let minutes): state.notifications.prefs.meetingLeadMinutes = minutes
+            }
+        }
+        send(.settingChanged(.notifications))
+    }
+
+    public func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting {
+        try enter()
+        return store.withLock { $0.integrations[kind] ?? IntegrationSetting() }
+    }
+
+    public func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws {
+        try enter()
+        store.withLock { state in
+            var setting = state.integrations[kind] ?? IntegrationSetting()
+            switch change {
+            case .setEnabled(let on): setting.enabled = on
+            case .setListId(let id): setting.listId = id
+            }
+            state.integrations[kind] = setting
+        }
     }
 
     public func getStorageUsage() async throws -> StorageUsage {

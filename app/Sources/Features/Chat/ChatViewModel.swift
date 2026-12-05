@@ -311,14 +311,14 @@ public final class ChatViewModel {
 
     public func loadModels() async {
         modelChoices = (try? await client.listModelChoices(.chat)) ?? modelChoices
-        selectedModel = try? await client.readSetting(.chatModel, as: String.self)
+        selectedModel = (try? await client.getDefaultModels()).map(\.chatModel).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Picks the chat model (the default for new chats).
     public func choose(model: ModelChoice) async {
         guard !isModelLocked, model.ready else { return }
         selectedModel = model.value
-        try? await client.writeSetting(.chatModel, model.value)
+        try? await client.updateDefaultModels(.setChatModel(model.value))
     }
 
     /// Picks the chat model by its value (a menu's selection).

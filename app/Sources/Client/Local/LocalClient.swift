@@ -455,6 +455,14 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.setModelDirectory(dir: dir) }
     }
 
+    @concurrent public func isEngineRestartPending() async -> Bool {
+        await backend.isEngineRestartPending()
+    }
+
+    @concurrent public func restartEngine() async throws {
+        try await ClientError.mapping { try await backend.restartEngine() }
+    }
+
     @concurrent public func summarizeUsage(_ query: UsageQuery) async throws -> UsageSummary {
         try await ClientError.mapping { UsageSummary(try await backend.summarizeUsage(query: query.bindings)) }
     }
@@ -475,26 +483,34 @@ public final class LocalClient: BackendClient {
         try ClientError.mapping { try backend.listVoices(engine: engine).map(Voice.init) }
     }
 
-    @concurrent public func speakReply(requestId: UInt64, text: String, engine: String, voice: String?) async throws {
-        try await ClientError.mapping {
-            try await backend.speakReply(requestId: requestId, text: text, engine: engine, voice: voice)
-        }
+    @concurrent public func speakReply(requestId: UInt64, text: String) async throws {
+        try await ClientError.mapping { try await backend.speakReply(requestId: requestId, text: text) }
     }
 
-    @concurrent public func renderSpeech(text: String, engine: String, voice: String?) async throws -> Data {
-        try await ClientError.mapping { try await backend.renderSpeech(text: text, engine: engine, voice: voice) }
+    @concurrent public func speakSample(engine: ReadAloudEngine, voice: String?) async throws {
+        try await ClientError.mapping { try await backend.speakSample(engine: engine.bindings, voice: voice) }
+    }
+
+    @concurrent public func renderSpeech(text: String) async throws -> Data {
+        try await ClientError.mapping { try await backend.renderSpeech(text: text) }
     }
 
     public func stopSpeech() { detached { $0.stopSpeech() } }
 
-    // MARK: Providers, keys
+    // MARK: Providers
 
-    @concurrent public func listProviders() async throws -> [Provider] {
-        try await ClientError.mapping { try await backend.listProviders().map(Provider.init) }
+    @concurrent public func listProviderSettings(scanThisDevice: Bool) async throws -> ProviderSettings {
+        try await ClientError.mapping {
+            ProviderSettings(try await backend.listProviderSettings(scanThisDevice: scanThisDevice))
+        }
     }
 
-    @concurrent public func saveProvider(_ input: ProviderInput) async throws {
-        try await ClientError.mapping { try await backend.saveProvider(input: input.bindings) }
+    @concurrent public func updateProviders(_ change: ProviderChange) async throws {
+        try await ClientError.mapping { try await backend.updateProviders(change: change.bindings) }
+    }
+
+    @concurrent public func testProvider(_ provider: String) async throws -> ConnectionCheck {
+        try await ClientError.mapping { ConnectionCheck(try await backend.testProvider(provider: provider)) }
     }
 
     @concurrent public func deleteProvider(_ provider: String) async throws {
@@ -505,9 +521,9 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.listProviderModels(provider: provider).map(ListedModel.init) }
     }
 
-    @concurrent public func listLocalServers(scanThisDevice: Bool) async throws -> [LocalServerEntry] {
+    @concurrent public func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome {
         try await ClientError.mapping {
-            try await backend.listLocalServers(scanThisDevice: scanThisDevice).map(LocalServerEntry.init)
+            AddServerOutcome(try await backend.addLocalServer(address: address, requireAnswer: requireAnswer))
         }
     }
 
@@ -515,12 +531,16 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { ModelChoices(try await backend.listModelChoices(job: job.bindings)) }
     }
 
-    @concurrent public func getApiKey(provider: String) async throws -> String? {
-        try await ClientError.mapping { try await backend.getApiKey(provider: provider) }
+    @concurrent public func getEngineSettings() async throws -> EngineSettings {
+        try await ClientError.mapping { EngineSettings(try await backend.getEngineSettings()) }
     }
 
-    @concurrent public func setApiKey(provider: String, apiKey: String) async throws {
-        try await ClientError.mapping { try await backend.setApiKey(provider: provider, apiKey: apiKey) }
+    @concurrent public func updateEngine(_ change: EngineChange) async throws {
+        try await ClientError.mapping { try await backend.updateEngine(change: change.bindings) }
+    }
+
+    @concurrent public func getAppleIntelligenceStatus() async -> OnDeviceAvailability {
+        OnDeviceAvailability(backend.getAppleIntelligenceStatus())
     }
 
     // MARK: MCP
@@ -580,16 +600,38 @@ public final class LocalClient: BackendClient {
 
     // MARK: Settings, system
 
-    @concurrent public func listSettings() async throws -> [Setting] {
-        try await ClientError.mapping { try await backend.listSettings().map(Setting.init) }
+    @concurrent public func getGeneral() async throws -> GeneralSettings {
+        try await ClientError.mapping { GeneralSettings(try await backend.getGeneral()) }
     }
 
-    @concurrent public func getSetting(_ key: String) async throws -> String? {
-        try await ClientError.mapping { try await backend.getSetting(key: key) }
+    @concurrent public func updateGeneral(_ change: GeneralChange) async throws {
+        try await ClientError.mapping { try await backend.updateGeneral(change: change.bindings) }
     }
 
-    @concurrent public func setSetting(_ key: String, value: String) async throws {
-        try await ClientError.mapping { try await backend.setSetting(key: key, value: value) }
+    @concurrent public func getDefaultModels() async throws -> DefaultModels {
+        try await ClientError.mapping { DefaultModels(try await backend.getDefaultModels()) }
+    }
+
+    @concurrent public func updateDefaultModels(_ change: DefaultModelsChange) async throws {
+        try await ClientError.mapping { try await backend.updateDefaultModels(change: change.bindings) }
+    }
+
+    @concurrent public func getNotifications() async throws -> NotificationSettings {
+        try await ClientError.mapping { NotificationSettings(try await backend.getNotifications()) }
+    }
+
+    @concurrent public func updateNotifications(_ change: NotificationsChange) async throws {
+        try await ClientError.mapping { try await backend.updateNotifications(change: change.bindings) }
+    }
+
+    @concurrent public func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting {
+        try await ClientError.mapping { IntegrationSetting(try await backend.getIntegration(kind: kind.bindings)) }
+    }
+
+    @concurrent public func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws {
+        try await ClientError.mapping {
+            try await backend.updateIntegration(kind: kind.bindings, change: change.bindings)
+        }
     }
 
     @concurrent public func getStorageUsage() async throws -> StorageUsage {

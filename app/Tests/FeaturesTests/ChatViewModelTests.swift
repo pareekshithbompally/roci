@@ -96,7 +96,7 @@ import Testing
         #expect(model.selectedChoice?.label == "GPT-4.1 mini")
         let other = ModelChoice(value: "openai:o4", provider: "openai", modelId: "o4", label: "o4", ready: true)
         await model.choose(model: other)
-        #expect(client.state.settings["chatModel"] == #""openai:o4""#)
+        #expect(client.state.defaultModels.chatModel == "openai:o4")
         await send("hi", on: model)
         await model.choose(model: ModelChoice(value: "x:y", provider: "x", modelId: "y", label: "y", ready: true))
         #expect(model.selectedModel == "openai:o4")

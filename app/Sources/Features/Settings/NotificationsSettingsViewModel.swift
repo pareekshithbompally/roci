@@ -2,20 +2,13 @@ import Client
 import Observation
 import UI
 
-/// Settings › Notifications: whether macOS lets Roci notify, and which kinds it sends.
+/// Settings › Notifications: whether macOS lets Roci notify, and which kinds it sends. Rust owns the switches, which
+/// kinds this Mac offers and the lead times; every change is one typed `NotificationsChange`.
 @Observable @MainActor
 public final class NotificationsSettingsViewModel {
-    /// A kind's switch, shown when this Mac offers it.
-    public struct Kind: Identifiable, Sendable {
-        public let id: WritableKeyPath<NotificationPrefs, Bool> & Sendable
-        public let title: String
-    }
-
     public let saving = SaveTracker()
-    public let prefs: StoredValue<NotificationPrefs>
+    public private(set) var settings = NotificationSettings()
     public private(set) var access: PermissionAction.State = .unknown
-    /// The minutes before a meeting a reminder may show.
-    public static let leadMinutes = [1, 2, 5, 10]
 
     private let client: any BackendClient
     private let system: any SystemServices
@@ -23,11 +16,10 @@ public final class NotificationsSettingsViewModel {
     public init(client: any BackendClient, system: any SystemServices) {
         self.client = client
         self.system = system
-        prefs = StoredValue(client: client, saving: saving)
     }
 
     public func load() async {
-        await prefs.load()
+        await saving.run { settings = try await client.getNotifications() }
         await refreshAccess()
     }
 
@@ -47,19 +39,34 @@ public final class NotificationsSettingsViewModel {
     /// macOS won't deliver them: the switches can't help until it does.
     public var isBlocked: Bool { access == .deniedInSettings }
 
-    /// The kinds this Mac sends, in the old app's order. Meeting reminders lead; their lead time is its own row.
-    public var kinds: [Kind] {
-        let capabilities = client.capabilities()
-        let all: [(Kind, offered: Bool)] = [
-            (Kind(id: \.meetingReminders, title: String(localized: "Meeting reminders")), capabilities.calendar),
-            (Kind(id: \.detectedCalls, title: String(localized: "Detected calls")), capabilities.callDetection),
-            (Kind(id: \.recordingReady, title: String(localized: "Recording ready")), true),
-            (Kind(id: \.hexImports, title: String(localized: "Hex meetings imported")), true),
-            (Kind(id: \.modelDownloads, title: String(localized: "Model downloads")), capabilities.llamaServer),
-            (Kind(id: \.chatReplies, title: String(localized: "Chat replies")), true),
-            (Kind(id: \.todoReminders, title: String(localized: "To-do reminders")), true),
-        ]
-        return all.filter(\.offered).map(\.0)
+    /// The kinds this Mac sends, in order.
+    public var kinds: [NotificationKind] { settings.kinds }
+
+    public func isOn(_ kind: NotificationKind) -> Bool { settings.prefs.isOn(kind) }
+
+    public func setKind(_ kind: NotificationKind, on: Bool) async {
+        settings.prefs.on[kind] = on
+        await saving.run { try await client.updateNotifications(.setKind(kind, on: on)) }
+    }
+
+    public var leadMinutes: Int { settings.prefs.meetingLeadMinutes }
+
+    public func setLeadMinutes(_ minutes: Int) async {
+        settings.prefs.meetingLeadMinutes = minutes
+        await saving.run { try await client.updateNotifications(.setMeetingLeadMinutes(minutes)) }
+    }
+
+    /// A kind's switch title.
+    public static func title(_ kind: NotificationKind) -> String {
+        switch kind {
+        case .meetingReminders: String(localized: "Meeting reminders")
+        case .detectedCalls: String(localized: "Detected calls")
+        case .recordingReady: String(localized: "Recording ready")
+        case .hexImports: String(localized: "Hex meetings imported")
+        case .modelDownloads: String(localized: "Model downloads")
+        case .chatReplies: String(localized: "Chat replies")
+        case .todoReminders: String(localized: "To-do reminders")
+        }
     }
 
     private static func state(_ status: NotificationStatus) -> PermissionAction.State {

@@ -14,10 +14,10 @@ final class NotesExporter {
     }
 
     func meetingSaved(_ id: String) async {
-        guard let setting = try? await client.readSetting(.appleNotesIntegration, as: IntegrationSetting.self),
+        guard let setting = try? await client.getIntegration(.appleNotes),
             setting.enabled, let meeting = try? await client.getMeeting(id: id)
         else { return }
-        if let since = setting.since, meeting.createdAt < Date(unixMs: since) { return }
+        if let since = setting.since, meeting.createdAt < since { return }
         let tag = "\(appName) meeting \(meeting.id)"
         try? await NotesAutomation.upsert(
             folder: appName, tag: tag, title: meeting.title, html: Self.html(meeting, tag: tag))

@@ -3,7 +3,8 @@ import Bindings
 extension ClientError {
     init(_ error: ApiError) {
         switch error {
-        case .Failed(let code, let message): self.init(rawCode: code, detail: message)
+        case .Failed(let code, let message, let recovery):
+            self.init(rawCode: code, detail: message, meaning: recovery.map(RecoveryMeaning.init))
         }
     }
 
@@ -27,6 +28,19 @@ extension ClientError {
             throw ClientError(error)
         } catch {
             throw ClientError(code: .internal, detail: String(describing: error))
+        }
+    }
+}
+
+extension RecoveryMeaning {
+    init(_ value: Bindings.Recovery) {
+        switch value {
+        case .addApiKey(let provider): self = .addApiKey(provider: provider)
+        case .chooseModel(let job): self = .chooseModel(job: ModelChoiceJob(job))
+        case .enableIntegration(let kind): self = .enableIntegration(kind: IntegrationKind(kind))
+        case .retry: self = .retry
+        case .downloadAgain: self = .downloadAgain
+        case .allowKeychain: self = .allowKeychain
         }
     }
 }

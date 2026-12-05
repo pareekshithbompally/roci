@@ -6,7 +6,7 @@ use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_core::events as core_events;
 
-use super::{McpApprovalRequest, convert_all};
+use super::{McpApprovalRequest, SettingKey, convert_all};
 use crate::ApiError;
 
 /// A question to send.
@@ -435,7 +435,7 @@ pub enum Event {
     // settings
     /// A setting changed (its stored name, `chatModel` …): read its area again.
     SettingChanged {
-        key: String,
+        key: SettingKey,
     },
     /// Permissions changed (a prompt was answered).
     PermissionsChanged,
@@ -531,7 +531,7 @@ impl From<core_events::Event> for Event {
                 action,
                 user_info: user_info.into_iter().collect(),
             },
-            Core::SettingChanged { key } => Self::SettingChanged { key: key.to_string() },
+            Core::SettingChanged { key } => Self::SettingChanged { key: key.into() },
             Core::PermissionsChanged => Self::PermissionsChanged,
             Core::McpServerUpdated { server } => Self::McpServerUpdated { server },
             Core::McpHostChanged => Self::McpHostChanged,

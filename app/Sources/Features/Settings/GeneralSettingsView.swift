@@ -57,7 +57,7 @@ struct GeneralSettingsView: View {
                 SettingsRow(String(localized: "Audio Processing")) {
                     Picker("Audio Processing", selection: .saving(model.importsAtOnce, model.setImportsAtOnce)) {
                         Text("One at a time").tag(1)
-                        ForEach(2...GeneralSettingsViewModel.maxImportsAtOnce, id: \.self) {
+                        ForEach(2...max(2, model.maxImportsAtOnce), id: \.self) {
                             Text("\($0) at once").tag($0)
                         }
                     }

@@ -1,13 +1,14 @@
 import Foundation
 
 public struct RecordInput: Sendable, Hashable {
-    public var source: CaptureSource
+    /// nil: Settings › General's capture source.
+    public var source: CaptureSource?
     public var title: String
     public var calendarEventId: String?
     public var calendarMeta: String?
 
     public init(
-        source: CaptureSource,
+        source: CaptureSource? = nil,
         title: String,
         calendarEventId: String? = nil,
         calendarMeta: String? = nil

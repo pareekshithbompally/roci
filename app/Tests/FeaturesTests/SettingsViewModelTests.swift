@@ -4,77 +4,35 @@ import Testing
 
 @testable import Features
 
+/// What the settings view models send; the rules behind each change are tested in Rust (docs/testing.md).
 @MainActor @Suite struct SettingsViewModelTests {
-    @Test func transcribeIsOneChoiceOverTwoSettings() async {
-        let client = MockClient()
-        let model = GeneralSettingsViewModel(client: client)
-        await model.setTranscribe(.live)
-        #expect(client.state.settings["liveTranscription"] == "true")
-        #expect(client.state.settings["autoTranscribe"] == "true")
-        await model.setTranscribe(.manual)
-        #expect(client.state.settings["liveTranscription"] == "false")
-        #expect(client.state.settings["autoTranscribe"] == "false")
-        await model.load()
-        #expect(model.transcribe == .manual)
-    }
-
-    @Test func toolActivityIsSavedInverted() async {
+    // T1: "Show tool activity" is the inverse of the stored hideToolCalls.
+    @Test func toolActivitySwitchSendsItsInverse() async {
         let client = MockClient()
         let model = GeneralSettingsViewModel(client: client)
         await model.setShowToolActivity(false)
-        #expect(client.state.settings["hideToolCalls"] == "true")
-    }
-
-    @Test func importsKeepTheOldShape() async throws {
-        let client = MockClient()
-        let model = GeneralSettingsViewModel(client: client)
-        await model.setImportsAtOnce(3)
-        let saved = try #require(client.state.settings["jobProcessing"])
-        #expect(saved.contains(#""mode":"parallel""#) && saved.contains(#""maxConcurrent":3"#))
-    }
-
-    @Test func aSavedKeyTurnsTheProviderOn() async {
-        let client = MockClient()
-        let model = ProvidersViewModel(client: client)
-        let openai = ProviderCatalog.all[0]
+        #expect(client.state.general.hideToolCalls)
         await model.load()
-        #expect(model.status(of: openai) == .needsKey)
-        model.key = "sk-test"
-        await model.saveConnection(for: openai)
-        #expect(model.status(of: openai) == .on)
-        #expect(client.state.apiKeys["openai"] == "sk-test")
-        await model.setEnabled(false, for: openai)
-        #expect(model.status(of: openai) == .off)
+        #expect(!model.showToolActivity)
     }
 
-    @Test func addingAModelKeepsTheRestOfTheProviderData() async {
+    // T2: a provider edit is one change; the screen reloads the rows Rust returns.
+    @Test func providerEditsAreOneChangeEach() async {
         let client = MockClient()
         client.update {
-            $0.providers["openai"] = Provider(
-                provider: "openai", active: true, data: #"{"settings":[{"key":"x"}],"models":[{"id":"a","name":"A"}]}"#,
-                updatedAt: .now)
+            $0.providerSettings.providers = [ProviderSetting(provider: "openai", title: "OpenAI", saved: true)]
         }
         let model = ProvidersViewModel(client: client)
-        let openai = ProviderCatalog.all[0]
         await model.load()
-        await model.addModel("b", to: openai)
-        #expect(model.modelIds(of: openai) == ["a", "b"])
-        let data = client.state.providers["openai"]?.data ?? ""
-        #expect(data.contains(#""settings""#) && data.contains(#""name":"A""#))
-        await model.removeModel("a", from: openai)
-        #expect(model.modelIds(of: openai) == ["b"])
+        model.key = "sk-test"
+        await model.saveKey(for: "openai")
+        await model.addModel("gpt-5", to: "openai")
+        #expect(model.row("openai")?.apiKey == "sk-test")
+        #expect(model.row("openai")?.models.map(\.id) == ["gpt-5"])
+        #expect(client.state.calls.filter { $0 == "updateProviders" }.count == 2)
     }
 
-    @Test func speechIsSavedAsAProviderAndModel() async {
-        let client = MockClient()
-        let model = DefaultModelsViewModel(client: client)
-        await model.setSpeech(.init(provider: "on-device", model: "whisper-small"))
-        #expect(client.state.settings["transcriptionProvider"] == #""on-device""#)
-        #expect(client.state.settings["transcriptionModel"] == #""whisper-small""#)
-        await model.load()
-        #expect(model.speech == .init(provider: "on-device", model: "whisper-small"))
-    }
-
+    // T3: Settings opens in the main window and leaves when another place is opened.
     @Test func settingsOpenInTheWindowAndLeave() {
         let model = ShellViewModel(client: MockClient(), appName: "App")
         model.openSettings(.providers)

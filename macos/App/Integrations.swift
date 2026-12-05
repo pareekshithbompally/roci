@@ -45,9 +45,9 @@ final class Integrations {
         case .meetingDeleted(let id):
             await spotlight.meetingDeleted(id)
             syncReminders()
-        case .settingChanged(let key) where key == SettingKey.spotlightIntegration.rawValue:
+        case .settingChanged(.spotlightIntegration):
             await applySettings()
-        case .settingChanged(let key) where key == SettingKey.remindersIntegration.rawValue:
+        case .settingChanged(.remindersIntegration):
             syncReminders()
         case .lagged:
             await applySettings()
@@ -58,7 +58,7 @@ final class Integrations {
     }
 
     private func applySettings() async {
-        await spotlight.setEnabled(await client.isIntegrationOn(.spotlightIntegration))
+        await spotlight.setEnabled((try? await client.getIntegration(.spotlight))?.enabled == true)
     }
 
     private func syncReminders(pullOnly: Bool = false) {
