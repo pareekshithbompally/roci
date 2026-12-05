@@ -35,20 +35,17 @@ public struct ShellView: View {
         } detail: {
             // One navigation stack for the detail: a settings pane drills into its pages on it, and it starts over when
             // the pane changes.
-            ZStack {
-                NavigationStack {
-                    Page(title: pageTitle) {
-                        if let settings = model.settings {
-                            SettingsPaneView(model: settings)
-                        } else {
-                            detail
-                        }
+            // Panes swap at once, as in System Settings: a pane's content never fades out and back.
+            NavigationStack {
+                Page(title: pageTitle) {
+                    if let settings = model.settings {
+                        SettingsPaneView(model: settings)
+                    } else {
+                        detail
                     }
                 }
-                .id(model.settings?.pane)
-                .transition(.opacity)
             }
-            .motion(Motion.standard, value: model.settings?.pane)
+            .id(model.settings?.pane)
         }
         .tint(Palette.copper)
         .task { await model.start() }

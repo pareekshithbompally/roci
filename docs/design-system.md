@@ -86,19 +86,23 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 Quick 0.18 s (hover, toggles), standard 0.28 s (layout), emphasized spring 0.4 s with little bounce (the composer's glide).
 Streamed text appears at the display's rate. Reduce Motion makes every one of them instant.
 
-**Loading** (one rule, every screen):
-- A screen never draws data it doesn't have as if it were real. Its frame and header show at once. Its content waits in
-  its real layout as Apple's placeholder redaction (`loading(_:)`, `SettingsPage(isLoading:)`), or, for a list, as
-  `SettingsPlaceholderRows` / `PlaceholderRows`. The content then fades in place (standard). No spinner for a load
-  under a second.
-- View models say when their first load ended (`SaveTracker.isLoaded`, `ChatViewModel.isLoading`). Later loads refresh
-  in place with no placeholders.
-- A saved chat is loading from its first frame and never shows the landing page. The composer's glide plays only when
-  a first message is sent.
-- Data that comes in two parts shows the first part at once and placeholders for the rest (Providers: rows, then the
-  servers after the scan).
-- Settings stays loaded while the app runs. Panes crossfade when switched (standard). A section with no rows draws no
-  card.
+**Loading** (one flow, every screen; `loading(_:)`, `SettingsPage(isLoading:)`, `SaveTracker.isLoaded`,
+`ChatViewModel.isLoading`):
+
+| State | When | What shows | Motion |
+|---|---|---|---|
+| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; content in its real layout as Apple's placeholder redaction, control values hidden (`SettingsRow`), lists as `SettingsPlaceholderRows` / `PlaceholderRows`; not interactive | None (placeholders hold still; no spinner under a second) |
+| 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One crossfade, placeholders → content (standard). The two are separate layers, so no control animates from a default to its value |
+| 2: reload | The screen shows again, a refresh or an event, same session | The content stays | None: values change in place |
+| User change | A switch, menu, add or remove | The control's own system animation | System's |
+| Pane or screen switch | Sidebar, Back to App | The other screen at once (System Settings' way); it is in state 0 or 2 | None |
+
+- Data in two parts shows its first part at state 1, and keeps placeholders for the rest until it arrives (Providers: the
+  rows, then the servers after this device's scan).
+- Settings stays loaded while the app runs and loads every pane when it first opens, so a pane is usually in state 2.
+- A saved chat starts in state 0 (never the landing page). The composer's glide plays only when a first message is
+  sent.
+- A section with no rows draws no card.
 
 ## 7. Screens
 

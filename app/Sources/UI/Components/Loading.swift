@@ -1,9 +1,12 @@
 import SwiftUI
 
 extension View {
-    /// Content whose data hasn't arrived: drawn in its real layout as Apple's placeholder redaction, not interactive, and
-    /// hidden from VoiceOver. When it arrives the real content fades in place (`Motion.standard`, instant under Reduce
-    /// Motion), so nothing jumps (docs/design-system.md §6).
+    /// Content whose data may not have arrived (docs/design-system.md §6, Loading):
+    /// - loading: its real layout as Apple's placeholder redaction, no control values, not interactive;
+    /// - loaded: the content, built with its data, crossfading over the placeholders once (`Motion.standard`, instant
+    ///   under Reduce Motion). The two are separate layers, so nothing inside the content animates from a default to
+    ///   its value;
+    /// - reloaded later: the content stays and its values change in place with no animation.
     public func loading(_ isLoading: Bool) -> some View {
         modifier(LoadingModifier(isLoading: isLoading))
     }
@@ -13,11 +16,18 @@ private struct LoadingModifier: ViewModifier {
     let isLoading: Bool
 
     func body(content: Content) -> some View {
-        content
-            .redacted(reason: isLoading ? .placeholder : [])
-            .disabled(isLoading)
-            .accessibilityHidden(isLoading)
-            .motion(Motion.standard, value: isLoading)
+        ZStack(alignment: .topLeading) {
+            if isLoading {
+                content
+                    .redacted(reason: .placeholder)
+                    .disabled(true)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            } else {
+                content.transition(.opacity)
+            }
+        }
+        .motion(Motion.standard, value: isLoading)
     }
 }
 

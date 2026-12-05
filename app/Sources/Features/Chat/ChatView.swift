@@ -95,8 +95,8 @@ public struct ChatView: View {
             .padding(.horizontal, Spacing.xLarge)
             .padding(.vertical, Spacing.xLarge)
             .frame(maxWidth: .infinity)
+            .loading(model.isLoading)
         }
-        .motion(Motion.standard, value: model.isLoading)
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
