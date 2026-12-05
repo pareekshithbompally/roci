@@ -16,18 +16,23 @@ private struct LoadingModifier: ViewModifier {
     let isLoading: Bool
 
     func body(content: Content) -> some View {
+        // Each layer is one view (its own stack), so content of several rows never draws them on top of each other.
         ZStack(alignment: .topLeading) {
             if isLoading {
-                content
+                layer(content)
                     .redacted(reason: .placeholder)
                     .disabled(true)
                     .accessibilityHidden(true)
                     .transition(.opacity)
             } else {
-                content.transition(.opacity)
+                layer(content).transition(.opacity)
             }
         }
         .motion(Motion.standard, value: isLoading)
+    }
+
+    private func layer(_ content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) { content }
     }
 }
 

@@ -23,16 +23,13 @@ struct ProvidersSettingsView: View {
                 String(localized: "OpenAI-Compatible"),
                 footer: String(localized: "OpenAI-compatible servers, local or hosted.")
             ) {
-                // The second part of the data: placeholders until this device's scan, then the rows once.
-                Group {
-                    ForEach(model.settings.servers) { row($0) }
-                    if model.settings.servers.isEmpty, !model.scanned { SettingsPlaceholderRows(count: 1) }
-                }
-                .loading(!model.scanned)
-                SettingsRow(String(localized: "Rescan")) {
-                    Button("Rescan") { Task { await model.rescan() } }
-                        .disabled(!model.scanned)
-                }
+                // The second part of the data: each row a placeholder until this device's scan, then itself.
+                ForEach(model.settings.servers) { row($0).loading(!model.scanned) }
+                if model.settings.servers.isEmpty, !model.scanned { SettingsPlaceholderRows(count: 1) }
+                SettingsAction(
+                    String(localized: "Rescan"), isBusy: !model.scanned || model.rescanning,
+                    busyTitle: String(localized: "Rescanning…")
+                ) { Task { await model.rescan() } }
             }
         }
         .navigationDestination(for: String.self) { ProviderDetailView(model: model, provider: $0) }

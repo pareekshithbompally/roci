@@ -35,9 +35,16 @@ public final class ProvidersViewModel {
         await rescan()
     }
 
+    /// A Rescan is running.
+    public private(set) var rescanning = false
+
     /// Scans this device's known ports for servers (Rescan).
     public func rescan() async {
-        await saving.run { settings = try await client.listProviderSettings(scanThisDevice: true) }
+        rescanning = true
+        await saving.run(failing: String(localized: "Couldn’t rescan servers")) {
+            settings = try await client.listProviderSettings(scanThisDevice: true)
+        }
+        rescanning = false
         scanned = true
     }
 
