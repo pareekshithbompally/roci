@@ -700,7 +700,10 @@ impl AgentHook for ChatRules {
 fn map_prompt_error(error: PromptError) -> Error {
     match error {
         PromptError::Provider(ProviderError::Http(error)) => Error::Network(error.to_string()),
-        PromptError::Provider(ProviderError::InvalidAuthentication(error)) => Error::Unauthorized(error.to_string()),
+        PromptError::Provider(ProviderError::InvalidAuthentication(error)) => Error::Unauthorized {
+            provider: String::new(),
+            message: error.to_string(),
+        },
         PromptError::Provider(error) => Error::Provider(error.to_string()),
         PromptError::Cancelled { .. } => Error::Cancelled,
         other => Error::Provider(other.to_string()),

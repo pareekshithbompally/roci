@@ -426,6 +426,12 @@ pub enum Event {
         user_info: HashMap<String, String>,
     },
 
+    // providers
+    /// A provider's saved row changed: read the providers again.
+    ProvidersChanged {
+        provider: String,
+    },
+
     // settings
     /// A setting changed (its stored name, `chatModel` …): read its area again.
     SettingChanged {
@@ -465,6 +471,7 @@ impl From<core_events::Event> for Event {
                 state,
             },
             Core::IndexRebuilt => Self::IndexRebuilt,
+            Core::ProvidersChanged { provider } => Self::ProvidersChanged { provider },
             Core::ModelDownloadProgressed {
                 model_id,
                 downloaded_bytes,

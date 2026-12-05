@@ -20,7 +20,7 @@ const KEY_LEN: usize = 32;
 /// AES-GCM's nonce, stored before the ciphertext.
 const NONCE_LEN: usize = 12;
 /// The provider setting that holds its API key.
-const KEY_SETTING: &str = "api-key";
+pub const KEY_SETTING: &str = "api-key";
 
 /// Seals and opens API keys under the Keychain item's key, read from the Keychain at most once.
 pub struct Secrets {

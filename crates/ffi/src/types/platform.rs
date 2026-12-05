@@ -33,6 +33,20 @@ impl From<AppleAvailability> for apple_model::AppleAvailability {
     }
 }
 
+impl From<apple_model::AppleAvailability> for AppleAvailability {
+    fn from(availability: apple_model::AppleAvailability) -> Self {
+        use apple_model::AppleAvailability as A;
+        match availability {
+            A::Available => Self::Available,
+            A::DeviceNotEligible => Self::DeviceNotEligible,
+            A::AppleIntelligenceOff => Self::AppleIntelligenceOff,
+            A::ModelNotReady => Self::ModelNotReady,
+            A::UnsupportedSystem => Self::UnsupportedSystem,
+            A::Unknown => Self::Unknown,
+        }
+    }
+}
+
 /// A chat for the on-device model: instructions, then turns ending with the user's.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AppleChatRequest {

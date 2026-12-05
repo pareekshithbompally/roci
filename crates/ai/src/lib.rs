@@ -21,9 +21,16 @@ pub enum Error {
     /// The provider couldn't be reached.
     #[error("network: {0}")]
     Network(String),
-    /// The provider rejected the API key.
-    #[error("unauthorized: {0}")]
-    Unauthorized(String),
+    /// The provider rejected the API key, or there is none to send; `provider` names it where known.
+    #[error("unauthorized: {message}")]
+    Unauthorized { provider: String, message: String },
+    /// The provider answered with an HTTP failure `status` (a model list): 401 and 403 are a key it refused.
+    #[error("provider refused ({status}): {message}")]
+    Refused {
+        provider: String,
+        status: u16,
+        message: String,
+    },
     /// The request didn't fit the model's context window.
     #[error("context too long: {0}")]
     ContextTooLong(String),
@@ -53,7 +60,9 @@ impl Error {
             Error::Core(error) => error.code(),
             Error::Provider(_) => "provider",
             Error::Network(_) => "network",
-            Error::Unauthorized(_) => "unauthorized",
+            Error::Unauthorized { .. } => "unauthorized",
+            Error::Refused { status: 401 | 403, .. } => "unauthorized",
+            Error::Refused { .. } => "provider",
             Error::ContextTooLong(_) => "context_too_long",
             Error::InvalidOutput(_) => "invalid_output",
             Error::Tool { .. } => "tool_failed",
@@ -65,13 +74,44 @@ impl Error {
 }
 
 impl Error {
-    /// What the user can do about it, when there is something: core's recovery, or try again when the provider
-    /// couldn't be reached.
+    /// What the user can do about it, when there is something: core's recovery, the provider's key when it was
+    /// refused, or try again when the provider couldn't be reached.
     pub fn recovery(&self) -> Option<roci_core::Recovery> {
         match self {
             Error::Core(error) => error.recovery(),
             Error::Network(_) => Some(roci_core::Recovery::Retry),
+            Error::Unauthorized { provider, .. }
+            | Error::Refused {
+                provider,
+                status: 401 | 403,
+                ..
+            } if !provider.is_empty() => Some(roci_core::Recovery::AddApiKey {
+                provider: provider.clone(),
+            }),
             _ => None,
+        }
+    }
+
+    /// The error naming `provider` (the one whose call failed) where it names none yet.
+    pub fn for_provider(self, provider: &str) -> Self {
+        match self {
+            Error::Unauthorized {
+                provider: named,
+                message,
+            } if named.is_empty() => Error::Unauthorized {
+                provider: provider.to_string(),
+                message,
+            },
+            Error::Refused {
+                provider: named,
+                status,
+                message,
+            } if named.is_empty() => Error::Refused {
+                provider: provider.to_string(),
+                status,
+                message,
+            },
+            other => other,
         }
     }
 }
@@ -94,5 +134,39 @@ mod tests {
         ));
         assert_eq!(error.code(), "setup_required");
         assert_eq!(Error::ContextTooLong("x".into()).code(), "context_too_long");
+    }
+
+    #[test]
+    fn a_refused_key_names_its_provider_so_the_app_can_ask_for_it() {
+        let refused = Error::Refused {
+            provider: String::new(),
+            status: 401,
+            message: "401 Unauthorized".into(),
+        };
+        assert_eq!(refused.code(), "unauthorized");
+        assert_eq!(refused.recovery(), None);
+        assert_eq!(
+            refused.for_provider("openai").recovery(),
+            Some(roci_core::Recovery::AddApiKey {
+                provider: "openai".into()
+            })
+        );
+        let unauthorized = Error::Unauthorized {
+            provider: String::new(),
+            message: "bad key".into(),
+        };
+        assert_eq!(
+            unauthorized.for_provider("groq").recovery(),
+            Some(roci_core::Recovery::AddApiKey {
+                provider: "groq".into()
+            })
+        );
+        let missing = Error::Refused {
+            provider: "openai".into(),
+            status: 404,
+            message: "404 Not Found".into(),
+        };
+        assert_eq!(missing.code(), "provider");
+        assert_eq!(missing.recovery(), None);
     }
 }

@@ -1,109 +1,220 @@
 //! Providers: the AI services and local servers models run on, their saved rows and their model lists, and the model
 //! pickers built from them.
 
+use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::openai_compatible::{
-    LOCAL_SERVERS, LocalRow, LocalServer, detect_local_servers, get_server_app_for_style, get_server_host,
-    list_local_rows, list_server_models, make_custom_server_id, make_local_provider, needs_https, normalize_local_url,
-    probe_timeout, sync_models,
+    LocalRow, LocalServer, detect_local_servers, get_server_app_for_style, list_local_rows, list_server_models,
+    make_custom_server_id, make_local_provider, probe_timeout, sync_models,
 };
 use roci_ai::providers::{GroupedChoices, fetch_provider_models, group_choices};
 use roci_ai::providers::{ListConnection, find_list_style};
-use roci_core::models::registry::ModelProvider;
+use roci_core::models::Catalog;
+use roci_core::models::registry::profile::{ShownFeature, list_features, read_profile};
 use roci_core::models::registry::records::{list_job_choices, make_record_key};
 use roci_core::models::registry::report::ListedModel;
-use roci_core::models::registry::sources::{get_provider_title, list_model_sources};
+use roci_core::models::registry::sources::{
+    APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
+    ProviderEntry, ProviderKind, check_server_address, find_local_server, find_provider_entry, find_server_app,
+    get_provider_kind, get_provider_title, get_server_host, is_loopback, list_model_sources, read_provider_credentials,
+};
 use roci_core::models::registry::spine::ModelJob;
-use roci_core::settings::providers::{self, ProviderRow, ProviderUpsertInput};
+use roci_core::models::registry::{ModelOverrides, ModelProvider, SavedModel};
+use roci_core::now_ms;
+use roci_core::settings::engine::{
+    CACHE_RAM_MIB_OPTIONS, EngineChange, IDLE_MINUTES_OPTIONS, MEMORY_MARGIN_MIB_OPTIONS, MODELS_MAX_OPTIONS,
+    read_engine_settings,
+};
+use roci_core::settings::providers::{
+    ConnectionCheck, ConnectionFailure, ProviderChange, ProviderRow, ProviderStatus, ProviderUpsertInput,
+    read_connection_check, read_provider_status, read_server_status,
+};
+use roci_core::settings::read_settings;
+use serde_json::{Map, Value};
 
 use crate::{ApiError, ApiResult, Backend};
 
+/// Settings › Providers: the cloud catalog (then remote Ollama, then other saved services), and the servers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderSettings {
+    pub providers: Vec<ProviderSetting>,
+    pub servers: Vec<ProviderSetting>,
+}
+
+/// One provider as Settings › Providers shows it: the catalog's facts, its saved row read, and its status.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderSetting {
+    pub provider: String,
+    pub kind: ProviderKind,
+    pub title: String,
+    /// Its logo tile's key.
+    pub logo: String,
+    /// A server's `host:port`.
+    pub host: Option<String>,
+    /// A server's app id (`SERVER_APPS`), fixed for a known port's server.
+    pub server_app: Option<String>,
+    /// A known app's port: its app can't be changed.
+    pub known_server: bool,
+    /// It has a saved row.
+    pub saved: bool,
+    pub active: bool,
+    /// The saved key, opened (the key field shows it).
+    pub api_key: Option<String>,
+    /// The base URL as saved; None: the catalog's default.
+    pub base_url: Option<String>,
+    pub default_base_url: Option<String>,
+    pub edits_base_url: bool,
+    pub needs_key: bool,
+    pub testable: bool,
+    pub browse_url: Option<String>,
+    pub status: ProviderStatus,
+    pub check: Option<ConnectionCheck>,
+    pub models: Vec<ProviderModel>,
+}
+
+/// A model saved on a provider, as its row shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderModel {
+    pub id: String,
+    /// The name shown: the user's rename, else its listed name, else its id.
+    pub name: String,
+    pub display_name: Option<String>,
+    pub features: Vec<ShownFeature>,
+    pub overrides: ModelOverrides,
+}
+
+/// What Add Server did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AddServerOutcome {
+    /// Saved (or saved already): its provider id.
+    Saved {
+        provider: String,
+    },
+    Invalid,
+    NeedsHttps,
+    /// Nothing answered at the address.
+    NoAnswer {
+        base_url: String,
+    },
+}
+
+/// Settings › Providers › On this device › Memory: each value with the options offered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineSettingsView {
+    pub idle_minutes: u64,
+    pub memory_margin_mib: u32,
+    pub cache_ram_mib: u32,
+    pub models_max: u32,
+    pub idle_minutes_options: Vec<u64>,
+    pub memory_margin_mib_options: Vec<u32>,
+    pub cache_ram_mib_options: Vec<u32>,
+    pub models_max_options: Vec<u32>,
+    /// The engine runs with older settings: Restart applies them.
+    pub restart_pending: bool,
+}
+
 impl Backend {
-    /// Every saved provider, each with its API key opened.
+    /// Every saved provider, each with its API key opened (the developer CLI).
     pub async fn list_providers(&self) -> ApiResult<Vec<ProviderRow>> {
         Ok(roci_core::settings::list_providers(self.store()).await?)
     }
 
-    /// Saves a provider, its API key sealed into its row.
+    /// Saves a provider whole, its API key sealed into its row (the developer CLI's seeding).
     pub async fn save_provider(&self, input: ProviderUpsertInput) -> ApiResult<()> {
         Ok(roci_core::settings::save_provider(self.store(), input).await?)
     }
 
+    /// Makes one change to a provider's row, keeping the rest of it.
+    pub async fn update_providers(&self, change: ProviderChange) -> ApiResult<()> {
+        Ok(roci_core::settings::update_provider(self.store(), change).await?)
+    }
+
     pub async fn delete_provider(&self, provider: String) -> ApiResult<()> {
-        Ok(self
-            .store()
-            .run_blocking(move |conn| providers::delete_provider(conn, &provider))
-            .await?)
+        Ok(roci_core::settings::delete_provider(self.store(), provider).await?)
     }
 
-    /// A saved provider's models, from its own list (Test, Add Model).
-    pub async fn list_provider_models(&self, provider: String) -> ApiResult<Vec<ListedModel>> {
-        let (_, providers) = self.read_settings_and_providers().await?;
-        let saved = providers
+    /// Settings › Providers. `scan_this_device` also probes the known apps' ports; saved servers that answer have
+    /// their models synced.
+    pub async fn list_provider_settings(&self, scan_this_device: bool) -> ApiResult<ProviderSettings> {
+        let rows = self.list_local_servers(scan_this_device).await?;
+        let saved = roci_core::settings::list_providers(self.store()).await?;
+        let catalog = self.inner.models_dev.get_catalog();
+        let find_row = |id: &str| saved.iter().find(|row| row.provider == id);
+        let mut providers: Vec<ProviderSetting> = PROVIDERS
             .iter()
-            .find(|p| p.provider == provider)
-            .ok_or_else(|| ApiError::new("not_found", format!("no provider {provider}")))?;
-        Ok(fetch_provider_models(saved).await?)
+            .map(|entry| make_provider_setting(&catalog, entry.id, Some(entry), find_row(entry.id)))
+            .collect();
+        providers.extend(
+            saved
+                .iter()
+                .filter(|row| is_other_service(&row.provider))
+                .map(|row| make_provider_setting(&catalog, &row.provider, None, Some(row))),
+        );
+        let servers = rows
+            .iter()
+            .map(|row| make_server_setting(&catalog, row, find_row(&row.server.id)))
+            .collect();
+        Ok(ProviderSettings { providers, servers })
     }
 
-    /// The Local list: servers found on this Mac (and, with `scan_this_device`, the known ports) beside the saved ones.
-    /// A saved server that answers has its models synced as it lists them now (renames and overrides kept, new ones
-    /// added, gone ones dropped), as the old app did on each scan.
-    pub async fn list_local_servers(&self, scan_this_device: bool) -> ApiResult<Vec<LocalRow>> {
-        let (_, providers) = self.read_settings_and_providers().await?;
-        let servers = detect_local_servers(&providers, scan_this_device).await;
-        let rows = list_local_rows(servers, &providers);
-        let mut synced = Vec::new();
-        for row in &rows {
-            let Some(saved) = row.saved.as_ref().filter(|_| row.server.running) else {
-                continue;
-            };
-            let models = sync_models(&saved.models, &row.server.models);
-            if models != saved.models {
-                self.save_provider_keeping_data(&ModelProvider {
-                    models,
-                    ..saved.clone()
-                })
-                .await?;
-                synced.push(saved.provider.clone());
-            }
-        }
-        if synced.is_empty() {
-            return Ok(rows);
-        }
-        let (_, providers) = self.read_settings_and_providers().await?;
-        Ok(rows
-            .into_iter()
-            .map(|row| LocalRow {
-                saved: providers.iter().find(|p| p.provider == row.server.id).cloned(),
-                ..row
-            })
-            .collect())
+    /// A saved provider's models, from its own list (Add Model).
+    pub async fn list_provider_models(&self, provider: String) -> ApiResult<Vec<ListedModel>> {
+        let saved = self.find_saved_provider(&provider).await?;
+        Ok(fetch_provider_models(&saved).await?)
     }
 
-    /// Saves a server by its address (Add Server, or switching on a detected or known one) and returns its provider id:
-    /// a known app's port gets its id (`local:ollama`), any other address `local:<host:port>`. `require_answer` asks
-    /// the server for its models first (a typo or a stopped server fails); without it a known server not running yet
-    /// is saved with no models. An address already saved is returned as it is.
-    pub async fn add_local_server(&self, address: String, require_answer: bool) -> ApiResult<String> {
-        let base_url = normalize_local_url(&address)
-            .ok_or_else(|| ApiError::new("invalid_input", format!("invalid_address: {address}")))?;
-        if needs_https(&base_url) {
-            return Err(ApiError::new("invalid_input", format!("needs_https: {base_url}")));
-        }
+    /// Test Connection: lists the provider's models, saves the outcome (`connection_check`) and what the list says
+    /// about each saved model, and returns the outcome.
+    pub async fn test_provider(&self, provider: String) -> ApiResult<ConnectionCheck> {
+        let saved = self.find_saved_provider(&provider).await?;
+        let listed = fetch_provider_models(&saved).await;
+        let check = match &listed {
+            Ok(models) => ConnectionCheck {
+                ok: true,
+                at: now_ms(),
+                models: Some(models.len() as u64),
+                failure: None,
+            },
+            Err(error) => ConnectionCheck {
+                ok: false,
+                at: now_ms(),
+                models: None,
+                failure: Some(to_connection_failure(error, &read_provider_credentials(&saved).1)),
+            },
+        };
+        let listed = listed.unwrap_or_default();
+        let saved_check = check.clone();
+        roci_core::settings::edit_provider(self.store(), provider, move |row| {
+            row.record_check(&saved_check, &listed)
+        })
+        .await?;
+        Ok(check)
+    }
+
+    /// Saves a server by its address (Add Server, or switching on a detected or known one): a known app's port gets
+    /// its id (`local:ollama`), any other address `local:<host:port>`. `require_answer` asks the server for its models
+    /// first (a typo or a stopped server is caught); without it a known server not running yet is saved with no
+    /// models. An address already saved is returned as it is.
+    pub async fn add_local_server(&self, address: String, require_answer: bool) -> ApiResult<AddServerOutcome> {
+        let base_url = match check_server_address(&address) {
+            Ok(base_url) => base_url,
+            Err(AddressProblem::Invalid) => return Ok(AddServerOutcome::Invalid),
+            Err(AddressProblem::NeedsHttps) => return Ok(AddServerOutcome::NeedsHttps),
+        };
         let host = get_server_host(&base_url).unwrap_or_default();
         let known = LOCAL_SERVERS.iter().find(|entry| is_on_this_device(&host, entry.port));
-        let id = match known {
-            Some(entry) => entry.id.to_string(),
-            None => make_custom_server_id(&base_url)
-                .ok_or_else(|| ApiError::new("invalid_input", format!("invalid_address: {address}")))?,
+        let Some(id) = known
+            .map(|entry| entry.id.to_string())
+            .or_else(|| make_custom_server_id(&base_url))
+        else {
+            return Ok(AddServerOutcome::Invalid);
         };
-        let (_, providers) = self.read_settings_and_providers().await?;
-        if providers.iter().any(|p| p.provider == id) {
-            return Ok(id);
+        let saved = roci_core::settings::list_providers(self.store()).await?;
+        if saved.iter().any(|row| row.provider == id) {
+            return Ok(AddServerOutcome::Saved { provider: id });
         }
         let listed = list_server_models(&id, &base_url).await;
         if require_answer && listed.is_none() {
-            return Err(ApiError::new("not_found", base_url));
+            return Ok(AddServerOutcome::NoAnswer { base_url });
         }
         let server = LocalServer {
             id: id.clone(),
@@ -123,20 +234,68 @@ impl Backend {
             }
             None => None,
         };
-        self.save_provider_keeping_data(&make_local_provider(&server, server_app))
-            .await?;
-        Ok(id)
+        let provider = make_local_provider(&server, server_app);
+        roci_core::settings::edit_provider(self.store(), id.clone(), move |row| {
+            row.fill_new(&provider);
+            Ok(())
+        })
+        .await?;
+        Ok(AddServerOutcome::Saved { provider: id })
     }
 
-    /// Saves `provider` over its saved row, keeping the row's data fields it doesn't hold (a cloud provider's
-    /// connection check, its Browse link).
-    async fn save_provider_keeping_data(&self, provider: &ModelProvider) -> ApiResult<()> {
-        let rows = roci_core::settings::list_providers(self.store()).await?;
-        let old = rows
-            .iter()
-            .find(|row| row.provider == provider.provider)
-            .and_then(|row| row.data.as_deref());
-        Ok(roci_core::settings::save_provider(self.store(), provider.to_upsert_input(old)).await?)
+    /// Settings › Providers › On this device › Memory.
+    pub async fn get_engine_settings(&self) -> ApiResult<EngineSettingsView> {
+        let settings = read_engine_settings(&read_settings(self.store()).await?);
+        Ok(EngineSettingsView {
+            idle_minutes: settings.idle_minutes,
+            memory_margin_mib: settings.memory_margin_mib,
+            cache_ram_mib: settings.cache_ram_mib,
+            models_max: settings.models_max,
+            idle_minutes_options: IDLE_MINUTES_OPTIONS.to_vec(),
+            memory_margin_mib_options: MEMORY_MARGIN_MIB_OPTIONS.to_vec(),
+            cache_ram_mib_options: CACHE_RAM_MIB_OPTIONS.to_vec(),
+            models_max_options: MODELS_MAX_OPTIONS.to_vec(),
+            restart_pending: self.is_engine_restart_pending().await,
+        })
+    }
+
+    pub async fn update_engine(&self, change: EngineChange) -> ApiResult<()> {
+        Ok(roci_core::settings::update_engine(self.store(), change).await?)
+    }
+
+    /// Whether Apple Intelligence can run here, and why not.
+    pub fn get_apple_intelligence_status(&self) -> AppleAvailability {
+        read_status(self.inner.apple_on_device.as_deref()).availability
+    }
+
+    /// The servers found on this device (and, with `scan_this_device`, the known ports) beside the saved ones. A saved
+    /// server that answers has its models synced as it lists them now (renames and overrides kept, new ones added,
+    /// gone ones dropped), as the old app did on each scan.
+    async fn list_local_servers(&self, scan_this_device: bool) -> ApiResult<Vec<LocalRow>> {
+        let (_, providers) = self.read_settings_and_providers().await?;
+        let servers = detect_local_servers(&providers, scan_this_device).await;
+        let rows = list_local_rows(servers, &providers);
+        for row in rows.iter().filter(|row| row.saved.is_some() && row.server.running) {
+            let listed = row.server.models.clone();
+            roci_core::settings::edit_provider(self.store(), row.server.id.clone(), move |edit| {
+                let saved = edit.read_models();
+                let models = sync_models(&saved, &listed);
+                if models != saved {
+                    edit.set_models(&models)?;
+                }
+                Ok(())
+            })
+            .await?;
+        }
+        Ok(rows)
+    }
+
+    async fn find_saved_provider(&self, provider: &str) -> ApiResult<ModelProvider> {
+        let (_, providers) = self.read_settings_and_providers().await?;
+        providers
+            .into_iter()
+            .find(|p| p.provider == provider)
+            .ok_or_else(|| ApiError::new("not_found", format!("no provider {provider}")))
     }
 
     /// The picker for one job: usable models by provider, then the ones that need setup. Each choice's value is its
@@ -155,7 +314,154 @@ impl Backend {
 
 /// Whether `host` (`host:port`) is this device on `port`: where the known apps are scanned.
 fn is_on_this_device(host: &str, port: u16) -> bool {
-    ["localhost", "127.0.0.1", "[::1]"]
+    host.rsplit_once(':')
+        .is_some_and(|(name, p)| is_loopback(name) && p == port.to_string())
+}
+
+/// A saved service the catalog doesn't list (the old app's), shown after it: not a server, not built in, not hidden.
+fn is_other_service(provider: &str) -> bool {
+    find_provider_entry(provider).is_none()
+        && get_provider_kind(provider) == ProviderKind::Cloud
+        && ![ON_DEVICE_PROVIDER, APPLE_INTELLIGENCE_PROVIDER].contains(&provider)
+        && !HIDDEN_PROVIDERS.contains(&provider)
+}
+
+/// Why Test Connection failed, from the error listing the models.
+fn to_connection_failure(error: &roci_ai::Error, base_url: &str) -> ConnectionFailure {
+    use roci_ai::Error as Ai;
+    match error {
+        Ai::Unauthorized { .. } | Ai::Refused { status: 401, .. } => ConnectionFailure::Unauthorized,
+        Ai::Refused { status: 403, .. } => ConnectionFailure::Forbidden,
+        Ai::Refused { status: 404, .. } => ConnectionFailure::NotFound,
+        Ai::Network(_) => ConnectionFailure::Network {
+            base_url: base_url.to_string(),
+        },
+        other => ConnectionFailure::Other {
+            message: crate::error::describe_failure(other),
+        },
+    }
+}
+
+/// A row's `data` opened; empty when it has none or can't be read.
+fn read_data(row: Option<&ProviderRow>) -> Map<String, Value> {
+    row.and_then(|row| row.data.as_deref())
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default()
+}
+
+fn make_models(catalog: &Catalog, provider: &str, models: &[SavedModel]) -> Vec<ProviderModel> {
+    models
         .iter()
-        .any(|name| host == format!("{name}:{port}"))
+        .map(|model| ProviderModel {
+            id: model.id.clone(),
+            name: [model.display_name.as_deref(), model.name.as_deref()]
+                .into_iter()
+                .flatten()
+                .find(|n| !n.trim().is_empty())
+                .unwrap_or(&model.id)
+                .to_string(),
+            display_name: model.display_name.clone(),
+            features: list_features(&read_profile(catalog, provider, model)),
+            overrides: model.overrides.unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// A cloud or remote provider (`entry` from the catalog; None for another saved service).
+fn make_provider_setting(
+    catalog: &Catalog,
+    provider: &str,
+    entry: Option<&ProviderEntry>,
+    row: Option<&ProviderRow>,
+) -> ProviderSetting {
+    let saved = row.map(ModelProvider::from_row);
+    let check = read_connection_check(&read_data(row));
+    let base_url = saved
+        .as_ref()
+        .and_then(|p| p.base_url.clone())
+        .filter(|u| !u.is_empty());
+    ProviderSetting {
+        provider: provider.to_string(),
+        kind: get_provider_kind(provider),
+        title: get_provider_title(provider, &[]),
+        logo: entry.map_or(provider, |e| e.logo).to_string(),
+        host: None,
+        server_app: None,
+        known_server: false,
+        saved: saved.is_some(),
+        active: saved.as_ref().is_some_and(|p| p.active),
+        api_key: saved.as_ref().and_then(|p| p.api_key.clone()).filter(|k| !k.is_empty()),
+        default_base_url: entry.and_then(|e| e.default_base_url).map(str::to_string),
+        edits_base_url: entry.is_some_and(|e| e.edits_base_url),
+        needs_key: entry.is_none_or(|e| e.needs_key),
+        testable: entry.is_some_and(|e| e.testable),
+        browse_url: entry.and_then(|e| e.browse_url).map(str::to_string),
+        status: read_provider_status(saved.as_ref(), check.as_ref()),
+        models: saved
+            .as_ref()
+            .map(|p| make_models(catalog, provider, &p.models))
+            .unwrap_or_default(),
+        base_url,
+        check,
+    }
+}
+
+/// A server, detected or saved.
+fn make_server_setting(catalog: &Catalog, local: &LocalRow, row: Option<&ProviderRow>) -> ProviderSetting {
+    let id = local.server.id.as_str();
+    let saved = row.map(ModelProvider::from_row);
+    let app = find_server_app(id, saved.as_ref().and_then(|p| p.server_app.as_deref()));
+    let base_url = saved
+        .as_ref()
+        .map_or_else(|| local.server.base_url.clone(), |p| read_provider_credentials(p).1);
+    let models = match &saved {
+        Some(p) => make_models(catalog, id, &p.models),
+        None => make_models(catalog, id, &sync_models(&[], &local.server.models)),
+    };
+    ProviderSetting {
+        provider: id.to_string(),
+        kind: ProviderKind::Server,
+        title: get_provider_title(id, saved.as_slice()),
+        logo: app.map_or("server", |a| a.logo).to_string(),
+        host: get_server_host(&base_url),
+        server_app: app.map(|a| a.id.to_string()),
+        known_server: find_local_server(id).is_some(),
+        saved: saved.is_some(),
+        active: saved.as_ref().is_some_and(|p| p.active),
+        api_key: saved.as_ref().and_then(|p| p.api_key.clone()).filter(|k| !k.is_empty()),
+        base_url: Some(base_url),
+        default_base_url: find_local_server(id).map(|s| s.base_url()),
+        edits_base_url: true,
+        needs_key: false,
+        testable: false,
+        browse_url: None,
+        status: read_server_status(local.server.running, local.server.models.len()),
+        check: None,
+        models,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_test_is_saved_as_its_reason() {
+        let refused = |status| roci_ai::Error::Refused {
+            provider: "openai".into(),
+            status,
+            message: String::new(),
+        };
+        let url = "https://api.openai.com/v1";
+        assert_eq!(
+            to_connection_failure(&refused(401), url),
+            ConnectionFailure::Unauthorized
+        );
+        assert_eq!(to_connection_failure(&refused(403), url), ConnectionFailure::Forbidden);
+        assert_eq!(
+            to_connection_failure(&roci_ai::Error::Network("down".into()), url),
+            ConnectionFailure::Network { base_url: url.into() }
+        );
+        assert!(is_on_this_device("[::1]:11434", 11434) && !is_on_this_device("mac.ts.net:11434", 11434));
+    }
 }

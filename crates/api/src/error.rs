@@ -74,7 +74,8 @@ pub(crate) fn describe_failure(error: &roci_ai::Error) -> String {
         )
         | Ai::Provider(m)
         | Ai::Network(m)
-        | Ai::Unauthorized(m)
+        | Ai::Unauthorized { message: m, .. }
+        | Ai::Refused { message: m, .. }
         | Ai::ContextTooLong(m)
         | Ai::InvalidOutput(m)
         | Ai::Mcp(m)
@@ -109,6 +110,10 @@ mod tests {
             (Core::ChecksumMismatch("x".into()).into(), "checksum_mismatch"),
             (Core::Keychain("x".into()).into(), "keychain"),
             (Core::Unavailable("x".into()).into(), "unavailable"),
+            (
+                Core::InvalidAddress(roci_core::models::registry::sources::AddressProblem::NeedsHttps).into(),
+                "needs_https",
+            ),
             (Core::setup_required(Recovery::Retry, "x").into(), "setup_required"),
             (Core::Cancelled.into(), "cancelled"),
             (core().into(), "internal"),
@@ -119,7 +124,14 @@ mod tests {
             (Ai::Core(core()).into(), "internal"),
             (Ai::Provider("x".into()).into(), "provider"),
             (Ai::Network("x".into()).into(), "network"),
-            (Ai::Unauthorized("x".into()).into(), "unauthorized"),
+            (
+                Ai::Unauthorized {
+                    provider: "openai".into(),
+                    message: "x".into(),
+                }
+                .into(),
+                "unauthorized",
+            ),
             (Ai::ContextTooLong("x".into()).into(), "context_too_long"),
             (Ai::InvalidOutput("x".into()).into(), "invalid_output"),
             (
@@ -150,6 +162,7 @@ mod tests {
             | Core::ChecksumMismatch(_)
             | Core::Keychain(_)
             | Core::Unavailable(_)
+            | Core::InvalidAddress(_)
             | Core::SetupRequired { .. }
             | Core::Cancelled
             | Core::Internal(_) => {}
@@ -158,7 +171,8 @@ mod tests {
             Ai::Core(_)
             | Ai::Provider(_)
             | Ai::Network(_)
-            | Ai::Unauthorized(_)
+            | Ai::Unauthorized { .. }
+            | Ai::Refused { .. }
             | Ai::ContextTooLong(_)
             | Ai::InvalidOutput(_)
             | Ai::Tool { .. }

@@ -1,12 +1,11 @@
 //! Models: local models, usage and prices, providers and the model pickers.
 
 use roci_ai::providers as ai_providers;
-use roci_ai::providers::openai_compatible;
-use roci_core::models::registry::{self, profile, records, report, spine};
+use roci_core::models::registry::{self, profile, records, report, sources, spine};
 use roci_core::models::{pricing, usage};
-use roci_core::settings::providers as core_providers;
+use roci_core::settings::{engine as core_engine, providers as core_providers};
 
-use super::{convert_all, write_json};
+use super::convert_all;
 
 /// One curated local model and its state.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -336,52 +335,6 @@ impl From<ModelPrice> for pricing::ModelPrice {
     }
 }
 
-/// A saved provider, its API key opened. `data` is its settings as JSON text.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct ProviderRow {
-    pub provider: String,
-    pub active: bool,
-    pub api_key: Option<String>,
-    pub base_url: Option<String>,
-    pub data: Option<String>,
-    pub updated_at: i64,
-}
-
-impl From<core_providers::ProviderRow> for ProviderRow {
-    fn from(row: core_providers::ProviderRow) -> Self {
-        Self {
-            provider: row.provider,
-            active: row.active,
-            api_key: row.api_key,
-            base_url: row.base_url,
-            data: row.data,
-            updated_at: row.updated_at,
-        }
-    }
-}
-
-/// A provider to save. `data` is its settings as JSON text.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct ProviderUpsertInput {
-    pub provider: String,
-    pub active: Option<bool>,
-    pub api_key: Option<String>,
-    pub base_url: Option<String>,
-    pub data: Option<String>,
-}
-
-impl From<ProviderUpsertInput> for core_providers::ProviderUpsertInput {
-    fn from(input: ProviderUpsertInput) -> Self {
-        Self {
-            provider: input.provider,
-            active: input.active,
-            api_key: input.api_key,
-            base_url: input.base_url,
-            data: input.data,
-        }
-    }
-}
-
 /// One model a provider's list names.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ListedModel {
@@ -469,97 +422,6 @@ impl From<ModelJob> for spine::ModelJob {
     }
 }
 
-/// One row of the Local list: a detected server, a saved provider, or both.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct LocalRow {
-    pub server: LocalServer,
-    pub saved: Option<ModelProvider>,
-}
-
-impl From<openai_compatible::LocalRow> for LocalRow {
-    fn from(row: openai_compatible::LocalRow) -> Self {
-        Self {
-            server: row.server.into(),
-            saved: row.saved.map(Into::into),
-        }
-    }
-}
-
-/// A server found at an address, and what it lists.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct LocalServer {
-    pub id: String,
-    pub base_url: String,
-    pub running: bool,
-    pub models: Vec<ListedModel>,
-}
-
-impl From<openai_compatible::LocalServer> for LocalServer {
-    fn from(server: openai_compatible::LocalServer) -> Self {
-        Self {
-            id: server.id,
-            base_url: server.base_url,
-            running: server.running,
-            models: convert_all(server.models),
-        }
-    }
-}
-
-/// A provider with its saved models. `settings` are its settings fields, each as JSON text.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct ModelProvider {
-    pub provider: String,
-    pub active: bool,
-    pub api_key: Option<String>,
-    pub base_url: Option<String>,
-    pub settings: Vec<String>,
-    pub models: Vec<SavedModel>,
-    /// A server's app the user named it as.
-    pub server_app: Option<String>,
-}
-
-impl From<registry::ModelProvider> for ModelProvider {
-    fn from(provider: registry::ModelProvider) -> Self {
-        Self {
-            provider: provider.provider,
-            active: provider.active,
-            api_key: provider.api_key,
-            base_url: provider.base_url,
-            settings: provider.settings.iter().map(write_json).collect(),
-            models: convert_all(provider.models),
-            server_app: provider.server_app,
-        }
-    }
-}
-
-/// One model saved on a provider. `rest` is the fields not named here, as a JSON object's text.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct SavedModel {
-    pub id: String,
-    pub name: Option<String>,
-    /// The user's rename.
-    pub display_name: Option<String>,
-    pub reported: Option<ModelReport>,
-    pub overrides: Option<ModelOverrides>,
-    /// The price the user set.
-    pub price: Option<SavedPrice>,
-    pub rest: String,
-}
-
-impl From<registry::SavedModel> for SavedModel {
-    fn from(model: registry::SavedModel) -> Self {
-        Self {
-            id: model.id,
-            name: model.name,
-            display_name: model.display_name,
-            reported: model.reported.map(Into::into),
-            overrides: model.overrides.map(Into::into),
-            price: model.price.map(Into::into),
-            rest: write_json(&serde_json::Value::Object(model.rest)),
-        }
-    }
-}
-
 /// The user's corrections from a model's menu; each one set wins over every source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct ModelOverrides {
@@ -578,24 +440,6 @@ impl From<registry::ModelOverrides> for ModelOverrides {
             pdf: overrides.pdf,
             tools: overrides.tools,
             reasoning: overrides.reasoning,
-        }
-    }
-}
-
-/// A price the user set: per million tokens, and per minute of audio.
-#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
-pub struct SavedPrice {
-    pub input_per_1m: f64,
-    pub output_per_1m: f64,
-    pub per_minute: Option<f64>,
-}
-
-impl From<registry::SavedPrice> for SavedPrice {
-    fn from(price: registry::SavedPrice) -> Self {
-        Self {
-            input_per_1m: price.input_per_1m,
-            output_per_1m: price.output_per_1m,
-            per_minute: price.per_minute,
         }
     }
 }
@@ -734,6 +578,403 @@ impl From<profile::FactSource> for FactSource {
             profile::FactSource::SimilarName => Self::SimilarName,
             profile::FactSource::NameRule => Self::NameRule,
             profile::FactSource::Default => Self::Default,
+        }
+    }
+}
+
+// ── Settings › Providers ──
+
+/// Settings › Providers: the cloud catalog (then remote Ollama, then other saved services), and the servers.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProviderSettings {
+    pub providers: Vec<ProviderSetting>,
+    pub servers: Vec<ProviderSetting>,
+}
+
+impl From<roci_api::ProviderSettings> for ProviderSettings {
+    fn from(settings: roci_api::ProviderSettings) -> Self {
+        Self {
+            providers: convert_all(settings.providers),
+            servers: convert_all(settings.servers),
+        }
+    }
+}
+
+/// One provider as Settings › Providers shows it: the catalog's facts, its saved row read, and its status.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProviderSetting {
+    pub provider: String,
+    pub kind: ProviderKind,
+    pub title: String,
+    /// Its logo tile's key.
+    pub logo: String,
+    /// A server's `host:port`.
+    pub host: Option<String>,
+    /// A server's app id, fixed for a known port's server.
+    pub server_app: Option<String>,
+    /// A known app's port: its app can't be changed.
+    pub known_server: bool,
+    /// It has a saved row.
+    pub saved: bool,
+    pub active: bool,
+    /// The saved key, opened.
+    pub api_key: Option<String>,
+    /// The base URL as saved; nil: the default.
+    pub base_url: Option<String>,
+    pub default_base_url: Option<String>,
+    pub edits_base_url: bool,
+    pub needs_key: bool,
+    pub testable: bool,
+    pub browse_url: Option<String>,
+    pub status: ProviderStatus,
+    pub check: Option<ConnectionCheck>,
+    pub models: Vec<ProviderModel>,
+}
+
+impl From<roci_api::ProviderSetting> for ProviderSetting {
+    fn from(setting: roci_api::ProviderSetting) -> Self {
+        Self {
+            provider: setting.provider,
+            kind: setting.kind.into(),
+            title: setting.title,
+            logo: setting.logo,
+            host: setting.host,
+            server_app: setting.server_app,
+            known_server: setting.known_server,
+            saved: setting.saved,
+            active: setting.active,
+            api_key: setting.api_key,
+            base_url: setting.base_url,
+            default_base_url: setting.default_base_url,
+            edits_base_url: setting.edits_base_url,
+            needs_key: setting.needs_key,
+            testable: setting.testable,
+            browse_url: setting.browse_url,
+            status: setting.status.into(),
+            check: setting.check.map(Into::into),
+            models: convert_all(setting.models),
+        }
+    }
+}
+
+/// Where a provider runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ProviderKind {
+    Cloud,
+    /// A server on another computer, reached by its address (remote Ollama).
+    Remote,
+    /// An OpenAI-compatible server the user runs.
+    Server,
+    OnDevice,
+}
+
+impl From<sources::ProviderKind> for ProviderKind {
+    fn from(kind: sources::ProviderKind) -> Self {
+        match kind {
+            sources::ProviderKind::Cloud => Self::Cloud,
+            sources::ProviderKind::Remote => Self::Remote,
+            sources::ProviderKind::Server => Self::Server,
+            sources::ProviderKind::OnDevice => Self::OnDevice,
+        }
+    }
+}
+
+/// A provider's state; the app words and colours it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ProviderStatus {
+    Off,
+    NeedsKey,
+    NeedsBaseUrl,
+    CantConnect,
+    On,
+    NotRunning,
+    Models { count: u64 },
+}
+
+impl From<core_providers::ProviderStatus> for ProviderStatus {
+    fn from(status: core_providers::ProviderStatus) -> Self {
+        use core_providers::ProviderStatus as S;
+        match status {
+            S::Off => Self::Off,
+            S::NeedsKey => Self::NeedsKey,
+            S::NeedsBaseUrl => Self::NeedsBaseUrl,
+            S::CantConnect => Self::CantConnect,
+            S::On => Self::On,
+            S::NotRunning => Self::NotRunning,
+            S::Models { count } => Self::Models { count },
+        }
+    }
+}
+
+/// The last Test Connection: when (Unix ms), and how many models it listed or why it failed.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ConnectionCheck {
+    pub ok: bool,
+    pub at: i64,
+    pub models: Option<u64>,
+    pub failure: Option<ConnectionFailure>,
+}
+
+impl From<core_providers::ConnectionCheck> for ConnectionCheck {
+    fn from(check: core_providers::ConnectionCheck) -> Self {
+        Self {
+            ok: check.ok,
+            at: check.at,
+            models: check.models,
+            failure: check.failure.map(Into::into),
+        }
+    }
+}
+
+/// Why Test Connection failed.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ConnectionFailure {
+    Unauthorized,
+    Forbidden,
+    NotFound,
+    Network {
+        base_url: String,
+    },
+    /// In the provider's words.
+    Other {
+        message: String,
+    },
+}
+
+impl From<core_providers::ConnectionFailure> for ConnectionFailure {
+    fn from(failure: core_providers::ConnectionFailure) -> Self {
+        use core_providers::ConnectionFailure as F;
+        match failure {
+            F::Unauthorized => Self::Unauthorized,
+            F::Forbidden => Self::Forbidden,
+            F::NotFound => Self::NotFound,
+            F::Network { base_url } => Self::Network { base_url },
+            F::Other { message } => Self::Other { message },
+        }
+    }
+}
+
+/// A model saved on a provider, as its row shows it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProviderModel {
+    pub id: String,
+    /// The name shown.
+    pub name: String,
+    /// The user's rename.
+    pub display_name: Option<String>,
+    pub features: Vec<ShownFeature>,
+    pub overrides: ModelOverrides,
+}
+
+impl From<roci_api::ProviderModel> for ProviderModel {
+    fn from(model: roci_api::ProviderModel) -> Self {
+        Self {
+            id: model.id,
+            name: model.name,
+            display_name: model.display_name,
+            features: convert_all(model.features),
+            overrides: model.overrides.into(),
+        }
+    }
+}
+
+/// What a model can do beyond text in and out (chips, menu lines).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ModelFeature {
+    Vision,
+    Audio,
+    Video,
+    Pdf,
+    Tools,
+    Thinking,
+}
+
+impl From<profile::ModelFeature> for ModelFeature {
+    fn from(feature: profile::ModelFeature) -> Self {
+        use profile::ModelFeature as F;
+        match feature {
+            F::Vision => Self::Vision,
+            F::Audio => Self::Audio,
+            F::Video => Self::Video,
+            F::Pdf => Self::Pdf,
+            F::Tools => Self::Tools,
+            F::Thinking => Self::Thinking,
+        }
+    }
+}
+
+impl From<ModelFeature> for profile::ModelFeature {
+    fn from(feature: ModelFeature) -> Self {
+        match feature {
+            ModelFeature::Vision => Self::Vision,
+            ModelFeature::Audio => Self::Audio,
+            ModelFeature::Video => Self::Video,
+            ModelFeature::Pdf => Self::Pdf,
+            ModelFeature::Tools => Self::Tools,
+            ModelFeature::Thinking => Self::Thinking,
+        }
+    }
+}
+
+/// A feature a model has, marked when it rests on a guess.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ShownFeature {
+    pub feature: ModelFeature,
+    pub guessed: bool,
+}
+
+impl From<profile::ShownFeature> for ShownFeature {
+    fn from(shown: profile::ShownFeature) -> Self {
+        Self {
+            feature: shown.feature.into(),
+            guessed: shown.guessed,
+        }
+    }
+}
+
+/// One change to a provider (Settings › Providers); the rest of its row is kept.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ProviderChange {
+    SetActive {
+        provider: String,
+        on: bool,
+    },
+    /// The first key turns the provider on; an empty key removes it. Clears the connection check.
+    SetApiKey {
+        provider: String,
+        key: String,
+    },
+    /// nil or empty: the default. Clears the connection check.
+    SetBaseUrl {
+        provider: String,
+        url: Option<String>,
+    },
+    /// A server's app id; nil: unnamed.
+    SetServerApp {
+        provider: String,
+        app: Option<String>,
+    },
+    AddModel {
+        provider: String,
+        model: String,
+    },
+    RemoveModel {
+        provider: String,
+        model: String,
+    },
+    /// nil or empty: its own name again.
+    RenameModel {
+        provider: String,
+        model: String,
+        name: Option<String>,
+    },
+    /// nil: back to what the sources say.
+    SetModelOverride {
+        provider: String,
+        model: String,
+        feature: ModelFeature,
+        value: Option<bool>,
+    },
+}
+
+impl From<ProviderChange> for core_providers::ProviderChange {
+    fn from(change: ProviderChange) -> Self {
+        match change {
+            ProviderChange::SetActive { provider, on } => Self::SetActive { provider, on },
+            ProviderChange::SetApiKey { provider, key } => Self::SetApiKey { provider, key },
+            ProviderChange::SetBaseUrl { provider, url } => Self::SetBaseUrl { provider, url },
+            ProviderChange::SetServerApp { provider, app } => Self::SetServerApp { provider, app },
+            ProviderChange::AddModel { provider, model } => Self::AddModel { provider, model },
+            ProviderChange::RemoveModel { provider, model } => Self::RemoveModel { provider, model },
+            ProviderChange::RenameModel { provider, model, name } => Self::RenameModel { provider, model, name },
+            ProviderChange::SetModelOverride {
+                provider,
+                model,
+                feature,
+                value,
+            } => Self::SetModelOverride {
+                provider,
+                model,
+                feature: feature.into(),
+                value,
+            },
+        }
+    }
+}
+
+/// What Add Server did.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AddServerOutcome {
+    /// Saved (or saved already): its provider id.
+    Saved { provider: String },
+    /// Not an address.
+    Invalid,
+    /// Plain http to another computer.
+    NeedsHttps,
+    /// Nothing answered at the address.
+    NoAnswer { base_url: String },
+}
+
+impl From<roci_api::AddServerOutcome> for AddServerOutcome {
+    fn from(outcome: roci_api::AddServerOutcome) -> Self {
+        use roci_api::AddServerOutcome as O;
+        match outcome {
+            O::Saved { provider } => Self::Saved { provider },
+            O::Invalid => Self::Invalid,
+            O::NeedsHttps => Self::NeedsHttps,
+            O::NoAnswer { base_url } => Self::NoAnswer { base_url },
+        }
+    }
+}
+
+/// Settings › Providers › On this device › Memory: each value with the options offered (0 idle minutes: never;
+/// 0 cache: off; 0 models: as many as fit).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EngineSettings {
+    pub idle_minutes: u64,
+    pub memory_margin_mib: u32,
+    pub cache_ram_mib: u32,
+    pub models_max: u32,
+    pub idle_minutes_options: Vec<u64>,
+    pub memory_margin_mib_options: Vec<u32>,
+    pub cache_ram_mib_options: Vec<u32>,
+    pub models_max_options: Vec<u32>,
+    /// The engine runs with older settings: Restart applies them.
+    pub restart_pending: bool,
+}
+
+impl From<roci_api::EngineSettingsView> for EngineSettings {
+    fn from(view: roci_api::EngineSettingsView) -> Self {
+        Self {
+            idle_minutes: view.idle_minutes,
+            memory_margin_mib: view.memory_margin_mib,
+            cache_ram_mib: view.cache_ram_mib,
+            models_max: view.models_max,
+            idle_minutes_options: view.idle_minutes_options,
+            memory_margin_mib_options: view.memory_margin_mib_options,
+            cache_ram_mib_options: view.cache_ram_mib_options,
+            models_max_options: view.models_max_options,
+            restart_pending: view.restart_pending,
+        }
+    }
+}
+
+/// One change to the engine's settings; each value one of its options.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum EngineChange {
+    SetIdleMinutes { minutes: u64 },
+    SetMemoryMarginMib { mib: u32 },
+    SetCacheRamMib { mib: u32 },
+    SetModelsMax { count: u32 },
+}
+
+impl From<EngineChange> for core_engine::EngineChange {
+    fn from(change: EngineChange) -> Self {
+        match change {
+            EngineChange::SetIdleMinutes { minutes } => Self::SetIdleMinutes(minutes),
+            EngineChange::SetMemoryMarginMib { mib } => Self::SetMemoryMarginMib(mib),
+            EngineChange::SetCacheRamMib { mib } => Self::SetCacheRamMib(mib),
+            EngineChange::SetModelsMax { count } => Self::SetModelsMax(count),
         }
     }
 }

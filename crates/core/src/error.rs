@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use crate::models::registry::sources::AddressProblem;
 use crate::settings::default_models::ModelChoiceJob;
 use crate::settings::integrations::IntegrationKind;
 
@@ -47,6 +48,9 @@ pub enum Error {
     Keychain(String),
     #[error("unavailable: {0}")]
     Unavailable(String),
+    /// A server address that can't be used (Add Server, a server's base URL): its code says why.
+    #[error("invalid address: {0:?}")]
+    InvalidAddress(AddressProblem),
     /// The user must set something up first (a model to choose, an API key to add): the message says what, the
     /// recovery where.
     #[error("setup required: {message}")]
@@ -73,6 +77,8 @@ impl Error {
             Error::ChecksumMismatch(_) => "checksum_mismatch",
             Error::Keychain(_) => "keychain",
             Error::Unavailable(_) => "unavailable",
+            Error::InvalidAddress(AddressProblem::Invalid) => "invalid_address",
+            Error::InvalidAddress(AddressProblem::NeedsHttps) => "needs_https",
             Error::SetupRequired { .. } => "setup_required",
             Error::Cancelled => "cancelled",
             Error::Internal(_) => "internal",

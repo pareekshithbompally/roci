@@ -1,7 +1,8 @@
 //! Model sources: the saved providers plus the built-in ones (Apple Intelligence while on, chat models on this device),
 //! a saved selection resolved to the provider and model to call with its key and base URL, and provider names.
 
-use serde::Serialize;
+use reqwest::Url;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::keys::parse_model_key;
@@ -27,57 +28,337 @@ const APPLE_INTELLIGENCE_NAME: &str = "Apple Intelligence";
 /// Apple Intelligence exists on Apple's platforms only.
 const HAS_APPLE_INTELLIGENCE: bool = cfg!(any(target_os = "macos", target_os = "ios"));
 
-/// Default base URLs for managed providers (used only for model listing).
-const MANAGED_DEFAULT_URLS: &[(&str, &str)] = &[
-    ("openai", "https://api.openai.com/v1"),
-    ("mistral", "https://api.mistral.ai/v1"),
-    ("groq", "https://api.groq.com/openai/v1"),
+// ── The provider catalog ────────────────────────────────────────
+// Every provider the app offers, with what Settings › Providers shows and the rules each follows. Help text and labels
+// are the app's (docs/adr/0007); titles here are names, the same in every language.
+
+/// Where a provider runs, as Settings › Providers groups it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderKind {
+    /// A hosted service reached with the user's key.
+    Cloud,
+    /// A server on another computer, reached by its address (remote Ollama).
+    Remote,
+    /// An OpenAI-compatible server the user runs (`local:…`).
+    Server,
+    /// Models on this device.
+    OnDevice,
+}
+
+/// One provider of the catalog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProviderEntry {
+    pub id: &'static str,
+    pub title: &'static str,
+    /// Its logo tile's key.
+    pub logo: &'static str,
+    pub kind: ProviderKind,
+    /// The API base URL used when none is saved; None when the user must give one.
+    pub default_base_url: Option<&'static str>,
+    /// The user may change the base URL (Settings shows the field).
+    pub edits_base_url: bool,
+    /// Calls need an API key.
+    pub needs_key: bool,
+    /// Where its models are browsed (Browse Models).
+    pub browse_url: Option<&'static str>,
+    /// Test Connection lists its models.
+    pub testable: bool,
+}
+
+/// The remote Ollama entry's id (an Ollama server on another computer); Ollama on this device is a local server.
+pub const REMOTE_OLLAMA_PROVIDER: &str = "ollama";
+
+const fn cloud(
+    id: &'static str,
+    title: &'static str,
+    default_base_url: &'static str,
+    browse_url: &'static str,
+) -> ProviderEntry {
+    ProviderEntry {
+        id,
+        title,
+        logo: id,
+        kind: ProviderKind::Cloud,
+        default_base_url: Some(default_base_url),
+        edits_base_url: false,
+        needs_key: true,
+        browse_url: Some(browse_url),
+        testable: true,
+    }
+}
+
+/// The catalog in Settings' order: the cloud services, then remote Ollama.
+pub const PROVIDERS: &[ProviderEntry] = &[
+    cloud(
+        "openai",
+        "OpenAI",
+        "https://api.openai.com/v1",
+        "https://developers.openai.com/api/docs/models",
+    ),
+    cloud(
+        "anthropic",
+        "Anthropic",
+        "https://api.anthropic.com/v1",
+        "https://platform.claude.com/docs/en/models/overview",
+    ),
+    cloud(
+        "gemini",
+        "Gemini",
+        "https://generativelanguage.googleapis.com/v1beta",
+        "https://aistudio.google.com/docs/models",
+    ),
+    ProviderEntry {
+        edits_base_url: true,
+        ..cloud(
+            "openrouter",
+            "OpenRouter",
+            "https://openrouter.ai/api/v1",
+            "https://openrouter.ai/models",
+        )
+    },
+    cloud(
+        "mistral",
+        "Mistral AI",
+        "https://api.mistral.ai/v1",
+        "https://docs.mistral.ai/models",
+    ),
+    cloud(
+        "groq",
+        "Groq",
+        "https://api.groq.com/openai/v1",
+        "https://console.groq.com/docs/models",
+    ),
+    ProviderEntry {
+        id: REMOTE_OLLAMA_PROVIDER,
+        title: "Ollama (Remote)",
+        logo: "ollama",
+        kind: ProviderKind::Remote,
+        default_base_url: None,
+        edits_base_url: true,
+        needs_key: false,
+        browse_url: Some("https://ollama.com/search"),
+        testable: true,
+    },
 ];
 
-/// Servers found on a known app's default port: their app is that one.
-const LOCAL_SERVERS: &[(&str, &str)] = &[
-    ("local:ollama", "ollama"),
-    ("local:lmstudio", "lmstudio"),
-    ("local:vllm", "vllm"),
-    ("local:jan", "jan"),
-    ("local:llamacpp", "llamacpp"),
-    ("local:koboldcpp", "koboldcpp"),
+/// A catalog provider by id.
+pub fn find_provider_entry(provider: &str) -> Option<&'static ProviderEntry> {
+    PROVIDERS.iter().find(|entry| entry.id == provider)
+}
+
+/// Where a provider runs: the catalog's kind, a server for `local:…`, on this device for the built-in ones, else a
+/// cloud service the app doesn't list (saved by the old app).
+pub fn get_provider_kind(provider: &str) -> ProviderKind {
+    if let Some(entry) = find_provider_entry(provider) {
+        return entry.kind;
+    }
+    if is_local_provider(provider) {
+        return ProviderKind::Server;
+    }
+    match provider {
+        ON_DEVICE_PROVIDER | APPLE_INTELLIGENCE_PROVIDER => ProviderKind::OnDevice,
+        _ => ProviderKind::Cloud,
+    }
+}
+
+/// Speech services on hold (docs/adr/0016): their saved rows stay in the database, untouched, and are never shown.
+pub const HIDDEN_PROVIDERS: &[&str] = &["deepgram", "elevenlabs"];
+
+/// An app that serves models (Ollama, LM Studio, llama.cpp …).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServerApp {
+    pub id: &'static str,
+    pub title: &'static str,
+    /// Its logo tile's key.
+    pub logo: &'static str,
+    /// Takes a JSON schema but some of its models don't hold replies to it: the schema also goes into the instructions.
+    pub ignores_schema: bool,
+}
+
+const fn server_app(id: &'static str, title: &'static str, logo: &'static str) -> ServerApp {
+    ServerApp {
+        id,
+        title,
+        logo,
+        ignores_schema: false,
+    }
+}
+
+/// Every server app a user can name their server as, in picker order.
+pub const SERVER_APPS: &[ServerApp] = &[
+    server_app("llama", "Llama", "meta"),
+    server_app("llamacpp", "llama.cpp", "llamacpp"),
+    // Its cloud and MLX-engine models ignore a schema; its docs advise putting the schema in the prompt too.
+    ServerApp {
+        ignores_schema: true,
+        ..server_app("ollama", "Ollama", "ollama")
+    },
+    server_app("lmstudio", "LM Studio", "lmstudio"),
+    server_app("vllm", "vLLM", "vllm"),
+    server_app("jan", "Jan", "jan"),
+    server_app("koboldcpp", "KoboldCpp", "server"),
+    server_app("sglang", "SGLang", "sglang"),
 ];
 
-/// Every server app a user can name their server as, with its name.
-const SERVER_APPS: &[(&str, &str)] = &[
-    ("llama", "Llama"),
-    ("llamacpp", "llama.cpp"),
-    ("ollama", "Ollama"),
-    ("lmstudio", "LM Studio"),
-    ("vllm", "vLLM"),
-    ("jan", "Jan"),
-    ("koboldcpp", "KoboldCpp"),
-    ("sglang", "SGLang"),
+/// A known server app on its default port, scanned on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalServerEntry {
+    pub id: &'static str,
+    pub server_app: &'static str,
+    pub port: u16,
+    /// GET path only this engine serves; None when the port alone identifies it, or its own list format proves it.
+    pub fingerprint: Option<&'static str>,
+}
+
+impl LocalServerEntry {
+    /// Its API base URL on this device.
+    pub fn base_url(&self) -> String {
+        format!("http://{LOCAL_SERVER_HOST}:{}{LOCAL_SERVER_API_PATH}", self.port)
+    }
+}
+
+// Default ports from each engine's docs. llama.cpp's llama-server port is also LocalAI's and MLX's; anything else
+// answering there shows as a generic local server.
+pub const LOCAL_SERVERS: &[LocalServerEntry] = &[
+    LocalServerEntry {
+        id: "local:ollama",
+        server_app: "ollama",
+        port: 11434,
+        fingerprint: None,
+    },
+    LocalServerEntry {
+        id: "local:lmstudio",
+        server_app: "lmstudio",
+        port: 1234,
+        fingerprint: None,
+    },
+    LocalServerEntry {
+        id: "local:vllm",
+        server_app: "vllm",
+        port: 8000,
+        fingerprint: Some("/version"),
+    },
+    LocalServerEntry {
+        id: "local:jan",
+        server_app: "jan",
+        port: 1337,
+        fingerprint: None,
+    },
+    LocalServerEntry {
+        id: "local:llamacpp",
+        server_app: "llamacpp",
+        port: 8080,
+        fingerprint: Some("/props"),
+    },
+    LocalServerEntry {
+        id: "local:koboldcpp",
+        server_app: "koboldcpp",
+        port: 5001,
+        fingerprint: Some("/api/extra/version"),
+    },
 ];
+
+/// A known server by its provider id.
+pub fn find_local_server(provider: &str) -> Option<&'static LocalServerEntry> {
+    LOCAL_SERVERS.iter().find(|entry| entry.id == provider)
+}
+
+/// A server app by id.
+pub fn find_server_app_by_id(id: &str) -> Option<&'static ServerApp> {
+    SERVER_APPS.iter().find(|app| app.id == id)
+}
+
+/// A local server's app: fixed for a known port's server, else the one the user named it as (`server_app`); none for
+/// any other provider.
+pub fn find_server_app(provider: &str, server_app: Option<&str>) -> Option<&'static ServerApp> {
+    if !is_local_provider(provider) {
+        return None;
+    }
+    find_server_app_by_id(find_local_server(provider).map(|s| s.server_app).or(server_app)?)
+}
+
+// ── Server addresses ────────────────────────────────────────────
+
+const LOCAL_SERVER_HOST: &str = "127.0.0.1";
+/// OpenAI-compatible API path served by every supported engine.
+const LOCAL_SERVER_API_PATH: &str = "/v1";
+/// This device's own addresses: the only ones reached over plain http.
+const LOOPBACK_HOSTS: &[&str] = &["localhost", "127.0.0.1", "[::1]"];
+
+/// Whether `hostname` is this device.
+pub fn is_loopback(hostname: &str) -> bool {
+    LOOPBACK_HOSTS.contains(&hostname)
+}
+
+/// A host a server can be at: `localhost`, an IP address, or a name with a dot (a bare word is a typo, not a host).
+fn is_server_host(hostname: &str) -> bool {
+    hostname == "localhost" || hostname.contains('.') || hostname.contains(':') || hostname.starts_with('[')
+}
+
+/// A plain-http address of another computer: servers elsewhere are reached only over https.
+pub fn needs_https(base_url: &str) -> bool {
+    Url::parse(base_url).is_ok_and(|url| url.scheme() == "http" && !url.host_str().is_some_and(is_loopback))
+}
+
+/// A typed server address as a base URL (`localhost:9000` → `http://localhost:9000/v1`, `my-mac.ts.net` →
+/// `https://my-mac.ts.net/v1`: no scheme means http for this device, https for any other); None if not an address.
+pub fn normalize_local_url(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let typed_scheme = trimmed.starts_with("http://") || trimmed.starts_with("https://");
+    let mut url = if typed_scheme {
+        Url::parse(trimmed)
+    } else {
+        Url::parse(&format!("http://{trimmed}"))
+    }
+    .ok()?;
+    let host = url.host_str()?.to_string();
+    if !is_server_host(&host) {
+        return None;
+    }
+    if !typed_scheme && !is_loopback(&host) {
+        url.set_scheme("https").ok()?;
+    }
+    let path = url.path().trim_end_matches('/');
+    let path = if path.is_empty() { LOCAL_SERVER_API_PATH } else { path };
+    Some(format!("{}{path}", url.origin().ascii_serialization()))
+}
+
+/// Why a server address can't be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AddressProblem {
+    /// Not an address.
+    Invalid,
+    /// Plain http to another computer.
+    NeedsHttps,
+}
+
+/// A server address (Add Server, a server's or remote Ollama's base URL) as the base URL to save, or why it can't be.
+pub fn check_server_address(input: &str) -> Result<String, AddressProblem> {
+    let base_url = normalize_local_url(input).ok_or(AddressProblem::Invalid)?;
+    if needs_https(&base_url) {
+        return Err(AddressProblem::NeedsHttps);
+    }
+    Ok(base_url)
+}
+
+/// Where a server is (`http://localhost:9931/v1` → `localhost:9931`), shown under its name.
+pub fn get_server_host(base_url: &str) -> Option<String> {
+    let url = Url::parse(base_url).ok()?;
+    let host = url.host_str()?;
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_string(),
+    })
+}
 
 /// Servers the user runs (`local:ollama`, `local:mac-mini.tailnet.ts.net`), on this Mac or another computer.
 pub fn is_local_provider(provider: &str) -> bool {
     provider.starts_with(LOCAL_PROVIDER_PREFIX)
-}
-
-/// A local server's app name: fixed for a known port's server, else the one the user named it as (`providers`); none for
-/// any other provider.
-fn find_server_app_label(provider: &str, providers: &[ModelProvider]) -> Option<&'static str> {
-    if !is_local_provider(provider) {
-        return None;
-    }
-    let id = LOCAL_SERVERS
-        .iter()
-        .find(|(server, _)| *server == provider)
-        .map(|(_, app)| *app)
-        .or_else(|| {
-            providers
-                .iter()
-                .find(|p| p.provider == provider)
-                .and_then(|p| p.server_app.as_deref())
-        })?;
-    SERVER_APPS.iter().find(|(app, _)| *app == id).map(|(_, label)| *label)
 }
 
 /// A provider's name as the user reads it; `providers` names a server's app.
@@ -86,19 +367,19 @@ pub fn get_provider_title(provider: &str, providers: &[ModelProvider]) -> String
         return "Unknown".into();
     }
     if let Some(server) = provider.strip_prefix(LOCAL_PROVIDER_PREFIX) {
-        return find_server_app_label(provider, providers).map_or_else(|| server.to_string(), str::to_string);
+        let named = providers
+            .iter()
+            .find(|p| p.provider == provider)
+            .and_then(|p| p.server_app.as_deref());
+        return find_server_app(provider, named).map_or_else(|| server.to_string(), |app| app.title.to_string());
     }
-    if provider == ON_DEVICE_PROVIDER {
-        return ON_DEVICE_TITLE.into();
+    if let Some(entry) = find_provider_entry(provider) {
+        return entry.title.into();
     }
-    match provider.to_lowercase().as_str() {
-        "openai" => "OpenAI".into(),
-        "openrouter" => "OpenRouter".into(),
-        "gemini" => "Gemini".into(),
-        "apple-intelligence" => "Apple Intelligence".into(),
-        "anthropic" => "Anthropic".into(),
-        "groq" => "Groq".into(),
-        "mistral" => "Mistral AI".into(),
+    match provider {
+        ON_DEVICE_PROVIDER => ON_DEVICE_TITLE.into(),
+        APPLE_INTELLIGENCE_PROVIDER => APPLE_INTELLIGENCE_NAME.into(),
+        // Hidden, but named where earlier use shows them.
         "deepgram" => "Deepgram".into(),
         "elevenlabs" => "ElevenLabs".into(),
         _ => {
@@ -116,7 +397,11 @@ pub fn make_api_key_hint(provider: &str, providers: &[ModelProvider]) -> String 
     format!("Add {} API key", get_provider_title(provider, providers))
 }
 
-/// A provider's API key and base URL: the settings rows win over the stored fields.
+/// The provider settings field that holds its base URL (`settings[]`, as the old app saved it).
+pub const BASE_URL_SETTING: &str = "base-url";
+
+/// A provider's API key and base URL: the settings rows win over the stored fields; the catalog's default base URL
+/// stands in when neither has one.
 pub fn read_provider_credentials(provider: &ModelProvider) -> (String, String) {
     let value_of = |key: &str| {
         provider
@@ -127,8 +412,10 @@ pub fn read_provider_credentials(provider: &ModelProvider) -> (String, String) {
             .filter(|v| is_truthy(v))
             .and_then(Value::as_str)
     };
-    let api_key = value_of("api-key").or(provider.api_key.as_deref().filter(|k| !k.is_empty()));
-    let base_url = value_of("base-url").or(provider.base_url.as_deref().filter(|u| !u.is_empty()));
+    let api_key = value_of(crate::secrets::KEY_SETTING).or(provider.api_key.as_deref().filter(|k| !k.is_empty()));
+    let base_url = value_of(BASE_URL_SETTING)
+        .or(provider.base_url.as_deref().filter(|u| !u.is_empty()))
+        .or_else(|| get_default_base_url(&provider.provider));
     (
         api_key.unwrap_or_default().to_string(),
         base_url.unwrap_or_default().to_string(),
@@ -182,12 +469,9 @@ pub fn resolve_model(key: Option<&str>, providers: &[ModelProvider]) -> Option<R
     })
 }
 
-/// Default base URL for managed providers (used only for model listing).
+/// The catalog's base URL for a provider that has one.
 pub fn get_default_base_url(provider: &str) -> Option<&'static str> {
-    MANAGED_DEFAULT_URLS
-        .iter()
-        .find(|(p, _)| *p == provider)
-        .map(|(_, url)| *url)
+    find_provider_entry(provider)?.default_base_url
 }
 
 /// A model on one named provider (provider + model selections); the model need not be in the provider's list.
@@ -197,11 +481,6 @@ pub fn resolve_provider_model(provider_id: &str, model_id: &str, providers: &[Mo
         return None;
     }
     let (api_key, base_url) = read_provider_credentials(provider);
-    let base_url = if base_url.is_empty() {
-        get_default_base_url(provider_id).unwrap_or_default().to_string()
-    } else {
-        base_url
-    };
     Some(ResolvedModel {
         model_id: model_id.to_string(),
         provider: provider_id.to_string(),
@@ -498,5 +777,71 @@ pub(crate) mod tests {
         assert_eq!(get_provider_title("local:other", &[]), "other");
         assert_eq!(get_provider_title("xai", &[]), "Xai");
         assert_eq!(get_provider_title("on-device", &[]), "On this device");
+    }
+
+    #[test]
+    fn typed_addresses_become_base_urls() {
+        assert_eq!(
+            normalize_local_url("localhost:9000").as_deref(),
+            Some("http://localhost:9000/v1")
+        );
+        assert_eq!(
+            normalize_local_url("my-mac.ts.net").as_deref(),
+            Some("https://my-mac.ts.net/v1")
+        );
+        assert_eq!(
+            normalize_local_url("http://10.0.0.2:8000/api/").as_deref(),
+            Some("http://10.0.0.2:8000/api")
+        );
+        assert_eq!(normalize_local_url("typo"), None);
+        assert_eq!(normalize_local_url("  "), None);
+        assert!(needs_https("http://10.0.0.2:8000/v1"));
+        assert!(!needs_https("http://127.0.0.1:8000/v1"));
+        assert_eq!(
+            get_server_host("http://localhost:9931/v1").as_deref(),
+            Some("localhost:9931")
+        );
+        assert_eq!(
+            check_server_address("http://10.0.0.2/v1"),
+            Err(AddressProblem::NeedsHttps)
+        );
+        assert_eq!(check_server_address("typo"), Err(AddressProblem::Invalid));
+        assert_eq!(
+            check_server_address("[::1]:8000").as_deref(),
+            Ok("http://[::1]:8000/v1")
+        );
+    }
+
+    #[test]
+    fn ollama_is_the_server_app_that_ignores_schemas() {
+        assert!(find_server_app("local:ollama", None).is_some_and(|a| a.ignores_schema));
+        assert!(find_server_app("local:mac.ts.net", Some("ollama")).is_some_and(|a| a.ignores_schema));
+        assert!(find_server_app("local:lmstudio", None).is_some_and(|a| !a.ignores_schema));
+        assert!(find_server_app("openrouter", Some("ollama")).is_none());
+    }
+
+    #[test]
+    fn the_catalog_has_each_provider_once_in_settings_order() {
+        let ids: Vec<&str> = PROVIDERS.iter().map(|p| p.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "openai",
+                "anthropic",
+                "gemini",
+                "openrouter",
+                "mistral",
+                "groq",
+                "ollama"
+            ]
+        );
+        assert_eq!(get_provider_kind("ollama"), ProviderKind::Remote);
+        assert_eq!(get_provider_kind("local:ollama"), ProviderKind::Server);
+        assert_eq!(get_provider_kind("deepgram"), ProviderKind::Cloud);
+        assert!(find_provider_entry("deepgram").is_none());
+        assert_eq!(get_provider_title("ollama", &[]), "Ollama (Remote)");
+        let mut openrouter = make_provider("openrouter", true, &[]);
+        openrouter.base_url = None;
+        assert_eq!(read_provider_credentials(&openrouter).1, "https://openrouter.ai/api/v1");
     }
 }

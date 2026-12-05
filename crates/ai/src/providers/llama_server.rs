@@ -140,7 +140,9 @@ pub async fn fetch_template_capabilities(base_url: &str, model: &str) -> Result<
     .map_err(|e| crate::Error::InvalidInput(e.to_string()))?;
     let props = match get_json(url.as_str(), &ListConnection::default()).await {
         Ok(props) => props,
-        Err(crate::Error::Provider(_) | crate::Error::Unauthorized(_)) => return Ok(None),
+        Err(crate::Error::Provider(_) | crate::Error::Unauthorized { .. } | crate::Error::Refused { .. }) => {
+            return Ok(None);
+        }
         Err(error) => return Err(error),
     };
     Ok(Some(TemplateCapabilities {

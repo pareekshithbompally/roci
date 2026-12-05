@@ -8,7 +8,10 @@ use reqwest::Url;
 use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::wire::{Auth, Dialect, Quirks};
 use roci_core::models::registry::report::{ListedModel, ModelReport, is_empty_report, merge_reports, to_modalities};
-use roci_core::models::registry::sources::{LOCAL_PROVIDER_PREFIX, ResolvedModel, is_local_provider};
+use roci_core::models::registry::sources::{
+    LOCAL_PROVIDER_PREFIX, LOCAL_SERVERS, LocalServerEntry, ResolvedModel, get_server_host, is_local_provider,
+    is_loopback, read_provider_credentials,
+};
 use roci_core::models::registry::spine::Modality;
 use roci_core::models::registry::{ModelProvider, SavedModel};
 use serde::{Deserialize, Serialize};
@@ -59,69 +62,10 @@ pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> Provide
 
 /// Placeholder key saved with every local server; servers ignore it unless started with a key.
 pub const LOCAL_SERVER_DEFAULT_API_KEY: &str = "local";
-const LOCAL_SERVER_HOST: &str = "127.0.0.1";
-/// OpenAI-compatible API path served by every supported engine.
-const LOCAL_SERVER_API_PATH: &str = "/v1";
-/// This device's own addresses: the only ones reached over plain http.
-const LOCAL_LOOPBACK_HOSTS: &[&str] = &["localhost", "127.0.0.1", "[::1]"];
 /// A port on this device that doesn't answer within this window counts as "not running".
 const LOCAL_PROBE_TIMEOUT: Duration = Duration::from_millis(600);
 /// A server on another computer (Tailscale, the network) gets this long: a first https connection there takes seconds.
 const REMOTE_PROBE_TIMEOUT: Duration = Duration::from_millis(10_000);
-
-/// An app that serves models (Ollama, LM Studio, llama.cpp …).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ServerApp {
-    pub id: &'static str,
-    pub label: &'static str,
-    /// Takes a JSON schema but some of its models don't hold replies to it: the schema also goes into the instructions.
-    pub ignores_schema: bool,
-}
-
-/// Every server app a user can name their server as, in picker order.
-pub const SERVER_APPS: &[ServerApp] = &[
-    ServerApp {
-        id: "llama",
-        label: "Llama",
-        ignores_schema: false,
-    },
-    ServerApp {
-        id: "llamacpp",
-        label: "llama.cpp",
-        ignores_schema: false,
-    },
-    // Its cloud and MLX-engine models ignore a schema; its docs advise putting the schema in the prompt too.
-    ServerApp {
-        id: "ollama",
-        label: "Ollama",
-        ignores_schema: true,
-    },
-    ServerApp {
-        id: "lmstudio",
-        label: "LM Studio",
-        ignores_schema: false,
-    },
-    ServerApp {
-        id: "vllm",
-        label: "vLLM",
-        ignores_schema: false,
-    },
-    ServerApp {
-        id: "jan",
-        label: "Jan",
-        ignores_schema: false,
-    },
-    ServerApp {
-        id: "koboldcpp",
-        label: "KoboldCpp",
-        ignores_schema: false,
-    },
-    ServerApp {
-        id: "sglang",
-        label: "SGLang",
-        ignores_schema: false,
-    },
-];
 
 /// The server app a list format proves, so an added server starts named (the user can change it).
 pub fn get_server_app_for_style(style: ListStyle) -> Option<&'static str> {
@@ -131,71 +75,6 @@ pub fn get_server_app_for_style(style: ListStyle) -> Option<&'static str> {
         ListStyle::LlamaServer => Some("llamacpp"),
         ListStyle::Openai | ListStyle::Gemini => None,
     }
-}
-
-/// A known server app on its default port, scanned on this device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LocalServerEntry {
-    pub id: &'static str,
-    pub server_app: &'static str,
-    pub port: u16,
-    /// GET path only this engine serves; None when the port alone identifies it, or its own list format proves it.
-    pub fingerprint: Option<&'static str>,
-}
-
-// Default ports from each engine's docs: Ollama 11434, LM Studio 1234, vLLM 8000, Jan 1337, llama.cpp's llama-server
-// 8080 (also LocalAI and MLX; anything else answering there shows as a generic local server), KoboldCpp 5001.
-pub const LOCAL_SERVERS: &[LocalServerEntry] = &[
-    LocalServerEntry {
-        id: "local:ollama",
-        server_app: "ollama",
-        port: 11434,
-        fingerprint: None,
-    },
-    LocalServerEntry {
-        id: "local:lmstudio",
-        server_app: "lmstudio",
-        port: 1234,
-        fingerprint: None,
-    },
-    LocalServerEntry {
-        id: "local:vllm",
-        server_app: "vllm",
-        port: 8000,
-        fingerprint: Some("/version"),
-    },
-    LocalServerEntry {
-        id: "local:jan",
-        server_app: "jan",
-        port: 1337,
-        fingerprint: None,
-    },
-    LocalServerEntry {
-        id: "local:llamacpp",
-        server_app: "llamacpp",
-        port: 8080,
-        fingerprint: Some("/props"),
-    },
-    LocalServerEntry {
-        id: "local:koboldcpp",
-        server_app: "koboldcpp",
-        port: 5001,
-        fingerprint: Some("/api/extra/version"),
-    },
-];
-
-/// A local server's app: fixed for a known port's server, else the one the user named it as (`server_app`); none for
-/// any other provider.
-pub fn find_server_app(provider: &str, server_app: Option<&str>) -> Option<&'static ServerApp> {
-    if !is_local_provider(provider) {
-        return None;
-    }
-    let id = LOCAL_SERVERS
-        .iter()
-        .find(|s| s.id == provider)
-        .map(|s| s.server_app)
-        .or(server_app)?;
-    SERVER_APPS.iter().find(|app| app.id == id)
 }
 
 /// How long a probe of `base_url` waits: briefly on this device, longer for another computer.
@@ -423,63 +302,9 @@ pub fn make_custom_server_id(base_url: &str) -> Option<String> {
     Some(format!("{LOCAL_PROVIDER_PREFIX}{}", get_server_host(base_url)?))
 }
 
-fn make_known_base_url(entry: &LocalServerEntry) -> String {
-    format!("http://{LOCAL_SERVER_HOST}:{}{LOCAL_SERVER_API_PATH}", entry.port)
-}
-
-/// Where a server is (`http://localhost:9931/v1` → `localhost:9931`), shown under its name.
-pub fn get_server_host(base_url: &str) -> Option<String> {
-    let url = Url::parse(base_url).ok()?;
-    let host = url.host_str()?;
-    Some(match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_string(),
-    })
-}
-
-/// Origin of a base URL (`http://127.0.0.1:11434/v1` → `http://127.0.0.1:11434`).
+/// Origin of a base URL (`http://127.0.0.1:1234/v1` → `http://127.0.0.1:1234`).
 fn get_origin(base_url: &str) -> String {
     Url::parse(base_url).map_or_else(|_| base_url.to_string(), |url| url.origin().ascii_serialization())
-}
-
-/// A host a server can be at: `localhost`, an IP address, or a name with a dot (a bare word is a typo, not a host).
-fn is_server_host(hostname: &str) -> bool {
-    hostname == "localhost" || hostname.contains('.') || hostname.contains(':') || hostname.starts_with('[')
-}
-
-fn is_loopback(hostname: &str) -> bool {
-    LOCAL_LOOPBACK_HOSTS.contains(&hostname)
-}
-
-/// A plain-http address of another computer: servers elsewhere are reached only over https.
-pub fn needs_https(base_url: &str) -> bool {
-    Url::parse(base_url).is_ok_and(|url| url.scheme() == "http" && !url.host_str().is_some_and(is_loopback))
-}
-
-/// A typed server address as a base URL (`localhost:9000` → `http://localhost:9000/v1`, `my-mac.ts.net` →
-/// `https://my-mac.ts.net/v1`: no scheme means http for this device, https for any other); None if not an address.
-pub fn normalize_local_url(input: &str) -> Option<String> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let typed_scheme = trimmed.starts_with("http://") || trimmed.starts_with("https://");
-    let mut url = if typed_scheme {
-        Url::parse(trimmed)
-    } else {
-        Url::parse(&format!("http://{trimmed}"))
-    }
-    .ok()?;
-    let host = url.host_str()?.to_string();
-    if !is_server_host(&host) {
-        return None;
-    }
-    if !typed_scheme && !is_loopback(&host) {
-        url.set_scheme("https").ok()?;
-    }
-    let path = url.path().trim_end_matches('/');
-    let path = if path.is_empty() { LOCAL_SERVER_API_PATH } else { path };
-    Some(format!("{}{path}", url.origin().ascii_serialization()))
 }
 
 /// The models a server at `base_url` lists in its own format, or None when nothing answers there.
@@ -532,16 +357,6 @@ async fn probe_target(target: ProbeTarget) -> LocalServer {
     }
 }
 
-/// A saved provider's base URL: its settings row wins over the stored field.
-fn get_base_url(provider: &ModelProvider) -> String {
-    let setting = provider.get_setting_text("base-url");
-    if setting.is_empty() {
-        provider.base_url.clone().unwrap_or_default()
-    } else {
-        setting.to_string()
-    }
-}
-
 /// Saved servers are probed at their own URL; `scan_this_device` adds known engines not yet saved, at their default
 /// port.
 fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<ProbeTarget> {
@@ -549,7 +364,7 @@ fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<Pr
         .iter()
         .map(|p| ProbeTarget {
             id: p.provider.clone(),
-            base_url: get_base_url(p),
+            base_url: read_provider_credentials(p).1,
             entry: None,
         })
         .collect();
@@ -560,12 +375,11 @@ fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<Pr
     let known = LOCAL_SERVERS
         .iter()
         .filter(|entry| {
-            !saved.iter().any(|p| p.provider == entry.id)
-                && !saved_origins.contains(&get_origin(&make_known_base_url(entry)))
+            !saved.iter().any(|p| p.provider == entry.id) && !saved_origins.contains(&get_origin(&entry.base_url()))
         })
         .map(|entry| ProbeTarget {
             id: entry.id.to_string(),
-            base_url: make_known_base_url(entry),
+            base_url: entry.base_url(),
             entry: Some(entry),
         });
     targets.extend(known);
@@ -576,7 +390,7 @@ fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<Pr
 pub fn list_saved_target_keys(saved: &[ModelProvider]) -> Vec<String> {
     saved
         .iter()
-        .map(|p| format!("{} {}", p.provider, get_base_url(p)))
+        .map(|p| format!("{} {}", p.provider, read_provider_credentials(p).1))
         .collect()
 }
 
@@ -784,27 +598,7 @@ mod tests {
     }
 
     #[test]
-    fn typed_addresses_become_base_urls() {
-        assert_eq!(
-            normalize_local_url("localhost:9000").as_deref(),
-            Some("http://localhost:9000/v1")
-        );
-        assert_eq!(
-            normalize_local_url("my-mac.ts.net").as_deref(),
-            Some("https://my-mac.ts.net/v1")
-        );
-        assert_eq!(
-            normalize_local_url("http://10.0.0.2:8000/api/").as_deref(),
-            Some("http://10.0.0.2:8000/api")
-        );
-        assert_eq!(normalize_local_url("typo"), None);
-        assert_eq!(normalize_local_url("  "), None);
-        assert!(needs_https("http://10.0.0.2:8000/v1"));
-        assert!(!needs_https("http://127.0.0.1:8000/v1"));
-        assert_eq!(
-            get_server_host("http://localhost:9931/v1").as_deref(),
-            Some("localhost:9931")
-        );
+    fn a_custom_server_is_named_by_its_host() {
         assert_eq!(
             make_custom_server_id("http://127.0.0.1:9000/v1").as_deref(),
             Some("local:127.0.0.1:9000")
@@ -813,16 +607,8 @@ mod tests {
 
     #[test]
     fn probes_wait_briefly_on_this_device_only() {
-        assert_eq!(probe_timeout("http://127.0.0.1:11434/v1"), LOCAL_PROBE_TIMEOUT);
+        assert_eq!(probe_timeout("http://127.0.0.1:1234/v1"), LOCAL_PROBE_TIMEOUT);
         assert_eq!(probe_timeout("https://mac.ts.net/v1"), REMOTE_PROBE_TIMEOUT);
-    }
-
-    #[test]
-    fn ollama_is_the_server_app_that_ignores_schemas() {
-        assert!(find_server_app("local:ollama", None).is_some_and(|a| a.ignores_schema));
-        assert!(find_server_app("local:mac.ts.net", Some("ollama")).is_some_and(|a| a.ignores_schema));
-        assert!(find_server_app("local:lmstudio", None).is_some_and(|a| !a.ignores_schema));
-        assert!(find_server_app("openrouter", Some("ollama")).is_none());
     }
 
     #[test]

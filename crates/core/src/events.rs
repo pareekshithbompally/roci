@@ -48,6 +48,10 @@ pub enum Event {
     /// A rebuild finished: every source in its scope was indexed again.
     IndexRebuilt,
 
+    // providers
+    /// A provider's saved row changed (Settings › Providers): read the providers again.
+    ProvidersChanged { provider: String },
+
     // models
     /// A model download moved on.
     ModelDownloadProgressed {

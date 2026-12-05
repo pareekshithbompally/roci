@@ -518,34 +518,47 @@ impl Backend {
 
     // ── Providers ──
 
-    /// Every saved provider, each with its API key opened.
-    pub async fn list_providers(&self) -> Result<Vec<ProviderRow>, ApiError> {
-        Ok(convert_all(self.inner.list_providers().await?))
+    /// Settings › Providers. `scan_this_device` also probes the known apps' ports (Rescan).
+    pub async fn list_provider_settings(&self, scan_this_device: bool) -> Result<ProviderSettings, ApiError> {
+        Ok(self.inner.list_provider_settings(scan_this_device).await?.into())
     }
 
-    /// Saves a provider, its API key sealed into its row.
-    pub async fn save_provider(&self, input: ProviderUpsertInput) -> Result<(), ApiError> {
-        Ok(self.inner.save_provider(input.into()).await?)
+    /// Makes one change to a provider, keeping the rest of its row.
+    pub async fn update_providers(&self, change: ProviderChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_providers(change.into()).await?)
+    }
+
+    /// Test Connection: lists the provider's models and saves the outcome.
+    pub async fn test_provider(&self, provider: String) -> Result<ConnectionCheck, ApiError> {
+        Ok(self.inner.test_provider(provider).await?.into())
     }
 
     pub async fn delete_provider(&self, provider: String) -> Result<(), ApiError> {
         Ok(self.inner.delete_provider(provider).await?)
     }
 
-    /// A saved provider's models, from its own list.
+    /// A saved provider's models, from its own list (Add Model).
     pub async fn list_provider_models(&self, provider: String) -> Result<Vec<ListedModel>, ApiError> {
         Ok(convert_all(self.inner.list_provider_models(provider).await?))
     }
 
-    /// The Local list: servers found on this device beside the saved ones; saved servers that answer have their
-    /// models synced.
-    pub async fn list_local_servers(&self, scan_this_device: bool) -> Result<Vec<LocalRow>, ApiError> {
-        Ok(convert_all(self.inner.list_local_servers(scan_this_device).await?))
+    /// Saves a server by its address; `require_answer` asks it for its models first.
+    pub async fn add_local_server(&self, address: String, require_answer: bool) -> Result<AddServerOutcome, ApiError> {
+        Ok(self.inner.add_local_server(address, require_answer).await?.into())
     }
 
-    /// Saves a server by its address and returns its provider id; `require_answer` asks it for its models first.
-    pub async fn add_local_server(&self, address: String, require_answer: bool) -> Result<String, ApiError> {
-        Ok(self.inner.add_local_server(address, require_answer).await?)
+    /// Settings › Providers › On this device › Memory.
+    pub async fn get_engine_settings(&self) -> Result<EngineSettings, ApiError> {
+        Ok(self.inner.get_engine_settings().await?.into())
+    }
+
+    pub async fn update_engine(&self, change: EngineChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_engine(change.into()).await?)
+    }
+
+    /// Whether Apple Intelligence can run here, and why not.
+    pub fn get_apple_intelligence_status(&self) -> AppleAvailability {
+        self.inner.get_apple_intelligence_status().into()
     }
 
     /// The picker for one job: usable models by provider, then the ones that need setup.
@@ -656,11 +669,6 @@ impl Backend {
     /// A provider's API key, opened; nil when it has none.
     pub async fn get_api_key(&self, provider: String) -> Result<Option<String>, ApiError> {
         Ok(self.inner.get_api_key(provider).await?)
-    }
-
-    /// Saves a provider's API key; an empty key removes it.
-    pub async fn set_api_key(&self, provider: String, api_key: String) -> Result<(), ApiError> {
-        Ok(self.inner.set_api_key(provider, api_key).await?)
     }
 
     // ── Sessions ──

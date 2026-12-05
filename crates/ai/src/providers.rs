@@ -32,8 +32,9 @@ use roci_core::models::registry::keys::{ModelRef, make_model_key, parse_model_ke
 use roci_core::models::registry::records::ModelChoice;
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
-    APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, ResolvedModel, get_default_base_url, is_local_provider,
-    list_model_sources, resolve_model, resolve_provider_model,
+    APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, REMOTE_OLLAMA_PROVIDER, ResolvedModel, find_local_server,
+    find_provider_entry, find_server_app, is_local_provider, list_model_sources, read_provider_credentials,
+    resolve_model, resolve_provider_model,
 };
 use roci_core::models::registry::{ModelProvider, SettingValues, get_setting_text};
 use roci_core::models::status::ModelStatus;
@@ -84,9 +85,10 @@ pub fn is_managed_sdk(provider: &str) -> bool {
     MANAGED_SDK_PROVIDERS.contains(&provider)
 }
 
-/// Whether the app can list the provider's models (and so test its key): a managed client, or a base URL to call.
+/// Whether the app can list the provider's models (and so test its key): it has a base URL to call (its own, or the
+/// catalog's).
 pub fn can_list_models(provider: &ModelProvider) -> bool {
-    is_managed_sdk(&provider.provider) || provider.settings.iter().any(|s| s["key"].as_str() == Some("base-url"))
+    !read_provider_credentials(provider).1.is_empty()
 }
 
 /// A selection saved as a bare model id becomes its key, on the provider that id ran on: the first active one listing it.
@@ -292,7 +294,10 @@ pub fn to_ai_error(error: ProviderError) -> Error {
     if let Some(status) = error.provider_response_status() {
         let body = error.provider_response_body().unwrap_or_default().to_string();
         return match status.as_u16() {
-            401 | 403 => Error::Unauthorized(format!("{status}: {body}")),
+            401 | 403 => Error::Unauthorized {
+                provider: String::new(),
+                message: format!("{status}: {body}"),
+            },
             429 => Error::Provider(format!("rate limited ({status}): {body}")),
             _ if is_context_overflow(&error) => Error::ContextTooLong(body),
             400 => Error::Provider(format!("rejected: {}", first_sentence(&body))),
@@ -304,7 +309,10 @@ pub fn to_ai_error(error: ProviderError) -> Error {
     }
     match error {
         ProviderError::Http(_) | ProviderError::Stalled(_) => Error::Network(error.to_string()),
-        ProviderError::InvalidAuthentication(_) => Error::Unauthorized(error.to_string()),
+        ProviderError::InvalidAuthentication(_) => Error::Unauthorized {
+            provider: String::new(),
+            message: error.to_string(),
+        },
         // The model can't do what was asked: the user picks another in Settings.
         ProviderError::UnsupportedOption(option) => Error::Core(roci_core::Error::setup_required(
             roci_core::Recovery::ChooseModel {
@@ -435,7 +443,7 @@ pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions, runtimes: 
 /// Whether the provider is a server app that takes a JSON schema but doesn't hold its models' replies to it (Ollama):
 /// the schema then also goes into the instructions.
 pub fn ignores_schema(resolved: &ResolvedModel) -> bool {
-    openai_compatible::find_server_app(&resolved.provider, resolved.provider_config.server_app.as_deref())
+    find_server_app(&resolved.provider, resolved.provider_config.server_app.as_deref())
         .is_some_and(|app| app.ignores_schema)
 }
 
@@ -788,12 +796,18 @@ pub enum ListStyle {
     LlamaServer,
 }
 
-/// Providers whose list isn't OpenAI-style; any other provider, and any server not recognised, lists OpenAI-style.
+/// Providers whose list isn't OpenAI-style (Gemini, Ollama here or remote, LM Studio on its port); any other provider,
+/// and any server not recognised, lists OpenAI-style.
 fn find_named_style(provider: &str) -> Option<ListStyle> {
-    match provider {
-        "gemini" => Some(ListStyle::Gemini),
-        "local:ollama" => Some(ListStyle::Ollama),
-        "local:lmstudio" => Some(ListStyle::Lmstudio),
+    if provider == "gemini" {
+        return Some(ListStyle::Gemini);
+    }
+    if provider == REMOTE_OLLAMA_PROVIDER {
+        return Some(ListStyle::Ollama);
+    }
+    match find_local_server(provider)?.server_app {
+        "ollama" => Some(ListStyle::Ollama),
+        "lmstudio" => Some(ListStyle::Lmstudio),
         _ => None,
     }
 }
@@ -807,7 +821,7 @@ pub(crate) const OPENAI_MODELS_PATH: &str = "/models";
 /// Where and how to ask for a model list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListConnection {
-    /// The API base URL as saved (`https://api.openai.com/v1`, `http://127.0.0.1:11434/v1`).
+    /// The API base URL as saved (`https://api.openai.com/v1`, `http://127.0.0.1:1234/v1`).
     pub base_url: String,
     pub api_key: Option<String>,
     pub headers: Vec<(String, String)>,
@@ -842,9 +856,10 @@ pub(crate) async fn get_json(url: &str, connection: &ListConnection) -> Result<V
     let status = response.status();
     if !status.is_success() {
         let reason = format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or_default());
-        return Err(match status.as_u16() {
-            401 | 403 => Error::Unauthorized(reason),
-            _ => Error::Provider(reason),
+        return Err(Error::Refused {
+            provider: String::new(),
+            status: status.as_u16(),
+            message: reason,
         });
     }
     response.json().await.map_err(|e| Error::InvalidOutput(e.to_string()))
@@ -954,47 +969,38 @@ pub async fn list_models(provider: &str, connection: &ListConnection) -> Result<
     }
 }
 
-/// Model-list base URLs for providers that have a known API endpoint.
-const PROVIDER_BASE_URLS: &[(&str, &str)] = &[
-    ("openai", "https://api.openai.com/v1"),
-    ("anthropic", "https://api.anthropic.com/v1"),
-    ("gemini", "https://generativelanguage.googleapis.com/v1beta"),
-];
-
 /// A saved provider's models from its list (Test, Add): its key in both Authorization and x-api-key for compatibility.
-/// A refusal is `Unauthorized` (401, 403) or `Provider`; an unreachable server is `Network`.
+/// A refusal is `Refused` (with its status) naming the provider; an unreachable server is `Network`.
 pub async fn fetch_provider_models(provider: &ModelProvider) -> Result<Vec<ListedModel>> {
-    let api_key = provider
-        .api_key
-        .clone()
-        .filter(|k| !k.is_empty())
-        .ok_or_else(|| Error::Unauthorized(format!("API key required for {} model listing", provider.provider)))?;
-    let base_url = provider
-        .base_url
-        .clone()
-        .filter(|u| !u.is_empty())
-        .or_else(|| {
-            PROVIDER_BASE_URLS
-                .iter()
-                .find(|(p, _)| *p == provider.provider)
-                .map(|(_, url)| (*url).to_string())
-        })
-        .or_else(|| get_default_base_url(&provider.provider).map(str::to_string))
-        .ok_or_else(|| Error::InvalidInput(format!("{} requires a base URL to be configured", provider.provider)))?;
-    let headers = vec![
-        ("Content-Type".to_string(), "application/json".to_string()),
-        ("Authorization".to_string(), format!("Bearer {api_key}")),
-        ("x-api-key".to_string(), api_key.clone()),
-    ];
+    let id = provider.provider.as_str();
+    let (api_key, base_url) = read_provider_credentials(provider);
+    let needs_key = !is_local_provider(id) && find_provider_entry(id).is_none_or(|entry| entry.needs_key);
+    if needs_key && api_key.is_empty() {
+        return Err(Error::Unauthorized {
+            provider: id.to_string(),
+            message: format!("API key required for {id} model listing"),
+        });
+    }
+    if base_url.is_empty() {
+        return Err(Error::InvalidInput(format!(
+            "{id} requires a base URL to be configured"
+        )));
+    }
+    let mut headers = vec![("Content-Type".to_string(), "application/json".to_string())];
+    if !api_key.is_empty() {
+        headers.push(("Authorization".to_string(), format!("Bearer {api_key}")));
+        headers.push(("x-api-key".to_string(), api_key.clone()));
+    }
     let connection = ListConnection {
         base_url,
-        api_key: Some(api_key),
+        api_key: (!api_key.is_empty()).then_some(api_key),
         headers,
         timeout: None,
     };
-    list_models(&provider.provider, &connection).await.inspect_err(|error| {
-        tracing::error!("fetching models failed for {}: {error}", provider.provider);
-    })
+    list_models(id, &connection)
+        .await
+        .map_err(|error| error.for_provider(id))
+        .inspect_err(|error| tracing::error!("fetching models failed for {id}: {error}"))
 }
 
 /// A local HTTP server for tests: it answers each request with the next scripted reply (or the reply for its path) and
@@ -1218,7 +1224,7 @@ mod tests {
         assert!(can_list_models(&provider("openai", true, &[])));
         let mut server = provider("local:x", true, &[]);
         assert!(!can_list_models(&server));
-        server.settings = vec![json!({ "key": "base-url", "controller_props": { "value": "" } })];
+        server.base_url = Some("http://127.0.0.1:9000/v1".into());
         assert!(can_list_models(&server));
     }
 
@@ -1435,7 +1441,10 @@ mod tests {
         assert!(request.header("authorization").is_some_and(|v| v == "Bearer sk-1"));
         assert!(request.header("x-api-key").is_some_and(|v| v == "sk-1"));
         let refused = fetch_provider_models(&saved).await;
-        assert!(matches!(refused, Err(Error::Unauthorized(_))));
+        assert!(
+            matches!(&refused, Err(Error::Refused { provider, status: 401, .. }) if provider == "openrouter"),
+            "{refused:?}"
+        );
         let keyless = ModelProvider { api_key: None, ..saved };
         assert!(fetch_provider_models(&keyless).await.is_err());
     }

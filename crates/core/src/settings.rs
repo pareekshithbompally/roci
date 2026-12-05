@@ -24,11 +24,12 @@ use crate::Result;
 use crate::events::Event;
 use crate::store::Store;
 use default_models::DefaultModelsChange;
+use engine::EngineChange;
 use general::GeneralChange;
 use integrations::{IntegrationChange, IntegrationKind};
 use notification_prefs::NotificationsChange;
 use patch::{Patch, write_patches};
-use providers::{ProviderRow, ProviderUpsertInput};
+use providers::{ProviderChange, ProviderRow, ProviderRowEdit, ProviderUpsertInput};
 use values::{SettingValues, SettingsSetInput, read_setting_values};
 
 /// Every saved setting, each value's JSON read.
@@ -72,6 +73,11 @@ pub async fn update_notifications(store: &Store, change: NotificationsChange) ->
     Ok(())
 }
 
+pub async fn update_engine(store: &Store, change: EngineChange) -> Result<()> {
+    update_settings(store, move |_| change.to_patches()).await?;
+    Ok(())
+}
+
 pub async fn update_integration(store: &Store, kind: IntegrationKind, change: IntegrationChange) -> Result<()> {
     update_settings(store, move |_| change.to_patches(kind)).await?;
     Ok(())
@@ -97,7 +103,42 @@ pub async fn list_providers(store: &Store) -> Result<Vec<ProviderRow>> {
         .await
 }
 
-/// Saves a provider, its API key sealed into its row.
+/// Makes one change to a provider's row in one transaction, then announces it (`ProvidersChanged`).
+pub async fn update_provider(store: &Store, change: ProviderChange) -> Result<()> {
+    let provider = change.provider().to_string();
+    edit_provider(store, provider, move |row| change.apply(row)).await?;
+    Ok(())
+}
+
+/// Changes a provider's row by `edit` in one transaction (the backend's own writes: a Test's outcome, a server's
+/// synced models); announces it when anything was written. Returns whether it was.
+pub async fn edit_provider(
+    store: &Store,
+    provider: String,
+    edit: impl FnOnce(&mut ProviderRowEdit) -> Result<()> + Send + 'static,
+) -> Result<bool> {
+    let sealer = store.clone();
+    let name = provider.clone();
+    let changed = store
+        .run_blocking(move |conn| providers::edit_provider(conn, sealer.secrets(), &name, edit))
+        .await?;
+    if changed {
+        store.events().send_event(Event::ProvidersChanged { provider });
+    }
+    Ok(changed)
+}
+
+/// Deletes a provider's row, then announces it.
+pub async fn delete_provider(store: &Store, provider: String) -> Result<()> {
+    let name = provider.clone();
+    store
+        .run_blocking(move |conn| providers::delete_provider(conn, &name))
+        .await?;
+    store.events().send_event(Event::ProvidersChanged { provider });
+    Ok(())
+}
+
+/// Saves a provider whole, its API key sealed into its row (the developer CLI's and tests' seeding).
 pub async fn save_provider(store: &Store, input: ProviderUpsertInput) -> Result<()> {
     let sealer = store.clone();
     store
@@ -567,5 +608,119 @@ mod tests {
         assert_eq!(read_storage_retention(&settings).days.get("recording"), Some(&7));
         assert!(general::read_onboarding(&settings).completed);
         assert!(general::read_haptics(&settings));
+    }
+
+    /// The bug the old app had: each provider edit saved the whole row and lost what the screen didn't hold.
+    #[tokio::test]
+    async fn provider_edits_keep_the_rest_of_the_row() {
+        use providers::{ConnectionCheck, ConnectionFailure, ProviderChange as C};
+        let store = open_test_store();
+        let p = || "openrouter".to_string();
+        let row = |store: &Store| {
+            let store = store.clone();
+            async move {
+                let rows = list_providers(&store).await.unwrap();
+                rows.into_iter().find(|r| r.provider == "openrouter").unwrap()
+            }
+        };
+        update_provider(
+            &store,
+            C::SetApiKey {
+                provider: p(),
+                key: "sk-1".into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(row(&store).await.active, "the first key turns the provider on");
+        update_provider(
+            &store,
+            C::SetBaseUrl {
+                provider: p(),
+                url: Some("https://proxy.example/v1".into()),
+            },
+        )
+        .await
+        .unwrap();
+        // A field the app doesn't know, and a failed check, written behind the screen's back.
+        let failed = ConnectionCheck {
+            ok: false,
+            at: 1,
+            models: None,
+            failure: Some(ConnectionFailure::Unauthorized),
+        };
+        edit_provider(&store, p(), move |edit| {
+            edit.data.insert("zzUnknown".into(), json!(1));
+            edit.record_check(&failed, &[])
+        })
+        .await
+        .unwrap();
+        update_provider(
+            &store,
+            C::SetActive {
+                provider: p(),
+                on: false,
+            },
+        )
+        .await
+        .unwrap();
+        update_provider(
+            &store,
+            C::AddModel {
+                provider: p(),
+                model: "a".into(),
+            },
+        )
+        .await
+        .unwrap();
+        update_provider(
+            &store,
+            C::AddModel {
+                provider: p(),
+                model: "b".into(),
+            },
+        )
+        .await
+        .unwrap();
+        update_provider(
+            &store,
+            C::RemoveModel {
+                provider: p(),
+                model: "a".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+        let saved = row(&store).await;
+        let data: Value = serde_json::from_str(saved.data.as_deref().unwrap()).unwrap();
+        assert_eq!(saved.api_key.as_deref(), Some("sk-1"));
+        assert_eq!(saved.base_url.as_deref(), Some("https://proxy.example/v1"));
+        assert!(!saved.active);
+        assert_eq!(data["models"], json!([{ "id": "b", "name": "b" }]));
+        assert_eq!(data["zzUnknown"], json!(1));
+        assert_eq!(data["connection_check"]["failure"]["kind"], "unauthorized");
+
+        // A new key clears the check; plain http to another computer is refused and nothing is written.
+        update_provider(
+            &store,
+            C::SetApiKey {
+                provider: p(),
+                key: "sk-2".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let data: Value = serde_json::from_str(row(&store).await.data.as_deref().unwrap()).unwrap();
+        assert!(data.get("connection_check").is_none());
+        let refused = update_provider(
+            &store,
+            C::SetBaseUrl {
+                provider: "ollama".into(),
+                url: Some("http://10.0.0.2:11434".into()),
+            },
+        )
+        .await;
+        assert_eq!(refused.unwrap_err().code(), "needs_https");
     }
 }

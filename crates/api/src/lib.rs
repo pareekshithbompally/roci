@@ -60,6 +60,7 @@ pub use logging::start_logging;
 pub use mcp::run_mcp_relay;
 pub use meetings::ImportInput;
 pub use models::LocalModelInfo;
+pub use providers::{AddServerOutcome, EngineSettingsView, ProviderModel, ProviderSetting, ProviderSettings};
 pub use recording::RecordInput;
 pub use sessions::SessionItem;
 pub use settings::{NotificationKindOffer, NotificationSettings};
