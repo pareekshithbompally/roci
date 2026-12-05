@@ -122,11 +122,12 @@ struct DefaultModelsSettingsView: View {
                     help: model.playing ? String(localized: "Stop the sample") : String(localized: "Play a sample"),
                     tone: .accent
                 ) { Task { await model.playSample() } }
-                Picker(String(localized: "Voice"), selection: .saving(model.voice, model.setVoice)) {
+                SelectionMenu(selection: .saving(model.voice, model.setVoice)) { option in
                     ForEach(model.voices) { voice in
-                        Text([voice.name, voice.detail].compactMap(\.self).joined(separator: " · "))
-                            .tag(String?.some(voice.id))
+                        option(voice.id) { MenuOption(voice.name, detail: voice.detail) }
                     }
+                } label: {
+                    Text(model.voices.first { $0.id == model.voice }?.name ?? String(localized: "Default"))
                 }
                 .settingsMenu()
                 .disabled(model.voices.isEmpty)
