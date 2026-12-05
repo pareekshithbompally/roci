@@ -2,13 +2,28 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Providers: cloud providers and servers with their status; one opens to its connection and models.
+/// Settings › Providers: this device, the cloud services, remote Ollama, and the OpenAI-compatible servers, each
+/// opening to its page.
 struct ProvidersSettingsView: View {
     @Bindable var model: ProvidersViewModel
+    let onDevice: OnDeviceViewModel
     let header: PaneHeader
+    /// Opens a page on the pane's navigation stack (a server just added or saved).
+    let open: (ProvidersViewModel.Route) -> Void
+    @State private var addingServer = false
 
     var body: some View {
         SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
+            SettingsSection(
+                footer: String(
+                    localized:
+                        "Models that run on this device: private, work offline and cost nothing per use, at the speed of your hardware."
+                )
+            ) {
+                SettingsLink(
+                    String(localized: "On this device"), glyph: .logo(BrandLogo.provider("on-device")),
+                    value: ProvidersViewModel.Route.onDevice)
+            }
             SettingsSection(
                 String(localized: "Cloud"),
                 footer: String(
@@ -16,52 +31,84 @@ struct ProvidersSettingsView: View {
                         "Hosted models, reached with your own API key and paid to the provider per use. The fastest and most capable; your key stays encrypted on this device."
                 )
             ) {
-                if model.settings.providers.isEmpty, !model.saving.isLoaded { SettingsPlaceholderRows(count: 6) }
-                ForEach(model.settings.providers) { row($0) }
+                if model.cloud.isEmpty { SettingsPlaceholderRows(count: 6) }
+                ForEach(model.cloud) { row($0) }
             }
             SettingsSection(
-                String(localized: "OpenAI-Compatible"),
-                footer: String(localized: "OpenAI-compatible servers, local or hosted.")
+                footer: String(localized: "An Ollama server on another computer, reached by its address.")
             ) {
+                ForEach(model.remote) { row($0) }
+            }
+            SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
                 // The second part of the data: each row a placeholder until this device's scan, then itself.
-                ForEach(model.settings.servers) { row($0).loading(!model.scanned) }
+                ForEach(model.settings.servers) { server in
+                    Button {
+                        Task { if let id = await model.save(server: server) { onOpen(.provider(id)) } }
+                    } label: {
+                        SettingsRow(
+                            server.title, detail: server.serverApp == nil ? nil : server.host,
+                            glyph: .logo(BrandLogo.provider(server.logo))
+                        ) {
+                            StatusBadge(ProviderWords.status(server), tone: ProviderWords.tone(server))
+                            Chevron()
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .loading(!model.scanned)
+                }
                 if model.settings.servers.isEmpty, !model.scanned { SettingsPlaceholderRows(count: 1) }
+                SettingsAction(String(localized: "Add Server")) { addingServer = true }
                 SettingsAction(
-                    String(localized: "Rescan"), isBusy: !model.scanned || model.rescanning,
+                    String(localized: "Rescan"), isBusy: model.rescanning || !model.scanned,
                     busyTitle: String(localized: "Rescanning…")
                 ) { Task { await model.rescan() } }
             }
         }
-        .navigationDestination(for: String.self) { ProviderDetailView(model: model, provider: $0) }
+        .navigationDestination(for: ProvidersViewModel.Route.self) { route in
+            switch route {
+            case .provider(let id):
+                if model.row(id)?.kind == .server {
+                    ServerProviderView(model: model, provider: id)
+                } else {
+                    CloudProviderView(model: model, provider: id)
+                }
+            case .onDevice: OnDeviceView(model: onDevice)
+            }
+        }
+        .sheet(isPresented: $addingServer) {
+            AddServerSheet(model: model) { id in
+                addingServer = false
+                if let id { onOpen(.provider(id)) }
+            }
+        }
         .task { await model.load() }
     }
 
+    private func onOpen(_ route: ProvidersViewModel.Route) { open(route) }
+
+    private var serversFooter: String {
+        model.scanned && model.settings.servers.isEmpty
+            ? String(
+                localized: "Nothing running? Start Ollama or LM Studio, then rescan, or add a server by its address.")
+            : String(localized: "OpenAI-compatible servers, local or hosted.")
+    }
+
     private func row(_ provider: ProviderSetting) -> some View {
-        SettingsLink(provider.title, glyph: .logo(BrandLogo.provider(provider.logo)), value: provider.provider) {
-            StatusBadge(ProviderStatusText.title(provider.status), tone: ProviderStatusText.tone(provider))
+        SettingsLink(
+            provider.title, glyph: .logo(BrandLogo.provider(provider.logo)),
+            value: ProvidersViewModel.Route.provider(provider.provider)
+        ) {
+            StatusBadge(ProviderWords.status(provider), tone: ProviderWords.tone(provider))
         }
     }
 }
 
-/// A provider's status in words and colour.
-enum ProviderStatusText {
-    static func title(_ status: ProviderStatus) -> String {
-        switch status {
-        case .off: String(localized: "Off")
-        case .needsKey: String(localized: "Needs key")
-        case .needsBaseUrl: String(localized: "Needs address")
-        case .cantConnect: String(localized: "Can't connect")
-        case .on: String(localized: "On")
-        case .notRunning: String(localized: "Not running")
-        case .models(let count): String(localized: "\(count) models")
-        }
-    }
-
-    static func tone(_ provider: ProviderSetting) -> StatusBadge.Tone {
-        switch provider.status {
-        case .on: .success
-        case .models: provider.active ? .success : .neutral
-        case .off, .needsKey, .needsBaseUrl, .cantConnect, .notRunning: .neutral
-        }
+/// The chevron a row that opens a page ends with (as `SettingsLink` draws it).
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: IconSize.xSmall))
+            .foregroundStyle(Palette.tertiaryText)
     }
 }

@@ -2,21 +2,25 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Providers: the rows Rust reads (catalog, saved rows, statuses), changed one field at a time.
+/// Settings › Providers: the rows Rust reads (catalog, saved rows, statuses, checks), changed one field at a time. Every
+/// rule (status, what a key or URL change clears, address checks) is Rust's; this sends changes and shows the result.
 @Observable @MainActor
 public final class ProvidersViewModel {
-    public enum Test: Equatable, Sendable {
-        case idle, checking
-        case done(ConnectionCheck)
+    /// Where a provider row leads.
+    public enum Route: Hashable, Sendable {
+        case provider(String)
+        case onDevice
     }
 
     public private(set) var settings = ProviderSettings()
-    /// The open provider's key and base URL, as typed.
-    public var key = ""
-    public var baseURL = ""
-    public private(set) var test: Test = .idle
-    /// Models the open provider lists (Add Model).
-    public private(set) var offered: [ListedModel] = []
+    /// This device's known ports were scanned: the servers section is complete.
+    public private(set) var scanned = false
+    public private(set) var rescanning = false
+    /// The provider whose Test Connection is running.
+    public private(set) var testing: String?
+    /// Models the open provider lists (Add Model); nil until asked.
+    public private(set) var offered: [ListedModel]?
+    public private(set) var offeredFailure: String?
     /// The last failed load or save, shown under the pane's header.
     public let saving = SaveTracker()
 
@@ -26,17 +30,20 @@ public final class ProvidersViewModel {
         self.client = client
     }
 
-    /// This device's known ports were scanned: the servers section is complete.
-    public private(set) var scanned = false
+    public var cloud: [ProviderSetting] { settings.providers.filter { $0.kind == .cloud } }
+    public var remote: [ProviderSetting] { settings.providers.filter { $0.kind == .remote } }
+
+    public func row(_ provider: String) -> ProviderSetting? {
+        (settings.providers + settings.servers).first { $0.provider == provider }
+    }
+
+    // MARK: Loading
 
     /// The saved and catalog rows first, then the servers once this device is scanned.
     public func load() async {
         await saving.load { settings = try await client.listProviderSettings(scanThisDevice: false) }
-        await rescan()
+        if !scanned { await rescan() }
     }
-
-    /// A Rescan is running.
-    public private(set) var rescanning = false
 
     /// Scans this device's known ports for servers (Rescan).
     public func rescan() async {
@@ -52,39 +59,24 @@ public final class ProvidersViewModel {
         await saving.run { settings = try await client.listProviderSettings(scanThisDevice: false) }
     }
 
-    public func row(_ provider: String) -> ProviderSetting? {
-        (settings.providers + settings.servers).first { $0.provider == provider }
-    }
-
-    /// Opens a provider's detail: its key and base URL.
-    public func open(_ provider: String) async {
-        test = .idle
-        offered = []
-        key = row(provider)?.apiKey ?? ""
-        baseURL = row(provider)?.baseUrl ?? ""
-    }
+    // MARK: Changes
 
     public func setEnabled(_ on: Bool, for provider: String) async {
         await change(.setActive(provider: provider, on: on))
     }
 
-    public func saveKey(for provider: String) async {
+    public func setKey(_ key: String, for provider: String) async {
+        guard key != (row(provider)?.apiKey ?? "") else { return }
         await change(.setApiKey(provider: provider, key: key))
     }
 
-    public func saveBaseURL(for provider: String) async {
-        await change(.setBaseUrl(provider: provider, url: baseURL))
+    public func setBaseURL(_ url: String, for provider: String) async {
+        guard url != (row(provider)?.baseUrl ?? "") else { return }
+        await change(.setBaseUrl(provider: provider, url: url))
     }
 
-    /// Asks the provider for its models: proves the key works, saves the outcome, and lists what can be added.
-    public func testConnection(_ provider: String) async {
-        test = .checking
-        let ok = await saving.run { test = .done(try await client.testProvider(provider)) }
-        if !ok { test = .idle }
-        if case .done(let check) = test, check.ok {
-            offered = (try? await client.listProviderModels(provider)) ?? []
-        }
-        await refresh()
+    public func setServerApp(_ app: String?, for provider: String) async {
+        await change(.setServerApp(provider: provider, app: app))
     }
 
     public func addModel(_ id: String, to provider: String) async {
@@ -93,6 +85,80 @@ public final class ProvidersViewModel {
 
     public func removeModel(_ id: String, from provider: String) async {
         await change(.removeModel(provider: provider, model: id))
+    }
+
+    public func rename(_ model: String, of provider: String, to name: String) async {
+        await change(.renameModel(provider: provider, model: model, name: name))
+    }
+
+    /// Flips one feature of a model (its ⋯ menu): saves the opposite of what it shows now.
+    public func toggle(_ feature: ModelFeature, of model: ProviderModel, on provider: String) async {
+        let has = model.features.contains { $0.feature == feature }
+        await change(.setModelOverride(provider: provider, model: model.id, feature: feature, value: !has))
+    }
+
+    /// Opens a detected server that isn't saved yet: saves it first, as the old app did.
+    public func save(server: ProviderSetting) async -> String? {
+        guard !server.saved, let address = server.baseUrl else { return server.provider }
+        var saved: String?
+        await saving.run {
+            if case .saved(let provider) = try await client.addLocalServer(address: address, requireAnswer: false) {
+                saved = provider
+            }
+        }
+        await refresh()
+        return saved
+    }
+
+    // MARK: Test Connection, Add Model, Add Server
+
+    /// Lists the provider's models: proves the key works and saves the outcome, which the Status row shows.
+    public func test(_ provider: String) async {
+        testing = provider
+        await saving.run { _ = try await client.testProvider(provider) }
+        testing = nil
+        await refresh()
+    }
+
+    /// What Add Model offers: the provider's list, tested first when it never was or last failed.
+    public func loadOffered(_ provider: String) async {
+        offered = nil
+        offeredFailure = nil
+        if row(provider)?.check?.ok != true { await test(provider) }
+        do {
+            offered = try await client.listProviderModels(provider)
+        } catch let error as ClientError {
+            offered = []
+            offeredFailure = error.text
+        } catch {}
+    }
+
+    /// Add Server: saves the server at `address` (it must answer); returns its provider id, or the sentence to show.
+    public func addServer(_ address: String) async -> Result<String, AddServerFailure> {
+        do {
+            switch try await client.addLocalServer(address: address, requireAnswer: true) {
+            case .saved(let provider):
+                await refresh()
+                return .success(provider)
+            case .invalid: return .failure(.init(String(localized: "“\(address)” isn’t a valid address.")))
+            case .needsHttps:
+                return .failure(
+                    .init(
+                        String(
+                            localized:
+                                "A server on another computer needs an https:// address, such as the one tailscale serve gives it."
+                        )))
+            case .noAnswer(let baseUrl):
+                return .failure(.init(String(localized: "No OpenAI-compatible server answered at \(baseUrl).")))
+            }
+        } catch {
+            return .failure(.init(String(localized: "Could not add that server")))
+        }
+    }
+
+    public struct AddServerFailure: Error, Sendable {
+        public let sentence: String
+        init(_ sentence: String) { self.sentence = sentence }
     }
 
     private func change(_ change: ProviderChange) async {
