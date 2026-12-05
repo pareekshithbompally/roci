@@ -23,7 +23,8 @@ public enum AppEvent: Sendable, Hashable {
     case sourceIndexed(ownerKind: String, ownerId: String, state: String)
     case indexRebuilt
     case modelDownloadProgressed(modelId: String, downloadedBytes: Int, totalBytes: Int)
-    case modelDownloadFinished(modelId: String, error: String?)
+    /// `cancelled`: the user stopped it (not a failure).
+    case modelDownloadFinished(modelId: String, error: String?, cancelled: Bool)
     case modelLoadStarted(modelId: String)
     case modelLoadChanged(modelId: String, loaded: Bool)
     case modelFactsUpdated

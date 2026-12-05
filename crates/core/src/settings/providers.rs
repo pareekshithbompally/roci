@@ -212,6 +212,8 @@ pub enum ProviderStatus {
     NotRunning,
     /// A server that answered, listing `count` models.
     Models { count: u64 },
+    /// A server not probed this time: its status is the last probe's.
+    Unchecked,
 }
 
 /// A cloud or remote provider's status, checked in the old app's order: off, no key (or no address), last check

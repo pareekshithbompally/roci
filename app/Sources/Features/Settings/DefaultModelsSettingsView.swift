@@ -103,14 +103,11 @@ struct DefaultModelsSettingsView: View {
                 .settingsMenu()
             }
             SettingsRow(String(localized: "Voice")) {
-                Button {
-                    Task { await model.playSample() }
-                } label: {
-                    Image(systemName: model.playing ? "stop.fill" : "play.fill")
-                }
-                .help(model.playing ? String(localized: "Stop the sample") : String(localized: "Play a sample"))
-                .accessibilityLabel(
-                    model.playing ? String(localized: "Stop the sample") : String(localized: "Play a sample"))
+                IconButton(
+                    model.playing ? "stop.fill" : "play.fill",
+                    help: model.playing ? String(localized: "Stop the sample") : String(localized: "Play a sample"),
+                    tone: .accent
+                ) { Task { await model.playSample() } }
                 Picker(String(localized: "Voice"), selection: .saving(model.voice, model.setVoice)) {
                     ForEach(model.voices) { voice in
                         Text([voice.name, voice.detail].compactMap(\.self).joined(separator: " · "))
@@ -138,7 +135,7 @@ struct DefaultModelsSettingsView: View {
                 }
                 .settingsMenu()
             }
-            if let embedding = onDevice.models("embedding").first {
+            if let embedding = onDevice.models(.embedding).first {
                 SettingsRow(String(localized: "Search")) {
                     if embedding.installed {
                         SettingsValue(embedding.name)

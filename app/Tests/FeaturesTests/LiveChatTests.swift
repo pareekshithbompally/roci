@@ -45,7 +45,7 @@ struct LiveChatTests {
         default:
             let dir = try #require(environment["LIVE_MODEL_DIR"])
             #expect(try await client.setModelDirectory(dir))
-            let models = try await client.listLocalModels().filter { $0.installed && $0.kind == "chat" }
+            let models = try await client.listLocalModels().filter { $0.installed && $0.kind == .chat }
             print("installed chat models:", models.map(\.id))
             let choices = try await client.listModelChoices(.chat)
             let ready = choices.groups.flatMap(\.choices).filter(\.ready)

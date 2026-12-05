@@ -60,7 +60,12 @@ pub enum Event {
         total_bytes: u64,
     },
     /// A model download finished, failed or was cancelled.
-    ModelDownloadFinished { model_id: String, error: Option<String> },
+    ModelDownloadFinished {
+        model_id: String,
+        error: Option<String>,
+        /// The user cancelled it: not a failure (the partial file stays for a resume).
+        cancelled: bool,
+    },
     /// A local model was loaded or unloaded.
     ModelLoadChanged { model_id: String, loaded: bool },
     /// The in-process engine started loading a local model; `ModelLoadChanged` follows with the outcome (not loaded:

@@ -16,8 +16,7 @@ pub struct LocalModelInfo {
     pub repository: String,
     pub page_url: String,
     pub maker: String,
-    /// `speech`, `voice`, `embedding` or `chat`.
-    pub kind: String,
+    pub kind: LocalModelKind,
     pub streams: bool,
     pub languages: Vec<String>,
     pub detects_language: bool,
@@ -40,7 +39,7 @@ impl From<roci_api::LocalModelInfo> for LocalModelInfo {
             repository: model.repository,
             page_url: model.page_url,
             maker: model.maker,
-            kind: model.kind,
+            kind: model.kind.into(),
             streams: model.streams,
             languages: model.languages,
             detects_language: model.detects_language,
@@ -712,7 +711,11 @@ pub enum ProviderStatus {
     CantConnect,
     On,
     NotRunning,
-    Models { count: u64 },
+    Models {
+        count: u64,
+    },
+    /// Not probed this time: keep the last probe's status.
+    Unchecked,
 }
 
 impl From<core_providers::ProviderStatus> for ProviderStatus {
@@ -726,6 +729,7 @@ impl From<core_providers::ProviderStatus> for ProviderStatus {
             S::On => Self::On,
             S::NotRunning => Self::NotRunning,
             S::Models { count } => Self::Models { count },
+            S::Unchecked => Self::Unchecked,
         }
     }
 }
@@ -999,6 +1003,51 @@ impl From<EngineChange> for core_engine::EngineChange {
             EngineChange::SetMemoryMarginMib { mib } => Self::SetMemoryMarginMib(mib),
             EngineChange::SetCacheRamMib { mib } => Self::SetCacheRamMib(mib),
             EngineChange::SetModelsMax { count } => Self::SetModelsMax(count),
+        }
+    }
+}
+
+/// How much `list_provider_settings` probes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ProviderScan {
+    /// Nothing: instant (after a change); servers come back `Unchecked`.
+    None,
+    /// The saved servers.
+    Saved,
+    /// The saved servers and this device's known ports (Rescan).
+    ThisDevice,
+}
+
+impl From<ProviderScan> for roci_api::ProviderScan {
+    fn from(scan: ProviderScan) -> Self {
+        match scan {
+            ProviderScan::None => Self::None,
+            ProviderScan::Saved => Self::Saved,
+            ProviderScan::ThisDevice => Self::ThisDevice,
+        }
+    }
+}
+
+/// What an on-device model is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum LocalModelKind {
+    /// Speech to text.
+    Speech,
+    /// Text to speech.
+    Voice,
+    /// Search's embeddings.
+    Embedding,
+    Chat,
+}
+
+impl From<roci_core::models::catalog::Kind> for LocalModelKind {
+    fn from(kind: roci_core::models::catalog::Kind) -> Self {
+        use roci_core::models::catalog::Kind as K;
+        match kind {
+            K::Speech => Self::Speech,
+            K::Voice => Self::Voice,
+            K::Embedding => Self::Embedding,
+            K::Chat => Self::Chat,
         }
     }
 }

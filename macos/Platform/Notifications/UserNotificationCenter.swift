@@ -43,7 +43,9 @@ final class UserNotificationCenter: NoticeCenter {
         content.body = notice.body
         content.sound = .default
         content.categoryIdentifier = notice.category ?? ""
-        content.userInfo = notice.userInfo
+        var info: [String: Any] = notice.userInfo
+        if notice.quietInFront { info[NotificationDelegate.quietKey] = true }
+        content.userInfo = info
         do {
             try await center.add(
                 UNNotificationRequest(identifier: notice.id, content: content, trigger: Self.trigger(at)))

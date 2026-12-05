@@ -305,6 +305,7 @@ fn notice(meeting: &CalendarMeeting, at_ms: i64) -> Notice {
         user_info: HashMap::new(),
         // On and off is this watcher's own switch (Settings › Notifications › Meeting reminders).
         kind: None,
+        quiet_in_front: false,
     }
 }
 

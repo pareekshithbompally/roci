@@ -15,8 +15,8 @@ use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
     ProviderEntry, ProviderKind, SERVER_APPS, check_server_address, find_local_server, find_provider_entry,
-    find_server_app, get_provider_kind, get_provider_title, get_server_host, is_loopback, list_model_sources,
-    read_provider_credentials,
+    find_server_app, get_provider_kind, get_provider_title, get_server_host, is_local_provider, is_loopback,
+    list_model_sources, read_provider_credentials,
 };
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::models::registry::{ModelOverrides, ModelProvider, SavedModel};
@@ -95,6 +95,15 @@ pub struct ProviderModel {
     pub overrides: ModelOverrides,
 }
 
+/// How much `list_provider_settings` probes: nothing (instant: after a change), the saved servers, or this device's
+/// known ports too (Rescan).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderScan {
+    None,
+    Saved,
+    ThisDevice,
+}
+
 /// What Add Server did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddServerOutcome {
@@ -147,8 +156,29 @@ impl Backend {
 
     /// Settings › Providers. `scan_this_device` also probes the known apps' ports; saved servers that answer have
     /// their models synced.
-    pub async fn list_provider_settings(&self, scan_this_device: bool) -> ApiResult<ProviderSettings> {
-        let rows = self.list_local_servers(scan_this_device).await?;
+    pub async fn list_provider_settings(&self, scan: ProviderScan) -> ApiResult<ProviderSettings> {
+        let rows = match scan {
+            // No probe: the saved servers as they are; their status is the caller's last probe's (`Unchecked`).
+            ProviderScan::None => {
+                let (_, providers) = self.read_settings_and_providers().await?;
+                providers
+                    .into_iter()
+                    .filter(|p| is_local_provider(&p.provider))
+                    .map(|p| LocalRow {
+                        server: LocalServer {
+                            id: p.provider.clone(),
+                            base_url: read_provider_credentials(&p).1,
+                            running: false,
+                            models: Vec::new(),
+                        },
+                        saved: Some(p),
+                    })
+                    .collect()
+            }
+            ProviderScan::Saved => self.list_local_servers(false).await?,
+            ProviderScan::ThisDevice => self.list_local_servers(true).await?,
+        };
+        let probed = scan != ProviderScan::None;
         let saved = roci_core::settings::list_providers(self.store()).await?;
         let catalog = self.inner.models_dev.get_catalog();
         let find_row = |id: &str| saved.iter().find(|row| row.provider == id);
@@ -164,7 +194,7 @@ impl Backend {
         );
         let servers = rows
             .iter()
-            .map(|row| make_server_setting(&catalog, row, find_row(&row.server.id)))
+            .map(|row| make_server_setting(&catalog, row, find_row(&row.server.id), probed))
             .collect();
         let server_apps = SERVER_APPS
             .iter()
@@ -432,7 +462,12 @@ fn make_provider_setting(
 }
 
 /// A server, detected or saved.
-fn make_server_setting(catalog: &Catalog, local: &LocalRow, row: Option<&ProviderRow>) -> ProviderSetting {
+fn make_server_setting(
+    catalog: &Catalog,
+    local: &LocalRow,
+    row: Option<&ProviderRow>,
+    probed: bool,
+) -> ProviderSetting {
     let id = local.server.id.as_str();
     let saved = row.map(ModelProvider::from_row);
     let app = find_server_app(id, saved.as_ref().and_then(|p| p.server_app.as_deref()));
@@ -460,7 +495,11 @@ fn make_server_setting(catalog: &Catalog, local: &LocalRow, row: Option<&Provide
         testable: false,
         browse_url: None,
         keys_url: None,
-        status: read_server_status(local.server.running, local.server.models.len()),
+        status: if probed {
+            read_server_status(local.server.running, local.server.models.len())
+        } else {
+            ProviderStatus::Unchecked
+        },
         check: None,
         models,
     }

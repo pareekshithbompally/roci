@@ -324,6 +324,7 @@ extension ProviderStatus {
         case .on: self = .on
         case .notRunning: self = .notRunning
         case .models(let count): self = .models(count: Int(count))
+        case .unchecked: self = .unchecked
         }
     }
 }
@@ -490,6 +491,16 @@ extension StorageChange {
         switch self {
         case .setRetention(let retentionClass, let days):
             .setRetention(class: retentionClass.bindings, days: days.map { UInt32(clamping: $0) })
+        }
+    }
+}
+
+extension ProviderScan {
+    var bindings: Bindings.ProviderScan {
+        switch self {
+        case .none: .none
+        case .saved: .saved
+        case .thisDevice: .thisDevice
         }
     }
 }

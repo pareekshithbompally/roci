@@ -30,10 +30,10 @@ struct OnDeviceView: View {
                 }
             }
             if model.hasEngine {
-                modelSection(String(localized: "Chat"), kind: "chat")
-                modelSection(String(localized: "Transcription"), kind: "speech")
-                modelSection(String(localized: "Speech"), kind: "voice")
-                modelSection(String(localized: "Search"), kind: "embedding")
+                modelSection(String(localized: "Chat"), kind: .chat)
+                modelSection(String(localized: "Transcription"), kind: .speech)
+                modelSection(String(localized: "Speech"), kind: .voice)
+                modelSection(String(localized: "Search"), kind: .embedding)
                 directorySection
                 memorySection
             }
@@ -65,7 +65,7 @@ struct OnDeviceView: View {
         return [base, note].compactMap(\.self).joined(separator: " ")
     }
 
-    @ViewBuilder private func modelSection(_ title: String, kind: String) -> some View {
+    @ViewBuilder private func modelSection(_ title: String, kind: LocalModelKind) -> some View {
         let models = model.models(kind)
         if !models.isEmpty {
             SettingsSection(title) {
@@ -241,20 +241,19 @@ struct ModelInfoButton: View {
         } else if local.detectsLanguage {
             facts.append((String(localized: "Languages"), String(localized: "Detects the language")))
         }
-        if local.kind == "speech" {
+        if local.kind == .speech {
             facts.append(
                 (String(localized: "Live"), local.streams ? String(localized: "Yes") : String(localized: "No")))
         }
         return facts
     }
 
-    static func job(_ kind: String) -> String {
+    static func job(_ kind: LocalModelKind) -> String {
         switch kind {
-        case "chat": String(localized: "Chat")
-        case "speech": String(localized: "Transcription")
-        case "voice": String(localized: "Speech")
-        case "embedding": String(localized: "Search")
-        default: kind
+        case .chat: String(localized: "Chat")
+        case .speech: String(localized: "Transcription")
+        case .voice: String(localized: "Speech")
+        case .embedding: String(localized: "Search")
         }
     }
 }

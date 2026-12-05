@@ -132,6 +132,7 @@ struct McpServerSheet: View {
     @State private var trusted = false
     @State private var original: (String, McpServerEntry, Bool)?
     @State private var busy = false
+    @State private var failure: String?
     @State private var confirmingScreens = false
     @State private var confirmingDelete = false
 
@@ -153,7 +154,7 @@ struct McpServerSheet: View {
         FormSheet(
             name == nil ? String(localized: "Add MCP Server") : String(localized: "Edit MCP Server"),
             action: String(localized: "Save"), busyAction: String(localized: "Connecting…"), isBusy: busy,
-            canSubmit: canSave, isDirty: isDirty, onCancel: done, onSubmit: save
+            canSubmit: canSave, isDirty: isDirty, failure: failure, onCancel: done, onSubmit: save
         ) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
@@ -325,10 +326,11 @@ struct McpServerSheet: View {
         cleaned.env = cleaned.env.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
         cleaned.headers = cleaned.headers.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
         Task {
-            let saved = await model.save(
+            // A save or start failure stays in the sheet (the server is saved off), so it can be fixed here.
+            failure = await model.save(
                 name: newName.trimmingCharacters(in: .whitespaces), previous: name, entry: cleaned, trusted: trusted)
             busy = false
-            if saved { done() }
+            if failure == nil { done() }
         }
     }
 }

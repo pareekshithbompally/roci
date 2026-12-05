@@ -49,12 +49,19 @@ public final class DefaultModelsViewModel {
             async let speech = client.listSpeechModels()
             async let sets = client.listDefaultSets()
             async let saved = client.getDefaultModels()
-            chatChoices = ((try? await chat)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
-            imageChoices = ((try? await image)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
-            speakChoices = ((try? await speak)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
+            models = try await saved
+            // Ready models, and the saved one even when it isn't ready (a download pending, its provider off), so
+            // the picker never shows blank.
+            let keep = [models.chatModel, models.analyzeModel]
+            func usable(_ choices: ModelChoices?) -> [ModelChoice] {
+                let all = (choices?.groups.flatMap(\.choices) ?? []) + (choices?.needsSetup ?? [])
+                return all.filter { $0.ready || keep.contains($0.value) }
+            }
+            chatChoices = usable(try? await chat)
+            imageChoices = usable(try? await image)
+            speakChoices = usable(try? await speak)
             speechChoices = (try? await speech) ?? []
             self.sets = (try? await sets) ?? []
-            models = try await saved
             voices = (try? await client.listVoices(engine: models.readAloud.engine)) ?? []
         }
     }
@@ -139,7 +146,10 @@ public final class DefaultModelsViewModel {
         var errorDescription: String? { sentence }
     }
 
+    /// A failed save shows its failure and puts the saved values back.
     private func save(_ change: DefaultModelsChange) async {
-        await saving.run { try await client.updateDefaultModels(change) }
+        if !(await saving.run { try await client.updateDefaultModels(change) }) {
+            if let saved = try? await client.getDefaultModels() { models = saved }
+        }
     }
 }

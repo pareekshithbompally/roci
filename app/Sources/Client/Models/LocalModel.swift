@@ -7,7 +7,7 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
     public var repository: String
     public var pageUrl: URL?
     public var maker: String
-    public var kind: String
+    public var kind: LocalModelKind
     public var streams: Bool
     public var languages: [String]
     public var detectsLanguage: Bool
@@ -27,7 +27,7 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
         repository: String = "",
         pageUrl: URL? = nil,
         maker: String,
-        kind: String,
+        kind: LocalModelKind,
         streams: Bool,
         languages: [String],
         detectsLanguage: Bool,
@@ -60,4 +60,15 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
         self.quant = quant
         self.drafts = drafts
     }
+}
+
+/// What an on-device model is for.
+public enum LocalModelKind: Sendable, Hashable, CaseIterable {
+    /// Speech to text.
+    case speech
+    /// Text to speech.
+    case voice
+    /// Search's embeddings.
+    case embedding
+    case chat
 }

@@ -41,7 +41,7 @@ final class NoticeCenterAdapter: Notifier {
         let center = center
         let mapped = Notice(
             id: notice.id, title: notice.title, body: notice.body, category: notice.category,
-            userInfo: notice.userInfo, kind: notice.kind)
+            userInfo: notice.userInfo, kind: notice.kind, quietInFront: notice.quietInFront)
         let at = atMs.map { Date(unixMs: $0) }
         try PlatformError.bridging { try BlockingCall.run { try await center.show(mapped, at: at) } }
     }

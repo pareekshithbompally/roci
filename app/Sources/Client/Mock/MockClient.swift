@@ -848,7 +848,7 @@ public final class MockClient: BackendClient {
 
     // MARK: Providers (typed rows kept as stored; no rules: statuses and checks are canned)
 
-    public func listProviderSettings(scanThisDevice: Bool) async throws -> ProviderSettings {
+    public func listProviderSettings(scan: ProviderScan) async throws -> ProviderSettings {
         try enter()
         return store.withLock { $0.providerSettings }
     }

@@ -55,7 +55,10 @@ public final class GeneralSettingsViewModel {
         await save(.setImportsAtOnce(count))
     }
 
+    /// A failed save shows its failure and puts the saved values back (the control never shows what wasn't saved).
     private func save(_ change: GeneralChange) async {
-        await saving.run { try await client.updateGeneral(change) }
+        if !(await saving.run { try await client.updateGeneral(change) }) {
+            if let saved = try? await client.getGeneral() { settings = saved }
+        }
     }
 }

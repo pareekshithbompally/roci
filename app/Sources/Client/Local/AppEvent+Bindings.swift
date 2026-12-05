@@ -28,7 +28,8 @@ extension AppEvent {
         case .indexRebuilt: self = .indexRebuilt
         case .modelDownloadProgressed(let id, let done, let total):
             self = .modelDownloadProgressed(modelId: id, downloadedBytes: Int(done), totalBytes: Int(total))
-        case .modelDownloadFinished(let id, let error): self = .modelDownloadFinished(modelId: id, error: error)
+        case .modelDownloadFinished(let id, let error, let cancelled):
+            self = .modelDownloadFinished(modelId: id, error: error, cancelled: cancelled)
         case .modelLoadChanged(let id, let loaded): self = .modelLoadChanged(modelId: id, loaded: loaded)
         case .modelLoadStarted(let id): self = .modelLoadStarted(modelId: id)
         case .modelFactsUpdated: self = .modelFactsUpdated

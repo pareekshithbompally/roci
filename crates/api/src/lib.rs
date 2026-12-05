@@ -69,7 +69,8 @@ pub use personalization::{
     PersonalizationChange, PersonalizationProblem, PersonalizationView, TemplateView, TuningChange, TuningModelView,
 };
 pub use providers::{
-    AddServerOutcome, EngineSettingsView, ProviderModel, ProviderSetting, ProviderSettings, ServerAppOption,
+    AddServerOutcome, EngineSettingsView, ProviderModel, ProviderScan, ProviderSetting, ProviderSettings,
+    ServerAppOption,
 };
 pub use recording::RecordInput;
 pub use sessions::SessionItem;

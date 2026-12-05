@@ -28,8 +28,7 @@ pub struct LocalModelInfo {
     pub repository: String,
     pub page_url: String,
     pub maker: String,
-    /// `speech`, `voice`, `embedding` or `chat`.
-    pub kind: String,
+    pub kind: Kind,
     pub streams: bool,
     pub languages: Vec<String>,
     pub detects_language: bool,
@@ -52,7 +51,7 @@ impl From<ModelStatus> for LocalModelInfo {
             repository: model.repository.into(),
             page_url: model.page_url,
             maker: model.maker.into(),
-            kind: kind_name(model.kind).into(),
+            kind: model.kind,
             streams: model.streams,
             languages: model.languages.iter().map(|l| (*l).to_string()).collect(),
             detects_language: model.detects_language,
@@ -66,15 +65,6 @@ impl From<ModelStatus> for LocalModelInfo {
             quant: model.quant.map(str::to_string),
             drafts: model.drafts,
         }
-    }
-}
-
-fn kind_name(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Speech => "speech",
-        Kind::Voice => "voice",
-        Kind::Embedding => "embedding",
-        Kind::Chat => "chat",
     }
 }
 

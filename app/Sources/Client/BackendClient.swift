@@ -139,8 +139,8 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Providers
 
-    /// Settings › Providers; `scanThisDevice` also probes the known apps' ports (Rescan).
-    func listProviderSettings(scanThisDevice: Bool) async throws -> ProviderSettings
+    /// Settings › Providers; `scan` says how much it probes (nothing after a change; this device on Rescan).
+    func listProviderSettings(scan: ProviderScan) async throws -> ProviderSettings
     /// One change to a provider; the rest of its row is kept.
     func updateProviders(_ change: ProviderChange) async throws
     /// Test Connection: lists the provider's models and saves the outcome.

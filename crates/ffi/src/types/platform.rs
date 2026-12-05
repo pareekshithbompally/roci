@@ -267,6 +267,8 @@ pub struct Notice {
     pub user_info: HashMap<String, String>,
     /// The user-facing kind (a Settings › Notifications switch); None is never muted.
     pub kind: Option<String>,
+    /// Not shown while the app is in front.
+    pub quiet_in_front: bool,
 }
 
 impl From<notifications::Notice> for Notice {
@@ -278,6 +280,7 @@ impl From<notifications::Notice> for Notice {
             category: notice.category,
             user_info: notice.user_info,
             kind: notice.kind,
+            quiet_in_front: notice.quiet_in_front,
         }
     }
 }

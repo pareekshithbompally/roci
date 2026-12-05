@@ -128,7 +128,11 @@ impl Indexer {
         tokio::spawn(async move {
             loop {
                 match events.recv().await {
-                    Ok(Event::ModelDownloadFinished { model_id, error: None }) if is_embedder(&model_id) => {
+                    Ok(Event::ModelDownloadFinished {
+                        model_id,
+                        error: None,
+                        cancelled: false,
+                    }) if is_embedder(&model_id) => {
                         let Some(commands) = commands.upgrade() else { return };
                         let _ = commands.send(Command::EmbedderReady);
                     }
@@ -808,10 +812,12 @@ mod tests {
         store.events().send_event(Event::ModelDownloadFinished {
             model_id: "other".into(),
             error: None,
+            cancelled: false,
         });
         store.events().send_event(Event::ModelDownloadFinished {
             model_id: "embedder".into(),
             error: None,
+            cancelled: false,
         });
         wait_for_state(&mut seen, "m1", "ready").await;
     }

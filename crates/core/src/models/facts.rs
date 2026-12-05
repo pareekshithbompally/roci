@@ -1,6 +1,7 @@
 //! Model facts (modalities, tools, thinking, context) and pricing from models.dev, cached on disk; the app's seed describes
 //! the speech providers' models models.dev doesn't list.
 
+use crate::models::registry::sources::{LOCAL_OLLAMA_PROVIDER, REMOTE_OLLAMA_PROVIDER};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -29,7 +30,9 @@ const PROVIDER_NAME_MAP: &[(&str, &str)] = &[
     ("mistral", "mistral"),
     ("groq", "groq"),
     ("gemini", "google"),
-    ("local:ollama", "ollama-cloud"),
+    // Ollama's hosted models (Ollama (Remote)), and the cloud ones a signed-in local Ollama runs.
+    (REMOTE_OLLAMA_PROVIDER, "ollama-cloud"),
+    (LOCAL_OLLAMA_PROVIDER, "ollama-cloud"),
     ("local:lmstudio", "lmstudio"),
 ];
 

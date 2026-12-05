@@ -33,6 +33,8 @@ pub(crate) fn make_notice(
             .map(|link| HashMap::from([("open".to_string(), link)]))
             .unwrap_or_default(),
         kind: Some(kind.as_str().to_string()),
+        // The old app kept these quiet while it was in front (the work shows on screen).
+        quiet_in_front: true,
     }
 }
 
@@ -70,14 +72,14 @@ pub(crate) fn follow_notices(store: &Store, notifications: &Arc<Notifications>) 
 /// The notice an event calls for, if any.
 fn make_event_notice(event: &Event) -> Option<Notice> {
     match event {
-        Event::ModelDownloadFinished { model_id, error } => {
+        Event::ModelDownloadFinished { cancelled: true, .. } => None,
+        Event::ModelDownloadFinished { model_id, error, .. } => {
             let name = catalog::find_model(model_id).map_or(model_id.as_str(), |m| m.name);
             let (title, body) = match error {
                 None => (
                     format!("{name} is ready"),
                     "It finished downloading and runs on this Mac.".to_string(),
                 ),
-                Some(error) if error.contains("cancel") => return None,
                 Some(error) => (format!("{name} didn’t download"), make_excerpt(error)),
             };
             Some(make_notice(
@@ -109,8 +111,15 @@ mod tests {
         let done = make_event_notice(&Event::ModelDownloadFinished {
             model_id: "x".into(),
             error: None,
+            cancelled: false,
         })
         .unwrap();
+        let cancelled = Event::ModelDownloadFinished {
+            model_id: "x".into(),
+            error: None,
+            cancelled: true,
+        };
+        assert!(make_event_notice(&cancelled).is_none());
         assert_eq!(done.kind.as_deref(), Some("modelDownloads"));
         let hex = make_event_notice(&Event::HexMeetingFinished {
             hex_meeting_id: "h".into(),

@@ -55,12 +55,19 @@ public final class McpViewModel {
         await change(.setActive(name, on: on))
     }
 
-    /// Saves a server from its sheet; returns whether it saved (a failure to start is shown, the server saved off).
-    @discardableResult
-    public func save(name: String, previous: String?, entry: McpServerEntry, trusted: Bool) async -> Bool {
-        let saved = await change(.saveServer(name: name, previous: previous, entry: entry))
-        if saved, row(name)?.trusted != trusted { await change(.setTrusted(name, on: trusted)) }
-        return saved
+    /// Saves a server from its sheet; returns the sentence to show in the sheet (a save or start failure), or nil.
+    public func save(name: String, previous: String?, entry: McpServerEntry, trusted: Bool) async -> String? {
+        var update = McpUpdate()
+        let ok = await saving.run {
+            update = try await client.updateMcp(.saveServer(name: name, previous: previous, entry: entry))
+        }
+        if ok, row(name)?.trusted != trusted {
+            _ = await saving.run { _ = try await client.updateMcp(.setTrusted(name, on: trusted)) }
+        }
+        await refresh()
+        if !ok { return saving.failure }
+        guard !update.failures.isEmpty else { return nil }
+        return update.failures.map { "\($0.name): \($0.value)" }.joined(separator: "\n")
     }
 
     public func delete(_ name: String) async {

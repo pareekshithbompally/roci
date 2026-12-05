@@ -95,6 +95,10 @@ pub struct Notice {
     /// The user-facing kind (a Settings › Notifications switch); `None` is never muted.
     #[serde(default)]
     pub kind: Option<String>,
+    /// Not shown while the app is in front (news of the app's own work: a reply, a recording ready); reminders and
+    /// calls always show.
+    #[serde(default)]
+    pub quiet_in_front: bool,
 }
 
 /// What the user did with a notification: an action id, `open` (clicked the banner) or `dismiss`.
@@ -390,6 +394,7 @@ mod tests {
             category: None,
             user_info: HashMap::new(),
             kind: None,
+            quiet_in_front: false,
         };
         let notifier = Arc::new(FakeNotifier::default());
         let notifications = Notifications::new(Some(notifier.clone()), Events::new());

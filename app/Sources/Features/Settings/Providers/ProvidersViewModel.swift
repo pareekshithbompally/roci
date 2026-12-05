@@ -40,7 +40,7 @@ public final class ProvidersViewModel {
 
     /// The saved and catalog rows first, then the servers once this device is scanned.
     public func load() async {
-        await saving.load { settings = try await client.listProviderSettings(scanThisDevice: false) }
+        await saving.load { settings = try await client.listProviderSettings(scan: .none) }
         if !scanned { await rescan() }
     }
 
@@ -48,14 +48,22 @@ public final class ProvidersViewModel {
     public func rescan() async {
         rescanning = true
         await saving.run(failing: String(localized: "Couldn’t rescan servers")) {
-            settings = try await client.listProviderSettings(scanThisDevice: true)
+            settings = try await client.listProviderSettings(scan: .thisDevice)
         }
         rescanning = false
         scanned = true
     }
 
+    /// Re-reads the rows without probing; each server keeps its last probed status.
     private func refresh() async {
-        await saving.run { settings = try await client.listProviderSettings(scanThisDevice: false) }
+        let previous = settings.servers
+        await saving.run { settings = try await client.listProviderSettings(scan: .none) }
+        for i in settings.servers.indices where settings.servers[i].status == .unchecked {
+            if let old = previous.first(where: { $0.provider == settings.servers[i].provider }) {
+                settings.servers[i].status = old.status
+                if settings.servers[i].models.isEmpty { settings.servers[i].models = old.models }
+            }
+        }
     }
 
     // MARK: Changes

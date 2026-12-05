@@ -189,16 +189,29 @@ struct AdvancedTuningSheet: View {
     }
 
     private func slider(_ range: SamplingRange, value: Double) -> some View {
+        TuningSlider(range: range, saved: value) { new in
+            Task { await model.tune(tuned.id, .sampling(range.key, value: new)) }
+        }
+    }
+}
+
+/// An Advanced slider: follows the drag locally and saves once, when it is let go.
+private struct TuningSlider: View {
+    let range: SamplingRange
+    let saved: Double
+    let save: (Double) -> Void
+    @State private var value = 0.0
+
+    var body: some View {
         let words = PersonalizationWords.sampling(range.key)
-        return SettingsRow(words.label, detail: value.formatted(.number.precision(.fractionLength(0...2)))) {
-            Slider(
-                value: Binding(
-                    get: { value },
-                    set: { new in Task { await model.tune(tuned.id, .sampling(range.key, value: new)) } }),
-                in: range.min...range.max, step: range.step
-            )
+        SettingsRow(words.label, detail: value.formatted(.number.precision(.fractionLength(0...2)))) {
+            Slider(value: $value, in: range.min...range.max, step: range.step) { editing in
+                if !editing, value != saved { save(value) }
+            }
             .frame(width: Layout.settingsField)
             .help(words.help)
         }
+        .onAppear { value = saved }
+        .onChange(of: saved) { _, new in value = new }
     }
 }

@@ -9,7 +9,7 @@ extension LocalModel {
             repository: value.repository,
             pageUrl: URL(string: value.pageUrl),
             maker: value.maker,
-            kind: value.kind,
+            kind: LocalModelKind(value.kind),
             streams: value.streams,
             languages: value.languages,
             detectsLanguage: value.detectsLanguage,
@@ -23,5 +23,16 @@ extension LocalModel {
             quant: value.quant,
             drafts: value.drafts
         )
+    }
+}
+
+extension LocalModelKind {
+    init(_ value: Bindings.LocalModelKind) {
+        switch value {
+        case .speech: self = .speech
+        case .voice: self = .voice
+        case .embedding: self = .embedding
+        case .chat: self = .chat
+        }
     }
 }

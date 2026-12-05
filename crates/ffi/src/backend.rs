@@ -551,8 +551,8 @@ impl Backend {
     // ── Providers ──
 
     /// Settings › Providers. `scan_this_device` also probes the known apps' ports (Rescan).
-    pub async fn list_provider_settings(&self, scan_this_device: bool) -> Result<ProviderSettings, ApiError> {
-        Ok(self.inner.list_provider_settings(scan_this_device).await?.into())
+    pub async fn list_provider_settings(&self, scan: ProviderScan) -> Result<ProviderSettings, ApiError> {
+        Ok(self.inner.list_provider_settings(scan.into()).await?.into())
     }
 
     /// Makes one change to a provider, keeping the rest of its row.

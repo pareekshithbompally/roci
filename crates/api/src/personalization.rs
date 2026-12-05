@@ -191,12 +191,20 @@ impl Backend {
         &self,
         change: PersonalizationChange,
     ) -> ApiResult<Option<PersonalizationProblem>> {
-        let saved = read_personalization(&read_settings(self.store()).await?);
-        let patches = match make_patches(&saved, change) {
-            Ok(patches) => patches,
-            Err(problem) => return Ok(Some(problem)),
-        };
-        update_settings(self.store(), move |_| Ok(patches)).await?;
+        // Built from the value read inside the write's transaction, so two quick edits never overwrite each other.
+        let refused = std::sync::Arc::new(parking_lot::Mutex::new(None));
+        let problem = refused.clone();
+        let written = update_settings(self.store(), move |settings| {
+            make_patches(&read_personalization(settings), change).map_err(|p| {
+                *problem.lock() = Some(p);
+                roci_core::Error::InvalidInput("refused".into())
+            })
+        })
+        .await;
+        if let Some(problem) = refused.lock().take() {
+            return Ok(Some(problem));
+        }
+        written?;
         Ok(None)
     }
 

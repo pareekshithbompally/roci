@@ -344,6 +344,8 @@ pub enum Event {
     ModelDownloadFinished {
         model_id: String,
         error: Option<String>,
+        /// The user cancelled it: not a failure.
+        cancelled: bool,
     },
     ModelLoadChanged {
         model_id: String,
@@ -481,7 +483,15 @@ impl From<core_events::Event> for Event {
                 downloaded_bytes,
                 total_bytes,
             },
-            Core::ModelDownloadFinished { model_id, error } => Self::ModelDownloadFinished { model_id, error },
+            Core::ModelDownloadFinished {
+                model_id,
+                error,
+                cancelled,
+            } => Self::ModelDownloadFinished {
+                model_id,
+                error,
+                cancelled,
+            },
             Core::ModelLoadChanged { model_id, loaded } => Self::ModelLoadChanged { model_id, loaded },
             Core::ModelLoadStarted { model_id } => Self::ModelLoadStarted { model_id },
             Core::ModelFactsUpdated => Self::ModelFactsUpdated,

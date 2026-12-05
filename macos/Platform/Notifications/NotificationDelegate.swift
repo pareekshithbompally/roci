@@ -19,11 +19,15 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Se
         waiting.forEach(target)
     }
 
-    /// Shown while the app is in front too: it only posts what must be seen.
+    /// The notice's mark for "not while the app is in front" (`Notice.quietInFront`).
+    nonisolated static let quietKey = "quietInFront"
+
+    /// Reminders and calls show while the app is in front too; news of its own work (a reply, a recording ready) doesn't:
+    /// it is on screen already.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        notification.request.content.userInfo[Self.quietKey] as? Bool == true ? [] : [.banner, .list, .sound]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

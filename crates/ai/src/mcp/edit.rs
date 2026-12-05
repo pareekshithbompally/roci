@@ -251,6 +251,16 @@ pub fn apply_change(config: &mut Value, change: &McpChange) -> Vec<String> {
                 .unwrap_or_else(|| json!({ "active": true }));
             write_entry(ensure_object(&mut saved), entry);
             servers.insert(name.clone(), saved);
+            // A renamed server keeps its "Always Allow"; the old name keeps none.
+            if let Some(old) = previous.as_ref().filter(|old| *old != name) {
+                let trusted = parse_settings(&Value::Object(root.clone()))
+                    .trusted_servers
+                    .contains(old);
+                set_trusted(root, old, false);
+                if trusted {
+                    set_trusted(root, name, true);
+                }
+            }
             let mut affected = vec![name.clone()];
             affected.extend(previous.iter().filter(|old| *old != name).cloned());
             return affected;

@@ -14,6 +14,7 @@ enum ProviderWords {
         case .on: String(localized: "On")
         case .notRunning: String(localized: "Not running")
         case .models(let count): count == 1 ? String(localized: "1 model") : String(localized: "\(count) models")
+        case .unchecked: String(localized: "Checking…")
         }
     }
 
@@ -26,7 +27,7 @@ enum ProviderWords {
         case .notRunning: provider.saved && provider.active ? .warning : .neutral
         case .needsKey, .needsBaseUrl: .warning
         case .cantConnect: .failure
-        case .off: .neutral
+        case .off, .unchecked: .neutral
         }
     }
 

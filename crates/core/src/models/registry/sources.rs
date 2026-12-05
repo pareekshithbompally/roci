@@ -223,9 +223,12 @@ impl LocalServerEntry {
 
 // Default ports from each engine's docs. llama.cpp's llama-server port is also LocalAI's and MLX's; anything else
 // answering there shows as a generic local server.
+/// Ollama on this device (its known port).
+pub const LOCAL_OLLAMA_PROVIDER: &str = "local:ollama";
+
 pub const LOCAL_SERVERS: &[LocalServerEntry] = &[
     LocalServerEntry {
-        id: "local:ollama",
+        id: LOCAL_OLLAMA_PROVIDER,
         server_app: "ollama",
         port: 11434,
         fingerprint: None,

@@ -129,15 +129,18 @@ impl Models {
                     models.events.send_event(Event::ModelDownloadFinished {
                         model_id: model.id.to_string(),
                         error: None,
+                        cancelled: false,
                     });
                 }
                 Err(error) => {
                     if !matches!(error, Error::Cancelled) {
                         tracing::error!("download of {} failed: {error}", model.id);
                     }
+                    let cancelled = matches!(error, Error::Cancelled);
                     models.events.send_event(Event::ModelDownloadFinished {
                         model_id: model.id.to_string(),
-                        error: Some(error.to_string()),
+                        error: (!cancelled).then(|| error.to_string()),
+                        cancelled,
                     });
                 }
             }

@@ -44,8 +44,8 @@ public final class OnDeviceViewModel {
         follow()
     }
 
-    /// The models of one kind (`chat`, `speech`, `voice`, `embedding`), in the catalog's order.
-    public func models(_ kind: String) -> [LocalModel] { models.filter { $0.kind == kind } }
+    /// The models of one kind, in the catalog's order.
+    public func models(_ kind: LocalModelKind) -> [LocalModel] { models.filter { $0.kind == kind } }
 
     // MARK: Apple Intelligence
 
@@ -55,7 +55,9 @@ public final class OnDeviceViewModel {
             return
         }
         appleIntelligence.enabled = on
-        await saving.run { try await client.updateIntegration(.appleIntelligence, .setEnabled(on)) }
+        if !(await saving.run { try await client.updateIntegration(.appleIntelligence, .setEnabled(on)) }) {
+            if let saved = try? await client.getIntegration(.appleIntelligence) { appleIntelligence = saved }
+        }
     }
 
     // MARK: Downloads
@@ -126,7 +128,8 @@ public final class OnDeviceViewModel {
                 switch event {
                 case .modelDownloadProgressed(let id, let done, let total):
                     progress[id] = total > 0 ? Double(done) / Double(total) : nil
-                case .modelDownloadFinished(let id, let error):
+                case .modelDownloadFinished(let id, let error, _):
+                    // A cancel isn't a failure (the part downloaded stays for a resume).
                     progress[id] = nil
                     if let error { downloadFailures[id] = error }
                     await reloadModels()

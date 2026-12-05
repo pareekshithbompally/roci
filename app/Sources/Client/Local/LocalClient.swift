@@ -503,9 +503,9 @@ public final class LocalClient: BackendClient {
 
     // MARK: Providers
 
-    @concurrent public func listProviderSettings(scanThisDevice: Bool) async throws -> ProviderSettings {
+    @concurrent public func listProviderSettings(scan: ProviderScan) async throws -> ProviderSettings {
         try await ClientError.mapping {
-            ProviderSettings(try await backend.listProviderSettings(scanThisDevice: scanThisDevice))
+            ProviderSettings(try await backend.listProviderSettings(scan: scan.bindings))
         }
     }
 

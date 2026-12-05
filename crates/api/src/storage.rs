@@ -111,7 +111,10 @@ impl Backend {
 
     /// Sets a class's keeping period; the purge follower removes what is now too old.
     pub async fn update_storage(&self, change: StorageChange) -> ApiResult<()> {
-        Ok(roci_core::settings::update_storage(self.store(), change).await?)
+        roci_core::settings::update_storage(self.store(), change).await?;
+        // Removed now, so the figures the screen reads next are current (the follower also re-arms its timer).
+        purge(self.store()).await;
+        Ok(())
     }
 
     /// Deletes everything of one class now (Delete All…), whatever its period.

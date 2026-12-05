@@ -46,14 +46,18 @@ public final class NotificationsSettingsViewModel {
 
     public func setKind(_ kind: NotificationKind, on: Bool) async {
         settings.prefs.on[kind] = on
-        await saving.run { try await client.updateNotifications(.setKind(kind, on: on)) }
+        if !(await saving.run { try await client.updateNotifications(.setKind(kind, on: on)) }) {
+            if let saved = try? await client.getNotifications() { settings = saved }
+        }
     }
 
     public var leadMinutes: Int { settings.prefs.meetingLeadMinutes }
 
     public func setLeadMinutes(_ minutes: Int) async {
         settings.prefs.meetingLeadMinutes = minutes
-        await saving.run { try await client.updateNotifications(.setMeetingLeadMinutes(minutes)) }
+        if !(await saving.run { try await client.updateNotifications(.setMeetingLeadMinutes(minutes)) }) {
+            if let saved = try? await client.getNotifications() { settings = saved }
+        }
     }
 
     /// A kind's switch title.

@@ -42,6 +42,8 @@ public enum ProviderKind: Sendable, Hashable {
 public enum ProviderStatus: Sendable, Hashable {
     case off, needsKey, needsBaseUrl, cantConnect, on, notRunning
     case models(count: Int)
+    /// Not probed this time: the last probe's status stands.
+    case unchecked
 }
 
 /// Why Test Connection failed.
@@ -186,4 +188,14 @@ public enum AddServerOutcome: Sendable, Hashable {
     case invalid
     case needsHttps
     case noAnswer(baseUrl: String)
+}
+
+/// How much reading the providers probes.
+public enum ProviderScan: Sendable, Hashable {
+    /// Nothing: instant (after a change); servers come back `unchecked`.
+    case none
+    /// The saved servers.
+    case saved
+    /// The saved servers and this device's known ports (Rescan).
+    case thisDevice
 }
