@@ -27,6 +27,10 @@ public enum Layout {
     public static let modelCardLogoOverlap: CGFloat = 20
     /// A searchable list inside a sheet (Add Model).
     public static let sheetListHeight: CGFloat = 320
+    /// An editable table on a settings page (Saved Prompts, Memory, Vocabulary), and one in a sheet (an MCP server's
+    /// arguments); their rows scroll inside.
+    public static let pageTableHeight: CGFloat = 260
+    public static let sheetTableHeight: CGFloat = 120
     public static let sidebarMin: CGFloat = 220
     public static let sidebarIdeal: CGFloat = 260
     public static let sidebarMax: CGFloat = 360

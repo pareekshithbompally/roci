@@ -281,13 +281,12 @@ struct McpServerSheet: View {
     ) -> some View {
         EditableList(
             title, items: values.wrappedValue.indices.map(ListSlot.init), emptyText: empty, addHelp: add,
-            removeHelp: remove, onAdd: { values.wrappedValue.append("") },
-            onRemove: { values.wrappedValue.remove(at: $0.id) }, onOpen: { _ in }
-        ) { slot in
-            TextField(placeholder, text: values[slot.id])
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, Spacing.medium)
-                .padding(.vertical, Spacing.xSmall)
+            removeHelp: remove, height: Layout.sheetTableHeight, onAdd: { values.wrappedValue.append("") },
+            onRemove: { values.wrappedValue.remove(at: $0.id) }
+        ) {
+            TableColumn(title) { slot in
+                TextField(placeholder, text: values[slot.id]).labelsHidden()
+            }
         }
     }
 
@@ -297,17 +296,16 @@ struct McpServerSheet: View {
     ) -> some View {
         EditableList(
             title, items: pairs.wrappedValue.indices.map(ListSlot.init), emptyText: empty, addHelp: add,
-            removeHelp: remove, onAdd: { pairs.wrappedValue.append(McpPair(name: "", value: "")) },
-            onRemove: { pairs.wrappedValue.remove(at: $0.id) }, onOpen: { _ in }
-        ) { slot in
-            HStack(spacing: Spacing.small) {
-                TextField(placeholder, text: pairs[slot.id].name)
-                    .textFieldStyle(.roundedBorder)
-                SecureField(String(localized: "Value"), text: pairs[slot.id].value)
-                    .textFieldStyle(.roundedBorder)
+            removeHelp: remove, height: Layout.sheetTableHeight,
+            onAdd: { pairs.wrappedValue.append(McpPair(name: "", value: "")) },
+            onRemove: { pairs.wrappedValue.remove(at: $0.id) }
+        ) {
+            TableColumn(String(localized: "Name")) { slot in
+                TextField(placeholder, text: pairs[slot.id].name).labelsHidden()
             }
-            .padding(.horizontal, Spacing.medium)
-            .padding(.vertical, Spacing.xSmall)
+            TableColumn(String(localized: "Value")) { slot in
+                SecureField(String(localized: "Value"), text: pairs[slot.id].value).labelsHidden()
+            }
         }
     }
 

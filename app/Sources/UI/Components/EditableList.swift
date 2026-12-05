@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// A list the user edits (saved prompts, memories, vocabulary, an MCP server's arguments): a search field once it has
-/// rows, its rows (click selects, double-click or Return opens), an empty line, and + / − under them, as macOS lists
-/// put them (docs/design-system.md §5). Rows are the caller's (`SettingsRow` with a muted detail); adding and editing
-/// open the caller's sheet.
-public struct EditableList<Item: Identifiable, Row: View>: View where Item.ID: Hashable & Sendable {
+/// A list the user edits (saved prompts, memories, vocabulary, an MCP server's arguments), as a native macOS table: a
+/// search field once it has rows, the table with its column headers (click selects, double-click or Return opens,
+/// Delete removes), its empty line, and + / − under it (docs/design-system.md §5). Columns are the caller's; adding and
+/// editing open the caller's sheet, or edit in place in the cells.
+public struct EditableList<Item: Identifiable, Columns: TableColumnContent>: View
+where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.TableColumnSortComparator == Never {
     private let title: String?
     private let footer: String?
     private let items: [Item]
@@ -12,20 +13,23 @@ public struct EditableList<Item: Identifiable, Row: View>: View where Item.ID: H
     private let emptyText: String
     private let addHelp: String
     private let removeHelp: String
+    private let height: CGFloat
     private let matches: (Item, String) -> Bool
     private let onAdd: () -> Void
     private let onRemove: (Item) -> Void
-    private let onOpen: (Item) -> Void
-    private let row: (Item) -> Row
+    private let onOpen: ((Item) -> Void)?
+    private let columns: Columns
     @State private var selection: Item.ID?
     @State private var query = ""
 
-    /// `searchPrompt`: nil for a list without search. `matches`: whether a row matches the typed query.
+    /// `searchPrompt`: nil for a list without search. `matches`: whether a row matches the typed query. `onOpen`: nil
+    /// for a table edited in its cells.
     public init(
         _ title: String? = nil, footer: String? = nil, items: [Item], searchPrompt: String? = nil, emptyText: String,
-        addHelp: String, removeHelp: String, matches: @escaping (Item, String) -> Bool = { _, _ in true },
-        onAdd: @escaping () -> Void, onRemove: @escaping (Item) -> Void, onOpen: @escaping (Item) -> Void,
-        @ViewBuilder row: @escaping (Item) -> Row
+        addHelp: String, removeHelp: String, height: CGFloat = Layout.pageTableHeight,
+        matches: @escaping (Item, String) -> Bool = { _, _ in true }, onAdd: @escaping () -> Void,
+        onRemove: @escaping (Item) -> Void, onOpen: ((Item) -> Void)? = nil,
+        @TableColumnBuilder<Item, Never> columns: () -> Columns
     ) {
         self.title = title
         self.footer = footer
@@ -34,11 +38,12 @@ public struct EditableList<Item: Identifiable, Row: View>: View where Item.ID: H
         self.emptyText = emptyText
         self.addHelp = addHelp
         self.removeHelp = removeHelp
+        self.height = height
         self.matches = matches
         self.onAdd = onAdd
         self.onRemove = onRemove
         self.onOpen = onOpen
-        self.row = row
+        self.columns = columns()
     }
 
     private var shown: [Item] {
@@ -56,45 +61,37 @@ public struct EditableList<Item: Identifiable, Row: View>: View where Item.ID: H
                     .padding(.horizontal, Spacing.medium)
                     .padding(.vertical, Spacing.small)
             }
-            if shown.isEmpty {
-                Text(items.isEmpty ? emptyText : String(localized: "No matches"))
-                    .font(Typography.callout)
-                    .foregroundStyle(Palette.secondaryText)
-                    .frame(maxWidth: .infinity, minHeight: Control.settingsRow)
-            }
-            ForEach(shown) { item in
-                row(item)
-                    .background(item.id == selection ? Palette.pressed : .clear)
-                    .contentShape(.rect)
-                    .onTapGesture(count: 2) { onOpen(item) }
-                    .onTapGesture { selection = item.id }
-                    .accessibilityAddTraits(item.id == selection ? .isSelected : [])
-                    .accessibilityAction { onOpen(item) }
-            }
+            Table(shown, selection: $selection) { columns }
+                .tableStyle(.inset(alternatesRowBackgrounds: true))
+                .scrollContentBackground(.hidden)
+                .contextMenu(forSelectionType: Item.ID.self) { _ in
+                } primaryAction: { ids in
+                    if let onOpen, let item = items.first(where: { ids.contains($0.id) }) { onOpen(item) }
+                }
+                .onDeleteCommand(perform: removeSelected)
+                .overlay {
+                    if shown.isEmpty {
+                        Text(items.isEmpty ? emptyText : String(localized: "No matches"))
+                            .font(Typography.callout)
+                            .foregroundStyle(Palette.secondaryText)
+                    }
+                }
+                .frame(height: height)
             HStack(spacing: Spacing.hairline) {
                 IconButton("plus", help: addHelp, action: onAdd)
-                IconButton("minus", help: removeHelp) {
-                    guard let item = selected else { return }
-                    selection = nil
-                    onRemove(item)
-                }
-                .disabled(selected == nil)
+                IconButton("minus", help: removeHelp, action: removeSelected)
+                    .disabled(selected == nil)
                 Spacer()
             }
             .padding(.horizontal, Spacing.small)
             .padding(.vertical, Spacing.xSmall)
         }
-        .onKeyPress(.return) {
-            guard let item = selected else { return .ignored }
-            onOpen(item)
-            return .handled
-        }
-        .onKeyPress(.delete) {
-            guard let item = selected else { return .ignored }
-            selection = nil
-            onRemove(item)
-            return .handled
-        }
+    }
+
+    private func removeSelected() {
+        guard let item = selected else { return }
+        selection = nil
+        onRemove(item)
     }
 }
 
@@ -113,15 +110,19 @@ struct EditableListSample: Identifiable {
                 EditableListSample(id: 1, name: "Weekly update", detail: "Write my weekly status update…"),
                 EditableListSample(id: 2, name: "Summarise", detail: "Summarise this meeting in five bullets"),
             ], searchPrompt: "Search Prompts", emptyText: "No saved prompts yet. Click + to add one.",
-            addHelp: "Add Prompt", removeHelp: "Delete Prompt", onAdd: {}, onRemove: { _ in }, onOpen: { _ in }
-        ) { item in
-            SettingsRow(item.name, detail: item.detail)
+            addHelp: "Add Prompt", removeHelp: "Delete Prompt", height: Layout.sheetTableHeight, onAdd: {},
+            onRemove: { _ in }, onOpen: { _ in }
+        ) {
+            TableColumn("Name", value: \.name)
+            TableColumn("Prompt", value: \.detail)
         }
         EditableList(
             "Custom Vocabulary", items: [EditableListSample](), emptyText: "No terms yet. Click + to add one.",
-            addHelp: "Add Term", removeHelp: "Remove Term", onAdd: {}, onRemove: { _ in }, onOpen: { _ in }
-        ) { item in
-            SettingsRow(item.name)
+            addHelp: "Add Term", removeHelp: "Remove Term", height: Layout.sheetTableHeight, onAdd: {},
+            onRemove: { _ in }
+        ) {
+            TableColumn("Term", value: \.name)
+            TableColumn("Sounds Like", value: \.detail)
         }
     }
     .frame(width: Layout.settingsColumn)

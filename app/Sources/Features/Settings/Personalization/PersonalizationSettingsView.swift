@@ -228,8 +228,9 @@ struct SavedPromptsView: View {
                 onAdd: { editing = .new },
                 onRemove: { p in Task { await model.change(.deletePrompt(p.id)) } },
                 onOpen: { editing = .edit($0) }
-            ) { prompt in
-                SettingsRow(prompt.name, detail: prompt.prompt).lineLimit(1)
+            ) {
+                TableColumn(String(localized: "Name"), value: \.name).width(min: 100, ideal: 140)
+                TableColumn(String(localized: "Prompt")) { Text($0.prompt).lineLimit(1) }
             }
         }
         .sheet(item: $editing) { target in
@@ -348,15 +349,24 @@ struct MemoryView: View {
                 onAdd: { editing = .new },
                 onRemove: { m in Task { await model.deleteMemory(m.id) } },
                 onOpen: { editing = .edit($0) }
-            ) { memory in
-                SettingsRow(
-                    memory.text,
-                    detail: PersonalizationWords.about(model.entity(of: memory)) + " · "
-                        + memory.updatedAt.formatted(.relative(presentation: .named))
-                ) {
-                    if memory.pinned { Image(systemName: "pin.fill").foregroundStyle(Palette.secondaryText) }
+            ) {
+                TableColumn(String(localized: "Memory")) { memory in
+                    HStack(spacing: Spacing.compact) {
+                        if memory.pinned {
+                            Image(systemName: "pin.fill")
+                                .foregroundStyle(Palette.secondaryText)
+                                .accessibilityLabel(String(localized: "Pinned"))
+                        }
+                        Text(memory.text).lineLimit(1)
+                    }
                 }
-                .lineLimit(2)
+                TableColumn(String(localized: "About")) { Text(PersonalizationWords.about(model.entity(of: $0))) }
+                    .width(min: 80, ideal: 110)
+                TableColumn(String(localized: "Updated")) {
+                    Text($0.updatedAt.formatted(.relative(presentation: .named)))
+                        .foregroundStyle(Palette.secondaryText)
+                }
+                .width(min: 70, ideal: 90)
             }
             if !model.memories.memories.isEmpty {
                 SettingsSection {
@@ -512,8 +522,11 @@ struct VocabularyView: View {
                 onAdd: { editing = .new },
                 onRemove: { t in Task { await model.change(.deleteTerm(t.term)) } },
                 onOpen: { editing = .edit($0) }
-            ) { term in
-                SettingsRow(term.term, detail: term.soundsLike.isEmpty ? nil : term.soundsLike.joined(separator: ", "))
+            ) {
+                TableColumn(String(localized: "Term"), value: \.term).width(min: 100, ideal: 160)
+                TableColumn(String(localized: "Sounds Like")) {
+                    Text($0.soundsLike.joined(separator: ", ")).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                }
             }
         }
         .sheet(item: $editing) { target in TermSheet(model: model, target: target) { editing = nil } }
