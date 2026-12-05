@@ -76,25 +76,34 @@ struct OnDeviceView: View {
                             String(localized: "\(local.name) didn’t download: \(failure)")
                         } ?? size(local.bytes),
                         glyph: .logo(BrandLogo.maker(local.maker))
-                    ) { action(local) }
+                    ) {
+                        ModelInfoButton(model: model, local: local) { deleting = local }
+                        action(local)
+                    }
                 }
             }
         }
     }
 
+    /// Download (accent), its progress with a stop, or Delete (red), as icons.
     @ViewBuilder private func action(_ local: LocalModel) -> some View {
         if let progress = model.progress[local.id] {
-            Button {
-                Task { await model.cancel(local.id) }
-            } label: {
-                Text(progress.map { "■ \(Int($0 * 100))%" } ?? String(localized: "Preparing…"))
-                    .monospacedDigit()
+            HStack(spacing: Spacing.xSmall) {
+                Text(progress.map { "\(Int($0 * 100))%" } ?? String(localized: "Preparing…"))
+                    .font(Typography.monospacedDigits)
+                    .foregroundStyle(Palette.secondaryText)
+                IconButton("stop.circle", help: String(localized: "Cancel download")) {
+                    Task { await model.cancel(local.id) }
+                }
             }
-            .help(String(localized: "Cancel download"))
         } else if local.installed {
-            Button(String(localized: "Delete"), role: .destructive) { deleting = local }
+            IconButton("trash", help: String(localized: "Delete \(local.name)"), tone: .destructive) {
+                deleting = local
+            }
         } else {
-            Button(String(localized: "Download")) { Task { await model.download(local.id) } }
+            IconButton("arrow.down.circle", help: String(localized: "Download \(local.name)"), tone: .accent) {
+                Task { await model.download(local.id) }
+            }
         }
     }
 
@@ -184,6 +193,69 @@ struct OnDeviceView: View {
         case 2: String(localized: "Two")
         case 3: String(localized: "Three")
         default: count.formatted()
+        }
+    }
+}
+
+/// A model's info button: its card in a popover (logo, name, repository, facts, Hugging Face link, Delete).
+struct ModelInfoButton: View {
+    let model: OnDeviceViewModel
+    let local: LocalModel
+    let onDelete: () -> Void
+    @State private var showing = false
+
+    var body: some View {
+        IconButton("info.circle", help: String(localized: "About \(local.name)")) { showing = true }
+            .modelCard(isPresented: $showing) {
+                ModelCard(
+                    glyph: .logo(BrandLogo.maker(local.maker)), name: local.name, repository: local.repository,
+                    facts: facts, link: local.pageUrl.map { (String(localized: "View on Hugging Face"), $0) }
+                ) {
+                    if local.installed {
+                        Button(String(localized: "Delete"), role: .destructive) {
+                            showing = false
+                            onDelete()
+                        }
+                        .tint(Palette.failure)
+                    }
+                }
+            }
+    }
+
+    private var facts: [(label: String, value: String)] {
+        var facts: [(String, String)] = [
+            (String(localized: "Job"), Self.job(local.kind)),
+            (String(localized: "Size"), local.bytes.formatted(.byteCount(style: .file))),
+            (
+                String(localized: "Status"),
+                local.installed
+                    ? String(localized: "Downloaded")
+                    : local.partial ? String(localized: "Partly downloaded") : String(localized: "Not downloaded")
+            ),
+        ]
+        if let context = local.contextTokens {
+            facts.append((String(localized: "Context"), String(localized: "\(context.formatted()) tokens")))
+        }
+        if let quant = local.quant { facts.append((String(localized: "Quantization"), quant)) }
+        if !local.languages.isEmpty {
+            facts.append((String(localized: "Languages"), local.languages.joined(separator: ", ")))
+        } else if local.detectsLanguage {
+            facts.append((String(localized: "Languages"), String(localized: "Detects the language")))
+        }
+        if local.kind == "speech" {
+            facts.append(
+                (String(localized: "Live"), local.streams ? String(localized: "Yes") : String(localized: "No")))
+        }
+        return facts
+    }
+
+    static func job(_ kind: String) -> String {
+        switch kind {
+        case "chat": String(localized: "Chat")
+        case "speech": String(localized: "Transcription")
+        case "voice": String(localized: "Speech")
+        case "embedding": String(localized: "Search")
+        default: kind
         }
     }
 }

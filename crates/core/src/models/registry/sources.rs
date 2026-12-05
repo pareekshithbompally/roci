@@ -38,8 +38,6 @@ const HAS_APPLE_INTELLIGENCE: bool = cfg!(any(target_os = "macos", target_os = "
 pub enum ProviderKind {
     /// A hosted service reached with the user's key.
     Cloud,
-    /// A server on another computer, reached by its address (remote Ollama).
-    Remote,
     /// An OpenAI-compatible server the user runs (`local:…`).
     Server,
     /// Models on this device.
@@ -68,7 +66,7 @@ pub struct ProviderEntry {
     pub testable: bool,
 }
 
-/// The remote Ollama entry's id (an Ollama server on another computer); Ollama on this device is a local server.
+/// Ollama's hosted API (Ollama (Remote)); Ollama on this device is a local server, `local:ollama`.
 pub const REMOTE_OLLAMA_PROVIDER: &str = "ollama";
 
 const fn cloud(
@@ -92,7 +90,7 @@ const fn cloud(
     }
 }
 
-/// The catalog in Settings' order: the cloud services, then remote Ollama.
+/// The catalog in Settings' order.
 pub const PROVIDERS: &[ProviderEntry] = &[
     cloud(
         "openai",
@@ -139,17 +137,18 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "https://console.groq.com/docs/models",
         "https://console.groq.com/keys",
     ),
+    // Ollama's hosted models through its OpenAI-compatible API (docs.ollama.com/api/openai-compatibility); the base URL
+    // can point at another Ollama server instead. Ollama on this device is a local server (`local:ollama`).
     ProviderEntry {
-        id: REMOTE_OLLAMA_PROVIDER,
-        title: "Ollama (Remote)",
         logo: "ollama",
-        kind: ProviderKind::Remote,
-        default_base_url: None,
         edits_base_url: true,
-        needs_key: false,
-        browse_url: Some("https://ollama.com/search"),
-        keys_url: None,
-        testable: true,
+        ..cloud(
+            REMOTE_OLLAMA_PROVIDER,
+            "Ollama (Remote)",
+            "https://ollama.com/v1",
+            "https://ollama.com/search?c=cloud",
+            "https://ollama.com/settings/keys",
+        )
     },
 ];
 
@@ -372,6 +371,9 @@ pub fn is_local_provider(provider: &str) -> bool {
     provider.starts_with(LOCAL_PROVIDER_PREFIX)
 }
 
+/// An Ollama server's name (`local:ollama` and any server named as Ollama), apart from Ollama (Remote).
+const LOCAL_OLLAMA_TITLE: &str = "Ollama (Local)";
+
 /// A provider's name as the user reads it; `providers` names a server's app.
 pub fn get_provider_title(provider: &str, providers: &[ModelProvider]) -> String {
     if provider.is_empty() {
@@ -382,7 +384,12 @@ pub fn get_provider_title(provider: &str, providers: &[ModelProvider]) -> String
             .iter()
             .find(|p| p.provider == provider)
             .and_then(|p| p.server_app.as_deref());
-        return find_server_app(provider, named).map_or_else(|| server.to_string(), |app| app.title.to_string());
+        return match find_server_app(provider, named) {
+            // Beside Ollama (Remote), Ollama on a server is told apart.
+            Some(app) if app.id == "ollama" => LOCAL_OLLAMA_TITLE.to_string(),
+            Some(app) => app.title.to_string(),
+            None => server.to_string(),
+        };
     }
     if let Some(entry) = find_provider_entry(provider) {
         return entry.title.into();
@@ -643,6 +650,8 @@ pub(crate) mod tests {
         ModelStatus {
             id,
             name: "Model",
+            repository: "org/model",
+            page_url: String::new(),
             maker: "maker",
             kind: Kind::Chat,
             streams: false,
@@ -783,7 +792,7 @@ pub(crate) mod tests {
             server_app: Some("lmstudio".into()),
             ..make_provider("local:mac-mini", true, &[])
         };
-        assert_eq!(get_provider_title("local:ollama", &[]), "Ollama");
+        assert_eq!(get_provider_title("local:ollama", &[]), "Ollama (Local)");
         assert_eq!(get_provider_title("local:mac-mini", &[named]), "LM Studio");
         assert_eq!(get_provider_title("local:other", &[]), "other");
         assert_eq!(get_provider_title("xai", &[]), "Xai");
@@ -846,7 +855,7 @@ pub(crate) mod tests {
                 "ollama"
             ]
         );
-        assert_eq!(get_provider_kind("ollama"), ProviderKind::Remote);
+        assert_eq!(get_provider_kind("ollama"), ProviderKind::Cloud);
         assert_eq!(get_provider_kind("local:ollama"), ProviderKind::Server);
         assert_eq!(get_provider_kind("deepgram"), ProviderKind::Cloud);
         assert!(find_provider_entry("deepgram").is_none());

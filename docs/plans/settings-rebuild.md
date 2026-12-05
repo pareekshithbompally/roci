@@ -272,7 +272,11 @@ Spec `settings-specs/providers.md`. All data from `list_provider_settings()`; al
 
 ## Decisions (owner and recorded, 2026-12-05)
 
-- **D1 Ollama — both.** (a) Provider id `ollama`, title "Ollama (Remote)", in a section of its own after Cloud with
+- **D1 Ollama — revised by the owner 2026-12-05:** (a) `ollama` "Ollama (Remote)" is Ollama's hosted API, a regular
+  cloud provider: key required, default base URL `https://ollama.com/v1` (OpenAI-compatible; editable to point at
+  another Ollama server), Test lists `https://ollama.com/api/tags`, keys at `https://ollama.com/settings/keys`; listed
+  in Cloud. (b) Ollama on a server shows as "Ollama (Local)" under OpenAI-Compatible. The text below is the original D1.
+- **D1 Ollama — both (superseded above).** (a) Provider id `ollama`, title "Ollama (Remote)", in a section of its own after Cloud with
   footer "An Ollama server on another computer, reached by its address."; Base URL required (no default; https unless
   loopback, the same rule as Add Server), optional key, Status + Test Connection, models. (b) Local Ollama stays
   `local:ollama`, detected under OpenAI-Compatible.

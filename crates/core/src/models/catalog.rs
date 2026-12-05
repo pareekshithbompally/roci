@@ -70,6 +70,15 @@ pub struct Voice {
 }
 
 impl LocalModel {
+    /// The model's Hugging Face repository (`org/name`), and its page.
+    pub fn repository(&self) -> &'static str {
+        self.source.repository
+    }
+
+    pub fn page_url(&self) -> String {
+        format!("https://huggingface.co/{}", self.source.repository)
+    }
+
     pub fn url(&self, file: &ModelFile) -> String {
         let source = self.source_of(file);
         format!(

@@ -3,6 +3,9 @@ import Foundation
 public struct LocalModel: Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
+    /// Its Hugging Face repository (`org/name`) and that repository's page.
+    public var repository: String
+    public var pageUrl: URL?
     public var maker: String
     public var kind: String
     public var streams: Bool
@@ -21,6 +24,8 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
     public init(
         id: String,
         name: String,
+        repository: String = "",
+        pageUrl: URL? = nil,
         maker: String,
         kind: String,
         streams: Bool,
@@ -38,6 +43,8 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
     ) {
         self.id = id
         self.name = name
+        self.repository = repository
+        self.pageUrl = pageUrl
         self.maker = maker
         self.kind = kind
         self.streams = streams

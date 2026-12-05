@@ -34,11 +34,6 @@ struct ProvidersSettingsView: View {
                 if model.cloud.isEmpty { SettingsPlaceholderRows(count: 6) }
                 ForEach(model.cloud) { row($0) }
             }
-            SettingsSection(
-                footer: String(localized: "An Ollama server on another computer, reached by its address.")
-            ) {
-                ForEach(model.remote) { row($0) }
-            }
             SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
                 // The second part of the data: each row a placeholder until this device's scan, then itself.
                 ForEach(model.settings.servers) { server in

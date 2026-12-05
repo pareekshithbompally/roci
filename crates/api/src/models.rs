@@ -24,6 +24,9 @@ pub const SAMPLE_REQUEST_ID: u64 = u64::MAX;
 pub struct LocalModelInfo {
     pub id: String,
     pub name: String,
+    /// Its Hugging Face repository (`org/name`) and that repository's page.
+    pub repository: String,
+    pub page_url: String,
     pub maker: String,
     /// `speech`, `voice`, `embedding` or `chat`.
     pub kind: String,
@@ -46,6 +49,8 @@ impl From<ModelStatus> for LocalModelInfo {
         Self {
             id: model.id.into(),
             name: model.name.into(),
+            repository: model.repository.into(),
+            page_url: model.page_url,
             maker: model.maker.into(),
             kind: kind_name(model.kind).into(),
             streams: model.streams,

@@ -79,6 +79,8 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
 | `Glyph` | What leads a row or menu item: an SF Symbol (thin, grey) or art (a logo tile, a pane's icon) |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
+| `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete). A row's actions are icons; the destructive one is always red and confirms |
+| `ModelCard` | A model's card from its info button (`modelCard(isPresented:)`, the one approved popover): logo, name, repository, facts, its Hugging Face link, its actions |
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`) |
 
 ## 6. Motion

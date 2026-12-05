@@ -13,6 +13,9 @@ use crate::Result;
 pub struct ModelStatus {
     pub id: &'static str,
     pub name: &'static str,
+    /// Its Hugging Face repository (`org/name`) and that repository's page.
+    pub repository: &'static str,
+    pub page_url: String,
     pub maker: &'static str,
     pub kind: Kind,
     pub streams: bool,
@@ -61,6 +64,8 @@ impl Models {
                 Ok(ModelStatus {
                     id: m.id,
                     name: m.name,
+                    repository: m.repository(),
+                    page_url: m.page_url(),
                     maker: m.maker,
                     kind: m.kind,
                     streams: m.streams,

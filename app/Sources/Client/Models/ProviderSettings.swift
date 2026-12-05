@@ -32,8 +32,6 @@ public struct ServerAppOption: Sendable, Hashable, Identifiable {
 /// Where a provider runs.
 public enum ProviderKind: Sendable, Hashable {
     case cloud
-    /// A server on another computer, reached by its address (remote Ollama).
-    case remote
     /// An OpenAI-compatible server the user runs.
     case server
     case onDevice

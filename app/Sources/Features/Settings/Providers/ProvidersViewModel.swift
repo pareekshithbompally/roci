@@ -31,7 +31,6 @@ public final class ProvidersViewModel {
     }
 
     public var cloud: [ProviderSetting] { settings.providers.filter { $0.kind == .cloud } }
-    public var remote: [ProviderSetting] { settings.providers.filter { $0.kind == .remote } }
 
     public func row(_ provider: String) -> ProviderSetting? {
         (settings.providers + settings.servers).first { $0.provider == provider }

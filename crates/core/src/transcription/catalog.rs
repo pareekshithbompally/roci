@@ -355,6 +355,8 @@ mod tests {
         ModelStatus {
             id,
             name,
+            repository: "org/model",
+            page_url: String::new(),
             maker: "nvidia",
             kind: Kind::Speech,
             streams,

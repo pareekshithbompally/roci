@@ -309,7 +309,6 @@ extension ProviderKind {
     init(_ value: Bindings.ProviderKind) {
         switch value {
         case .cloud: self = .cloud
-        case .remote: self = .remote
         case .server: self = .server
         case .onDevice: self = .onDevice
         }

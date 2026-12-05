@@ -143,12 +143,16 @@ struct DefaultModelsSettingsView: View {
                     if embedding.installed {
                         SettingsValue(embedding.name)
                     } else if let progress = onDevice.progress[embedding.id] {
-                        Button(progress.map { "■ \(Int($0 * 100))%" } ?? String(localized: "Preparing…")) {
+                        Text(progress.map { "\(Int($0 * 100))%" } ?? String(localized: "Preparing…"))
+                            .font(Typography.monospacedDigits)
+                            .foregroundStyle(Palette.secondaryText)
+                        IconButton("stop.circle", help: String(localized: "Cancel download")) {
                             Task { await onDevice.cancel(embedding.id) }
                         }
-                        .help(String(localized: "Cancel download"))
                     } else {
-                        Button(String(localized: "Download")) { Task { await onDevice.download(embedding.id) } }
+                        IconButton(
+                            "arrow.down.circle", help: String(localized: "Download \(embedding.name)"), tone: .accent
+                        ) { Task { await onDevice.download(embedding.id) } }
                     }
                 }
             }

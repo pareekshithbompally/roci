@@ -716,7 +716,7 @@ mod tests {
         let refused = update_provider(
             &store,
             C::SetBaseUrl {
-                provider: "ollama".into(),
+                provider: "local:10.0.0.2:11434".into(),
                 url: Some("http://10.0.0.2:11434".into()),
             },
         )

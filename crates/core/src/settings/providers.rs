@@ -340,7 +340,7 @@ impl ProviderChange {
             ProviderChange::SetBaseUrl { provider, url } => {
                 let url = url.as_deref().map(str::trim).filter(|u| !u.is_empty());
                 let url = match (url, get_provider_kind(provider)) {
-                    (Some(url), ProviderKind::Remote | ProviderKind::Server) => {
+                    (Some(url), ProviderKind::Server) => {
                         Some(check_server_address(url).map_err(Error::InvalidAddress)?)
                     }
                     (url, _) => url.map(str::to_string),

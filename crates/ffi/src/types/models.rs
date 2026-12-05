@@ -12,6 +12,9 @@ use super::convert_all;
 pub struct LocalModelInfo {
     pub id: String,
     pub name: String,
+    /// Its Hugging Face repository (`org/name`) and that repository's page.
+    pub repository: String,
+    pub page_url: String,
     pub maker: String,
     /// `speech`, `voice`, `embedding` or `chat`.
     pub kind: String,
@@ -34,6 +37,8 @@ impl From<roci_api::LocalModelInfo> for LocalModelInfo {
         Self {
             id: model.id,
             name: model.name,
+            repository: model.repository,
+            page_url: model.page_url,
             maker: model.maker,
             kind: model.kind,
             streams: model.streams,
@@ -683,8 +688,6 @@ impl From<roci_api::ProviderSetting> for ProviderSetting {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ProviderKind {
     Cloud,
-    /// A server on another computer, reached by its address (remote Ollama).
-    Remote,
     /// An OpenAI-compatible server the user runs.
     Server,
     OnDevice,
@@ -694,7 +697,6 @@ impl From<sources::ProviderKind> for ProviderKind {
     fn from(kind: sources::ProviderKind) -> Self {
         match kind {
             sources::ProviderKind::Cloud => Self::Cloud,
-            sources::ProviderKind::Remote => Self::Remote,
             sources::ProviderKind::Server => Self::Server,
             sources::ProviderKind::OnDevice => Self::OnDevice,
         }
