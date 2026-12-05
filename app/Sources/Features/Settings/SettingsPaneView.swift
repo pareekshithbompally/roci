@@ -21,6 +21,7 @@ public struct SettingsPaneView: View {
             }
         case .defaultModels:
             DefaultModelsSettingsView(model: model.defaultModels, onDevice: model.onDevice, header: header)
+        case .storage: StorageSettingsView(model: model.storage, header: header)
         case .notifications: NotificationsSettingsView(model: model.notifications, header: header)
         case .shortcuts: ShortcutsSettingsView(header: header)
         case .about: AboutSettingsView(system: model.system, pane: .about)

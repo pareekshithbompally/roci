@@ -1,7 +1,6 @@
 //! `Backend`, exported as the Swift class `Backend`: every `api::Backend` method, async where the API's is. Sync
 //! methods enter the runtime the backend started on, since some of them reach tokio.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -789,14 +788,29 @@ impl Backend {
         Ok(self.inner.update_integration(kind.into(), change.into()).await?)
     }
 
-    /// What the app keeps on disk, by kind.
-    pub async fn get_storage_usage(&self) -> Result<StorageUsage, ApiError> {
-        Ok(self.inner.get_storage_usage().await?.into())
+    /// Settings › Storage.
+    pub async fn get_storage_settings(&self) -> Result<StorageSettings, ApiError> {
+        Ok(self.inner.get_storage_settings().await?.into())
     }
 
-    /// Deletes what is older than each class's days.
-    pub async fn purge_storage(&self, keep_days: HashMap<String, u32>) -> Result<PurgeResult, ApiError> {
-        Ok(self.inner.purge_storage(keep_days).await?.into())
+    /// Sets a class's keeping period; what is now too old is removed.
+    pub async fn update_storage(&self, change: StorageChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_storage(change.into()).await?)
+    }
+
+    /// Deletes everything of one class now.
+    pub async fn delete_all(&self, class: RetentionClass) -> Result<(), ApiError> {
+        Ok(self.inner.delete_all(class.into()).await?)
+    }
+
+    /// Removes the cache's files; they are fetched again when needed.
+    pub async fn clear_cache(&self) -> Result<(), ApiError> {
+        Ok(self.inner.clear_cache().await?)
+    }
+
+    /// Fetches models.dev's catalog again; false when it couldn't be reached.
+    pub async fn refresh_model_catalog(&self) -> bool {
+        self.inner.refresh_model_catalog().await
     }
 
     // ── Notifications ──

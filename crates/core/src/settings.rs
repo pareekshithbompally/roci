@@ -16,6 +16,7 @@ pub mod notification_prefs;
 pub mod patch;
 pub mod personalization;
 pub mod providers;
+pub mod storage;
 pub mod values;
 
 pub use keys::SettingKey;
@@ -69,6 +70,11 @@ pub async fn update_default_models(store: &Store, change: DefaultModelsChange) -
 }
 
 pub async fn update_notifications(store: &Store, change: NotificationsChange) -> Result<()> {
+    update_settings(store, move |_| change.to_patches()).await?;
+    Ok(())
+}
+
+pub async fn update_storage(store: &Store, change: storage::StorageChange) -> Result<()> {
     update_settings(store, move |_| change.to_patches()).await?;
     Ok(())
 }

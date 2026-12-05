@@ -98,7 +98,8 @@ public struct EditableList<Item: Identifiable, Row: View>: View where Item.ID: H
     }
 }
 
-private struct PreviewItem: Identifiable {
+/// A row for the previews.
+struct EditableListSample: Identifiable {
     let id: Int
     let name: String
     let detail: String
@@ -109,15 +110,15 @@ private struct PreviewItem: Identifiable {
         EditableList(
             "Saved Prompts", footer: "Type / in the chat box to use one.",
             items: [
-                PreviewItem(id: 1, name: "Weekly update", detail: "Write my weekly status update…"),
-                PreviewItem(id: 2, name: "Summarise", detail: "Summarise this meeting in five bullets"),
+                EditableListSample(id: 1, name: "Weekly update", detail: "Write my weekly status update…"),
+                EditableListSample(id: 2, name: "Summarise", detail: "Summarise this meeting in five bullets"),
             ], searchPrompt: "Search Prompts", emptyText: "No saved prompts yet. Click + to add one.",
             addHelp: "Add Prompt", removeHelp: "Delete Prompt", onAdd: {}, onRemove: { _ in }, onOpen: { _ in }
         ) { item in
             SettingsRow(item.name, detail: item.detail)
         }
         EditableList(
-            "Custom Vocabulary", items: [PreviewItem](), emptyText: "No terms yet. Click + to add one.",
+            "Custom Vocabulary", items: [EditableListSample](), emptyText: "No terms yet. Click + to add one.",
             addHelp: "Add Term", removeHelp: "Remove Term", onAdd: {}, onRemove: { _ in }, onOpen: { _ in }
         ) { item in
             SettingsRow(item.name)

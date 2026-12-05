@@ -2,8 +2,7 @@
 
 use roci_core::integrations::hex;
 use roci_core::models::registry::{defaults as core_defaults, keys};
-use roci_core::settings::{default_models, general, integrations, notification_prefs};
-use roci_core::store::{retention, usage as storage};
+use roci_core::settings::{default_models, general, integrations, notification_prefs, storage as storage_settings};
 
 use super::{CaptureSource, convert_all};
 
@@ -546,71 +545,123 @@ impl From<IntegrationChange> for integrations::IntegrationChange {
 
 // ── Storage ──
 
-/// What the app keeps on disk, by kind.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct StorageUsage {
-    pub meetings: u32,
-    pub chats: u32,
-    pub dictations: u32,
-    /// One entry per asset kind that has any.
-    pub assets: Vec<KindUsage>,
+/// Settings › Storage, as it shows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StorageSettings {
+    pub data_folder: String,
+    pub retention: Vec<RetentionRow>,
+    /// The periods offered, in days; none is Forever.
+    pub retention_days_options: Vec<u32>,
     pub database_bytes: u64,
     pub cache_bytes: u64,
     pub models_bytes: u64,
+    pub total_bytes: u64,
+    pub index: Vec<IndexRow>,
 }
 
-impl From<storage::StorageUsage> for StorageUsage {
-    fn from(usage: storage::StorageUsage) -> Self {
+impl From<roci_api::StorageSettings> for StorageSettings {
+    fn from(settings: roci_api::StorageSettings) -> Self {
         Self {
-            meetings: usage.meetings,
-            chats: usage.chats,
-            dictations: usage.dictations,
-            assets: convert_all(usage.assets),
-            database_bytes: usage.database_bytes,
-            cache_bytes: usage.cache_bytes,
-            models_bytes: usage.models_bytes,
+            data_folder: settings.data_folder,
+            retention: settings
+                .retention
+                .into_iter()
+                .map(|row| RetentionRow {
+                    class: row.class.into(),
+                    days: row.days,
+                    count: row.count,
+                    bytes: row.bytes,
+                })
+                .collect(),
+            retention_days_options: settings.retention_days_options,
+            database_bytes: settings.database_bytes,
+            cache_bytes: settings.cache_bytes,
+            models_bytes: settings.models_bytes,
+            total_bytes: settings.total_bytes,
+            index: settings
+                .index
+                .into_iter()
+                .map(|row| IndexRow {
+                    meetings: row.meetings,
+                    indexed: row.indexed,
+                    total: row.total,
+                    pieces: row.pieces,
+                    synced: row.synced,
+                })
+                .collect(),
         }
     }
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct KindUsage {
-    pub kind: String,
-    pub count: u32,
-    pub bytes: u64,
+/// One class's keeping period (None: forever) and what it holds now.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RetentionRow {
+    pub class: RetentionClass,
+    pub days: Option<u32>,
+    pub count: u64,
+    /// The files' size, for recordings and images.
+    pub bytes: Option<u64>,
 }
 
-impl From<storage::KindUsage> for KindUsage {
-    fn from(usage: storage::KindUsage) -> Self {
-        Self {
-            kind: usage.kind,
-            count: usage.count,
-            bytes: usage.bytes,
+/// What the search index holds for meetings (`meetings`) or chats.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct IndexRow {
+    pub meetings: bool,
+    pub indexed: u64,
+    pub total: u64,
+    pub pieces: u64,
+    pub synced: bool,
+}
+
+/// What the user sets a keeping period for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RetentionClass {
+    Meetings,
+    Recordings,
+    Chats,
+    Images,
+    Dictations,
+}
+
+impl From<storage_settings::RetentionClass> for RetentionClass {
+    fn from(class: storage_settings::RetentionClass) -> Self {
+        use storage_settings::RetentionClass as C;
+        match class {
+            C::Meetings => Self::Meetings,
+            C::Recordings => Self::Recordings,
+            C::Chats => Self::Chats,
+            C::Images => Self::Images,
+            C::Dictations => Self::Dictations,
         }
     }
 }
 
-/// What one purge removed, and when the next item comes due (epoch ms).
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct PurgeResult {
-    pub meetings: u32,
-    pub chats: u32,
-    pub dictations: u32,
-    pub assets: u32,
-    /// The chats removed, so an open one is left rather than saved back.
-    pub chat_ids: Vec<String>,
-    pub next_due_at: Option<i64>,
+impl From<RetentionClass> for storage_settings::RetentionClass {
+    fn from(class: RetentionClass) -> Self {
+        match class {
+            RetentionClass::Meetings => Self::Meetings,
+            RetentionClass::Recordings => Self::Recordings,
+            RetentionClass::Chats => Self::Chats,
+            RetentionClass::Images => Self::Images,
+            RetentionClass::Dictations => Self::Dictations,
+        }
+    }
 }
 
-impl From<retention::PurgeResult> for PurgeResult {
-    fn from(result: retention::PurgeResult) -> Self {
-        Self {
-            meetings: result.meetings,
-            chats: result.chats,
-            dictations: result.dictations,
-            assets: result.assets,
-            chat_ids: result.chat_ids.into_iter().map(|id| id.0).collect(),
-            next_due_at: result.next_due_at,
+/// One change to How Long to Keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum StorageChange {
+    /// nil: forever.
+    SetRetention { class: RetentionClass, days: Option<u32> },
+}
+
+impl From<StorageChange> for storage_settings::StorageChange {
+    fn from(change: StorageChange) -> Self {
+        match change {
+            StorageChange::SetRetention { class, days } => Self::SetRetention {
+                class: class.into(),
+                days,
+            },
         }
     }
 }

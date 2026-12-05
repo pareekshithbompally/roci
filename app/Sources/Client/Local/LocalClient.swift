@@ -650,15 +650,23 @@ public final class LocalClient: BackendClient {
         }
     }
 
-    @concurrent public func getStorageUsage() async throws -> StorageUsage {
-        try await ClientError.mapping { StorageUsage(try await backend.getStorageUsage()) }
+    @concurrent public func getStorageSettings() async throws -> StorageSettings {
+        try await ClientError.mapping { StorageSettings(try await backend.getStorageSettings()) }
     }
 
-    @concurrent public func purgeStorage(keepDays: [String: Int]) async throws -> PurgeResult {
-        try await ClientError.mapping {
-            PurgeResult(try await backend.purgeStorage(keepDays: keepDays.mapValues { UInt32($0) }))
-        }
+    @concurrent public func updateStorage(_ change: StorageChange) async throws {
+        try await ClientError.mapping { try await backend.updateStorage(change: change.bindings) }
     }
+
+    @concurrent public func deleteAll(_ retentionClass: RetentionClass) async throws {
+        try await ClientError.mapping { try await backend.deleteAll(class: retentionClass.bindings) }
+    }
+
+    @concurrent public func clearCache() async throws {
+        try await ClientError.mapping { try await backend.clearCache() }
+    }
+
+    @concurrent public func refreshModelCatalog() async -> Bool { await backend.refreshModelCatalog() }
 
     @concurrent public func getNotificationStatus() async -> NotificationStatus {
         NotificationStatus(backend.getNotificationStatus())

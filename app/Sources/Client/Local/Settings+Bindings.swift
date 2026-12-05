@@ -438,3 +438,58 @@ extension DefaultSetRow {
             readAloud: value.readAloud, images: value.images)
     }
 }
+
+// MARK: Storage
+
+extension RetentionClass {
+    init(_ value: Bindings.RetentionClass) {
+        switch value {
+        case .meetings: self = .meetings
+        case .recordings: self = .recordings
+        case .chats: self = .chats
+        case .images: self = .images
+        case .dictations: self = .dictations
+        }
+    }
+
+    var bindings: Bindings.RetentionClass {
+        switch self {
+        case .meetings: .meetings
+        case .recordings: .recordings
+        case .chats: .chats
+        case .images: .images
+        case .dictations: .dictations
+        }
+    }
+}
+
+extension StorageSettings {
+    init(_ value: Bindings.StorageSettings) {
+        self.init()
+        dataFolder = value.dataFolder
+        retention = value.retention.map {
+            RetentionRow(
+                retentionClass: RetentionClass($0.class), days: $0.days.map(Int.init), count: Int($0.count),
+                bytes: $0.bytes.map(Int.init))
+        }
+        retentionDaysOptions = value.retentionDaysOptions.map(Int.init)
+        databaseBytes = Int(value.databaseBytes)
+        cacheBytes = Int(value.cacheBytes)
+        modelsBytes = Int(value.modelsBytes)
+        totalBytes = Int(value.totalBytes)
+        index = value.index.map {
+            IndexRow(
+                meetings: $0.meetings, indexed: Int($0.indexed), total: Int($0.total), pieces: Int($0.pieces),
+                synced: $0.synced)
+        }
+    }
+}
+
+extension StorageChange {
+    var bindings: Bindings.StorageChange {
+        switch self {
+        case .setRetention(let retentionClass, let days):
+            .setRetention(class: retentionClass.bindings, days: days.map { UInt32(clamping: $0) })
+        }
+    }
+}

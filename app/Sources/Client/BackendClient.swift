@@ -185,8 +185,14 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateNotifications(_ change: NotificationsChange) async throws
     func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting
     func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws
-    func getStorageUsage() async throws -> StorageUsage
-    func purgeStorage(keepDays: [String: Int]) async throws -> PurgeResult
+    func getStorageSettings() async throws -> StorageSettings
+    /// Sets a class's keeping period; what is now too old is removed.
+    func updateStorage(_ change: StorageChange) async throws
+    /// Deletes everything of one class now.
+    func deleteAll(_ retentionClass: RetentionClass) async throws
+    func clearCache() async throws
+    /// Fetches models.dev's catalog again; false when it couldn't be reached.
+    func refreshModelCatalog() async -> Bool
     func getNotificationStatus() async -> NotificationStatus
     func requestNotificationPermission() async throws -> NotificationStatus
     func answerNotification(_ response: NotificationResponse)

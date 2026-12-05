@@ -260,3 +260,65 @@ public struct DefaultSetRow: Sendable, Hashable, Identifiable {
         self.images = images
     }
 }
+
+// MARK: Storage
+
+/// What the user sets a keeping period for, in Settings' order.
+public enum RetentionClass: Sendable, Hashable, CaseIterable {
+    case meetings, recordings, chats, images, dictations
+}
+
+/// One class's keeping period (nil: forever) and what it holds now.
+public struct RetentionRow: Sendable, Hashable, Identifiable {
+    public var id: RetentionClass { retentionClass }
+    public var retentionClass: RetentionClass
+    public var days: Int?
+    public var count: Int
+    /// The files' size, for recordings and images.
+    public var bytes: Int?
+
+    public init(retentionClass: RetentionClass, days: Int? = nil, count: Int = 0, bytes: Int? = nil) {
+        self.retentionClass = retentionClass
+        self.days = days
+        self.count = count
+        self.bytes = bytes
+    }
+}
+
+/// What the search index holds for meetings or chats.
+public struct IndexRow: Sendable, Hashable, Identifiable {
+    public var id: Bool { meetings }
+    public var meetings: Bool
+    public var indexed: Int
+    public var total: Int
+    public var pieces: Int
+    /// Every item is indexed.
+    public var synced: Bool
+
+    public init(meetings: Bool, indexed: Int = 0, total: Int = 0, pieces: Int = 0, synced: Bool = true) {
+        self.meetings = meetings
+        self.indexed = indexed
+        self.total = total
+        self.pieces = pieces
+        self.synced = synced
+    }
+}
+
+/// Settings › Storage.
+public struct StorageSettings: Sendable, Hashable {
+    public var dataFolder = ""
+    public var retention: [RetentionRow] = RetentionClass.allCases.map { RetentionRow(retentionClass: $0) }
+    public var retentionDaysOptions: [Int] = [30, 90, 120]
+    public var databaseBytes = 0
+    public var cacheBytes = 0
+    public var modelsBytes = 0
+    public var totalBytes = 0
+    public var index: [IndexRow] = [IndexRow(meetings: true), IndexRow(meetings: false)]
+
+    public init() {}
+}
+
+public enum StorageChange: Sendable, Hashable {
+    /// nil: forever.
+    case setRetention(RetentionClass, days: Int?)
+}

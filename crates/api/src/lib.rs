@@ -22,6 +22,7 @@ mod search;
 mod secrets;
 mod sessions;
 mod settings;
+mod storage;
 mod transcription;
 
 use std::collections::HashMap;
@@ -67,6 +68,7 @@ pub use providers::{
 pub use recording::RecordInput;
 pub use sessions::SessionItem;
 pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
+pub use storage::{IndexRow, RetentionRow, StorageSettings};
 
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {
@@ -247,6 +249,7 @@ impl Backend {
         }
         follow_notification_setting(&store, &notifications);
         notices::follow_notices(&store, &notifications);
+        storage::follow_retention(&store);
         engine::follow_engine_settings(&store);
         let imports = ImportQueue::new(1);
         imports.follow_settings(&store);

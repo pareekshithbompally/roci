@@ -1137,18 +1137,31 @@ public final class MockClient: BackendClient {
         }
     }
 
-    public func getStorageUsage() async throws -> StorageUsage {
+    public func getStorageSettings() async throws -> StorageSettings {
         try enter()
-        return store.withLock {
-            StorageUsage(
-                meetings: $0.meetings.count, chats: $0.chats.count, dictations: $0.dictations.count, assets: [],
-                databaseBytes: 1_000_000, cacheBytes: 0, modelsBytes: 0)
-        }
+        return store.withLock { $0.storage }
     }
 
-    public func purgeStorage(keepDays: [String: Int]) async throws -> PurgeResult {
+    public func updateStorage(_ change: StorageChange) async throws {
         try enter()
-        return PurgeResult(meetings: 0, chats: 0, dictations: 0, assets: 0, chatIds: [])
+        store.withLock { state in
+            switch change {
+            case .setRetention(let retentionClass, let days):
+                if let i = state.storage.retention.firstIndex(where: { $0.retentionClass == retentionClass }) {
+                    state.storage.retention[i].days = days
+                }
+            }
+        }
+        send(.settingChanged(.storageRetention))
+    }
+
+    public func deleteAll(_ retentionClass: RetentionClass) async throws { try enter() }
+
+    public func clearCache() async throws { try enter() }
+
+    public func refreshModelCatalog() async -> Bool {
+        log()
+        return true
     }
 
     public func getNotificationStatus() async -> NotificationStatus { store.withLock { $0.notificationStatus } }

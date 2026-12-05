@@ -32,6 +32,7 @@ public final class SettingsViewModel {
     public let defaultModels: DefaultModelsViewModel
     public let notifications: NotificationsSettingsViewModel
     public let onDevice: OnDeviceViewModel
+    public let storage: StorageViewModel
 
     public init(
         client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
@@ -45,6 +46,7 @@ public final class SettingsViewModel {
         defaultModels = DefaultModelsViewModel(client: client)
         notifications = NotificationsSettingsViewModel(client: client, system: system)
         onDevice = OnDeviceViewModel(client: client, system: system)
+        storage = StorageViewModel(client: client, system: system)
     }
 
     /// Loads every pane at once when Settings first opens, so switching panes finds their data there.
@@ -54,7 +56,8 @@ public final class SettingsViewModel {
         async let defaultModels: Void = defaultModels.load()
         async let notifications: Void = notifications.load()
         async let onDevice: Void = onDevice.load()
-        _ = await (general, providers, defaultModels, notifications, onDevice)
+        async let storage: Void = storage.load()
+        _ = await (general, providers, defaultModels, notifications, onDevice, storage)
     }
 }
 

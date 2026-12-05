@@ -29,6 +29,7 @@ public struct MockState: Sendable {
     public var addServerOutcome: AddServerOutcome?
     public var engine = EngineSettings()
     public var defaultSets: [DefaultSetRow] = []
+    public var storage = StorageSettings()
     public var modelDirectory: String?
     public var appleIntelligence: OnDeviceAvailability = .available
     public var engineRestartPending = false
