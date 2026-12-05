@@ -1,6 +1,6 @@
 # Plan: Settings, rebuilt on one engine
 
-Status: reviewed twice (2026-12-05), fixes applied; for the owner's approval. Supersedes `docs/plans/settings-panes.md`.
+Status: approved 2026-12-05. **In progress — see "Progress" at the end and `docs/handoff/settings-phase1-resume.md`.** Supersedes `docs/plans/settings-panes.md`.
 Audit: `docs/investigations/settings-logic-boundary.md`. Old-app specs: `docs/plans/settings-specs/*.md`.
 
 **Scope.** Every Settings screen, faithful to the old app's content and behaviour, laid out per Apple's macOS Human
@@ -286,3 +286,16 @@ Spec `settings-specs/providers.md`. All data from `list_provider_settings()`; al
 - **D7 `set_setting`:** CLI only after Phase 1a.
 - **D8 Haptics:** hidden on the Mac; key kept for iOS.
 - **D9 Phase 1 split:** 1a foundation (no new screens), 1b Providers screens.
+
+## Progress (updated 2026-12-05, session stopped by the owner)
+
+| Step | State | Evidence |
+|---|---|---|
+| Phase 0 — ADRs 0007/0015/0017/0023 amended, ADR 0027, `default-models-general.md`, `settings-panes.md` superseded | **Done** | `94f1b73c`, `0acb1ac5`, `060517d2` |
+| Phase 1a — Rust settings core (key registry, typed readers, patch engine, change enums for General / Default Models / Notifications / Integrations, import queue, Transcribe + capture source in recording, model directory persisted, read-aloud reader, Recovery in errors, ffi; `set_setting` removed from ffi) | **Done, green** | `6b89e632`; 599 Rust tests pass, clippy clean |
+| Phase 1a — Rust provider catalog + provider operations | **Partial, uncommitted, does not build** | ~16 files under `crates/` modified (`git diff --stat -- crates`); `cargo build` fails (private/missing items in `openai_compatible.rs`) |
+| Phase 1a — Swift (client, mock, callers, shared sheet/segmented, `--backend-temp`) | **Not started** | Swift doesn't build: it still calls `getSetting`/`setSetting`/`listSettings`, removed from the ffi in `6b89e632` |
+| Phase 1b — Providers screens | Not started | — |
+| Reviewer sign-off, proof (screenshots + tests) | Not started | — |
+
+Phase 1a checklist: no box ticked yet (ticks come only from the reviewer agent's report).
