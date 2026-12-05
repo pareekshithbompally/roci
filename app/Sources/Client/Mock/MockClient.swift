@@ -785,7 +785,7 @@ public final class MockClient: BackendClient {
         }
     }
 
-    public func getModelMemory(id: String, contextTokens: Int, kvType: String) async throws -> Int {
+    public func getModelMemory(id: String, contextTokens: Int, kvType: KvType) async throws -> Int {
         try enter()
         return contextTokens * 1024
     }

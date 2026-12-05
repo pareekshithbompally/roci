@@ -16,6 +16,17 @@ pub enum KvType {
     Q4_0,
 }
 
+impl KvType {
+    /// Its llama.cpp name (`cache-type-k`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::F16 => "f16",
+            Self::Q8_0 => "q8_0",
+            Self::Q4_0 => "q4_0",
+        }
+    }
+}
+
 /// Speculative drafting's setting: only `none` (off) is saved; unset drafts as the model can.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

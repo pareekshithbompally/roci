@@ -461,8 +461,8 @@ impl Backend {
     }
 
     /// The memory llama.cpp projects for a downloaded chat model at a context size and KV cache type, bytes.
-    pub async fn get_model_memory(&self, id: String, context_tokens: u32, kv_type: String) -> Result<u64, ApiError> {
-        Ok(self.inner.get_model_memory(id, context_tokens, kv_type).await?)
+    pub async fn get_model_memory(&self, id: String, context_tokens: u32, kv_type: KvType) -> Result<u64, ApiError> {
+        Ok(self.inner.get_model_memory(id, context_tokens, kv_type.into()).await?)
     }
 
     /// Bytes free for downloads.

@@ -12,6 +12,8 @@ public struct SpeechModelOption: Sendable, Hashable {
     public var step: SetupStep?
     /// The Hugging Face org that made it, for its icon; nil while Model Icons is off.
     public var maker: String?
+    /// Its provider's logo tile; nil: the neutral server glyph.
+    public var logo: String?
 
     public init(
         provider: String,
@@ -21,7 +23,8 @@ public struct SpeechModelOption: Sendable, Hashable {
         ready: Bool,
         live: Bool,
         step: SetupStep? = nil,
-        maker: String? = nil
+        maker: String? = nil,
+        logo: String? = nil
     ) {
         self.provider = provider
         self.providerTitle = providerTitle
@@ -31,5 +34,6 @@ public struct SpeechModelOption: Sendable, Hashable {
         self.live = live
         self.step = step
         self.maker = maker
+        self.logo = logo
     }
 }

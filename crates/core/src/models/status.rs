@@ -91,12 +91,17 @@ impl Models {
 
     /// The memory llama.cpp projects for the downloaded chat model `id` at `context_tokens` with a KV cache of `kv_type`
     /// (f16, q8_0, q4_0), bytes: Model Tuning's context and memory-saver choices show it.
-    pub async fn get_model_memory(&self, id: &ModelId, context_tokens: u32, kv_type: String) -> Result<u64> {
+    pub async fn get_model_memory(
+        &self,
+        id: &ModelId,
+        context_tokens: u32,
+        kv_type: crate::models::tuning::KvType,
+    ) -> Result<u64> {
         let model = catalog::find_model_of_kind(id.as_str(), Kind::Chat)?;
         let path = storage::get_installed_path(self.paths(), model, model.main_file())?;
         tokio::task::spawn_blocking(move || {
             let _turn = PROJECTING.lock();
-            readings::project_memory(&path, context_tokens, &kv_type)
+            readings::project_memory(&path, context_tokens, kv_type.as_str())
         })
         .await?
     }

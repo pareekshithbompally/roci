@@ -8,6 +8,8 @@ struct ModelPicker: View {
 
     var body: some View {
         ModelMenu(
+            title: String(localized: "Model"),
+            value: model.selectedChoice?.label ?? String(localized: "Choose a Model"),
             selection: model.selectedModel ?? "",
             groups: model.modelChoices.menuGroups(\.value),
             needsSetup: model.modelChoices.menuNeedsSetup(\.value),
@@ -15,7 +17,7 @@ struct ModelPicker: View {
         ) {
             HStack(spacing: Spacing.compact) {
                 if let selected = model.selectedChoice {
-                    LogoTile(BrandLogo.model(provider: selected.provider, maker: selected.maker), size: IconSize.small)
+                    LogoTile(BrandLogo.model(logo: selected.logo, maker: selected.maker), size: IconSize.small)
                 }
                 Text(model.selectedChoice?.label ?? String(localized: "Choose a Model")).lineLimit(1)
             }

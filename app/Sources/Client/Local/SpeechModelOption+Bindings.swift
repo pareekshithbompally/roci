@@ -11,7 +11,8 @@ extension SpeechModelOption {
             ready: value.ready,
             live: value.live,
             step: value.step.map(SetupStep.init),
-            maker: value.maker
+            maker: value.maker,
+            logo: value.logo
         )
     }
 }

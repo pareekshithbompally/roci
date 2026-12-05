@@ -7,7 +7,9 @@ struct ThinkingPicker: View {
     @Bindable var model: ChatViewModel
 
     var body: some View {
-        SelectionMenu(selection: $model.reasoningEffort) { option in
+        SelectionMenu(
+            String(localized: "Thinking"), value: label(model.reasoningEffort), selection: $model.reasoningEffort
+        ) { option in
             ForEach(ReasoningEffort.allCases, id: \.self) { effort in option(effort) { MenuOption(label(effort)) } }
         } label: {
             Image(systemName: model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb").fontWeight(.light)

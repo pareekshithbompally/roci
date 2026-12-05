@@ -229,7 +229,8 @@ struct SavedPromptsView: View {
                 onRemove: { p in Task { await model.change(.deletePrompt(p.id)) } },
                 onOpen: { editing = .edit($0) }
             ) {
-                TableColumn(String(localized: "Name"), value: \.name).width(min: 100, ideal: 140)
+                TableColumn(String(localized: "Name"), value: \.name).width(
+                    min: Layout.nameColumn.min, ideal: Layout.nameColumn.ideal)
                 TableColumn(String(localized: "Prompt")) { Text($0.prompt).lineLimit(1) }
             }
         }
@@ -361,12 +362,12 @@ struct MemoryView: View {
                     }
                 }
                 TableColumn(String(localized: "About")) { Text(PersonalizationWords.about(model.entity(of: $0))) }
-                    .width(min: 80, ideal: 110)
+                    .width(min: Layout.labelColumn.min, ideal: Layout.labelColumn.ideal)
                 TableColumn(String(localized: "Updated")) {
                     Text($0.updatedAt.formatted(.relative(presentation: .named)))
                         .foregroundStyle(Palette.secondaryText)
                 }
-                .width(min: 70, ideal: 90)
+                .width(min: Layout.dateColumn.min, ideal: Layout.dateColumn.ideal)
             }
             if !model.memories.memories.isEmpty {
                 SettingsSection {
@@ -425,6 +426,7 @@ struct MemorySheet: View {
     @State private var kind = "you"
     @State private var name = ""
     @State private var pinned = false
+    @State private var failure: String?
 
     private var existing: Memory? {
         if case .edit(let m) = target { return m }
@@ -437,18 +439,15 @@ struct MemorySheet: View {
             action: String(localized: "Save"),
             canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 && (kind == "you" || !name.trimmingCharacters(in: .whitespaces).isEmpty),
-            isDirty: text != (existing?.text ?? ""), onCancel: done, onSubmit: save
+            isDirty: text != (existing?.text ?? "") || pinned != (existing?.pinned ?? false) || kind != savedKind
+                || name != savedName, failure: failure, onCancel: done, onSubmit: save
         ) {
             TextField(String(localized: "For example: I lead the payments team."), text: $text, axis: .vertical)
                 .lineLimit(3, reservesSpace: true)
                 .textFieldStyle(.roundedBorder)
             Picker(String(localized: "About"), selection: $kind) {
                 Text("You").tag("you")
-                Text("A Person").tag("person")
-                Text("An Organization").tag("organization")
-                Text("A Project").tag("project")
-                Text("An Event").tag("event")
-                Text("A Topic").tag("topic")
+                ForEach(model.memories.entityKinds, id: \.self) { Text(PersonalizationWords.kind($0)).tag($0) }
             }
             if kind != "you" {
                 TextField("Priya Raman", text: $name).textFieldStyle(.roundedBorder)
@@ -466,14 +465,19 @@ struct MemorySheet: View {
         }
     }
 
+    /// What the memory is about as saved: "you", or its entity's kind and name.
+    private var savedKind: String { existing.flatMap { model.entity(of: $0)?.entityType } ?? "you" }
+    private var savedName: String { existing.flatMap { model.entity(of: $0)?.name } ?? "" }
+
+    /// Closes only once saved; a failed save keeps the sheet and what was typed.
     private func save() {
         let about = kind == "you" ? nil : EntityRef(name: name.trimmingCharacters(in: .whitespaces), entityType: kind)
         let input = MemoryInput(
             id: existing?.id, text: text.trimmingCharacters(in: .whitespacesAndNewlines),
             source: existing?.source ?? "you", about: about, pinned: pinned)
         Task {
-            await model.saveMemory(input)
-            done()
+            failure = await model.saveMemory(input)
+            if failure == nil { done() }
         }
     }
 }
@@ -523,7 +527,8 @@ struct VocabularyView: View {
                 onRemove: { t in Task { await model.change(.deleteTerm(t.term)) } },
                 onOpen: { editing = .edit($0) }
             ) {
-                TableColumn(String(localized: "Term"), value: \.term).width(min: 100, ideal: 160)
+                TableColumn(String(localized: "Term"), value: \.term).width(
+                    min: Layout.nameColumn.min, ideal: Layout.nameColumn.ideal)
                 TableColumn(String(localized: "Sounds Like")) {
                     Text($0.soundsLike.joined(separator: ", ")).foregroundStyle(Palette.secondaryText).lineLimit(1)
                 }
@@ -577,7 +582,9 @@ struct TermSheet: View {
         FormSheet(
             existing == nil ? String(localized: "Add Term") : String(localized: "Edit Term"),
             action: existing == nil ? String(localized: "Add") : String(localized: "Save"),
-            isDirty: term != (existing?.term ?? ""), failure: failure, onCancel: done, onSubmit: save
+            isDirty: term != (existing?.term ?? "")
+                || soundsLike != (existing?.soundsLike.joined(separator: ", ") ?? ""), failure: failure,
+            onCancel: done, onSubmit: save
         ) {
             SettingsSection(
                 footer: String(

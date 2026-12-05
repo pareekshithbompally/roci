@@ -117,7 +117,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func startModelDownload(id: String) async throws
     func cancelModelDownload(id: String) async throws
     func deleteModel(id: String) async throws
-    func getModelMemory(id: String, contextTokens: Int, kvType: String) async throws -> Int
+    func getModelMemory(id: String, contextTokens: Int, kvType: KvType) async throws -> Int
     func getFreeSpace() async throws -> Int
     /// False when the folder can't hold models.
     func setModelDirectory(_ dir: String?) async throws -> Bool

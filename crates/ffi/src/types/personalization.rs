@@ -288,12 +288,12 @@ impl From<TuningChange> for roci_api::TuningChange {
 pub enum PersonalizationProblem {
     TooLong { max: u32 },
     EmptyTerm,
-    TermTooLong { text: String },
-    TooManySpellings,
-    TooManyTerms,
+    TermTooLong { text: String, max: u32 },
+    TooManySpellings { max: u32 },
+    TooManyTerms { max: u32 },
     DuplicateTerm { term: String },
     PromptNeedsNameAndText,
-    TooManyPrompts,
+    TooManyPrompts { max: u32 },
 }
 
 impl From<roci_api::PersonalizationProblem> for PersonalizationProblem {
@@ -302,12 +302,12 @@ impl From<roci_api::PersonalizationProblem> for PersonalizationProblem {
         match problem {
             P::TooLong { max } => Self::TooLong { max },
             P::EmptyTerm => Self::EmptyTerm,
-            P::TermTooLong { text } => Self::TermTooLong { text },
-            P::TooManySpellings => Self::TooManySpellings,
-            P::TooManyTerms => Self::TooManyTerms,
+            P::TermTooLong { text, max } => Self::TermTooLong { text, max },
+            P::TooManySpellings { max } => Self::TooManySpellings { max },
+            P::TooManyTerms { max } => Self::TooManyTerms { max },
             P::DuplicateTerm { term } => Self::DuplicateTerm { term },
             P::PromptNeedsNameAndText => Self::PromptNeedsNameAndText,
-            P::TooManyPrompts => Self::TooManyPrompts,
+            P::TooManyPrompts { max } => Self::TooManyPrompts { max },
         }
     }
 }

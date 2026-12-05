@@ -6,7 +6,8 @@ import UI
 struct ModelMenuItem<Value: Hashable & Sendable>: Identifiable {
     let value: Value
     let label: String
-    let provider: String
+    /// Its provider's logo tile, from Rust; nil: the neutral server glyph.
+    let logo: String?
     /// The Hugging Face org that made it, while Model Icons is on (Rust leaves it out otherwise).
     let maker: String?
     /// What it takes in and can do (Vision · Tools), for a ready model.
@@ -17,12 +18,12 @@ struct ModelMenuItem<Value: Hashable & Sendable>: Identifiable {
     var id: Value { value }
 
     init(
-        value: Value, label: String, provider: String, maker: String? = nil, facts: [String] = [],
+        value: Value, label: String, logo: String?, maker: String? = nil, facts: [String] = [],
         step: SetupStep? = nil
     ) {
         self.value = value
         self.label = label
-        self.provider = provider
+        self.logo = logo
         self.maker = maker
         self.facts = facts
         self.step = step
@@ -33,14 +34,14 @@ extension ModelMenuItem {
     /// A chat, image or voice model from Rust's choices, saved as `value`.
     init(_ choice: ModelChoice, value: Value) {
         self.init(
-            value: value, label: choice.label, provider: choice.provider, maker: choice.maker,
+            value: value, label: choice.label, logo: choice.logo, maker: choice.maker,
             facts: ModelWords.facts(choice.profile), step: choice.step)
     }
 
     /// A speech model, saved as `value`.
     init(_ option: SpeechModelOption, value: Value) {
         self.init(
-            value: value, label: option.label, provider: option.provider, maker: option.maker,
+            value: value, label: option.label, logo: option.logo, maker: option.maker,
             facts: option.live ? [String(localized: "Live")] : [], step: option.step)
     }
 }
@@ -49,7 +50,9 @@ extension ModelChoices {
     /// The ready models under their provider's name, each saved as `value(choice)`.
     func menuGroups<V>(_ value: (ModelChoice) -> V) -> [ModelMenuGroup<V>] {
         groups.map { group in
-            ModelMenuGroup(title: group.title, items: group.choices.map { ModelMenuItem($0, value: value($0)) })
+            ModelMenuGroup(
+                id: group.provider, title: group.title, items: group.choices.map { ModelMenuItem($0, value: value($0)) }
+            )
         }
     }
 
@@ -74,10 +77,10 @@ extension [SpeechModelOption] {
         var groups: [ModelMenuGroup<V>] = []
         for option in self where option.ready {
             let item = ModelMenuItem(option, value: value(option))
-            if let last = groups.last, last.title == option.providerTitle {
-                groups[groups.count - 1] = ModelMenuGroup(title: last.title, items: last.items + [item])
+            if let last = groups.last, last.id == option.provider {
+                groups[groups.count - 1] = ModelMenuGroup(id: last.id, title: last.title, items: last.items + [item])
             } else {
-                groups.append(ModelMenuGroup(title: option.providerTitle, items: [item]))
+                groups.append(ModelMenuGroup(id: option.provider, title: option.providerTitle, items: [item]))
             }
         }
         return groups
@@ -88,11 +91,11 @@ extension [SpeechModelOption] {
     }
 }
 
-/// A group of a `ModelMenu`, under its provider's name.
+/// A group of a `ModelMenu`, under its provider's name; keyed by the provider (two servers of one app share a name).
 struct ModelMenuGroup<Value: Hashable & Sendable>: Identifiable {
+    let id: String
     let title: String
     let items: [ModelMenuItem<Value>]
-    var id: String { title }
 }
 
 /// The one model menu, for the chat composer and every Default Models picker, as the old app's native menu: leading
@@ -100,6 +103,9 @@ struct ModelMenuGroup<Value: Hashable & Sendable>: Identifiable {
 /// do, a check on the chosen one, then "Needs Setup" with the step each needs. Choosing one whose step the app can run
 /// (a download, Speech Recognition access) runs it; the rest stay greyed with their step.
 struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
+    /// The setting it chooses, and the chosen model's name, for VoiceOver.
+    let title: String
+    let value: String
     let selection: Value
     var leading: [(value: Value, label: String)] = []
     let groups: [ModelMenuGroup<Value>]
@@ -107,12 +113,13 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
     /// Downloads in progress by model id: the fraction done, nil while preparing.
     var progress: [String: Double?] = [:]
     let choose: @MainActor (Value) async -> Void
-    /// Runs a step; nil where the menu offers no setup (needs-setup rows stay greyed).
-    var setUp: (@MainActor (SetupStep) async -> Void)?
+    /// Runs a model's step (and remembers it was chosen); nil where the menu offers no setup (needs-setup rows stay
+    /// greyed).
+    var setUp: (@MainActor (SetupStep, Value) async -> Void)?
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        SelectionMenu(selection: Binding(get: { selection }, set: pick)) { option in
+        SelectionMenu(title, value: value, selection: Binding(get: { selection }, set: pick)) { option in
             ForEach(Array(leading.enumerated()), id: \.offset) { _, row in
                 option(row.value) { MenuOption(row.label) }
             }
@@ -141,7 +148,7 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
     private func pick(_ value: Value) {
         if let step = needsSetup.first(where: { $0.value == value })?.step {
             guard canRun(step), let setUp else { return }
-            Task { await setUp(step) }
+            Task { await setUp(step, value) }
         } else {
             Task { await choose(value) }
         }
@@ -165,7 +172,7 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
     }
 
     private func icon(_ item: ModelMenuItem<Value>) -> Image {
-        LogoTile.menuImage(BrandLogo.model(provider: item.provider, maker: item.maker))
+        LogoTile.menuImage(BrandLogo.model(logo: item.logo, maker: item.maker))
     }
 }
 
@@ -196,7 +203,17 @@ enum ModelWords {
         }
     }
 
+    /// A download's progress in a menu row.
     static func downloading(_ fraction: Double?) -> String {
-        fraction.map { String(localized: "Downloading \(Int($0 * 100))%") } ?? String(localized: "Preparing…")
+        fraction.map { String(localized: "Downloading \(percent($0))") } ?? String(localized: "Preparing…")
+    }
+
+    /// A download's progress beside its stop button.
+    static func progress(_ fraction: Double?) -> String {
+        fraction.map(percent) ?? String(localized: "Preparing…")
+    }
+
+    private static func percent(_ fraction: Double) -> String {
+        fraction.formatted(.percent.precision(.fractionLength(0)))
     }
 }

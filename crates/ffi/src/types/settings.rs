@@ -571,6 +571,7 @@ impl From<roci_api::StorageSettings> for StorageSettings {
                     days: row.days,
                     count: row.count,
                     bytes: row.bytes,
+                    shorter_days: row.shorter_days,
                 })
                 .collect(),
             retention_days_options: settings.retention_days_options,
@@ -601,6 +602,8 @@ pub struct RetentionRow {
     pub count: u64,
     /// The files' size, for recordings and images.
     pub bytes: Option<u64>,
+    /// The offered periods that would remove items now (the app asks first).
+    pub shorter_days: Vec<u32>,
 }
 
 /// What the search index holds for meetings (`meetings`) or chats.

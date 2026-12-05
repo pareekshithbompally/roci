@@ -14,7 +14,8 @@ struct GeneralSettingsView: View {
                 String(localized: "Appearance"),
                 footer: String(
                     localized:
-                        "Tool Activity shows the tools used in each answer. Model icons load from huggingface.co.")
+                        "Tool Activity shows the tools used in each answer. Model Icons shows a local model’s maker in model menus."
+                )
             ) {
                 SettingsRow(String(localized: "Theme")) {
                     SegmentedChoice(
@@ -36,9 +37,12 @@ struct GeneralSettingsView: View {
             ) {
                 SettingsRow(String(localized: "Audio Processing")) {
                     Picker("Audio Processing", selection: .saving(model.importsAtOnce, model.setImportsAtOnce)) {
-                        Text("One at a time").tag(1)
-                        ForEach(2...max(2, model.maxImportsAtOnce), id: \.self) {
-                            Text("\($0) at once").tag($0)
+                        // 1 to Rust's most at once.
+                        ForEach(1...max(1, model.maxImportsAtOnce), id: \.self) { count in
+                            Text(
+                                count == 1 ? String(localized: "One at a time") : String(localized: "\(count) at once")
+                            )
+                            .tag(count)
                         }
                     }
                     .settingsMenu()

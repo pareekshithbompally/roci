@@ -68,7 +68,7 @@ extension MockClient {
         func choice(_ provider: String, _ id: String, _ label: String, _ profile: ModelProfile) -> ModelChoice {
             ModelChoice(
                 value: "\(provider):\(id)", provider: provider, modelId: id, label: label, ready: true,
-                profile: profile)
+                logo: provider, profile: profile)
         }
         return ModelChoices(
             groups: [
@@ -95,7 +95,7 @@ extension MockClient {
                 ModelChoice(
                     value: "gemini:gemini-2.5-pro", provider: "gemini", modelId: "gemini-2.5-pro",
                     label: "Gemini 2.5 Pro", ready: false,
-                    step: .addApiKey(provider: "gemini", title: "Gemini"))
+                    step: .addApiKey(provider: "gemini", title: "Gemini"), logo: "gemini")
             ])
     }
 }

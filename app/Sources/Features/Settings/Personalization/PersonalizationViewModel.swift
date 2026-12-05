@@ -49,9 +49,11 @@ public final class PersonalizationViewModel {
 
     // MARK: Memory
 
-    public func saveMemory(_ input: MemoryInput) async {
-        await saving.run { _ = try await client.saveMemory(input) }
+    /// Saves a memory; returns the failure's sentence when it wasn't saved.
+    public func saveMemory(_ input: MemoryInput) async -> String? {
+        let ok = await saving.run { _ = try await client.saveMemory(input) }
         await reloadMemories()
+        return ok ? nil : saving.failure
     }
 
     public func deleteMemory(_ id: String) async {
@@ -96,13 +98,7 @@ public final class PersonalizationViewModel {
 
     /// The memory llama.cpp projects for `model` at `tokens` of context with `kv`'s cache, bytes.
     public func memory(of model: String, tokens: Int, kv: KvType) async -> Int? {
-        let type =
-            switch kv {
-            case .f16: "f16"
-            case .q8: "q8_0"
-            case .q4: "q4_0"
-            }
-        return try? await client.getModelMemory(id: model, contextTokens: tokens, kvType: type)
+        try? await client.getModelMemory(id: model, contextTokens: tokens, kvType: kv)
     }
 
     public func systemPrompt() async -> String {
@@ -116,12 +112,12 @@ enum PersonalizationWords {
         switch problem {
         case .tooLong(let max): String(localized: "This holds at most \(max) characters.")
         case .emptyTerm: String(localized: "Enter a term.")
-        case .termTooLong(let text): String(localized: "“\(text)” is longer than 64 characters.")
-        case .tooManySpellings: String(localized: "A term can have at most 16 “sounds like” spellings.")
-        case .tooManyTerms: String(localized: "Your vocabulary holds at most 500 terms.")
+        case .termTooLong(let text, let max): String(localized: "“\(text)” is longer than \(max) characters.")
+        case .tooManySpellings(let max): String(localized: "A term can have at most \(max) “sounds like” spellings.")
+        case .tooManyTerms(let max): String(localized: "Your vocabulary holds at most \(max) terms.")
         case .duplicateTerm(let term): String(localized: "“\(term)” is already in your vocabulary.")
         case .promptNeedsNameAndText: String(localized: "A saved prompt needs a name and a prompt.")
-        case .tooManyPrompts: String(localized: "You can save at most 200 prompts.")
+        case .tooManyPrompts(let max): String(localized: "You can save at most \(max) prompts.")
         }
     }
 
@@ -286,6 +282,18 @@ enum PersonalizationWords {
                         "How far back the repeat, presence and frequency penalties look when spotting repeats, counted in tokens (a token is about ¾ of a word). 0 turns them off."
                 )
             )
+        }
+    }
+
+    /// What a memory can be about, as the About menu offers it.
+    static func kind(_ kind: String) -> String {
+        switch kind {
+        case "person": String(localized: "A Person")
+        case "organization": String(localized: "An Organization")
+        case "project": String(localized: "A Project")
+        case "event": String(localized: "An Event")
+        case "topic": String(localized: "A Topic")
+        default: kind
         }
     }
 

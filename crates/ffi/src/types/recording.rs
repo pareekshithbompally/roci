@@ -291,12 +291,14 @@ pub struct SpeechModelOption {
     pub step: Option<super::models::SetupStep>,
     /// The Hugging Face org that made it, for its icon; None while Model Icons is off.
     pub maker: Option<String>,
+    /// Its provider's logo tile; None: the neutral server glyph.
+    pub logo: Option<String>,
 }
 
 impl From<catalog::SpeechModelOption> for SpeechModelOption {
     fn from(option: catalog::SpeechModelOption) -> Self {
         Self {
-            provider_title: roci_core::models::registry::sources::get_provider_title(&option.provider, &[]),
+            provider_title: option.provider_title,
             provider: option.provider,
             model: option.model,
             label: option.label,
@@ -304,6 +306,7 @@ impl From<catalog::SpeechModelOption> for SpeechModelOption {
             live: option.live,
             step: option.step.map(Into::into),
             maker: option.maker,
+            logo: option.logo,
         }
     }
 }

@@ -13,7 +13,7 @@ public enum BrandLogo {
         "openai", "anthropic", "gemini", "openrouter", "mistral", "groq", "elevenlabs", "deepgram", "hex", "llamacpp",
         "ollama", "lmstudio", "vllm", "jan", "sglang", "gemma", "nvidia", "liquid", "qwen", "meta",
         "deepseek",
-        "huggingface",
+        "huggingface", "device-mac",
     ]
 
     /// A model maker's Hugging Face org → its brand.
@@ -30,9 +30,10 @@ public enum BrandLogo {
         return brands.contains(brand) ? brand : generic
     }
 
-    /// A model's tile: its maker's, while Model Icons gives one that has a tile, else its provider's.
-    public static func model(provider: String, maker: String?) -> String {
-        maker.flatMap { makers[$0.lowercased()] } ?? self.provider(provider)
+    /// A model's tile: its maker's, while Model Icons gives one that has a tile, else its provider's logo (Rust's key),
+    /// else the generic tile.
+    public static func model(logo: String?, maker: String?) -> String {
+        maker.flatMap { makers[$0.lowercased()] } ?? logo.flatMap { brands.contains($0) ? $0 : nil } ?? generic
     }
 
     /// A model maker's tile name.

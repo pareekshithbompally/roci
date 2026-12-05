@@ -114,6 +114,8 @@ pub struct ModelChoice {
     pub step: Option<SetupStep>,
     /// The Hugging Face org that made it, for its icon while Model Icons is on (`find_model_maker`).
     pub maker: Option<String>,
+    /// Its provider's logo tile (`get_provider_logo`); None: the neutral server glyph.
+    pub logo: Option<String>,
     /// What it takes, gives and can do, for its picker row's chips; None when only its provider's default describes it.
     pub profile: Option<ModelProfile>,
 }
@@ -135,6 +137,7 @@ pub fn list_job_choices(
         .map(|r| ModelChoice {
             value: value_of(&r),
             maker: super::sources::find_model_maker(&r.provider, &r.id),
+            logo: super::sources::get_provider_logo(&r.provider, sources),
             provider: r.provider,
             model_id: r.id,
             label: r.label,
@@ -164,6 +167,7 @@ pub fn list_pending_choices(local: &[crate::models::status::ModelStatus], saved:
                     bytes: m.bytes,
                 }),
                 maker: Some(m.maker.into()),
+                logo: super::sources::get_provider_logo(ON_DEVICE_PROVIDER, &[]),
                 profile: None,
             })
         })

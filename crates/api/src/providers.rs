@@ -16,8 +16,8 @@ use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
     ProviderEntry, ProviderKind, SERVER_APPS, check_server_address, find_local_server, find_provider_entry,
-    find_server_app, get_provider_kind, get_provider_title, get_server_host, is_local_provider, is_loopback,
-    list_model_sources, read_provider_credentials,
+    find_server_app, get_provider_kind, get_provider_logo, get_provider_title, get_server_host, is_local_provider,
+    is_loopback, list_model_sources, read_provider_credentials,
 };
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::models::registry::{ModelOverrides, ModelProvider, SavedModel};
@@ -154,34 +154,52 @@ impl Backend {
     }
 
     pub async fn delete_provider(&self, provider: String) -> ApiResult<()> {
+        self.inner.last_probe.lock().remove(&provider);
         Ok(roci_core::settings::delete_provider(self.store(), provider).await?)
     }
 
     /// Settings › Providers. `scan_this_device` also probes the known apps' ports; saved servers that answer have
-    /// their models synced.
+    /// their models synced. Without a probe each server shows its last probe's status (`Unchecked` before any).
     pub async fn list_provider_settings(&self, scan: ProviderScan) -> ApiResult<ProviderSettings> {
-        let rows = match scan {
-            // No probe: the saved servers as they are; their status is the caller's last probe's (`Unchecked`).
+        let rows: Vec<(LocalRow, bool)> = match scan {
             ProviderScan::None => {
                 let (_, providers) = self.read_settings_and_providers().await?;
-                providers
+                let last = self.inner.last_probe.lock().clone();
+                let saved: Vec<(LocalRow, bool)> = providers
                     .into_iter()
                     .filter(|p| is_local_provider(&p.provider))
-                    .map(|p| LocalRow {
-                        server: LocalServer {
-                            id: p.provider.clone(),
-                            base_url: read_provider_credentials(&p).1,
-                            running: false,
-                            models: Vec::new(),
-                        },
-                        saved: Some(p),
+                    .map(|p| {
+                        let probe = last.get(&p.provider).cloned();
+                        let row = LocalRow {
+                            server: probe.clone().unwrap_or_else(|| LocalServer {
+                                id: p.provider.clone(),
+                                base_url: read_provider_credentials(&p).1,
+                                running: false,
+                                models: Vec::new(),
+                            }),
+                            saved: Some(p),
+                        };
+                        (row, probe.is_some())
                     })
-                    .collect()
+                    .collect();
+                // Servers the last scan found on this device's known ports, not saved, stay listed.
+                let found: Vec<(LocalRow, bool)> = last
+                    .into_values()
+                    .filter(|server| find_local_server(&server.id).is_some())
+                    .filter(|server| !saved.iter().any(|(row, _)| row.server.id == server.id))
+                    .map(|server| (LocalRow { server, saved: None }, true))
+                    .collect();
+                saved.into_iter().chain(found).collect()
             }
-            ProviderScan::Saved => self.list_local_servers(false).await?,
-            ProviderScan::ThisDevice => self.list_local_servers(true).await?,
+            ProviderScan::Saved | ProviderScan::ThisDevice => {
+                let rows = self.list_local_servers(scan == ProviderScan::ThisDevice).await?;
+                let mut last = self.inner.last_probe.lock();
+                for row in &rows {
+                    last.insert(row.server.id.clone(), row.server.clone());
+                }
+                rows.into_iter().map(|row| (row, true)).collect()
+            }
         };
-        let probed = scan != ProviderScan::None;
         let saved = roci_core::settings::list_providers(self.store()).await?;
         let catalog = self.inner.models_dev.get_catalog();
         let find_row = |id: &str| saved.iter().find(|row| row.provider == id);
@@ -197,7 +215,7 @@ impl Backend {
         );
         let servers = rows
             .iter()
-            .map(|row| make_server_setting(&catalog, row, find_row(&row.server.id), probed))
+            .map(|(row, probed)| make_server_setting(&catalog, row, find_row(&row.server.id), *probed))
             .collect();
         let server_apps = SERVER_APPS
             .iter()
@@ -450,7 +468,7 @@ fn make_provider_setting(
         provider: provider.to_string(),
         kind: get_provider_kind(provider),
         title: get_provider_title(provider, &[]),
-        logo: Some(entry.map_or(provider, |e| e.logo).to_string()),
+        logo: get_provider_logo(provider, &[]),
         host: None,
         server_app: None,
         known_server: false,
@@ -493,7 +511,7 @@ fn make_server_setting(
         provider: id.to_string(),
         kind: ProviderKind::Server,
         title: get_provider_title(id, saved.as_slice()),
-        logo: app.and_then(|a| a.logo).map(str::to_string),
+        logo: get_provider_logo(id, saved.as_slice()),
         host: get_server_host(&base_url),
         server_app: app.map(|a| a.id.to_string()),
         known_server: find_local_server(id).is_some(),

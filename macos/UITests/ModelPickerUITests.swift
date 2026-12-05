@@ -10,8 +10,9 @@ final class ModelPickerUITests: XCTestCase {
         app.launchArguments = ["--mock", "--still"]
         app.launch()
 
-        let picker = app.menuButtons["GPT-4.1 mini"]
+        let picker = app.menuButtons["Model"]
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertEqual(picker.value as? String, "GPT-4.1 mini")
         picker.click()
 
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -21,7 +22,8 @@ final class ModelPickerUITests: XCTestCase {
 
         for _ in 0..<Self.stepsToFourthModel { app.typeKey(.downArrow, modifierFlags: []) }
         app.typeKey(.return, modifierFlags: [])
-        XCTAssertTrue(app.menuButtons["Claude Sonnet 4.5"].waitForExistence(timeout: 5))
+        let chosen = expectation(for: NSPredicate(format: "value == %@", "Claude Sonnet 4.5"), evaluatedWith: picker)
+        wait(for: [chosen], timeout: 5)
     }
 
     private static let stepsToFourthModel = 4

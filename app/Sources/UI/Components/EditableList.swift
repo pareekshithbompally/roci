@@ -51,7 +51,8 @@ where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.Table
         return typed.isEmpty ? items : items.filter { matches($0, typed) }
     }
 
-    private var selected: Item? { items.first { $0.id == selection } }
+    /// The selected row, only while the search shows it: − and Delete never remove a row out of sight.
+    private var selected: Item? { shown.first { $0.id == selection } }
 
     public var body: some View {
         SettingsSection(title, footer: footer) {
@@ -66,7 +67,7 @@ where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.Table
                 .scrollContentBackground(.hidden)
                 .contextMenu(forSelectionType: Item.ID.self) { _ in
                 } primaryAction: { ids in
-                    if let onOpen, let item = items.first(where: { ids.contains($0.id) }) { onOpen(item) }
+                    if let onOpen, let item = shown.first(where: { ids.contains($0.id) }) { onOpen(item) }
                 }
                 .onDeleteCommand(perform: removeSelected)
                 .overlay {

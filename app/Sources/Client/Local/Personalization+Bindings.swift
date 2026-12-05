@@ -246,12 +246,12 @@ extension PersonalizationProblem {
             switch v {
             case .tooLong(let max): .tooLong(max: Int(max))
             case .emptyTerm: .emptyTerm
-            case .termTooLong(let text): .termTooLong(text)
-            case .tooManySpellings: .tooManySpellings
-            case .tooManyTerms: .tooManyTerms
+            case .termTooLong(let text, let max): .termTooLong(text, max: Int(max))
+            case .tooManySpellings(let max): .tooManySpellings(max: Int(max))
+            case .tooManyTerms(let max): .tooManyTerms(max: Int(max))
             case .duplicateTerm(let term): .duplicateTerm(term)
             case .promptNeedsNameAndText: .promptNeedsNameAndText
-            case .tooManyPrompts: .tooManyPrompts
+            case .tooManyPrompts(let max): .tooManyPrompts(max: Int(max))
             }
     }
 }

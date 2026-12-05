@@ -276,12 +276,17 @@ public struct RetentionRow: Sendable, Hashable, Identifiable {
     public var count: Int
     /// The files' size, for recordings and images.
     public var bytes: Int?
+    /// The offered periods that would remove items now (Rust decides; the app asks first).
+    public var shorterDays: [Int]
 
-    public init(retentionClass: RetentionClass, days: Int? = nil, count: Int = 0, bytes: Int? = nil) {
+    public init(
+        retentionClass: RetentionClass, days: Int? = nil, count: Int = 0, bytes: Int? = nil, shorterDays: [Int] = []
+    ) {
         self.retentionClass = retentionClass
         self.days = days
         self.count = count
         self.bytes = bytes
+        self.shorterDays = shorterDays
     }
 }
 

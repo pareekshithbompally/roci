@@ -8,6 +8,7 @@ struct CloudProviderView: View {
     @Bindable var model: ProvidersViewModel
     let provider: String
     @State private var addingModel = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         if let row = model.row(provider) { content(row) }
@@ -40,7 +41,7 @@ struct CloudProviderView: View {
                 ForEach(row.models) { ProviderModelRow(model: model, provider: provider, saved: $0) }
                 SettingsAction(String(localized: "Add Model")) { addingModel = true }
                 if let url = row.browseUrl {
-                    SettingsAction(String(localized: "Browse Models")) { NSWorkspace.shared.open(url) }
+                    SettingsAction(String(localized: "Browse Models")) { openURL(url) }
                 }
             }
         }

@@ -54,16 +54,9 @@ public final class ProvidersViewModel {
         scanned = true
     }
 
-    /// Re-reads the rows without probing; each server keeps its last probed status.
+    /// Re-reads the rows without probing; Rust shows each server's last probed status.
     private func refresh() async {
-        let previous = settings.servers
         await saving.run { settings = try await client.listProviderSettings(scan: .none) }
-        for i in settings.servers.indices where settings.servers[i].status == .unchecked {
-            if let old = previous.first(where: { $0.provider == settings.servers[i].provider }) {
-                settings.servers[i].status = old.status
-                if settings.servers[i].models.isEmpty { settings.servers[i].models = old.models }
-            }
-        }
     }
 
     // MARK: Changes

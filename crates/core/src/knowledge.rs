@@ -44,6 +44,11 @@ const ENTITY_KINDS: [(&str, &str); 5] = [
     ("topic", "Topic"),
 ];
 
+/// The kinds an entity can be, in the order the apps offer them.
+pub fn list_entity_kinds() -> Vec<String> {
+    ENTITY_KINDS.iter().map(|(kind, _)| kind.to_string()).collect()
+}
+
 /// An entity named by the model or the user; found by kind and name (any case), created when new.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

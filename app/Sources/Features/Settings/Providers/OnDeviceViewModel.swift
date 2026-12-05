@@ -62,10 +62,15 @@ public final class OnDeviceViewModel {
 
     // MARK: Downloads
 
-    public func download(_ id: String) async {
+    /// Starts a download; returns the failure's sentence when it didn't start (its progress is cleared).
+    @discardableResult public func download(_ id: String) async -> String? {
         downloadFailures[id] = nil
         progress[id] = .some(nil)
-        await saving.run { try await client.startModelDownload(id: id) }
+        guard await saving.run({ try await client.startModelDownload(id: id) }) else {
+            progress[id] = nil
+            return saving.failure
+        }
+        return nil
     }
 
     /// Stops a download; the part already here stays, so Download resumes it.

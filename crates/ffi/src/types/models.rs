@@ -494,6 +494,8 @@ pub struct ModelChoice {
     pub step: Option<SetupStep>,
     /// The Hugging Face org that made it, for its icon; None while Model Icons is off.
     pub maker: Option<String>,
+    /// Its provider's logo tile; None: the neutral server glyph.
+    pub logo: Option<String>,
     pub profile: Option<ModelProfile>,
 }
 
@@ -507,6 +509,7 @@ impl From<records::ModelChoice> for ModelChoice {
             ready: choice.ready,
             step: choice.step.map(Into::into),
             maker: choice.maker,
+            logo: choice.logo,
             profile: choice.profile.map(Into::into),
         }
     }

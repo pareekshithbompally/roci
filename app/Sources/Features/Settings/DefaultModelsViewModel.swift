@@ -61,9 +61,23 @@ public final class DefaultModelsViewModel {
         }
     }
 
-    /// The speech models again, after a download or an access change.
+    /// A speech model chosen while it still needed a step; it becomes the transcription model once it's ready.
+    private var pendingSpeech: ModelRef?
+
+    public func choose(onceReady choice: ModelRef?) {
+        pendingSpeech = choice
+    }
+
+    /// The speech models again, after a download or an access change; a model chosen before it was ready is used now.
     public func reloadSpeech() async {
-        if let speech = try? await client.listSpeechModels() { speechChoices = speech }
+        guard let speech = try? await client.listSpeechModels() else { return }
+        speechChoices = speech
+        if let pending = pendingSpeech,
+            speech.contains(where: { $0.provider == pending.provider && $0.model == pending.model && $0.ready })
+        {
+            pendingSpeech = nil
+            await setSpeech(pending)
+        }
     }
 
     /// Runs a speech model's step: Speech Recognition access (System Settings once it was refused). Downloads run in

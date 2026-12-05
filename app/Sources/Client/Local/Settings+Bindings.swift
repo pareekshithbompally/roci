@@ -471,7 +471,7 @@ extension StorageSettings {
         retention = value.retention.map {
             RetentionRow(
                 retentionClass: RetentionClass($0.class), days: $0.days.map(Int.init), count: Int($0.count),
-                bytes: $0.bytes.map(Int.init))
+                bytes: $0.bytes.map(Int.init), shorterDays: $0.shorterDays.map(Int.init))
         }
         retentionDaysOptions = value.retentionDaysOptions.map(Int.init)
         databaseBytes = Int(value.databaseBytes)

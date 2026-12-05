@@ -5,18 +5,25 @@ import SwiftUI
 /// toggles and buttons in menus, not for picker rows). Options may sit in `Section`s, shown under their titles with
 /// separators between (docs/design-system.md §5). The caller styles the button that opens it (`.buttonStyle(.chip)`).
 ///
-///     SelectionMenu(selection: $model) { option in
+/// `title` names the setting and `value` the chosen option for VoiceOver ("Chat, GPT-4.1"): the label only shows the value.
+///
+///     SelectionMenu(String(localized: "Chat"), value: model, selection: $model) { option in
 ///         Section("OpenAI") {
 ///             option("gpt-4.1") { MenuOption("GPT-4.1", facts: ["Vision", "Tools"]) }
 ///         }
 ///     } label: { Text(model) }
 public struct SelectionMenu<Value: Hashable & Sendable, Options: View, Label: View>: View {
+    private let title: String
+    private let value: String
     private let options: Options
     private let label: Label
 
     public init(
-        selection: Binding<Value>, @ViewBuilder options: (MenuChoice<Value>) -> Options, @ViewBuilder label: () -> Label
+        _ title: String, value: String, selection: Binding<Value>,
+        @ViewBuilder options: (MenuChoice<Value>) -> Options, @ViewBuilder label: () -> Label
     ) {
+        self.title = title
+        self.value = value
         self.options = options(MenuChoice(selection: selection))
         self.label = label()
     }
@@ -28,6 +35,8 @@ public struct SelectionMenu<Value: Hashable & Sendable, Options: View, Label: Vi
             label
         }
         .menuStyle(.button)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 
 }
@@ -51,7 +60,7 @@ public struct MenuChoice<Value: Hashable & Sendable> {
 
 #Preview("Selection menu") {
     @Previewable @State var choice = "b"
-    SelectionMenu(selection: $choice) { option in
+    SelectionMenu("Choice", value: choice, selection: $choice) { option in
         Section("Group") {
             option("a") { MenuOption("Option A", detail: "Its detail line", image: Image(systemName: "a.circle")) }
             option("b") { MenuOption("Option B", detail: "Its detail line", image: Image(systemName: "b.circle")) }

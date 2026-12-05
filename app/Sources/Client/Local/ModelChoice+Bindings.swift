@@ -11,6 +11,7 @@ extension ModelChoice {
             ready: value.ready,
             step: value.step.map(SetupStep.init),
             maker: value.maker,
+            logo: value.logo,
             profile: value.profile.map { ModelProfile($0) }
         )
     }

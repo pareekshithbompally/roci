@@ -95,10 +95,12 @@ public enum PersonalizationChange: Sendable, Hashable {
 public enum PersonalizationProblem: Sendable, Hashable, Error {
     case tooLong(max: Int)
     case emptyTerm
-    case termTooLong(String)
-    case tooManySpellings, tooManyTerms
+    case termTooLong(String, max: Int)
+    case tooManySpellings(max: Int)
+    case tooManyTerms(max: Int)
     case duplicateTerm(String)
-    case promptNeedsNameAndText, tooManyPrompts
+    case promptNeedsNameAndText
+    case tooManyPrompts(max: Int)
 }
 
 // MARK: Model Tuning

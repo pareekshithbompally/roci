@@ -7,6 +7,7 @@ struct DefaultModelsSettingsView: View {
     @Bindable var model: DefaultModelsViewModel
     let onDevice: OnDeviceViewModel
     let header: PaneHeader
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
@@ -30,7 +31,9 @@ struct DefaultModelsSettingsView: View {
                 String(localized: "Conversation"), footer: String(localized: "The model new chats start with.")
             ) {
                 SettingsRow(String(localized: "Chat")) {
-                    chatMenu(model.chatModel, none: String(localized: "None"), choose: model.setChatModel)
+                    chatMenu(
+                        String(localized: "Chat"), model.chatModel, none: String(localized: "None"),
+                        choose: model.setChatModel)
                 }
             }
             SettingsSection(
@@ -53,15 +56,15 @@ struct DefaultModelsSettingsView: View {
             ) {
                 SettingsRow(String(localized: "Image generation")) {
                     let ref: (ModelChoice) -> ModelRef? = { .init(provider: $0.provider, model: $0.modelId) }
+                    let name =
+                        model.image.map { model.imageChoices.choice($0)?.label ?? $0.model } ?? String(localized: "Off")
                     ModelMenu(
+                        title: String(localized: "Image generation"), value: name,
                         selection: model.image, leading: [(nil, String(localized: "Off"))],
                         groups: model.imageChoices.menuGroups(ref), needsSetup: model.imageChoices.menuNeedsSetup(ref),
                         choose: model.setImage
                     ) {
-                        Text(
-                            model.image.flatMap { image in
-                                model.imageChoices.choice(image)?.label ?? image.model
-                            } ?? String(localized: "Off"))
+                        Text(name)
                     }
                     .settingsMenu()
                 }
@@ -73,6 +76,10 @@ struct DefaultModelsSettingsView: View {
         }
         .task { await model.load() }
         .onChange(of: onDevice.models) { Task { await model.reloadSpeech() } }
+        // Access granted in System Settings shows on return.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.reloadSpeech() } }
+        }
     }
 
     private var speechSection: some View {
@@ -85,34 +92,37 @@ struct DefaultModelsSettingsView: View {
         ) {
             SettingsRow(String(localized: "Transcription")) {
                 let ref: (SpeechModelOption) -> ModelRef? = { .init(provider: $0.provider, model: $0.model) }
+                let name =
+                    model.speech.map { speech in
+                        model.speechChoices.first { $0.provider == speech.provider && $0.model == speech.model }?
+                            .label ?? speech.model
+                    } ?? String(localized: "None")
                 ModelMenu(
+                    title: String(localized: "Transcription"), value: name,
                     selection: model.speech, leading: [(nil, String(localized: "None"))],
                     groups: model.speechChoices.menuGroups(ref), needsSetup: model.speechChoices.menuNeedsSetup(ref),
                     progress: onDevice.progress, choose: model.setSpeech, setUp: setUpSpeech
                 ) {
-                    Text(
-                        model.speech.map { speech in
-                            model.speechChoices.first { $0.provider == speech.provider && $0.model == speech.model }?
-                                .label ?? speech.model
-                        } ?? String(localized: "None"))
+                    Text(name)
                 }
                 .settingsMenu()
             }
             SettingsRow(String(localized: "Speech")) {
                 let engine: (ModelChoice) -> ReadAloudEngine = { .model(id: $0.value) }
+                let name: String =
+                    if case .model(let id) = model.readAloudEngine {
+                        model.speakChoices.choice(id)?.label ?? id
+                    } else {
+                        String(localized: "macOS voices")
+                    }
                 ModelMenu(
+                    title: String(localized: "Speech"), value: name,
                     selection: model.readAloudEngine, leading: [(.systemVoices, String(localized: "macOS voices"))],
                     groups: model.speakChoices.menuGroups(engine),
                     needsSetup: model.speakChoices.menuNeedsSetup(engine),
                     choose: model.setReadAloudEngine
                 ) {
-                    Text(
-                        {
-                            if case .model(let id) = model.readAloudEngine {
-                                return model.speakChoices.choice(id)?.label ?? id
-                            }
-                            return String(localized: "macOS voices")
-                        }())
+                    Text(name)
                 }
                 .settingsMenu()
             }
@@ -122,12 +132,15 @@ struct DefaultModelsSettingsView: View {
                     help: model.playing ? String(localized: "Stop the sample") : String(localized: "Play a sample"),
                     tone: .accent
                 ) { Task { await model.playSample() } }
-                SelectionMenu(selection: .saving(model.voice, model.setVoice)) { option in
+                let voice = model.voices.first { $0.id == model.voice }?.name ?? String(localized: "Default")
+                SelectionMenu(
+                    String(localized: "Voice"), value: voice, selection: .saving(model.voice, model.setVoice)
+                ) { option in
                     ForEach(model.voices) { voice in
                         option(voice.id) { MenuOption(voice.name, detail: voice.detail) }
                     }
                 } label: {
-                    Text(model.voices.first { $0.id == model.voice }?.name ?? String(localized: "Default"))
+                    Text(voice)
                 }
                 .settingsMenu()
                 .disabled(model.voices.isEmpty)
@@ -144,18 +157,17 @@ struct DefaultModelsSettingsView: View {
             )
         ) {
             SettingsRow(String(localized: "Summaries")) {
-                chatMenu(model.summaryModel, none: String(localized: "Same as Chat"), choose: model.setSummaryModel)
+                chatMenu(
+                    String(localized: "Summaries"), model.summaryModel, none: String(localized: "Same as Chat"),
+                    choose: model.setSummaryModel)
             }
             if let embedding = onDevice.models(.embedding).first {
                 SettingsRow(String(localized: "Search")) {
                     if embedding.installed {
                         SettingsValue(embedding.name)
                     } else if let progress = onDevice.progress[embedding.id] {
-                        Text(progress.map { "\(Int($0 * 100))%" } ?? String(localized: "Preparing…"))
-                            .font(Typography.monospacedDigits)
-                            .foregroundStyle(Palette.secondaryText)
-                        IconButton("stop.circle", help: String(localized: "Cancel download")) {
-                            Task { await onDevice.cancel(embedding.id) }
+                        DownloadProgress(name: embedding.name, fraction: progress) {
+                            await onDevice.cancel(embedding.id)
                         }
                     } else {
                         IconButton(
@@ -171,21 +183,25 @@ struct DefaultModelsSettingsView: View {
 extension DefaultModelsSettingsView {
     /// A chat model menu (Chat, Summaries): `none` first, saved as "".
     fileprivate func chatMenu(
-        _ value: String, none: String, choose: @escaping @MainActor (String) async -> Void
+        _ title: String, _ value: String, none: String, choose: @escaping @MainActor (String) async -> Void
     ) -> some View {
-        ModelMenu(
-            selection: value, leading: [("", none)], groups: model.chatChoices.menuGroups(\.value),
-            needsSetup: model.chatChoices.menuNeedsSetup(\.value), choose: choose
+        let name = value.isEmpty ? none : model.chatChoices.choice(value)?.label ?? value
+        return ModelMenu(
+            title: title, value: name, selection: value, leading: [("", none)],
+            groups: model.chatChoices.menuGroups(\.value), needsSetup: model.chatChoices.menuNeedsSetup(\.value),
+            choose: choose
         ) {
-            Text(value.isEmpty ? none : model.chatChoices.choice(value)?.label ?? value)
+            Text(name)
         }
         .settingsMenu()
     }
 
-    /// Runs a speech model's step: its download, or Speech Recognition access.
-    fileprivate func setUpSpeech(_ step: SetupStep) async {
+    /// Runs a speech model's step (its download, or Speech Recognition access); the model is chosen once it's ready.
+    fileprivate func setUpSpeech(_ step: SetupStep, _ choice: ModelRef?) async {
+        model.choose(onceReady: choice)
         switch step {
-        case .download(let id, _): await onDevice.download(id)
+        case .download(let id, _):
+            if let failure = await onDevice.download(id) { model.saving.report(failure) }
         case .allowSpeechRecognition: await model.allowSpeechRecognition()
         default: break
         }

@@ -31,6 +31,12 @@ public enum Layout {
     /// arguments); their rows scroll inside.
     public static let pageTableHeight: CGFloat = 260
     public static let sheetTableHeight: CGFloat = 120
+    /// A table's columns: a name or term, a short label (About), a date (Updated).
+    public static let nameColumn: (min: CGFloat, ideal: CGFloat) = (100, 150)
+    public static let labelColumn: (min: CGFloat, ideal: CGFloat) = (80, 110)
+    public static let dateColumn: (min: CGFloat, ideal: CGFloat) = (70, 90)
+    /// A tall form sheet's scrolling body (an MCP server, Advanced tuning).
+    public static let tallSheetHeight: CGFloat = 512
     public static let sidebarMin: CGFloat = 220
     public static let sidebarIdeal: CGFloat = 260
     public static let sidebarMax: CGFloat = 360

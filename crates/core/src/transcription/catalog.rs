@@ -2,6 +2,7 @@
 //! on-device (docs/adr/0016): transcribe.cpp models (`on-device`), Hex, and Apple speech.
 
 use crate::models::registry::records::SetupStep;
+use crate::models::registry::sources::get_provider_logo;
 use serde::Serialize;
 
 use super::apple::AppleSpeechStatus;
@@ -91,6 +92,9 @@ pub struct SpeechModelOption {
     pub step: Option<SetupStep>,
     /// The Hugging Face org that made it, for its icon while Model Icons is on.
     pub maker: Option<String>,
+    /// Its provider's name and logo tile, for the menu group it shows under.
+    pub provider_title: String,
+    pub logo: Option<String>,
 }
 
 impl SpeechModelOption {
@@ -162,6 +166,8 @@ fn list_on_device_options(models: &[ModelStatus]) -> Vec<SpeechModelOption> {
                 bytes: m.bytes,
             }),
             maker: Some(m.maker.to_string()),
+            provider_title: get_provider_title(ON_DEVICE_PROVIDER, &[]),
+            logo: get_provider_logo(ON_DEVICE_PROVIDER, &[]),
         })
         .collect()
 }
@@ -182,6 +188,8 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
                 live: false,
                 step: None,
                 maker: None,
+                provider_title: get_provider_title(HEX_PROVIDER, &[]),
+                logo: get_provider_logo(HEX_PROVIDER, &[]),
             })
             .collect();
     }
@@ -198,6 +206,8 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
         live: false,
         step: Some(step),
         maker: None,
+        provider_title: get_provider_title(HEX_PROVIDER, &[]),
+        logo: get_provider_logo(HEX_PROVIDER, &[]),
     }]
 }
 
@@ -210,6 +220,8 @@ fn make_apple_speech_option(status: Option<&AppleSpeechStatus>) -> SpeechModelOp
         live: true,
         step: find_apple_speech_setup(status),
         maker: None,
+        provider_title: get_provider_title(APPLE_SPEECH_PROVIDER, &[]),
+        logo: get_provider_logo(APPLE_SPEECH_PROVIDER, &[]),
     }
 }
 
@@ -408,6 +420,8 @@ mod tests {
                     live: true,
                     step: None,
                     maker: Some("nvidia".into()),
+                    provider_title: "On this device".into(),
+                    logo: Some("device-mac".into()),
                 },
                 SpeechModelOption {
                     provider: "on-device".into(),
@@ -420,6 +434,8 @@ mod tests {
                         bytes: 2_410_655_232,
                     }),
                     maker: Some("nvidia".into()),
+                    provider_title: "On this device".into(),
+                    logo: Some("device-mac".into()),
                 },
             ]
         );

@@ -115,7 +115,7 @@ struct StorageSettingsView: View {
 
     /// A shorter period removes items now: it confirms first.
     private func choose(_ days: Int?, for row: RetentionRow) {
-        if let days, model.isShorter(days, than: row.days) {
+        if let days, row.shorterDays.contains(days) {
             confirming = .shorten(row.retentionClass, days: days)
         } else {
             Task { await model.setRetention(row.retentionClass, days: days) }

@@ -146,6 +146,31 @@ pub const PROVIDERS: &[ProviderEntry] = &[
 ];
 
 /// A catalog provider by id.
+/// This Mac's logo tile, for on-device models.
+const ON_DEVICE_LOGO: &str = "device-mac";
+
+/// A provider's logo tile key: its catalog entry's, its server app's, this Mac's; None for a server no app names (the
+/// neutral server glyph).
+pub fn get_provider_logo(provider: &str, providers: &[ModelProvider]) -> Option<String> {
+    if is_local_provider(provider) {
+        let named = providers
+            .iter()
+            .find(|p| p.provider == provider)
+            .and_then(|p| p.server_app.as_deref());
+        return find_server_app(provider, named)
+            .and_then(|app| app.logo)
+            .map(str::to_string);
+    }
+    if provider == ON_DEVICE_PROVIDER {
+        return Some(ON_DEVICE_LOGO.into());
+    }
+    Some(
+        find_provider_entry(provider)
+            .map_or(provider, |entry| entry.logo)
+            .to_string(),
+    )
+}
+
 /// Whether a provider's calls need an API key: not on this Mac, not a server the user runs (a key there is optional),
 /// not a catalog provider that works without one.
 pub fn needs_api_key(provider: &str) -> bool {

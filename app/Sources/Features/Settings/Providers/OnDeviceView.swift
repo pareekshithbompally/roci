@@ -88,14 +88,7 @@ struct OnDeviceView: View {
     /// Download (accent), its progress with a stop, or Delete (red), as icons.
     @ViewBuilder private func action(_ local: LocalModel) -> some View {
         if let progress = model.progress[local.id] {
-            HStack(spacing: Spacing.xSmall) {
-                Text(progress.map { "\(Int($0 * 100))%" } ?? String(localized: "Preparing…"))
-                    .font(Typography.monospacedDigits)
-                    .foregroundStyle(Palette.secondaryText)
-                IconButton("stop.circle", help: String(localized: "Cancel download")) {
-                    Task { await model.cancel(local.id) }
-                }
-            }
+            DownloadProgress(name: local.name, fraction: progress) { await model.cancel(local.id) }
         } else if local.installed {
             IconButton("trash", help: String(localized: "Delete \(local.name)"), tone: .destructive) {
                 deleting = local

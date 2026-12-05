@@ -7,7 +7,8 @@ struct ModelTuningView: View {
     let model: PersonalizationViewModel
     @State private var selected: String?
     @State private var showingAdvanced = false
-    @State private var memoryFigures: [String: Int] = [:]
+    /// llama.cpp's memory estimates, by model, memory saver and context size.
+    @State private var memoryFigures: [MemoryKey: Int] = [:]
 
     private var current: TuningModel? {
         model.tuning.models.first { $0.id == selected } ?? model.tuning.models.first
@@ -31,7 +32,9 @@ struct ModelTuningView: View {
             }
         }
         .task { await model.loadTuning() }
-        .task(id: current?.id) { await measure() }
+        .task(id: current.map { MemoryKey(model: $0.id, kv: $0.resolved.memorySaver ?? .f16, tokens: 0) }) {
+            await measure()
+        }
     }
 
     @ViewBuilder private func content(_ m: TuningModel) -> some View {
@@ -81,8 +84,8 @@ struct ModelTuningView: View {
                 String(localized: "Context Size"), m.resolved.contextTokens, m.contextOptions,
                 label: { tokens in
                     let k = String(localized: "\(tokens / 1024)K tokens")
-                    return memoryFigures["ctx-\(tokens)"].map { k + " · " + $0.formatted(.byteCount(style: .memory)) }
-                        ?? k
+                    let key = MemoryKey(model: m.id, kv: m.resolved.memorySaver ?? .f16, tokens: tokens)
+                    return memoryFigures[key].map { k + " · " + $0.formatted(.byteCount(style: .memory)) } ?? k
                 }
             ) { await model.tune(m.id, .contextTokens($0)) }
             menuRow(
@@ -141,11 +144,19 @@ struct ModelTuningView: View {
         guard let m = current else { return }
         let kv = m.resolved.memorySaver ?? .f16
         for tokens in m.contextOptions {
-            if let bytes = await model.memory(of: m.id, tokens: tokens, kv: kv) {
-                memoryFigures["ctx-\(tokens)"] = bytes
+            let key = MemoryKey(model: m.id, kv: kv, tokens: tokens)
+            if memoryFigures[key] == nil, let bytes = await model.memory(of: m.id, tokens: tokens, kv: kv) {
+                memoryFigures[key] = bytes
             }
         }
     }
+}
+
+/// What a memory estimate is for.
+private struct MemoryKey: Hashable {
+    let model: String
+    let kv: KvType
+    let tokens: Int
 }
 
 /// Advanced — {model}: the exact sampling and repeat values behind Style and Avoid Repeating.
@@ -172,7 +183,7 @@ struct AdvancedTuningSheet: View {
                         keys: [.repeatPenalty, .presencePenalty, .frequencyPenalty, .dryMultiplier, .repeatLastN])
                 }
             }
-            .frame(height: Layout.sheetListHeight * 1.6)
+            .frame(height: Layout.tallSheetHeight)
         }
     }
 

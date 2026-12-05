@@ -39,6 +39,9 @@ pub struct RetentionRow {
     pub count: u64,
     /// The files' size, for a class of files (recordings, images).
     pub bytes: Option<u64>,
+    /// The offered periods that would remove items now: shorter than the one set (Forever is the longest), so the app
+    /// asks first.
+    pub shorter_days: Vec<u32>,
 }
 
 /// What the search index holds for one kind.
@@ -77,11 +80,16 @@ impl Backend {
                         )
                     }
                 };
+                let days = retention.days.get(class.as_str()).copied();
                 RetentionRow {
                     class,
-                    days: retention.days.get(class.as_str()).copied(),
+                    days,
                     count,
                     bytes,
+                    shorter_days: RETENTION_DAYS_OPTIONS
+                        .into_iter()
+                        .filter(|option| days.is_none_or(|current| *option < current))
+                        .collect(),
                 }
             })
             .collect();

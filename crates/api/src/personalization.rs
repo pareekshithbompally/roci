@@ -134,12 +134,12 @@ pub enum TuningChange {
 pub enum PersonalizationProblem {
     TooLong { max: u32 },
     EmptyTerm,
-    TermTooLong { text: String },
-    TooManySpellings,
-    TooManyTerms,
+    TermTooLong { text: String, max: u32 },
+    TooManySpellings { max: u32 },
+    TooManyTerms { max: u32 },
     DuplicateTerm { term: String },
     PromptNeedsNameAndText,
-    TooManyPrompts,
+    TooManyPrompts { max: u32 },
 }
 
 /// Model Tuning: each downloaded on-device chat model, with its settings and the choices offered.
@@ -359,7 +359,11 @@ fn make_patches(saved: &Personalization, change: PersonalizationChange) -> Resul
                     prompts[i].name = name;
                     prompts[i].prompt = prompt;
                 }
-                None if prompts.len() >= PROMPTS_MAX => return Err(PersonalizationProblem::TooManyPrompts),
+                None if prompts.len() >= PROMPTS_MAX => {
+                    return Err(PersonalizationProblem::TooManyPrompts {
+                        max: PROMPTS_MAX as u32,
+                    });
+                }
                 None => prompts.push(SavedPrompt {
                     id: roci_core::new_id(),
                     name,
@@ -452,12 +456,18 @@ fn save_term(
         return Err(PersonalizationProblem::EmptyTerm);
     }
     if term.chars().count() > TERM_MAX {
-        return Err(PersonalizationProblem::TermTooLong { text: term });
+        return Err(PersonalizationProblem::TermTooLong {
+            text: term,
+            max: TERM_MAX as u32,
+        });
     }
     let mut spellings: Vec<String> = Vec::new();
     for spelling in sounds_like.split(',').map(collapse).filter(|s| !s.is_empty()) {
         if spelling.chars().count() > TERM_MAX {
-            return Err(PersonalizationProblem::TermTooLong { text: spelling });
+            return Err(PersonalizationProblem::TermTooLong {
+                text: spelling,
+                max: TERM_MAX as u32,
+            });
         }
         let same = |s: &String| s.to_lowercase() == spelling.to_lowercase();
         if spelling.to_lowercase() != term.to_lowercase() && !spellings.iter().any(same) {
@@ -465,7 +475,9 @@ fn save_term(
         }
     }
     if spellings.len() > SPELLINGS_MAX {
-        return Err(PersonalizationProblem::TooManySpellings);
+        return Err(PersonalizationProblem::TooManySpellings {
+            max: SPELLINGS_MAX as u32,
+        });
     }
     let mut list = vocabulary.to_vec();
     let lower = term.to_lowercase();
@@ -489,11 +501,15 @@ fn save_term(
                     }
                 }
                 if merged.len() > SPELLINGS_MAX {
-                    return Err(PersonalizationProblem::TooManySpellings);
+                    return Err(PersonalizationProblem::TooManySpellings {
+                        max: SPELLINGS_MAX as u32,
+                    });
                 }
                 list[at].sounds_like = merged;
             }
-            None if list.len() >= TERMS_MAX => return Err(PersonalizationProblem::TooManyTerms),
+            None if list.len() >= TERMS_MAX => {
+                return Err(PersonalizationProblem::TooManyTerms { max: TERMS_MAX as u32 });
+            }
             None => list.push(VocabularyEntry {
                 term,
                 sounds_like: spellings,

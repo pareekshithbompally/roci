@@ -10,6 +10,8 @@ public struct ModelChoice: Sendable, Hashable {
     public var step: SetupStep?
     /// The Hugging Face org that made it, for its icon; nil while Model Icons is off.
     public var maker: String?
+    /// Its provider's logo tile; nil: the neutral server glyph.
+    public var logo: String?
     public var profile: ModelProfile?
 
     public init(
@@ -20,6 +22,7 @@ public struct ModelChoice: Sendable, Hashable {
         ready: Bool,
         step: SetupStep? = nil,
         maker: String? = nil,
+        logo: String? = nil,
         profile: ModelProfile? = nil
     ) {
         self.value = value
@@ -29,6 +32,7 @@ public struct ModelChoice: Sendable, Hashable {
         self.ready = ready
         self.step = step
         self.maker = maker
+        self.logo = logo
         self.profile = profile
     }
 }

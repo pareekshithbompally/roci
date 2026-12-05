@@ -123,7 +123,12 @@ impl Backend {
     }
 
     /// The memory llama.cpp projects for a downloaded chat model at a context size and KV cache type, bytes.
-    pub async fn get_model_memory(&self, id: String, context_tokens: u32, kv_type: String) -> ApiResult<u64> {
+    pub async fn get_model_memory(
+        &self,
+        id: String,
+        context_tokens: u32,
+        kv_type: roci_core::models::tuning::KvType,
+    ) -> ApiResult<u64> {
         Ok(self
             .inner
             .models

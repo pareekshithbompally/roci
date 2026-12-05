@@ -186,7 +186,7 @@ struct McpServerSheet: View {
                     }
                 }
             }
-            .frame(height: Layout.sheetListHeight * 1.6)
+            .frame(height: Layout.tallSheetHeight)
         }
         .confirmationDialog(
             String(localized: "Allow advanced screens for \(newName)?"), isPresented: $confirmingScreens,

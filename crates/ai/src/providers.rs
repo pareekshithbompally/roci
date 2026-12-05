@@ -1266,6 +1266,7 @@ mod tests {
             ready,
             step: None,
             maker: None,
+            logo: None,
             profile: None,
         }
     }

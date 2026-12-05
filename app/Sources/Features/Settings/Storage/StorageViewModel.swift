@@ -40,13 +40,6 @@ public final class StorageViewModel {
         system.reveal(URL(filePath: settings.dataFolder, directoryHint: .isDirectory))
     }
 
-    /// Whether a period removes items now: shorter than the one set (Forever is the longest).
-    public func isShorter(_ days: Int?, than current: Int?) -> Bool {
-        guard let days else { return false }
-        guard let current else { return true }
-        return days < current
-    }
-
     public func setRetention(_ retentionClass: RetentionClass, days: Int?) async {
         if let i = settings.retention.firstIndex(where: { $0.retentionClass == retentionClass }) {
             settings.retention[i].days = days

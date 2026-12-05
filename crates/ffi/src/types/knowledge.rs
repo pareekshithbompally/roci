@@ -148,6 +148,8 @@ impl From<knowledge::GraphEdge> for GraphEdge {
 pub struct MemoryGraph {
     pub entities: Vec<MemoryEntityRow>,
     pub memories: Vec<MemoryRow>,
+    /// What a memory can be about besides the user, in the order the app offers them.
+    pub entity_kinds: Vec<String>,
 }
 
 impl From<memories::MemoryGraph> for MemoryGraph {
@@ -155,6 +157,7 @@ impl From<memories::MemoryGraph> for MemoryGraph {
         Self {
             entities: convert_all(graph.entities),
             memories: convert_all(graph.memories),
+            entity_kinds: roci_core::knowledge::list_entity_kinds(),
         }
     }
 }

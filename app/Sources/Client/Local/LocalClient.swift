@@ -445,9 +445,9 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.deleteModel(id: id) }
     }
 
-    @concurrent public func getModelMemory(id: String, contextTokens: Int, kvType: String) async throws -> Int {
+    @concurrent public func getModelMemory(id: String, contextTokens: Int, kvType: KvType) async throws -> Int {
         try await ClientError.mapping {
-            Int(try await backend.getModelMemory(id: id, contextTokens: UInt32(contextTokens), kvType: kvType))
+            Int(try await backend.getModelMemory(id: id, contextTokens: UInt32(contextTokens), kvType: kvType.bindings))
         }
     }
 
