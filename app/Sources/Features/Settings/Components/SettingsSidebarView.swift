@@ -17,6 +17,7 @@ struct SettingsSidebarView: View {
                     Row(pane.title, glyph: .art(pane.art), isSelected: model.pane == pane)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("settings-pane-\(pane.rawValue)")
             }
         }
     }

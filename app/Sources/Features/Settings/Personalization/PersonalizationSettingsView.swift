@@ -586,7 +586,10 @@ struct TermSheet: View {
                 )
             ) {
                 SettingsRow(String(localized: "Term")) {
-                    TextField("Context7", text: $term).textFieldStyle(.roundedBorder).frame(width: Layout.settingsField)
+                    TextField("Context7", text: $term)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: Layout.settingsField)
+                        .accessibilityIdentifier("term-field")
                 }
                 SettingsRow(String(localized: "Sounds Like")) {
                     TextField("contact seven, contact7", text: $soundsLike)
