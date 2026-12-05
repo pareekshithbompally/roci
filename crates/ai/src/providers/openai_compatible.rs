@@ -360,8 +360,10 @@ async fn probe_target(target: ProbeTarget) -> LocalServer {
 /// Saved servers are probed at their own URL; `scan_this_device` adds known engines not yet saved, at their default
 /// port.
 fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<ProbeTarget> {
+    // Only servers are probed: a cloud provider is never scanned.
     let mut targets: Vec<ProbeTarget> = saved
         .iter()
+        .filter(|p| is_local_provider(&p.provider))
         .map(|p| ProbeTarget {
             id: p.provider.clone(),
             base_url: read_provider_credentials(p).1,

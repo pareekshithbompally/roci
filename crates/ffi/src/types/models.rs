@@ -603,7 +603,8 @@ pub struct ProviderSettings {
 pub struct ServerAppOption {
     pub id: String,
     pub title: String,
-    pub logo: String,
+    /// None: the neutral server glyph.
+    pub logo: Option<String>,
 }
 
 impl From<roci_api::ProviderSettings> for ProviderSettings {
@@ -630,8 +631,8 @@ pub struct ProviderSetting {
     pub provider: String,
     pub kind: ProviderKind,
     pub title: String,
-    /// Its logo tile's key.
-    pub logo: String,
+    /// Its logo tile's key; nil: the neutral server glyph.
+    pub logo: Option<String>,
     /// A server's `host:port`.
     pub host: Option<String>,
     /// A server's app id, fixed for a known port's server.
@@ -645,8 +646,8 @@ pub struct ProviderSetting {
     pub api_key: Option<String>,
     /// The base URL as saved; nil: the default.
     pub base_url: Option<String>,
+    /// A known server's own address.
     pub default_base_url: Option<String>,
-    pub edits_base_url: bool,
     pub needs_key: bool,
     pub testable: bool,
     pub browse_url: Option<String>,
@@ -672,7 +673,6 @@ impl From<roci_api::ProviderSetting> for ProviderSetting {
             api_key: setting.api_key,
             base_url: setting.base_url,
             default_base_url: setting.default_base_url,
-            edits_base_url: setting.edits_base_url,
             needs_key: setting.needs_key,
             testable: setting.testable,
             browse_url: setting.browse_url,

@@ -48,7 +48,7 @@ pub struct ProviderSettings {
 pub struct ServerAppOption {
     pub id: String,
     pub title: String,
-    pub logo: String,
+    pub logo: Option<String>,
 }
 
 /// One provider as Settings › Providers shows it: the catalog's facts, its saved row read, and its status.
@@ -57,8 +57,8 @@ pub struct ProviderSetting {
     pub provider: String,
     pub kind: ProviderKind,
     pub title: String,
-    /// Its logo tile's key.
-    pub logo: String,
+    /// Its logo tile's key; None: the neutral server glyph.
+    pub logo: Option<String>,
     /// A server's `host:port`.
     pub host: Option<String>,
     /// A server's app id (`SERVER_APPS`), fixed for a known port's server.
@@ -72,8 +72,8 @@ pub struct ProviderSetting {
     pub api_key: Option<String>,
     /// The base URL as saved; None: the catalog's default.
     pub base_url: Option<String>,
+    /// A known server's own address (the Base URL field's placeholder).
     pub default_base_url: Option<String>,
-    pub edits_base_url: bool,
     pub needs_key: bool,
     pub testable: bool,
     pub browse_url: Option<String>,
@@ -171,7 +171,7 @@ impl Backend {
             .map(|app| ServerAppOption {
                 id: app.id.into(),
                 title: app.title.into(),
-                logo: app.logo.into(),
+                logo: app.logo.map(str::to_string),
             })
             .collect();
         Ok(ProviderSettings {
@@ -409,15 +409,14 @@ fn make_provider_setting(
         provider: provider.to_string(),
         kind: get_provider_kind(provider),
         title: get_provider_title(provider, &[]),
-        logo: entry.map_or(provider, |e| e.logo).to_string(),
+        logo: Some(entry.map_or(provider, |e| e.logo).to_string()),
         host: None,
         server_app: None,
         known_server: false,
         saved: saved.is_some(),
         active: saved.as_ref().is_some_and(|p| p.active),
         api_key: saved.as_ref().and_then(|p| p.api_key.clone()).filter(|k| !k.is_empty()),
-        default_base_url: entry.and_then(|e| e.default_base_url).map(str::to_string),
-        edits_base_url: entry.is_some_and(|e| e.edits_base_url),
+        default_base_url: None,
         needs_key: entry.is_none_or(|e| e.needs_key),
         testable: entry.is_some_and(|e| e.testable),
         browse_url: entry.and_then(|e| e.browse_url).map(str::to_string),
@@ -448,7 +447,7 @@ fn make_server_setting(catalog: &Catalog, local: &LocalRow, row: Option<&Provide
         provider: id.to_string(),
         kind: ProviderKind::Server,
         title: get_provider_title(id, saved.as_slice()),
-        logo: app.map_or("server", |a| a.logo).to_string(),
+        logo: app.and_then(|a| a.logo).map(str::to_string),
         host: get_server_host(&base_url),
         server_app: app.map(|a| a.id.to_string()),
         known_server: find_local_server(id).is_some(),
@@ -457,7 +456,6 @@ fn make_server_setting(catalog: &Catalog, local: &LocalRow, row: Option<&Provide
         api_key: saved.as_ref().and_then(|p| p.api_key.clone()).filter(|k| !k.is_empty()),
         base_url: Some(base_url),
         default_base_url: find_local_server(id).map(|s| s.base_url()),
-        edits_base_url: true,
         needs_key: false,
         testable: false,
         browse_url: None,

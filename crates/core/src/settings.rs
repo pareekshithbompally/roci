@@ -615,12 +615,13 @@ mod tests {
     async fn provider_edits_keep_the_rest_of_the_row() {
         use providers::{ConnectionCheck, ConnectionFailure, ProviderChange as C};
         let store = open_test_store();
-        let p = || "openrouter".to_string();
+        // A server: the one kind whose endpoint the user sets.
+        let p = || "local:mac.ts.net".to_string();
         let row = |store: &Store| {
             let store = store.clone();
             async move {
                 let rows = list_providers(&store).await.unwrap();
-                rows.into_iter().find(|r| r.provider == "openrouter").unwrap()
+                rows.into_iter().find(|r| r.provider == "local:mac.ts.net").unwrap()
             }
         };
         update_provider(
@@ -637,7 +638,7 @@ mod tests {
             &store,
             C::SetBaseUrl {
                 provider: p(),
-                url: Some("https://proxy.example/v1".into()),
+                url: Some("https://mac.ts.net/v1".into()),
             },
         )
         .await
@@ -695,7 +696,7 @@ mod tests {
         let saved = row(&store).await;
         let data: Value = serde_json::from_str(saved.data.as_deref().unwrap()).unwrap();
         assert_eq!(saved.api_key.as_deref(), Some("sk-1"));
-        assert_eq!(saved.base_url.as_deref(), Some("https://proxy.example/v1"));
+        assert_eq!(saved.base_url.as_deref(), Some("https://mac.ts.net/v1"));
         assert!(!saved.active);
         assert_eq!(data["models"], json!([{ "id": "b", "name": "b" }]));
         assert_eq!(data["zzUnknown"], json!(1));
@@ -716,11 +717,21 @@ mod tests {
         let refused = update_provider(
             &store,
             C::SetBaseUrl {
-                provider: "local:10.0.0.2:11434".into(),
+                provider: p(),
                 url: Some("http://10.0.0.2:11434".into()),
             },
         )
         .await;
         assert_eq!(refused.unwrap_err().code(), "needs_https");
+        // A cloud provider's endpoint is fixed.
+        let fixed = update_provider(
+            &store,
+            C::SetBaseUrl {
+                provider: "openrouter".into(),
+                url: Some("https://proxy.example/v1".into()),
+            },
+        )
+        .await;
+        assert_eq!(fixed.unwrap_err().code(), "invalid_input");
     }
 }

@@ -1,4 +1,5 @@
 import Client
+import UI
 
 /// Which logo tile a provider or a model maker shows, as the old app chose it (`logoOf`, `MAKER_BRANDS`): its brand's
 /// tile, this Mac's for on-device models, a server app's for a local server, else the generic AI tile.
@@ -10,7 +11,7 @@ public enum BrandLogo {
     /// The brands that have a tile.
     static let brands: Set<String> = [
         "openai", "anthropic", "gemini", "openrouter", "mistral", "groq", "elevenlabs", "deepgram", "hex", "llamacpp",
-        "ollama", "lmstudio", "vllm", "jan", "sglang", "server", "gemma", "nvidia", "liquid", "qwen", "meta",
+        "ollama", "lmstudio", "vllm", "jan", "sglang", "gemma", "nvidia", "liquid", "qwen", "meta",
         "deepseek",
         "huggingface",
     ]
@@ -24,7 +25,7 @@ public enum BrandLogo {
     /// A provider's tile name.
     public static func provider(_ provider: String) -> String {
         if provider == onDeviceProvider { return "device-mac" }
-        if provider.hasPrefix(localPrefix) { return "server" }
+        if provider.hasPrefix(localPrefix) { return generic }
         let brand = provider.lowercased()
         return brands.contains(brand) ? brand : generic
     }
@@ -32,5 +33,12 @@ public enum BrandLogo {
     /// A model maker's tile name.
     public static func maker(_ org: String) -> String {
         makers[org.lowercased()] ?? generic
+    }
+}
+
+extension Glyph {
+    /// A provider row's glyph: its logo tile, or the neutral server glyph for a server not named as an app.
+    static func provider(logo: String?) -> Glyph {
+        logo.map { .logo(BrandLogo.provider($0)) } ?? .symbol("server.rack")
     }
 }

@@ -909,7 +909,7 @@ public final class MockClient: BackendClient {
             if !state.providerSettings.servers.contains(where: { $0.provider == id }) {
                 state.providerSettings.servers.append(
                     ProviderSetting(
-                        provider: id, kind: .server, title: address, logo: "server", saved: true, active: true))
+                        provider: id, kind: .server, title: address, saved: true, active: true))
             }
             return .saved(provider: id)
         }

@@ -2,13 +2,12 @@ import Client
 import SwiftUI
 import UI
 
-/// A cloud provider (or remote Ollama): its switch, key and base URL, the connection's status and test, and the models
-/// the app's pickers offer from it.
+/// A cloud provider: its switch and key (its endpoint is fixed), the connection's status and test, and the models the
+/// app's pickers offer from it.
 struct CloudProviderView: View {
     @Bindable var model: ProvidersViewModel
     let provider: String
     @State private var key = ""
-    @State private var baseURL = ""
     @State private var addingModel = false
 
     var body: some View {
@@ -25,15 +24,6 @@ struct CloudProviderView: View {
                         .frame(width: Layout.settingsField)
                         .onSubmit { Task { await model.setKey(key, for: provider) } }
                         .accessibilityIdentifier("provider-key")
-                }
-                if row.editsBaseUrl {
-                    SettingsRow(String(localized: "Base URL")) {
-                        TextField(row.defaultBaseUrl ?? "https://", text: $baseURL)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: Layout.settingsField)
-                            .onSubmit { Task { await model.setBaseURL(baseURL, for: provider) } }
-                            .accessibilityIdentifier("provider-base-url")
-                    }
                 }
                 if row.testable {
                     let (text, tone) = ProviderWords.check(row, testing: model.testing == provider)
@@ -60,14 +50,12 @@ struct CloudProviderView: View {
         }
         .task(id: provider) {
             key = row.apiKey ?? ""
-            baseURL = row.baseUrl ?? ""
         }
     }
 
-    /// Test checks what's typed: a key or URL not yet saved is saved first.
+    /// Test checks what's typed: a key not yet saved is saved first.
     private func saveFieldsThenTest() async {
         await model.setKey(key, for: provider)
-        if model.row(provider)?.editsBaseUrl == true { await model.setBaseURL(baseURL, for: provider) }
         await model.test(provider)
     }
 }
@@ -80,7 +68,7 @@ struct ProviderHeaderCard: View {
     var body: some View {
         SettingsSection {
             SettingsRow(
-                row.title, detail: row.serverApp == nil ? nil : row.host, glyph: .logo(BrandLogo.provider(row.logo))
+                row.title, detail: row.serverApp == nil ? nil : row.host, glyph: .provider(logo: row.logo)
             ) {
                 Toggle(
                     String(localized: "Enable \(row.title)"),

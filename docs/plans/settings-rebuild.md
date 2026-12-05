@@ -61,7 +61,8 @@ validates every checklist box with evidence before it is ticked.
 
 ## Deviations from the old app (approved)
 
-- A fixed remote Ollama entry (D1a).
+- Ollama (Remote) is Ollama's hosted API in Cloud (D1 revised).
+- No Base URL on cloud providers, OpenRouter's included (D10).
 - Deepgram and ElevenLabs hidden (D3).
 - Haptics hidden on the Mac (D8).
 - Theme per Mac, not in the database (D4).
@@ -273,9 +274,12 @@ Spec `settings-specs/providers.md`. All data from `list_provider_settings()`; al
 ## Decisions (owner and recorded, 2026-12-05)
 
 - **D1 Ollama — revised by the owner 2026-12-05:** (a) `ollama` "Ollama (Remote)" is Ollama's hosted API, a regular
-  cloud provider: key required, default base URL `https://ollama.com/v1` (OpenAI-compatible; editable to point at
-  another Ollama server), Test lists `https://ollama.com/api/tags`, keys at `https://ollama.com/settings/keys`; listed
-  in Cloud. (b) Ollama on a server shows as "Ollama (Local)" under OpenAI-Compatible. The text below is the original D1.
+  cloud provider: key required, fixed endpoint `https://ollama.com/v1` (OpenAI-compatible), Test lists
+  `https://ollama.com/api/tags`, keys at `https://ollama.com/settings/keys`; listed in Cloud. (b) Ollama on a server
+  shows as "Ollama (Local)" under OpenAI-Compatible. The text below is the original D1.
+- **D10 Fixed endpoints (owner, 2026-12-05):** every cloud provider's endpoint is fixed: no Base URL field, and Rust
+  refuses a base-URL change for them. Any other endpoint (a proxy, another computer) is added as a server (Add Server).
+  The server scan probes servers only.
 - **D1 Ollama — both (superseded above).** (a) Provider id `ollama`, title "Ollama (Remote)", in a section of its own after Cloud with
   footer "An Ollama server on another computer, reached by its address."; Base URL required (no default; https unless
   loopback, the same rule as Add Server), optional key, Status + Test Connection, models. (b) Local Ollama stays

@@ -270,8 +270,8 @@ pub enum ProviderChange {
         provider: String,
         key: String,
     },
-    /// Saves the base URL where it is read (the column and the settings field) and clears the connection check; a
-    /// server's or remote Ollama's must be https unless on this device. None or empty: the catalog's default.
+    /// A server's base URL, saved where it is read (the column and the settings field); clears the connection check. It
+    /// must be https unless on this device. Cloud providers' endpoints are fixed: refused.
     SetBaseUrl {
         provider: String,
         url: Option<String>,
@@ -339,12 +339,13 @@ impl ProviderChange {
             }
             ProviderChange::SetBaseUrl { provider, url } => {
                 let url = url.as_deref().map(str::trim).filter(|u| !u.is_empty());
-                let url = match (url, get_provider_kind(provider)) {
-                    (Some(url), ProviderKind::Server) => {
-                        Some(check_server_address(url).map_err(Error::InvalidAddress)?)
-                    }
-                    (url, _) => url.map(str::to_string),
-                };
+                if get_provider_kind(provider) != ProviderKind::Server {
+                    return Err(Error::InvalidInput(format!("{provider}'s endpoint is fixed")));
+                }
+                let url = url
+                    .map(check_server_address)
+                    .transpose()
+                    .map_err(Error::InvalidAddress)?;
                 row.set_settings_field(BASE_URL_SETTING, url.as_deref().unwrap_or_default());
                 row.base_url = url;
                 row.data.remove(CHECK_FIELD);

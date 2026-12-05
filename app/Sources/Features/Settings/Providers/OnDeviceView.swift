@@ -208,15 +208,14 @@ struct ModelInfoButton: View {
         IconButton("info.circle", help: String(localized: "About \(local.name)")) { showing = true }
             .modelCard(isPresented: $showing) {
                 ModelCard(
-                    glyph: .logo(BrandLogo.maker(local.maker)), name: local.name, repository: local.repository,
-                    facts: facts, link: local.pageUrl.map { (String(localized: "View on Hugging Face"), $0) }
+                    logo: BrandLogo.maker(local.maker), name: local.name, repository: local.repository,
+                    facts: facts, link: local.pageUrl.map { (String(localized: "Hugging Face"), $0) }
                 ) {
                     if local.installed {
-                        Button(String(localized: "Delete"), role: .destructive) {
+                        IconButton("trash", help: String(localized: "Delete \(local.name)"), tone: .destructive) {
                             showing = false
                             onDelete()
                         }
-                        .tint(Palette.failure)
                     }
                 }
             }

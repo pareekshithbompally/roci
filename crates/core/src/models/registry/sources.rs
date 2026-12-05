@@ -52,10 +52,8 @@ pub struct ProviderEntry {
     /// Its logo tile's key.
     pub logo: &'static str,
     pub kind: ProviderKind,
-    /// The API base URL used when none is saved; None when the user must give one.
+    /// Its API's base URL: fixed (any other endpoint is added as a server).
     pub default_base_url: Option<&'static str>,
-    /// The user may change the base URL (Settings shows the field).
-    pub edits_base_url: bool,
     /// Calls need an API key.
     pub needs_key: bool,
     /// Where its models are browsed (Browse Models).
@@ -82,7 +80,6 @@ const fn cloud(
         logo: id,
         kind: ProviderKind::Cloud,
         default_base_url: Some(default_base_url),
-        edits_base_url: false,
         needs_key: true,
         browse_url: Some(browse_url),
         keys_url: Some(keys_url),
@@ -113,16 +110,13 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "https://aistudio.google.com/docs/models",
         "https://aistudio.google.com/apikey",
     ),
-    ProviderEntry {
-        edits_base_url: true,
-        ..cloud(
-            "openrouter",
-            "OpenRouter",
-            "https://openrouter.ai/api/v1",
-            "https://openrouter.ai/models",
-            "https://openrouter.ai/settings/keys",
-        )
-    },
+    cloud(
+        "openrouter",
+        "OpenRouter",
+        "https://openrouter.ai/api/v1",
+        "https://openrouter.ai/models",
+        "https://openrouter.ai/settings/keys",
+    ),
     cloud(
         "mistral",
         "Mistral AI",
@@ -137,11 +131,10 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "https://console.groq.com/docs/models",
         "https://console.groq.com/keys",
     ),
-    // Ollama's hosted models through its OpenAI-compatible API (docs.ollama.com/api/openai-compatibility); the base URL
-    // can point at another Ollama server instead. Ollama on this device is a local server (`local:ollama`).
+    // Ollama's hosted models through its OpenAI-compatible API (docs.ollama.com/api/openai-compatibility). Ollama on
+    // this device, or on another computer, is a server (`local:…`).
     ProviderEntry {
         logo: "ollama",
-        edits_base_url: true,
         ..cloud(
             REMOTE_OLLAMA_PROVIDER,
             "Ollama (Remote)",
@@ -180,13 +173,13 @@ pub const HIDDEN_PROVIDERS: &[&str] = &["deepgram", "elevenlabs"];
 pub struct ServerApp {
     pub id: &'static str,
     pub title: &'static str,
-    /// Its logo tile's key.
-    pub logo: &'static str,
+    /// Its logo tile's key; None: the neutral server glyph.
+    pub logo: Option<&'static str>,
     /// Takes a JSON schema but some of its models don't hold replies to it: the schema also goes into the instructions.
     pub ignores_schema: bool,
 }
 
-const fn server_app(id: &'static str, title: &'static str, logo: &'static str) -> ServerApp {
+const fn server_app(id: &'static str, title: &'static str, logo: Option<&'static str>) -> ServerApp {
     ServerApp {
         id,
         title,
@@ -197,18 +190,18 @@ const fn server_app(id: &'static str, title: &'static str, logo: &'static str) -
 
 /// Every server app a user can name their server as, in picker order.
 pub const SERVER_APPS: &[ServerApp] = &[
-    server_app("llama", "Llama", "meta"),
-    server_app("llamacpp", "llama.cpp", "llamacpp"),
+    server_app("llama", "Llama", Some("meta")),
+    server_app("llamacpp", "llama.cpp", Some("llamacpp")),
     // Its cloud and MLX-engine models ignore a schema; its docs advise putting the schema in the prompt too.
     ServerApp {
         ignores_schema: true,
-        ..server_app("ollama", "Ollama", "ollama")
+        ..server_app("ollama", "Ollama", Some("ollama"))
     },
-    server_app("lmstudio", "LM Studio", "lmstudio"),
-    server_app("vllm", "vLLM", "vllm"),
-    server_app("jan", "Jan", "jan"),
-    server_app("koboldcpp", "KoboldCpp", "server"),
-    server_app("sglang", "SGLang", "sglang"),
+    server_app("lmstudio", "LM Studio", Some("lmstudio")),
+    server_app("vllm", "vLLM", Some("vllm")),
+    server_app("jan", "Jan", Some("jan")),
+    server_app("koboldcpp", "KoboldCpp", None),
+    server_app("sglang", "SGLang", Some("sglang")),
 ];
 
 /// A known server app on its default port, scanned on this device.
@@ -418,8 +411,8 @@ pub fn make_api_key_hint(provider: &str, providers: &[ModelProvider]) -> String 
 /// The provider settings field that holds its base URL (`settings[]`, as the old app saved it).
 pub const BASE_URL_SETTING: &str = "base-url";
 
-/// A provider's API key and base URL: the settings rows win over the stored fields; the catalog's default base URL
-/// stands in when neither has one.
+/// A provider's API key and base URL: the settings rows win over the stored fields; a catalog provider's base URL is
+/// its fixed one.
 pub fn read_provider_credentials(provider: &ModelProvider) -> (String, String) {
     let value_of = |key: &str| {
         provider
@@ -431,9 +424,10 @@ pub fn read_provider_credentials(provider: &ModelProvider) -> (String, String) {
             .and_then(Value::as_str)
     };
     let api_key = value_of(crate::secrets::KEY_SETTING).or(provider.api_key.as_deref().filter(|k| !k.is_empty()));
-    let base_url = value_of(BASE_URL_SETTING)
-        .or(provider.base_url.as_deref().filter(|u| !u.is_empty()))
-        .or_else(|| get_default_base_url(&provider.provider));
+    // A catalog provider's endpoint is fixed; a server's (or a service the catalog doesn't list) is the one saved.
+    let base_url = get_default_base_url(&provider.provider)
+        .or_else(|| value_of(BASE_URL_SETTING))
+        .or(provider.base_url.as_deref().filter(|u| !u.is_empty()));
     (
         api_key.unwrap_or_default().to_string(),
         base_url.unwrap_or_default().to_string(),

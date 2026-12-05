@@ -42,7 +42,7 @@ struct ProvidersSettingsView: View {
                     } label: {
                         SettingsRow(
                             server.title, detail: server.serverApp == nil ? nil : server.host,
-                            glyph: .logo(BrandLogo.provider(server.logo))
+                            glyph: .provider(logo: server.logo)
                         ) {
                             StatusBadge(ProviderWords.status(server), tone: ProviderWords.tone(server))
                             Chevron()
@@ -91,7 +91,7 @@ struct ProvidersSettingsView: View {
 
     private func row(_ provider: ProviderSetting) -> some View {
         SettingsLink(
-            provider.title, glyph: .logo(BrandLogo.provider(provider.logo)),
+            provider.title, glyph: .provider(logo: provider.logo),
             value: ProvidersViewModel.Route.provider(provider.provider)
         ) {
             StatusBadge(ProviderWords.status(provider), tone: ProviderWords.tone(provider))

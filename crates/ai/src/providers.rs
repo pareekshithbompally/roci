@@ -1428,7 +1428,8 @@ mod tests {
         ])
         .await;
         let saved = ModelProvider {
-            provider: "openrouter".into(),
+            // A service the catalog doesn't list keeps its saved endpoint (a catalog one's is fixed): the stub.
+            provider: "xai".into(),
             active: true,
             api_key: Some("sk-1".into()),
             base_url: Some(server.base_url()),
@@ -1442,7 +1443,7 @@ mod tests {
         assert!(request.header("x-api-key").is_some_and(|v| v == "sk-1"));
         let refused = fetch_provider_models(&saved).await;
         assert!(
-            matches!(&refused, Err(Error::Refused { provider, status: 401, .. }) if provider == "openrouter"),
+            matches!(&refused, Err(Error::Refused { provider, status: 401, .. }) if provider == "xai"),
             "{refused:?}"
         );
         let keyless = ModelProvider { api_key: None, ..saved };

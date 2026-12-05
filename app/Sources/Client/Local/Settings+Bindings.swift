@@ -293,7 +293,6 @@ extension ProviderSetting {
             apiKey: value.apiKey,
             baseUrl: value.baseUrl,
             defaultBaseUrl: value.defaultBaseUrl,
-            editsBaseUrl: value.editsBaseUrl,
             needsKey: value.needsKey,
             testable: value.testable,
             browseUrl: value.browseUrl.flatMap(URL.init(string:)),

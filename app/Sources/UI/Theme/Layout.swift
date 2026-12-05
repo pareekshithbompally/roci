@@ -19,6 +19,12 @@ public enum Layout {
     public static let settingsField: CGFloat = 260
     /// A form sheet's width (Add Server, Add Model, Rename).
     public static let sheetWidth: CGFloat = 440
+    /// A model card: as wide as its content, between these.
+    public static let modelCardMinWidth: CGFloat = 260
+    public static let modelCardMaxWidth: CGFloat = 340
+    /// A model card's tinted strip, and how far its logo hangs into the body below.
+    public static let modelCardStrip: CGFloat = 52
+    public static let modelCardLogoOverlap: CGFloat = 20
     /// A searchable list inside a sheet (Add Model).
     public static let sheetListHeight: CGFloat = 320
     public static let sidebarMin: CGFloat = 220

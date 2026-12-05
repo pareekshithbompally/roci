@@ -20,9 +20,10 @@ public struct ProviderSettings: Sendable, Hashable {
 public struct ServerAppOption: Sendable, Hashable, Identifiable {
     public var id: String
     public var title: String
-    public var logo: String
+    /// Its logo tile's key; nil: the neutral server glyph.
+    public var logo: String?
 
-    public init(id: String, title: String, logo: String) {
+    public init(id: String, title: String, logo: String?) {
         self.id = id
         self.title = title
         self.logo = logo
@@ -110,8 +111,8 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
     public var provider: String
     public var kind: ProviderKind
     public var title: String
-    /// Its logo tile's key.
-    public var logo: String
+    /// Its logo tile's key; nil: the neutral server glyph.
+    public var logo: String?
     /// A server's `host:port`.
     public var host: String?
     /// A server's app id, fixed for a known port's server.
@@ -122,10 +123,10 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
     public var saved: Bool
     public var active: Bool
     public var apiKey: String?
-    /// The base URL as saved; nil: the default.
+    /// A server's base URL (a cloud provider's endpoint is fixed).
     public var baseUrl: String?
+    /// A known server's own address (the Base URL field's placeholder).
     public var defaultBaseUrl: String?
-    public var editsBaseUrl: Bool
     public var needsKey: Bool
     public var testable: Bool
     public var browseUrl: URL?
@@ -138,7 +139,7 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
     public init(
         provider: String, kind: ProviderKind = .cloud, title: String, logo: String? = nil, host: String? = nil,
         serverApp: String? = nil, knownServer: Bool = false, saved: Bool = false, active: Bool = false,
-        apiKey: String? = nil, baseUrl: String? = nil, defaultBaseUrl: String? = nil, editsBaseUrl: Bool = false,
+        apiKey: String? = nil, baseUrl: String? = nil, defaultBaseUrl: String? = nil,
         needsKey: Bool = true, testable: Bool = true, browseUrl: URL? = nil, keysUrl: URL? = nil,
         status: ProviderStatus = .off,
         check: ConnectionCheck? = nil, models: [ProviderModel] = []
@@ -146,7 +147,7 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
         self.provider = provider
         self.kind = kind
         self.title = title
-        self.logo = logo ?? provider
+        self.logo = logo ?? (kind == .server ? nil : provider)
         self.host = host
         self.serverApp = serverApp
         self.knownServer = knownServer
@@ -155,7 +156,6 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
         self.apiKey = apiKey
         self.baseUrl = baseUrl
         self.defaultBaseUrl = defaultBaseUrl
-        self.editsBaseUrl = editsBaseUrl
         self.needsKey = needsKey
         self.testable = testable
         self.browseUrl = browseUrl

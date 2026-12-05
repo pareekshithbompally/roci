@@ -51,8 +51,11 @@ struct ServerProviderView: View {
                         .onSubmit { Task { await model.setBaseURL(baseURL, for: provider) } }
                 }
             }
-            SettingsSection(String(localized: "Models")) {
-                ForEach(row.models) { ProviderModelRow(model: model, provider: provider, saved: $0) }
+            // Synced from what the server lists: none until it answers.
+            if !row.models.isEmpty {
+                SettingsSection(String(localized: "Models")) {
+                    ForEach(row.models) { ProviderModelRow(model: model, provider: provider, saved: $0) }
+                }
             }
         }
         .task(id: provider) {
