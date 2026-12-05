@@ -33,8 +33,8 @@ use roci_core::models::registry::records::ModelChoice;
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, REMOTE_OLLAMA_PROVIDER, ResolvedModel, find_local_server,
-    find_provider_entry, find_server_app, is_local_provider, list_model_sources, read_provider_credentials,
-    resolve_model, resolve_provider_model,
+    find_server_app, is_local_provider, list_model_sources, needs_api_key, read_provider_credentials, resolve_model,
+    resolve_provider_model,
 };
 use roci_core::models::registry::{ModelProvider, SettingValues, get_setting_text};
 use roci_core::models::status::ModelStatus;
@@ -974,7 +974,7 @@ pub async fn list_models(provider: &str, connection: &ListConnection) -> Result<
 pub async fn fetch_provider_models(provider: &ModelProvider) -> Result<Vec<ListedModel>> {
     let id = provider.provider.as_str();
     let (api_key, base_url) = read_provider_credentials(provider);
-    let needs_key = !is_local_provider(id) && find_provider_entry(id).is_none_or(|entry| entry.needs_key);
+    let needs_key = needs_api_key(id);
     if needs_key && api_key.is_empty() {
         return Err(Error::Unauthorized {
             provider: id.to_string(),

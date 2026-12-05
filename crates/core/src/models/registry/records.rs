@@ -145,6 +145,31 @@ pub fn list_job_choices(
         .collect()
 }
 
+/// Chat models still on their way to this device that a setting already names (Download and Use saves them before
+/// they land): choices under Needs Setup with their download, so a picker shows what is saved.
+pub fn list_pending_choices(local: &[crate::models::status::ModelStatus], saved: &[&str]) -> Vec<ModelChoice> {
+    local
+        .iter()
+        .filter(|m| m.kind == crate::models::catalog::Kind::Chat && !m.installed)
+        .filter_map(|m| {
+            let value = make_model_key(&ModelRef::new(ON_DEVICE_PROVIDER, m.id));
+            saved.contains(&value.as_str()).then(|| ModelChoice {
+                value,
+                provider: ON_DEVICE_PROVIDER.into(),
+                model_id: m.id.into(),
+                label: m.name.into(),
+                ready: false,
+                step: Some(SetupStep::Download {
+                    model: m.id.into(),
+                    bytes: m.bytes,
+                }),
+                maker: Some(m.maker.into()),
+                profile: None,
+            })
+        })
+        .collect()
+}
+
 /// A model fits a job when it takes the job's input and gives its output (chat: text in, text out).
 pub fn fits_job(input: &[Modality], output: &[Modality], job: ModelJob) -> bool {
     let (takes, gives) = job.shape();

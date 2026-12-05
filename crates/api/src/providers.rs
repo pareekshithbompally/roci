@@ -9,8 +9,9 @@ use roci_ai::providers::openai_compatible::{
 use roci_ai::providers::{GroupedChoices, fetch_provider_models, group_choices};
 use roci_ai::providers::{ListConnection, find_list_style};
 use roci_core::models::Catalog;
+use roci_core::models::registry::get_setting_text;
 use roci_core::models::registry::profile::{ShownFeature, list_features, read_profile};
-use roci_core::models::registry::records::{list_job_choices, make_record_key};
+use roci_core::models::registry::records::{list_job_choices, list_pending_choices, make_record_key};
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
@@ -21,6 +22,7 @@ use roci_core::models::registry::sources::{
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::models::registry::{ModelOverrides, ModelProvider, SavedModel};
 use roci_core::now_ms;
+use roci_core::settings::SettingKey;
 use roci_core::settings::engine::{
     CACHE_RAM_MIB_OPTIONS, EngineChange, IDLE_MINUTES_OPTIONS, MEMORY_MARGIN_MIB_OPTIONS, MODELS_MAX_OPTIONS,
     read_engine_settings,
@@ -362,6 +364,11 @@ impl Backend {
         let sources: Vec<ModelProvider> = list_model_sources(&providers, &settings, &local);
         let catalog = self.inner.models_dev.get_catalog();
         let mut choices = list_job_choices(&catalog, &sources, job, make_record_key);
+        if job == ModelJob::Chat {
+            let saved = [SettingKey::ChatModel, SettingKey::AnalyzeModel]
+                .map(|key| get_setting_text(&settings, key).unwrap_or_default());
+            choices.extend(list_pending_choices(&local, &saved));
+        }
         if !read_general(&settings).show_model_avatars {
             choices.iter_mut().for_each(|choice| choice.maker = None);
         }

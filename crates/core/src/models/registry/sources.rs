@@ -146,6 +146,14 @@ pub const PROVIDERS: &[ProviderEntry] = &[
 ];
 
 /// A catalog provider by id.
+/// Whether a provider's calls need an API key: not on this Mac, not a server the user runs (a key there is optional),
+/// not a catalog provider that works without one.
+pub fn needs_api_key(provider: &str) -> bool {
+    ![APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER].contains(&provider)
+        && !is_local_provider(provider)
+        && find_provider_entry(provider).is_none_or(|entry| entry.needs_key)
+}
+
 pub fn find_provider_entry(provider: &str) -> Option<&'static ProviderEntry> {
     PROVIDERS.iter().find(|entry| entry.id == provider)
 }
@@ -475,9 +483,9 @@ pub struct ResolvedModel {
 }
 
 impl ResolvedModel {
-    /// Whether calls need an API key (Apple Intelligence and on-device models don't).
+    /// Whether calls need an API key.
     pub fn requires_api_key(&self) -> bool {
-        self.provider != APPLE_INTELLIGENCE_PROVIDER && self.provider != ON_DEVICE_PROVIDER
+        needs_api_key(&self.provider)
     }
 }
 
@@ -809,14 +817,18 @@ pub(crate) mod tests {
         assert!(resolve_model(key, &list_model_sources(&[], &none, &partial)).is_none());
     }
 
+    // A model on a server the user runs is ready without a key; a keyed cloud provider still needs one.
     #[test]
-    fn keyed_providers_still_require_a_key() {
+    fn only_keyed_providers_require_a_key() {
         let providers = [make_provider("openai", true, &["gpt-4o"])];
         assert!(
             resolve_model(Some("openai::gpt-4o"), &providers)
                 .unwrap()
                 .requires_api_key()
         );
+        for provider in ["local:ollama", "on-device", "apple-intelligence"] {
+            assert!(!needs_api_key(provider), "{provider}");
+        }
     }
 
     #[test]
