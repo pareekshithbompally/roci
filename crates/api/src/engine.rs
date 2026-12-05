@@ -42,7 +42,10 @@ pub(crate) fn follow_engine_settings(store: &Store) {
         loop {
             let reapply = match events.recv().await {
                 Ok(Event::SettingChanged { key }) => {
-                    matches!(key, SettingKey::ModelIdleMinutes | SettingKey::OnDeviceEngine)
+                    matches!(
+                        key,
+                        SettingKey::ModelIdleMinutes | SettingKey::OnDeviceEngine | SettingKey::Personalization
+                    )
                 }
                 Ok(_) => false,
                 Err(RecvError::Lagged(_)) => true,
@@ -65,6 +68,12 @@ async fn apply(store: &Store) {
     };
     roci_core::models::set_idle_minutes(settings.idle_minutes);
     let paths = store.paths().clone();
-    // Chat models' own options (Model Tuning) join here when Personalization sets them.
-    let _ = tokio::task::spawn_blocking(move || llama_server::configure_server(&paths, settings, HashMap::new())).await;
+    // Each chat model's options: Model Tuning's, resolved over the maker's and Roci's defaults.
+    let tuning = match read_settings(store).await {
+        Ok(saved) => crate::personalization::make_server_tuning(
+            &roci_core::settings::personalization::read_personalization(&saved),
+        ),
+        Err(_) => HashMap::new(),
+    };
+    let _ = tokio::task::spawn_blocking(move || llama_server::configure_server(&paths, settings, tuning)).await;
 }

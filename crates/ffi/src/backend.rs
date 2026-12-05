@@ -203,6 +203,29 @@ impl Backend {
         Ok(self.inner.answer_mcp_approval(call_id, decision.into())?)
     }
 
+    /// Settings › Personalization.
+    pub async fn get_personalization(&self) -> Result<Personalization, ApiError> {
+        Ok(self.inner.get_personalization().await?.into())
+    }
+
+    /// One change; a value the rules refuse comes back as its problem, and nothing is saved.
+    pub async fn update_personalization(
+        &self,
+        change: PersonalizationChange,
+    ) -> Result<Option<PersonalizationProblem>, ApiError> {
+        Ok(self.inner.update_personalization(change.into()).await?.map(Into::into))
+    }
+
+    /// Model Tuning: the downloaded on-device chat models and the choices offered.
+    pub async fn get_model_tuning(&self) -> Result<ModelTuningSettings, ApiError> {
+        Ok(ModelTuningSettings::from_models(self.inner.get_model_tuning().await?))
+    }
+
+    /// What the chat model is sent with every message (View System Prompt).
+    pub async fn get_system_prompt_preview(&self) -> Result<String, ApiError> {
+        Ok(self.inner.get_system_prompt_preview().await?)
+    }
+
     /// Settings › MCP Servers: the limits, and every server with its status.
     pub async fn get_mcp_settings(&self) -> Result<McpSettings, ApiError> {
         Ok(self.inner.get_mcp_settings().await?.into())

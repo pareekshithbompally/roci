@@ -314,6 +314,48 @@ pub(crate) fn read_personalization(
 }
 
 /// Memory is on unless the user turned it off.
+impl Backend {
+    /// Settings › Personalization › View System Prompt: what the chat model is sent with every message, with the tools
+    /// the user selected (and the connected servers'), the way a chat builds it.
+    pub async fn get_system_prompt_preview(&self) -> ApiResult<String> {
+        let settings = roci_core::settings::read_settings(self.store()).await?;
+        let memory_on = is_memory_on(&settings);
+        let memories = if memory_on {
+            let graph = self.store().run_blocking(|conn| get_memory_graph(conn)).await?;
+            Some(
+                list_memory_lines(&graph)
+                    .into_iter()
+                    .map(|(id, text)| MemoryLine { id, text })
+                    .collect(),
+            )
+        } else {
+            None
+        };
+        let personalization = read_personalization(&settings, memories);
+        let choices = read_tool_choices(&settings);
+        let toolset = ChatToolset {
+            meetings: choices.meetings,
+            web_search: false,
+            image: choices.image && has_image_model(&settings),
+            views: choices.views,
+            apps: self.inner.mcp.client.list_connected_servers().await,
+            memory: memory_on,
+        };
+        let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
+        Ok(make_chat_system_prompt(&ChatPromptOptions {
+            tools: &toolset,
+            modalities: &ChatModalities {
+                input: vec![Modality::Text],
+                output: vec![Modality::Text],
+            },
+            meeting_count: usize::try_from(meeting_count).unwrap_or(0),
+            time_context: &format_chat_time_context(&TimeZone::system()),
+            personalization: Some(&personalization),
+            app_name: &self.inner.app_name,
+        }))
+    }
+}
+
 fn is_memory_on(settings: &SettingValues) -> bool {
     roci_core::settings::personalization::read_personalization(settings)
         .memory

@@ -17,6 +17,7 @@ mod meetings;
 mod memories;
 mod models;
 mod notices;
+mod personalization;
 mod providers;
 mod recording;
 mod search;
@@ -64,6 +65,9 @@ pub use mcp::run_mcp_relay;
 pub use mcp_settings::{McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
 pub use meetings::ImportInput;
 pub use models::LocalModelInfo;
+pub use personalization::{
+    PersonalizationChange, PersonalizationProblem, PersonalizationView, TemplateView, TuningChange, TuningModelView,
+};
 pub use providers::{
     AddServerOutcome, EngineSettingsView, ProviderModel, ProviderSetting, ProviderSettings, ServerAppOption,
 };
@@ -252,6 +256,7 @@ impl Backend {
         follow_notification_setting(&store, &notifications);
         notices::follow_notices(&store, &notifications);
         storage::follow_retention(&store);
+        personalization::follow_vocabulary(&store);
         engine::follow_engine_settings(&store);
         let imports = ImportQueue::new(1);
         imports.follow_settings(&store);

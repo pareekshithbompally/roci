@@ -15,6 +15,7 @@ pub mod readings;
 pub mod registry;
 pub mod status;
 pub mod storage;
+pub mod tuning;
 pub mod usage;
 
 use std::path::PathBuf;

@@ -6,58 +6,49 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
 use transcribe_cpp::{Feature, Model, RunOptions, Transcript};
 
 /// Most terms one run is biased toward, first in list order.
 const MAX_BIASED_TERMS: usize = 64;
 
-/// A term and the spellings a transcript may show instead of it.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub struct VocabularyEntry {
-    pub term: String,
-    #[serde(default)]
-    pub sounds_like: Vec<String>,
+// The vocabulary and its boost are Settings' own types (one definition, `settings::personalization`).
+pub use crate::settings::personalization::{RecognitionBoost, VocabularyEntry};
+
+/// The log-probability bonus per term piece a run gives the terms (Normal is transcribe.cpp's own default).
+fn to_nats(boost: RecognitionBoost) -> f32 {
+    match boost {
+        RecognitionBoost::Off => 0.0,
+        RecognitionBoost::Light => 2.0,
+        RecognitionBoost::Normal => 3.0,
+        RecognitionBoost::Strong => 4.0,
+    }
 }
 
-/// How readily recognition swaps heard words for a term that sounds like them.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum RecognitionBoost {
-    /// Transcripts are left as the model heard them.
-    Off,
-    Light,
-    #[default]
-    Normal,
-    Strong,
+const BOOSTS: [RecognitionBoost; 4] = [
+    RecognitionBoost::Off,
+    RecognitionBoost::Light,
+    RecognitionBoost::Normal,
+    RecognitionBoost::Strong,
+];
+
+fn from_index(index: u8) -> RecognitionBoost {
+    BOOSTS
+        .get(usize::from(index))
+        .copied()
+        .unwrap_or(RecognitionBoost::Normal)
 }
 
-impl RecognitionBoost {
-    const ALL: [Self; 4] = [Self::Off, Self::Light, Self::Normal, Self::Strong];
-
-    /// The log-probability bonus per term piece a run gives the terms (Normal is transcribe.cpp's own default).
-    fn to_nats(self) -> f32 {
-        match self {
-            Self::Off => 0.0,
-            Self::Light => 2.0,
-            Self::Normal => 3.0,
-            Self::Strong => 4.0,
-        }
-    }
-
-    fn from_index(index: u8) -> Self {
-        Self::ALL.get(usize::from(index)).copied().unwrap_or_default()
-    }
+fn to_index(boost: RecognitionBoost) -> u8 {
+    u8::try_from(BOOSTS.iter().position(|b| *b == boost).unwrap_or(2)).unwrap_or(2)
 }
 
 static SAVED: Mutex<Vec<VocabularyEntry>> = Mutex::new(Vec::new());
-static BOOST: AtomicU8 = AtomicU8::new(RecognitionBoost::Normal as u8);
+static BOOST: AtomicU8 = AtomicU8::new(2);
 
 /// The vocabulary and boost runs read from now on.
 pub fn apply_vocabulary(entries: Vec<VocabularyEntry>, boost: RecognitionBoost) {
     *SAVED.lock() = entries;
-    BOOST.store(boost as u8, Ordering::Relaxed);
+    BOOST.store(to_index(boost), Ordering::Relaxed);
 }
 
 /// How a loaded model takes the vocabulary.
@@ -108,7 +99,7 @@ impl VocabularySlot {
 
 /// The recognition boost as set now.
 fn read_boost() -> RecognitionBoost {
-    RecognitionBoost::from_index(BOOST.load(Ordering::Relaxed))
+    from_index(BOOST.load(Ordering::Relaxed))
 }
 
 /// The terms a Parakeet run biases toward and how strongly; None while the list is empty.
@@ -118,12 +109,7 @@ fn read_transcription_bias() -> Option<(Vec<String>, f32)> {
 
 fn build_bias(entries: &[VocabularyEntry], boost: RecognitionBoost) -> Option<(Vec<String>, f32)> {
     let entries = &entries[..entries.len().min(MAX_BIASED_TERMS)];
-    (!entries.is_empty()).then(|| {
-        (
-            entries.iter().map(|entry| entry.term.clone()).collect(),
-            boost.to_nats(),
-        )
-    })
+    (!entries.is_empty()).then(|| (entries.iter().map(|entry| entry.term.clone()).collect(), to_nats(boost)))
 }
 
 /// `transcript` with its "sounds like" spellings written as their terms: its text and segments, and its words where a
@@ -347,7 +333,7 @@ mod tests {
     #[test]
     fn the_apps_entries_and_boost_deserialize() {
         let entries: Vec<VocabularyEntry> =
-            serde_json::from_str(r#"[{"term":"Context7","sounds_like":["contact7"]},{"term":"Rune"}]"#).unwrap();
+            serde_json::from_str(r#"[{"term":"Context7","soundsLike":["contact7"]},{"term":"Rune"}]"#).unwrap();
         assert_eq!(entries, [entry("Context7", &["contact7"]), entry("Rune", &[])]);
         assert_eq!(
             serde_json::from_str::<RecognitionBoost>(r#""strong""#).unwrap(),
