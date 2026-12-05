@@ -479,8 +479,8 @@ public final class LocalClient: BackendClient {
         }
     }
 
-    @concurrent public func listVoices(engine: String) async throws -> [Voice] {
-        try ClientError.mapping { try backend.listVoices(engine: engine).map(Voice.init) }
+    @concurrent public func listVoices(engine: ReadAloudEngine) async throws -> [Voice] {
+        try ClientError.mapping { try backend.listVoices(engine: engine.bindings).map(Voice.init) }
     }
 
     @concurrent public func speakReply(requestId: UInt64, text: String) async throws {
@@ -614,6 +614,18 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func updateDefaultModels(_ change: DefaultModelsChange) async throws {
         try await ClientError.mapping { try await backend.updateDefaultModels(change: change.bindings) }
+    }
+
+    @concurrent public func listDefaultSets() async throws -> [DefaultSetRow] {
+        try await ClientError.mapping { try await backend.listDefaultSets().map(DefaultSetRow.init) }
+    }
+
+    @concurrent public func applyDefaultSet(provider: String, set: OnDeviceSet?) async throws {
+        try await ClientError.mapping { try await backend.applyDefaultSet(provider: provider, set: set?.bindings) }
+    }
+
+    @concurrent public func getModelDirectory() async throws -> String? {
+        try await ClientError.mapping { try await backend.getModelDirectory() }
     }
 
     @concurrent public func getNotifications() async throws -> NotificationSettings {

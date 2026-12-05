@@ -119,13 +119,15 @@ public protocol BackendClient: AnyObject, Sendable {
     func getFreeSpace() async throws -> Int
     /// False when the folder can't hold models.
     func setModelDirectory(_ dir: String?) async throws -> Bool
+    /// The folder models are kept in; nil: the app's own.
+    func getModelDirectory() async throws -> String?
     /// The on-device engine runs with settings changed since it started: Restart applies them.
     func isEngineRestartPending() async -> Bool
     func restartEngine() async throws
     func summarizeUsage(_ query: UsageQuery) async throws -> UsageSummary
     func listSessionUsage(sessionId: String) async throws -> [SessionUsage]
     func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int
-    func listVoices(engine: String) async throws -> [Voice]
+    func listVoices(engine: ReadAloudEngine) async throws -> [Voice]
     /// Speaks a reply with the read-aloud engine and voice the settings name.
     func speakReply(requestId: UInt64, text: String) async throws
     /// Speaks a short sample with `engine` and `voice` (Default Models › Read Aloud › Play).
@@ -173,6 +175,10 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateGeneral(_ change: GeneralChange) async throws
     func getDefaultModels() async throws -> DefaultModels
     func updateDefaultModels(_ change: DefaultModelsChange) async throws
+    /// Default Models › Provider defaults, in order.
+    func listDefaultSets() async throws -> [DefaultSetRow]
+    /// Makes a set the default for every job (`set`: this device's, where it has several).
+    func applyDefaultSet(provider: String, set: OnDeviceSet?) async throws
     func getNotifications() async throws -> NotificationSettings
     func updateNotifications(_ change: NotificationsChange) async throws
     func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting

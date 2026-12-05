@@ -99,6 +99,11 @@ pub struct SetupDefaults {
 }
 
 impl SetupDefaults {
+    /// The models it names, in job order.
+    pub fn list_models(&self) -> impl Iterator<Item = &ModelRef> {
+        self.list_refs()
+    }
+
     fn list_refs(&self) -> impl Iterator<Item = &ModelRef> {
         [&self.chat, &self.transcription, &self.read_aloud, &self.images]
             .into_iter()

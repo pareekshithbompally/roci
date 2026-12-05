@@ -5,7 +5,8 @@ import Foundation
 import Observation
 
 /// The running app's backend: started once at launch, shut down before quitting. `--mock` runs the app on
-/// `MockClient` (UI tests and demos), so it never touches the user's data.
+/// `MockClient` (demos, layout tests); `--backend-temp <folder>` runs the real backend on a test folder with its own
+/// Keychain item and no Apple services (UI tests of behaviour). Neither touches the user's data.
 @Observable @MainActor
 final class AppSession {
     enum State {
@@ -62,6 +63,10 @@ final class AppSession {
             state = .ready(ShellViewModel(client: MockClient.demo(), appName: identity.displayName))
             return
         }
+        if let folder = Self.folderArgument("--backend-temp") {
+            await startOnTestFolder(folder)
+            return
+        }
         let bundle = Bundle.main
         let setup = BackendSetup(
             identity: identity,
@@ -69,7 +74,7 @@ final class AppSession {
             llamaServer: bundle.url(forAuxiliaryExecutable: "llama-server-aarch64-apple-darwin")?.path,
             mcpCommand: bundle.executablePath
         )
-        .usingDataFolder(Self.dataFolderArgument())
+        .usingDataFolder(Self.folderArgument("--data"))
         do {
             let client = try await LocalClient.start(config: setup, platform: platform)
             notificationDelegate.deliver { client.answerNotification($0) }
@@ -92,11 +97,32 @@ final class AppSession {
         }
     }
 
-    /// `--data <folder>`: run on another data folder (development, or trying a copy of the data while another build
-    /// has the real one open).
-    private static func dataFolderArgument() -> URL? {
+    /// The real backend on `folder` (made if missing, kept across relaunches), sealing keys under a test Keychain item,
+    /// with no Apple services: what UI tests drive. Providers under test point at a local stub server.
+    private func startOnTestFolder(_ folder: URL) async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var setup = BackendSetup(
+            identity: identity, resources: Bundle.main.resourceURL?.appending(path: "resources").path ?? "",
+            llamaServer: nil, mcpCommand: nil
+        )
+        .usingDataFolder(folder)
+        setup.keychainService = identity.displayName + " Test Storage"
+        setup.keychainAccount = identity.displayName + " Tests"
+        do {
+            let client = try await LocalClient.start(config: setup, platform: PlatformServices())
+            state = .ready(ShellViewModel(client: client, appName: identity.displayName))
+        } catch let error as ClientError {
+            state = .failed(error)
+        } catch {
+            state = .failed(ClientError(code: .internal, detail: String(describing: error)))
+        }
+    }
+
+    /// `--data <folder>` (another data folder: development, or a copy of the data while another build has the real one
+    /// open) and `--backend-temp <folder>`.
+    private static func folderArgument(_ name: String) -> URL? {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let index = arguments.firstIndex(of: "--data"), index + 1 < arguments.count else { return nil }
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
         return URL(filePath: (arguments[index + 1] as NSString).expandingTildeInPath, directoryHint: .isDirectory)
     }
 

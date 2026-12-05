@@ -480,11 +480,12 @@ impl Backend {
     // ── Speech ──
 
     /// The voices `engine` speaks in, its default first.
-    pub fn list_voices(&self, engine: String) -> Result<Vec<VoiceInfo>, ApiError> {
+    pub fn list_voices(&self, engine: ReadAloudEngine) -> Result<Vec<VoiceInfo>, ApiError> {
         let _runtime = self.runtime.enter();
+        let engine: roci_core::settings::default_models::ReadAloudEngine = engine.into();
         Ok(self
             .inner
-            .list_voices(engine)?
+            .list_voices(engine.as_stored().to_string())?
             .into_iter()
             .map(|voice| VoiceInfo {
                 id: voice.id,
@@ -753,6 +754,11 @@ impl Backend {
 
     pub async fn update_default_models(&self, change: DefaultModelsChange) -> Result<(), ApiError> {
         Ok(self.inner.update_default_models(change.into()).await?)
+    }
+
+    /// Default Models › Provider defaults: each set the user can apply, in order.
+    pub async fn list_default_sets(&self) -> Result<Vec<DefaultSetRow>, ApiError> {
+        Ok(convert_all(self.inner.list_default_sets().await?))
     }
 
     /// Makes `provider`'s default models (this device's `set`, where it has several) the default for every job.

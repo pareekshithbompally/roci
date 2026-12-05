@@ -15,8 +15,12 @@ public struct SettingsPaneView: View {
         let header = model.pane.header(appName: model.appName)
         switch model.pane {
         case .general: GeneralSettingsView(model: model.general, header: header)
-        case .providers: ProvidersSettingsView(model: model.providers, header: header)
-        case .defaultModels: DefaultModelsSettingsView(model: model.defaultModels, header: header)
+        case .providers:
+            ProvidersSettingsView(model: model.providers, onDevice: model.onDevice, header: header) {
+                model.path.append($0)
+            }
+        case .defaultModels:
+            DefaultModelsSettingsView(model: model.defaultModels, onDevice: model.onDevice, header: header)
         case .notifications: NotificationsSettingsView(model: model.notifications, header: header)
         case .shortcuts: ShortcutsSettingsView(header: header)
         case .about: AboutSettingsView(system: model.system, pane: .about)

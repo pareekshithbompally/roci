@@ -297,6 +297,7 @@ extension ProviderSetting {
             needsKey: value.needsKey,
             testable: value.testable,
             browseUrl: value.browseUrl.flatMap(URL.init(string:)),
+            keysUrl: value.keysUrl.flatMap(URL.init(string:)),
             status: ProviderStatus(value.status),
             check: value.check.map(ConnectionCheck.init),
             models: value.models.map(ProviderModel.init)
@@ -410,5 +411,32 @@ extension AddServerOutcome {
         case .needsHttps: self = .needsHttps
         case .noAnswer(let baseUrl): self = .noAnswer(baseUrl: baseUrl)
         }
+    }
+}
+
+// MARK: Default sets
+
+extension OnDeviceSet {
+    init(_ value: Bindings.OnDeviceSet) {
+        switch value {
+        case .western: self = .western
+        case .indic: self = .indic
+        }
+    }
+
+    var bindings: Bindings.OnDeviceSet {
+        switch self {
+        case .western: .western
+        case .indic: .indic
+        }
+    }
+}
+
+extension DefaultSetRow {
+    init(_ value: Bindings.DefaultSetRow) {
+        self.init(
+            provider: value.provider, title: value.title, set: value.set.map(OnDeviceSet.init), inUse: value.inUse,
+            needsDownload: value.needsDownload, chat: value.chat, transcription: value.transcription,
+            readAloud: value.readAloud, images: value.images)
     }
 }

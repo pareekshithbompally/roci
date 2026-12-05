@@ -5,10 +5,27 @@ import Foundation
 public struct ProviderSettings: Sendable, Hashable {
     public var providers: [ProviderSetting]
     public var servers: [ProviderSetting]
+    /// The apps a server can be named as (its Server app picker), in order.
+    public var serverApps: [ServerAppOption]
 
-    public init(providers: [ProviderSetting] = [], servers: [ProviderSetting] = []) {
+    public init(providers: [ProviderSetting] = [], servers: [ProviderSetting] = [], serverApps: [ServerAppOption] = [])
+    {
         self.providers = providers
         self.servers = servers
+        self.serverApps = serverApps
+    }
+}
+
+/// An app a server can be named as.
+public struct ServerAppOption: Sendable, Hashable, Identifiable {
+    public var id: String
+    public var title: String
+    public var logo: String
+
+    public init(id: String, title: String, logo: String) {
+        self.id = id
+        self.title = title
+        self.logo = logo
     }
 }
 
@@ -114,6 +131,8 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
     public var needsKey: Bool
     public var testable: Bool
     public var browseUrl: URL?
+    /// Where the user gets an API key.
+    public var keysUrl: URL?
     public var status: ProviderStatus
     public var check: ConnectionCheck?
     public var models: [ProviderModel]
@@ -122,7 +141,8 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
         provider: String, kind: ProviderKind = .cloud, title: String, logo: String? = nil, host: String? = nil,
         serverApp: String? = nil, knownServer: Bool = false, saved: Bool = false, active: Bool = false,
         apiKey: String? = nil, baseUrl: String? = nil, defaultBaseUrl: String? = nil, editsBaseUrl: Bool = false,
-        needsKey: Bool = true, testable: Bool = true, browseUrl: URL? = nil, status: ProviderStatus = .off,
+        needsKey: Bool = true, testable: Bool = true, browseUrl: URL? = nil, keysUrl: URL? = nil,
+        status: ProviderStatus = .off,
         check: ConnectionCheck? = nil, models: [ProviderModel] = []
     ) {
         self.provider = provider
@@ -141,6 +161,7 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
         self.needsKey = needsKey
         self.testable = testable
         self.browseUrl = browseUrl
+        self.keysUrl = keysUrl
         self.status = status
         self.check = check
         self.models = models

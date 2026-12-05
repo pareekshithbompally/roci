@@ -14,8 +14,9 @@ use roci_core::models::registry::records::{list_job_choices, make_record_key};
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
-    ProviderEntry, ProviderKind, check_server_address, find_local_server, find_provider_entry, find_server_app,
-    get_provider_kind, get_provider_title, get_server_host, is_loopback, list_model_sources, read_provider_credentials,
+    ProviderEntry, ProviderKind, SERVER_APPS, check_server_address, find_local_server, find_provider_entry,
+    find_server_app, get_provider_kind, get_provider_title, get_server_host, is_loopback, list_model_sources,
+    read_provider_credentials,
 };
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::models::registry::{ModelOverrides, ModelProvider, SavedModel};
@@ -38,6 +39,16 @@ use crate::{ApiError, ApiResult, Backend};
 pub struct ProviderSettings {
     pub providers: Vec<ProviderSetting>,
     pub servers: Vec<ProviderSetting>,
+    /// The apps a server can be named as (its Server app picker), in order.
+    pub server_apps: Vec<ServerAppOption>,
+}
+
+/// An app a server can be named as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerAppOption {
+    pub id: String,
+    pub title: String,
+    pub logo: String,
 }
 
 /// One provider as Settings › Providers shows it: the catalog's facts, its saved row read, and its status.
@@ -66,6 +77,8 @@ pub struct ProviderSetting {
     pub needs_key: bool,
     pub testable: bool,
     pub browse_url: Option<String>,
+    /// Where the user gets an API key.
+    pub keys_url: Option<String>,
     pub status: ProviderStatus,
     pub check: Option<ConnectionCheck>,
     pub models: Vec<ProviderModel>,
@@ -153,7 +166,19 @@ impl Backend {
             .iter()
             .map(|row| make_server_setting(&catalog, row, find_row(&row.server.id)))
             .collect();
-        Ok(ProviderSettings { providers, servers })
+        let server_apps = SERVER_APPS
+            .iter()
+            .map(|app| ServerAppOption {
+                id: app.id.into(),
+                title: app.title.into(),
+                logo: app.logo.into(),
+            })
+            .collect();
+        Ok(ProviderSettings {
+            providers,
+            servers,
+            server_apps,
+        })
     }
 
     /// A saved provider's models, from its own list (Add Model).
@@ -396,6 +421,7 @@ fn make_provider_setting(
         needs_key: entry.is_none_or(|e| e.needs_key),
         testable: entry.is_some_and(|e| e.testable),
         browse_url: entry.and_then(|e| e.browse_url).map(str::to_string),
+        keys_url: entry.and_then(|e| e.keys_url).map(str::to_string),
         status: read_provider_status(saved.as_ref(), check.as_ref()),
         models: saved
             .as_ref()
@@ -435,6 +461,7 @@ fn make_server_setting(catalog: &Catalog, local: &LocalRow, row: Option<&Provide
         needs_key: false,
         testable: false,
         browse_url: None,
+        keys_url: None,
         status: read_server_status(local.server.running, local.server.models.len()),
         check: None,
         models,

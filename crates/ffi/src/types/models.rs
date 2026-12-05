@@ -589,6 +589,16 @@ impl From<profile::FactSource> for FactSource {
 pub struct ProviderSettings {
     pub providers: Vec<ProviderSetting>,
     pub servers: Vec<ProviderSetting>,
+    /// The apps a server can be named as, in order.
+    pub server_apps: Vec<ServerAppOption>,
+}
+
+/// An app a server can be named as.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ServerAppOption {
+    pub id: String,
+    pub title: String,
+    pub logo: String,
 }
 
 impl From<roci_api::ProviderSettings> for ProviderSettings {
@@ -596,6 +606,15 @@ impl From<roci_api::ProviderSettings> for ProviderSettings {
         Self {
             providers: convert_all(settings.providers),
             servers: convert_all(settings.servers),
+            server_apps: settings
+                .server_apps
+                .into_iter()
+                .map(|app| ServerAppOption {
+                    id: app.id,
+                    title: app.title,
+                    logo: app.logo,
+                })
+                .collect(),
         }
     }
 }
@@ -626,6 +645,8 @@ pub struct ProviderSetting {
     pub needs_key: bool,
     pub testable: bool,
     pub browse_url: Option<String>,
+    /// Where the user gets an API key.
+    pub keys_url: Option<String>,
     pub status: ProviderStatus,
     pub check: Option<ConnectionCheck>,
     pub models: Vec<ProviderModel>,
@@ -650,6 +671,7 @@ impl From<roci_api::ProviderSetting> for ProviderSetting {
             needs_key: setting.needs_key,
             testable: setting.testable,
             browse_url: setting.browse_url,
+            keys_url: setting.keys_url,
             status: setting.status.into(),
             check: setting.check.map(Into::into),
             models: convert_all(setting.models),

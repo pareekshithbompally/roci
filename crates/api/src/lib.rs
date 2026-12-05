@@ -60,10 +60,12 @@ pub use logging::start_logging;
 pub use mcp::run_mcp_relay;
 pub use meetings::ImportInput;
 pub use models::LocalModelInfo;
-pub use providers::{AddServerOutcome, EngineSettingsView, ProviderModel, ProviderSetting, ProviderSettings};
+pub use providers::{
+    AddServerOutcome, EngineSettingsView, ProviderModel, ProviderSetting, ProviderSettings, ServerAppOption,
+};
 pub use recording::RecordInput;
 pub use sessions::SessionItem;
-pub use settings::{NotificationKindOffer, NotificationSettings};
+pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
 
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {

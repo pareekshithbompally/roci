@@ -220,3 +220,43 @@ public enum EngineChange: Sendable, Hashable {
     case setCacheRamMib(Int)
     case setModelsMax(Int)
 }
+
+// MARK: Default sets
+
+/// This device's sets of default models.
+public enum OnDeviceSet: Sendable, Hashable {
+    case western, indic
+}
+
+/// A set of default models the user can apply in one step (Default Models › Provider defaults).
+public struct DefaultSetRow: Sendable, Hashable, Identifiable {
+    public var id: String { provider + (set.map { "\($0)" } ?? "") }
+    public var provider: String
+    /// The provider's name; this device's sets are worded from `set`.
+    public var title: String
+    public var set: OnDeviceSet?
+    /// The settings hold it now.
+    public var inUse: Bool
+    /// One of this device's models in it isn't downloaded yet.
+    public var needsDownload: Bool
+    /// The models it holds, by name; nil: the job has none in it.
+    public var chat: String?
+    public var transcription: String?
+    public var readAloud: String?
+    public var images: String?
+
+    public init(
+        provider: String, title: String, set: OnDeviceSet? = nil, inUse: Bool = false, needsDownload: Bool = false,
+        chat: String? = nil, transcription: String? = nil, readAloud: String? = nil, images: String? = nil
+    ) {
+        self.provider = provider
+        self.title = title
+        self.set = set
+        self.inUse = inUse
+        self.needsDownload = needsDownload
+        self.chat = chat
+        self.transcription = transcription
+        self.readAloud = readAloud
+        self.images = images
+    }
+}

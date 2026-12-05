@@ -28,6 +28,8 @@ public struct MockState: Sendable {
     /// Add Server's canned outcome; none: saved as `local:<address>`.
     public var addServerOutcome: AddServerOutcome?
     public var engine = EngineSettings()
+    public var defaultSets: [DefaultSetRow] = []
+    public var modelDirectory: String?
     public var appleIntelligence: OnDeviceAvailability = .available
     public var engineRestartPending = false
     public var localModels: [LocalModel] = []

@@ -36,7 +36,7 @@ public struct ShellView: View {
             // One navigation stack for the detail: a settings pane drills into its pages on it, and it starts over when
             // the pane changes.
             // Panes swap at once, as in System Settings: a pane's content never fades out and back.
-            NavigationStack {
+            NavigationStack(path: settingsPath) {
                 Page(title: pageTitle) {
                     if let settings = model.settings {
                         SettingsPaneView(model: settings)
@@ -97,6 +97,13 @@ public struct ShellView: View {
         case .dictations:
             EmptyState("Dictations", systemImage: "mic", message: "This screen comes next.")
         }
+    }
+
+    /// Settings' drill-in pages; outside Settings the stack has none.
+    private var settingsPath: Binding<NavigationPath> {
+        Binding(
+            get: { model.settings?.path ?? NavigationPath() },
+            set: { model.settings?.path = $0 })
     }
 
     /// The detail's title: the settings pane, the chat's name (none on the landing), else the screen's name.

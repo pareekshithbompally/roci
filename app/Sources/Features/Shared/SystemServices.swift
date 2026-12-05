@@ -17,6 +17,8 @@ public protocol SystemServices: AnyObject {
     func requestAccess(_ permission: SystemPermission) async -> PermissionAction.State
     func openSettings(_ pane: SystemSettingsPane)
     func reveal(_ url: URL)
+    /// Asks for a folder with the system's open panel; nil when cancelled.
+    func chooseFolder(prompt: String) async -> URL?
     /// Opens a link in its app or the browser (a call link, a website).
     func open(_ url: URL)
     /// Opens another app by its bundle id; false when it isn't installed.
@@ -52,6 +54,8 @@ public enum SystemSettingsPane: Sendable {
     case reminders
     case automation
     case notifications
+    /// Apple Intelligence & Siri.
+    case appleIntelligence
 }
 
 /// A Reminders list to sync to-dos with.

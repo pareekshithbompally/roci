@@ -17,6 +17,10 @@ public enum Layout {
     public static let paneArt: CGFloat = 64
     /// A text field in a settings row.
     public static let settingsField: CGFloat = 260
+    /// A form sheet's width (Add Server, Add Model, Rename).
+    public static let sheetWidth: CGFloat = 440
+    /// A searchable list inside a sheet (Add Model).
+    public static let sheetListHeight: CGFloat = 320
     public static let sidebarMin: CGFloat = 220
     public static let sidebarIdeal: CGFloat = 260
     public static let sidebarMax: CGFloat = 360

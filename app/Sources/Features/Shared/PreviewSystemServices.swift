@@ -33,6 +33,9 @@ public final class PreviewSystemServices: SystemServices {
 
     public func openSettings(_ pane: SystemSettingsPane) { opened.append(pane) }
     public func reveal(_ url: URL) { revealed.append(url) }
+    public func chooseFolder(prompt: String) async -> URL? { chosenFolder }
+    /// What `chooseFolder` answers.
+    public var chosenFolder: URL?
     public func open(_ url: URL) { openedLinks.append(url) }
 
     public func openApp(bundleId: String) -> Bool {

@@ -5,15 +5,23 @@
 
 use std::collections::HashMap;
 
+use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
+use roci_ai::providers::fetch_provider_models;
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexMeeting, HexMeetingDetail, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
 use roci_core::meetings::call_detection;
 use roci_core::meetings::call_links::fill_call_links;
+use roci_core::models::registry::SavedModel;
 use roci_core::models::registry::defaults::{
-    OnDeviceSet, find_offered_defaults, get_on_device_set, make_default_settings, make_speech_settings,
+    OnDeviceSet, add_default_models, find_defaults, find_offered_defaults, get_on_device_set, get_provider_defaults,
+    is_apple_speech, is_defaults_in_use, make_default_settings, make_speech_settings,
 };
+use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::report::ListedModel;
+use roci_core::models::registry::sources::{
+    APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, get_provider_title, is_local_provider, read_provider_credentials,
+};
 use roci_core::settings::default_models::{DefaultModels, DefaultModelsChange, list_patches, read_default_models};
 use roci_core::settings::general::{GeneralChange, GeneralSettings, read_general};
 use roci_core::settings::integrations::{IntegrationChange, IntegrationKind, IntegrationSetting, read_integration};
@@ -27,6 +35,32 @@ use roci_core::store::usage::{StorageUsage, get_storage_usage};
 
 use crate::events::ApiEvent;
 use crate::{ApiError, ApiResult, Backend, Capabilities};
+
+/// A set of default models the user can apply in one step (Default Models › Provider defaults).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DefaultSetRow {
+    pub provider: String,
+    /// The provider's name; this device's sets are worded by the app from `set`.
+    pub title: String,
+    pub set: Option<OnDeviceSet>,
+    /// The settings hold it now.
+    pub in_use: bool,
+    /// One of this device's models in it isn't downloaded yet.
+    pub needs_download: bool,
+    /// The models it holds, by name; None: the job has none in it.
+    pub chat: Option<String>,
+    pub transcription: Option<String>,
+    pub read_aloud: Option<String>,
+    pub images: Option<String>,
+}
+
+/// A saved model as a listed one, with what its list last reported.
+fn to_listed(model: &SavedModel) -> ListedModel {
+    ListedModel {
+        report: model.reported.clone().unwrap_or_default(),
+        ..ListedModel::new(&model.id)
+    }
+}
 
 /// Settings › Notifications: the switches, the kinds this device offers in their order, and the lead times offered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,41 +110,134 @@ impl Backend {
         Ok(core_settings::update_default_models(self.store(), change).await?)
     }
 
+    /// Settings › Default Models › Provider defaults: each set the user can apply, in order (saved providers that are
+    /// on and have a set, this device's sets, Apple Intelligence when it can run), with the models it holds and whether
+    /// the settings hold it now.
+    pub async fn list_default_sets(&self) -> ApiResult<Vec<DefaultSetRow>> {
+        let (settings, providers) = self.read_settings_and_providers().await?;
+        let local = self.inner.models.list_models().await?;
+        let catalog = self.inner.models_dev.get_catalog();
+        let has_apple_speech = self.inner.apple_speech.is_some();
+        let name_of = |model: &ModelRef| -> String {
+            if let Some(local) = local.iter().find(|m| m.id == model.model) {
+                return local.name.to_string();
+            }
+            if is_apple_speech(Some(model)) {
+                return "Apple Speech".into();
+            }
+            if model.provider == APPLE_INTELLIGENCE_PROVIDER {
+                return "Apple Intelligence".into();
+            }
+            catalog
+                .get_catalog_name(&model.provider, &model.model)
+                .or_else(|| {
+                    providers
+                        .iter()
+                        .find(|p| p.provider == model.provider)
+                        .and_then(|p| p.models.iter().find(|m| m.id == model.model))
+                        .and_then(|m| m.display_name.clone())
+                })
+                .unwrap_or_else(|| model.model.clone())
+        };
+        let make_row = |provider: &str, set: Option<OnDeviceSet>, saved: &[ListedModel]| {
+            let own = set.map(get_on_device_set);
+            let defaults = find_offered_defaults(&catalog, provider, saved, has_apple_speech, own.as_ref());
+            let missing = set.is_some()
+                && defaults
+                    .list_models()
+                    .any(|m| local.iter().any(|l| l.id == m.model && !l.installed));
+            DefaultSetRow {
+                provider: provider.to_string(),
+                title: get_provider_title(provider, &providers),
+                set,
+                in_use: is_defaults_in_use(&settings, &defaults),
+                needs_download: missing,
+                chat: defaults.chat.as_ref().map(name_of),
+                transcription: defaults.transcription.as_ref().map(name_of),
+                read_aloud: defaults.read_aloud.as_ref().map(name_of),
+                images: defaults.images.as_ref().map(name_of),
+            }
+        };
+        let mut rows = Vec::new();
+        for provider in providers.iter().filter(|p| p.active) {
+            let has_set = if is_local_provider(&provider.provider) {
+                true
+            } else {
+                get_provider_defaults(&provider.provider).is_some() && !read_provider_credentials(provider).0.is_empty()
+            };
+            if !has_set || provider.provider == ON_DEVICE_PROVIDER {
+                continue;
+            }
+            let saved: Vec<ListedModel> = provider.models.iter().map(to_listed).collect();
+            rows.push(make_row(&provider.provider, None, &saved));
+        }
+        if self.capabilities().llama_server {
+            for set in [OnDeviceSet::Western, OnDeviceSet::Indic] {
+                rows.push(make_row(ON_DEVICE_PROVIDER, Some(set), &[]));
+            }
+        }
+        if read_status(self.inner.apple_on_device.as_deref()).availability == AppleAvailability::Available {
+            rows.push(make_row(APPLE_INTELLIGENCE_PROVIDER, None, &[]));
+        }
+        Ok(rows)
+    }
+
     /// Makes `provider`'s default models (this device's `set`, where it has several) the default for every job, in one
-    /// change: chat and summaries, speech, read aloud and images.
+    /// change: chat and summaries, speech, read aloud and images. A cloud provider is asked for its models first
+    /// (unreachable: `network`; its chat model gone: `not_found`; nothing changes); it is turned on with the set's models
+    /// added. This device's models not yet downloaded start downloading.
     pub async fn apply_default_set(&self, provider: String, set: Option<OnDeviceSet>) -> ApiResult<()> {
         let (_, providers) = self.read_settings_and_providers().await?;
-        let saved: Vec<ListedModel> = providers
-            .iter()
-            .find(|p| p.provider == provider)
-            .map(|p| {
-                p.models
-                    .iter()
-                    .map(|m| ListedModel {
-                        report: m.reported.clone().unwrap_or_default(),
-                        ..ListedModel::new(&m.id)
-                    })
-                    .collect()
-            })
+        let saved_row = providers.iter().find(|p| p.provider == provider);
+        let saved: Vec<ListedModel> = saved_row
+            .map(|p| p.models.iter().map(to_listed).collect())
             .unwrap_or_default();
-        let set = set.map(get_on_device_set);
+        let is_cloud = saved_row.is_some()
+            && !is_local_provider(&provider)
+            && set.is_none()
+            && provider != APPLE_INTELLIGENCE_PROVIDER;
+        let listed = match saved_row.filter(|_| is_cloud) {
+            Some(row) => fetch_provider_models(row).await?,
+            None => saved.clone(),
+        };
+        let own = set.map(get_on_device_set);
         let catalog = self.inner.models_dev.get_catalog();
-        let defaults = find_offered_defaults(
-            &catalog,
-            &provider,
-            &saved,
-            self.inner.apple_speech.is_some(),
-            set.as_ref(),
-        );
+        let has_apple_speech = self.inner.apple_speech.is_some();
+        let defaults = if is_cloud {
+            find_defaults(&catalog, &provider, &listed, has_apple_speech, own.as_ref())
+        } else {
+            find_offered_defaults(&catalog, &provider, &saved, has_apple_speech, own.as_ref())
+        };
         if defaults.chat.is_none() {
             return Err(ApiError::new(
                 "not_found",
                 format!("{provider} offers no default chat model"),
             ));
         }
+        if saved_row.is_some() {
+            let defaults = defaults.clone();
+            let id = provider.clone();
+            core_settings::edit_provider(self.store(), provider.clone(), move |row| {
+                row.active = true;
+                let models = add_default_models(&row.read_models(), &defaults, &id, &listed);
+                row.set_models(&models)
+            })
+            .await?;
+        }
         let mut values = make_default_settings(&defaults);
         values.extend(make_speech_settings(defaults.transcription.as_ref()));
         update_settings(self.store(), move |_| list_patches(values)).await?;
+        if set.is_some() {
+            let local = self.inner.models.list_models().await?;
+            for model in defaults.list_models() {
+                if local
+                    .iter()
+                    .any(|l| l.id == model.model && !l.installed && !l.downloading)
+                {
+                    self.start_model_download(model.model.clone())?;
+                }
+            }
+        }
         Ok(())
     }
 

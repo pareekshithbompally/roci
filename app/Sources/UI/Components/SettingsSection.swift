@@ -40,12 +40,24 @@ public struct SettingsSection<Content: View>: View {
             }
             if let failure { FailureNote(failure) }
             if let footer {
-                Text(footer)
+                // Footers wrap to their full height (never an ellipsis) and render their links ("[API Keys](…)").
+                Text(Self.markdown(footer))
                     .font(Typography.callout)
                     .foregroundStyle(Palette.secondaryText)
+                    .tint(Palette.copper)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.xSmall)
             }
         }
+    }
+}
+
+extension SettingsSection {
+    /// A footer's text with its inline markdown (links) rendered; plain text when it isn't markdown.
+    static func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(
+            markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(text)
     }
 }
 

@@ -62,6 +62,8 @@ pub struct ProviderEntry {
     pub needs_key: bool,
     /// Where its models are browsed (Browse Models).
     pub browse_url: Option<&'static str>,
+    /// Where the user gets an API key (the key field's help).
+    pub keys_url: Option<&'static str>,
     /// Test Connection lists its models.
     pub testable: bool,
 }
@@ -74,6 +76,7 @@ const fn cloud(
     title: &'static str,
     default_base_url: &'static str,
     browse_url: &'static str,
+    keys_url: &'static str,
 ) -> ProviderEntry {
     ProviderEntry {
         id,
@@ -84,6 +87,7 @@ const fn cloud(
         edits_base_url: false,
         needs_key: true,
         browse_url: Some(browse_url),
+        keys_url: Some(keys_url),
         testable: true,
     }
 }
@@ -95,18 +99,21 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "OpenAI",
         "https://api.openai.com/v1",
         "https://developers.openai.com/api/docs/models",
+        "https://platform.openai.com/account/api-keys",
     ),
     cloud(
         "anthropic",
         "Anthropic",
         "https://api.anthropic.com/v1",
         "https://platform.claude.com/docs/en/models/overview",
+        "https://console.anthropic.com/settings/keys",
     ),
     cloud(
         "gemini",
         "Gemini",
         "https://generativelanguage.googleapis.com/v1beta",
         "https://aistudio.google.com/docs/models",
+        "https://aistudio.google.com/apikey",
     ),
     ProviderEntry {
         edits_base_url: true,
@@ -115,6 +122,7 @@ pub const PROVIDERS: &[ProviderEntry] = &[
             "OpenRouter",
             "https://openrouter.ai/api/v1",
             "https://openrouter.ai/models",
+            "https://openrouter.ai/settings/keys",
         )
     },
     cloud(
@@ -122,12 +130,14 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "Mistral AI",
         "https://api.mistral.ai/v1",
         "https://docs.mistral.ai/models",
+        "https://console.mistral.ai/api-keys/",
     ),
     cloud(
         "groq",
         "Groq",
         "https://api.groq.com/openai/v1",
         "https://console.groq.com/docs/models",
+        "https://console.groq.com/keys",
     ),
     ProviderEntry {
         id: REMOTE_OLLAMA_PROVIDER,
@@ -138,6 +148,7 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         edits_base_url: true,
         needs_key: false,
         browse_url: Some("https://ollama.com/search"),
+        keys_url: None,
         testable: true,
     },
 ];

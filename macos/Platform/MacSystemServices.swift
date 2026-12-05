@@ -43,6 +43,15 @@ final class MacSystemServices: SystemServices {
         NSWorkspace.shared.open(url)
     }
 
+    func chooseFolder(prompt: String) async -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.message = prompt
+        return await panel.begin() == .OK ? panel.url : nil
+    }
+
     func reveal(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
@@ -94,6 +103,7 @@ final class MacSystemServices: SystemServices {
 
     /// System Settings' own links to its panes.
     private static let settingsURLs: [SystemSettingsPane: String] = [
+        .appleIntelligence: "x-apple.systempreferences:com.apple.Siri-Settings.extension",
         .calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
         .reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
         .automation: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",

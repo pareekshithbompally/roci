@@ -24,8 +24,7 @@ import Testing
         }
         let model = ProvidersViewModel(client: client)
         await model.load()
-        model.key = "sk-test"
-        await model.saveKey(for: "openai")
+        await model.setKey("sk-test", for: "openai")
         await model.addModel("gpt-5", to: "openai")
         #expect(model.row("openai")?.apiKey == "sk-test")
         #expect(model.row("openai")?.models.map(\.id) == ["gpt-5"])

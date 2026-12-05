@@ -802,6 +802,7 @@ public final class MockClient: BackendClient {
 
     public func setModelDirectory(_ dir: String?) async throws -> Bool {
         try enter()
+        store.withLock { $0.modelDirectory = dir }
         return true
     }
 
@@ -823,7 +824,7 @@ public final class MockClient: BackendClient {
         return 0
     }
 
-    public func listVoices(engine: String) async throws -> [Voice] {
+    public func listVoices(engine: ReadAloudEngine) async throws -> [Voice] {
         try enter()
         return [Voice(id: "default", name: "Default")]
     }
@@ -1079,6 +1080,26 @@ public final class MockClient: BackendClient {
             }
         }
         send(.settingChanged(key))
+    }
+
+    public func listDefaultSets() async throws -> [DefaultSetRow] {
+        try enter()
+        return store.withLock { $0.defaultSets }
+    }
+
+    public func applyDefaultSet(provider: String, set: OnDeviceSet?) async throws {
+        try enter()
+        store.withLock { state in
+            for i in state.defaultSets.indices {
+                state.defaultSets[i].inUse =
+                    state.defaultSets[i].provider == provider && state.defaultSets[i].set == set
+            }
+        }
+    }
+
+    public func getModelDirectory() async throws -> String? {
+        try enter()
+        return store.withLock { $0.modelDirectory }
     }
 
     public func getNotifications() async throws -> NotificationSettings {

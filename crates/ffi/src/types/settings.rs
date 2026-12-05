@@ -840,3 +840,45 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
         }
     }
 }
+
+/// A set of default models the user can apply in one step (Default Models › Provider defaults).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DefaultSetRow {
+    pub provider: String,
+    /// The provider's name; this device's sets are worded by the app from `set`.
+    pub title: String,
+    pub set: Option<OnDeviceSet>,
+    /// The settings hold it now.
+    pub in_use: bool,
+    /// One of this device's models in it isn't downloaded yet.
+    pub needs_download: bool,
+    pub chat: Option<String>,
+    pub transcription: Option<String>,
+    pub read_aloud: Option<String>,
+    pub images: Option<String>,
+}
+
+impl From<roci_api::DefaultSetRow> for DefaultSetRow {
+    fn from(row: roci_api::DefaultSetRow) -> Self {
+        Self {
+            provider: row.provider,
+            title: row.title,
+            set: row.set.map(Into::into),
+            in_use: row.in_use,
+            needs_download: row.needs_download,
+            chat: row.chat,
+            transcription: row.transcription,
+            read_aloud: row.read_aloud,
+            images: row.images,
+        }
+    }
+}
+
+impl From<core_defaults::OnDeviceSet> for OnDeviceSet {
+    fn from(set: core_defaults::OnDeviceSet) -> Self {
+        match set {
+            core_defaults::OnDeviceSet::Western => Self::Western,
+            core_defaults::OnDeviceSet::Indic => Self::Indic,
+        }
+    }
+}

@@ -19,7 +19,11 @@ public final class SettingsViewModel {
         Group(title: String(localized: "App"), panes: [.general, .notifications, .integrations, .shortcuts, .about]),
     ]
 
-    public var pane: SettingsPane
+    public var pane: SettingsPane {
+        didSet { if pane != oldValue { path = NavigationPath() } }
+    }
+    /// The pages drilled into from the pane, on the detail's navigation stack; a new pane starts over.
+    public var path = NavigationPath()
     public let appName: String
     /// macOS beyond the backend, for the panes that need it (ADR 0026).
     public let system: any SystemServices
@@ -27,6 +31,7 @@ public final class SettingsViewModel {
     public let providers: ProvidersViewModel
     public let defaultModels: DefaultModelsViewModel
     public let notifications: NotificationsSettingsViewModel
+    public let onDevice: OnDeviceViewModel
 
     public init(
         client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
@@ -39,6 +44,7 @@ public final class SettingsViewModel {
         providers = ProvidersViewModel(client: client)
         defaultModels = DefaultModelsViewModel(client: client)
         notifications = NotificationsSettingsViewModel(client: client, system: system)
+        onDevice = OnDeviceViewModel(client: client, system: system)
     }
 
     /// Loads every pane at once when Settings first opens, so switching panes finds their data there.
@@ -47,7 +53,8 @@ public final class SettingsViewModel {
         async let providers: Void = providers.load()
         async let defaultModels: Void = defaultModels.load()
         async let notifications: Void = notifications.load()
-        _ = await (general, providers, defaultModels, notifications)
+        async let onDevice: Void = onDevice.load()
+        _ = await (general, providers, defaultModels, notifications, onDevice)
     }
 }
 

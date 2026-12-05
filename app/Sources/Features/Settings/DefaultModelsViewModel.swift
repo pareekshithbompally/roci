@@ -2,8 +2,9 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Default Models: the model each job uses (chat, summaries, transcription, images), and chat's titles and
-/// follow-ups. Rust owns each value; every change is one typed `DefaultModelsChange`.
+/// Settings › Default Models: provider default sets, and the model each job uses (chat, summaries, transcription, read
+/// aloud and its voice, images). Rust owns each value, each set and whether it is in use; every change is one typed
+/// `DefaultModelsChange`, or applying a set.
 @Observable @MainActor
 public final class DefaultModelsViewModel {
     /// A provider-and-model pair, as transcription and images are saved.
@@ -11,9 +12,15 @@ public final class DefaultModelsViewModel {
 
     public private(set) var chatChoices: [ModelChoice] = []
     public private(set) var imageChoices: [ModelChoice] = []
+    public private(set) var speakChoices: [ModelChoice] = []
     public private(set) var speechChoices: [SpeechModelOption] = []
+    public private(set) var voices: [Voice] = []
+    public private(set) var sets: [DefaultSetRow] = []
     public private(set) var models = DefaultModels()
-    /// The last failed save, shown under the pane's header.
+    /// The set being applied.
+    public private(set) var applying: String?
+    public private(set) var playing = false
+    /// The last failed load or save, shown under the pane's header.
     public let saving = SaveTracker()
 
     private let client: any BackendClient
@@ -29,18 +36,26 @@ public final class DefaultModelsViewModel {
     public var image: SpeechKey? { models.image }
     public var titles: Bool { models.chatTitles }
     public var followUps: Bool { models.followUps }
+    public var readAloudEngine: ReadAloudEngine { models.readAloud.engine }
+    /// The voice shown: the saved one, else the engine's first (its default).
+    public var voice: String? { models.readAloud.voice ?? voices.first?.id }
 
     public func load() async {
         // Choices and values arrive together, so no picker shows a value its menu doesn't have yet.
         await saving.load {
             async let chat = client.listModelChoices(.chat)
             async let image = client.listModelChoices(.image)
+            async let speak = client.listModelChoices(.speak)
             async let speech = client.listSpeechModels()
+            async let sets = client.listDefaultSets()
             async let saved = client.getDefaultModels()
             chatChoices = ((try? await chat)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
             imageChoices = ((try? await image)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
+            speakChoices = ((try? await speak)?.groups.flatMap(\.choices) ?? []).filter(\.ready)
             speechChoices = (try? await speech) ?? []
+            self.sets = (try? await sets) ?? []
             models = try await saved
+            voices = (try? await client.listVoices(engine: models.readAloud.engine)) ?? []
         }
     }
 
@@ -72,6 +87,56 @@ public final class DefaultModelsViewModel {
     public func setFollowUps(_ on: Bool) async {
         models.followUps = on
         await save(.setFollowUps(on))
+    }
+
+    /// A new engine speaks in its own default voice.
+    public func setReadAloudEngine(_ engine: ReadAloudEngine) async {
+        models.readAloud = ReadAloud(engine: engine, voice: nil)
+        await save(.setReadAloudEngine(engine))
+        voices = (try? await client.listVoices(engine: engine)) ?? []
+    }
+
+    /// The engine's first voice is its default: choosing it clears the saved one.
+    public func setVoice(_ id: String?) async {
+        let voice = id == voices.first?.id ? nil : id
+        models.readAloud.voice = voice
+        await save(.setReadAloudVoice(voice))
+    }
+
+    /// Plays the sample in the chosen engine and voice; pressing again stops it.
+    public func playSample() async {
+        if playing {
+            client.stopSpeech()
+            playing = false
+            return
+        }
+        playing = true
+        await saving.run { try await client.speakSample(engine: readAloudEngine, voice: models.readAloud.voice) }
+        playing = false
+    }
+
+    /// Applies a set; the sentence for a failure names the provider (the set's title, as the row shows it).
+    public func apply(_ set: DefaultSetRow, title: String) async {
+        guard !set.inUse, applying == nil else { return }
+        applying = set.id
+        await saving.run(failing: nil) {
+            do {
+                try await client.applyDefaultSet(provider: set.provider, set: set.set)
+            } catch let error as ClientError where error.code == .network {
+                throw SetFailure(String(localized: "Couldn’t reach \(title). Nothing was changed."))
+            } catch let error as ClientError where error.code == .notFound {
+                throw SetFailure(
+                    String(localized: "\(title) doesn’t list its default chat model. Nothing was changed."))
+            }
+        }
+        applying = nil
+        await load()
+    }
+
+    private struct SetFailure: LocalizedError {
+        let sentence: String
+        init(_ sentence: String) { self.sentence = sentence }
+        var errorDescription: String? { sentence }
     }
 
     private func save(_ change: DefaultModelsChange) async {
