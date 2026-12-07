@@ -104,15 +104,29 @@ pub struct HostStatus {
     pub agents: Vec<ConnectedAgent>,
     /// Why the socket isn't listening, when it isn't.
     pub error: Option<String>,
+    /// The command and arguments another agent's MCP config runs to reach the app; None without the app's path.
+    pub launch: Option<McpLaunch>,
 }
 
-impl From<server::HostStatus> for HostStatus {
-    fn from(status: server::HostStatus) -> Self {
+/// How another agent's MCP config launches the app.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpLaunch {
+    pub command: String,
+    pub args: Vec<String>,
+}
+
+impl From<roci_api::McpHostView> for HostStatus {
+    fn from(view: roci_api::McpHostView) -> Self {
+        let status = view.status;
         Self {
             listening: status.listening,
             clients: u64::try_from(status.clients).unwrap_or(u64::MAX),
             agents: status.agents.into_iter().map(Into::into).collect(),
             error: status.error,
+            launch: view.launch.map(|launch| McpLaunch {
+                command: launch.command,
+                args: launch.args,
+            }),
         }
     }
 }

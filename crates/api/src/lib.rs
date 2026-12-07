@@ -61,7 +61,7 @@ pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, ApprovalRequest, EventStream};
 pub use logging::start_logging;
-pub use mcp::run_mcp_relay;
+pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
 pub use mcp_settings::{McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
 pub use meetings::ImportInput;
 pub use models::LocalModelInfo;

@@ -5,16 +5,31 @@ public struct McpHostStatus: Sendable, Hashable {
     public var clients: Int
     public var agents: [ConnectedAgent]
     public var error: String?
+    /// The command another agent's MCP config runs to reach the app; nil without the app's path.
+    public var launch: McpLaunch?
 
     public init(
         listening: Bool,
         clients: Int,
         agents: [ConnectedAgent],
-        error: String? = nil
+        error: String? = nil,
+        launch: McpLaunch? = nil
     ) {
         self.listening = listening
         self.clients = clients
         self.agents = agents
         self.error = error
+        self.launch = launch
+    }
+}
+
+/// How another agent's MCP config launches the app ("Other agents": the command and its arguments).
+public struct McpLaunch: Sendable, Hashable {
+    public var command: String
+    public var args: [String]
+
+    public init(command: String, args: [String]) {
+        self.command = command
+        self.args = args
     }
 }

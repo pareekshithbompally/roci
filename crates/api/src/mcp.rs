@@ -10,6 +10,20 @@ use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use roci_ai::mcp::agents::{AgentId, AgentIdentity, AgentStatus, CodingAgents, LoginShellRunner, RegistrationReport};
 use roci_ai::mcp::server::HostStatus;
+
+/// Settings › Integrations › Coding agents: the app's MCP server, and how another agent launches it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpHostView {
+    pub status: HostStatus,
+    pub launch: Option<McpLaunch>,
+}
+
+/// The command and arguments another agent's MCP config runs to reach the app ("Other agents").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpLaunch {
+    pub command: String,
+    pub args: Vec<String>,
+}
 use roci_ai::mcp::{
     McpApprovalRequest, McpApprover, McpClient, McpDecision, McpHost, McpServerIdentity, McpServerInfo, McpToolInfo,
     get_socket_path,
@@ -214,9 +228,16 @@ impl Backend {
         self.inner.mcp.client.network_restored().await;
     }
 
-    /// The app's own MCP server: listening, and which agents are connected.
-    pub fn get_mcp_host_status(&self) -> HostStatus {
-        self.inner.mcp.host.get_status()
+    /// The app's own MCP server: listening, which agents are connected, and the command another agent's config
+    /// launches it with (None without the app binary's path).
+    pub fn get_mcp_host_status(&self) -> McpHostView {
+        McpHostView {
+            status: self.inner.mcp.host.get_status(),
+            launch: self.inner.mcp.agents.as_ref().map(|agents| {
+                let (command, args) = agents.get_manual_command();
+                McpLaunch { command, args }
+            }),
+        }
     }
 
     /// Each coding agent: installed, and whether the app is registered with it. Reads only.

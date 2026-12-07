@@ -1066,7 +1066,9 @@ public final class MockClient: BackendClient {
     public func noteNetworkRestored() async { log() }
 
     public func getMcpHostStatus() async -> McpHostStatus {
-        McpHostStatus(listening: true, clients: 0, agents: [])
+        McpHostStatus(
+            listening: true, clients: 0, agents: [],
+            launch: McpLaunch(command: "/Applications/Roci.app/Contents/MacOS/Roci", args: ["mcp"]))
     }
 
     public func listCodingAgents() async throws -> [CodingAgent] {
