@@ -13,9 +13,10 @@ public struct MarkdownView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: style.blockSpacing) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 MarkdownBlockView(block: block, style: style).equatable()
+                    .padding(.top, spacing(before: index))
             }
         }
         .font(style.font)
@@ -23,6 +24,14 @@ public struct MarkdownView: View {
         .foregroundStyle(style.color)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The room above block `index`: none first; a heading's room above it; a heading's next block sits close under it.
+    private func spacing(before index: Int) -> CGFloat {
+        guard index > 0 else { return 0 }
+        if case .heading = blocks[index] { return style.headingSpacing }
+        if case .heading = blocks[index - 1] { return style.itemSpacing }
+        return style.blockSpacing
     }
 
     /// Inline Markdown (bold, italic, code, links) with inline formulas drawn in the line; plain text where it doesn't
@@ -84,8 +93,10 @@ struct MarkdownBlockView: View, Equatable {
         case .quote(let text):
             inline(text)
                 .foregroundStyle(Palette.secondaryText)
-                .padding(.leading, Spacing.medium)
-                .overlay(alignment: .leading) { Capsule().fill(Palette.hairline).frame(width: Spacing.hairline) }
+                .padding(.leading, Spacing.large)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(Palette.strongHairline).frame(width: Layout.quoteRule)
+                }
         case .code(let language, let code):
             CodeBlockView(language: language, code: code)
         case .math(let latex):
@@ -93,7 +104,7 @@ struct MarkdownBlockView: View, Equatable {
         case .table(let header, let rows):
             MarkdownTableView(header: header, rows: rows)
         case .rule:
-            Divider()
+            Divider().padding(.vertical, Spacing.large)
         }
     }
 
@@ -102,10 +113,10 @@ struct MarkdownBlockView: View, Equatable {
     }
 
     private func list(_ items: [(marker: String, text: String)]) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.xSmall) {
+        VStack(alignment: .leading, spacing: style.itemSpacing) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                    Text(item.marker).monospacedDigit().foregroundStyle(Palette.secondaryText)
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.compact) {
+                    Text(item.marker).monospacedDigit().frame(minWidth: Layout.listMarker, alignment: .trailing)
                     inline(item.text)
                 }
             }

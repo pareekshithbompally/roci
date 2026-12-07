@@ -15,25 +15,28 @@ public struct Row<Trailing: View>: View {
     private let tint: Color
     private let size: Size
     private let isSelected: Bool
+    private let lines: Int
     private let trailing: Trailing
     @State private var isHovered = false
 
     public init(
         _ title: String, glyph: Glyph?, tint: Color = Palette.secondaryText, size: Size = .regular,
-        isSelected: Bool = false, @ViewBuilder trailing: () -> Trailing
+        isSelected: Bool = false, lines: Int = 1, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.glyph = glyph
         self.tint = tint
         self.size = size
         self.isSelected = isSelected
+        self.lines = lines
         self.trailing = trailing()
     }
 
     public var body: some View {
-        HStack(spacing: Spacing.small) {
+        // A title that wraps keeps its glyph on its first line.
+        HStack(alignment: lines > 1 ? .firstTextBaseline : .center, spacing: Spacing.small) {
             glyph?.view(style: .line, tint: tint)
-            Text(title).lineLimit(1).truncationMode(.tail)
+            Text(title).lineLimit(lines).truncationMode(.tail)
             Spacer(minLength: 0)
             trailing
         }
@@ -65,11 +68,14 @@ extension Row {
 }
 
 extension Row where Trailing == EmptyView {
+    /// `lines`: how many lines the title may wrap to (a follow-up suggestion reads whole in two).
     public init(
         _ title: String, systemImage: String? = nil, tint: Color = Palette.secondaryText, size: Size = .regular,
-        isSelected: Bool = false
+        isSelected: Bool = false, lines: Int = 1
     ) {
-        self.init(title, systemImage: systemImage, tint: tint, size: size, isSelected: isSelected) { EmptyView() }
+        self.init(
+            title, glyph: systemImage.map(Glyph.symbol), tint: tint, size: size, isSelected: isSelected, lines: lines
+        ) { EmptyView() }
     }
 
     public init(_ title: String, glyph: Glyph?, size: Size = .regular, isSelected: Bool = false) {
@@ -93,4 +99,13 @@ extension Row where Trailing == EmptyView {
     .frame(width: Layout.sidebarIdeal)
     .padding(Spacing.small)
     .background(Palette.sidebar)
+}
+
+#Preview("Row two lines", traits: .fixedLayout(width: Layout.sidebarIdeal, height: Layout.previewShort)) {
+    Row(
+        "What did we decide about the launch date, and who owns the follow-up?", systemImage: "arrow.right",
+        size: .compact, lines: 2
+    )
+    .padding(Spacing.small)
+    .background(Palette.page)
 }

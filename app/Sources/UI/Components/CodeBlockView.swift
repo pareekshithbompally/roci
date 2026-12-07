@@ -1,39 +1,40 @@
 import AppKit
 import SwiftUI
 
-/// A code block: monospaced, scrolls sideways, with its language and a copy button.
+/// A code block, as the old app framed it: a slim header (its language at the leading edge, Copy at the trailing edge,
+/// shown on hover) over the code in monospace, which scrolls sideways.
 struct CodeBlockView: View {
     let language: String?
     let code: String
-    @State private var copied = false
+    @State private var isHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language ?? "")
-                    .font(Typography.caption)
-                    .foregroundStyle(Palette.secondaryText)
+                    .font(Typography.label)
+                    .foregroundStyle(Palette.tertiaryText)
                 Spacer()
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(code, forType: .string)
-                    copied = true
-                } label: {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.borderless)
-                .help("Copy")
+                CopyButton(code)
+                    .opacity(isHovered ? 1 : 0)
             }
-            .padding(.horizontal, Spacing.medium)
-            .padding(.top, Spacing.small)
+            .padding(.leading, Spacing.medium)
+            .padding(.trailing, Spacing.xSmall)
+            .frame(minHeight: Control.small)
+            Divider()
             ScrollView(.horizontal) {
                 Text(code)
-                    .font(Typography.monospaced)
-                    .padding(Spacing.medium)
+                    .font(Typography.code)
+                    .lineSpacing(Typography.codeLineSpacing)
+                    .foregroundStyle(Palette.primaryText)
+                    .padding(.horizontal, Spacing.medium)
+                    .padding(.vertical, Spacing.small)
             }
+            .scrollIndicators(.automatic)
         }
-        .background(Palette.fill, in: .rect(cornerRadius: Radius.medium))
+        .background(Palette.raised, in: .rect(cornerRadius: Radius.block))
+        .clipShape(.rect(cornerRadius: Radius.block))
+        .onHover { isHovered = $0 }
     }
 }
 

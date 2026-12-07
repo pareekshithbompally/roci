@@ -21,7 +21,7 @@ struct ChatComposer: View {
                     .padding(.horizontal, Spacing.medium)
                     .padding(.top, Spacing.medium)
             }
-            TextField(String(localized: "Type @ to add meeting context"), text: $model.draft, axis: .vertical)
+            TextField(model.placeholder, text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(Typography.prose)
                 .lineSpacing(Typography.proseLineSpacing)
@@ -74,41 +74,38 @@ struct ChatComposer: View {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.small) {
                 ForEach(model.attachments, id: \.path) { attachment in
-                    HStack(spacing: Spacing.xSmall) {
-                        Image(systemName: attachment.mediaType.hasPrefix("image/") ? "photo" : "doc")
-                        Text(attachment.filename).lineLimit(1)
-                        Button("Remove", systemImage: "xmark") { model.removeAttachment(attachment) }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.plain)
-                    }
-                    .font(Typography.callout)
-                    .foregroundStyle(Palette.secondaryText)
-                    .padding(.horizontal, Spacing.small)
-                    .padding(.vertical, Spacing.xSmall)
-                    .background(Palette.fill, in: .capsule)
+                    ContextChip(
+                        attachment.filename, systemImage: attachment.mediaType.hasPrefix("image/") ? "photo" : "doc"
+                    ) { model.removeAttachment(attachment) }
                 }
             }
         }
         .scrollIndicators(.never)
     }
 
-    @ViewBuilder private var trailing: some View {
+    /// One round button that changes what it does in place: Stop while a reply streams, Send once there is text, Record
+    /// (or stop recording) when there isn't.
+    private var trailing: some View {
+        let end = endAction
+        return RoundButton(
+            systemImage: end.symbol, tint: end.tint, filled: end.filled, help: end.help, action: end.action
+        )
+        .keyboardShortcut(model.isStreaming ? KeyboardShortcut(".", modifiers: .command) : nil)
+        .accessibilityIdentifier(end.id)
+    }
+
+    private var endAction: (symbol: String, tint: Color, filled: Bool, help: String, id: String, action: () -> Void) {
         if model.isStreaming {
-            RoundButton(systemImage: "stop.fill", tint: Palette.primaryText, help: String(localized: "Stop")) {
-                model.stopReply()
-            }
-            .keyboardShortcut(".", modifiers: .command)
-        } else if model.canSend {
-            RoundButton(systemImage: "arrow.up", tint: Palette.copper, filled: true, help: String(localized: "Send")) {
-                model.send()
-            }
-            .accessibilityIdentifier("chat.send")
-        } else {
-            let recording = recorder.meetingId != nil
-            RoundButton(
-                systemImage: recording ? "stop.fill" : "circle.fill", tint: Palette.recording,
-                help: recording ? String(localized: "Stop recording") : String(localized: "Record a meeting"),
-                action: onRecord)
+            return ("stop.fill", Palette.primaryText, false, String(localized: "Stop"), "chat.stop", model.stopReply)
         }
+        if model.canSend {
+            return ("arrow.up", Palette.copper, true, String(localized: "Send"), "chat.send", model.send)
+        }
+        let recording = recorder.meetingId != nil
+        return (
+            recording ? "stop.fill" : "circle.fill", Palette.recording, false,
+            recording ? String(localized: "Stop recording") : String(localized: "Record a meeting"), "chat.record",
+            onRecord
+        )
     }
 }

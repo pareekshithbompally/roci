@@ -5,6 +5,12 @@ public enum Motion {
     public static let quick = Animation.snappy(duration: 0.18)
     public static let standard = Animation.smooth(duration: 0.28)
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
+    /// A section opening or closing (thinking, a tool call): its height and fade, as layout moves.
+    public static let disclosure = standard
+    /// One sweep of the shimmer across running work's label, seconds.
+    public static let shimmerPeriod: Double = 2
+    /// One turn of the light round a working model's logo, seconds.
+    public static let workingRingPeriod: Double = 1.5
     /// How long a control shows that its action worked (Copy's check) before it returns.
     public static let confirmation = Duration.seconds(1.5)
 

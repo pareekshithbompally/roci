@@ -58,8 +58,22 @@ public enum Layout {
     /// The landing glow's square and blur.
     public static let glowSize: CGFloat = 352
     public static let glowBlur: CGFloat = 56
-    /// A user message leaves at least this much of the column empty beside it.
-    public static let bubbleInset: CGFloat = 80
+    /// A user message is at most this share of the column wide.
+    public static let bubbleMaxShare: CGFloat = 0.75
+    /// A user message's side padding (the old app's 14, between the spacing steps).
+    public static let bubblePadding: CGFloat = 14
+    /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.
+    public static let chipMaxWidth: CGFloat = 160
+    /// A quote's rule in a reply.
+    public static let quoteRule: CGFloat = 3
+    /// A list marker's column in a reply; the item's text starts after it and `Spacing.compact`.
+    public static let listMarker: CGFloat = 14
+    /// Thinking still under way shows at most this tall, following its newest line.
+    public static let thinkingMaxHeight: CGFloat = 144
+    /// The light that runs round a working model's logo tile: its width, just outside the tile.
+    public static let workingRing: CGFloat = 2
+    /// The conversation counts as at its end this close to the bottom (the jump-to-end button hides).
+    public static let atBottomTolerance: CGFloat = 24
     /// A progress ring's stroke, and a key cap's least width.
     public static let ringLine: CGFloat = 2
     public static let keyCapMinWidth: CGFloat = 18
@@ -68,8 +82,8 @@ public enum Layout {
     /// How far content fades at a scroll view's edges: inside a view (sidebar), and at a page's edge (chat).
     public static let scrollFade: CGFloat = 16
     public static let pageScrollFade: CGFloat = 40
-    /// Space between chat turns, and above the composer at the bottom.
-    public static let turnGap: CGFloat = 32
+    /// Space between chat turns.
+    public static let turnGap: CGFloat = 16
     public static let sectionGap: CGFloat = 24
     /// A paged list asks for its next page once the end of its content is this close below the visible part.
     public static let loadMoreDistance: CGFloat = 200

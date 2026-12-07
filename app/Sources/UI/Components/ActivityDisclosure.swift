@@ -1,0 +1,140 @@
+import SwiftUI
+
+/// One step of a reply's work (thinking, a tool call) or a folded run of them, as a secondary line under the reply's
+/// text: its glyph, its title (shimmering while it runs) and trailing facts (docs/design-system.md §5).
+public struct ActivityLabel<Meta: View>: View {
+    private let title: String
+    private let glyph: Glyph?
+    private let running: Bool
+    private let meta: Meta
+
+    public init(_ title: String, glyph: Glyph?, running: Bool = false, @ViewBuilder meta: () -> Meta) {
+        self.title = title
+        self.glyph = glyph
+        self.running = running
+        self.meta = meta()
+    }
+
+    public var body: some View {
+        HStack(spacing: Spacing.small) {
+            glyph?.view(style: .line, tint: Palette.tertiaryText)
+            Group {
+                if running { ShimmerText(title) } else { Text(title).foregroundStyle(Palette.secondaryText) }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            meta
+                .font(Typography.caption)
+                .foregroundStyle(Palette.tertiaryText)
+        }
+        .font(Typography.callout)
+    }
+}
+
+extension ActivityLabel where Meta == EmptyView {
+    public init(_ title: String, glyph: Glyph?, running: Bool = false) {
+        self.init(title, glyph: glyph, running: running) { EmptyView() }
+    }
+}
+
+/// How a `DisclosureGroup` of a reply's work opens: a click anywhere on its line, the content sliding open under it
+/// (height and fade together, instant under Reduce Motion).
+public struct ActivityDisclosureStyle: DisclosureGroupStyle {
+    public enum Variant: Sendable {
+        /// Flush with the reply's text: no chevron, a slight dim on hover (a lone step, a folded run's line).
+        case inline
+        /// A row inside a run: a chevron that turns, a hover ground, the content indented under the title.
+        case row
+    }
+
+    private let variant: Variant
+
+    public init(_ variant: Variant) {
+        self.variant = variant
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        ActivityDisclosure(configuration: configuration, variant: variant)
+    }
+}
+
+private struct ActivityDisclosure: View {
+    let configuration: DisclosureGroupStyleConfiguration
+    let variant: ActivityDisclosureStyle.Variant
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if configuration.isExpanded {
+                configuration.content
+                    .padding(.top, Spacing.xSmall)
+                    .padding(.bottom, Spacing.small)
+                    .padding(.leading, variant == .row ? IconSize.rowGlyph + Spacing.small : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .clipped()
+    }
+
+    private var header: some View {
+        Button {
+            withAnimation(Motion.animation(Motion.disclosure, reduceMotion: reduceMotion)) {
+                configuration.isExpanded.toggle()
+            }
+        } label: {
+            HStack(spacing: Spacing.small) {
+                if variant == .row {
+                    Image(systemName: "chevron.right")
+                        .font(Typography.caption.weight(.semibold))
+                        .foregroundStyle(Palette.tertiaryText)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                }
+                configuration.label
+            }
+            .padding(.horizontal, variant == .row ? Spacing.snug : 0)
+            .padding(.vertical, Spacing.hairline)
+            .frame(minHeight: Control.small)
+            .background(variant == .row && isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
+            .opacity(variant == .inline && isHovered ? Self.hoverDim : 1)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityValue(configuration.isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+    }
+
+    /// An inline line's hover: it dims a little, as a link would.
+    private static let hoverDim = 0.8
+}
+
+#Preview("Activity disclosure", traits: .fixedLayout(width: Layout.chatColumn, height: Layout.previewShort)) {
+    VStack(alignment: .leading, spacing: Spacing.small) {
+        DisclosureGroup(isExpanded: .constant(false)) {
+            Text("Hidden")
+        } label: {
+            ActivityLabel("Thought · Used 2 tools", glyph: .symbol("square.3.layers.3d")) { Text("1.2s") }
+        }
+        .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
+        DisclosureGroup(isExpanded: .constant(true)) {
+            Text("Comparing the two meetings’ decisions.").font(Typography.callout)
+                .foregroundStyle(Palette.secondaryText)
+        } label: {
+            ActivityLabel("Thought", glyph: .symbol("lightbulb"))
+        }
+        .disclosureGroupStyle(ActivityDisclosureStyle(.row))
+        DisclosureGroup(isExpanded: .constant(false)) {
+            EmptyView()
+        } label: {
+            ActivityLabel("Searching meetings for “launch”", glyph: .symbol("magnifyingglass"), running: true)
+        }
+        .disclosureGroupStyle(ActivityDisclosureStyle(.row))
+    }
+    .motionStill(true)
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

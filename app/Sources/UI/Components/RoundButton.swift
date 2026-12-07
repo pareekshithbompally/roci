@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The composer's end button, 28 round: Send (copper, filled), Stop, Record (docs/design-system.md §5).
+/// A 28 round button: the composer's end button (Send, copper and filled; Stop; Record), the conversation's jump to
+/// its end (docs/design-system.md §5).
 public struct RoundButton: View {
     private let systemImage: String
     private let tint: Color
@@ -21,10 +22,13 @@ public struct RoundButton: View {
             Image(systemName: systemImage)
                 .font(.system(size: IconSize.xSmall, weight: .semibold))
                 .foregroundStyle(filled ? Palette.page : tint)
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: Control.small, height: Control.small)
                 .background(filled ? tint : .clear, in: .circle)
                 .contentShape(.circle)
         }
+        // One button changing what it does in place (Send ⇄ Stop ⇄ Record): the glyph swaps, the fill blends.
+        .motion(Motion.quick, value: systemImage)
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)

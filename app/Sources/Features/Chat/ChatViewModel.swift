@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Observation
+import UI
 import UniformTypeIdentifiers
 
 /// A chat: its messages, the reply streaming in, the composer, the model picker, and the approvals the model asks for.
@@ -31,10 +32,17 @@ public final class ChatViewModel {
     /// A local model loading before the reply can start.
     public private(set) var loadingModel = false
 
-    /// The thoughts the user opened, by `thoughtKey(turn:part:)`.
+    /// The work sections the user opened (thinking, tool calls, runs), by `thoughtKey(turn:step:)`.
     public var openThoughts: Set<String> = []
     /// The landing page's greeting, picked once per chat.
     public let greeting = ChatViewModel.greetings.randomElement() ?? ""
+    /// The composer's hint, picked once per chat.
+    public let placeholder = ChatViewModel.hints.randomElement() ?? ""
+
+    /// The reply being read aloud, and whether its voice is still getting ready.
+    public private(set) var readingAloud: String?
+    public private(set) var preparingSpeech = false
+    private var speechRequest: UInt64 = 0
 
     /// Called when a new chat gets its id, so the window can show it as that chat.
     public var onCreated: ((String) -> Void)?
@@ -60,8 +68,13 @@ public final class ChatViewModel {
         String(localized: "How can I help?"),
     ]
 
-    /// The key of a thought's open state: its turn and part, by position (ids change when a reply is saved).
-    public static func thoughtKey(turn: Int, part: Int) -> String { "\(turn):\(part)" }
+    static let hints = [
+        String(localized: "Ask anything…"), String(localized: "Type @ to add meeting context"),
+        String(localized: "Press ⌘L to jump here"), String(localized: "Ask about your meetings…"),
+    ]
+
+    /// The key of a work section's open state: its turn by position (ids change when a reply is saved) and the step.
+    public static func thoughtKey(turn: Int, step: String) -> String { "\(turn):\(step)" }
 
     public init(client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil) {
         self.client = client
@@ -335,6 +348,60 @@ public final class ChatViewModel {
         modelChoices.groups.flatMap(\.choices).first { $0.value == selectedModel }
     }
 
+    /// The logo and name of the model that wrote `turn`, as the model menu shows them: "Provider · Model", one name
+    /// when they match. A reply still streaming is the selected model's.
+    public func replyModel(of turn: ChatTurn) -> (logo: String, title: String) {
+        let groups = modelChoices.groups
+        let choice: ModelChoice? =
+            if let provider = turn.provider, let id = turn.model {
+                groups.flatMap(\.choices).first { $0.provider == provider && $0.modelId == id }
+            } else {
+                selectedChoice
+            }
+        guard let choice else {
+            return (turn.provider.map(BrandLogo.provider) ?? BrandLogo.generic, turn.modelLabel ?? "")
+        }
+        let providerTitle = groups.first { $0.provider == choice.provider }?.title ?? choice.provider
+        let title =
+            providerTitle == choice.label ? choice.label : providerTitle + MenuOption.factSeparator + choice.label
+        return (BrandLogo.model(logo: choice.logo, maker: choice.maker), title)
+    }
+
+    // MARK: Read aloud
+
+    /// Reads `turn` aloud with the Settings voice, or stops it if it is the one being read.
+    public func toggleReadAloud(_ turn: ChatTurn) {
+        if readingAloud == turn.id {
+            stopReadingAloud()
+            return
+        }
+        if readingAloud != nil { client.stopSpeech() }
+        speechRequest += 1
+        let request = speechRequest
+        readingAloud = turn.id
+        preparingSpeech = true
+        let text = turn.text
+        Task { [weak self] in
+            do {
+                try await self?.client.speakReply(requestId: request, text: text)
+            } catch let error as ClientError {
+                guard let self, self.speechRequest == request else { return }
+                self.endSpeech()
+                if !error.isCancellation { self.failure = error }
+            } catch {}
+        }
+    }
+
+    public func stopReadingAloud() {
+        client.stopSpeech()
+        endSpeech()
+    }
+
+    private func endSpeech() {
+        readingAloud = nil
+        preparingSpeech = false
+    }
+
     // MARK: Approvals
 
     public func answer(_ approval: ApprovalRequest, approved: Bool, editedText: String? = nil) async {
@@ -367,6 +434,10 @@ public final class ChatViewModel {
             loadingModel = true
         case .modelLoadChanged:
             loadingModel = false
+        case .speechChunkStarted(let request, _, _) where request == speechRequest:
+            preparingSpeech = false
+        case .speechFinished(let request) where request == speechRequest:
+            endSpeech()
         case .lagged:
             if let sessionId, !isStreaming { Task { await load(sessionId) } }
         default:

@@ -64,6 +64,17 @@ enum ToolCallTitle {
         return title + (call.isRunning ? "…" : "")
     }
 
+    /// The call's symbol: an MCP server's tool, else what the built-in tool does.
+    static func symbol(of call: ToolCall) -> String {
+        if server(of: call) != nil { return "puzzlepiece.extension" }
+        return symbols[call.name] ?? "globe"
+    }
+
+    private static let symbols = [
+        "find": "magnifyingglass", "read": "doc.text", "suggest_todo": "checklist", "suggest_memory": "brain",
+        "show": "chart.bar", "generate_image": "photo",
+    ]
+
     /// "850ms" or "1.2s".
     static func duration(_ ms: Int) -> String {
         ms < 1000 ? "\(ms)ms" : String(format: "%.1fs", Double(ms) / 1000)

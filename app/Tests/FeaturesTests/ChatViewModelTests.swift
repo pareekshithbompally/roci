@@ -103,6 +103,41 @@ import Testing
         model.stop()
     }
 
+    @Test func readAloudEndsWhenTheSpeechFinishes() async {
+        let client = MockClient()
+        let model = ChatViewModel(client: client)
+        await model.start()
+        await send("hi", on: model)
+        let reply = try! #require(model.turns.last)
+        model.toggleReadAloud(reply)
+        #expect(model.readingAloud == reply.id)
+        for _ in 0..<1000 where model.readingAloud != nil { await Task.yield() }
+        #expect(model.readingAloud == nil)
+        #expect(!model.preparingSpeech)
+        model.stop()
+    }
+
+    /// A reply's work folds into runs: thinking back to back is one step, what a tool showed stands after its run,
+    /// and with tool activity hidden only the thinking stays.
+    @Test func replyPartsGroupIntoRuns() {
+        let shown = ToolCall(
+            id: "c2", name: "show", inputJson: "{}",
+            output: .init(
+                content: "", isError: false,
+                meta: ToolResultMeta.decode([
+                    "view": ["kind": "stats", "title": "T", "source": ["name": "s"], "stats": [Any]()]
+                ])))
+        let find = ToolCall(id: "c1", name: "find", inputJson: "{}")
+        let turn = ChatTurn(
+            id: "r", isUser: false,
+            parts: [.reasoning("a"), .reasoning("b"), .tool(find), .text("x"), .text("y"), .tool(shown)])
+        let segments = turn.segments(showingTools: true)
+        #expect(segments.map(\.id) == ["run-0", "text-3", "run-5", "view-5"])
+        guard case .activity(let steps) = segments[0] else { return #expect(Bool(false)) }
+        #expect(steps.map(\.step) == [.thinking("a\n\nb"), .tool(find)])
+        #expect(turn.segments(showingTools: false).map(\.id) == ["run-0", "text-3", "view-5"])
+    }
+
     @Test func suggestionsComeFromTheLastReply() async {
         let client = MockClient()
         let model = ChatViewModel(client: client)

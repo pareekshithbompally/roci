@@ -6,8 +6,14 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var id: String
     public var isUser: Bool
     public var parts: [ChatPart]
-    /// `Provider · Model` for a reply.
+    /// `Provider · Model` for a reply, by their ids.
     public var modelLabel: String?
+    /// The provider and model that wrote a reply, by id (nil while it streams).
+    public var provider: String?
+    public var model: String?
+    /// The tokens a reply read and wrote, when it recorded them.
+    public var inputTokens: Int?
+    public var outputTokens: Int?
     public var createdAt: Date
     public var suggestions: [String] = []
     public var isError = false
@@ -41,6 +47,9 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         if parts.isEmpty, !message.text.isEmpty { parts = [.text(message.text)] }
         modelLabel =
             message.isUser ? nil : [message.provider, message.model].compactMap { $0 }.joined(separator: " · ")
+        provider = message.provider
+        model = message.model
+        (inputTokens, outputTokens) = message.usage
         createdAt = message.createdAt
         suggestions = message.suggestions
         isError = message.isErrorReply

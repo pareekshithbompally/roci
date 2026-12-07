@@ -13,6 +13,10 @@ public struct ChatView: View {
     /// Each change focuses the composer (⌘L).
     private let focusRequest: Int
     @FocusState private var composerFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where the conversation is scrolled; it opens at its end.
+    @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
+    @State private var isAtEnd = true
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
@@ -35,7 +39,7 @@ public struct ChatView: View {
             } else {
                 VStack(spacing: 0) {
                     conversation
-                    composerColumn.padding(.bottom, Layout.sectionGap)
+                    composerColumn.padding(.bottom, Spacing.medium)
                 }
             }
         }
@@ -67,7 +71,7 @@ public struct ChatView: View {
             ChatComposer(model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord)
         }
         .frame(maxWidth: Layout.chatColumn)
-        .padding(.horizontal, Spacing.xLarge)
+        .padding(.horizontal, Spacing.large)
     }
 
     /// The mark and greeting; the glow sits behind them without taking up room.
@@ -80,26 +84,53 @@ public struct ChatView: View {
         .transition(.opacity)
     }
 
+    /// The messages. Opening a chat lands at its end, and a new message (the question, then its reply) glides there
+    /// once; after that the reader scrolls freely: a streaming reply is never followed, and a button jumps back to the
+    /// end whenever the view is above it.
     private var conversation: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
                 ForEach(Array(model.turns.enumerated()), id: \.element.id) { index, turn in
-                    MessageView(turn: turn, showToolActivity: showToolActivity) { part in
-                        openBinding(turn: index, part: part)
-                    }
+                    MessageView(turn: turn, index: index, model: model, showToolActivity: showToolActivity)
                 }
                 if let failure = model.failure { failureView(failure) }
-                if !model.suggestions.isEmpty { suggestions }
             }
             .frame(maxWidth: Layout.chatColumn)
-            .padding(.horizontal, Spacing.xLarge)
-            .padding(.vertical, Spacing.xLarge)
+            .padding(.horizontal, Spacing.large)
+            .padding(.vertical, Spacing.large)
             .frame(maxWidth: .infinity)
             .loading(model.isLoading)
         }
+        .scrollPosition($position)
         .defaultScrollAnchor(.bottom)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.visibleRect.maxY >= geometry.contentSize.height - Layout.atBottomTolerance
+        } action: { _, atEnd in
+            isAtEnd = atEnd
+        }
+        .onChange(of: model.turns.count) { before, _ in
+            // A chat that just loaded is already at its end; a message added to it glides there.
+            guard before > 0 else { return }
+            scrollToEnd()
+        }
+        .overlay(alignment: .bottom) {
+            if !isAtEnd {
+                RoundButton(
+                    systemImage: "arrow.down", tint: Palette.primaryText, filled: true,
+                    help: String(localized: "Scroll to bottom"), action: scrollToEnd
+                )
+                .padding(.bottom, Spacing.medium)
+                .transition(.opacity)
+            }
+        }
+        .motion(Motion.quick, value: isAtEnd)
+    }
+
+    private func scrollToEnd() {
+        withAnimation(Motion.animation(Motion.standard, reduceMotion: reduceMotion)) {
+            position.scrollTo(edge: .bottom)
+        }
     }
 
     @ViewBuilder private var approvals: some View {
@@ -111,30 +142,6 @@ public struct ChatView: View {
         ForEach(model.approvals, id: \.approvalId) { request in
             ApprovalCard(request: request) { approved, edited in
                 Task { await model.answer(request, approved: approved, editedText: edited) }
-            }
-        }
-    }
-
-    private func openBinding(turn: Int, part: Int) -> Binding<Bool> {
-        let key = ChatViewModel.thoughtKey(turn: turn, part: part)
-        return Binding(
-            get: { model.openThoughts.contains(key) },
-            set: { open in
-                if open { model.openThoughts.insert(key) } else { model.openThoughts.remove(key) }
-            })
-    }
-
-    private var suggestions: some View {
-        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-            ForEach(model.suggestions, id: \.self) { suggestion in
-                Button {
-                    model.send(suggestion: suggestion)
-                } label: {
-                    Label(suggestion, systemImage: "arrow.turn.down.right")
-                        .font(Typography.body)
-                        .foregroundStyle(Palette.secondaryText)
-                }
-                .buttonStyle(.borderless)
             }
         }
     }

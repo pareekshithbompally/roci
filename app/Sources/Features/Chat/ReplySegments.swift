@@ -1,0 +1,95 @@
+import Client
+
+/// A step of the model's work before or between its words.
+enum ActivityStep: Hashable {
+    case thinking(String)
+    case tool(ToolCall)
+}
+
+/// A step as shown: what it is, the newest part it covers (`index`: the live step while the reply streams), and its
+/// first part (`key`, so its open state holds as blocks join it).
+struct IndexedStep: Hashable {
+    var step: ActivityStep
+    var index: Int
+    let key: Int
+}
+
+/// A reply's parts as the chat lays them out, in order: work done back to back is one run; text blocks back to back are
+/// one answer; what a tool showed (a chart, a table) stands after its step.
+enum ReplySegment: Hashable, Identifiable {
+    case activity([IndexedStep])
+    case text(String, key: Int)
+    case view(ToolCall, key: Int)
+
+    var id: String {
+        switch self {
+        case .activity(let steps): "run-\(steps.first?.key ?? 0)"
+        case .text(_, let key): "text-\(key)"
+        case .view(_, let key): "view-\(key)"
+        }
+    }
+}
+
+extension ChatTurn {
+    /// The reply's segments; without tool activity, its tool steps are left out (what they showed stays).
+    func segments(showingTools: Bool) -> [ReplySegment] {
+        var segments: [ReplySegment] = []
+        for (index, part) in parts.enumerated() {
+            switch part {
+            case .reasoning(let text): Self.addThinking(text, at: index, to: &segments)
+            case .text(let text): Self.addText(text, at: index, to: &segments)
+            case .tool(let call):
+                Self.addStep(IndexedStep(step: .tool(call), index: index, key: index), to: &segments)
+                if call.output?.meta?.view != nil { segments.append(.view(call, key: index)) }
+            case .source, .stepStart, .mentions, .file: break
+            }
+        }
+        guard !showingTools else { return segments }
+        return segments.compactMap { segment in
+            guard case .activity(let steps) = segment else { return segment }
+            let kept = steps.filter { if case .tool = $0.step { false } else { true } }
+            return kept.isEmpty ? nil : .activity(kept)
+        }
+    }
+
+    /// The step under way while the reply streams: its newest part, unless what a tool showed closed the step.
+    func liveIndex(in segments: [ReplySegment]) -> Int? {
+        guard isStreaming, let last = segments.last else { return nil }
+        switch last {
+        case .activity(let steps): return steps.last?.index
+        case .text(_, let key): return key
+        case .view: return nil
+        }
+    }
+
+    private static func addStep(_ step: IndexedStep, to segments: inout [ReplySegment]) {
+        if case .activity(var steps) = segments.last {
+            steps.append(step)
+            segments[segments.count - 1] = .activity(steps)
+        } else {
+            segments.append(.activity([step]))
+        }
+    }
+
+    /// Thinking right after thinking is one step, as the model thought it (some providers send a block per summary).
+    private static func addThinking(_ text: String, at index: Int, to segments: inout [ReplySegment]) {
+        if case .activity(var steps) = segments.last, let previous = steps.last,
+            case .thinking(let earlier) = previous.step
+        {
+            steps[steps.count - 1] = IndexedStep(
+                step: .thinking(earlier + "\n\n" + text), index: index, key: previous.key)
+            segments[segments.count - 1] = .activity(steps)
+        } else {
+            addStep(IndexedStep(step: .thinking(text), index: index, key: index), to: &segments)
+        }
+    }
+
+    /// Text right after text is one answer (a provider may open a block per cited claim).
+    private static func addText(_ text: String, at index: Int, to segments: inout [ReplySegment]) {
+        if case .text(let earlier, let key) = segments.last {
+            segments[segments.count - 1] = .text(earlier + text, key: key)
+        } else {
+            segments.append(.text(text, key: index))
+        }
+    }
+}
