@@ -2,11 +2,16 @@ import AppKit
 import SwiftUI
 
 /// A code block, as the old app framed it: a slim header (its language at the leading edge, Copy at the trailing edge,
-/// shown on hover) over the code in monospace, which scrolls sideways.
+/// shown on hover) over the code in monospace, coloured by its language (`CodeHighlighter`), which scrolls sideways.
+/// While the code still grows (a reply streaming), the part already coloured stays coloured and the new lines show
+/// plain until the code pauses, so it never flickers.
 struct CodeBlockView: View {
     let language: String?
     let code: String
     @State private var isHovered = false
+    /// The code as last coloured, and the colours.
+    @State private var colored: (source: String, text: AttributedString)?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,7 +28,7 @@ struct CodeBlockView: View {
             .frame(minHeight: Control.small)
             Divider()
             ScrollView(.horizontal) {
-                Text(code)
+                Text(shown)
                     .font(Typography.code)
                     .lineSpacing(Typography.codeLineSpacing)
                     .foregroundStyle(Palette.primaryText)
@@ -35,6 +40,31 @@ struct CodeBlockView: View {
         .background(Palette.raised, in: .rect(cornerRadius: Radius.block))
         .clipShape(.rect(cornerRadius: Radius.block))
         .onHover { isHovered = $0 }
+        .task(id: Coloring(code: code, dark: colorScheme == .dark)) { await color() }
+    }
+
+    /// The coloured code, then whatever came after it plain; the code plain when none of it is coloured yet.
+    private var shown: AttributedString {
+        guard let colored, code.hasPrefix(colored.source) else { return AttributedString(code) }
+        return colored.text + AttributedString(String(code.dropFirst(colored.source.count)))
+    }
+
+    /// Colours the code; code that is still growing waits for a pause first, so a streaming block isn't coloured on every
+    /// beat.
+    private func color() async {
+        if let colored, colored.source != code, code.hasPrefix(colored.source) {
+            try? await Task.sleep(for: .seconds(Motion.recolorPause))
+            guard !Task.isCancelled else { return }
+        }
+        guard let text = await CodeHighlighter.colored(code, language: language, dark: colorScheme == .dark),
+            !Task.isCancelled
+        else { return }
+        colored = (code, text)
+    }
+
+    private struct Coloring: Equatable {
+        let code: String
+        let dark: Bool
     }
 }
 
@@ -43,4 +73,27 @@ struct CodeBlockView: View {
         .frame(width: Layout.chatColumn)
         .padding(Spacing.large)
         .background(Palette.page)
+}
+
+#Preview("Code block coloured", traits: .fixedLayout(width: Layout.chatColumn, height: Layout.previewTall)) {
+    let code = """
+        // Greets each name, skipping empty ones.
+        struct Greeter {
+            let prefix: String = "Hello"
+            func greet(_ names: [String]) -> Int {
+                var count = 0
+                for name in names where !name.isEmpty {
+                    print("\\(prefix), \\(name)!")
+                    count += 1
+                }
+                return count
+            }
+        }
+        """
+    VStack(spacing: Spacing.large) {
+        CodeBlockView(language: "swift", code: code).environment(\.colorScheme, .light)
+            .padding(Spacing.large).background(Palette.page).environment(\.colorScheme, .light)
+        CodeBlockView(language: "swift", code: code).environment(\.colorScheme, .dark)
+            .padding(Spacing.large).background(Palette.page).environment(\.colorScheme, .dark)
+    }
 }

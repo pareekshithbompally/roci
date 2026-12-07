@@ -27,6 +27,10 @@ public enum Motion {
         public static let longestFrame: Double = 0.25
     }
 
+    /// A code block still growing (a reply streaming) is coloured again once it has paused this long; until then its new
+    /// lines show plain after the part already coloured. Seconds.
+    public static let recolorPause: Double = 0.3
+
     /// How long a control shows that its action worked (Copy's check) before it returns.
     public static let confirmation = Duration.seconds(1.5)
 

@@ -85,6 +85,26 @@ public enum Palette {
     public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
     public static let info = role(light: hex(0x24796F), dark: hex(0x5CC2B4))
 
+    // MARK: Code
+
+    /// What a token in a code block is, for its colour.
+    public enum SyntaxKind: CaseIterable, Sendable {
+        case keyword, string, comment, number, type, function
+    }
+
+    /// A code token's colour in one appearance (GitHub's light and dark syntax colours, as the old app's code blocks
+    /// showed), for the highlighter, which draws outside SwiftUI's colour roles.
+    public static func syntaxColor(_ kind: SyntaxKind, dark: Bool) -> NSColor {
+        switch kind {
+        case .keyword: dark ? hex(0xFF7B72) : hex(0xCF222E)
+        case .string: dark ? hex(0xA5D6FF) : hex(0x0A3069)
+        case .comment: dark ? hex(0x8B949E) : hex(0x6E7781)
+        case .number: dark ? hex(0x79C0FF) : hex(0x0550AE)
+        case .type: dark ? hex(0xFFA657) : hex(0x953800)
+        case .function: dark ? hex(0xD2A8FF) : hex(0x8250DF)
+        }
+    }
+
     /// Chart and graph series, in fixed order.
     public static let categories: [Color] = [
         0x3987E5, 0xD95926, 0x199E70, 0xC98500, 0xD55181, 0x0CA30C, 0x9085E9, 0xE66767,

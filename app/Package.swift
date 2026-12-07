@@ -17,6 +17,8 @@ let package = Package(
     dependencies: [
         // LaTeX drawn natively (docs/adr/0024).
         .package(url: "https://github.com/mgriebling/SwiftMath", exact: "1.8.0"),
+        // Code blocks coloured by language: highlight.js through JavaScriptCore, as SwiftUI attributed text.
+        .package(url: "https://github.com/appstefan/HighlightSwift", exact: "1.2.0"),
         // Design checks, development and tests only (docs/adr/0025): every #Preview becomes a snapshot test (Prefire on
         // swift-snapshot-testing); the previews browse as a gallery (SnapshotPreviews' PreviewGallery).
         .package(url: "https://github.com/BarredEwe/Prefire", exact: "6.6.2"),
@@ -46,7 +48,11 @@ let package = Package(
         ),
         .target(name: "Client", dependencies: ["Bindings"]),
         .target(
-            name: "UI", dependencies: [.product(name: "SwiftMath", package: "SwiftMath")],
+            name: "UI",
+            dependencies: [
+                .product(name: "SwiftMath", package: "SwiftMath"),
+                .product(name: "HighlightSwift", package: "HighlightSwift"),
+            ],
             resources: [.process("Resources")]),
         // Resources: the acknowledgements and the licence texts About shows.
         .target(name: "Features", dependencies: ["Client", "UI"], resources: [.process("Resources")]),

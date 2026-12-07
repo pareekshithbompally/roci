@@ -62,6 +62,19 @@ public final class MockClient: BackendClient {
             the copy changes land on Wednesday. If those slip, the invite can still go out with a short note that the \
             docs are coming the following Monday.
 
+            The invite can go out from the release script once the docs land:
+
+            ```swift
+            // Sends the beta invite to the first wave of the waitlist.
+            func sendInvites(to waitlist: [Person], wave: Int = 200) async throws -> Int {
+                let firstWave = waitlist.prefix(wave)
+                for person in firstWave where person.consented {
+                    try await mailer.send(.betaInvite, to: person.email)
+                }
+                return firstWave.count
+            }
+            ```
+
             Want me to draft the beta invite, or turn the open items into to-dos with owners and dates?
             """
         var chunks: [String] = []
