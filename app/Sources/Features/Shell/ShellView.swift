@@ -126,10 +126,13 @@ public struct ShellView: View {
 
     @ViewBuilder private var detail: some View {
         switch model.destination {
+        // A chat's view is its view model's: a new chat that gets its id keeps its view (and its reply) on screen.
         case .newChat, nil:
-            chat(model.chatModel(for: .newChat)).id("new-chat")
+            let chatModel = model.chatModel(for: .newChat)
+            chat(chatModel).id(ObjectIdentifier(chatModel))
         case .chat(let id):
-            chat(model.chatModel(for: .chat(id: id))).id(id)
+            let chatModel = model.chatModel(for: .chat(id: id))
+            chat(chatModel).id(ObjectIdentifier(chatModel))
         case .meeting:
             EmptyState("Meeting", systemImage: SessionSymbol.meeting, message: "This screen comes next.")
         case .todos:

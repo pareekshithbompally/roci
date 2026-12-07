@@ -10,6 +10,8 @@ use crate::types::{ApiEvent, ChatEvent};
 #[derive(uniffi::Object)]
 pub struct ChatStream {
     session_id: String,
+    question_id: String,
+    reply_id: String,
     cancel: CancelToken,
     stream: Mutex<roci_api::ChatStream>,
 }
@@ -18,6 +20,8 @@ impl ChatStream {
     pub(crate) fn new(stream: roci_api::ChatStream) -> Self {
         Self {
             session_id: stream.session_id(),
+            question_id: stream.question_id(),
+            reply_id: stream.reply_id(),
             cancel: stream.get_cancel_token(),
             stream: Mutex::new(stream),
         }
@@ -31,12 +35,22 @@ impl ChatStream {
         self.session_id.clone()
     }
 
+    /// The question's id in the chat, as it is saved.
+    pub fn question_id(&self) -> String {
+        self.question_id.clone()
+    }
+
+    /// The reply's id, from its first event to its saved message.
+    pub fn reply_id(&self) -> String {
+        self.reply_id.clone()
+    }
+
     /// The next event; nil once the reply has ended.
     pub async fn next(&self) -> Option<ChatEvent> {
         self.stream.lock().await.next_event().await.map(Into::into)
     }
 
-    /// Stops the reply; what it wrote so far is saved, and its last events still arrive.
+    /// Stops the reply; what it wrote so far is saved, and its last events (ending with `Stopped`) still arrive.
     pub fn cancel(&self) {
         self.cancel.cancel();
     }

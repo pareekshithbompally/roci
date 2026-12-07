@@ -1,26 +1,23 @@
 import Client
 import Foundation
 
-/// One message as the chat shows it.
+/// One message as the chat shows it. `id` is its identity on screen and never changes; `messageId` is the backend's id,
+/// known once the reply's stream opens, by which a saved message updates the turn in place.
 public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var id: String
+    public var messageId: String?
     public var isUser: Bool
     public var parts: [ChatPart]
-    /// `Provider · Model` for a reply, by their ids.
-    public var modelLabel: String?
     /// The provider and model that wrote a reply, by id (nil while it streams).
     public var provider: String?
     public var model: String?
-    /// The tokens a reply read and wrote, when it recorded them.
-    public var inputTokens: Int?
-    public var outputTokens: Int?
+    public var usage: TokenUsage?
     public var createdAt: Date
     public var suggestions: [String] = []
-    public var isError = false
+    /// The failure a reply ended with; its parts are what it did before.
+    public var error: String?
     public var isStreaming = false
-    /// The meetings @-mentioned with it, by id.
-    public var mentionIds: [String] = []
-    /// Those meetings as they are now; one missing was deleted.
+    /// The meetings @-mentioned with it, as they are now; one missing was deleted.
     public var mentions: [Meeting] = []
 
     /// The words, without tool calls or reasoning.
@@ -40,22 +37,14 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         parts.compactMap { if case .tool(let call) = $0 { call } else { nil } }
     }
 
+    /// The meetings @-mentioned with it, by id.
+    public var mentionIds: [String] {
+        parts.flatMap { part -> [String] in if case .mentions(let ids) = part { ids } else { [] } }
+    }
+
     init(_ message: ChatMessage) {
-        id = message.id
-        isUser = message.isUser
-        parts = message.parts
-        if parts.isEmpty, !message.text.isEmpty { parts = [.text(message.text)] }
-        modelLabel =
-            message.isUser ? nil : [message.provider, message.model].compactMap { $0 }.joined(separator: " · ")
-        provider = message.provider
-        model = message.model
-        (inputTokens, outputTokens) = message.usage
-        createdAt = message.createdAt
-        suggestions = message.suggestions
-        isError = message.isErrorReply
-        mentionIds = parts.flatMap { part -> [String] in
-            if case .mentions(let ids) = part { ids } else { [] }
-        }
+        self.init(id: message.id, isUser: message.isUser, parts: message.parts, createdAt: message.createdAt)
+        apply(message)
     }
 
     init(id: String, isUser: Bool, parts: [ChatPart], createdAt: Date = Date()) {
@@ -63,6 +52,19 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         self.isUser = isUser
         self.parts = parts
         self.createdAt = createdAt
+    }
+
+    /// Takes on the saved message, keeping its identity on screen and the meetings it resolved.
+    mutating func apply(_ message: ChatMessage) {
+        messageId = message.id
+        parts = message.parts
+        provider = message.provider
+        model = message.model
+        usage = message.usage
+        createdAt = message.createdAt
+        suggestions = message.suggestions
+        error = message.error
+        isStreaming = false
     }
 
     /// Adds a streamed delta to the last part of `kind`, or starts one.

@@ -6,7 +6,7 @@ use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_core::events as core_events;
 
-use super::{McpApprovalRequest, SettingKey, convert_all};
+use super::{ChatMessageView, McpApprovalRequest, SettingKey, ToolCallPart, convert_all};
 use crate::ApiError;
 
 /// A question to send.
@@ -97,34 +97,26 @@ pub enum ChatEvent {
     ReasoningDelta {
         text: String,
     },
-    ToolCallStarted {
-        call_id: String,
-        tool_name: String,
-        /// The call's arguments as JSON text.
-        input_json: String,
-    },
-    ToolCallFinished {
-        call_id: String,
-        tool_name: String,
-        /// What the model read.
-        content: String,
-        is_error: bool,
-        /// The whole result as JSON text.
-        result_json: String,
+    /// A tool call started, or its result came: the call as the chat shows it.
+    ToolCall {
+        call: ToolCallPart,
     },
     SourcesFound {
         sources: Vec<WebSource>,
     },
-    /// The reply is done and saved.
+    /// The reply finished and is saved: `message` is the reply as the chat will reload it.
     Finished {
-        session_id: String,
-        message_id: String,
-        text: String,
+        message: ChatMessageView,
         usage: TokenUsage,
     },
-    /// The reply failed (and its error is saved as the reply); nothing follows.
+    /// The reply was stopped and what it wrote is saved; nothing follows.
+    Stopped {
+        message: ChatMessageView,
+    },
+    /// The reply failed; nothing follows. `message` is the saved reply (its work and its failure), when it was saved.
     Failed {
         error: ApiError,
+        message: Option<ChatMessageView>,
     },
 }
 
@@ -134,43 +126,21 @@ impl From<roci_api::ChatEvent> for ChatEvent {
         match event {
             Api::TextDelta { text } => Self::TextDelta { text },
             Api::ReasoningDelta { text } => Self::ReasoningDelta { text },
-            Api::ToolCallStarted {
-                call_id,
-                tool_name,
-                input_json,
-            } => Self::ToolCallStarted {
-                call_id,
-                tool_name,
-                input_json,
-            },
-            Api::ToolCallFinished {
-                call_id,
-                tool_name,
-                content,
-                is_error,
-                result_json,
-            } => Self::ToolCallFinished {
-                call_id,
-                tool_name,
-                content,
-                is_error,
-                result_json,
-            },
+            Api::ToolCall { call } => Self::ToolCall { call: call.into() },
             Api::SourcesFound { sources } => Self::SourcesFound {
                 sources: convert_all(sources),
             },
-            Api::Finished {
-                session_id,
-                message_id,
-                text,
-                usage,
-            } => Self::Finished {
-                session_id,
-                message_id,
-                text,
+            Api::Finished { message, usage } => Self::Finished {
+                message: message.into(),
                 usage: usage.into(),
             },
-            Api::Failed { error } => Self::Failed { error: error.into() },
+            Api::Stopped { message } => Self::Stopped {
+                message: message.into(),
+            },
+            Api::Failed { error, message } => Self::Failed {
+                error: error.into(),
+                message: message.map(Into::into),
+            },
         }
     }
 }

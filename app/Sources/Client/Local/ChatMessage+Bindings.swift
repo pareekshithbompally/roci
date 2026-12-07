@@ -2,16 +2,108 @@ import Bindings
 import Foundation
 
 extension ChatMessage {
-    init(_ value: Bindings.ChatMessageRow) {
+    init(_ value: Bindings.ChatMessageView) {
         self.init(
             id: value.id,
-            seq: Int(value.seq),
             role: value.role,
             text: value.text,
+            parts: value.parts.map(ChatPart.init),
             provider: value.provider,
             model: value.model,
-            data: value.data,
-            createdAt: Date(unixMs: value.createdAt)
+            createdAt: Date(unixMs: value.createdAt),
+            error: value.error,
+            suggestions: value.suggestions,
+            usage: value.usage.map(TokenUsage.init)
         )
+    }
+}
+
+extension ChatPart {
+    init(_ value: Bindings.MessagePart) {
+        switch value {
+        case .text(let text): self = .text(text)
+        case .reasoning(let text): self = .reasoning(text)
+        case .tool(let call): self = .tool(ToolCall(call))
+        case .source(let source): self = .source(WebSource(source))
+        case .file(let path, let filename, let mediaType):
+            self = .file(AttachedFile(path: path, filename: filename, mediaType: mediaType))
+        case .mentions(let ids): self = .mentions(ids)
+        }
+    }
+}
+
+extension ToolCall {
+    init(_ value: Bindings.ToolCallPart) {
+        self.init(
+            id: value.id, name: value.name, inputJson: value.inputJson, state: State(value.state),
+            output: value.output.map { Output(content: $0.content, meta: $0.meta.map(ToolResultMeta.init)) })
+    }
+}
+
+extension ToolCall.State {
+    init(_ value: Bindings.ToolState) {
+        switch value {
+        case .running: self = .running
+        case .done: self = .done
+        case .failed: self = .failed
+        case .stopped: self = .stopped
+        }
+    }
+}
+
+extension ToolResultMeta {
+    init(_ value: Bindings.ToolResultMeta) {
+        self.init(
+            toolName: value.toolName,
+            executionMs: Int(value.executionMs),
+            resultCount: value.resultCount.map { Int($0) },
+            citations: value.citations.map {
+                MeetingCitation(
+                    meetingId: $0.meetingId, meetingTitle: $0.meetingTitle, meetingAt: Date(unixMs: $0.meetingAt),
+                    excerpt: $0.excerpt, score: $0.score)
+            },
+            documentCitations: value.documentCitations.map {
+                DocumentCitation(
+                    path: $0.path, name: $0.name, page: $0.page.map { Int($0) }, excerpt: $0.excerpt, score: $0.score)
+            },
+            image: value.image.map { GeneratedImage(mediaType: $0.mediaType, path: $0.path, alt: $0.alt) },
+            view: value.view.map(ResultView.init),
+            meetings: value.meetings.map {
+                FoundMeeting(id: $0.id, title: $0.title, date: $0.date, snippet: $0.snippet)
+            },
+            revealedTools: value.revealedTools
+        )
+    }
+}
+
+extension ResultView {
+    init(_ value: Bindings.ResultView) {
+        let source = { (source: Bindings.ViewSource) in Source(name: source.name, url: source.url) }
+        switch value {
+        case .chart(let title, let from, let chartType, let labels, let series, let unit):
+            self = .chart(
+                title: title, source: source(from), chartType: chartType, labels: labels,
+                series: series.map { Series(name: $0.name, values: $0.values) }, unit: unit)
+        case .stats(let title, let from, let stats, let asOf):
+            self = .stats(
+                title: title, source: source(from),
+                stats: stats.map { Stat(label: $0.label, value: $0.value, change: $0.change) }, asOf: asOf)
+        case .table(let title, let from, let columns, let rows):
+            self = .table(title: title, source: source(from), columns: columns, rows: rows)
+        }
+    }
+}
+
+extension ChatEvent {
+    init(_ value: Bindings.ChatEvent) {
+        switch value {
+        case .textDelta(let text): self = .textDelta(text)
+        case .reasoningDelta(let text): self = .reasoningDelta(text)
+        case .toolCall(let call): self = .toolCall(ToolCall(call))
+        case .sourcesFound(let sources): self = .sourcesFound(sources.map(WebSource.init))
+        case .finished(let message, let usage): self = .finished(ChatMessage(message), usage: TokenUsage(usage))
+        case .stopped(let message): self = .stopped(ChatMessage(message))
+        case .failed(let error, let message): self = .failed(ClientError(error), message: message.map(ChatMessage.init))
+        }
     }
 }

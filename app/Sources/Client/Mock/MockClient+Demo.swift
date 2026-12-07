@@ -34,10 +34,10 @@ extension MockClient {
             id: "chat-launch", title: "Launch checklist", lastMessageAt: now.addingTimeInterval(-3 * hour),
             messages: [
                 ChatMessage(
-                    id: "m1", seq: 0, role: "user", text: "What's left before launch?",
+                    id: "m1", role: "user", text: "What's left before launch?",
                     createdAt: now.addingTimeInterval(-3 * hour)),
                 ChatMessage(
-                    id: "m2", seq: 1, role: "model", text: "The docs are still open; the beta ships Friday.",
+                    id: "m2", role: "model", text: "The docs are still open; the beta ships Friday.",
                     provider: "mock", model: "mock", createdAt: now.addingTimeInterval(-3 * hour)),
             ])
         state.todos["todo-docs"] = TodoItem(

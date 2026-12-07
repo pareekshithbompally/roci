@@ -43,56 +43,41 @@ public final class MockClient: BackendClient {
 
     private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
 
-    /// A question's stored `data`: its text, files and mentioned meetings, as the backend saves them.
-    static func questionData(_ input: ChatInput) -> String {
-        var parts: [[String: Any]] = [["type": "text", "text": input.text]]
-        parts += input.attachments.map { file in
-            ["type": "file", "mediaType": file.mediaType, "filename": file.filename, "url": "assets/" + file.filename]
+    /// A question as the backend saves it: its text, files and mentioned meetings.
+    static func question(_ input: ChatInput, id: String, at date: Date) -> ChatMessage {
+        var parts: [ChatPart] = [.text(input.text)]
+        parts += input.attachments.map {
+            .file(AttachedFile(path: "assets/" + $0.filename, filename: $0.filename, mediaType: $0.mediaType))
         }
-        if !input.mentionedMeetingIds.isEmpty {
-            parts.append(["type": "data-meetings", "data": ["context": "", "ids": input.mentionedMeetingIds]])
-        }
-        let data = try? JSONSerialization.data(withJSONObject: ["parts": parts, "metadata": [:]])
-        return data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        if !input.mentionedMeetingIds.isEmpty { parts.append(.mentions(input.mentionedMeetingIds)) }
+        return ChatMessage(id: id, role: "user", text: input.text, parts: parts, createdAt: date)
     }
 
-    /// A reply's stored `data` (AI SDK parts, as the backend saves them) from the events it streamed.
-    static func storedData(of script: [ChatEvent]) -> String {
-        var parts: [[String: Any]] = [["type": "step-start"]]
+    /// A reply as the backend saves it, from the events it streamed.
+    static func reply(of script: [ChatEvent], id: String, at date: Date) -> ChatMessage {
+        var parts: [ChatPart] = []
         for event in script {
-            switch event {
-            case .textDelta(let text), .reasoningDelta(let text):
-                let type = if case .textDelta = event { "text" } else { "reasoning" }
-                if parts.last?["type"] as? String == type, let current = parts.last?["text"] as? String {
-                    parts[parts.count - 1]["text"] = current + text
+            switch (event, parts.last) {
+            case (.textDelta(let text), .text(let current)?): parts[parts.count - 1] = .text(current + text)
+            case (.reasoningDelta(let text), .reasoning(let current)?):
+                parts[parts.count - 1] = .reasoning(current + text)
+            case (.textDelta(let text), _): parts.append(.text(text))
+            case (.reasoningDelta(let text), _): parts.append(.reasoning(text))
+            case (.toolCall(let call), _):
+                if let index = parts.firstIndex(where: {
+                    if case .tool(let old) = $0 { old.id == call.id } else { false }
+                }) {
+                    parts[index] = .tool(call)
                 } else {
-                    parts.append(["type": type, "text": text])
+                    parts.append(.tool(call))
                 }
-            case .toolCallStarted(let id, let name, let input):
-                parts.append([
-                    "type": "tool-" + name, "toolCallId": id, "state": "input-available",
-                    "input": (try? JSONSerialization.jsonObject(with: Data(input.utf8))) ?? [:],
-                ])
-            case .toolCallFinished(let id, let name, let content, let isError, let resultJson):
-                let result = (try? JSONSerialization.jsonObject(with: Data(resultJson.utf8))) as? [String: Any]
-                let output: [String: Any] = ["content": content, "isError": isError, "meta": result?["meta"] ?? [:]]
-                if let index = parts.firstIndex(where: { $0["toolCallId"] as? String == id }) {
-                    parts[index]["state"] = "output-available"
-                    parts[index]["output"] = output
-                } else {
-                    parts.append([
-                        "type": "tool-" + name, "toolCallId": id, "state": "output-available", "input": [:],
-                        "output": output,
-                    ])
-                }
-            case .sourcesFound(let sources):
-                parts += sources.map { ["type": "source-url", "url": $0.url, "title": $0.title ?? ""] }
-            case .finished:
-                break
+            case (.sourcesFound(let sources), _): parts += sources.map(ChatPart.source)
+            case (.finished, _), (.stopped, _), (.failed, _): break
             }
         }
-        let object: [String: Any] = ["parts": parts, "metadata": ["provider": "mock", "model": "mock"]]
-        return (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let text = parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+        return ChatMessage(
+            id: id, role: "model", text: text, parts: parts, provider: "mock", model: "mock", createdAt: date)
     }
 
     // MARK: Lifecycle
@@ -123,39 +108,35 @@ public final class MockClient: BackendClient {
             defer { state.chatScript = nil }
             return state.chatScript ?? [.textDelta("You said: "), .textDelta(input.text)]
         }
-        let text = script.reduce(into: "") { text, event in
-            if case .textDelta(let piece) = event { text += piece }
-        }
         let now = Date()
-        let messageId = UUID().uuidString
+        let question = Self.question(input, id: UUID().uuidString, at: now)
+        // A script may end the reply itself (stopped, failed); its message stands for the saved reply.
+        let ending = script.last.flatMap { event -> ChatMessage? in
+            switch event {
+            case .stopped(let message): message
+            case .failed(_, let message): message
+            default: nil
+            }
+        }
+        let reply = ending ?? Self.reply(of: script, id: UUID().uuidString, at: now)
         store.withLock { state in
             var chat =
                 state.chats[sessionId]
                 ?? Chat(
                     id: sessionId, title: String(input.text.prefix(40)), meetingId: input.meetingId, lastMessageAt: now,
                     messages: [])
-            let seq = chat.messages.count
-            chat.messages.append(
-                ChatMessage(
-                    id: UUID().uuidString, seq: seq, role: "user", text: input.text,
-                    data: Self.questionData(input), createdAt: now))
-            chat.messages.append(
-                ChatMessage(
-                    id: messageId, seq: seq + 1, role: "model", text: text, provider: "mock", model: "mock",
-                    data: Self.storedData(of: script), createdAt: now))
+            chat.messages += [question, reply]
             chat.lastMessageAt = now
             state.chats[sessionId] = chat
         }
+        let usage = TokenUsage(inputTokens: 10, outputTokens: reply.text.count, totalTokens: 10 + reply.text.count)
         let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
             for event in script { continuation.yield(event) }
-            continuation.yield(
-                .finished(
-                    sessionId: sessionId, messageId: messageId, text: text,
-                    usage: TokenUsage(inputTokens: 10, outputTokens: text.count, totalTokens: 10 + text.count)))
+            if ending == nil { continuation.yield(.finished(reply, usage: usage)) }
             continuation.finish()
         }
         send(.chatSaved(sessionId: sessionId))
-        return ChatReply(sessionId: sessionId, events: events)
+        return ChatReply(sessionId: sessionId, questionId: question.id, replyId: reply.id, events: events, stop: {})
     }
 
     public func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws { try enter() }
@@ -238,10 +219,10 @@ public final class MockClient: BackendClient {
         store.withLock { state in
             state.chats[input.id] = Chat(
                 id: input.id, title: input.title, meetingId: input.meetingId, lastMessageAt: input.lastMessageAt,
-                messages: input.messages.enumerated().map { index, message in
+                messages: input.messages.map { message in
                     ChatMessage(
-                        id: message.id, seq: index, role: message.role, text: message.text, provider: message.provider,
-                        model: message.model, data: message.data, createdAt: message.createdAt)
+                        id: message.id, role: message.role, text: message.text, provider: message.provider,
+                        model: message.model, createdAt: message.createdAt)
                 })
         }
         send(.chatSaved(sessionId: input.id))

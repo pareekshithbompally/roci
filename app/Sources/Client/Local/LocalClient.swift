@@ -70,25 +70,13 @@ public final class LocalClient: BackendClient {
         let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
             let task = Task {
                 while let event = await stream.next() {
-                    switch event {
-                    case .textDelta(let text): continuation.yield(.textDelta(text))
-                    case .reasoningDelta(let text): continuation.yield(.reasoningDelta(text))
-                    case .toolCallStarted(let callId, let toolName, let inputJson):
-                        continuation.yield(.toolCallStarted(callId: callId, toolName: toolName, inputJson: inputJson))
-                    case .toolCallFinished(let callId, let toolName, let content, let isError, let resultJson):
-                        continuation.yield(
-                            .toolCallFinished(
-                                callId: callId, toolName: toolName, content: content, isError: isError,
-                                resultJson: resultJson))
-                    case .sourcesFound(let sources): continuation.yield(.sourcesFound(sources.map(WebSource.init)))
-                    case .finished(let sessionId, let messageId, let text, let usage):
-                        continuation.yield(
-                            .finished(sessionId: sessionId, messageId: messageId, text: text, usage: TokenUsage(usage)))
+                    let shown = ChatEvent(event)
+                    continuation.yield(shown)
+                    switch shown {
+                    case .finished, .stopped, .failed:
                         continuation.finish()
                         return
-                    case .failed(let error):
-                        continuation.finish(throwing: ClientError(error))
-                        return
+                    default: continue
                     }
                 }
                 continuation.finish()
@@ -98,7 +86,9 @@ public final class LocalClient: BackendClient {
                 if case .cancelled = termination { stream.cancel() }
             }
         }
-        return ChatReply(sessionId: stream.sessionId(), events: events)
+        return ChatReply(
+            sessionId: stream.sessionId(), questionId: stream.questionId(), replyId: stream.replyId(), events: events,
+            stop: { stream.cancel() })
     }
 
     @concurrent public func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws {

@@ -35,3 +35,12 @@ Plan `docs/plans/settings-rebuild.md` (P4) replaces it:
 
 This replaces the second bullet of the Decision for settings values, a saved model's other fields and a provider's
 settings fields; the Consequence "Swift parses the JSON strings it needs" now applies only to the three cases above.
+
+## Amended 2026-12-08
+A chat's messages cross typed, not as their stored JSON (`docs/plans/chat-flow.md`, Tranche 1). `roci_api::chat_parts`
+is the one reader of the stored AI SDK parts (ADR 0015 storage unchanged): `get_chat` returns a `ChatThread` of
+`ChatMessageView`s with typed `MessagePart`s, tool calls in their `ToolState`, and a typed `ToolResultMeta`. A reply's
+stream sends the same shapes: `ToolCall` for a call starting or returning, and `Finished`, `Stopped` or `Failed` sent
+only after the reply is saved, carrying the reply as `get_chat` will return it. `ChatStream` gives the question's and
+the reply's ids up front. Stored message data no longer crosses as JSON text; tool arguments still do
+(`ToolCallPart.input_json`).

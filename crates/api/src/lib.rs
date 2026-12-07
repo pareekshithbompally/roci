@@ -4,6 +4,7 @@
 
 mod approvals;
 pub mod chat;
+pub mod chat_parts;
 mod engine;
 mod error;
 pub mod events;
@@ -61,6 +62,7 @@ use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
+pub use chat_parts::{ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, ApprovalRequest, EventStream};
 pub use hex::HexSyncState;

@@ -790,7 +790,7 @@ impl Backend {
     }
 
     /// A chat with its messages.
-    pub async fn get_chat(&self, id: String) -> Result<ChatSessionResult, ApiError> {
+    pub async fn get_chat(&self, id: String) -> Result<ChatThread, ApiError> {
         Ok(self.inner.get_chat(id).await?.into())
     }
 

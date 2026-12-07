@@ -7,11 +7,11 @@ enum ActivityStep: Hashable {
 }
 
 /// A step as shown: what it is, the newest part it covers (`index`: the live step while the reply streams), and its
-/// first part (`key`, so its open state holds as blocks join it).
+/// key (a tool call's id; thinking's first part), the same live and saved, so its open state holds.
 struct IndexedStep: Hashable {
     var step: ActivityStep
     var index: Int
-    let key: Int
+    let key: String
 }
 
 /// A reply's parts as the chat lays them out, in order: work done back to back is one run; text blocks back to back are
@@ -23,7 +23,7 @@ enum ReplySegment: Hashable, Identifiable {
 
     var id: String {
         switch self {
-        case .activity(let steps): "run-\(steps.first?.key ?? 0)"
+        case .activity(let steps): "run-\(steps.first?.key ?? "")"
         case .text(_, let key): "text-\(key)"
         case .view(_, let key): "view-\(key)"
         }
@@ -39,9 +39,9 @@ extension ChatTurn {
             case .reasoning(let text): Self.addThinking(text, at: index, to: &segments)
             case .text(let text): Self.addText(text, at: index, to: &segments)
             case .tool(let call):
-                Self.addStep(IndexedStep(step: .tool(call), index: index, key: index), to: &segments)
+                Self.addStep(IndexedStep(step: .tool(call), index: index, key: call.id), to: &segments)
                 if call.output?.meta?.view != nil { segments.append(.view(call, key: index)) }
-            case .source, .stepStart, .mentions, .file: break
+            case .source, .mentions, .file: break
             }
         }
         guard !showingTools else { return segments }
@@ -80,7 +80,7 @@ extension ChatTurn {
                 step: .thinking(earlier + "\n\n" + text), index: index, key: previous.key)
             segments[segments.count - 1] = .activity(steps)
         } else {
-            addStep(IndexedStep(step: .thinking(text), index: index, key: index), to: &segments)
+            addStep(IndexedStep(step: .thinking(text), index: index, key: "thinking-\(index)"), to: &segments)
         }
     }
 

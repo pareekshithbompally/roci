@@ -64,13 +64,13 @@ struct LiveChatTests {
         let reply = try #require(chat.turns.last)
         print("reply:", reply.text)
         for call in reply.toolCalls {
-            print("tool:", call.name, call.inputJson, "error:", call.output?.isError ?? true)
-            if call.output?.isError != false { print("  output:", call.output?.content.prefix(300) ?? "none") }
+            print("tool:", call.name, call.inputJson, "state:", call.state)
+            if call.state != .done { print("  output:", call.output?.content.prefix(300) ?? "none") }
         }
         print("failure:", String(describing: chat.failure))
         #expect(chat.failure == nil)
         #expect(!reply.isUser && !reply.text.isEmpty)
-        #expect(reply.toolCalls.contains { $0.name == "find" && $0.output?.isError == false })
+        #expect(reply.toolCalls.contains { $0.name == "find" && $0.state == .done })
         #expect(reply.text.contains("40"))
         await client.shutdown()
     }
@@ -96,13 +96,13 @@ struct LiveChatTests {
         var open: Set<String> = []
         for try await event in reply.events {
             switch event {
-            case .toolCallStarted(let id, let name, let input):
-                open.insert(id)
-                log.append("started \(id) \(name) \(input)")
-            case .toolCallFinished(let id, let name, let content, let isError, _):
-                open.remove(id)
-                log.append("finished \(id) \(name) error=\(isError) \(content.prefix(120))")
-            case .finished(_, _, let text, _): log.append("finished reply: \(text.prefix(120))")
+            case .toolCall(let call) where call.isRunning:
+                open.insert(call.id)
+                log.append("started \(call.id) \(call.name) \(call.inputJson)")
+            case .toolCall(let call):
+                open.remove(call.id)
+                log.append("finished \(call.id) \(call.name) \(call.state) \(call.output?.content.prefix(120) ?? "")")
+            case .finished(let message, _): log.append("finished reply: \(message.text.prefix(120))")
             default: break
             }
         }

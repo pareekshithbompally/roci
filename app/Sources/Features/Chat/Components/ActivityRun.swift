@@ -17,7 +17,7 @@ struct ActivityRun: View {
             ActivityStepView(step: step, isLive: step.index == liveIndex, isOpen: isOpen("step-\(step.key)"))
                 .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
         } else {
-            DisclosureGroup(isExpanded: isOpen("run-\(steps.first?.key ?? 0)")) {
+            DisclosureGroup(isExpanded: isOpen("run-\(steps.first?.key ?? "")")) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(steps, id: \.key) { step in
                         ActivityStepView(
@@ -56,7 +56,7 @@ struct ActivityRun: View {
 
     /// How many calls failed, else the tools' total time; nothing when none was recorded.
     @ViewBuilder private var meta: some View {
-        let failed = tools.filter { $0.output?.isError == true }.count
+        let failed = tools.filter { $0.state == .failed }.count
         let total = tools.reduce(0) { $0 + ($1.output?.meta?.executionMs ?? 0) }
         if failed > 0 {
             StatusBadge(String(localized: "\(failed) failed"), tone: .failure)
@@ -90,7 +90,7 @@ struct ActivityStepView: View {
                     ToolCallTitle.title(of: call), glyph: .symbol(ToolCallTitle.symbol(of: call)),
                     running: call.isRunning
                 ) {
-                    if call.output?.isError == true {
+                    if call.state == .failed {
                         StatusBadge(String(localized: "Failed"), tone: .failure)
                     } else if let ms = call.output?.meta?.executionMs, ms > 0 {
                         Text(ToolCallTitle.duration(ms))

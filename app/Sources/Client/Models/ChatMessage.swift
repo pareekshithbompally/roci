@@ -1,32 +1,47 @@
 import Foundation
 
+/// A message as the chat shows it: the backend's reading of the stored message (one shape live and reloaded).
 public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var id: String
-    public var seq: Int
+    /// `user` or `model`.
     public var role: String
+    /// The words, without thinking or tool calls.
     public var text: String
+    public var parts: [ChatPart]
     public var provider: String?
     public var model: String?
-    public var data: String?
     public var createdAt: Date
+    /// The failure a reply ended with; its parts are what it did before.
+    public var error: String?
+    /// Follow-up questions offered under the last reply.
+    public var suggestions: [String]
+    public var usage: TokenUsage?
 
+    /// `parts` nil: the text alone.
     public init(
         id: String,
-        seq: Int,
         role: String,
         text: String,
+        parts: [ChatPart]? = nil,
         provider: String? = nil,
         model: String? = nil,
-        data: String? = nil,
-        createdAt: Date
+        createdAt: Date,
+        error: String? = nil,
+        suggestions: [String] = [],
+        usage: TokenUsage? = nil
     ) {
         self.id = id
-        self.seq = seq
         self.role = role
         self.text = text
+        self.parts = parts ?? (text.isEmpty ? [] : [.text(text)])
         self.provider = provider
         self.model = model
-        self.data = data
         self.createdAt = createdAt
+        self.error = error
+        self.suggestions = suggestions
+        self.usage = usage
     }
+
+    /// Whether the user wrote it (the backend stores replies as `model`).
+    public var isUser: Bool { role == "user" }
 }

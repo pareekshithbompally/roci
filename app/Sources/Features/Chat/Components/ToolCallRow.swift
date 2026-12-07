@@ -22,13 +22,15 @@ struct ToolCallBody: View {
             }
         } else {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                if let output = call.output, !output.content.isEmpty { outputBlock(output) }
+                if let output = call.output, !output.content.isEmpty {
+                    outputBlock(output, failed: call.state == .failed)
+                }
                 if !parameters.isEmpty { parametersBlock }
             }
         }
     }
 
-    private func outputBlock(_ output: ToolCall.Output) -> some View {
+    private func outputBlock(_ output: ToolCall.Output, failed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Output")
                 .font(Typography.label)
@@ -40,7 +42,7 @@ struct ToolCallBody: View {
                 Text(Self.pretty(output.content))
                     .font(Typography.code)
                     .lineSpacing(Typography.codeLineSpacing)
-                    .foregroundStyle(output.isError ? Palette.failure : Palette.primaryText)
+                    .foregroundStyle(failed ? Palette.failure : Palette.primaryText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Spacing.medium)

@@ -50,15 +50,15 @@ enum ToolCallTitle {
         let input = call.input
         if let server = server(of: call) {
             let tool = readable(String(call.name.drop { $0 != "/" }.dropFirst()))
-            if call.output?.isError == true { return "\(server) · \(tool) failed" }
+            if call.state == .failed { return "\(server) · \(tool) failed" }
             return "\(server) · \(tool)" + (call.isRunning ? "…" : "")
         }
         let key = key(of: call, input: input)
         guard let label = labels[key] else {
-            if call.output?.isError == true { return "\(readable(call.name)) failed" }
+            if call.state == .failed { return "\(readable(call.name)) failed" }
             return call.isRunning ? "Running \(readable(call.name))…" : "Used \(readable(call.name))"
         }
-        if call.output?.isError == true { return "\(label.running) failed" }
+        if call.state == .failed { return "\(label.running) failed" }
         let verb = call.isRunning ? label.running : label.done
         let title = detail(key: key, call: call, input: input).map { "\(verb) \($0)" } ?? verb
         return title + (call.isRunning ? "…" : "")

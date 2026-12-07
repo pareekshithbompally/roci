@@ -106,8 +106,10 @@ public struct ChatView: View {
     private var conversation: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
-                ForEach(Array(model.turns.enumerated()), id: \.element.id) { index, turn in
-                    MessageView(turn: turn, index: index, model: model, showToolActivity: showToolActivity)
+                ForEach(model.turns) { turn in
+                    MessageView(
+                        turn: turn, suggestions: turn.id == model.turns.last?.id ? model.suggestions : [], model: model,
+                        showToolActivity: showToolActivity)
                 }
                 if let failure = model.failure { failureView(failure) }
             }

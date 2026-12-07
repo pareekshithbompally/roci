@@ -32,10 +32,11 @@ import Testing
         let client = MockClient()
         client.update {
             $0.chatScript = [
-                .reasoningDelta("Looking"), .toolCallStarted(callId: "c1", toolName: "find", inputJson: #"{"q":"x"}"#),
-                .toolCallFinished(
-                    callId: "c1", toolName: "find", content: "1 meeting", isError: false,
-                    resultJson: #"{"meta":{"tool_name":"find","execution_ms":12,"result_count":1}}"#),
+                .reasoningDelta("Looking"), .toolCall(ToolCall(id: "c1", name: "find", inputJson: #"{"q":"x"}"#)),
+                .toolCall(
+                    ToolCall(
+                        id: "c1", name: "find", inputJson: #"{"q":"x"}"#, state: .done,
+                        output: .init(content: "1 meeting", meta: ToolResultMeta(toolName: "find", executionMs: 12)))),
                 .textDelta("Found it."), .sourcesFound([WebSource(url: "https://example.com", title: "Example")]),
             ]
         }
@@ -47,6 +48,33 @@ import Testing
         #expect(reply?.toolCalls.first?.input["q"] as? String == "x")
         #expect(reply?.sources.map(\.url) == ["https://example.com"])
         #expect(reply?.parts.contains(.reasoning("Looking")) == true)
+    }
+
+    /// A reply keeps its place on screen from Send to saved and through a reload, so nothing in it is rebuilt.
+    @Test func aReplyKeepsItsPlaceFromSendToSaved() async {
+        let client = MockClient()
+        let model = ChatViewModel(client: client)
+        await model.start()
+        await send("hi", on: model)
+        let shown = try! #require(model.turns.last)
+        let saved = try! await client.getChat(id: try! #require(model.sessionId)).messages.last
+        #expect(shown.messageId == saved?.id)
+        #expect(shown.text == saved?.text)
+        await model.load(try! #require(model.sessionId))
+        #expect(model.turns.last?.id == shown.id)
+        model.stop()
+    }
+
+    /// Stopping keeps what the reply wrote: the saved reply takes its place.
+    @Test func aStoppedReplyKeepsWhatItWrote() async {
+        let client = MockClient()
+        let partial = ChatMessage(id: "stopped-reply", role: "model", text: "Half an", createdAt: Date())
+        client.update { $0.chatScript = [.textDelta("Half an"), .stopped(partial)] }
+        let model = ChatViewModel(client: client)
+        await send("hi", on: model)
+        #expect(model.turns.last?.text == "Half an")
+        #expect(model.turns.last?.isStreaming == false)
+        #expect(model.failure == nil)
     }
 
     @Test func aFailedReplyShowsItsError() async {
@@ -72,7 +100,7 @@ import Testing
         await model.start()
         #expect(model.title == "Launch checklist")
         #expect(model.turns.count == 2)
-        #expect(model.turns.last?.modelLabel == "mock · mock")
+        #expect(model.turns.last?.provider == "mock")
         model.stop()
     }
 
@@ -120,22 +148,19 @@ import Testing
     /// A reply's work folds into runs: thinking back to back is one step, what a tool showed stands after its run,
     /// and with tool activity hidden only the thinking stays.
     @Test func replyPartsGroupIntoRuns() {
+        let view = ResultView.stats(title: "T", source: .init(name: "s"), stats: [], asOf: nil)
         let shown = ToolCall(
-            id: "c2", name: "show", inputJson: "{}",
-            output: .init(
-                content: "", isError: false,
-                meta: ToolResultMeta.decode([
-                    "view": ["kind": "stats", "title": "T", "source": ["name": "s"], "stats": [Any]()]
-                ])))
+            id: "c2", name: "show", inputJson: "{}", state: .done,
+            output: .init(content: "", meta: ToolResultMeta(toolName: "show", view: view)))
         let find = ToolCall(id: "c1", name: "find", inputJson: "{}")
         let turn = ChatTurn(
             id: "r", isUser: false,
             parts: [.reasoning("a"), .reasoning("b"), .tool(find), .text("x"), .text("y"), .tool(shown)])
         let segments = turn.segments(showingTools: true)
-        #expect(segments.map(\.id) == ["run-0", "text-3", "run-5", "view-5"])
+        #expect(segments.map(\.id) == ["run-thinking-0", "text-3", "run-c2", "view-5"])
         guard case .activity(let steps) = segments[0] else { return #expect(Bool(false)) }
         #expect(steps.map(\.step) == [.thinking("a\n\nb"), .tool(find)])
-        #expect(turn.segments(showingTools: false).map(\.id) == ["run-0", "text-3", "view-5"])
+        #expect(turn.segments(showingTools: false).map(\.id) == ["run-thinking-0", "text-3", "view-5"])
     }
 
     @Test func suggestionsComeFromTheLastReply() async {

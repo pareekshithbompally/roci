@@ -2,11 +2,12 @@
 
 use roci_core::meetings::records::MeetingRow;
 use roci_core::search::{SessionSearchHit, SessionSearchParams, search_sessions};
-use roci_core::sessions::chats::{self, ChatSessionResult, ChatsUpsertInput};
+use roci_core::sessions::chats::{self, ChatsUpsertInput};
 use roci_core::sessions::items::{self, ChatIndexRow, Item, ItemCounts, ItemCursor, ItemFilter, ItemKind};
 use roci_core::sessions::{self, SessionId};
 use serde::Serialize;
 
+use crate::chat_parts::ChatThread;
 use crate::{ApiResult, Backend};
 
 /// One sidebar row: a meeting or a chat (the other is None), name, time and status only.
@@ -79,13 +80,14 @@ impl Backend {
             .await?)
     }
 
-    /// A chat with its messages.
-    pub async fn get_chat(&self, id: String) -> ApiResult<ChatSessionResult> {
+    /// A chat with its messages, as the chat shows them.
+    pub async fn get_chat(&self, id: String) -> ApiResult<ChatThread> {
         let id = SessionId(id);
-        Ok(self
+        let chat = self
             .store()
             .run_blocking(move |conn| chats::get_chat(conn, &id))
-            .await?)
+            .await?;
+        Ok(chat.into())
     }
 
     /// Saves a chat whole (its messages replace the stored ones).

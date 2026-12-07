@@ -12,7 +12,7 @@ use roci_api::types::{
     DefaultModelsChange, DictationEnding, DictationIntent, Event, ItemFilter, ItemKind, KeychainItem, Paths,
     ProviderUpsertInput,
 };
-use roci_api::{ApiError, ApiEvent, Backend, BackendConfig, ChatEvent, ChatInput};
+use roci_api::{ApiError, ApiEvent, Backend, BackendConfig, ChatEvent, ChatInput, ToolState};
 
 const BUNDLE_ID: &str = env!("IDENTITY_BUNDLE_ID");
 const DISPLAY_NAME: &str = env!("IDENTITY_DISPLAY_NAME");
@@ -168,20 +168,13 @@ async fn run_chat(
                 let _ = out.flush();
             }
             ChatEvent::ReasoningDelta { .. } => {}
-            ChatEvent::ToolCallStarted {
-                tool_name, input_json, ..
-            } => {
-                eprintln!("\n→ {tool_name} {input_json}");
-            }
-            ChatEvent::ToolCallFinished {
-                tool_name,
-                content,
-                is_error,
-                ..
-            } => {
-                let mark = if is_error { "✗" } else { "←" };
-                eprintln!("{mark} {tool_name}: {} chars", content.chars().count());
-            }
+            ChatEvent::ToolCall { call } => match call.output {
+                None => eprintln!("\n→ {} {}", call.name, call.input_json),
+                Some(output) => {
+                    let mark = if call.state == ToolState::Failed { "✗" } else { "←" };
+                    eprintln!("{mark} {}: {} chars", call.name, output.content.chars().count());
+                }
+            },
             ChatEvent::SourcesFound { sources } => {
                 eprintln!("sources: {}", sources.len());
             }
@@ -189,7 +182,8 @@ async fn run_chat(
                 println!();
                 eprintln!("[done: {usage:?}]");
             }
-            ChatEvent::Failed { error } => return Err(error),
+            ChatEvent::Stopped { .. } => eprintln!("\n[stopped]"),
+            ChatEvent::Failed { error, .. } => return Err(error),
         }
     }
     Ok(())

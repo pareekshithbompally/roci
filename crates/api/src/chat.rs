@@ -51,6 +51,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
+use crate::chat_parts::{ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data};
 use crate::{ApiError, ApiResult, Backend};
 
 /// Events a reply can have waiting before the app reads them.
@@ -111,40 +112,34 @@ pub enum ChatEvent {
     ReasoningDelta {
         text: String,
     },
-    ToolCallStarted {
-        call_id: String,
-        tool_name: String,
-        /// The call's arguments as JSON.
-        input_json: String,
-    },
-    ToolCallFinished {
-        call_id: String,
-        tool_name: String,
-        /// What the model read.
-        content: String,
-        is_error: bool,
-        /// The whole result (with what only the app shows: citations, an image, a view) as JSON.
-        result_json: String,
+    /// A tool call started, or its result came: the call as the chat shows it (the same part the saved reply has).
+    ToolCall {
+        call: ToolCallPart,
     },
     SourcesFound {
         sources: Vec<WebSource>,
     },
-    /// The reply is done and saved.
+    /// The reply finished and is saved: `message` is the reply as the chat will reload it.
     Finished {
-        session_id: String,
-        message_id: String,
-        text: String,
+        message: ChatMessageView,
         usage: TokenUsage,
     },
-    /// The reply failed (and its error is saved as the reply); nothing follows.
+    /// The reply was stopped and what it wrote is saved; nothing follows.
+    Stopped {
+        message: ChatMessageView,
+    },
+    /// The reply failed; nothing follows. `message` is the saved reply (its work and its failure), when it was saved.
     Failed {
         error: ApiError,
+        message: Option<ChatMessageView>,
     },
 }
 
 /// A reply being streamed. Read it with `next_event`; `cancel` stops it, keeping what it wrote so far.
 pub struct ChatStream {
     session_id: String,
+    question_id: String,
+    reply_id: String,
     receiver: mpsc::Receiver<ChatEvent>,
     cancel: CancelToken,
 }
@@ -153,6 +148,16 @@ impl ChatStream {
     /// The chat the reply is in (a new chat's id, for one just started).
     pub fn session_id(&self) -> String {
         self.session_id.clone()
+    }
+
+    /// The question's id in the chat, as it is saved.
+    pub fn question_id(&self) -> String {
+        self.question_id.clone()
+    }
+
+    /// The reply's id, from its first event to its saved message.
+    pub fn reply_id(&self) -> String {
+        self.reply_id.clone()
     }
 
     /// The next event; None once the reply has ended.
@@ -184,19 +189,12 @@ struct Message {
 
 impl Message {
     fn from_row(row: &chats::ChatMessageRow) -> Self {
-        let data: Value = row
-            .data
-            .as_deref()
-            .and_then(|d| serde_json::from_str(d).ok())
-            .unwrap_or(Value::Null);
+        let (parts, metadata) = split_data(row.data.as_deref());
         Self {
             id: row.id.clone(),
             role: row.role.clone(),
-            parts: data["parts"].as_array().cloned().unwrap_or_default(),
-            metadata: match &data["metadata"] {
-                Value::Object(map) => Value::Object(map.clone()),
-                _ => json!({}),
-            },
+            parts,
+            metadata,
             created_at: row.created_at,
         }
     }
@@ -216,6 +214,11 @@ impl Message {
 
     fn read_text(&self) -> String {
         read_message_text(&self.to_model_message())
+    }
+
+    /// The message as the chat shows it.
+    fn to_view(&self) -> ChatMessageView {
+        read_message(&self.id, &self.role, self.created_at, &self.parts, &self.metadata)
     }
 
     fn to_input(&self) -> ChatMessageInput {
@@ -436,6 +439,7 @@ struct PostedQuestion {
     settings: SettingValues,
     providers: Vec<roci_core::models::registry::ModelProvider>,
     is_new: bool,
+    question_id: String,
     reply_id: String,
 }
 
@@ -505,6 +509,7 @@ impl Backend {
                 "data": { "context": mentioned, "ids": input.mentioned_meeting_ids },
             }));
         }
+        let question_id = question.id.clone();
         chat.messages.push(question);
         sessions::save_chat(self.store(), chat.to_input()).await?;
         Ok(PostedQuestion {
@@ -512,6 +517,7 @@ impl Backend {
             settings,
             providers,
             is_new: input.session_id.is_none(),
+            question_id,
             reply_id: (now + 1).to_string(),
         })
     }
@@ -523,6 +529,7 @@ impl Backend {
             mut chat,
             settings,
             is_new,
+            question_id,
             reply_id,
             ..
         } = posted;
@@ -530,6 +537,8 @@ impl Backend {
         let cancel = CancelToken::new();
         let stream = ChatStream {
             session_id: chat.id.clone(),
+            question_id,
+            reply_id: reply_id.clone(),
             receiver,
             cancel: cancel.clone(),
         };
@@ -537,15 +546,22 @@ impl Backend {
             Ok(chosen) => chosen,
             Err(problem) => {
                 let now = roci_core::now_ms();
-                chat.messages.push(Message {
+                let notice = Message {
                     id: reply_id,
                     role: "model".into(),
-                    parts: vec![json!({ "type": "text", "text": problem.message })],
-                    metadata: json!({ "createdAt": now, "state": "complete" }),
+                    parts: Vec::new(),
+                    metadata: json!({ "createdAt": now, "state": "complete", "isError": true, "error": problem.message }),
                     created_at: now,
-                });
+                };
+                let message = Some(notice.to_view());
+                chat.messages.push(notice);
                 sessions::save_chat(self.store(), chat.to_input()).await?;
-                let _ = sender.send(ChatEvent::Failed { error: problem }).await;
+                let _ = sender
+                    .send(ChatEvent::Failed {
+                        error: problem,
+                        message,
+                    })
+                    .await;
                 return Ok(stream);
             }
         };
@@ -888,7 +904,8 @@ impl PartsBuilder {
         self.parts.push(json!({ "type": kind, "text": delta }));
     }
 
-    fn start_tool(&mut self, call_id: &str, tool_name: &str, input: &Value) {
+    /// Adds a call that started; returns it as the chat shows it.
+    fn start_tool(&mut self, call_id: &str, tool_name: &str, input: &Value) -> Option<ToolCallPart> {
         self.begin();
         self.parts.push(json!({
             "type": format!("tool-{tool_name}"),
@@ -896,24 +913,41 @@ impl PartsBuilder {
             "state": "input-available",
             "input": input,
         }));
+        self.parts.last().and_then(read_tool)
     }
 
-    fn finish_tool(&mut self, call_id: &str, result: &ToolResult) {
+    /// Adds a call's result; returns the call as the chat shows it.
+    fn finish_tool(&mut self, call_id: &str, result: &ToolResult) -> Option<ToolCallPart> {
         let output = json!({ "content": result.content, "isError": result.is_error, "meta": result.meta });
-        match self.parts.iter_mut().find(|p| p["toolCallId"] == call_id) {
-            Some(part) => {
-                part["state"] = json!("output-available");
-                part["output"] = output;
+        let index = match self.parts.iter().position(|p| p["toolCallId"] == call_id) {
+            Some(index) => {
+                self.parts[index]["state"] = json!("output-available");
+                self.parts[index]["output"] = output;
+                index
             }
-            None => self.parts.push(json!({
-                "type": format!("tool-{}", result.meta.tool_name),
-                "toolCallId": call_id,
-                "state": "output-available",
-                "input": {},
-                "output": output,
-            })),
-        }
+            None => {
+                self.parts.push(json!({
+                    "type": format!("tool-{}", result.meta.tool_name),
+                    "toolCallId": call_id,
+                    "state": "output-available",
+                    "input": {},
+                    "output": output,
+                }));
+                self.parts.len() - 1
+            }
+        };
         self.step_ended = true;
+        read_tool(&self.parts[index])
+    }
+
+    /// Marks calls that never returned as stopped, so the saved reply never shows one still running.
+    fn stop_unfinished_tools(&mut self) {
+        for part in &mut self.parts {
+            if part["toolCallId"].is_string() && part["state"] == "input-available" {
+                part["state"] = json!("output-error");
+                part["errorText"] = json!(STOPPED_TOOL_TEXT);
+            }
+        }
     }
 
     fn add_sources(&mut self, sources: &[WebSource]) {
@@ -996,24 +1030,14 @@ async fn run_reply(reply: Reply) {
                 call_id,
                 tool_name,
                 input,
-            } => {
-                parts.start_tool(&call_id, &tool_name, &input);
-                ChatEvent::ToolCallStarted {
-                    call_id,
-                    tool_name,
-                    input_json: input.to_string(),
-                }
-            }
-            AgentEvent::ToolCallFinished { call_id, result } => {
-                parts.finish_tool(&call_id, &result);
-                ChatEvent::ToolCallFinished {
-                    call_id,
-                    tool_name: result.meta.tool_name.clone(),
-                    content: result.content.clone(),
-                    is_error: result.is_error,
-                    result_json: serde_json::to_string(&result).unwrap_or_default(),
-                }
-            }
+            } => match parts.start_tool(&call_id, &tool_name, &input) {
+                Some(call) => ChatEvent::ToolCall { call },
+                None => continue,
+            },
+            AgentEvent::ToolCallFinished { call_id, result } => match parts.finish_tool(&call_id, &result) {
+                Some(call) => ChatEvent::ToolCall { call },
+                None => continue,
+            },
             AgentEvent::SourcesFound(sources) => {
                 parts.add_sources(&sources);
                 ChatEvent::SourcesFound { sources }
@@ -1027,7 +1051,8 @@ async fn run_reply(reply: Reply) {
     drop(events);
 
     let store = backend.store().clone();
-    let (reply_parts, outcome) = match ending {
+    let mut failure = None;
+    let outcome = match ending {
         Ending::Finished { text, usage, context } => {
             metadata["state"] = json!("complete");
             metadata["usage"] = usage_metadata(&usage);
@@ -1035,39 +1060,55 @@ async fn run_reply(reply: Reply) {
                 metadata["context"] = context_metadata(context);
             }
             log_chat_usage(&backend, &chat.id, &provider, &model_id, &usage).await;
-            (parts.parts, Some((text, usage)))
+            Some((text, usage))
         }
         Ending::Stopped => {
             metadata["state"] = json!("complete");
-            let shown = parts.shows_anything();
-            let mut stopped = parts.parts;
-            if !shown {
-                stopped.push(json!({ "type": "text", "text": STOPPED_REPLY }));
+            parts.stop_unfinished_tools();
+            if !parts.shows_anything() {
+                parts.parts.push(json!({ "type": "text", "text": STOPPED_REPLY }));
             }
-            (stopped, None)
+            None
         }
         Ending::Failed(error) => {
             tracing::error!("chat reply failed: {error}");
+            parts.stop_unfinished_tools();
             metadata["state"] = json!("complete");
             metadata["isError"] = json!(true);
-            let message = crate::error::describe_failure(&error);
-            let _ = sender.send(ChatEvent::Failed { error: error.into() }).await;
-            (vec![json!({ "type": "text", "text": message })], None)
+            metadata["error"] = json!(crate::error::describe_failure(&error));
+            failure = Some(error);
+            None
         }
     };
-    chat.messages.push(Message {
+    let saved = Message {
         id: reply_id.clone(),
         role: "model".into(),
-        parts: reply_parts,
+        parts: parts.parts,
         metadata,
         created_at,
-    });
+    };
+    let message = saved.to_view();
+    chat.messages.push(saved);
+    // Every ending is sent once the reply is saved, with the reply as the chat will reload it.
     if let Err(error) = sessions::save_chat(&store, chat.to_input()).await {
         tracing::error!("chat reply not saved: {error}");
-        let _ = sender.send(ChatEvent::Failed { error: error.into() }).await;
+        let error = failure.map_or_else(|| error.into(), Into::into);
+        let _ = sender.send(ChatEvent::Failed { error, message: None }).await;
         return;
     }
-    let Some((answer, usage)) = outcome else { return };
+    if let Some(error) = failure {
+        let _ = sender
+            .send(ChatEvent::Failed {
+                error: error.into(),
+                message: Some(message),
+            })
+            .await;
+        return;
+    }
+    let Some((answer, usage)) = outcome else {
+        let _ = sender.send(ChatEvent::Stopped { message }).await;
+        return;
+    };
     backend.inner.notifications.post_notice(&crate::notices::make_notice(
         roci_core::settings::notification_prefs::NotificationKind::ChatReplies,
         format!("chat-reply:{}", chat.id),
@@ -1079,14 +1120,7 @@ async fn run_reply(reply: Reply) {
         crate::notices::make_excerpt(&answer),
         Some(format!("chat:{}", chat.id)),
     ));
-    let _ = sender
-        .send(ChatEvent::Finished {
-            session_id: chat.id.clone(),
-            message_id: reply_id.clone(),
-            text: answer.clone(),
-            usage,
-        })
-        .await;
+    let _ = sender.send(ChatEvent::Finished { message, usage }).await;
     drop(sender);
     if cancel.is_cancelled() {
         return;
@@ -1167,6 +1201,10 @@ async fn apply_extras(
             .await
         {
             tracing::error!("chat title not saved: {error}");
+        } else {
+            store.events().send_event(roci_core::events::Event::ChatSaved {
+                session_id: session_id.to_string(),
+            });
         }
     }
     if suggestions.is_empty() || saved.messages.last().map(|m| m.id.as_str()) != Some(reply_id) {
@@ -1192,23 +1230,18 @@ async fn apply_extras(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat_parts::MessagePart;
     use rig_agent::test_utils::{MockCompletionModel, MockStreamEvent};
 
-    #[tokio::test]
-    async fn a_mock_model_streams_text_then_finishes_and_the_reply_is_saved() {
-        let dir = tempfile::tempdir().unwrap();
-        let backend = crate::testing::start_test_backend(dir.path()).await;
-        let mock = MockCompletionModel::from_stream_turns([vec![
-            MockStreamEvent::text("Hello "),
-            MockStreamEvent::text("there."),
-            MockStreamEvent::final_response_with_total_tokens(5),
-        ]]);
+    /// Asks "Hi?" of a mock model that streams `events`, and reads the reply to its end.
+    async fn ask_mock(backend: &Backend, events: Vec<MockStreamEvent>) -> (ChatStream, Vec<ChatEvent>) {
+        let mock = MockCompletionModel::from_stream_turns([events]);
         // No title or follow-ups call: the mock answers one reply.
         backend.set_setting("chatTitles".into(), "false".into()).await.unwrap();
         backend.set_setting("followUps".into(), "false".into()).await.unwrap();
         let chosen = ChatModel {
             model: ProviderModel {
-                model: mock.clone().into(),
+                model: mock.into(),
                 settings: CallSettings::default(),
             },
             provider: "openai".into(),
@@ -1219,20 +1252,31 @@ mod tests {
             context_tokens: None,
             web_search: false,
         };
-        let mut stream = backend
-            .stream_chat_on(
-                ChatInput {
-                    text: "Hi?".into(),
-                    ..ChatInput::default()
-                },
-                chosen,
-            )
-            .await
-            .unwrap();
+        let input = ChatInput {
+            text: "Hi?".into(),
+            ..ChatInput::default()
+        };
+        let mut stream = backend.stream_chat_on(input, chosen).await.unwrap();
         let mut events = Vec::new();
         while let Some(event) = stream.next_event().await {
             events.push(event);
         }
+        (stream, events)
+    }
+
+    #[tokio::test]
+    async fn a_mock_model_streams_text_then_finishes_and_the_reply_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let (stream, events) = ask_mock(
+            &backend,
+            vec![
+                MockStreamEvent::text("Hello "),
+                MockStreamEvent::text("there."),
+                MockStreamEvent::final_response_with_total_tokens(5),
+            ],
+        )
+        .await;
         let deltas: Vec<&str> = events
             .iter()
             .filter_map(|e| match e {
@@ -1241,14 +1285,45 @@ mod tests {
             })
             .collect();
         assert_eq!(deltas, vec!["Hello ", "there."], "{events:?}");
-        assert!(
-            matches!(events.last(), Some(ChatEvent::Finished { text, .. }) if text == "Hello there."),
-            "{events:?}"
-        );
+        let Some(ChatEvent::Finished { message, .. }) = events.last() else {
+            panic!("{events:?}")
+        };
+        assert_eq!(message.text, "Hello there.");
+        // The reply as it ended is the reply as the chat reloads it, under the id the stream gave from the start.
         let saved = backend.get_chat(stream.session_id()).await.unwrap();
         assert_eq!(saved.messages.len(), 2);
-        assert_eq!(saved.messages[1].role, "model");
-        assert_eq!(saved.messages[1].text, "Hello there.");
+        assert_eq!(saved.messages[0].id, stream.question_id());
+        assert_eq!(saved.messages[1], *message);
+        assert_eq!(message.id, stream.reply_id());
+    }
+
+    /// A failed reply keeps what it did before it failed, and ends with the reply as saved.
+    #[tokio::test]
+    async fn a_failed_reply_keeps_its_work_and_ends_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let (stream, events) = ask_mock(
+            &backend,
+            vec![
+                MockStreamEvent::reasoning("Looking it up"),
+                MockStreamEvent::text("Half an "),
+                MockStreamEvent::error("the provider went away"),
+            ],
+        )
+        .await;
+        let Some(ChatEvent::Failed {
+            message: Some(message), ..
+        }) = events.last()
+        else {
+            panic!("{events:?}")
+        };
+        assert!(message.error.is_some(), "{message:?}");
+        assert!(
+            message.parts.iter().any(|p| matches!(p, MessagePart::Reasoning { .. })),
+            "{message:?}"
+        );
+        let saved = backend.get_chat(stream.session_id()).await.unwrap();
+        assert_eq!(saved.messages[1], *message);
     }
 
     #[tokio::test]

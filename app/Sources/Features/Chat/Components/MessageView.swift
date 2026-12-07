@@ -7,8 +7,8 @@ import UI
 /// its words, what its tools showed), then its action bar.
 struct MessageView: View {
     let turn: ChatTurn
-    /// The turn's position, for its sections' open state.
-    let index: Int
+    /// Follow-ups offered under it: the last reply's, none on earlier ones.
+    let suggestions: [String]
     let model: ChatViewModel
     let showToolActivity: Bool
     @State private var columnWidth: CGFloat = 0
@@ -63,21 +63,19 @@ struct MessageView: View {
         let identity = model.replyModel(of: turn)
         return VStack(alignment: .leading, spacing: Spacing.small) {
             header(identity, waiting: turn.isStreaming && segments.isEmpty)
-            if turn.isError {
-                FailureNote(turn.text)
-            } else {
-                ForEach(segments) { segment in
-                    switch segment {
-                    case .activity(let steps):
-                        ActivityRun(steps: steps, liveIndex: liveIndex, isOpen: isOpen)
-                    case .text(let text, _):
-                        MarkdownView(text)
-                    case .view(let call, _):
-                        if let view = call.output?.meta?.view { ResultViewCard(view: view) }
-                    }
+            ForEach(segments) { segment in
+                switch segment {
+                case .activity(let steps):
+                    ActivityRun(steps: steps, liveIndex: liveIndex, isOpen: isOpen)
+                case .text(let text, _):
+                    MarkdownView(text)
+                case .view(let call, _):
+                    if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 }
             }
-            if !turn.isStreaming, !turn.isError, !turn.text.isEmpty {
+            // A failed reply shows what it did, then why it stopped: the same live and reloaded.
+            if let error = turn.error { FailureNote(error) }
+            if !turn.isStreaming, turn.error == nil, !turn.text.isEmpty {
                 ReplyActionBar(
                     turn: turn, modelTitle: identity.title, suggestions: suggestions, readAloud: readAloud,
                     onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:))
@@ -102,18 +100,13 @@ struct MessageView: View {
         model.loadingModel ? String(localized: "Loading the model…") : String(localized: "Working…")
     }
 
-    /// The last reply's follow-ups; none on earlier replies.
-    private var suggestions: [String] {
-        model.turns.last?.id == turn.id ? model.suggestions : []
-    }
-
     private var readAloud: ReplyActionBar.ReadAloudState {
         guard model.readingAloud == turn.id else { return .idle }
         return model.preparingSpeech ? .preparing : .speaking
     }
 
     private func isOpen(_ step: String) -> Binding<Bool> {
-        let key = ChatViewModel.thoughtKey(turn: index, step: step)
+        let key = ChatViewModel.thoughtKey(turn: turn.id, step: step)
         return Binding(
             get: { model.openThoughts.contains(key) },
             set: { open in

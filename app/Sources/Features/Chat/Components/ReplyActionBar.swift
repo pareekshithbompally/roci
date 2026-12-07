@@ -91,7 +91,7 @@ struct ReplyActionBar: View {
     @ViewBuilder private var details: some View {
         if !modelTitle.isEmpty { Text(modelTitle) }
         Text(turn.createdAt.formatted(date: .abbreviated, time: .shortened))
-        if let input = turn.inputTokens, let output = turn.outputTokens {
+        if let input = turn.usage?.inputTokens, let output = turn.usage?.outputTokens {
             Text("Tokens: \(input.formatted()) in · \(output.formatted()) out")
         }
     }

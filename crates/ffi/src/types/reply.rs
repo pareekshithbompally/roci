@@ -1,0 +1,407 @@
+//! A chat's messages as the chat shows them: typed parts, tool calls in their states, and what a tool's result carries
+//! for the app only (citations, an image, a view, the meetings a find returned). The same shapes stream live and reload
+//! saved (`roci_api::chat_parts`).
+
+use roci_ai::tools as ai_tools;
+use roci_ai::tools::show as ai_show;
+
+use super::{TokenUsage, WebSource, convert_all};
+
+/// A chat with its messages.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChatThread {
+    pub id: String,
+    pub title: String,
+    pub meeting_id: Option<String>,
+    pub last_message_at: i64,
+    pub messages: Vec<ChatMessageView>,
+}
+
+impl From<roci_api::ChatThread> for ChatThread {
+    fn from(chat: roci_api::ChatThread) -> Self {
+        Self {
+            id: chat.id,
+            title: chat.title,
+            meeting_id: chat.meeting_id,
+            last_message_at: chat.last_message_at,
+            messages: convert_all(chat.messages),
+        }
+    }
+}
+
+/// A message as the chat shows it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChatMessageView {
+    pub id: String,
+    /// `user` or `model`.
+    pub role: String,
+    /// The words, without thinking or tool calls.
+    pub text: String,
+    pub parts: Vec<MessagePart>,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub created_at: i64,
+    /// The failure a reply ended with; its parts are what it did before.
+    pub error: Option<String>,
+    pub suggestions: Vec<String>,
+    pub usage: Option<TokenUsage>,
+}
+
+impl From<roci_api::ChatMessageView> for ChatMessageView {
+    fn from(message: roci_api::ChatMessageView) -> Self {
+        Self {
+            id: message.id,
+            role: message.role,
+            text: message.text,
+            parts: convert_all(message.parts),
+            provider: message.provider,
+            model: message.model,
+            created_at: message.created_at,
+            error: message.error,
+            suggestions: message.suggestions,
+            usage: message.usage.map(Into::into),
+        }
+    }
+}
+
+/// One piece of a message, in order.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+// A UniFFI enum's fields can't be boxed; parts are few per message.
+#[allow(clippy::large_enum_variant)]
+pub enum MessagePart {
+    Text {
+        text: String,
+    },
+    Reasoning {
+        text: String,
+    },
+    Tool {
+        call: ToolCallPart,
+    },
+    Source {
+        source: WebSource,
+    },
+    /// A file sent with a question (its app path).
+    File {
+        path: String,
+        filename: String,
+        media_type: String,
+    },
+    /// The meetings @-mentioned with a question.
+    Mentions {
+        meeting_ids: Vec<String>,
+    },
+}
+
+impl From<roci_api::MessagePart> for MessagePart {
+    fn from(part: roci_api::MessagePart) -> Self {
+        use roci_api::MessagePart as Api;
+        match part {
+            Api::Text { text } => Self::Text { text },
+            Api::Reasoning { text } => Self::Reasoning { text },
+            Api::Tool { call } => Self::Tool { call: (*call).into() },
+            Api::Source { source } => Self::Source { source: source.into() },
+            Api::File {
+                path,
+                filename,
+                media_type,
+            } => Self::File {
+                path,
+                filename,
+                media_type,
+            },
+            Api::Mentions { meeting_ids } => Self::Mentions { meeting_ids },
+        }
+    }
+}
+
+/// A tool call as the chat shows it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ToolCallPart {
+    pub id: String,
+    pub name: String,
+    /// Its arguments as JSON text.
+    pub input_json: String,
+    pub state: ToolState,
+    /// What it returned: absent while it runs and when it was stopped.
+    pub output: Option<ToolOutput>,
+}
+
+impl From<roci_api::ToolCallPart> for ToolCallPart {
+    fn from(call: roci_api::ToolCallPart) -> Self {
+        Self {
+            id: call.id,
+            name: call.name,
+            input_json: call.input_json,
+            state: call.state.into(),
+            output: call.output.map(Into::into),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ToolState {
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+impl From<roci_api::ToolState> for ToolState {
+    fn from(state: roci_api::ToolState) -> Self {
+        use roci_api::ToolState as Api;
+        match state {
+            Api::Running => Self::Running,
+            Api::Done => Self::Done,
+            Api::Failed => Self::Failed,
+            Api::Stopped => Self::Stopped,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ToolOutput {
+    /// What the model read (the failure's text for a failed call).
+    pub content: String,
+    pub meta: Option<ToolResultMeta>,
+}
+
+impl From<roci_api::ToolOutput> for ToolOutput {
+    fn from(output: roci_api::ToolOutput) -> Self {
+        Self {
+            content: output.content,
+            meta: output.meta.map(Into::into),
+        }
+    }
+}
+
+/// What a tool's result carries for the app only.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ToolResultMeta {
+    pub tool_name: String,
+    pub execution_ms: u64,
+    pub result_count: Option<u64>,
+    pub citations: Vec<MeetingCitation>,
+    pub document_citations: Vec<DocumentCitation>,
+    pub image: Option<GeneratedImage>,
+    pub view: Option<ResultView>,
+    pub meetings: Vec<FoundMeeting>,
+    pub revealed_tools: Vec<String>,
+}
+
+impl From<ai_tools::ToolResultMeta> for ToolResultMeta {
+    fn from(meta: ai_tools::ToolResultMeta) -> Self {
+        Self {
+            tool_name: meta.tool_name,
+            execution_ms: meta.execution_ms,
+            result_count: meta.result_count.map(|count| count as u64),
+            citations: convert_all(meta.citations),
+            document_citations: convert_all(meta.document_citations),
+            image: meta.image.map(Into::into),
+            view: meta.view.map(Into::into),
+            meetings: convert_all(meta.meetings),
+            revealed_tools: meta.revealed_tools,
+        }
+    }
+}
+
+/// A meeting an answer drew on.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MeetingCitation {
+    pub meeting_id: String,
+    pub meeting_title: String,
+    /// When the meeting happened (Unix ms).
+    pub meeting_at: i64,
+    pub excerpt: String,
+    pub score: f64,
+}
+
+impl From<ai_tools::MeetingCitation> for MeetingCitation {
+    fn from(citation: ai_tools::MeetingCitation) -> Self {
+        Self {
+            meeting_id: citation.meeting_id,
+            meeting_title: citation.meeting_title,
+            meeting_at: citation.meeting_at,
+            excerpt: citation.excerpt,
+            score: citation.score,
+        }
+    }
+}
+
+/// A document passage an answer drew on.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DocumentCitation {
+    pub path: String,
+    pub name: String,
+    pub page: Option<i32>,
+    pub excerpt: String,
+    pub score: f64,
+}
+
+impl From<ai_tools::DocumentCitation> for DocumentCitation {
+    fn from(citation: ai_tools::DocumentCitation) -> Self {
+        Self {
+            path: citation.path,
+            name: citation.name,
+            page: citation.page,
+            excerpt: citation.excerpt,
+            score: citation.score,
+        }
+    }
+}
+
+/// An image a tool made.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GeneratedImage {
+    pub media_type: String,
+    /// Its app path (`assets/…`).
+    pub path: String,
+    pub alt: String,
+}
+
+impl From<ai_tools::GeneratedImage> for GeneratedImage {
+    fn from(image: ai_tools::GeneratedImage) -> Self {
+        Self {
+            media_type: image.media_type,
+            path: image.path,
+            alt: image.alt,
+        }
+    }
+}
+
+/// A meeting a find returned.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FoundMeeting {
+    pub id: String,
+    pub title: String,
+    pub date: String,
+    pub snippet: Option<String>,
+}
+
+impl From<ai_tools::MeetingRow> for FoundMeeting {
+    fn from(row: ai_tools::MeetingRow) -> Self {
+        Self {
+            id: row.id,
+            title: row.title,
+            date: row.date,
+            snippet: row.snippet,
+        }
+    }
+}
+
+/// A chart, figures or a table a tool drew.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum ResultView {
+    Chart {
+        title: String,
+        source: ViewSource,
+        chart_type: String,
+        labels: Vec<String>,
+        series: Vec<ChartSeries>,
+        unit: Option<String>,
+    },
+    Stats {
+        title: String,
+        source: ViewSource,
+        stats: Vec<ViewStat>,
+        as_of: Option<String>,
+    },
+    Table {
+        title: String,
+        source: ViewSource,
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
+}
+
+impl From<ai_show::ResultView> for ResultView {
+    fn from(view: ai_show::ResultView) -> Self {
+        use ai_show::ResultView as Ai;
+        match view {
+            Ai::Chart {
+                title,
+                source,
+                chart_type,
+                labels,
+                series,
+                unit,
+            } => Self::Chart {
+                title,
+                source: source.into(),
+                chart_type,
+                labels,
+                series: convert_all(series),
+                unit,
+            },
+            Ai::Stats {
+                title,
+                source,
+                stats,
+                as_of,
+            } => Self::Stats {
+                title,
+                source: source.into(),
+                stats: convert_all(stats),
+                as_of,
+            },
+            Ai::Table {
+                title,
+                source,
+                columns,
+                rows,
+            } => Self::Table {
+                title,
+                source: source.into(),
+                columns,
+                rows,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ViewSource {
+    pub name: String,
+    pub url: Option<String>,
+}
+
+impl From<ai_show::ViewSource> for ViewSource {
+    fn from(source: ai_show::ViewSource) -> Self {
+        Self {
+            name: source.name,
+            url: source.url,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChartSeries {
+    pub name: String,
+    pub values: Vec<f64>,
+}
+
+impl From<ai_show::Series> for ChartSeries {
+    fn from(series: ai_show::Series) -> Self {
+        Self {
+            name: series.name,
+            values: series.values,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ViewStat {
+    pub label: String,
+    pub value: String,
+    pub change: Option<String>,
+}
+
+impl From<ai_show::Stat> for ViewStat {
+    fn from(stat: ai_show::Stat) -> Self {
+        Self {
+            label: stat.label,
+            value: stat.value,
+            change: stat.change,
+        }
+    }
+}

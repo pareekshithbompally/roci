@@ -48,6 +48,9 @@ public final class ChatViewModel {
     public var onCreated: ((String) -> Void)?
 
     private var streaming: Task<Void, Never>?
+    /// The reply being streamed, to stop it; and whether Stop came before its stream opened.
+    private var activeReply: ChatReply?
+    private var stopRequested = false
     private var listening: Task<Void, Never>?
     /// Streamed events not shown yet: text is revealed a little each frame, so bursts read as steady motion.
     private var pending: [ChatEvent] = []
@@ -73,8 +76,8 @@ public final class ChatViewModel {
         String(localized: "Press ⌘L to jump here"), String(localized: "Ask about your meetings…"),
     ]
 
-    /// The key of a work section's open state: its turn by position (ids change when a reply is saved) and the step.
-    public static func thoughtKey(turn: Int, step: String) -> String { "\(turn):\(step)" }
+    /// The key of a work section's open state: its turn's identity on screen and the step.
+    public static func thoughtKey(turn: String, step: String) -> String { "\(turn):\(step)" }
 
     public init(client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil) {
         self.client = client
@@ -85,7 +88,7 @@ public final class ChatViewModel {
     }
 
     /// The chat has answered: its model stays the one it started with.
-    public var isModelLocked: Bool { turns.contains { !$0.isUser && !$0.isError } }
+    public var isModelLocked: Bool { turns.contains { !$0.isUser && $0.error == nil } }
 
     public var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isStreaming
@@ -98,17 +101,19 @@ public final class ChatViewModel {
     }
 
     public func start() async {
-        // The messages first, the model menu beside them.
+        // Listening first, so nothing sent while the chat loads (a model loading, an approval) is missed.
+        if listening == nil {
+            let events = client.events()
+            listening = Task { [weak self] in
+                for await event in events {
+                    self?.receive(event)
+                }
+            }
+        }
+        // The messages, the model menu beside them.
         async let models: Void = loadModels()
         if let sessionId, !isStreaming { await load(sessionId) }
         await models
-        guard listening == nil else { return }
-        let events = client.events()
-        listening = Task { [weak self] in
-            for await event in events {
-                self?.receive(event)
-            }
-        }
     }
 
     public func stop() {
@@ -133,9 +138,9 @@ public final class ChatViewModel {
 
     private func send(_ text: String) {
         failure = nil
-        var question = ChatTurn(id: "local-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
+        var question = ChatTurn(id: "question-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
         question.mentions = mentions
-        question.mentionIds = mentions.map(\.id)
+        if !mentions.isEmpty { question.parts.append(.mentions(mentions.map(\.id))) }
         question.parts += attachments.map {
             .file(AttachedFile(path: $0.path, filename: $0.filename, mediaType: $0.mediaType))
         }
@@ -149,8 +154,10 @@ public final class ChatViewModel {
         mentions = []
         attachments = []
         isStreaming = true
+        stopRequested = false
+        let turnIds = (question: question.id, reply: reply.id)
         streaming = Task { [weak self] in
-            await self?.stream(input)
+            await self?.stream(input, turnIds: turnIds)
         }
     }
 
@@ -171,38 +178,76 @@ public final class ChatViewModel {
         draft = draft.isEmpty ? text : "\(draft) \(text)"
     }
 
-    /// Stops the reply; what was written is kept.
+    /// Stops the reply; what was written is kept, and the saved reply still arrives (`stopped`).
     public func stopReply() {
-        streaming?.cancel()
+        stopRequested = true
+        activeReply?.stop()
     }
 
-    private func stream(_ input: ChatInput) async {
+    private func stream(_ input: ChatInput, turnIds: (question: String, reply: String)) async {
         defer {
-            revealAll()
+            activeReply = nil
             isStreaming = false
             loadingModel = false
-            if let last = turns.indices.last { turns[last].isStreaming = false }
+            mcpApprovals.removeAll()
+            if let index = turns.firstIndex(where: { $0.id == turnIds.reply }) { turns[index].isStreaming = false }
         }
         do {
             let reply = try await client.streamChat(input)
+            activeReply = reply
+            if stopRequested { reply.stop() }
             if sessionId == nil {
                 sessionId = reply.sessionId
                 onCreated?(reply.sessionId)
             }
+            setMessageId(reply.questionId, of: turnIds.question)
+            setMessageId(reply.replyId, of: turnIds.reply)
             for try await event in reply.events {
-                pending.append(event)
-                startRevealing()
+                switch event {
+                case .finished(let message, _):
+                    await waitUntilRevealed()
+                    settle(message)
+                case .stopped(let message):
+                    revealAll()
+                    settle(message)
+                case .failed(let error, let message):
+                    revealAll()
+                    if let message {
+                        settle(message)
+                    } else {
+                        dropEmptyReply(turnIds.reply)
+                        if !error.isCancellation { failure = error }
+                    }
+                default:
+                    pending.append(event)
+                    startRevealing()
+                }
             }
-            await waitUntilRevealed()
-            await load(reply.sessionId)
         } catch let error as ClientError {
             revealAll()
+            dropEmptyReply(turnIds.reply)
             if !error.isCancellation { failure = error }
-            if let last = turns.indices.last, turns[last].parts.isEmpty { turns.removeLast() }
         } catch is CancellationError {
         } catch {
             failure = ClientError(code: .internal, detail: String(describing: error))
         }
+    }
+
+    private func setMessageId(_ messageId: String, of turnId: String) {
+        guard let index = turns.firstIndex(where: { $0.id == turnId }) else { return }
+        turns[index].messageId = messageId
+    }
+
+    /// The saved message takes the place of its turn, which keeps its identity on screen.
+    private func settle(_ message: ChatMessage) {
+        guard let index = turns.firstIndex(where: { $0.messageId == message.id }) else { return }
+        turns[index].apply(message)
+    }
+
+    /// A reply that never showed anything goes, when it failed before it was saved.
+    private func dropEmptyReply(_ turnId: String) {
+        guard let index = turns.firstIndex(where: { $0.id == turnId }), turns[index].parts.isEmpty else { return }
+        turns.remove(at: index)
     }
 
     // MARK: Revealing
@@ -282,44 +327,31 @@ public final class ChatViewModel {
 
     private func apply(_ event: ChatEvent, to reply: inout ChatTurn) {
         switch event {
-        case .textDelta, .reasoningDelta:
-            break
-        case .toolCallStarted(let id, let name, let input):
-            reply.update(ToolCall(id: id, name: name, inputJson: input))
-        case .toolCallFinished(let id, let name, let content, let isError, let resultJson):
-            let existing = reply.toolCalls.first { $0.id == id }
-            reply.update(
-                ToolCall(
-                    id: id, name: name, inputJson: existing?.inputJson ?? "{}",
-                    output: .init(content: content, isError: isError, meta: Self.meta(fromResult: resultJson))))
-        case .sourcesFound(let sources):
-            reply.parts += sources.map(ChatPart.source)
-        case .finished:
-            reply.isStreaming = false
+        case .toolCall(let call): reply.update(call)
+        case .sourcesFound(let sources): reply.parts += sources.map(ChatPart.source)
+        case .textDelta, .reasoningDelta, .finished, .stopped, .failed: break
         }
-    }
-
-    private static func meta(fromResult json: String) -> ToolResultMeta? {
-        guard let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
-            let meta = object["meta"]
-        else { return nil }
-        return ToolResultMeta.decode(meta)
     }
 
     // MARK: Loading
 
+    /// Loads the chat; turns already on screen take on their saved message in place, keeping their identity.
     func load(_ id: String) async {
         // The turns and the end of loading land in one update, so they fade in together.
         defer { isLoading = false }
         do {
             let chat = try await client.getChat(id: id)
             title = chat.title
-            var loaded = chat.messages.map(ChatTurn.init)
-            let ids = Array(Set(loaded.flatMap(\.mentionIds)))
+            var loaded = chat.messages.map { message in
+                guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
+                turn.apply(message)
+                return turn
+            }
+            let ids = Array(Set(loaded.filter { $0.mentions.isEmpty }.flatMap(\.mentionIds)))
             if !ids.isEmpty {
                 let found = (try? await client.getItems(kind: .meeting, ids: ids)) ?? []
                 let meetings = found.compactMap { if case .meeting(let meeting) = $0 { meeting } else { nil } }
-                for index in loaded.indices where !loaded[index].mentionIds.isEmpty {
+                for index in loaded.indices where loaded[index].mentions.isEmpty {
                     loaded[index].mentions = meetings.filter { loaded[index].mentionIds.contains($0.id) }
                 }
             }
@@ -364,7 +396,8 @@ public final class ChatViewModel {
                 selectedChoice
             }
         guard let choice else {
-            return (turn.provider.map(BrandLogo.provider) ?? BrandLogo.generic, turn.modelLabel ?? "")
+            let named = [turn.provider, turn.model].compactMap { $0 }.joined(separator: MenuOption.factSeparator)
+            return (turn.provider.map(BrandLogo.provider) ?? BrandLogo.generic, named)
         }
         let providerTitle = groups.first { $0.provider == choice.provider }?.title ?? choice.provider
         let title =

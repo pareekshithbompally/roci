@@ -203,56 +203,6 @@ impl From<core_search::SessionSearchHit> for SessionSearchHit {
     }
 }
 
-/// A chat with its messages.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct ChatSessionResult {
-    pub id: String,
-    pub title: String,
-    pub meeting_id: Option<String>,
-    pub last_message_at: i64,
-    pub messages: Vec<ChatMessageRow>,
-}
-
-impl From<core_chats::ChatSessionResult> for ChatSessionResult {
-    fn from(chat: core_chats::ChatSessionResult) -> Self {
-        Self {
-            id: chat.id.0,
-            title: chat.title,
-            meeting_id: chat.meeting_id.map(|id| id.0),
-            last_message_at: chat.last_message_at,
-            messages: convert_all(chat.messages),
-        }
-    }
-}
-
-/// One stored message; `data` is its parts and metadata as JSON text (docs/adr/0015).
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct ChatMessageRow {
-    pub id: String,
-    pub seq: i32,
-    pub role: String,
-    pub text: String,
-    pub provider: Option<String>,
-    pub model: Option<String>,
-    pub data: Option<String>,
-    pub created_at: i64,
-}
-
-impl From<core_chats::ChatMessageRow> for ChatMessageRow {
-    fn from(row: core_chats::ChatMessageRow) -> Self {
-        Self {
-            id: row.id,
-            seq: row.seq,
-            role: row.role,
-            text: row.text,
-            provider: row.provider,
-            model: row.model,
-            data: row.data,
-            created_at: row.created_at,
-        }
-    }
-}
-
 /// A chat saved whole (its messages replace the stored ones).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ChatsUpsertInput {

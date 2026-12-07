@@ -2,7 +2,7 @@ import Bindings
 import Foundation
 
 extension Chat {
-    init(_ value: Bindings.ChatSessionResult) {
+    init(_ value: Bindings.ChatThread) {
         self.init(
             id: value.id,
             title: value.title,

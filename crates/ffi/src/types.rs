@@ -1,5 +1,6 @@
 //! The API's types as UniFFI records and enums, one file per domain, each with its `From` conversions. Ids cross as
-//! their strings; open-ended JSON (settings values, MCP config entries and schemas, stored message data) as JSON text.
+//! their strings; open-ended JSON (MCP config entries, tool schemas and arguments) as JSON text; a chat's stored messages cross typed
+//! (`reply`).
 
 mod chat;
 mod knowledge;
@@ -10,6 +11,7 @@ mod models;
 mod personalization;
 mod platform;
 mod recording;
+mod reply;
 mod sessions;
 mod settings;
 
@@ -22,6 +24,7 @@ pub use models::*;
 pub use personalization::*;
 pub use platform::*;
 pub use recording::*;
+pub use reply::*;
 pub use sessions::*;
 pub use settings::*;
 
