@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Every keyboard shortcut Roci answers to, written once: the menu commands, the system-wide hot keys and Settings ›
+/// Every keyboard shortcut the app answers to, written once: the menu commands, the system-wide hot keys and Settings ›
 /// Shortcuts all read them from here.
 public struct AppShortcut: Identifiable, Sendable {
     public enum Scope: Sendable {
-        /// While a Roci window is in front.
+        /// While the app's window is in front.
         case inApp
         /// From any app (a system-wide hot key).
         case anywhere
@@ -25,10 +25,22 @@ public struct AppShortcut: Identifiable, Sendable {
     public let scope: Scope
     public let key: KeyEquivalent
     public let modifiers: EventModifiers
-    public let title: String
     public let symbol: String
 
     public var id: String { "\(command.rawValue)-\(scope)" }
+
+    /// What it does, as Settings › Shortcuts lists it.
+    public func title(appName: String) -> String {
+        switch command {
+        case .search: String(localized: "Search meetings and chats")
+        case .focusComposer: String(localized: "Jump to the chat composer")
+        case .newChat: String(localized: "Start a new chat")
+        case .openSettings: String(localized: "Open settings")
+        case .leaveSettings: String(localized: "Back to the app from settings")
+        case .toggleRecording: String(localized: "Start or stop recording")
+        case .showWindow: String(localized: "Show \(appName)")
+        }
+    }
 
     /// For a menu item or button.
     public var keyboardShortcut: KeyboardShortcut { KeyboardShortcut(key, modifiers: modifiers) }
@@ -47,40 +59,31 @@ public struct AppShortcut: Identifiable, Sendable {
     }
 
     public static let search = AppShortcut(
-        command: .search, scope: .inApp, key: "k", modifiers: .command,
-        title: String(localized: "Search meetings and chats"), symbol: "magnifyingglass")
+        command: .search, scope: .inApp, key: "k", modifiers: .command, symbol: "magnifyingglass")
 
     public static let focusComposer = AppShortcut(
-        command: .focusComposer, scope: .inApp, key: "l", modifiers: .command,
-        title: String(localized: "Jump to the chat composer"), symbol: "character.cursor.ibeam")
+        command: .focusComposer, scope: .inApp, key: "l", modifiers: .command, symbol: "character.cursor.ibeam")
 
     public static let newChat = AppShortcut(
-        command: .newChat, scope: .inApp, key: "n", modifiers: .command,
-        title: String(localized: "Start a new chat"), symbol: "square.and.pencil")
+        command: .newChat, scope: .inApp, key: "n", modifiers: .command, symbol: "square.and.pencil")
 
     public static let openSettings = AppShortcut(
-        command: .openSettings, scope: .inApp, key: ",", modifiers: .command,
-        title: String(localized: "Open settings"), symbol: "gearshape")
+        command: .openSettings, scope: .inApp, key: ",", modifiers: .command, symbol: "gearshape")
 
     public static let leaveSettings = AppShortcut(
-        command: .leaveSettings, scope: .inApp, key: .escape, modifiers: [],
-        title: String(localized: "Back to the app from settings"), symbol: "arrow.left")
+        command: .leaveSettings, scope: .inApp, key: .escape, modifiers: [], symbol: "arrow.left")
 
     public static let toggleRecording = AppShortcut(
-        command: .toggleRecording, scope: .anywhere, key: "r", modifiers: [.option, .shift],
-        title: String(localized: "Start or stop recording"), symbol: "mic")
+        command: .toggleRecording, scope: .anywhere, key: "r", modifiers: [.option, .shift], symbol: "mic")
 
     public static let showWindow = AppShortcut(
-        command: .showWindow, scope: .anywhere, key: "a", modifiers: [.option, .shift],
-        title: String(localized: "Show Roci"), symbol: "macwindow")
+        command: .showWindow, scope: .anywhere, key: "a", modifiers: [.option, .shift], symbol: "macwindow")
 
     public static let newChatAnywhere = AppShortcut(
-        command: .newChat, scope: .anywhere, key: "n", modifiers: [.option, .shift],
-        title: String(localized: "Start a new chat"), symbol: "square.and.pencil")
+        command: .newChat, scope: .anywhere, key: "n", modifiers: [.option, .shift], symbol: "square.and.pencil")
 
     public static let openSettingsAnywhere = AppShortcut(
-        command: .openSettings, scope: .anywhere, key: ",", modifiers: [.option, .shift],
-        title: String(localized: "Open settings"), symbol: "gearshape")
+        command: .openSettings, scope: .anywhere, key: ",", modifiers: [.option, .shift], symbol: "gearshape")
 
     /// The shortcuts in Settings › Shortcuts' order.
     public static let all: [AppShortcut] = [
