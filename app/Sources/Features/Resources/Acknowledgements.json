@@ -84,6 +84,13 @@
           "url": "https://github.com/modelcontextprotocol/rust-sdk",
           "copyright": "Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.",
           "text": "Apache-2.0"
+        },
+        {
+          "name": "Rig",
+          "license": "MIT",
+          "url": "https://github.com/0xPlaygrounds/rig",
+          "copyright": "Copyright (c) 2024, Playgrounds Analytics Inc.",
+          "text": "MIT"
         }
       ]
     },
@@ -149,11 +156,31 @@
           "text": "MIT"
         },
         {
+          "name": "GraphQLite",
+          "license": "MIT",
+          "url": "https://github.com/colliery-io/graphqlite",
+          "copyright": "Copyright (c) 2025 GraphQLite Contributors",
+          "text": "MIT"
+        },
+        {
           "name": "Tokio",
           "license": "MIT",
           "url": "https://github.com/tokio-rs/tokio",
           "copyright": "Copyright (c) Tokio Contributors",
           "text": "MIT"
+        },
+        {
+          "name": "jiff",
+          "license": "Unlicense OR MIT (used under MIT)",
+          "url": "https://github.com/BurntSushi/jiff",
+          "copyright": "Copyright (c) 2015 Andrew Gallant",
+          "text": "MIT"
+        },
+        {
+          "name": "notify",
+          "license": "CC0-1.0",
+          "url": "https://github.com/notify-rs/notify",
+          "text": null
         },
         {
           "name": "reqwest",
@@ -211,11 +238,23 @@
           "notice": "Licensed by NVIDIA Corporation under the NVIDIA Open Model License."
         },
         {
+          "name": "Nemotron 3.5 ASR Streaming 0.6B",
+          "license": "OpenMDW 1.1",
+          "url": "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b",
+          "text": null
+        },
+        {
           "name": "Whisper Large V3 Turbo",
           "license": "MIT",
           "url": "https://huggingface.co/openai/whisper-large-v3-turbo",
           "copyright": "Copyright (c) 2022 OpenAI",
           "text": "MIT"
+        },
+        {
+          "name": "Whisper Small",
+          "license": "Apache-2.0",
+          "url": "https://huggingface.co/openai/whisper-small",
+          "text": "Apache-2.0"
         },
         {
           "name": "Indic-Transcribe-Flex",
