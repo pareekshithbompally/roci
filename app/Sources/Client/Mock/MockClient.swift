@@ -43,6 +43,38 @@ public final class MockClient: BackendClient {
 
     private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
 
+    /// The demo's reply, in the uneven chunks a fast model streams (about 800 characters a second with `demoChunkGap`).
+    static let demoReply: [String] = {
+        let answer = """
+            Here's where the launch stands, pulled from this week's standup and the design review.
+
+            **What's done.** The beta build passed review on Tuesday, and the onboarding flow now matches the new \
+            designs. Sam closed the last two crash reports, so the build is stable enough to share.
+
+            **What's left before Friday:**
+
+            1. Finish the help docs for the new composer and the model picker.
+            2. Record the walkthrough video, which Priya offered to narrate.
+            3. Send the beta invite to the first two hundred people on the waitlist.
+
+            **Risks.** The docs are the tightest item: they depend on final screenshots, which can't be taken until \
+            the copy changes land on Wednesday. If those slip, the invite can still go out with a short note that the \
+            docs are coming the following Monday.
+
+            Want me to draft the beta invite, or turn the open items into to-dos with owners and dates?
+            """
+        var chunks: [String] = []
+        var rest = Substring(answer)
+        var size = 3
+        while !rest.isEmpty {
+            chunks.append(String(rest.prefix(size)))
+            rest = rest.dropFirst(size)
+            size = size % 37 + 7
+        }
+        return chunks
+    }()
+    static let demoChunkGap: Duration = .milliseconds(30)
+
     /// A question as the backend saves it: its text, files and mentioned meetings.
     static func question(_ input: ChatInput, id: String, at date: Date) -> ChatMessage {
         var parts: [ChatPart] = [.text(input.text)]
@@ -104,9 +136,11 @@ public final class MockClient: BackendClient {
     public func streamChat(_ input: ChatInput) async throws -> ChatReply {
         try enter()
         let sessionId = input.sessionId ?? UUID().uuidString
-        let script = store.withLock { state -> [ChatEvent] in
+        let (script, likeAModel) = store.withLock { state -> ([ChatEvent], Bool) in
             defer { state.chatScript = nil }
-            return state.chatScript ?? [.textDelta("You said: "), .textDelta(input.text)]
+            if let script = state.chatScript { return (script, false) }
+            if state.streamsLikeAModel { return (Self.demoReply.map(ChatEvent.textDelta), true) }
+            return ([.textDelta("You said: "), .textDelta(input.text)], false)
         }
         let now = Date()
         let question = Self.question(input, id: UUID().uuidString, at: now)
@@ -131,9 +165,15 @@ public final class MockClient: BackendClient {
         }
         let usage = TokenUsage(inputTokens: 10, outputTokens: reply.text.count, totalTokens: 10 + reply.text.count)
         let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
-            for event in script { continuation.yield(event) }
-            if ending == nil { continuation.yield(.finished(reply, usage: usage)) }
-            continuation.finish()
+            let task = Task {
+                for event in script {
+                    if likeAModel { try? await Task.sleep(for: Self.demoChunkGap) }
+                    continuation.yield(event)
+                }
+                if ending == nil { continuation.yield(.finished(reply, usage: usage)) }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
         }
         send(.chatSaved(sessionId: sessionId))
         return ChatReply(sessionId: sessionId, questionId: question.id, replyId: reply.id, events: events, stop: {})

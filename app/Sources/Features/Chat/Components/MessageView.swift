@@ -7,7 +7,7 @@ import UI
 /// its words, what its tools showed), then its action bar.
 struct MessageView: View {
     let turn: ChatTurn
-    /// The chat's last message: its follow-ups show, and its text's newest words fade in as they arrive.
+    /// The chat's last message: its follow-ups show.
     let isLast: Bool
     let model: ChatViewModel
     let showToolActivity: Bool
@@ -61,13 +61,13 @@ struct MessageView: View {
     /// the display's clock advances; the clock pauses whenever nothing waits to show.
     private var reply: some View {
         let live = turn.isStreaming ? model.live : nil
-        return TimelineView(.animation(paused: !(live?.isRevealing ?? false))) { timeline in
-            replyContent(live: live)
+        return TimelineView(.animation(paused: !(live?.isMoving ?? false))) { timeline in
+            replyContent(live: live, at: timeline.date)
                 .onChange(of: timeline.date) { _, date in live?.advance(to: date) }
         }
     }
 
-    private func replyContent(live: LiveReply?) -> some View {
+    private func replyContent(live: LiveReply?, at now: Date) -> some View {
         var shown = turn
         if let live { shown.parts = live.parts }
         let segments = shown.segments(showingTools: showToolActivity)
@@ -82,7 +82,7 @@ struct MessageView: View {
                 case .text(let text, let key):
                     MarkdownView(
                         live?.documents[key] ?? MarkdownDocument(text),
-                        edge: isLast ? MarkdownView.LiveEdge(growing: live != nil) : nil)
+                        edge: live.map { MarkdownView.LiveEdge(ages: $0.ages(of: key, at: now)) })
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 }

@@ -6,16 +6,16 @@ import SwiftUI
 public struct MarkdownView: View {
     private let blocks: [MarkdownBlock]
     private let style: MarkdownStyle
-    /// Its last block is the end of text still arriving (`RevealFade`), or was: `growing` says whether it still is.
+    /// Its last block is the end of text still arriving: its newest characters fade in (`RevealFade`).
     private let edge: LiveEdge?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The end of a reply that is (or was just) streaming in.
+    /// The end of a reply streaming in: its newest characters' ages, newest first (`RevealFade`).
     public struct LiveEdge: Equatable, Sendable {
-        public var growing: Bool
+        public var ages: [Double]
 
-        public init(growing: Bool) {
-            self.growing = growing
+        public init(ages: [Double]) {
+            self.ages = ages
         }
     }
 
@@ -25,7 +25,7 @@ public struct MarkdownView: View {
         edge = nil
     }
 
-    /// Text that grows at its end: its blocks parsed as they close, its newest words fading in while `edge` grows.
+    /// Text that grows at its end: its blocks parsed as they close, its newest words fading in (`edge`).
     public init(_ document: MarkdownDocument, style: MarkdownStyle = .prose, edge: LiveEdge?) {
         blocks = document.blocks
         self.style = style
@@ -37,10 +37,8 @@ public struct MarkdownView: View {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 let view = MarkdownBlockView(block: block, style: style).equatable()
                     .padding(.top, spacing(before: index))
-                if let edge, !reduceMotion, index == blocks.count - 1 {
-                    view
-                        .textRenderer(RevealFade(strength: edge.growing ? 1 : 0))
-                        .animation(Motion.standard, value: edge.growing)
+                if let edge, !edge.ages.isEmpty, !reduceMotion, index == blocks.count - 1 {
+                    view.textRenderer(RevealFade(ages: edge.ages))
                 } else {
                     view
                 }

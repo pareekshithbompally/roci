@@ -11,24 +11,25 @@ public enum Motion {
     public static let shimmerPeriod: Double = 2
     /// One turn of the light round a working model's logo, seconds.
     public static let workingRingPeriod: Double = 1.5
-    /// A reply's text appearing as it streams: one steady pace on every provider (`LiveReply`).
+    /// A reply's text appearing as it streams: a steady reading pace on every provider, each new word fading in
+    /// (`LiveReply`, `RevealFade`). The pace follows OpenHands' reading-pace streaming (about 60 characters a second;
+    /// 120 read as too fast), not the model's speed.
     public enum Reveal {
-        /// How far behind the arrived text the shown text aims to stay, seconds.
+        /// The steady pace, and the least while text waits, characters a second.
+        public static let rate: Double = 60
+        public static let minRate: Double = 40
+        /// How far behind the arrived text the pace aims to stay within those speeds, seconds.
         public static let targetLag: Double = 0.35
-        /// Speeds in characters a second: the least while text waits, and the most at rest.
-        public static let minRate: Double = 30
-        public static let maxRate: Double = 90
-        /// Past this much backlog (seconds at the top speed) the pace may rise to `catchUpRate` to close the gap.
-        public static let catchUpAfter: Double = 1.5
-        public static let catchUpRate: Double = 400
+        /// Only a backlog longer than this (seconds at `rate`) speeds the pace up, gently, to `catchUpRate`.
+        public static let catchUpAfter: Double = 10
+        public static let catchUpRate: Double = 120
         /// How quickly the pace follows its target, per second.
         public static let response: Double = 6
-        /// Once the reply is done, what is left shows within this, seconds.
-        public static let finishWithin: Double = 0.6
-        /// The soft leading edge: how many of the newest characters are still fading in.
-        public static let fadeCharacters: Double = 14
-        /// How visible the newest character is as it lands (it brightens to full across the edge).
-        public static let edgeOpacity: Double = 0.3
+        /// Once the model is done, what's left catches up within this, seconds (OpenHands' follow-up: within a second).
+        public static let finishWithin: Double = 1
+        /// Each newly shown word fades in from this opacity over this long, seconds.
+        public static let fadeFrom: Double = 0.15
+        public static let fadeDuration: Double = 0.28
         /// A frame's length when there was none before it, and the longest a frame may count: past it the clock counts
         /// as stopped (the reply went off screen), and a stall is never caught up in one jump. Seconds.
         public static let firstFrame: Double = 1.0 / 60

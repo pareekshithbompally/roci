@@ -62,6 +62,9 @@ public struct MockState: Sendable {
     public var liveDraft = LiveDraft(meetingId: nil, entries: [], live: false, reason: "", partial: [])
     /// The events of the next chat reply, before its `finished`; nil echoes the prompt.
     public var chatScript: [ChatEvent]?
+    /// Replies without a script stream a long answer at a fast model's speed, in uneven chunks (the demo, to judge how
+    /// streaming reads); off, they echo the prompt at once.
+    public var streamsLikeAModel = false
     /// Methods that throw once, by name (`"streamChat"`), on their next call.
     public var failures: [String: ClientError] = [:]
     /// Every method called, by name, in order.

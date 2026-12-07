@@ -4,8 +4,9 @@ import Observation
 import UI
 
 /// The reply streaming in, as shown: what has arrived waits in order, and the display's clock (`advance(to:)`) shows it
-/// at one steady pace on every provider (`RevealPace`), a whole word at a time. Tool calls and sources show when the
-/// text before them has. Only the streaming reply's view reads it, so only that view redraws each frame.
+/// at a steady reading pace on every provider (`RevealPace`), a whole word at a time, each new word fading in
+/// (`ages(of:at:)`). Tool calls and sources show when the text before them has. Only the streaming reply's view reads
+/// it, so only that view redraws each frame.
 @Observable @MainActor
 final class LiveReply {
     /// The reply's parts shown so far.
@@ -20,13 +21,16 @@ final class LiveReply {
     /// Once the reply is done: when what's left must have shown.
     @ObservationIgnored private var deadline: Date?
     @ObservationIgnored private var drained: [CheckedContinuation<Void, Never>] = []
+    /// When each text part's characters showed: each step's range of the part, and its time. Only the steps still
+    /// fading in are kept.
+    @ObservationIgnored private var steps: [Int: [(shown: Range<Int>, at: Date)]] = [:]
 
-    /// Whether anything waits to show: the clock runs only then.
-    private(set) var isRevealing = false
+    /// Whether anything waits to show or is still fading in: the clock runs only then.
+    private(set) var isMoving = false
 
     func receive(_ event: ChatEvent) {
         waiting.append(event)
-        isRevealing = true
+        isMoving = true
     }
 
     /// The reply is done: what's left shows within `Motion.Reveal.finishWithin`, and at the latest just after it, even
@@ -39,14 +43,17 @@ final class LiveReply {
         }
     }
 
-    /// Shows everything at once (a stop or a failure).
+    /// Shows everything at once, without fading (a stop or a failure).
     func showAll() {
-        reveal(budget: .infinity, finishing: true)
+        steps = [:]
+        reveal(budget: .infinity, finishing: true, at: nil)
+        settle(at: nil)
     }
 
-    /// Waits until everything has shown, while the clock runs; at once when it doesn't (the reply isn't on screen).
+    /// Waits until everything has shown and faded in, while the clock runs; at once when it doesn't (the reply isn't on
+    /// screen).
     func waitUntilShown() async {
-        guard isRevealing, let lastTick, Date().timeIntervalSince(lastTick) < Motion.Reveal.longestFrame else { return }
+        guard isMoving, let lastTick, Date().timeIntervalSince(lastTick) < Motion.Reveal.longestFrame else { return }
         await withCheckedContinuation { drained.append($0) }
     }
 
@@ -57,7 +64,19 @@ final class LiveReply {
         lastTick = now
         let budget = pace.budget(
             backlog: Double(backlog), elapsed: elapsed, remaining: deadline.map { max($0.timeIntervalSince(now), 0) })
-        pace.spend(reveal(budget: budget, finishing: deadline != nil))
+        pace.spend(reveal(budget: budget, finishing: deadline != nil, at: now))
+        settle(at: now)
+    }
+
+    /// The newest characters' ages in text part `part` at `now`, newest first: those still fading in.
+    func ages(of part: Int, at now: Date) -> [Double] {
+        var ages: [Double] = []
+        for step in (steps[part] ?? []).reversed() {
+            let age = now.timeIntervalSince(step.at)
+            guard age < Motion.Reveal.fadeDuration else { break }
+            ages += Array(repeating: age, count: step.shown.count)
+        }
+        return ages
     }
 
     // MARK: Revealing
@@ -75,7 +94,7 @@ final class LiveReply {
     /// Shows whole words, and the events between them, up to `budget` characters; returns the characters shown. A word
     /// still arriving (no space after it yet) waits for its end unless the reply is finishing.
     @discardableResult
-    private func reveal(budget: Double, finishing: Bool) -> Double {
+    private func reveal(budget: Double, finishing: Bool, at now: Date?) -> Double {
         var shown = 0
         events: while let event = waiting.first {
             switch event {
@@ -84,7 +103,7 @@ final class LiveReply {
                 let more = waiting.count > 1 || finishing
                 let take = Self.wholeWords(of: text, within: budget - Double(shown), complete: more)
                 guard take > 0 || text.isEmpty else { break events }
-                append(String(text.prefix(take)), reasoning: isReasoning)
+                append(String(text.prefix(take)), reasoning: isReasoning, at: now)
                 shown += take
                 let rest = String(text.dropFirst(take))
                 if rest.isEmpty {
@@ -102,12 +121,19 @@ final class LiveReply {
             }
             waiting.removeFirst()
         }
-        if waiting.isEmpty {
-            isRevealing = false
-            for continuation in drained { continuation.resume() }
-            drained = []
-        }
         return Double(shown)
+    }
+
+    /// Once nothing waits and the last words have faded in, the clock may stop and a finished reply may settle.
+    private func settle(at now: Date?) {
+        var fading = false
+        if let now, let newest = steps.values.compactMap({ $0.last?.at }).max() {
+            fading = now.timeIntervalSince(newest) < Motion.Reveal.fadeDuration
+        }
+        guard waiting.isEmpty, !fading else { return }
+        isMoving = false
+        for continuation in drained { continuation.resume() }
+        drained = []
     }
 
     /// How many characters of `text` to show within `budget`: up to the end of its last whole word, or all of it when
@@ -120,7 +146,7 @@ final class LiveReply {
         return window.distance(from: window.startIndex, to: lastSpace) + 1
     }
 
-    private func append(_ text: String, reasoning: Bool) {
+    private func append(_ text: String, reasoning: Bool, at now: Date?) {
         guard !text.isEmpty else { return }
         switch (parts.last, reasoning) {
         case (.text(let current)?, false): parts[parts.count - 1] = .text(current + text)
@@ -128,7 +154,12 @@ final class LiveReply {
         default: parts.append(reasoning ? .reasoning(text) : .text(text))
         }
         guard !reasoning, case .text(let shown)? = parts.last else { return }
-        documents[parts.count - 1, default: MarkdownDocument()].update(Self.holdingOpenMarks(shown))
+        let index = parts.count - 1
+        documents[index, default: MarkdownDocument()].update(Self.holdingOpenMarks(shown))
+        guard let now else { return }
+        var log = steps[index, default: []].filter { now.timeIntervalSince($0.at) < Motion.Reveal.fadeDuration }
+        log.append((shown: (shown.count - text.count)..<shown.count, at: now))
+        steps[index] = log
     }
 
     private func update(_ call: ToolCall) {
@@ -155,9 +186,10 @@ final class LiveReply {
     }
 }
 
-/// The pace text shows at: it aims to stay `Motion.Reveal.targetLag` behind what has arrived, never slower than the
-/// least speed while text waits nor faster than the top speed, catching up faster only past a long backlog; once the
-/// reply is done, what's left shows by the deadline. The speed eases toward its target, so it never jumps.
+/// The pace text shows at: a steady reading pace (`Motion.Reveal.rate`) whatever the model's speed, easing toward a
+/// short lag behind what has arrived, never slower than the least speed while text waits; a little faster only past a
+/// long backlog; once the model is done, what's left catches up by the deadline. The speed eases toward its target, so
+/// it never jumps.
 struct RevealPace {
     /// Characters a second.
     private(set) var rate: Double = 0
@@ -172,8 +204,8 @@ struct RevealPace {
             return 0
         }
         let ceiling =
-            backlog / Motion.Reveal.maxRate > Motion.Reveal.catchUpAfter
-            ? Motion.Reveal.catchUpRate : Motion.Reveal.maxRate
+            backlog / Motion.Reveal.rate > Motion.Reveal.catchUpAfter
+            ? Motion.Reveal.catchUpRate : Motion.Reveal.rate
         let target = min(max(backlog / Motion.Reveal.targetLag, Motion.Reveal.minRate), ceiling)
         rate += (target - rate) * min(1, elapsed * Motion.Reveal.response)
         rate = max(rate, Motion.Reveal.minRate)

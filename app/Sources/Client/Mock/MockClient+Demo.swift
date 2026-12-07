@@ -4,6 +4,7 @@ extension MockClient {
     /// A client with a few meetings, chats, to-dos and memories, for previews and the app's `--mock` mode.
     public static func demo(now: Date = Date()) -> MockClient {
         var state = MockState()
+        state.streamsLikeAModel = true
         let hour: TimeInterval = 3600
         let standup = MeetingDetail(
             id: "meeting-standup", title: "Weekly standup", inputSource: "systemAndMicrophone",

@@ -1,18 +1,15 @@
+import Foundation
 import SwiftUI
 
-/// Text that is still arriving: its newest characters fade in along a soft leading edge, `Motion.Reveal.fadeCharacters`
-/// long, so a growing paragraph glides instead of ticking. `strength` 1 while the text grows; animate it to 0 when it
-/// stops and the edge brightens away. Use none under Reduce Motion.
+/// Text still arriving: each newly shown character fades in from `Motion.Reveal.fadeFrom` to full over
+/// `Motion.Reveal.fadeDuration`, eased out, so new words land softly while the rest holds still. `ages` are the newest
+/// characters' ages in seconds (how long since each showed), newest first; every older character draws at full strength.
+/// Use none under Reduce Motion.
 public struct RevealFade: TextRenderer {
-    public var strength: Double
+    public var ages: [Double]
 
-    public init(strength: Double) {
-        self.strength = strength
-    }
-
-    public var animatableData: Double {
-        get { strength }
-        set { strength = newValue }
+    public init(ages: [Double]) {
+        self.ages = ages
     }
 
     public func draw(layout: Text.Layout, in context: inout GraphicsContext) {
@@ -20,25 +17,37 @@ public struct RevealFade: TextRenderer {
         var index = 0
         for line in layout {
             for run in line {
+                // Only the newest few characters fade: a run before them draws whole.
+                guard total - index - run.count < ages.count else {
+                    context.draw(run)
+                    index += run.count
+                    continue
+                }
                 for glyph in run.indices {
-                    // How far this glyph is from the newest one, as a share of the edge: 0 at the edge, 1 past it.
-                    let distance = Double(total - 1 - index) / Motion.Reveal.fadeCharacters
                     var faded = context
-                    faded.opacity = 1 - strength * (1 - Motion.Reveal.edgeOpacity) * max(0, 1 - distance)
+                    faded.opacity = opacity(fromEnd: total - 1 - index)
                     faded.draw(Text.Layout.RunSlice(run: run, indices: glyph..<(glyph + 1)))
                     index += 1
                 }
             }
         }
     }
+
+    /// A character's opacity by its place from the end: fading in while young, full once past the fade.
+    private func opacity(fromEnd: Int) -> Double {
+        guard fromEnd >= 0, fromEnd < ages.count else { return 1 }
+        let progress = min(max(ages[fromEnd] / Motion.Reveal.fadeDuration, 0), 1)
+        let eased = 1 - pow(1 - progress, 3)
+        return Motion.Reveal.fadeFrom + (1 - Motion.Reveal.fadeFrom) * eased
+    }
 }
 
 #Preview("Reveal fade", traits: .fixedLayout(width: Layout.chatColumn, height: Layout.previewShort)) {
     VStack(alignment: .leading, spacing: Spacing.large) {
-        Text("A paragraph still arriving: its newest words are fading in at the edge")
-            .textRenderer(RevealFade(strength: 1))
+        // The last word has just landed; the one before it is halfway in.
+        Text("A paragraph still arriving: its newest words fade in as they land")
+            .textRenderer(RevealFade(ages: Array(repeating: 0.02, count: 5) + Array(repeating: 0.14, count: 5)))
         Text("The same paragraph once it has settled, every word at full strength")
-            .textRenderer(RevealFade(strength: 0))
     }
     .font(Typography.prose)
     .foregroundStyle(Palette.primaryText)
