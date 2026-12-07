@@ -11,6 +11,30 @@ public enum Motion {
     public static let shimmerPeriod: Double = 2
     /// One turn of the light round a working model's logo, seconds.
     public static let workingRingPeriod: Double = 1.5
+    /// A reply's text appearing as it streams: one steady pace on every provider (`LiveReply`).
+    public enum Reveal {
+        /// How far behind the arrived text the shown text aims to stay, seconds.
+        public static let targetLag: Double = 0.35
+        /// Speeds in characters a second: the least while text waits, and the most at rest.
+        public static let minRate: Double = 30
+        public static let maxRate: Double = 90
+        /// Past this much backlog (seconds at the top speed) the pace may rise to `catchUpRate` to close the gap.
+        public static let catchUpAfter: Double = 1.5
+        public static let catchUpRate: Double = 400
+        /// How quickly the pace follows its target, per second.
+        public static let response: Double = 6
+        /// Once the reply is done, what is left shows within this, seconds.
+        public static let finishWithin: Double = 0.6
+        /// The soft leading edge: how many of the newest characters are still fading in.
+        public static let fadeCharacters: Double = 14
+        /// How visible the newest character is as it lands (it brightens to full across the edge).
+        public static let edgeOpacity: Double = 0.3
+        /// A frame's length when there was none before it, and the longest a frame may count: past it the clock counts
+        /// as stopped (the reply went off screen), and a stall is never caught up in one jump. Seconds.
+        public static let firstFrame: Double = 1.0 / 60
+        public static let longestFrame: Double = 0.25
+    }
+
     /// How long a control shows that its action worked (Copy's check) before it returns.
     public static let confirmation = Duration.seconds(1.5)
 

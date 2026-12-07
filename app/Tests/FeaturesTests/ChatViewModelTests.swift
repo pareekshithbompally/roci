@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Testing
+import UI
 
 @testable import Features
 
@@ -75,6 +76,36 @@ import Testing
         #expect(model.turns.last?.text == "Half an")
         #expect(model.turns.last?.isStreaming == false)
         #expect(model.failure == nil)
+    }
+
+    /// A burst of text shows at a bounded pace, a whole word at a time, never stalls, and once the reply is done shows
+    /// whole within its finishing time.
+    @Test func streamedTextGlidesAtOnePace() {
+        let live = LiveReply()
+        let words = Array(repeating: "word ", count: 160).joined()
+        live.receive(.textDelta(words))
+        let frame = 1.0 / 60
+        var now = Date(timeIntervalSinceReferenceDate: 0)
+        var shown = 0
+        var still = 0
+        for _ in 0..<60 {
+            now += frame
+            live.advance(to: now)
+            let total = live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0
+            still = total > shown ? 0 : still + 1
+            // Words show whole, so a frame may add none; a quarter second without one is a stall.
+            #expect(Double(still) * frame < Motion.Reveal.longestFrame, "it stalled")
+            #expect(Double(total - shown) <= Motion.Reveal.catchUpRate * frame + Double("word ".count))
+            #expect(total.isMultiple(of: "word ".count), "a word was cut")
+            shown = total
+        }
+        live.finish()
+        for _ in 0..<Int((Motion.Reveal.finishWithin + frame) / frame) {
+            now += frame
+            live.advance(to: now)
+        }
+        #expect(!live.isRevealing)
+        #expect(live.parts == [.text(words)])
     }
 
     @Test func aFailedReplyShowsItsError() async {

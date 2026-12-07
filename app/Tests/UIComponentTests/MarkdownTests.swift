@@ -31,6 +31,38 @@ import Testing
             ])
     }
 
+    /// Markdown parsed as it grows, one character at a time, ends as the same blocks as parsing it whole.
+    @Test func growingMarkdownParsesAsAWhole() {
+        let markdown = """
+            # Title
+            Some **bold** text.
+
+            - one
+            - two
+
+            ```swift
+            let x = 1
+
+            let y = 2
+            ```
+
+            $$
+            x^2
+            $$
+
+            | a | b |
+            |---|---|
+            | 1 | 2 |
+            """
+        var document = MarkdownDocument()
+        var text = ""
+        for character in markdown {
+            text.append(character)
+            document.update(text)
+        }
+        #expect(document.blocks == MarkdownBlock.parse(markdown))
+    }
+
     @Test func displayMathParses() {
         #expect(MarkdownBlock.parse("$$E = mc^2$$") == [.math("E = mc^2")])
         #expect(MarkdownBlock.parse("\\[\n\\frac{a}{b}\n\\]") == [.math("\\frac{a}{b}")])

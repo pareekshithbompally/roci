@@ -6,17 +6,44 @@ import SwiftUI
 public struct MarkdownView: View {
     private let blocks: [MarkdownBlock]
     private let style: MarkdownStyle
+    /// Its last block is the end of text still arriving (`RevealFade`), or was: `growing` says whether it still is.
+    private let edge: LiveEdge?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The end of a reply that is (or was just) streaming in.
+    public struct LiveEdge: Equatable, Sendable {
+        public var growing: Bool
+
+        public init(growing: Bool) {
+            self.growing = growing
+        }
+    }
 
     public init(_ markdown: String, style: MarkdownStyle = .prose) {
         blocks = MarkdownBlock.parse(markdown)
         self.style = style
+        edge = nil
+    }
+
+    /// Text that grows at its end: its blocks parsed as they close, its newest words fading in while `edge` grows.
+    public init(_ document: MarkdownDocument, style: MarkdownStyle = .prose, edge: LiveEdge?) {
+        blocks = document.blocks
+        self.style = style
+        self.edge = edge
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                MarkdownBlockView(block: block, style: style).equatable()
+                let view = MarkdownBlockView(block: block, style: style).equatable()
                     .padding(.top, spacing(before: index))
+                if let edge, !reduceMotion, index == blocks.count - 1 {
+                    view
+                        .textRenderer(RevealFade(strength: edge.growing ? 1 : 0))
+                        .animation(Motion.standard, value: edge.growing)
+                } else {
+                    view
+                }
             }
         }
         .font(style.font)

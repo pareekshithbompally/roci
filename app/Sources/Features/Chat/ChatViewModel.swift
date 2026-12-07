@@ -52,16 +52,8 @@ public final class ChatViewModel {
     private var activeReply: ChatReply?
     private var stopRequested = false
     private var listening: Task<Void, Never>?
-    /// Streamed events not shown yet: text is revealed a little each frame, so bursts read as steady motion.
-    private var pending: [ChatEvent] = []
-    private var revealing: Task<Void, Never>?
-
-    /// One frame of the reveal.
-    static let frame: Duration = .milliseconds(16)
-    /// Waiting text is shown over about this many frames, however it arrived.
-    static let revealFrames = 8
-    /// The least text a frame reveals.
-    static let minimumReveal = 2
+    /// The reply streaming in, as shown (only its view reads it).
+    private(set) var live: LiveReply?
 
     static let greetings = [
         String(localized: "Ready to explore some new ideas?"), String(localized: "What’s on your mind today?"),
@@ -156,6 +148,7 @@ public final class ChatViewModel {
         isStreaming = true
         stopRequested = false
         let turnIds = (question: question.id, reply: reply.id)
+        live = LiveReply()
         streaming = Task { [weak self] in
             await self?.stream(input, turnIds: turnIds)
         }
@@ -186,6 +179,7 @@ public final class ChatViewModel {
 
     private func stream(_ input: ChatInput, turnIds: (question: String, reply: String)) async {
         defer {
+            live = nil
             activeReply = nil
             isStreaming = false
             loadingModel = false
@@ -205,27 +199,27 @@ public final class ChatViewModel {
             for try await event in reply.events {
                 switch event {
                 case .finished(let message, _):
-                    await waitUntilRevealed()
+                    live?.finish()
+                    await live?.waitUntilShown()
                     settle(message)
                 case .stopped(let message):
-                    revealAll()
+                    live?.showAll()
                     settle(message)
                 case .failed(let error, let message):
-                    revealAll()
+                    live?.showAll()
                     if let message {
                         settle(message)
                     } else {
-                        dropEmptyReply(turnIds.reply)
+                        endUnsaved(turnIds.reply)
                         if !error.isCancellation { failure = error }
                     }
                 default:
-                    pending.append(event)
-                    startRevealing()
+                    live?.receive(event)
                 }
             }
         } catch let error as ClientError {
-            revealAll()
-            dropEmptyReply(turnIds.reply)
+            live?.showAll()
+            endUnsaved(turnIds.reply)
             if !error.isCancellation { failure = error }
         } catch is CancellationError {
         } catch {
@@ -244,93 +238,11 @@ public final class ChatViewModel {
         turns[index].apply(message)
     }
 
-    /// A reply that never showed anything goes, when it failed before it was saved.
-    private func dropEmptyReply(_ turnId: String) {
-        guard let index = turns.firstIndex(where: { $0.id == turnId }), turns[index].parts.isEmpty else { return }
-        turns.remove(at: index)
-    }
-
-    // MARK: Revealing
-
-    private func startRevealing() {
-        guard revealing == nil else { return }
-        revealing = Task { [weak self] in
-            while let self, !self.pending.isEmpty {
-                self.revealFrame()
-                try? await Task.sleep(for: Self.frame)
-            }
-            self?.revealing = nil
-        }
-    }
-
-    private func waitUntilRevealed() async {
-        while !pending.isEmpty, !Task.isCancelled { try? await Task.sleep(for: Self.frame) }
-    }
-
-    /// Shows a frame's share of the waiting text, and every other event up to where the text stops.
-    private func revealFrame() {
-        guard let last = turns.indices.last, !turns[last].isUser else {
-            pending = []
-            return
-        }
-        let waiting = pending.reduce(0) { count, event in
-            switch event {
-            case .textDelta(let text), .reasoningDelta(let text): count + text.count
-            default: count
-            }
-        }
-        var budget = max(Self.minimumReveal, waiting / Self.revealFrames)
-        var reply = turns[last]
-        while let event = pending.first {
-            switch event {
-            case .textDelta(let text), .reasoningDelta(let text):
-                guard budget > 0 else { break }
-                let isReasoning = if case .reasoningDelta = event { true } else { false }
-                let shown = String(text.prefix(budget))
-                reply.append(text: shown, reasoning: isReasoning)
-                budget -= shown.count
-                let rest = String(text.dropFirst(shown.count))
-                if rest.isEmpty {
-                    pending.removeFirst()
-                } else {
-                    pending[0] = isReasoning ? .reasoningDelta(rest) : .textDelta(rest)
-                }
-                continue
-            default:
-                apply(event, to: &reply)
-                pending.removeFirst()
-                continue
-            }
-            break
-        }
-        loadingModel = false
-        turns[last] = reply
-    }
-
-    /// Shows everything waiting at once (the reply stopped or failed).
-    private func revealAll() {
-        guard !pending.isEmpty, let last = turns.indices.last, !turns[last].isUser else {
-            pending = []
-            return
-        }
-        var reply = turns[last]
-        for event in pending {
-            switch event {
-            case .textDelta(let text): reply.append(text: text, reasoning: false)
-            case .reasoningDelta(let text): reply.append(text: text, reasoning: true)
-            default: apply(event, to: &reply)
-            }
-        }
-        pending = []
-        turns[last] = reply
-    }
-
-    private func apply(_ event: ChatEvent, to reply: inout ChatTurn) {
-        switch event {
-        case .toolCall(let call): reply.update(call)
-        case .sourcesFound(let sources): reply.parts += sources.map(ChatPart.source)
-        case .textDelta, .reasoningDelta, .finished, .stopped, .failed: break
-        }
+    /// A reply that ended before it was saved keeps what it showed; one that showed nothing goes.
+    private func endUnsaved(_ turnId: String) {
+        guard let index = turns.firstIndex(where: { $0.id == turnId }) else { return }
+        let shown = live?.parts ?? []
+        if shown.isEmpty { turns.remove(at: index) } else { turns[index].parts = shown }
     }
 
     // MARK: Loading

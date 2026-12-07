@@ -7,8 +7,8 @@ import UI
 /// its words, what its tools showed), then its action bar.
 struct MessageView: View {
     let turn: ChatTurn
-    /// Follow-ups offered under it: the last reply's, none on earlier ones.
-    let suggestions: [String]
+    /// The chat's last message: its follow-ups show, and its text's newest words fade in as they arrive.
+    let isLast: Bool
     let model: ChatViewModel
     let showToolActivity: Bool
     @State private var columnWidth: CGFloat = 0
@@ -57,9 +57,21 @@ struct MessageView: View {
 
     // MARK: Reply
 
+    /// The reply in one tree from its first word to saved. While it streams, its parts come from the live reply, which
+    /// the display's clock advances; the clock pauses whenever nothing waits to show.
     private var reply: some View {
-        let segments = turn.segments(showingTools: showToolActivity)
-        let liveIndex = turn.liveIndex(in: segments)
+        let live = turn.isStreaming ? model.live : nil
+        return TimelineView(.animation(paused: !(live?.isRevealing ?? false))) { timeline in
+            replyContent(live: live)
+                .onChange(of: timeline.date) { _, date in live?.advance(to: date) }
+        }
+    }
+
+    private func replyContent(live: LiveReply?) -> some View {
+        var shown = turn
+        if let live { shown.parts = live.parts }
+        let segments = shown.segments(showingTools: showToolActivity)
+        let liveIndex = shown.liveIndex(in: segments)
         let identity = model.replyModel(of: turn)
         return VStack(alignment: .leading, spacing: Spacing.small) {
             header(identity, waiting: turn.isStreaming && segments.isEmpty)
@@ -67,8 +79,10 @@ struct MessageView: View {
                 switch segment {
                 case .activity(let steps):
                     ActivityRun(steps: steps, liveIndex: liveIndex, isOpen: isOpen)
-                case .text(let text, _):
-                    MarkdownView(text)
+                case .text(let text, let key):
+                    MarkdownView(
+                        live?.documents[key] ?? MarkdownDocument(text),
+                        edge: isLast ? MarkdownView.LiveEdge(growing: live != nil) : nil)
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 }
@@ -77,7 +91,8 @@ struct MessageView: View {
             if let error = turn.error { FailureNote(error) }
             if !turn.isStreaming, turn.error == nil, !turn.text.isEmpty {
                 ReplyActionBar(
-                    turn: turn, modelTitle: identity.title, suggestions: suggestions, readAloud: readAloud,
+                    turn: turn, modelTitle: identity.title, suggestions: isLast ? model.suggestions : [],
+                    readAloud: readAloud,
                     onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:))
             }
         }

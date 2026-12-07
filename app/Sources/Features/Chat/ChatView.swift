@@ -108,7 +108,7 @@ public struct ChatView: View {
             LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
                 ForEach(model.turns) { turn in
                     MessageView(
-                        turn: turn, suggestions: turn.id == model.turns.last?.id ? model.suggestions : [], model: model,
+                        turn: turn, isLast: turn.id == model.turns.last?.id, model: model,
                         showToolActivity: showToolActivity)
                 }
                 if let failure = model.failure { failureView(failure) }
