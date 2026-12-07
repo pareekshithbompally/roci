@@ -59,7 +59,7 @@ import UI
         }
         let meeting = try #require(client.state.meetings[id])
         #expect(meeting.title == "Weekly sync")
+        // The event goes to Rust with the recording, which keeps its details (core `calendar_meta`).
         #expect(meeting.calendarEventId == "event-1")
-        #expect(CalendarMeta.parse(meeting.calendarMeta)?.participants.first?.name == "Ana Ruiz")
     }
 }

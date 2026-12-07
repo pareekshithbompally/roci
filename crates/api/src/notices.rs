@@ -39,6 +39,22 @@ pub(crate) fn make_notice(
     }
 }
 
+/// Meetings that arrived from Hex, one notice however many came at once.
+pub(crate) fn make_hex_imported_notice(count: u32, app_name: &str) -> Notice {
+    let title = if count == 1 {
+        "1 meeting imported from Hex".to_string()
+    } else {
+        format!("{count} meetings imported from Hex")
+    };
+    make_notice(
+        NotificationKind::HexImports,
+        "hex-imports".into(),
+        title,
+        format!("Open {app_name} to see them."),
+        None,
+    )
+}
+
 /// `text`'s first words, on one line.
 pub(crate) fn make_excerpt(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -120,6 +136,10 @@ mod tests {
             hex_meeting_id: "h".into(),
         };
         assert!(make_event_notice(&hex).is_none());
+        // The import posts it, under the Hex switch's kind.
+        let imported = make_hex_imported_notice(2, "Roci");
+        assert_eq!(imported.kind.as_deref(), Some("hexImports"));
+        assert_eq!(imported.title, "2 meetings imported from Hex");
         assert!(make_event_notice(&Event::IndexRebuilt).is_none());
         assert_eq!(make_excerpt("a  b\nc"), "a b c");
     }

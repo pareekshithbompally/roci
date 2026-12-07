@@ -261,6 +261,8 @@ pub enum ApiEvent {
         event: crate::types::platform::CalendarEvent,
         join: bool,
     },
+    /// The Hex row's state changed: read `get_hex_sync` again.
+    HexSyncChanged,
 }
 
 impl From<roci_api::ApiEvent> for ApiEvent {
@@ -280,6 +282,7 @@ impl From<roci_api::ApiEvent> for ApiEvent {
                 event: (*event).into(),
                 join,
             },
+            Api::HexSyncChanged => Self::HexSyncChanged,
         }
     }
 }
@@ -417,9 +420,8 @@ pub enum Event {
     HexMeetingFinished {
         hex_meeting_id: String,
     },
-    /// `live`, `labs_off` or `waiting`.
     HexWatchChanged {
-        state: String,
+        state: super::HexWatchState,
     },
     /// The user answered a notification: an action id, `open` or `dismiss`.
     NotificationAnswered {
@@ -531,7 +533,7 @@ impl From<core_events::Event> for Event {
             },
             Core::SpeechFinished { request_id } => Self::SpeechFinished { request_id },
             Core::HexMeetingFinished { hex_meeting_id } => Self::HexMeetingFinished { hex_meeting_id },
-            Core::HexWatchChanged { state } => Self::HexWatchChanged { state },
+            Core::HexWatchChanged { state } => Self::HexWatchChanged { state: state.into() },
             Core::NotificationAnswered {
                 notice_id,
                 action,

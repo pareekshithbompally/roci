@@ -728,15 +728,15 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { HexStatus(try await backend.getHexStatus()) }
     }
 
-    @concurrent public func listHexMeetings() async throws -> [HexMeeting] {
-        try await ClientError.mapping { try await backend.listHexMeetings().map(HexMeeting.init) }
+    @concurrent public func getHexSync() async -> HexSyncState {
+        HexSyncState(backend.getHexSync())
     }
 
-    @concurrent public func getHexMeeting(id: String) async throws -> HexMeetingDetail {
-        try await ClientError.mapping { HexMeetingDetail(try await backend.getHexMeeting(id: id)) }
+    @concurrent public func syncHex() async throws -> HexSyncState {
+        try await ClientError.mapping { HexSyncState(try await backend.syncHex()) }
     }
 
-    @concurrent public func setHexWatch(_ on: Bool) async throws {
-        try ClientError.mapping { try backend.setHexWatch(on: on) }
+    @concurrent public func noteAppActive() async {
+        try? await backend.noteAppActive()
     }
 }

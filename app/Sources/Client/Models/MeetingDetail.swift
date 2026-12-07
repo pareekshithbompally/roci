@@ -6,7 +6,8 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
     public var inputSource: String?
     public var status: MeetingStatus
     public var calendarEventId: String?
-    public var calendarMeta: String?
+    /// The calendar event's participants by name or address, when it was recorded from one.
+    public var participants: [String]
     public var createdAt: Date
     public var updatedAt: Date
     public var categories: [String]
@@ -23,7 +24,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         inputSource: String? = nil,
         status: MeetingStatus,
         calendarEventId: String? = nil,
-        calendarMeta: String? = nil,
+        participants: [String] = [],
         createdAt: Date,
         updatedAt: Date,
         categories: [String],
@@ -39,7 +40,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         self.inputSource = inputSource
         self.status = status
         self.calendarEventId = calendarEventId
-        self.calendarMeta = calendarMeta
+        self.participants = participants
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.categories = categories

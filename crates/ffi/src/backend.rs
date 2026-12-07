@@ -890,18 +890,19 @@ impl Backend {
         Ok(self.inner.get_hex_status().await?.into())
     }
 
-    pub async fn list_hex_meetings(&self) -> Result<Vec<HexMeeting>, ApiError> {
-        Ok(convert_all(self.inner.list_hex_meetings().await?))
+    /// The Hex row's state: the meeting watcher and the last catch-up.
+    pub fn get_hex_sync(&self) -> HexSyncState {
+        self.inner.get_hex_sync().into()
     }
 
-    pub async fn get_hex_meeting(&self, id: String) -> Result<HexMeetingDetail, ApiError> {
-        Ok(self.inner.get_hex_meeting(id).await?.into())
+    /// Sync now: imports every finished Hex meeting not yet in the app (one run at a time); the state after.
+    pub async fn sync_hex(&self) -> Result<HexSyncState, ApiError> {
+        Ok(self.inner.sync_hex().await?.into())
     }
 
-    /// Starts or stops following Hex's finished meetings.
-    pub fn set_hex_watch(&self, on: bool) -> Result<(), ApiError> {
-        let _runtime = self.runtime.enter();
-        Ok(self.inner.set_hex_watch(on)?)
+    /// The app came forward: Rust catches up with Hex when it's due.
+    pub async fn note_app_active(&self) -> Result<(), ApiError> {
+        Ok(self.inner.note_app_active().await?)
     }
 
     // ── Transcription ──

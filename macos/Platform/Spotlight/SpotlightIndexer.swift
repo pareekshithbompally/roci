@@ -81,7 +81,7 @@ actor SpotlightIndexer {
         attributes.title = meeting.title
         attributes.contentDescription = overview?.isEmpty == false ? overview : nil
         attributes.textContent = lines.joined(separator: "\n")
-        attributes.keywords = CalendarMeta.parse(meeting.calendarMeta)?.participants.compactMap(\.label) ?? []
+        attributes.keywords = meeting.participants
         attributes.contentCreationDate = meeting.createdAt
         let item = CSSearchableItem(uniqueIdentifier: meeting.id, domainIdentifier: domain, attributeSet: attributes)
         item.expirationDate = .distantFuture

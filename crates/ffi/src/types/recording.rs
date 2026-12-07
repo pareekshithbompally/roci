@@ -5,14 +5,14 @@ use roci_core::transcription::{catalog, dictations, meeting_live, track};
 
 use super::convert_all;
 
-/// What Record needs. `calendar_meta` is the calendar event as JSON text, stored with the meeting.
+/// What Record needs.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RecordInput {
     /// None: Settings › General's capture source.
     pub source: Option<CaptureSource>,
     pub title: String,
-    pub calendar_event_id: Option<String>,
-    pub calendar_meta: Option<String>,
+    /// The calendar event it records, when there is one (Rust keeps its id and details with the meeting).
+    pub calendar_event: Option<super::CalendarEvent>,
 }
 
 impl From<RecordInput> for roci_api::RecordInput {
@@ -20,8 +20,7 @@ impl From<RecordInput> for roci_api::RecordInput {
         Self {
             source: input.source.map(Into::into),
             title: input.title,
-            calendar_event_id: input.calendar_event_id,
-            calendar_meta: input.calendar_meta,
+            calendar_event: input.calendar_event.map(Into::into),
         }
     }
 }

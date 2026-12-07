@@ -1,7 +1,9 @@
 //! A transcript as text: timed segments as `[mm:ss] speaker: text` lines, and dictated text without the engine's
 //! non-speech markers.
 
-use super::types::{TranscriptResult, TranscriptSegment};
+use super::types::{StoredSegment, TranscriptResult, TranscriptSegment};
+use crate::Result;
+use crate::meetings::records::NewTranscript;
 
 /// `mm:ss` (minutes keep counting past an hour), each part rounded down.
 pub fn format_clock(seconds: f64) -> String {
@@ -25,6 +27,23 @@ pub fn format_transcript(result: &TranscriptResult) -> (String, Vec<TranscriptSe
         .collect::<Vec<_>>()
         .join("\n");
     (formatted, result.segments.clone())
+}
+
+/// A transcript as a meeting stores it: the formatted text, and its segments as the column keeps them (none when the
+/// result has no segments). `model`: the speech model that wrote it, when one did.
+pub fn make_stored_transcript(result: &TranscriptResult, model: Option<String>) -> Result<NewTranscript> {
+    let (text, segments) = format_transcript(result);
+    let stored: Vec<StoredSegment> = segments.iter().map(StoredSegment::from).collect();
+    Ok(NewTranscript {
+        text,
+        language: None,
+        model,
+        segments: if stored.is_empty() {
+            None
+        } else {
+            Some(serde_json::to_string(&stored)?)
+        },
+    })
 }
 
 /// The length of a non-speech marker some engines emit for sound they heard (`<noise>`, `[BLANK_AUDIO]`, `[MUSIC]`)

@@ -10,18 +10,6 @@ import Testing
         #expect(date.unixMs == 1_700_000_000_123)
     }
 
-    @Test func meetingRowMaps() {
-        let row = MeetingRow(
-            id: "m", title: "Standup", inputSource: nil,
-            status: Bindings.MeetingStatus(status: "ready", failedStep: nil, error: nil), calendarEventId: nil,
-            calendarMeta: nil, createdAt: 1_000, updatedAt: 2_000, categories: ["Team"], recordingFilename: "a.wav",
-            audioRemovedAt: nil)
-        let meeting = Meeting(row)
-        #expect(meeting.createdAt == Date(unixMs: 1_000))
-        #expect(meeting.status.status == "ready")
-        #expect(meeting.recordingFilename == "a.wav")
-    }
-
     @Test func emptySessionItemIsDropped() {
         #expect(SessionItem(Bindings.SessionItem(kind: .meeting, meeting: nil, chat: nil)) == nil)
         let chat = Bindings.SessionItem(

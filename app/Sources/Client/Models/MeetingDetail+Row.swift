@@ -3,7 +3,7 @@ extension MeetingDetail {
     public var row: Meeting {
         Meeting(
             id: id, title: title, inputSource: inputSource, status: status, calendarEventId: calendarEventId,
-            calendarMeta: calendarMeta, createdAt: createdAt, updatedAt: updatedAt, categories: categories,
+            participants: participants, createdAt: createdAt, updatedAt: updatedAt, categories: categories,
             recordingFilename: recordings.first?.filename, audioRemovedAt: audioRemovedAt)
     }
 }

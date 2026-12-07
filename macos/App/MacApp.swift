@@ -8,6 +8,7 @@ struct MacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session: AppSession
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         guard let identity = AppIdentity.fromBundle() else {
@@ -29,6 +30,10 @@ struct MacApp: App {
                 // The app's links (`<scheme>://…`) run in the open window rather than opening another.
                 .onOpenURL { session.open($0) }
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+                // Coming forward lets Rust catch up with what changed outside (Hex's meetings).
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { session.noteAppActive() }
+                }
         }
         .commands {
             CommandGroup(replacing: .newItem) {

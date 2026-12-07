@@ -702,82 +702,6 @@ impl From<hex::HexModel> for HexModel {
     }
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct HexMeeting {
-    pub id: String,
-    pub title: String,
-    pub timestamp_ms: u64,
-    pub duration_ms: u64,
-    /// starting · recording · transcribing · complete · interrupted · failed
-    pub status: String,
-    pub in_progress: bool,
-}
-
-impl From<hex::HexMeeting> for HexMeeting {
-    fn from(meeting: hex::HexMeeting) -> Self {
-        Self {
-            id: meeting.id,
-            title: meeting.title,
-            timestamp_ms: meeting.timestamp_ms,
-            duration_ms: meeting.duration_ms,
-            status: meeting.status,
-            in_progress: meeting.in_progress,
-        }
-    }
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct HexMeetingDetail {
-    pub meeting: HexMeeting,
-    pub notes: Option<HexNotes>,
-    pub entries: Vec<HexEntry>,
-}
-
-impl From<hex::HexMeetingDetail> for HexMeetingDetail {
-    fn from(detail: hex::HexMeetingDetail) -> Self {
-        Self {
-            meeting: detail.meeting.into(),
-            notes: detail.notes.map(Into::into),
-            entries: convert_all(detail.entries),
-        }
-    }
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct HexNotes {
-    pub title: String,
-    pub summary: String,
-}
-
-impl From<hex::HexNotes> for HexNotes {
-    fn from(notes: hex::HexNotes) -> Self {
-        Self {
-            title: notes.title,
-            summary: notes.summary,
-        }
-    }
-}
-
-/// One transcript line; `source` is `microphone` (you) or `system` (them).
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct HexEntry {
-    pub source: String,
-    pub start_ms: u64,
-    pub end_ms: u64,
-    pub text: String,
-}
-
-impl From<hex::HexEntry> for HexEntry {
-    fn from(entry: hex::HexEntry) -> Self {
-        Self {
-            source: entry.source,
-            start_ms: entry.start_ms,
-            end_ms: entry.end_ms,
-            text: entry.text,
-        }
-    }
-}
-
 /// Which features run here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct Capabilities {
@@ -958,6 +882,53 @@ impl From<roci_core::integrations::url_actions::UrlAction> for UrlAction {
             A::Settings => Self::Settings,
             A::Ask { question } => Self::Ask { question },
             A::Meeting { id } => Self::Meeting { id },
+        }
+    }
+}
+
+/// What the Hex meeting watcher is doing, for the Hex row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HexWatchState {
+    /// New meetings arrive as they finish.
+    Live,
+    /// Hex runs, but its Labs › "Meeting finished event" is off.
+    LabsOff,
+    /// Hex isn't running; waiting for it.
+    Waiting,
+}
+
+impl From<roci_core::integrations::hex::HexWatchState> for HexWatchState {
+    fn from(state: roci_core::integrations::hex::HexWatchState) -> Self {
+        use roci_core::integrations::hex::HexWatchState as S;
+        match state {
+            S::Live => Self::Live,
+            S::LabsOff => Self::LabsOff,
+            S::Waiting => Self::Waiting,
+        }
+    }
+}
+
+/// The Hex row's state: the meeting watcher, and the last catch-up.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HexSyncState {
+    /// None until the watcher reports (the switch is off, or it is starting).
+    pub watch: Option<HexWatchState>,
+    pub syncing: bool,
+    pub last_synced_at: Option<i64>,
+    /// Meetings the last catch-up couldn't import; the next one tries them again.
+    pub failed: u32,
+    /// Why the last catch-up didn't run.
+    pub error: Option<String>,
+}
+
+impl From<roci_api::HexSyncState> for HexSyncState {
+    fn from(state: roci_api::HexSyncState) -> Self {
+        Self {
+            watch: state.watch.map(Into::into),
+            syncing: state.syncing,
+            last_synced_at: state.last_synced_at,
+            failed: state.failed,
+            error: state.error,
         }
     }
 }

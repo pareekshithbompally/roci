@@ -212,7 +212,10 @@ public protocol BackendClient: AnyObject, Sendable {
     func snoozeCalendarCall(keys: [String], until: Date)
     func setCallDetectionMuted(_ muted: Bool)
     func getHexStatus() async throws -> HexStatus
-    func listHexMeetings() async throws -> [HexMeeting]
-    func getHexMeeting(id: String) async throws -> HexMeetingDetail
-    func setHexWatch(_ on: Bool) async throws
+    /// The Hex row's state: the meeting watcher and the last catch-up.
+    func getHexSync() async -> HexSyncState
+    /// Sync now: imports every finished Hex meeting not yet in the app; the state after.
+    func syncHex() async throws -> HexSyncState
+    /// The app came forward: Rust catches up with Hex when it's due.
+    func noteAppActive() async
 }

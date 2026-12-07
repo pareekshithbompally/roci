@@ -18,6 +18,26 @@ pub struct ActionItemInput {
     pub due_date: Option<String>,
 }
 
+/// A summary's sections as `summaries.data` keeps them (the old app's camelCase, docs/adr/0015); the overview has its
+/// own column. `A` is an action item as its writer has it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SummarySections<A: Serialize> {
+    pub key_discussion_points: Vec<String>,
+    pub decisions_made: Vec<String>,
+    pub action_items: Vec<A>,
+    pub next_steps: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enhanced_notes: Option<Vec<String>>,
+}
+
+impl<A: Serialize> SummarySections<A> {
+    /// The text `summaries.data` stores.
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+}
+
 /// A finished transcript; saving it moves the meeting to `transcribed`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]

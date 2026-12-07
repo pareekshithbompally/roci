@@ -5,7 +5,6 @@ public struct MeetingInput: Sendable, Hashable, Identifiable {
     public var title: String?
     public var inputSource: String?
     public var calendarEventId: String?
-    public var calendarMeta: String?
     public var categories: [String]?
     public var createdAt: Date?
 
@@ -14,7 +13,6 @@ public struct MeetingInput: Sendable, Hashable, Identifiable {
         title: String? = nil,
         inputSource: String? = nil,
         calendarEventId: String? = nil,
-        calendarMeta: String? = nil,
         categories: [String]? = nil,
         createdAt: Date? = nil
     ) {
@@ -22,7 +20,6 @@ public struct MeetingInput: Sendable, Hashable, Identifiable {
         self.title = title
         self.inputSource = inputSource
         self.calendarEventId = calendarEventId
-        self.calendarMeta = calendarMeta
         self.categories = categories
         self.createdAt = createdAt
     }

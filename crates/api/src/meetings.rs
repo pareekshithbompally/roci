@@ -6,19 +6,19 @@ use roci_ai::prompts::transcription::{MeetingContext, Participant, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
 use roci_core::library::assets;
+use roci_core::meetings::calendar_meta::CalendarMeta;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
 use roci_core::meetings::notes::{self, NoteRow, NoteUpsertInput};
 use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, MeetingUpsertInput, NewTranscript};
 use roci_core::meetings::reminders::{self, ReminderDueItem};
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::todos::{self, TodoUpsertInput, TodoWithReminder, TodosListResult};
-use roci_core::meetings::transcripts::{ActionItemInput, SummarySaveInput, SummarySaved};
+use roci_core::meetings::transcripts::{ActionItemInput, SummarySaveInput, SummarySaved, SummarySections};
 use roci_core::meetings::{self, MeetingId, NoteId, TodoId};
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::summary::require_summary_model;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
-use serde_json::{Value, json};
 
 use crate::chat::read_personalization;
 use crate::error::describe_failure;
@@ -415,21 +415,18 @@ impl Backend {
         };
         let analysis = analyze_meeting(&resolved, &model, &input, Some(&log)).await?;
         let summary = &analysis.summary;
-        // The stored summary keeps the old app's camelCase sections (docs/adr/0015); the overview has its own column.
-        let mut data = json!({
-            "keyDiscussionPoints": summary.key_discussion_points,
-            "decisionsMade": summary.decisions_made,
-            "actionItems": summary.action_items,
-            "nextSteps": summary.next_steps,
-        });
-        if let Some(enhanced) = &summary.enhanced_notes {
-            data["enhancedNotes"] = json!(enhanced);
-        }
+        let data = SummarySections {
+            key_discussion_points: summary.key_discussion_points.clone(),
+            decisions_made: summary.decisions_made.clone(),
+            action_items: summary.action_items.clone(),
+            next_steps: summary.next_steps.clone(),
+            enhanced_notes: summary.enhanced_notes.clone(),
+        };
         let input = SummarySaveInput {
             meeting_id: id.clone(),
             title: analysis.title.clone(),
             overview: summary.overview.clone(),
-            data: data.to_string(),
+            data: data.to_json(),
             categories: analysis.categories.clone(),
             action_items: summary
                 .action_items
@@ -449,27 +446,27 @@ impl Backend {
 /// The calendar event the meeting was recorded for, for action-item owners: only with a scheduled start and
 /// participants, as the old pipeline gave it.
 fn read_meeting_context(meeting: &MeetingDetail) -> Option<MeetingContext> {
-    let meta: Value = serde_json::from_str(meeting.calendar_meta.as_deref()?).ok()?;
-    let scheduled_start = meta["scheduledStart"].as_str().filter(|s| !s.is_empty())?;
-    let participants: Vec<Participant> = meta["participants"]
-        .as_array()?
+    let meta = CalendarMeta::read(meeting.calendar_meta.as_deref())?;
+    let scheduled_start = meta.scheduled_start.filter(|s| !s.is_empty())?;
+    let participants: Vec<Participant> = meta
+        .participants
         .iter()
         .map(|p| Participant {
-            name: p["name"].as_str().map(str::to_string),
-            email: p["email"].as_str().map(str::to_string),
+            name: p.name().map(str::to_string),
+            email: p.email().map(str::to_string),
         })
         .collect();
     if participants.is_empty() {
         return None;
     }
-    let title = meta["scheduledTitle"]
-        .as_str()
+    let title = meta
+        .scheduled_title
         .filter(|t| !t.is_empty())
-        .unwrap_or(&meeting.title);
+        .unwrap_or_else(|| meeting.title.clone());
     Some(MeetingContext {
-        title: title.to_string(),
+        title,
         participants,
-        scheduled_start: Some(scheduled_start.to_string()),
+        scheduled_start: Some(scheduled_start),
     })
 }
 

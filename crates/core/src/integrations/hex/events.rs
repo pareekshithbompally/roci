@@ -23,16 +23,6 @@ pub enum HexWatchState {
     Waiting,
 }
 
-impl HexWatchState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Live => "live",
-            Self::LabsOff => "labs_off",
-            Self::Waiting => "waiting",
-        }
-    }
-}
-
 /// The meeting-finished watcher, while the integration is on.
 #[derive(Debug, Default)]
 pub struct HexWatch {
@@ -203,9 +193,7 @@ mod watch {
     }
 
     fn report_state(events: &Events, state: HexWatchState) {
-        events.send_event(Event::HexWatchChanged {
-            state: state.as_str().to_string(),
-        });
+        events.send_event(Event::HexWatchChanged { state });
     }
 }
 

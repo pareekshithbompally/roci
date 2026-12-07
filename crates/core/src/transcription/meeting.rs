@@ -11,14 +11,14 @@ use serde::Serialize;
 use super::adapters::SpeechRunner;
 use super::describe_error;
 use super::echo::make_live_transcript_result;
-use super::format::format_transcript;
+use super::format::make_stored_transcript;
 use super::meeting_live::MeetingLive;
 use super::pipeline::{CancelToken, NO_SPEECH, Silence, TranscribeOptions, run_transcription};
 use super::speakers::label_speakers;
 use super::types::{StoredSegment, TranscriptResult, TranscriptSegment, TranscriptionProgress};
 use crate::events::Event;
 use crate::library::assets::build_recording_path;
-use crate::meetings::records::{MeetingDetail, MeetingStatus, NewTranscript, find_meeting};
+use crate::meetings::records::{MeetingDetail, MeetingStatus, find_meeting};
 use crate::meetings::steps::{Step, StepEnd};
 use crate::meetings::transcripts::TranscriptSaveInput;
 use crate::meetings::{self, MeetingId};
@@ -134,23 +134,11 @@ async fn save_meeting_transcript<R: SpeechRunner>(
     id: &MeetingId,
     result: &TranscriptResult,
 ) -> Result<()> {
-    let (text, segments) = format_transcript(result);
-    let stored: Vec<StoredSegment> = segments.iter().map(StoredSegment::from).collect();
-    let segments = if stored.is_empty() {
-        None
-    } else {
-        Some(serde_json::to_string(&stored)?)
-    };
     meetings::save_transcript(
         store,
         TranscriptSaveInput {
             meeting_id: id.clone(),
-            transcript: NewTranscript {
-                text,
-                language: None,
-                model: Some(runner.selection().key()),
-                segments,
-            },
+            transcript: make_stored_transcript(result, Some(runner.selection().key()))?,
         },
     )
     .await
@@ -285,7 +273,7 @@ mod tests {
 
     use super::*;
     use crate::events::Events;
-    use crate::meetings::records::{MeetingCreateInput, get_meeting};
+    use crate::meetings::records::{MeetingCreateInput, NewTranscript, get_meeting};
     use crate::recording::MeetingSource;
     use crate::search::testing::open_test_store_at;
     use crate::transcription::audio::encode_wav;

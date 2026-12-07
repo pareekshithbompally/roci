@@ -43,6 +43,8 @@ pub enum ApiEvent {
         event: Box<roci_core::integrations::calendar::CalendarEvent>,
         join: bool,
     },
+    /// The Hex row's state changed (the watcher, a catch-up): read `get_hex_sync` again.
+    HexSyncChanged,
 }
 
 /// The API's own events, sent beside core's.

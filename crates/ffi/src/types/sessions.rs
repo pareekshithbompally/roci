@@ -126,7 +126,8 @@ pub struct MeetingRow {
     pub input_source: Option<String>,
     pub status: MeetingStatus,
     pub calendar_event_id: Option<String>,
-    pub calendar_meta: Option<String>,
+    /// The calendar event's participants by name or address, when it was recorded from one.
+    pub participants: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
     pub categories: Vec<String>,
@@ -143,7 +144,9 @@ impl From<core_records::MeetingRow> for MeetingRow {
             input_source: row.input_source,
             status: row.status.into(),
             calendar_event_id: row.calendar_event_id,
-            calendar_meta: row.calendar_meta,
+            participants: roci_core::meetings::calendar_meta::CalendarMeta::read(row.calendar_meta.as_deref())
+                .map(|meta| meta.list_participant_labels())
+                .unwrap_or_default(),
             created_at: row.created_at,
             updated_at: row.updated_at,
             categories: row.categories,

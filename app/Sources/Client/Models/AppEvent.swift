@@ -10,6 +10,8 @@ public enum AppEvent: Sendable, Hashable {
     /// A meeting reminder's Record or Join & record was pressed: record this event, opening its call link first when
     /// `join`.
     case meetingRecordRequested(event: CalendarEvent, join: Bool)
+    /// The Hex row's state changed: read `getHexSync` again.
+    case hexSyncChanged
 
     case storeOpened
     case meetingUpdated(meetingId: String)
@@ -40,7 +42,7 @@ public enum AppEvent: Sendable, Hashable {
     case speechChunkStarted(requestId: UInt64, index: Int, text: String)
     case speechFinished(requestId: UInt64)
     case hexMeetingFinished(hexMeetingId: String)
-    case hexWatchChanged(state: String)
+    case hexWatchChanged(state: HexWatchState)
     case notificationAnswered(noticeId: String, action: String, userInfo: [String: String])
     case settingChanged(SettingKey)
     case providersChanged(provider: String)

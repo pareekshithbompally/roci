@@ -70,6 +70,31 @@ import Testing
         model.stop()
     }
 
+    /// The app's links (Rust parses them) do their job in the shell: recording links don't start a second recording or
+    /// stop one that isn't running, Settings opens, a known meeting opens and an unknown one says so.
+    @Test func linksRunTheirActions() async {
+        let client = MockClient.demo()
+        let model = ShellViewModel(client: client, appName: "App")
+        await model.run(.stop)
+        #expect(!client.state.calls.contains("stopRecording"))
+        await model.run(.record)
+        let recording = model.recorder.meetingId
+        #expect(recording != nil)
+        await model.run(.record)
+        #expect(model.recorder.meetingId == recording)
+        await model.run(.stop)
+        #expect(model.recorder == .idle)
+
+        await model.run(.settings)
+        #expect(model.settings != nil)
+        await model.run(.meeting(id: "meeting-standup"))
+        #expect(model.settings == nil)
+        #expect(model.destination == .meeting(id: "meeting-standup"))
+        await model.run(.meeting(id: "gone"))
+        #expect(model.notice?.code == .notFound)
+        #expect(model.destination == .meeting(id: "meeting-standup"))
+    }
+
     @Test func phasesFollowStoredStatuses() {
         #expect(MeetingPhase(MeetingStatus(status: "captured")) == .notTranscribed)
         #expect(MeetingPhase(MeetingStatus(status: "transcribed")) == .notSummarized)

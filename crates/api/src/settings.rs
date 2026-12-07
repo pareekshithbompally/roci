@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::fetch_provider_models;
 use roci_core::integrations::calendar::CalendarEvent;
-use roci_core::integrations::hex::{self, HexMeeting, HexMeetingDetail, HexStatus};
+use roci_core::integrations::hex::{self, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
 use roci_core::meetings::call_detection;
 use roci_core::meetings::call_links::fill_call_links;
@@ -363,22 +363,6 @@ impl Backend {
     /// Whether Hex is running, and its models.
     pub async fn get_hex_status(&self) -> ApiResult<HexStatus> {
         Ok(hex::get_hex_status(&self.inner.hex_data_dir).await?)
-    }
-
-    pub async fn list_hex_meetings(&self) -> ApiResult<Vec<HexMeeting>> {
-        Ok(hex::list_hex_meetings().await?)
-    }
-
-    pub async fn get_hex_meeting(&self, id: String) -> ApiResult<HexMeetingDetail> {
-        Ok(hex::get_hex_meeting(&id).await?)
-    }
-
-    /// Starts or stops following Hex's finished meetings (the integration switch).
-    pub fn set_hex_watch(&self, on: bool) -> ApiResult<()> {
-        Ok(self
-            .inner
-            .hex_watch
-            .set_hex_watch(on, self.inner.hex_data_dir.clone(), self.inner.events.clone())?)
     }
 }
 

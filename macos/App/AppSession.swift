@@ -74,6 +74,12 @@ final class AppSession {
         Task { for action in actions { await shell.run(action) } }
     }
 
+    /// The app came forward: the backend catches up with what changed outside it while it's due.
+    func noteAppActive() {
+        guard let client else { return }
+        Task { await client.noteAppActive() }
+    }
+
     /// Brings Roci in front with its main window.
     func showWindow() {
         NSApp.activate()

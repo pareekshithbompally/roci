@@ -4,6 +4,7 @@
 mod client;
 mod discovery;
 mod events;
+pub mod import;
 mod meetings;
 
 use std::path::Path;

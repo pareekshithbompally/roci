@@ -7,6 +7,7 @@ pub mod chat;
 mod engine;
 mod error;
 pub mod events;
+mod hex;
 mod knowledge;
 mod library;
 mod logging;
@@ -60,6 +61,7 @@ use tokio::sync::broadcast::error::RecvError;
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, ApprovalRequest, EventStream};
+pub use hex::HexSyncState;
 pub use logging::start_logging;
 pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
 pub use mcp_settings::{McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
@@ -162,6 +164,7 @@ pub(crate) struct Inner {
     pub(crate) document_reader: bool,
     pub(crate) calendar: Option<Arc<dyn CalendarSource>>,
     pub(crate) hex_watch: HexWatch,
+    pub(crate) hex_sync: hex::HexSync,
     pub(crate) notifier: bool,
     pub(crate) call_detection: bool,
     /// The step each meeting is running now, to cancel it.
@@ -282,7 +285,7 @@ impl Backend {
             home_dir,
             mcp_command,
         })?;
-        Ok(Backend {
+        let backend = Backend {
             inner: Arc::new(Inner {
                 app_name,
                 hex_data_dir,
@@ -302,6 +305,7 @@ impl Backend {
                 document_reader: document_reader.is_some(),
                 calendar,
                 hex_watch: HexWatch::default(),
+                hex_sync: hex::HexSync::default(),
                 notifier: notifier.is_some(),
                 call_detection,
                 running: Mutex::default(),
@@ -312,7 +316,14 @@ impl Backend {
                 imports,
                 meeting_reminders,
             }),
-        })
+        };
+        hex::follow_hex(&backend);
+        Ok(backend)
+    }
+
+    /// The backend behind a follower's weak handle, while it runs.
+    pub(crate) fn upgrade(inner: &Weak<Inner>) -> Option<Self> {
+        inner.upgrade().map(|inner| Self { inner })
     }
 
     /// Before the app quits: running meeting steps stop, llama-server and the MCP servers' processes end, and a running

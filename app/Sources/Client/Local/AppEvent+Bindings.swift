@@ -10,6 +10,7 @@ extension AppEvent {
         case .calendarChanged: self = .calendarChanged
         case .meetingRecordRequested(let event, let join):
             self = .meetingRecordRequested(event: CalendarEvent(event), join: join)
+        case .hexSyncChanged: self = .hexSyncChanged
         }
     }
 
@@ -49,7 +50,7 @@ extension AppEvent {
             self = .speechChunkStarted(requestId: requestId, index: Int(index), text: text)
         case .speechFinished(let requestId): self = .speechFinished(requestId: requestId)
         case .hexMeetingFinished(let id): self = .hexMeetingFinished(hexMeetingId: id)
-        case .hexWatchChanged(let state): self = .hexWatchChanged(state: state)
+        case .hexWatchChanged(let state): self = .hexWatchChanged(state: HexWatchState(state))
         case .notificationAnswered(let id, let action, let userInfo):
             self = .notificationAnswered(noticeId: id, action: action, userInfo: userInfo)
         case .settingChanged(let key): self = .settingChanged(SettingKey(key))

@@ -8,7 +8,6 @@ extension MeetingInput {
             title: value.title,
             inputSource: value.inputSource,
             calendarEventId: value.calendarEventId,
-            calendarMeta: value.calendarMeta,
             categories: value.categories,
             createdAt: value.createdAt.map { Date(unixMs: $0) }
         )
@@ -20,7 +19,6 @@ extension MeetingInput {
             title: title,
             inputSource: inputSource,
             calendarEventId: calendarEventId,
-            calendarMeta: calendarMeta,
             categories: categories,
             createdAt: createdAt.map { $0.unixMs }
         )

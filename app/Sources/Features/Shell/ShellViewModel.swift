@@ -222,11 +222,9 @@ public final class ShellViewModel {
         }
     }
 
-    public func startRecording(title: String?, calendarEventId: String? = nil, calendarMeta: String? = nil) async {
-        // The capture source is Settings › General's: Rust applies it.
-        let input = RecordInput(
-            title: title ?? Self.defaultTitle(), calendarEventId: calendarEventId,
-            calendarMeta: calendarMeta)
+    public func startRecording(title: String?, calendarEvent: CalendarEvent? = nil) async {
+        // The capture source is Settings › General's: Rust applies it, and keeps the event's details with the meeting.
+        let input = RecordInput(title: title ?? Self.defaultTitle(), calendarEvent: calendarEvent)
         do {
             switch try await client.startRecording(input) {
             case .started(let id):
@@ -247,8 +245,7 @@ public final class ShellViewModel {
         guard recorder.meetingId == nil else { return }
         let title = event.title.trimmingCharacters(in: .whitespaces)
         await startRecording(
-            title: title.isEmpty ? String(localized: "Meeting") : title, calendarEventId: event.eventId,
-            calendarMeta: CalendarMeta(event).json)
+            title: title.isEmpty ? String(localized: "Meeting") : title, calendarEvent: event)
     }
 
     public func stopRecording(saveForLater: Bool) async {

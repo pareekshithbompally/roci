@@ -114,9 +114,10 @@ pub enum Event {
     // integrations
     /// Hex reported a finished meeting.
     HexMeetingFinished { hex_meeting_id: String },
-    /// The Hex meeting watcher's state changed: `live` (subscribed), `labs_off` (Hex runs but its Labs "Meeting
-    /// finished event" is off) or `waiting` (Hex isn't running).
-    HexWatchChanged { state: String },
+    /// The Hex meeting watcher's state changed.
+    HexWatchChanged {
+        state: crate::integrations::hex::HexWatchState,
+    },
     /// The user answered a notification: an action id, `open` (clicked the banner) or `dismiss`.
     NotificationAnswered {
         notice_id: String,

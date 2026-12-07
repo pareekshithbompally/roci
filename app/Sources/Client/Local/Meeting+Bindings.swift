@@ -9,7 +9,7 @@ extension Meeting {
             inputSource: value.inputSource,
             status: MeetingStatus(value.status),
             calendarEventId: value.calendarEventId,
-            calendarMeta: value.calendarMeta,
+            participants: value.participants,
             createdAt: Date(unixMs: value.createdAt),
             updatedAt: Date(unixMs: value.updatedAt),
             categories: value.categories,

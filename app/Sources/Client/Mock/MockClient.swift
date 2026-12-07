@@ -289,7 +289,6 @@ public final class MockClient: BackendClient {
             if let categories = input.categories { meeting.categories = categories }
             meeting.inputSource = input.inputSource ?? meeting.inputSource
             meeting.calendarEventId = input.calendarEventId ?? meeting.calendarEventId
-            meeting.calendarMeta = input.calendarMeta ?? meeting.calendarMeta
             meeting.updatedAt = now
             state.meetings[input.id] = meeting
         }
@@ -463,7 +462,8 @@ public final class MockClient: BackendClient {
             state.meetings[id] = MeetingDetail(
                 id: id, title: input.title, inputSource: input.source?.rawValue ?? "",
                 status: MeetingStatus(status: "recording"),
-                calendarEventId: input.calendarEventId, calendarMeta: input.calendarMeta, createdAt: now,
+                calendarEventId: input.calendarEvent?.eventId,
+                participants: input.calendarEvent?.attendees.compactMap { $0.name ?? $0.email } ?? [], createdAt: now,
                 updatedAt: now,
                 categories: [], recordings: [], notes: [], todos: [])
             state.recorder = .recording(meetingId: id, recorded: .zero, paused: false, liveStreaming: true)
@@ -1289,18 +1289,14 @@ public final class MockClient: BackendClient {
         return HexStatus(running: false, models: [])
     }
 
-    public func listHexMeetings() async throws -> [HexMeeting] {
-        try enter()
-        return []
+    public func getHexSync() async -> HexSyncState {
+        HexSyncState(watch: .waiting)
     }
 
-    public func getHexMeeting(id: String) async throws -> HexMeetingDetail {
+    public func syncHex() async throws -> HexSyncState {
         try enter()
-        throw notFound("Hex meeting")
+        return HexSyncState(watch: .waiting, lastSyncedAt: Date())
     }
 
-    public func setHexWatch(_ on: Bool) async throws {
-        try enter()
-        send(.hexWatchChanged(state: on ? "live" : "off"))
-    }
+    public func noteAppActive() async { log() }
 }

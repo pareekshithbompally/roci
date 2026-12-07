@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
+use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::meetings::MeetingId;
+use roci_core::meetings::calendar_meta::make_calendar_meta;
 use roci_core::meetings::steps::Step;
 use roci_core::recording::permissions::{PermissionKind, PermissionState, get_permission_state};
 use roci_core::recording::{self, CaptureSource, MeetingSource, RecorderState, RecordingOptions, RecordingStart};
@@ -22,9 +24,8 @@ pub struct RecordInput {
     /// None: Settings › General's capture source.
     pub source: Option<CaptureSource>,
     pub title: String,
-    pub calendar_event_id: Option<String>,
-    /// The calendar event as JSON, stored with the meeting.
-    pub calendar_meta: Option<String>,
+    /// The calendar event it records, when there is one: its id and details are kept with the meeting.
+    pub calendar_event: Option<CalendarEvent>,
 }
 
 fn list_sides(source: CaptureSource) -> &'static [MeetingSource] {
@@ -91,8 +92,11 @@ impl Backend {
         let options = RecordingOptions {
             source: plan.source,
             title: input.title,
-            calendar_event_id: input.calendar_event_id,
-            calendar_meta: input.calendar_meta,
+            calendar_event_id: input.calendar_event.as_ref().map(|event| event.event_id.clone()),
+            calendar_meta: input
+                .calendar_event
+                .as_ref()
+                .map(|event| make_calendar_meta(event).to_json()),
             live_streaming: streaming,
         };
         let started = recording::start_recording(self.store(), options, sender).await;

@@ -13,7 +13,8 @@ pub struct MeetingDetail {
     pub input_source: Option<String>,
     pub status: MeetingStatus,
     pub calendar_event_id: Option<String>,
-    pub calendar_meta: Option<String>,
+    /// The calendar event's participants by name or address, when it was recorded from one.
+    pub participants: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
     pub categories: Vec<String>,
@@ -33,7 +34,9 @@ impl From<records::MeetingDetail> for MeetingDetail {
             input_source: meeting.input_source,
             status: meeting.status.into(),
             calendar_event_id: meeting.calendar_event_id,
-            calendar_meta: meeting.calendar_meta,
+            participants: roci_core::meetings::calendar_meta::CalendarMeta::read(meeting.calendar_meta.as_deref())
+                .map(|meta| meta.list_participant_labels())
+                .unwrap_or_default(),
             created_at: meeting.created_at,
             updated_at: meeting.updated_at,
             categories: meeting.categories,
@@ -176,7 +179,6 @@ pub struct MeetingUpsertInput {
     pub title: Option<String>,
     pub input_source: Option<String>,
     pub calendar_event_id: Option<String>,
-    pub calendar_meta: Option<String>,
     pub categories: Option<Vec<String>>,
     pub created_at: Option<i64>,
 }
@@ -188,7 +190,7 @@ impl From<MeetingUpsertInput> for records::MeetingUpsertInput {
             title: input.title,
             input_source: input.input_source,
             calendar_event_id: input.calendar_event_id,
-            calendar_meta: input.calendar_meta,
+            calendar_meta: None,
             categories: input.categories,
             created_at: input.created_at,
         }
