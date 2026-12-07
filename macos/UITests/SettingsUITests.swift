@@ -44,7 +44,7 @@ final class SettingsUITests: XCTestCase {
         field.typeText("http://example.com:11434")
         app.sheets.buttons["Add Server"].click()
         let refusal = app.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS %@", "needs an https:// address"))
+            NSPredicate(format: "value CONTAINS %@", "needs an https:// address"))
         XCTAssertTrue(refusal.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(field.exists)
     }
@@ -54,7 +54,7 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         for pane in ["general", "providers", "defaultModels", "personalization", "mcp", "notifications", "storage"] {
             openPane(pane, in: app)
-            try app.performAccessibilityAudit()
+            try app.audit()
         }
     }
 
@@ -75,7 +75,8 @@ final class SettingsUITests: XCTestCase {
 
     @MainActor private func openVocabulary(_ app: XCUIApplication) {
         openPane("personalization", in: app)
-        let link = app.buttons["Vocabulary"].firstMatch
+        // The row shows its term count once there are terms ("Vocabulary, 1").
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Vocabulary")).firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.click()
         XCTAssertTrue(app.buttons["Add Term"].waitForExistence(timeout: 10))

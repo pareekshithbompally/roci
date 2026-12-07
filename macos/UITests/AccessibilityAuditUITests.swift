@@ -12,18 +12,18 @@ final class AccessibilityAuditUITests: XCTestCase {
     }
 
     @MainActor func testLanding() throws {
-        try launch().performAccessibilityAudit()
+        try launch().audit()
     }
 
     @MainActor func testSettings() throws {
         let app = launch()
         app.typeKey(",", modifierFlags: .command)
-        try app.performAccessibilityAudit()
+        try app.audit()
     }
 
     @MainActor func testPalette() throws {
         let app = launch()
         app.typeKey("k", modifierFlags: .command)
-        try app.performAccessibilityAudit()
+        try app.audit()
     }
 }
