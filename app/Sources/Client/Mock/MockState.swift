@@ -65,6 +65,8 @@ public struct MockState: Sendable {
     /// Replies without a script stream a long answer at a fast model's speed, in uneven chunks (the demo, to judge how
     /// streaming reads); off, they echo the prompt at once.
     public var streamsLikeAModel = false
+    /// The follow-ups a finished reply's stream brings after it, saved with it.
+    public var replySuggestions: [String] = []
     /// Methods that throw once, by name (`"streamChat"`), on their next call.
     public var failures: [String: ClientError] = [:]
     /// Every method called, by name, in order.

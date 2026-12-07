@@ -117,10 +117,15 @@ pub enum ChatEvent {
     SourcesFound {
         sources: Vec<WebSource>,
     },
-    /// The reply finished and is saved: `message` is the reply as the chat will reload it.
+    /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
+    /// its follow-ups (`Suggestions`), then ends.
     Finished {
         message: ChatMessageView,
-        usage: TokenUsage,
+    },
+    /// The finished reply's follow-up questions, saved with it; the last event of a finished reply that has them.
+    Suggestions {
+        message_id: String,
+        suggestions: Vec<String>,
     },
     /// The reply was stopped and what it wrote is saved; nothing follows.
     Stopped {
@@ -1105,7 +1110,7 @@ async fn run_reply(reply: Reply) {
             .await;
         return;
     }
-    let Some((answer, usage)) = outcome else {
+    let Some((answer, _)) = outcome else {
         let _ = sender.send(ChatEvent::Stopped { message }).await;
         return;
     };
@@ -1120,8 +1125,7 @@ async fn run_reply(reply: Reply) {
         crate::notices::make_excerpt(&answer),
         Some(format!("chat:{}", chat.id)),
     ));
-    let _ = sender.send(ChatEvent::Finished { message, usage }).await;
-    drop(sender);
+    let _ = sender.send(ChatEvent::Finished { message }).await;
     if cancel.is_cancelled() {
         return;
     }
@@ -1132,7 +1136,7 @@ async fn run_reply(reply: Reply) {
     if let Some(usage) = &extras.usage {
         log_chat_usage(&backend, &chat.id, &provider, &model_id, usage).await;
     }
-    apply_extras(
+    let saved = apply_extras(
         &store,
         &chat.id,
         &reply_id,
@@ -1141,6 +1145,15 @@ async fn run_reply(reply: Reply) {
         extras.suggestions,
     )
     .await;
+    // The follow-ups reach the reply they belong to on its own stream, whenever they come.
+    if let Some(suggestions) = saved {
+        let _ = sender
+            .send(ChatEvent::Suggestions {
+                message_id: reply_id,
+                suggestions,
+            })
+            .await;
+    }
 }
 
 enum Ending {
@@ -1188,11 +1201,11 @@ async fn apply_extras(
     sent_title: &str,
     title: Option<String>,
     suggestions: Vec<String>,
-) {
+) -> Option<Vec<String>> {
     let id = SessionId(session_id.to_string());
     let read = id.clone();
     let Ok(saved) = store.run_blocking(move |conn| chats::get_chat(conn, &read)).await else {
-        return;
+        return None;
     };
     if let Some(title) = title.filter(|_| saved.title == sent_title) {
         let rename = id.clone();
@@ -1208,10 +1221,10 @@ async fn apply_extras(
         }
     }
     if suggestions.is_empty() || saved.messages.last().map(|m| m.id.as_str()) != Some(reply_id) {
-        return;
+        return None;
     }
     let Ok(saved) = store.run_blocking(move |conn| chats::get_chat(conn, &id)).await else {
-        return;
+        return None;
     };
     let mut chat = Chat {
         id: saved.id.0,
@@ -1224,7 +1237,9 @@ async fn apply_extras(
     }
     if let Err(error) = sessions::save_chat(store, chat.to_input()).await {
         tracing::error!("follow-ups not saved: {error}");
+        return None;
     }
+    Some(suggestions)
 }
 
 #[cfg(test)]

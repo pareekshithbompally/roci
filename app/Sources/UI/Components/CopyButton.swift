@@ -15,8 +15,7 @@ public struct CopyButton: View {
 
     public var body: some View {
         IconButton(copied ? "checkmark" : "doc.on.doc", help: help) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            Clipboard.copy(text)
             copied = true
         }
         .task(id: copied) {

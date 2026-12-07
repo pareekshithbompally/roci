@@ -29,7 +29,7 @@ struct MessageView: View {
                 .padding(.horizontal, Layout.bubblePadding)
                 .padding(.vertical, Spacing.small)
                 .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
-                .contextMenu { Button("Copy") { copy(turn.text) } }
+                .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
         }
         .frame(maxWidth: columnWidth > 0 ? columnWidth * Layout.bubbleMaxShare : .infinity, alignment: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -129,8 +129,4 @@ struct MessageView: View {
             })
     }
 
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
 }

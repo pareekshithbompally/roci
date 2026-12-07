@@ -139,6 +139,18 @@ import UI
         }
     }
 
+    /// A finished reply's follow-ups arrive on its own stream after it ends, whenever they come, and show on it; the
+    /// chat is free for the next question meanwhile.
+    @Test func followUpsArriveOnTheirReplyAfterItEnds() async {
+        let client = MockClient()
+        client.update { $0.replySuggestions = ["Tell me more", "Why?"] }
+        let model = ChatViewModel(client: client)
+        await send("hi", on: model)
+        for _ in 0..<1000 where model.turns.last?.suggestions.isEmpty != false { await Task.yield() }
+        #expect(model.turns.last?.suggestions == ["Tell me more", "Why?"])
+        #expect(model.suggestions == ["Tell me more", "Why?"])
+    }
+
     @Test func aFailedReplyShowsItsError() async {
         let client = MockClient()
         client.update { $0.failures["streamChat"] = ClientError(code: .unauthorized, detail: "401") }

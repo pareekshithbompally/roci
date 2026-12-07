@@ -5,6 +5,7 @@ extension MockClient {
     public static func demo(now: Date = Date()) -> MockClient {
         var state = MockState()
         state.streamsLikeAModel = true
+        state.replySuggestions = MockClient.demoSuggestions
         let hour: TimeInterval = 3600
         let standup = MeetingDetail(
             id: "meeting-standup", title: "Weekly standup", inputSource: "systemAndMicrophone",

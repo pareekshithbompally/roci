@@ -100,16 +100,13 @@ private struct ActivityDisclosure: View {
             .padding(.vertical, Spacing.hairline)
             .frame(minHeight: Control.small)
             .background(variant == .row && isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
-            .opacity(variant == .inline && isHovered ? Self.hoverDim : 1)
+            .opacity(variant == .inline && isHovered ? Palette.hoverDim : 1)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .accessibilityValue(configuration.isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
-
-    /// An inline line's hover: it dims a little, as a link would.
-    private static let hoverDim = 0.8
 }
 
 #Preview("Activity disclosure", traits: .fixedLayout(width: Layout.chatColumn, height: Layout.previewShort)) {

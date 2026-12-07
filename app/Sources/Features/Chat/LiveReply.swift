@@ -11,7 +11,8 @@ import UI
 final class LiveReply {
     /// The reply's parts shown so far.
     private(set) var parts: [ChatPart] = []
-    /// Each text part's markdown, by its index in `parts`, parsed as its blocks close.
+    /// Each run of text's markdown (text parts with only sources between them, one segment on screen), by the index of
+    /// its first part, parsed as its blocks close.
     private(set) var documents: [Int: MarkdownDocument] = [:]
     /// Whether anything waits to show or is still fading in: the display's clock runs only then.
     private(set) var isMoving = false
@@ -24,7 +25,7 @@ final class LiveReply {
     /// The model is done: a word still arriving may show whole.
     @ObservationIgnored private var finished = false
     @ObservationIgnored private var drained: [CheckedContinuation<Void, Never>] = []
-    /// When each text part's words showed: each step's range of the part, and when it showed. Only the steps still
+    /// When each run of text's words showed: each step's range of the run, and when it showed. Only the steps still
     /// fading in are kept.
     @ObservationIgnored private var steps: [Int: [(shown: Range<Int>, at: Date)]] = [:]
 
@@ -106,11 +107,9 @@ final class LiveReply {
                     waiting[0] = isReasoning ? .reasoningDelta(rest) : .textDelta(rest)
                 }
                 continue
-            case .toolCall(let call):
-                update(call)
-            case .sourcesFound(let sources):
-                parts += sources.map(ChatPart.source)
-            case .finished, .stopped, .failed:
+            case .toolCall, .sourcesFound:
+                parts.apply(event)
+            case .finished, .suggestions, .stopped, .failed:
                 break
             }
             waiting.removeFirst()
@@ -146,26 +145,28 @@ final class LiveReply {
 
     private func append(_ text: String, reasoning: Bool, at now: Date?) {
         guard !text.isEmpty else { return }
-        switch (parts.last, reasoning) {
-        case (.text(let current)?, false): parts[parts.count - 1] = .text(current + text)
-        case (.reasoning(let current)?, true): parts[parts.count - 1] = .reasoning(current + text)
-        default: parts.append(reasoning ? .reasoning(text) : .text(text))
-        }
-        guard !reasoning, case .text(let shown)? = parts.last else { return }
-        let index = parts.count - 1
-        documents[index, default: MarkdownDocument()].update(Self.healingOpenMarks(shown))
+        parts.apply(reasoning ? .reasoningDelta(text) : .textDelta(text))
+        guard !reasoning else { return }
+        let run = runStart(of: parts.count - 1)
+        let shown = runText(from: run)
+        documents[run, default: MarkdownDocument()].update(Self.healingOpenMarks(shown))
         guard let now else { return }
-        var log = steps[index, default: []].filter { now.timeIntervalSince($0.at) < Motion.Reveal.fadeDuration }
+        var log = steps[run, default: []].filter { now.timeIntervalSince($0.at) < Motion.Reveal.fadeDuration }
         log.append((shown: (shown.count - text.count)..<shown.count, at: now))
-        steps[index] = log
+        steps[run] = log
     }
 
-    private func update(_ call: ToolCall) {
-        if let index = parts.firstIndex(where: { if case .tool(let old) = $0 { old.id == call.id } else { false } }) {
-            parts[index] = .tool(call)
-        } else {
-            parts.append(.tool(call))
-        }
+    /// The first part of the run of text ending at `index`: text parts with only sources between them.
+    private func runStart(of index: Int) -> Int {
+        var before = index - 1
+        while before >= 0, case .source = parts[before] { before -= 1 }
+        if before >= 0, case .text = parts[before] { return runStart(of: before) }
+        return index
+    }
+
+    /// The run's words, from its first part to the end.
+    private func runText(from start: Int) -> String {
+        parts[start...].compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
     }
 
     /// The text with a bold or code mark still waiting for its pair on the last line closed for now (OpenCode's

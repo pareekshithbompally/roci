@@ -35,6 +35,8 @@ public enum Palette {
     public static let separator = hairline
     /// A stronger line: a quote's rule.
     public static let strongHairline = role(light: Overlay.black(0.2), dark: Overlay.white(0.2))
+    /// How much a line that reads as a link dims under the pointer (an inline disclosure's line).
+    public static let hoverDim: Double = 0.8
     /// A hovered row or control.
     public static let fill = role(light: Overlay.black(0.04), dark: Overlay.white(0.06))
     public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))

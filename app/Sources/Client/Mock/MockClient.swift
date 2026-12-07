@@ -88,6 +88,10 @@ public final class MockClient: BackendClient {
         return chunks
     }()
     static let demoChunkGap: Duration = .milliseconds(100)
+    /// The demo reply's follow-ups.
+    static let demoSuggestions = [
+        "Draft the beta invite", "Turn the open items into to-dos", "What happens if the docs slip?",
+    ]
 
     /// A question as the backend saves it: its text, files and mentioned meetings.
     static func question(_ input: ChatInput, id: String, at date: Date) -> ChatMessage {
@@ -102,25 +106,7 @@ public final class MockClient: BackendClient {
     /// A reply as the backend saves it, from the events it streamed.
     static func reply(of script: [ChatEvent], id: String, at date: Date) -> ChatMessage {
         var parts: [ChatPart] = []
-        for event in script {
-            switch (event, parts.last) {
-            case (.textDelta(let text), .text(let current)?): parts[parts.count - 1] = .text(current + text)
-            case (.reasoningDelta(let text), .reasoning(let current)?):
-                parts[parts.count - 1] = .reasoning(current + text)
-            case (.textDelta(let text), _): parts.append(.text(text))
-            case (.reasoningDelta(let text), _): parts.append(.reasoning(text))
-            case (.toolCall(let call), _):
-                if let index = parts.firstIndex(where: {
-                    if case .tool(let old) = $0 { old.id == call.id } else { false }
-                }) {
-                    parts[index] = .tool(call)
-                } else {
-                    parts.append(.tool(call))
-                }
-            case (.sourcesFound(let sources), _): parts += sources.map(ChatPart.source)
-            case (.finished, _), (.stopped, _), (.failed, _): break
-            }
-        }
+        for event in script { parts.apply(event) }
         let text = parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
         return ChatMessage(
             id: id, role: "model", text: text, parts: parts, provider: "mock", model: "mock", createdAt: date)
@@ -150,11 +136,13 @@ public final class MockClient: BackendClient {
     public func streamChat(_ input: ChatInput) async throws -> ChatReply {
         try enter()
         let sessionId = input.sessionId ?? UUID().uuidString
-        let (script, likeAModel) = store.withLock { state -> ([ChatEvent], Bool) in
+        let (script, likeAModel, suggestions) = store.withLock { state -> ([ChatEvent], Bool, [String]) in
             defer { state.chatScript = nil }
-            if let script = state.chatScript { return (script, false) }
-            if state.streamsLikeAModel { return (Self.demoReply.map(ChatEvent.textDelta), true) }
-            return ([.textDelta("You said: "), .textDelta(input.text)], false)
+            if let script = state.chatScript { return (script, false, state.replySuggestions) }
+            if state.streamsLikeAModel {
+                return (Self.demoReply.map(ChatEvent.textDelta), true, state.replySuggestions)
+            }
+            return ([.textDelta("You said: "), .textDelta(input.text)], false, state.replySuggestions)
         }
         let now = Date()
         let question = Self.question(input, id: UUID().uuidString, at: now)
@@ -177,20 +165,48 @@ public final class MockClient: BackendClient {
             chat.lastMessageAt = now
             state.chats[sessionId] = chat
         }
-        let usage = TokenUsage(inputTokens: 10, outputTokens: reply.text.count, totalTokens: 10 + reply.text.count)
+        // Stop ends the reply where it got to, saved, as the backend does.
+        let stopped = StopSignal()
         let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
             let task = Task {
+                var shown: [ChatEvent] = []
                 for event in script {
                     if likeAModel { try? await Task.sleep(for: Self.demoChunkGap) }
+                    if stopped.isOn {
+                        let partial = Self.reply(of: shown, id: reply.id, at: now)
+                        self.saveReply(partial, in: sessionId)
+                        continuation.yield(.stopped(partial))
+                        continuation.finish()
+                        return
+                    }
                     continuation.yield(event)
+                    shown.append(event)
                 }
-                if ending == nil { continuation.yield(.finished(reply, usage: usage)) }
+                if ending == nil {
+                    continuation.yield(.finished(reply))
+                    if !suggestions.isEmpty {
+                        var saved = reply
+                        saved.suggestions = suggestions
+                        self.saveReply(saved, in: sessionId)
+                        continuation.yield(.suggestions(messageId: reply.id, suggestions))
+                    }
+                }
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
         }
         send(.chatSaved(sessionId: sessionId))
-        return ChatReply(sessionId: sessionId, questionId: question.id, replyId: reply.id, events: events, stop: {})
+        return ChatReply(
+            sessionId: sessionId, questionId: question.id, replyId: reply.id, events: events,
+            stop: { stopped.turnOn() })
+    }
+
+    /// Saves a reply in place of the one with its id.
+    private func saveReply(_ reply: ChatMessage, in sessionId: String) {
+        store.withLock { state in
+            guard let index = state.chats[sessionId]?.messages.firstIndex(where: { $0.id == reply.id }) else { return }
+            state.chats[sessionId]?.messages[index] = reply
+        }
     }
 
     public func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws { try enter() }
@@ -1422,4 +1438,11 @@ public final class MockClient: BackendClient {
     }
 
     public func noteAppActive() async { log() }
+}
+
+/// A reply's Stop, shared by the stream and its stop button.
+private final class StopSignal: Sendable {
+    private let flag = Mutex(false)
+    var isOn: Bool { flag.withLock { $0 } }
+    func turnOn() { flag.withLock { $0 = true } }
 }

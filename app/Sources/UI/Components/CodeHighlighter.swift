@@ -1,18 +1,35 @@
 import AppKit
 import HighlightSwift
+import Synchronization
 
 /// Colours code by its language with highlight.js (HighlightSwift), in the Palette's syntax colours for one appearance.
 /// Code with no language, or one highlight.js doesn't know, gets none: it shows plain.
 enum CodeHighlighter {
     private static let highlight = Highlight()
+    /// Code already coloured, so a block scrolled back into view isn't coloured again; cleared when it grows past
+    /// `cacheLimit` entries.
+    private static let cache = Mutex<[Key: AttributedString]>([:])
+    private static let cacheLimit = 200
+
+    private struct Key: Hashable {
+        let code: String
+        let language: String
+        let dark: Bool
+    }
 
     /// `code` coloured, or nil when it can't be.
     static func colored(_ code: String, language: String?, dark: Bool) async -> AttributedString? {
         guard let language, !language.isEmpty else { return nil }
+        let key = Key(code: code, language: language, dark: dark)
+        if let cached = cache.withLock({ $0[key] }) { return cached }
         let colors = HighlightColors.custom(css: css(dark: dark))
         guard let result = try? await highlight.request(code, mode: .languageAlias(language), colors: colors),
             !result.isUndefined
         else { return nil }
+        cache.withLock { cache in
+            if cache.count >= cacheLimit { cache.removeAll() }
+            cache[key] = result.attributedText
+        }
         return result.attributedText
     }
 

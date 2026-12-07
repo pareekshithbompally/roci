@@ -70,14 +70,8 @@ public final class LocalClient: BackendClient {
         let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
             let task = Task {
                 while let event = await stream.next() {
-                    let shown = ChatEvent(event)
-                    continuation.yield(shown)
-                    switch shown {
-                    case .finished, .stopped, .failed:
-                        continuation.finish()
-                        return
-                    default: continue
-                    }
+                    // A finished reply's stream goes on for its suggestions; it ends when Rust closes it.
+                    continuation.yield(ChatEvent(event))
                 }
                 continuation.finish()
             }

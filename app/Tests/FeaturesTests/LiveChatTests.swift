@@ -102,7 +102,7 @@ struct LiveChatTests {
             case .toolCall(let call):
                 open.remove(call.id)
                 log.append("finished \(call.id) \(call.name) \(call.state) \(call.output?.content.prefix(120) ?? "")")
-            case .finished(let message, _): log.append("finished reply: \(message.text.prefix(120))")
+            case .finished(let message): log.append("finished reply: \(message.text.prefix(120))")
             default: break
             }
         }

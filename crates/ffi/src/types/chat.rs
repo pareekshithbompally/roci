@@ -104,10 +104,15 @@ pub enum ChatEvent {
     SourcesFound {
         sources: Vec<WebSource>,
     },
-    /// The reply finished and is saved: `message` is the reply as the chat will reload it.
+    /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
+    /// its follow-ups (`Suggestions`), then ends.
     Finished {
         message: ChatMessageView,
-        usage: TokenUsage,
+    },
+    /// The finished reply's follow-up questions, saved with it.
+    Suggestions {
+        message_id: String,
+        suggestions: Vec<String>,
     },
     /// The reply was stopped and what it wrote is saved; nothing follows.
     Stopped {
@@ -130,9 +135,15 @@ impl From<roci_api::ChatEvent> for ChatEvent {
             Api::SourcesFound { sources } => Self::SourcesFound {
                 sources: convert_all(sources),
             },
-            Api::Finished { message, usage } => Self::Finished {
+            Api::Finished { message } => Self::Finished {
                 message: message.into(),
-                usage: usage.into(),
+            },
+            Api::Suggestions {
+                message_id,
+                suggestions,
+            } => Self::Suggestions {
+                message_id,
+                suggestions,
             },
             Api::Stopped { message } => Self::Stopped {
                 message: message.into(),

@@ -47,7 +47,9 @@ public final class ChatViewModel {
     /// Called when a new chat gets its id, so the window can show it as that chat.
     public var onCreated: ((String) -> Void)?
 
-    private var streaming: Task<Void, Never>?
+    /// The turn of the reply under way: only its own stream may end it (a finished reply's stream goes on for its
+    /// suggestions while the next question is sent).
+    private var replyTurn: String?
     /// The reply being streamed, to stop it; and whether Stop came before its stream opened.
     private var activeReply: ChatReply?
     private var stopRequested = false
@@ -149,7 +151,8 @@ public final class ChatViewModel {
         stopRequested = false
         let turnIds = (question: question.id, reply: reply.id)
         live = LiveReply()
-        streaming = Task { [weak self] in
+        replyTurn = reply.id
+        Task { [weak self] in
             await self?.stream(input, turnIds: turnIds)
         }
     }
@@ -180,14 +183,7 @@ public final class ChatViewModel {
     }
 
     private func stream(_ input: ChatInput, turnIds: (question: String, reply: String)) async {
-        defer {
-            live = nil
-            activeReply = nil
-            isStreaming = false
-            loadingModel = false
-            mcpApprovals.removeAll()
-            if let index = turns.firstIndex(where: { $0.id == turnIds.reply }) { turns[index].isStreaming = false }
-        }
+        defer { endReply(turnIds.reply) }
         do {
             let reply = try await client.streamChat(input)
             activeReply = reply
@@ -200,10 +196,15 @@ public final class ChatViewModel {
             setMessageId(reply.replyId, of: turnIds.reply)
             for try await event in reply.events {
                 switch event {
-                case .finished(let message, _):
+                case .finished(let message):
                     live?.finish()
                     await live?.waitUntilShown()
                     settle(message)
+                    // The reply is done; its stream stays open for its follow-ups while the next question can go.
+                    endReply(turnIds.reply)
+                case .suggestions(let messageId, let suggestions):
+                    guard let index = turns.firstIndex(where: { $0.messageId == messageId }) else { continue }
+                    turns[index].suggestions = suggestions
                 case .stopped(let message):
                     live?.showAll()
                     settle(message)
@@ -223,9 +224,23 @@ public final class ChatViewModel {
             endUnsaved(turnIds.reply)
             if !error.isCancellation { failure = error }
         } catch is CancellationError {
+            endUnsaved(turnIds.reply)
         } catch {
+            endUnsaved(turnIds.reply)
             failure = ClientError(code: .internal, detail: String(describing: error))
         }
+    }
+
+    /// The reply in turn `turnId` is over: the chat stops streaming, unless another reply has started since.
+    private func endReply(_ turnId: String) {
+        if let index = turns.firstIndex(where: { $0.id == turnId }) { turns[index].isStreaming = false }
+        guard replyTurn == turnId else { return }
+        replyTurn = nil
+        live = nil
+        activeReply = nil
+        isStreaming = false
+        loadingModel = false
+        mcpApprovals.removeAll()
     }
 
     private func setMessageId(_ messageId: String, of turnId: String) {
@@ -268,7 +283,12 @@ public final class ChatViewModel {
                     loaded[index].mentions = meetings.filter { loaded[index].mentionIds.contains($0.id) }
                 }
             }
-            turns = loaded
+            // A question just sent and its reply under way aren't saved yet: they stay, after the saved ones.
+            let saved = Set(loaded.compactMap(\.messageId))
+            let pending = turns.filter { turn in
+                !(turn.messageId.map(saved.contains) ?? false) && (turn.messageId == nil || turn.isStreaming)
+            }
+            turns = loaded + pending
         } catch let error as ClientError {
             if turns.isEmpty { failure = error }
         } catch {}

@@ -178,10 +178,11 @@ async fn run_chat(
             ChatEvent::SourcesFound { sources } => {
                 eprintln!("sources: {}", sources.len());
             }
-            ChatEvent::Finished { usage, .. } => {
+            ChatEvent::Finished { message } => {
                 println!();
-                eprintln!("[done: {usage:?}]");
+                eprintln!("[done: {:?}]", message.usage);
             }
+            ChatEvent::Suggestions { suggestions, .. } => eprintln!("follow-ups: {}", suggestions.join(" | ")),
             ChatEvent::Stopped { .. } => eprintln!("\n[stopped]"),
             ChatEvent::Failed { error, .. } => return Err(error),
         }

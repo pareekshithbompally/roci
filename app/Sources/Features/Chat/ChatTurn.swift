@@ -66,23 +66,4 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         error = message.error
         isStreaming = false
     }
-
-    /// Adds a streamed delta to the last part of `kind`, or starts one.
-    mutating func append(text: String, reasoning: Bool) {
-        switch (parts.last, reasoning) {
-        case (.text(let current)?, false): parts[parts.count - 1] = .text(current + text)
-        case (.reasoning(let current)?, true): parts[parts.count - 1] = .reasoning(current + text)
-        default: parts.append(reasoning ? .reasoning(text) : .text(text))
-        }
-    }
-
-    mutating func update(_ call: ToolCall) {
-        if let index = parts.firstIndex(where: {
-            if case .tool(let existing) = $0 { existing.id == call.id } else { false }
-        }) {
-            parts[index] = .tool(call)
-        } else {
-            parts.append(.tool(call))
-        }
-    }
 }

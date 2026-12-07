@@ -101,7 +101,8 @@ extension ChatEvent {
         case .reasoningDelta(let text): self = .reasoningDelta(text)
         case .toolCall(let call): self = .toolCall(ToolCall(call))
         case .sourcesFound(let sources): self = .sourcesFound(sources.map(WebSource.init))
-        case .finished(let message, let usage): self = .finished(ChatMessage(message), usage: TokenUsage(usage))
+        case .finished(let message): self = .finished(ChatMessage(message))
+        case .suggestions(let messageId, let suggestions): self = .suggestions(messageId: messageId, suggestions)
         case .stopped(let message): self = .stopped(ChatMessage(message))
         case .failed(let error, let message): self = .failed(ClientError(error), message: message.map(ChatMessage.init))
         }
