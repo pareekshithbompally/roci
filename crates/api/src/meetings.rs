@@ -412,8 +412,10 @@ impl Backend {
             models_dev: self.inner.models_dev.clone(),
             category: SUMMARY_USAGE.into(),
             session_id: Some(id.0.clone()),
+            provider: resolved.provider.clone(),
+            model: resolved.model_id.clone(),
         };
-        let analysis = analyze_meeting(&resolved, &model, &input, Some(&log)).await?;
+        let analysis = analyze_meeting(&model, &input, Some(&log)).await?;
         let summary = &analysis.summary;
         let data = SummarySections {
             key_discussion_points: summary.key_discussion_points.clone(),

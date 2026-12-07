@@ -1,16 +1,15 @@
-//! A reply's title and follow-ups: one short structured call to the chat's own model once the reply is done, given only the
-//! user's last message and the reply's text. Its failure is logged and gives none; the reply itself is never touched.
+//! A reply's title and follow-ups: one short structured call (`structured::generate_structured`, the one path every
+//! structured job takes) to the chat's own model once the reply is done, given only the user's last message and the
+//! reply's text. Its failure is logged and gives none; the reply itself is never touched.
 //!
 //! The output schema lives here too (the old chatExtras schema): the output holds exactly the fields a call asks for.
 
-use rig_agent::AgentBuilder;
-use rig_core::DynModel;
-use rig_core::operation::Completion;
-use rig_core::structured_output::json_in_text;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::TokenUsage;
+use crate::providers::ProviderModel;
+use crate::structured::{StructuredCall, generate_structured, make_chat_extras_schema};
 
 use crate::prompts::chat_extras::build_chat_extras_prompt;
 pub use crate::prompts::chat_extras::{ChatExtrasWant, SUGGESTION_COUNT, TITLE_RULES};
@@ -60,8 +59,8 @@ struct ExtrasOutput {
 }
 
 /// The reply's title and follow-ups from what the model sent; an empty follow-up fails the read.
-fn read_extras(text: &str) -> crate::Result<(Option<String>, Vec<String>)> {
-    let output: ExtrasOutput = json_in_text(text)?;
+fn read_extras(output: Value) -> crate::Result<(Option<String>, Vec<String>)> {
+    let output: ExtrasOutput = serde_json::from_value(output)?;
     let title = output.title.map(|t| tidy_title(t.trim())).filter(|t| !t.is_empty());
     let suggestions: Vec<String> = output
         .suggestions
@@ -77,7 +76,7 @@ fn read_extras(text: &str) -> crate::Result<(Option<String>, Vec<String>)> {
 
 /// Asks for exactly what `want` names; nothing (and no call) when both are off; never fails.
 pub async fn ask_chat_extras(
-    model: DynModel<Completion>,
+    model: &ProviderModel,
     want: ChatExtrasWant,
     personalization: Option<&PromptPersonalization>,
     question: &str,
@@ -86,30 +85,24 @@ pub async fn ask_chat_extras(
     if !want.title && !want.suggestions {
         return ChatExtras::default();
     }
-    let schema = match schemars::Schema::try_from(build_extras_schema(want)) {
-        Ok(schema) => schema,
-        Err(error) => {
-            tracing::error!("Title and follow-ups schema: {error}");
-            return ChatExtras::default();
-        }
+    let schema = make_chat_extras_schema(want);
+    let (instructions, prompt) = build_chat_extras_prompt(want, personalization, question, answer);
+    let call = StructuredCall {
+        model,
+        instructions,
+        prompt,
+        schema: &schema,
+        shorter: None,
     };
-    let (instructions, input) = build_chat_extras_prompt(want, personalization, question, answer);
-    let agent = AgentBuilder::new(model)
-        .preamble(instructions)
-        .output_schema_raw(schema)
-        .build();
-    let response = match agent.prompt(input).await {
-        Ok(response) => response,
-        Err(error) => {
-            tracing::error!("Title and follow-ups failed: {error}");
-            return ChatExtras::default();
-        }
+    let read = match generate_structured(&call, None).await {
+        Ok(reply) => read_extras(reply.output).map(|read| (read, reply.usage)),
+        Err(error) => Err(error),
     };
-    match read_extras(&response.output()) {
-        Ok((title, suggestions)) => ChatExtras {
+    match read {
+        Ok(((title, suggestions), usage)) => ChatExtras {
             title,
             suggestions,
-            usage: Some(response.usage.into()),
+            usage: Some(usage),
         },
         Err(error) => {
             tracing::error!("Title and follow-ups failed: {error}");
@@ -122,6 +115,14 @@ pub async fn ask_chat_extras(
 mod tests {
     use super::*;
     use rig_agent::test_utils::{MockCompletionModel, MockTurn};
+
+    fn chat_model(mock: &MockCompletionModel) -> ProviderModel {
+        ProviderModel {
+            model: mock.clone().into(),
+            settings: Default::default(),
+            schema_in_prompt: false,
+        }
+    }
 
     const BOTH: ChatExtrasWant = ChatExtrasWant {
         title: true,
@@ -194,7 +195,7 @@ mod tests {
             r#"{"title":"Q3 launch plan.","suggestions":["Who owns it?","What is at risk?","Draft the email","One too many"]}"#,
         );
         let extras = ask_chat_extras(
-            model.clone().into(),
+            &chat_model(&model),
             BOTH,
             None,
             "Plan the Q3 launch?",
@@ -216,7 +217,7 @@ mod tests {
     async fn gives_none_when_the_call_fails() {
         let model = MockCompletionModel::from_turns([MockTurn::error("rate limited")]);
         assert_eq!(
-            ask_chat_extras(model.into(), BOTH, None, "q", "a").await,
+            ask_chat_extras(&chat_model(&model), BOTH, None, "q", "a").await,
             ChatExtras::default()
         );
     }
@@ -229,7 +230,7 @@ mod tests {
             suggestions: false,
         };
         assert_eq!(
-            ask_chat_extras(model.clone().into(), none, None, "q", "a").await,
+            ask_chat_extras(&chat_model(&model), none, None, "q", "a").await,
             ChatExtras::default()
         );
         assert_eq!(model.request_count(), 0);

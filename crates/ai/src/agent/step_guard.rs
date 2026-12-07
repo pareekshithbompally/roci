@@ -80,7 +80,8 @@ pub fn list_run_steps(history: &[Arc<Message>], run_start: usize) -> Vec<StepCal
 }
 
 /// The model call's patch when it must answer: tools off, over `history` (the call's history, fitted). The note itself
-/// goes after the prompt: [`append_final_answer`].
+/// goes after the prompt: [`append_final_answer`]. The tools stay advertised: with none, Rig rewrites the history's tool
+/// calls as text, which every provider would then read flattened.
 pub fn guard_step(
     steps: &[StepCalls],
     max_tool_calls: usize,

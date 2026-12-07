@@ -15,30 +15,8 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 use crate::tools::ToolResult;
 
-/// Tokens a reply used: every model call summed, tool steps included.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct TokenUsage {
-    pub input_tokens: Option<u64>,
-    pub output_tokens: Option<u64>,
-    pub total_tokens: Option<u64>,
-    pub cache_read_tokens: Option<u64>,
-    pub cache_write_tokens: Option<u64>,
-    pub reasoning_tokens: Option<u64>,
-}
-
-impl From<rig_core::completion::Usage> for TokenUsage {
-    fn from(usage: rig_core::completion::Usage) -> Self {
-        Self {
-            input_tokens: usage.input_tokens,
-            output_tokens: usage.output_tokens,
-            total_tokens: usage.total_tokens,
-            cache_read_tokens: usage.cached_input_tokens,
-            cache_write_tokens: usage.cache_creation_input_tokens,
-            reasoning_tokens: usage.reasoning_tokens,
-        }
-    }
-}
+/// Tokens a reply used: every model call summed, tool steps included (the providers' one usage type).
+pub use crate::providers::TokenUsage;
 
 /// What the context window holds after a reply: its last model call's prompt (the cached part) and reply, in tokens.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

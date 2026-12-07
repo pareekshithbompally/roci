@@ -38,6 +38,7 @@ pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> Provide
     ProviderModel {
         model: model.into(),
         settings,
+        schema_in_prompt: false,
     }
 }
 

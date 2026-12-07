@@ -6,8 +6,6 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use jiff::tz::TimeZone;
-use rig_core::DynModel;
-use rig_core::operation::Completion;
 use roci_ai::agent::extras::ask_chat_extras;
 use roci_ai::agent::r#loop::{
     ATTACHMENT_SEND_KEY, ChatMessage, ChatRequest, HistoryFiles, read_message_text, stream_chat,
@@ -448,7 +446,8 @@ struct Reply {
     backend: Backend,
     chat: Chat,
     request: ChatRequest,
-    model: DynModel<Completion>,
+    /// The chat's model, bare: its title and follow-ups call.
+    model: ProviderModel,
     provider: String,
     model_id: String,
     reply_id: String,
@@ -619,7 +618,7 @@ impl Backend {
             },
             chat,
             request,
-            model: chosen.model.model,
+            model: chosen.model.bare(),
             provider: chosen.provider,
             model_id: chosen.model_id,
             reply_id,
@@ -750,6 +749,7 @@ impl Backend {
                 model: ProviderModel {
                     model: model.into(),
                     settings: CallSettings::default(),
+                    schema_in_prompt: false,
                 },
                 provider: ON_DEVICE_PROVIDER.into(),
                 model_id,
@@ -1126,7 +1126,7 @@ async fn run_reply(reply: Reply) {
         return;
     }
     let extras = tokio::select! {
-        extras = ask_chat_extras(model, want, Some(&personalization), &question, &answer) => extras,
+        extras = ask_chat_extras(&model, want, Some(&personalization), &question, &answer) => extras,
         () = cancel.cancelled() => return,
     };
     if let Some(usage) = &extras.usage {
@@ -1243,6 +1243,7 @@ mod tests {
             model: ProviderModel {
                 model: mock.into(),
                 settings: CallSettings::default(),
+                schema_in_prompt: false,
             },
             provider: "openai".into(),
             model_id: "mock".into(),

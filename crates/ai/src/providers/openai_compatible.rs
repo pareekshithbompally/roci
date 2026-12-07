@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use reqwest::Url;
 use rig_core::providers::openai::OpenAIConfig;
-use rig_core::providers::openai::wire::{Auth, Dialect, Quirks};
+use rig_core::providers::openai::wire::{Auth, Dialect, LLAMACPP, OPENROUTER, Quirks};
 use roci_core::models::registry::report::{ListedModel, ModelReport, is_empty_report, merge_reports, to_modalities};
 use roci_core::models::registry::sources::{
-    LOCAL_PROVIDER_PREFIX, LOCAL_SERVERS, LocalServerEntry, ResolvedModel, get_server_host, is_local_provider,
-    is_loopback, read_provider_credentials,
+    LOCAL_PROVIDER_PREFIX, LOCAL_SERVERS, LocalServerEntry, ResolvedModel, find_server_app, get_server_host,
+    is_local_provider, is_loopback, read_provider_credentials,
 };
 use roci_core::models::registry::spine::Modality;
 use roci_core::models::registry::{ModelProvider, SavedModel};
@@ -39,10 +39,35 @@ const OPENAI_COMPATIBLE: Dialect = {
     .with_quirks(quirks)
 };
 
+/// OpenRouter, on Rig's own dialect (its upstream's finish reasons, a schema with tools), still asking each stream for
+/// its usage, which the context gauge reads.
+const OPENROUTER_GATEWAY: Dialect = {
+    let mut dialect = OPENROUTER;
+    dialect.quirks.stream_include_usage = true;
+    dialect
+};
+
+/// Hosted OpenRouter's provider id, and the server app a user-run llama.cpp server is saved under.
+const OPENROUTER_PROVIDER: &str = "openrouter";
+const LLAMACPP_APP: &str = "llamacpp";
+
+/// The chat wire a server takes: Rig's own dialect for the servers it knows (a llama.cpp server, OpenRouter), the
+/// generic one for every other.
+fn dialect_for(resolved: &ResolvedModel) -> &'static Dialect {
+    let app = find_server_app(&resolved.provider, resolved.provider_config.server_app.as_deref());
+    if app.is_some_and(|app| app.id == LLAMACPP_APP) {
+        &LLAMACPP
+    } else if resolved.provider == OPENROUTER_PROVIDER {
+        &OPENROUTER_GATEWAY
+    } else {
+        &OPENAI_COMPATIBLE
+    }
+}
+
 /// The resolved model on its server; with `options.llama_server` every request also carries llama-server's progress and
 /// thinking-budget fields.
 pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> ProviderModel {
-    let model = OpenAIConfig::with_key(&OPENAI_COMPATIBLE, resolved.api_key.clone())
+    let model = OpenAIConfig::with_key(dialect_for(resolved), resolved.api_key.clone())
         .with_base_url(resolved.base_url.clone())
         .client()
         .chat(resolved.model_id.clone());
@@ -55,6 +80,7 @@ pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> Provide
     ProviderModel {
         model: model.into(),
         settings,
+        schema_in_prompt: false,
     }
 }
 

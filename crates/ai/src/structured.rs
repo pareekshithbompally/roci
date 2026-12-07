@@ -1,8 +1,10 @@
-//! Structured output: the one way every job that wants fields back asks a model. The schema it is given and its reply
-//! is read against come from one definition (`schema`); every provider holds the reply to that schema (cloud APIs
-//! natively, local servers and on-device models through schema-constrained decoding, and a server that ignores schemas
-//! with the schema in its instructions too); the usage of every reply received is recorded; failures become the crate's
-//! errors; and a prompt that didn't fit gets one shorter try. Meeting analysis (`analysis`) is built on it.
+//! Structured output: the one way every job that wants fields back asks a model (meeting analysis, a chat's title and
+//! follow-ups). The schema it is given and its reply is read against come from one definition (`schema`); every provider
+//! holds the reply to that schema (cloud APIs natively, local servers and on-device models through schema-constrained
+//! decoding, and a model whose replies drift from it with the schema in its instructions too); the reply's JSON is read
+//! wherever it sits in the text (fences, a sentence around it); a reply that isn't the JSON asked for gets one more try
+//! with the schema in the instructions; a prompt that didn't fit gets one shorter try; and the usage of every reply
+//! received is recorded.
 
 pub mod analysis;
 pub mod schema;
@@ -10,12 +12,10 @@ pub mod schema;
 use std::sync::Arc;
 
 use rig_core::completion::{CompletionRequest, Message};
-use roci_core::models::registry::sources::ResolvedModel;
+use rig_core::structured_output::json_in_text;
 use serde_json::Value;
 
-use crate::providers::{
-    ProviderModel, TokenUsage, extract_token_usage, ignores_schema, is_context_overflow, to_ai_error,
-};
+use crate::providers::{ProviderModel, TokenUsage, extract_token_usage, is_context_overflow, to_ai_error};
 use crate::{Error, Result};
 pub use schema::{Field, make_json_schema};
 
@@ -29,25 +29,28 @@ pub use schema::read_reply;
 /// What the titles & follow-ups call asks for (`prompts::chat_extras`).
 pub use crate::prompts::ChatExtrasWant;
 
-/// Where a call's usage is recorded: its category (`chat`, `summary`, `image` …) and the meeting or chat it belongs to.
+/// Where a call's usage is recorded: its category (`chat`, `summary`, `image` …), the meeting or chat it belongs to,
+/// and the provider and model that answered.
 #[derive(Clone)]
 pub struct UsageLog {
     pub store: roci_core::store::Store,
     pub models_dev: roci_core::models::ModelsDev,
     pub category: String,
     pub session_id: Option<String>,
+    pub provider: String,
+    pub model: String,
 }
 
 impl UsageLog {
-    async fn record(&self, resolved: &ResolvedModel, usage: &TokenUsage) {
+    async fn record(&self, usage: &TokenUsage) {
         roci_core::models::usage::log_usage(
             &self.store,
             &self.models_dev,
             roci_core::models::usage::UsageCall {
                 category: self.category.clone(),
                 session_id: self.session_id.clone(),
-                provider: Some(resolved.provider.clone()),
-                model: Some(resolved.model_id.clone()),
+                provider: Some(self.provider.clone()),
+                model: Some(self.model.clone()),
                 usage: Some(usage.to_core()),
                 reasoning_tokens: usage.reasoning_tokens.map(|n| i64::try_from(n).unwrap_or(i64::MAX)),
                 audio_seconds: None,
@@ -59,7 +62,6 @@ impl UsageLog {
 
 /// One structured call.
 pub struct StructuredCall<'a> {
-    pub resolved: &'a ResolvedModel,
     pub model: &'a ProviderModel,
     pub instructions: String,
     pub prompt: String,
@@ -85,23 +87,11 @@ fn insert_after_system(request: &mut CompletionRequest, message: Message) {
     request.chat_history.insert(at, Arc::new(message));
 }
 
-/// A reply's JSON read out of any code fences (`json` or none), trimmed.
-pub fn extract_json(text: &str) -> &str {
-    let text = text.strip_prefix("```").map_or(text, |rest| {
-        let rest = rest.strip_prefix("json").unwrap_or(rest);
-        let rest = rest.trim_start_matches(|c: char| c.is_whitespace() && c != '\n');
-        rest.strip_prefix('\n').unwrap_or(rest)
-    });
-    let trimmed_end = text.trim_end();
-    let text = trimmed_end
-        .strip_suffix("```")
-        .map_or(text, |rest| rest.strip_suffix('\n').unwrap_or(rest));
-    text.trim()
-}
-
-/// A failed call: whether it didn't fit (for the shorter retry), and the error.
+/// A failed call: what to try next (a shorter prompt for one that didn't fit, the schema in the instructions for a reply
+/// that wasn't the JSON asked for), and the error.
 struct Failed {
     overflow: bool,
+    unreadable: bool,
     error: Error,
 }
 
@@ -109,19 +99,25 @@ impl From<Error> for Failed {
     fn from(error: Error) -> Self {
         Failed {
             overflow: matches!(error, Error::ContextTooLong(_)),
+            unreadable: matches!(error, Error::InvalidOutput(_)),
             error,
         }
     }
 }
 
-async fn ask(call: &StructuredCall<'_>, prompt: &str, schema_json: &Value) -> Result<(Value, TokenUsage), Failed> {
+/// One call. `schema_in_prompt`: the schema goes into the instructions as well as the request.
+async fn ask(
+    call: &StructuredCall<'_>,
+    prompt: &str,
+    schema_json: &Value,
+    schema_in_prompt: bool,
+) -> Result<(Value, TokenUsage), Failed> {
     let schema =
         rig_core::schemars::Schema::try_from(schema_json.clone()).map_err(|e| Error::InvalidInput(e.to_string()))?;
     let mut request = CompletionRequest::new(prompt)
         .preamble(call.instructions.clone())
         .output_schema(schema);
-    let in_prompt = ignores_schema(call.resolved);
-    if in_prompt {
+    if schema_in_prompt {
         insert_after_system(
             &mut request,
             Message::system(crate::prompts::build_schema_in_prompt(schema_json)),
@@ -130,41 +126,37 @@ async fn ask(call: &StructuredCall<'_>, prompt: &str, schema_json: &Value) -> Re
     let request = call.model.settings.apply(request);
     let reply = call.model.model.call(request).await.map_err(|error| Failed {
         overflow: is_context_overflow(&error),
+        unreadable: false,
         error: to_ai_error(error),
     })?;
     let usage = extract_token_usage(&reply.usage);
-    let text = reply.text();
-    let json = if in_prompt { extract_json(&text) } else { text.trim() };
-    let output = serde_json::from_str(json).map_err(|e| Error::InvalidOutput(e.to_string()))?;
+    let output: Value = json_in_text(&reply.text()).map_err(|e| Error::InvalidOutput(e.to_string()))?;
+    if !output.is_object() {
+        return Err(Error::InvalidOutput("The model replied without the fields asked for.".into()).into());
+    }
     Ok((output, usage))
 }
 
 /// The call's reply read against its schema, with its usage recorded in `log` (a call that failed reports none). A
-/// prompt that didn't fit gets one more try with `call.shorter`.
+/// prompt that didn't fit gets one more try with `call.shorter`; a reply that wasn't the JSON asked for, one more try with
+/// the schema in the instructions.
 pub async fn generate_structured(call: &StructuredCall<'_>, log: Option<&UsageLog>) -> Result<StructuredReply> {
     let schema_json = make_json_schema(call.schema);
-    let first = ask(call, &call.prompt, &schema_json).await;
-    let (output, usage) = match first {
+    let in_prompt = call.model.schema_in_prompt;
+    let (output, usage) = match ask(call, &call.prompt, &schema_json, in_prompt).await {
         Ok(reply) => reply,
-        Err(failed) => {
-            let retry = if failed.overflow {
-                call.shorter.as_ref().and_then(|shorter| shorter())
-            } else {
-                None
-            };
-            match retry {
-                Some(prompt) => ask(call, &prompt, &schema_json).await.map_err(|f| f.error)?,
-                None => return Err(failed.error),
-            }
+        Err(failed) if failed.overflow => match call.shorter.as_ref().and_then(|shorter| shorter()) {
+            Some(prompt) => ask(call, &prompt, &schema_json, in_prompt).await.map_err(|f| f.error)?,
+            None => return Err(failed.error),
+        },
+        Err(failed) if failed.unreadable => {
+            tracing::warn!("Structured reply unreadable, asking again with the schema in the instructions");
+            ask(call, &call.prompt, &schema_json, true).await.map_err(|f| f.error)?
         }
+        Err(failed) => return Err(failed.error),
     };
     if let Some(log) = log {
-        log.record(call.resolved, &usage).await;
-    }
-    if !output.is_object() {
-        return Err(Error::InvalidOutput(
-            "The model replied without the fields asked for.".into(),
-        ));
+        log.record(&usage).await;
     }
     Ok(StructuredReply {
         output: read_reply(call.schema, &output),
@@ -192,34 +184,33 @@ mod tests {
     use super::*;
     use crate::providers::ProviderModel;
     use rig_core::test_utils::{MockCompletionModel, MockTurn};
-    use roci_core::models::registry::{ModelProvider, SavedModel};
     use serde_json::json;
 
     /// The JSON schemas zod wrote for the same definitions (`z.toJSONSchema(…, { target: 'draft-7' })`, made strict).
     const CHAT_EXTRAS_SCHEMA: &str = include_str!("structured/fixtures/chat_extras.json");
     const TITLE_SCHEMA: &str = include_str!("structured/fixtures/chat_title.json");
 
-    fn resolved(provider: &str, server_app: Option<&str>) -> ResolvedModel {
-        ResolvedModel {
-            model_id: "m".into(),
-            provider: provider.into(),
-            api_key: String::new(),
-            base_url: String::new(),
-            model: SavedModel::new("m"),
-            provider_config: ModelProvider {
-                server_app: server_app.map(str::to_string),
-                ..Default::default()
-            },
-        }
-    }
-
-    fn mock(turns: Vec<MockTurn>) -> (MockCompletionModel, ProviderModel) {
+    /// A mock model; `schema_in_prompt` as a provider whose replies drift from a schema (Ollama) is created.
+    fn mock(turns: Vec<MockTurn>, schema_in_prompt: bool) -> (MockCompletionModel, ProviderModel) {
         let model = MockCompletionModel::from_turns(turns);
         let provider_model = ProviderModel {
             model: model.clone().into(),
             settings: Default::default(),
+            schema_in_prompt,
         };
         (model, provider_model)
+    }
+
+    /// The system messages a request carried.
+    fn system_messages(request: &CompletionRequest) -> Vec<String> {
+        request
+            .chat_history
+            .iter()
+            .filter_map(|m| match &**m {
+                Message::System { content } => Some(content.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
@@ -236,25 +227,19 @@ mod tests {
         assert_eq!(title.to_string(), TITLE_SCHEMA.trim());
     }
 
-    #[test]
-    fn json_is_read_out_of_code_fences() {
-        assert_eq!(extract_json("```json\n{\"a\":1}\n```"), "{\"a\":1}");
-        assert_eq!(extract_json("```\n{\"a\":1}```"), "{\"a\":1}");
-        assert_eq!(extract_json("  {\"a\":1}  "), "{\"a\":1}");
-    }
-
     #[tokio::test]
     async fn a_reply_is_read_against_its_schema_with_its_schema_sent() {
-        let (mock, model) = mock(vec![MockTurn::text(
-            "{\"title\":\" Budget \",\"suggestions\":[\"More\", \"\"]}",
-        )]);
-        let resolved = resolved("openai", None);
+        let (mock, model) = mock(
+            vec![MockTurn::text(
+                "{\"title\":\" Budget \",\"suggestions\":[\"More\", \"\"]}",
+            )],
+            false,
+        );
         let schema = make_chat_extras_schema(ChatExtrasWant {
             title: true,
             suggestions: true,
         });
         let call = StructuredCall {
-            resolved: &resolved,
             model: &model,
             instructions: "Name it.".into(),
             prompt: "Hi".into(),
@@ -272,15 +257,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_server_that_ignores_schemas_gets_it_in_its_instructions_and_fenced_json_is_read() {
-        let (mock, model) = mock(vec![MockTurn::text("```json\n{\"title\":\"Budget\"}\n```")]);
-        let resolved = resolved("local:ollama", None);
+    async fn a_model_that_drifts_from_schemas_gets_it_in_its_instructions_and_json_is_read_out_of_prose() {
+        let (mock, model) = mock(
+            vec![MockTurn::text("Here it is:\n```json\n{\"title\":\"Budget\"}\n```")],
+            true,
+        );
         let schema = make_chat_extras_schema(ChatExtrasWant {
             title: true,
             suggestions: false,
         });
         let call = StructuredCall {
-            resolved: &resolved,
             model: &model,
             instructions: "Name it.".into(),
             prompt: "Hi".into(),
@@ -289,15 +275,7 @@ mod tests {
         };
         let reply = generate_structured(&call, None).await;
         assert_eq!(reply.map(|r| r.output).ok(), Some(json!({ "title": "Budget" })));
-        let sent = mock.requests().remove(0);
-        let system: Vec<String> = sent
-            .chat_history
-            .iter()
-            .filter_map(|m| match &**m {
-                Message::System { content } => Some(content.clone()),
-                _ => None,
-            })
-            .collect();
+        let system = system_messages(&mock.requests().remove(0));
         assert_eq!(system[0], "Name it.");
         assert_eq!(
             system[1],
@@ -315,14 +293,12 @@ mod tests {
             "This model's maximum context length is 8192 tokens.",
             "req_1",
         );
-        let (mock, model) = mock(vec![overflow, MockTurn::text("{\"title\":\"Short\"}")]);
-        let resolved = resolved("openai", None);
+        let (mock, model) = mock(vec![overflow, MockTurn::text("{\"title\":\"Short\"}")], false);
         let schema = make_chat_extras_schema(ChatExtrasWant {
             title: true,
             suggestions: false,
         });
         let call = StructuredCall {
-            resolved: &resolved,
             model: &model,
             instructions: String::new(),
             prompt: "long".into(),
@@ -334,23 +310,36 @@ mod tests {
         assert_eq!(mock.request_count(), 2);
     }
 
+    /// A reply that isn't the JSON asked for gets one more try with the schema in the instructions; a second such reply
+    /// is invalid output.
     #[tokio::test]
-    async fn a_reply_without_json_is_invalid_output() {
-        let (_, model) = mock(vec![MockTurn::text("Sorry, I can't.")]);
-        let resolved = resolved("openai", None);
+    async fn an_unreadable_reply_is_asked_again_with_the_schema_in_the_instructions() {
         let schema = make_chat_extras_schema(ChatExtrasWant {
             title: true,
             suggestions: false,
         });
-        let call = StructuredCall {
-            resolved: &resolved,
-            model: &model,
-            instructions: String::new(),
+        let ask = |model| StructuredCall {
+            model,
+            instructions: "Name it.".into(),
             prompt: "x".into(),
             schema: &schema,
             shorter: None,
         };
-        let error = generate_structured(&call, None).await.err().map(|e| e.code());
+        let (first, model) = mock(
+            vec![
+                MockTurn::text("Sorry, I can't."),
+                MockTurn::text("{\"title\":\"Budget\"}"),
+            ],
+            false,
+        );
+        let reply = generate_structured(&ask(&model), None).await;
+        assert_eq!(reply.map(|r| r.output).ok(), Some(json!({ "title": "Budget" })));
+        let requests = first.requests();
+        assert_eq!(system_messages(&requests[0]).len(), 1);
+        assert_eq!(system_messages(&requests[1]).len(), 2);
+
+        let (_, model) = mock(vec![MockTurn::text("Sorry."), MockTurn::text("Still no.")], false);
+        let error = generate_structured(&ask(&model), None).await.err().map(|e| e.code());
         assert_eq!(error, Some("invalid_output"));
     }
 }

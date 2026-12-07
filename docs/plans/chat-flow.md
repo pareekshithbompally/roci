@@ -93,9 +93,12 @@ rebuild.
 - **One structured path**: titles, follow-ups and meeting analysis all call `generate_structured`: tolerant JSON read
   (fences, prose), schema validation, rig's prompted output mode for providers that ignore schemas, one retry on bad
   JSON. Ollama Remote marked as ignoring schemas.
-- **Loop**: the final "answer now" step sends no tools (`active_tools([])`); `Finished` carries the finish reason, so a
-  reply cut by length is marked (worded in Swift in T5).
 - **Tests**: R1 tolerant-read table; routing table; retry-once on a malformed mock reply.
+- **Done 2026-12-08, decisions:** the final step keeps advertising its tools (with none, Rig rewrites the history's tool
+  calls as text for every provider, flattening it and breaking Anthropic's cache; the Ollama problem it was for was only
+  inferred). `num_ctx` is not set (the full window could exhaust a Mac's memory; set it per request if long Ollama
+  chats lose their instructions in testing). The cut-off reply (finish reason) moves to T5. `agent::TokenUsage` is now
+  the providers' one type (part of T6's duplicates).
 
 ## Tranche 4: no silent waits
 

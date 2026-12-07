@@ -10,6 +10,7 @@ pub mod groq;
 pub mod llama_local;
 pub mod llama_server;
 pub mod mistral;
+pub mod ollama;
 pub mod openai;
 pub mod openai_compatible;
 
@@ -180,6 +181,12 @@ pub struct TokenUsage {
     pub cache_read_tokens: Option<u64>,
     pub cache_write_tokens: Option<u64>,
     pub reasoning_tokens: Option<u64>,
+}
+
+impl From<Usage> for TokenUsage {
+    fn from(usage: Usage) -> Self {
+        extract_token_usage(&usage)
+    }
 }
 
 /// Full token usage from a Rig reply's usage.
@@ -386,6 +393,9 @@ pub struct Runtimes {
 pub struct ProviderModel {
     pub model: DynModel<Completion>,
     pub settings: CallSettings,
+    /// Its replies drift from a JSON schema it is sent (Ollama's models): structured calls write the schema into the
+    /// instructions as well (`structured`).
+    pub schema_in_prompt: bool,
 }
 
 impl ProviderModel {
@@ -393,14 +403,32 @@ impl ProviderModel {
         ProviderModel {
             model: model.into(),
             settings: CallSettings::default(),
+            schema_in_prompt: false,
+        }
+    }
+
+    /// The same model without its calls' settings, for a side call that isn't the chat's own (a reply's title and
+    /// follow-ups take neither its thinking level nor its web search).
+    pub fn bare(&self) -> ProviderModel {
+        ProviderModel {
+            model: self.model.clone(),
+            settings: CallSettings::default(),
+            schema_in_prompt: self.schema_in_prompt,
         }
     }
 }
 
 /// The Rig model for a resolved model. `options.web_search` picks OpenAI's Responses API; `options.llama_server` adds
-/// llama-server's own fields to every request. A server that ignores a JSON schema gets it in the instructions as well,
-/// which `structured` does (`ignores_schema`).
+/// llama-server's own fields to every request. A model whose replies drift from a JSON schema is marked so
+/// (`schema_in_prompt`).
 pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions, runtimes: &Runtimes) -> Result<ProviderModel> {
+    let mut model = create_wire(resolved, options, runtimes)?;
+    model.schema_in_prompt = ignores_schema(resolved);
+    Ok(model)
+}
+
+/// Each provider on its own client: one table.
+fn create_wire(resolved: &ResolvedModel, options: &ModelOptions, runtimes: &Runtimes) -> Result<ProviderModel> {
     match get_provider_type(&resolved.provider) {
         ProviderType::AppleIntelligence => {
             let apple = runtimes
@@ -436,15 +464,17 @@ pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions, runtimes: 
         ProviderType::Gemini => Ok(ProviderModel::plain(gemini::create_model(resolved))),
         ProviderType::Mistral => Ok(ProviderModel::plain(mistral::create_model(resolved))),
         ProviderType::Groq => Ok(ProviderModel::plain(groq::create_model(resolved))),
+        ProviderType::OpenaiCompatible if ollama::serves(resolved) => Ok(ollama::create_model(resolved)),
         ProviderType::OpenaiCompatible => Ok(openai_compatible::create_model(resolved, options)),
     }
 }
 
-/// Whether the provider is a server app that takes a JSON schema but doesn't hold its models' replies to it (Ollama):
-/// the schema then also goes into the instructions.
-pub fn ignores_schema(resolved: &ResolvedModel) -> bool {
-    find_server_app(&resolved.provider, resolved.provider_config.server_app.as_deref())
-        .is_some_and(|app| app.ignores_schema)
+/// Whether the provider takes a JSON schema but doesn't hold its models' replies to it (Ollama, on a server the user
+/// runs or hosted): the schema then also goes into the instructions.
+fn ignores_schema(resolved: &ResolvedModel) -> bool {
+    ollama::serves(resolved)
+        || find_server_app(&resolved.provider, resolved.provider_config.server_app.as_deref())
+            .is_some_and(|app| app.ignores_schema)
 }
 
 /// What a request carries beyond the caller's own: generation options, provider options and raw body fields.

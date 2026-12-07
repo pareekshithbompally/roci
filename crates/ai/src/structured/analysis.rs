@@ -288,7 +288,6 @@ pub struct AnalysisInput {
 /// A finished transcript → title, summary, action items, categories and knowledge, its usage recorded in `log` (the
 /// meeting it belongs to). `InvalidOutput` when the reply had no summary in it. Saves nothing.
 pub async fn analyze_meeting(
-    resolved: &ResolvedModel,
     model: &ProviderModel,
     input: &AnalysisInput,
     log: Option<&UsageLog>,
@@ -315,7 +314,6 @@ pub async fn analyze_meeting(
         Arc::new(move || Some(prompt_at(Some(limit)))) as Arc<dyn Fn() -> Option<String> + Send + Sync>
     });
     let call = StructuredCall {
-        resolved,
         model,
         instructions,
         prompt,
@@ -336,7 +334,6 @@ pub async fn analyze_meeting(
 mod tests {
     use super::*;
     use rig_core::test_utils::{MockCompletionModel, MockTurn};
-    use roci_core::models::registry::{ModelProvider, SavedModel};
     use serde_json::json;
 
     const ANALYSIS_SCHEMA: &str = include_str!("fixtures/analysis.json");
@@ -387,17 +384,6 @@ mod tests {
         assert_eq!(find_transcript_budget(Some(10), "abc"), Some(0));
     }
 
-    fn resolved() -> ResolvedModel {
-        ResolvedModel {
-            model_id: "m".into(),
-            provider: "openai".into(),
-            api_key: String::new(),
-            base_url: String::new(),
-            model: SavedModel::new("m"),
-            provider_config: ModelProvider::default(),
-        }
-    }
-
     #[tokio::test]
     async fn a_transcript_becomes_a_typed_analysis() {
         let reply = json!({
@@ -411,13 +397,14 @@ mod tests {
         let model = ProviderModel {
             model: mock.clone().into(),
             settings: Default::default(),
+            schema_in_prompt: false,
         };
         let input = AnalysisInput {
             transcript: "[00:01] You: Let's agree the budget.".into(),
             categories: vec!["Work".into()],
             ..Default::default()
         };
-        let analysis = analyze_meeting(&resolved(), &model, &input, None).await;
+        let analysis = analyze_meeting(&model, &input, None).await;
         let Ok(analysis) = analysis else {
             panic!("{analysis:?}");
         };
@@ -440,10 +427,9 @@ mod tests {
         let model = ProviderModel {
             model: mock.into(),
             settings: Default::default(),
+            schema_in_prompt: false,
         };
-        let error = analyze_meeting(&resolved(), &model, &AnalysisInput::default(), None)
-            .await
-            .err();
+        let error = analyze_meeting(&model, &AnalysisInput::default(), None).await.err();
         assert_eq!(error.map(|e| e.code()), Some("invalid_output"));
     }
 }
