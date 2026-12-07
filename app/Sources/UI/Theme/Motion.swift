@@ -11,12 +11,18 @@ public enum Motion {
     public static let shimmerPeriod: Double = 2
     /// One turn of the light round a working model's logo, seconds.
     public static let workingRingPeriod: Double = 1.5
-    /// A reply's text appearing as it streams, OpenCode's way: text shows as it arrives, and each new word fades in
-    /// once, from nothing to full, while what is already on screen holds still (`LiveReply`, `RevealFade`).
+    /// A reply's text appearing as it streams, measured from Claude's desktop app (a screen recording at 30 and 60 fps,
+    /// 2026-12-08): what has arrived is released in a chunk on an even beat, and each chunk brightens evenly from faint
+    /// to full, so about three chunks are fading at any moment: the glide (`LiveReply`, `RevealFade`).
     public enum Reveal {
-        /// A new word fades in from this opacity over this long, seconds (OpenCode: 0 to 1 over 180 ms, ease-out).
-        public static let fadeFrom: Double = 0
-        public static let fadeDuration: Double = 0.18
+        /// The beat chunks are released on, seconds (Claude: every 3 to 4 frames at 30 fps).
+        public static let chunkInterval: Double = 0.1
+        /// A new chunk starts at this opacity and brightens evenly to full over this long, seconds (Claude: about 14%,
+        /// about 300 ms).
+        public static let fadeFrom: Double = 0.15
+        public static let fadeDuration: Double = 0.3
+        /// The longest a frame may count: past it the clock counts as stopped (the reply went off screen). Seconds.
+        public static let longestFrame: Double = 0.25
     }
 
     /// How long a control shows that its action worked (Copy's check) before it returns.

@@ -68,19 +68,19 @@ rebuild.
 
 ## Tranche 2: gliding text
 
-**Done 2026-12-08, OpenCode's way** (after a paced reveal failed live: too fast, then a burst at the end, then lists
-flickering). Read from `sst/opencode` `packages/session-ui/src/components/` (`markdown-stream.ts`, `markdown-solid.tsx`,
-`markdown.css`):
+**Done 2026-12-08, measured from Claude's desktop app.** A paced reveal (too fast, then a burst, then flickering lists)
+and OpenCode's unpaced one (jarring) both failed live. A screen recording of Claude's app streaming a long reply,
+read frame by frame at 30 and 60 fps, showed:
 
-- **No pacing.** Text shows as it arrives (`LiveReply`).
-- **Only new words animate.** Each new word fades in once, 0 to full over 180 ms, ease-out (`Motion.Reveal`,
-  `RevealFade`); a word whose letters arrive in pieces fades from its first letter. Text already on screen never
-  changes.
-- **Only the text being written fades:** the paragraph, heading or quote, or a list's last item; never earlier items,
-  markers or finished blocks.
-- **Finished blocks parse once** (`MarkdownDocument`); only the open tail is parsed again.
-- **Unfinished marks are healed:** an open `**` or backtick is closed for display; a mark with nothing after it waits.
-- Reduce Motion: no fade. Only the live reply's view redraws.
+- **Chunks on an even beat:** whatever has arrived is released about every 100 ms (3, 3, 3, 4, 2, 4 frames apart at
+  30 fps), 1 to 7 words at a time. It is not slowed: about 150 to 200 characters a second, the model's speed.
+- **An even fade:** a chunk appears at about 14% brightness and brightens by the same step each frame to full in about
+  300 ms, so about three chunks are fading at once (newest faint, then grey, then white): the glide.
+
+Built as `LiveReply` (release on `Motion.Reveal.chunkInterval` 0.1 s, to the last whole word) and `RevealFade`
+(`fadeFrom` 0.15 to full over `fadeDuration` 0.3 s, linear). Kept from OpenCode: only the text being written fades (a
+list's last item, never earlier items or markers), finished blocks parse once, open `**` and backticks are healed.
+Reduce Motion: no fade. The demo (`--mock`) streams at about 220 characters a second.
 
 ## Tranche 3: providers and structured output
 

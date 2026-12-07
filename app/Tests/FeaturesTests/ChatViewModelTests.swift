@@ -78,25 +78,37 @@ import UI
         #expect(model.failure == nil)
     }
 
-    /// Text shows as it arrives, and a word fades in once from when it first showed, however its letters arrive; what is
-    /// already on screen holds still, and the clock stops once the last word has faded in.
-    @Test func streamedWordsShowAsTheyArriveAndFadeInOnce() {
+    /// As a fast model streams, what has arrived shows in chunks on an even beat, never mid-word, each chunk starting to
+    /// fade in; once the model is done the rest shows on the next beat and the clock stops after its fade.
+    @Test func streamedTextShowsInChunksOnAnEvenBeat() {
+        let live = LiveReply()
+        let word = "word "
+        let frame = 1.0 / 60
         var now = Date(timeIntervalSinceReferenceDate: 0)
-        let live = LiveReply(clock: { now })
-        live.receive(.textDelta("Hel"))
-        now += 0.05
-        live.receive(.textDelta("lo wor"))
-        now += 0.05
-        live.receive(.textDelta("ld"))
-        #expect(live.parts == [.text("Hello world")])
-        // " world" (6 characters) showed 0.05 s ago, "Hello" (5) 0.1 s ago: each word from its first letter.
-        let ages = live.ages(of: 0, at: now).map { ($0 * 100).rounded() / 100 }
-        #expect(ages == Array(repeating: 0.05, count: 6) + Array(repeating: 0.1, count: 5))
-        live.advance(to: now)
-        #expect(live.isMoving)
-        live.advance(to: now + Motion.Reveal.fadeDuration)
+        var shown = 0
+        var lastChange: Date?
+        for index in 0..<120 {
+            // About 300 characters a second, a few letters a frame, words split across frames.
+            live.receive(.textDelta(String(Array(String(repeating: word, count: 120))[index * 5..<index * 5 + 5])))
+            now += frame
+            live.advance(to: now)
+            let total = live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0
+            if total > shown {
+                if let lastChange { #expect(now.timeIntervalSince(lastChange) >= Motion.Reveal.chunkInterval - 1e-9) }
+                #expect(total.isMultiple(of: word.count), "a word was cut")
+                #expect(live.ages(of: 0, at: now).first == 0, "a new chunk didn't start fading in")
+                lastChange = now
+            }
+            shown = total
+        }
+        live.receive(.textDelta("end"))
+        live.finish()
+        for _ in 0..<Int((Motion.Reveal.chunkInterval + Motion.Reveal.fadeDuration) / frame) + 2 {
+            now += frame
+            live.advance(to: now)
+        }
+        #expect(live.parts == [.text(String(repeating: word, count: 120) + "end")])
         #expect(!live.isMoving)
-        #expect(live.ages(of: 0, at: now + Motion.Reveal.fadeDuration).isEmpty)
     }
 
     /// An open bold or code mark on the line being written is closed for now, so bold shows bold, never as stars; a

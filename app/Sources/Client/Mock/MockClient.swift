@@ -43,7 +43,8 @@ public final class MockClient: BackendClient {
 
     private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
 
-    /// The demo's reply, in the uneven chunks a fast model streams (about 800 characters a second with `demoChunkGap`).
+    /// The demo's reply, in the uneven chunks a model streams (about 220 characters a second with `demoChunkGap`, near what
+    /// Claude's desktop app was measured streaming at).
     static let demoReply: [String] = {
         let answer = """
             Here's where the launch stands, pulled from this week's standup and the design review.
@@ -73,7 +74,7 @@ public final class MockClient: BackendClient {
         }
         return chunks
     }()
-    static let demoChunkGap: Duration = .milliseconds(30)
+    static let demoChunkGap: Duration = .milliseconds(100)
 
     /// A question as the backend saves it: its text, files and mentioned meetings.
     static func question(_ input: ChatInput, id: String, at date: Date) -> ChatMessage {

@@ -175,6 +175,8 @@ public final class ChatViewModel {
     public func stopReply() {
         stopRequested = true
         activeReply?.stop()
+        // The model may be done already, its words still showing at the pace: Stop shows the rest now.
+        live?.showAll()
     }
 
     private func stream(_ input: ChatInput, turnIds: (question: String, reply: String)) async {
@@ -199,11 +201,14 @@ public final class ChatViewModel {
             for try await event in reply.events {
                 switch event {
                 case .finished(let message, _):
-                    await live?.waitUntilFaded()
+                    live?.finish()
+                    await live?.waitUntilShown()
                     settle(message)
                 case .stopped(let message):
+                    live?.showAll()
                     settle(message)
                 case .failed(let error, let message):
+                    live?.showAll()
                     if let message {
                         settle(message)
                     } else {
