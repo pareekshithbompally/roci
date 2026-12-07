@@ -111,6 +111,8 @@ pub struct HostStatus {
 /// How another agent's MCP config launches the app.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct McpLaunch {
+    /// The server's name in the agent's config.
+    pub name: String,
     pub command: String,
     pub args: Vec<String>,
 }
@@ -124,6 +126,7 @@ impl From<roci_api::McpHostView> for HostStatus {
             agents: status.agents.into_iter().map(Into::into).collect(),
             error: status.error,
             launch: view.launch.map(|launch| McpLaunch {
+                name: launch.name,
                 command: launch.command,
                 args: launch.args,
             }),
@@ -184,11 +187,14 @@ pub struct AgentStatus {
     pub config_path: String,
     /// The config couldn't be read; it won't be edited.
     pub problem: Option<String>,
+    /// The app can be added to it (installed, its config readable).
+    pub available: bool,
 }
 
 impl From<agents::AgentStatus> for AgentStatus {
     fn from(status: agents::AgentStatus) -> Self {
         Self {
+            available: status.is_available(),
             id: status.id.into(),
             installed: status.installed,
             registration: status.registration.into(),

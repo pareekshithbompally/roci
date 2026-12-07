@@ -8,7 +8,7 @@ extension McpHostStatus {
             clients: Int(value.clients),
             agents: value.agents.map(ConnectedAgent.init),
             error: value.error,
-            launch: value.launch.map { McpLaunch(command: $0.command, args: $0.args) }
+            launch: value.launch.map { McpLaunch(name: $0.name, command: $0.command, args: $0.args) }
         )
     }
 }

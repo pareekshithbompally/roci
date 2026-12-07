@@ -66,6 +66,13 @@ pub struct AgentStatus {
     pub problem: Option<String>,
 }
 
+impl AgentStatus {
+    /// The app can be added to it: installed, and its config readable.
+    pub fn is_available(&self) -> bool {
+        self.installed && self.problem.is_none()
+    }
+}
+
 /// What one register or unregister did.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -167,9 +174,14 @@ impl CodingAgents {
         Self { home, identity, runner }
     }
 
-    /// What another agent's config needs to launch us (Settings › manual setup): the command and its arguments.
-    pub fn get_manual_command(&self) -> (String, Vec<String>) {
-        (self.identity.command.clone(), vec![RELAY_ARG.to_string()])
+    /// What another agent's config needs to launch us (Settings › manual setup): the entry's name, the command and its
+    /// arguments.
+    pub fn get_manual_command(&self) -> (String, String, Vec<String>) {
+        (
+            self.identity.server_name.clone(),
+            self.identity.command.clone(),
+            vec![RELAY_ARG.to_string()],
+        )
     }
 
     // ── Status (reads only) ──

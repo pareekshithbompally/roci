@@ -53,6 +53,9 @@ extension MockClient {
         ]
         state.modelChoices[.chat] = demoChatChoices
         state.defaultModels.chatModel = "openai:gpt-4.1-mini"
+        state.codingAgents = [CodingAgentKind.claudeCode, .codex].map {
+            CodingAgent(id: $0, installed: true, registration: .none, configPath: "~/.\($0.rawValue)", available: true)
+        }
         return MockClient(state: state)
     }
 

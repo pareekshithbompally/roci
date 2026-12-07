@@ -25,10 +25,13 @@ public struct McpHostStatus: Sendable, Hashable {
 
 /// How another agent's MCP config launches the app ("Other agents": the command and its arguments).
 public struct McpLaunch: Sendable, Hashable {
+    /// The server's name in the agent's config.
+    public var name: String
     public var command: String
     public var args: [String]
 
-    public init(command: String, args: [String]) {
+    public init(name: String, command: String, args: [String]) {
+        self.name = name
         self.command = command
         self.args = args
     }

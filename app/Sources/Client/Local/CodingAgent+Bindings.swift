@@ -8,7 +8,8 @@ extension CodingAgent {
             installed: value.installed,
             registration: Registration(value.registration),
             configPath: value.configPath,
-            problem: value.problem
+            problem: value.problem,
+            available: value.available
         )
     }
 }

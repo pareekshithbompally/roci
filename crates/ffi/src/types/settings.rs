@@ -1027,3 +1027,35 @@ impl From<roci_core::integrations::reminders::RemindersPlan> for RemindersPlan {
         }
     }
 }
+
+/// Which documented link it is (Swift words each).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UrlActionKind {
+    Record,
+    Stop,
+    Ask,
+    Meeting,
+    Show,
+    Settings,
+}
+
+impl From<roci_core::integrations::url_actions::UrlActionKind> for UrlActionKind {
+    fn from(kind: roci_core::integrations::url_actions::UrlActionKind) -> Self {
+        use roci_core::integrations::url_actions::UrlActionKind as K;
+        match kind {
+            K::Record => Self::Record,
+            K::Stop => Self::Stop,
+            K::Ask => Self::Ask,
+            K::Meeting => Self::Meeting,
+            K::Show => Self::Show,
+            K::Settings => Self::Settings,
+        }
+    }
+}
+
+/// One documented link.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct UrlActionLink {
+    pub kind: UrlActionKind,
+    pub link: String,
+}

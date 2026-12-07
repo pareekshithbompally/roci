@@ -20,6 +20,36 @@ pub enum UrlAction {
     Meeting { id: String },
 }
 
+/// Which link a documented link is (Settings › Integrations › URL actions words each).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UrlActionKind {
+    Record,
+    Stop,
+    Ask,
+    Meeting,
+    Show,
+    Settings,
+}
+
+/// The question an `ask` link takes after `q=`, and a meeting link's id, as the documented links show them.
+const ASK_SUFFIX: &str = "ask?q=";
+const MEETING_ID_PLACEHOLDER: &str = "<id>";
+
+/// The app's links for other apps, in the order Settings lists them, built with the app's `scheme`.
+pub fn list_url_action_links(scheme: &str) -> Vec<(UrlActionKind, String)> {
+    [
+        (UrlActionKind::Record, "record".to_string()),
+        (UrlActionKind::Stop, "stop".to_string()),
+        (UrlActionKind::Ask, ASK_SUFFIX.to_string()),
+        (UrlActionKind::Meeting, format!("meeting/{MEETING_ID_PLACEHOLDER}")),
+        (UrlActionKind::Show, "show".to_string()),
+        (UrlActionKind::Settings, "settings".to_string()),
+    ]
+    .into_iter()
+    .map(|(kind, path)| (kind, format!("{scheme}://{path}")))
+    .collect()
+}
+
 /// The action `url` asks for, when it is one of the app's links (`scheme`, case ignored); None for anything else.
 pub fn parse_url_action(url: &str, scheme: &str) -> Option<UrlAction> {
     let url = Url::parse(url.trim()).ok()?;
@@ -83,6 +113,26 @@ mod tests {
         ];
         for (url, action) in cases {
             assert_eq!(parse_url_action(url, "roci"), action, "{url}");
+        }
+    }
+
+    // T2: every link Settings documents parses to its own action, once its question or meeting id is filled in.
+    #[test]
+    fn documented_links_parse_to_their_actions() {
+        for (kind, link) in list_url_action_links("roci") {
+            let filled = link
+                .replace(MEETING_ID_PLACEHOLDER, "m1")
+                .replace(ASK_SUFFIX, "ask?q=hi");
+            let action = parse_url_action(&filled, "roci").unwrap_or_else(|| panic!("{link}"));
+            let parsed = match action {
+                UrlAction::Record => UrlActionKind::Record,
+                UrlAction::Stop => UrlActionKind::Stop,
+                UrlAction::Ask { .. } => UrlActionKind::Ask,
+                UrlAction::Meeting { .. } => UrlActionKind::Meeting,
+                UrlAction::Show => UrlActionKind::Show,
+                UrlAction::Settings => UrlActionKind::Settings,
+            };
+            assert_eq!(parsed, kind, "{link}");
         }
     }
 }

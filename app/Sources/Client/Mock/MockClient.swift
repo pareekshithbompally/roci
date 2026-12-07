@@ -1120,7 +1120,7 @@ public final class MockClient: BackendClient {
     public func getMcpHostStatus() async -> McpHostStatus {
         McpHostStatus(
             listening: true, clients: 0, agents: [],
-            launch: McpLaunch(command: "/Applications/Roci.app/Contents/MacOS/Roci", args: ["mcp"]))
+            launch: McpLaunch(name: "roci", command: "/Applications/Roci.app/Contents/MacOS/Roci", args: ["mcp"]))
     }
 
     public func listCodingAgents() async throws -> [CodingAgent] {
@@ -1142,7 +1142,8 @@ public final class MockClient: BackendClient {
     private func setRegistration(_ agent: CodingAgentKind, _ registration: Registration) -> CodingAgent {
         store.withLock { state in
             let status = CodingAgent(
-                id: agent, installed: true, registration: registration, configPath: "~/.\(agent.rawValue)")
+                id: agent, installed: true, registration: registration, configPath: "~/.\(agent.rawValue)",
+                available: true)
             if let index = state.codingAgents.firstIndex(where: { $0.id == agent }) {
                 state.codingAgents[index] = status
             } else {

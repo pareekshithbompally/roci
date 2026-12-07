@@ -35,6 +35,7 @@ public final class SettingsViewModel {
     public let storage: StorageViewModel
     public let mcp: McpViewModel
     public let personalization: PersonalizationViewModel
+    public let integrations: IntegrationsViewModel
 
     public init(
         client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
@@ -51,6 +52,7 @@ public final class SettingsViewModel {
         storage = StorageViewModel(client: client, system: system)
         mcp = McpViewModel(client: client)
         personalization = PersonalizationViewModel(client: client)
+        integrations = IntegrationsViewModel(client: client, system: system)
     }
 
     /// Loads every pane at once when Settings first opens, so switching panes finds their data there.
@@ -63,7 +65,10 @@ public final class SettingsViewModel {
         async let storage: Void = storage.load()
         async let mcp: Void = mcp.load()
         async let personalization: Void = personalization.load()
-        _ = await (general, providers, defaultModels, notifications, onDevice, storage, mcp, personalization)
+        async let integrations: Void = integrations.load()
+        _ = await (
+            general, providers, defaultModels, notifications, onDevice, storage, mcp, personalization, integrations
+        )
     }
 }
 

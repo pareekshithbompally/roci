@@ -21,6 +21,8 @@ pub struct McpHostView {
 /// The command and arguments another agent's MCP config runs to reach the app ("Other agents").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpLaunch {
+    /// The server's name in the agent's config.
+    pub name: String,
     pub command: String,
     pub args: Vec<String>,
 }
@@ -234,8 +236,8 @@ impl Backend {
         McpHostView {
             status: self.inner.mcp.host.get_status(),
             launch: self.inner.mcp.agents.as_ref().map(|agents| {
-                let (command, args) = agents.get_manual_command();
-                McpLaunch { command, args }
+                let (name, command, args) = agents.get_manual_command();
+                McpLaunch { name, command, args }
             }),
         }
     }

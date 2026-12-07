@@ -43,3 +43,15 @@ pub fn run_mcp_relay(app_data: String, launcher: Arc<dyn AppLauncher>) -> Result
 pub fn parse_url_action(url: String, scheme: String) -> Option<UrlAction> {
     roci_core::integrations::url_actions::parse_url_action(&url, &scheme).map(Into::into)
 }
+
+/// The app's links for other apps, in the order Settings › Integrations lists them, built with the app's `scheme`.
+#[uniffi::export]
+pub fn list_url_action_links(scheme: String) -> Vec<UrlActionLink> {
+    roci_core::integrations::url_actions::list_url_action_links(&scheme)
+        .into_iter()
+        .map(|(kind, link)| UrlActionLink {
+            kind: kind.into(),
+            link,
+        })
+        .collect()
+}

@@ -25,6 +25,7 @@ public struct SettingsPaneView: View {
         case .mcp: McpSettingsView(model: model.mcp, header: header)
         case .personalization: PersonalizationSettingsView(model: model.personalization, header: header)
         case .notifications: NotificationsSettingsView(model: model.notifications, header: header)
+        case .integrations: IntegrationsSettingsView(model: model.integrations, system: model.system, header: header)
         case .shortcuts: ShortcutsSettingsView(header: header)
         case .about: AboutSettingsView(system: model.system, pane: .about)
         default:

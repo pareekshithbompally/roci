@@ -190,7 +190,7 @@ enum ModelWords {
         return facts
     }
 
-    static func step(_ step: SetupStep) -> String {
+    @MainActor static func step(_ step: SetupStep) -> String {
         switch step {
         case .addApiKey(_, let title): String(localized: "Add \(title) API key")
         case .download(_, let bytes):
