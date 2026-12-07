@@ -957,3 +957,73 @@ impl From<roci_core::integrations::apple_notes::AppleNote> for AppleNote {
         }
     }
 }
+
+/// A reminder the app found in the Reminders list.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FoundReminder {
+    pub reminder_id: String,
+    pub url: Option<String>,
+    pub completed: bool,
+}
+
+impl From<FoundReminder> for roci_core::integrations::reminders::FoundReminder {
+    fn from(found: FoundReminder) -> Self {
+        Self {
+            reminder_id: found.reminder_id,
+            url: found.url,
+            completed: found.completed,
+        }
+    }
+}
+
+/// An all-day due date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct DueDay {
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+}
+
+/// A reminder to create (no `reminder_id`) or update.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReminderWrite {
+    pub reminder_id: Option<String>,
+    pub title: String,
+    pub notes: Option<String>,
+    pub url: String,
+    pub due: Option<DueDay>,
+    pub completed: bool,
+}
+
+/// What the app does to the Reminders list: the writes, then the deletes (reminder ids).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RemindersPlan {
+    pub list_id: String,
+    pub writes: Vec<ReminderWrite>,
+    pub deletes: Vec<String>,
+}
+
+impl From<roci_core::integrations::reminders::RemindersPlan> for RemindersPlan {
+    fn from(plan: roci_core::integrations::reminders::RemindersPlan) -> Self {
+        Self {
+            list_id: plan.list_id,
+            writes: plan
+                .writes
+                .into_iter()
+                .map(|write| ReminderWrite {
+                    reminder_id: write.reminder_id,
+                    title: write.title,
+                    notes: write.notes,
+                    url: write.url,
+                    due: write.due.map(|due| DueDay {
+                        year: due.year,
+                        month: due.month,
+                        day: due.day,
+                    }),
+                    completed: write.completed,
+                })
+                .collect(),
+            deletes: plan.deletes,
+        }
+    }
+}

@@ -681,6 +681,19 @@ public final class LocalClient: BackendClient {
         }
     }
 
+    @concurrent public func syncReminders(
+        found: [FoundReminder], scheme: String, pullOnly: Bool
+    ) async throws -> RemindersPlan? {
+        try await ClientError.mapping {
+            try await backend.syncReminders(found: found.map(\.bindings), scheme: scheme, pullOnly: pullOnly)
+                .map(RemindersPlan.init)
+        }
+    }
+
+    @concurrent public func importRemindersSent(_ todoIds: [String]) async throws {
+        try await ClientError.mapping { try await backend.importRemindersSent(todoIds: todoIds) }
+    }
+
     @concurrent public func makeAppleNote(meetingId: String) async throws -> AppleNote? {
         try await ClientError.mapping { try await backend.makeAppleNote(meetingId: meetingId).map(AppleNote.init) }
     }

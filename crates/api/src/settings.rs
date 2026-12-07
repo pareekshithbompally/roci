@@ -11,6 +11,7 @@ use roci_core::integrations::apple_notes::{AppleNote, make_apple_note};
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
+use roci_core::integrations::reminders::{self, FoundReminder, RemindersPlan};
 use roci_core::meetings::call_detection;
 use roci_core::meetings::call_links::fill_call_links;
 use roci_core::models::registry::SavedModel;
@@ -270,6 +271,24 @@ impl Backend {
 
     pub async fn update_integration(&self, kind: IntegrationKind, change: IntegrationChange) -> ApiResult<()> {
         Ok(core_settings::update_integration(self.store(), kind, change).await?)
+    }
+
+    /// One Reminders sync: completion made in Reminders (`found`, the list's reminders as the Mac app read them) comes
+    /// back to the to-dos, then, unless `pull_only`, the writes and deletes that bring the list in line. None while the
+    /// switch is off or no list is chosen. `scheme` is the app's, which tags each reminder with its to-do's link.
+    pub async fn sync_reminders(
+        &self,
+        found: Vec<FoundReminder>,
+        scheme: String,
+        pull_only: bool,
+    ) -> ApiResult<Option<RemindersPlan>> {
+        let setting = self.get_integration(IntegrationKind::Reminders).await?;
+        Ok(reminders::sync_reminders(self.store(), &setting, found, &scheme, &self.inner.app_name, pull_only).await?)
+    }
+
+    /// The to-dos the Mac app had marked as sent to Reminders (its old state), handed over once.
+    pub async fn import_reminders_sent(&self, todo_ids: Vec<String>) -> ApiResult<()> {
+        Ok(reminders::import_sent_todos(self.store(), todo_ids).await?)
     }
 
     /// The Apple Notes note for a saved meeting, when the Notes switch exports it (on, and the meeting created after it

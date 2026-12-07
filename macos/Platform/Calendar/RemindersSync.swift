@@ -2,9 +2,9 @@ import Client
 import EventKit
 import Foundation
 
-/// Two-way to-do ↔ Reminders sync while the integration is on: to-dos go to the chosen list, tagged with a
-/// `<scheme>://todo/<id>` link; completion made in Reminders comes back. A to-do's reminder is created once: one the
-/// user deleted in Reminders isn't re-created on a later edit.
+/// The Reminders side of the to-do ↔ Reminders sync (ADR 0011). Rust decides what goes where (which to-dos get a
+/// reminder, completion coming back, what is removed) and keeps what was sent; this reads the chosen list and applies
+/// Rust's plan with EventKit.
 actor RemindersSync {
     struct ListChoice: Sendable, Hashable, Identifiable {
         let id: String
@@ -13,18 +13,14 @@ actor RemindersSync {
 
     private let client: any BackendClient
     private let eventKit: EventKitStore
-    private let tagPrefix: String
-    private let appName: String
-    /// To-dos that have had a reminder, kept between runs.
-    private var sent: Set<String>
-    private static let sentKey = "remindersSentTodoIds"
+    private let scheme: String
+    /// Where the app kept the sent to-dos before Rust did; handed to Rust once, then removed.
+    private static let oldSentKey = "remindersSentTodoIds"
 
-    init(client: any BackendClient, eventKit: EventKitStore, scheme: String, appName: String) {
+    init(client: any BackendClient, eventKit: EventKitStore, scheme: String) {
         self.client = client
         self.eventKit = eventKit
-        tagPrefix = scheme + "://todo/"
-        self.appName = appName
-        sent = Set(UserDefaults.standard.stringArray(forKey: Self.sentKey) ?? [])
+        self.scheme = scheme
     }
 
     /// The Reminders lists to choose from.
@@ -51,75 +47,66 @@ actor RemindersSync {
         }
     }
 
-    /// Sends every to-do to the list: creates reminders for to-dos never sent, updates the rest, and deletes the
-    /// reminders of to-dos that are gone. Then pulls completion back.
+    /// Brings the list in line with the to-dos (and completion back from it).
     func reconcile() async {
-        guard let listId = await readyList(), let todos = await allTodos() else { return }
-        await pull(listId: listId, todos: todos)
-        let ids = Set(todos.map(\.id))
-        eventKit.sync { store in
-            guard let list = store.calendar(withIdentifier: listId) else { return }
-            var tagged = tagged(in: list, store: store)
-            for todo in todos {
-                let existing = tagged.removeValue(forKey: todo.id)
-                guard existing != nil || (!sent.contains(todo.id) && !todo.completed) else { continue }
-                let reminder = existing ?? EKReminder(eventStore: store)
-                reminder.calendar = list
-                reminder.title = todo.text
-                reminder.notes = todo.meetingTitle.map { "From “\($0)” in \(appName)" }
-                reminder.url = URL(string: tagPrefix + todo.id)
-                reminder.dueDateComponents = todo.dueDate.flatMap(Self.day)
-                reminder.isCompleted = todo.completed
-                try? store.save(reminder, commit: false)
-                sent.insert(todo.id)
-            }
-            for (todoId, reminder) in tagged where !ids.contains(todoId) {
-                try? store.remove(reminder, commit: false)
-            }
-            try? store.commit()
-        }
-        UserDefaults.standard.set(Array(sent), forKey: Self.sentKey)
+        await sync(pullOnly: false)
     }
 
     /// Completion changed in Reminders → the matching to-dos.
     func pull() async {
-        guard let listId = await readyList(), let todos = await allTodos() else { return }
-        await pull(listId: listId, todos: todos)
+        await sync(pullOnly: true)
     }
 
-    private func pull(listId: String, todos: [TodoItem]) async {
-        let states = eventKit.sync { store -> [String: Bool] in
-            guard let list = store.calendar(withIdentifier: listId) else { return [:] }
-            return tagged(in: list, store: store).mapValues(\.isCompleted)
+    private func sync(pullOnly: Bool) async {
+        guard eventKit.access(to: .reminder) == .authorized,
+            let listId = try? await client.getIntegration(.reminders).listId
+        else { return }
+        await handOverOldState()
+        let found = eventKit.sync { store in
+            store.calendar(withIdentifier: listId).map { reminders(in: $0, store: store) } ?? []
         }
-        for todo in todos {
-            if let completed = states[todo.id], completed != todo.completed {
-                try? await client.setTodoCompleted(id: todo.id, completed: completed)
+        let states = found.map {
+            FoundReminder(reminderId: $0.calendarItemIdentifier, url: $0.url?.absoluteString, completed: $0.isCompleted)
+        }
+        guard let plan = try? await client.syncReminders(found: states, scheme: scheme, pullOnly: pullOnly),
+            !plan.writes.isEmpty || !plan.deletes.isEmpty
+        else { return }
+        apply(plan, found: found)
+    }
+
+    /// Writes and deletes the plan's reminders in one commit.
+    private func apply(_ plan: RemindersPlan, found: [EKReminder]) {
+        let byId = Dictionary(found.map { ($0.calendarItemIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
+        eventKit.sync { store in
+            guard let list = store.calendar(withIdentifier: plan.listId) else { return }
+            for write in plan.writes {
+                let reminder = write.reminderId.flatMap { byId[$0] } ?? EKReminder(eventStore: store)
+                reminder.calendar = list
+                reminder.title = write.title
+                reminder.notes = write.notes
+                reminder.url = URL(string: write.url)
+                reminder.dueDateComponents = write.due.map {
+                    DateComponents(year: $0.year, month: $0.month, day: $0.day)
+                }
+                reminder.isCompleted = write.completed
+                try? store.save(reminder, commit: false)
             }
-        }
-    }
-
-    /// The list to sync with, or nil when the integration is off or access is gone.
-    private func readyList() async -> String? {
-        guard let setting = try? await client.getIntegration(.reminders),
-            setting.enabled, let listId = setting.listId, eventKit.access(to: .reminder) == .authorized
-        else { return nil }
-        return listId
-    }
-
-    private func allTodos() async -> [TodoItem]? {
-        var items: [TodoItem] = []
-        while true {
-            guard let page = try? await client.listTodos(completed: nil, limit: 500, offset: items.count) else {
-                return nil
+            for id in plan.deletes {
+                if let reminder = byId[id] { try? store.remove(reminder, commit: false) }
             }
-            items += page.items
-            if page.items.isEmpty || items.count >= page.total { return items }
+            try? store.commit()
         }
     }
 
-    /// The tagged reminders in `list`, by to-do id. Runs on the store's queue.
-    private nonisolated func tagged(in list: EKCalendar, store: EKEventStore) -> [String: EKReminder] {
+    /// Hands the sent to-dos the app kept in `UserDefaults` to Rust, once.
+    private func handOverOldState() async {
+        guard let ids = UserDefaults.standard.stringArray(forKey: Self.oldSentKey) else { return }
+        guard (try? await client.importRemindersSent(ids)) != nil else { return }
+        UserDefaults.standard.removeObject(forKey: Self.oldSentKey)
+    }
+
+    /// Every reminder in `list`. Runs on the store's queue.
+    private nonisolated func reminders(in list: EKCalendar, store: EKEventStore) -> [EKReminder] {
         let found = Mutexed<[EKReminder]>([])
         let done = DispatchSemaphore(value: 0)
         store.fetchReminders(matching: store.predicateForReminders(in: [list])) { reminders in
@@ -127,19 +114,7 @@ actor RemindersSync {
             done.signal()
         }
         done.wait()
-        var byTodo: [String: EKReminder] = [:]
-        for reminder in found.value {
-            guard let url = reminder.url?.absoluteString, url.hasPrefix(tagPrefix) else { continue }
-            byTodo[String(url.dropFirst(tagPrefix.count))] = reminder
-        }
-        return byTodo
-    }
-
-    /// "YYYY-MM-DD…" → an all-day due date.
-    private static func day(_ text: String) -> DateComponents? {
-        let parts = text.prefix(10).split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return DateComponents(year: parts[0], month: parts[1], day: parts[2])
+        return found.value
     }
 }
 

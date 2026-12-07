@@ -815,6 +815,27 @@ impl Backend {
         Ok(self.inner.update_integration(kind.into(), change.into()).await?)
     }
 
+    /// One Reminders sync: completion in `found` comes back to the to-dos; then, unless `pull_only`, what to write and
+    /// delete in the list. None while the switch is off or no list is chosen.
+    pub async fn sync_reminders(
+        &self,
+        found: Vec<FoundReminder>,
+        scheme: String,
+        pull_only: bool,
+    ) -> Result<Option<RemindersPlan>, ApiError> {
+        let found = found.into_iter().map(Into::into).collect();
+        Ok(self
+            .inner
+            .sync_reminders(found, scheme, pull_only)
+            .await?
+            .map(Into::into))
+    }
+
+    /// The to-dos the app had marked as sent to Reminders (its old state), handed over once.
+    pub async fn import_reminders_sent(&self, todo_ids: Vec<String>) -> Result<(), ApiError> {
+        Ok(self.inner.import_reminders_sent(todo_ids).await?)
+    }
+
     /// The Apple Notes note for a saved meeting, when the Notes switch exports it; the app writes it.
     pub async fn make_apple_note(&self, meeting_id: String) -> Result<Option<AppleNote>, ApiError> {
         Ok(self.inner.make_apple_note(meeting_id).await?.map(Into::into))

@@ -204,6 +204,11 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws
     /// The Apple Notes note for a saved meeting, when the Notes switch exports it; nil otherwise.
     func makeAppleNote(meetingId: String) async throws -> AppleNote?
+    /// One Reminders sync: completion in `found` comes back to the to-dos; then, unless `pullOnly`, what to write and
+    /// delete in the list. nil while the switch is off or no list is chosen. `scheme` tags each reminder.
+    func syncReminders(found: [FoundReminder], scheme: String, pullOnly: Bool) async throws -> RemindersPlan?
+    /// The to-dos the app had marked as sent to Reminders (its old `UserDefaults` state), handed over once.
+    func importRemindersSent(_ todoIds: [String]) async throws
     func getStorageSettings() async throws -> StorageSettings
     /// Sets a class's keeping period; what is now too old is removed.
     func updateStorage(_ change: StorageChange) async throws

@@ -1264,6 +1264,13 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.integrations[kind] ?? IntegrationSetting() }
     }
 
+    public func syncReminders(found: [FoundReminder], scheme: String, pullOnly: Bool) async throws -> RemindersPlan? {
+        try enter()
+        return nil
+    }
+
+    public func importRemindersSent(_ todoIds: [String]) async throws { try enter() }
+
     public func makeAppleNote(meetingId: String) async throws -> AppleNote? {
         try enter()
         return nil

@@ -4,4 +4,5 @@ pub mod apple_notes;
 pub mod calendar;
 pub mod hex;
 pub mod notifications;
+pub mod reminders;
 pub mod url_actions;
