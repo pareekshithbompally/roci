@@ -175,6 +175,8 @@ public final class ChatViewModel {
     public func stopReply() {
         stopRequested = true
         activeReply?.stop()
+        // The model may be done already, its words still showing at the reading pace: Stop shows the rest now.
+        live?.showAll()
     }
 
     private func stream(_ input: ChatInput, turnIds: (question: String, reply: String)) async {

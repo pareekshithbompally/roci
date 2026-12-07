@@ -78,39 +78,36 @@ import UI
         #expect(model.failure == nil)
     }
 
-    /// A burst from a fast model shows at a steady reading pace, a whole word at a time, each new word fading in; it
-    /// never stalls, and once the reply is done it shows whole within its finishing time.
-    @Test func streamedTextShowsAtAReadingPace() {
+    /// A fast model sends the whole reply at once and finishes: it still shows at the reading pace to its last word, a
+    /// whole word at a time, each new word fading in, never stalling and never bursting at the end.
+    @Test func streamedTextShowsAtAReadingPaceToTheEnd() {
         let live = LiveReply()
         let word = "word "
-        // Under the catch-up threshold: a steady pace throughout.
+        // Under the catch-up threshold: one steady pace throughout.
         let words = String(repeating: word, count: 80)
         live.receive(.textDelta(words))
+        live.finish()
         let frame = 1.0 / 60
         var now = Date(timeIntervalSinceReferenceDate: 0)
         var shown = 0
         var still = 0
-        for _ in 0..<120 {
+        var frames = 0
+        while live.isMoving, frames < 3600 {
             now += frame
+            frames += 1
             live.advance(to: now)
             let total = live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0
             still = total > shown ? 0 : still + 1
             // Words show whole, so a frame may add none; a quarter second without one is a stall.
-            #expect(Double(still) * frame < Motion.Reveal.longestFrame, "it stalled")
+            #expect(Double(still) * frame < Motion.Reveal.longestFrame || total == words.count, "it stalled")
+            #expect(total - shown <= word.count + Int(Motion.Reveal.rate * frame) + 1, "it burst ahead of the pace")
             #expect(total.isMultiple(of: word.count), "a word was cut")
             if total > shown { #expect(live.ages(of: 0, at: now).first == 0, "a new word didn't start fading in") }
             shown = total
         }
-        // Two seconds at the reading pace (easing up from the least), not the model's speed.
-        #expect(Double(shown) >= Motion.Reveal.minRate * 2)
-        #expect(Double(shown) <= Motion.Reveal.rate * 2 + Double(word.count))
-        live.finish()
-        for _ in 0..<Int((Motion.Reveal.finishWithin + Motion.Reveal.fadeDuration) / frame) + 1 {
-            now += frame
-            live.advance(to: now)
-        }
-        #expect(!live.isMoving)
         #expect(live.parts == [.text(words)])
+        // The reading pace, not the model's speed: it took about as long as the words take to read at it.
+        #expect(Double(frames) * frame >= Double(words.count) / Motion.Reveal.rate)
     }
 
     @Test func aFailedReplyShowsItsError() async {

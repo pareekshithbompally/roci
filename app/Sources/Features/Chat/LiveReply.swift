@@ -18,8 +18,8 @@ final class LiveReply {
     @ObservationIgnored private var waiting: [ChatEvent] = []
     @ObservationIgnored private var pace = RevealPace()
     @ObservationIgnored private var lastTick: Date?
-    /// Once the reply is done: when what's left must have shown.
-    @ObservationIgnored private var deadline: Date?
+    /// The model is done: what's left keeps the same pace, and a word still arriving shows whole.
+    @ObservationIgnored private var finished = false
     @ObservationIgnored private var drained: [CheckedContinuation<Void, Never>] = []
     /// When each text part's characters showed: each step's range of the part, and its time. Only the steps still
     /// fading in are kept.
@@ -33,13 +33,16 @@ final class LiveReply {
         isMoving = true
     }
 
-    /// The reply is done: what's left shows within `Motion.Reveal.finishWithin`, and at the latest just after it, even
-    /// if the clock stopped (the reply went off screen).
+    /// The model is done: what's left keeps showing at the same reading pace. Only when the clock has stopped (the reply
+    /// went off screen) does it all show at once.
     func finish() {
-        deadline = (lastTick ?? Date()).addingTimeInterval(Motion.Reveal.finishWithin)
+        finished = true
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Motion.Reveal.finishWithin + Motion.Reveal.longestFrame))
-            self?.showAll()
+            while let self, self.isMoving {
+                try? await Task.sleep(for: .seconds(Motion.Reveal.longestFrame))
+                let stopped = self.lastTick.map { Date().timeIntervalSince($0) > Motion.Reveal.longestFrame } ?? true
+                if stopped { self.showAll() }
+            }
         }
     }
 
@@ -62,9 +65,8 @@ final class LiveReply {
         let elapsed = min(
             lastTick.map { now.timeIntervalSince($0) } ?? Motion.Reveal.firstFrame, Motion.Reveal.longestFrame)
         lastTick = now
-        let budget = pace.budget(
-            backlog: Double(backlog), elapsed: elapsed, remaining: deadline.map { max($0.timeIntervalSince(now), 0) })
-        pace.spend(reveal(budget: budget, finishing: deadline != nil, at: now))
+        let budget = pace.budget(backlog: Double(backlog), elapsed: elapsed)
+        pace.spend(reveal(budget: budget, finishing: finished, at: now))
         settle(at: now)
     }
 
@@ -188,16 +190,16 @@ final class LiveReply {
 
 /// The pace text shows at: a steady reading pace (`Motion.Reveal.rate`) whatever the model's speed, easing toward a
 /// short lag behind what has arrived, never slower than the least speed while text waits; a little faster only past a
-/// long backlog; once the model is done, what's left catches up by the deadline. The speed eases toward its target, so
-/// it never jumps.
+/// long backlog. The model finishing changes nothing: what's left shows at the same pace. The speed eases toward its
+/// target, so it never jumps.
 struct RevealPace {
     /// Characters a second.
     private(set) var rate: Double = 0
     /// Characters earned and not shown yet (a word waits until it fits).
     private var carry: Double = 0
 
-    /// Characters that may show this frame. `remaining`: seconds until the deadline, once the reply is done.
-    mutating func budget(backlog: Double, elapsed: Double, remaining: Double?) -> Double {
+    /// Characters that may show this frame.
+    mutating func budget(backlog: Double, elapsed: Double) -> Double {
         guard backlog > 0 else {
             rate = 0
             carry = 0
@@ -209,7 +211,6 @@ struct RevealPace {
         let target = min(max(backlog / Motion.Reveal.targetLag, Motion.Reveal.minRate), ceiling)
         rate += (target - rate) * min(1, elapsed * Motion.Reveal.response)
         rate = max(rate, Motion.Reveal.minRate)
-        if let remaining { rate = max(rate, backlog / max(remaining, elapsed)) }
         carry += rate * elapsed
         return carry
     }

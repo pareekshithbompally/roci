@@ -25,8 +25,6 @@ public enum Motion {
         public static let catchUpRate: Double = 120
         /// How quickly the pace follows its target, per second.
         public static let response: Double = 6
-        /// Once the model is done, what's left catches up within this, seconds (OpenHands' follow-up: within a second).
-        public static let finishWithin: Double = 1
         /// Each newly shown word fades in from this opacity over this long, seconds.
         public static let fadeFrom: Double = 0.15
         public static let fadeDuration: Double = 0.28
