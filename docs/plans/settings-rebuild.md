@@ -305,6 +305,10 @@ Raw usage exists in Rust (`models/usage.rs`: totals, per model / use case, day o
 **Phase 3b done** (2026-12-08): `139ccd88`. Report, prices, part page and tools in Rust (`crates/api/src/usage.rs`,
 `SetModelPrice`); the Analytics screen. Left: Phase 3c (Shortcuts, About), review, UI tests.
 
+**Phase 3c done** (2026-12-08): Shortcuts name the app (`f09d10e7`); acknowledgements (`fbd62afc`); review and its 16
+fixes with the balanced test set (`55cea464`); `docs/reviews/settings-phase-3.md`. **Settings rebuild complete**
+except the items listed under Open in that review.
+
 ### Phase 3 checklist
 - [ ] P1/P3/P4 as 1a for Analytics and Integrations; Reminders sync state no longer in `UserDefaults`
 - [ ] P2 Patch tests for price and integration changes; old-data fixture includes saved prices and reminders state
