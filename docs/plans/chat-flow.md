@@ -68,22 +68,19 @@ rebuild.
 
 ## Tranche 2: gliding text
 
-**Goal.** Text arrives at one steady, readable speed on every provider, word by word, new words fading in.
+**Done 2026-12-08, OpenCode's way** (after a paced reveal failed live: too fast, then a burst at the end, then lists
+flickering). Read from `sst/opencode` `packages/session-ui/src/components/` (`markdown-stream.ts`, `markdown-solid.tsx`,
+`markdown.css`):
 
-- **Swift owns pacing, in one place.** `LiveReply` (`@Observable`, Features/Chat) holds the arrived and shown text of the
-  one streaming reply; only its view observes it. A reveal clock on the display (`TimelineView(.animation)`, paused when
-  nothing waits) advances the shown cursor by `rate × frame time`.
-- **Adaptive rate**, tokens in `Motion.reveal`: target lag behind arrived text, rest and ceiling rates, catch-up ceiling
-  past a backlog, finish-within on `Finished`. Big chunks spread evenly, fast models are capped, slow ones never stall.
-- **Word boundaries**: show up to the last space before the cursor; hold an unclosed `**`, backtick or `[` briefly.
-- **Fade-in**: a kit `TextRenderer` fades newly shown runs (marked with a custom text attribute); Reduce Motion reveals
-  whole sentences with no fade. APIs checked against Apple's docs before use.
-- **Incremental markdown**: `MarkdownDocument` keeps closed blocks and re-parses only the open tail; `MarkdownView` takes
-  blocks.
-- **Rust** sends deltas as they come (no holding); `Finished` stays after the save (T1), and the reveal finishes on its
-  own clock, so the save never shows as a stall.
-- **Tests**: S1 pacing rule with an injected clock (rate bounded, never stalls, finishes within its token). Kit previews
-  for the renderer.
+- **No pacing.** Text shows as it arrives (`LiveReply`).
+- **Only new words animate.** Each new word fades in once, 0 to full over 180 ms, ease-out (`Motion.Reveal`,
+  `RevealFade`); a word whose letters arrive in pieces fades from its first letter. Text already on screen never
+  changes.
+- **Only the text being written fades:** the paragraph, heading or quote, or a list's last item; never earlier items,
+  markers or finished blocks.
+- **Finished blocks parse once** (`MarkdownDocument`); only the open tail is parsed again.
+- **Unfinished marks are healed:** an open `**` or backtick is closed for display; a mark with nothing after it waits.
+- Reduce Motion: no fade. Only the live reply's view redraws.
 
 ## Tranche 3: providers and structured output
 
