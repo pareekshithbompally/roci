@@ -104,6 +104,28 @@ pub enum Event {
         current: u64,
         total: u64,
     },
+    /// A dictation moved to `state` at `started_at_ms`.
+    DictationStateChanged {
+        id: String,
+        state: crate::transcription::dictation_session::DictationState,
+        started_at_ms: i64,
+    },
+    /// A dictation's voice bands (low, middle, high) in dBFS, about 60 times a second while it records.
+    DictationBandsMeasured { id: String, bands: [f32; 3] },
+    /// A dictation's live text moved on: settled words, then the ones still being revised.
+    DictationTextChanged {
+        id: String,
+        committed: String,
+        tentative: String,
+    },
+    /// A dictation's live text stopped; its recording will be transcribed whole at Stop.
+    DictationLiveLost { id: String },
+    /// A dictation ended: how, and its text (empty unless it ended `Box` or `Send`).
+    DictationEnded {
+        id: String,
+        ending: crate::transcription::dictation_session::DictationEnding,
+        text: String,
+    },
 
     // speech
     /// Read-aloud started a chunk of text: the `index`th chunk (`text`) of the reply the caller numbered `request_id`.

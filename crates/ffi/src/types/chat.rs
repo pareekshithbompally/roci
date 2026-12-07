@@ -403,6 +403,33 @@ pub enum Event {
         current: u64,
         total: u64,
     },
+    /// A dictation moved to `state` at `started_at_ms`.
+    DictationStateChanged {
+        id: String,
+        state: super::DictationState,
+        started_at_ms: i64,
+    },
+    /// A dictation's voice bands (low, middle, high) in dBFS, about 60 times a second while it records.
+    DictationBandsMeasured {
+        id: String,
+        bands: Vec<f32>,
+    },
+    /// A dictation's live text moved on.
+    DictationTextChanged {
+        id: String,
+        committed: String,
+        tentative: String,
+    },
+    /// A dictation's live text stopped; its recording will be transcribed whole at Stop.
+    DictationLiveLost {
+        id: String,
+    },
+    /// A dictation ended: how, and its text (empty unless it ended `Box` or `Send`).
+    DictationEnded {
+        id: String,
+        ending: super::DictationEnding,
+        text: String,
+    },
 
     // speech
     /// Read-aloud started the `index`th chunk of reply `request_id`.
@@ -521,6 +548,34 @@ impl From<core_events::Event> for Event {
                 meeting_id,
                 current,
                 total,
+            },
+            Core::DictationStateChanged {
+                id,
+                state,
+                started_at_ms,
+            } => Self::DictationStateChanged {
+                id,
+                state: state.into(),
+                started_at_ms,
+            },
+            Core::DictationBandsMeasured { id, bands } => Self::DictationBandsMeasured {
+                id,
+                bands: bands.to_vec(),
+            },
+            Core::DictationTextChanged {
+                id,
+                committed,
+                tentative,
+            } => Self::DictationTextChanged {
+                id,
+                committed,
+                tentative,
+            },
+            Core::DictationLiveLost { id } => Self::DictationLiveLost { id },
+            Core::DictationEnded { id, ending, text } => Self::DictationEnded {
+                id,
+                ending: ending.into(),
+                text,
             },
             Core::SpeechChunkStarted {
                 request_id,

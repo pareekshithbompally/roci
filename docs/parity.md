@@ -225,7 +225,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | # | Old feature | New location | Status |
 |---|---|---|---|
 | P162 | Mic button (shown when a speech model is ready; disabled while recording on iPhone) | Features/Chat/Components (Voice) | todo |
-| P163 | Voice pill: live transcript (committed and tentative words), Horizon waveform line, ✕ cancel, clock, Stop (words go into the box), Send | Features/Chat/Components (Voice) | todo |
+| P163 | Voice pill: live transcript (committed and tentative words), Horizon waveform line, ✕ cancel, clock, Stop (words go into the box), Send | Features/Chat/Voice, Components/ChatComposer | done |
 | P164 | Endings: "Transcribing…", "Couldn't transcribe", "Didn't catch anything", "Live text stopped" note | Features/Chat/Components (Voice) | todo |
 | P165 | Live transcript scroll-back that resumes following the newest words | Features/Chat/Components (Voice) | todo |
 | P166 | Haptic tap when the words land | Features/Chat/Components (Voice) | todo |

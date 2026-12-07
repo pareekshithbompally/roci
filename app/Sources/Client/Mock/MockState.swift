@@ -50,6 +50,13 @@ public struct MockState: Sendable {
     public var codingAgents: [CodingAgent] = []
     public var calendarEvents: [CalendarEvent] = []
     public var recorder: RecorderState = .idle
+    /// The dictation running now, until it ends.
+    public var dictationId: String?
+    /// What a dictation hears: band frames (dBFS: low, middle, high) and its words (none ends it `empty`).
+    public var dictationBands: [[Float]] = [[-42, -50, -58], [-24, -30, -46], [-30, -36, -52]]
+    public var dictationText = "Dictated text"
+    /// Stop leaves the dictation transcribing, for a cancel to end it.
+    public var dictationWaitsInTranscribing = false
     public var permissions: [PermissionKind: PermissionState] = [.microphone: .ready, .systemAudio: .ready]
     public var notificationStatus: NotificationStatus = .authorized
     public var liveDraft = LiveDraft(meetingId: nil, entries: [], live: false, reason: "", partial: [])

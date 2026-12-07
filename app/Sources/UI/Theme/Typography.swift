@@ -18,6 +18,12 @@ public enum Typography {
     public static let title1 = Font.system(size: 22, weight: .semibold)
     /// The landing greeting: 26 on a 32 line.
     public static let greeting = Font.system(size: 26, weight: .semibold)
+    /// Live dictation: the words as they're spoken, larger than the reply they'll become (title2 regular, 17 on 26).
+    public static let spoken = Font.system(size: 17)
+    public static let spokenLineHeight: CGFloat = 26
+    public static let spokenLineSpacing: CGFloat = 6
+    /// Figures beside a control (dictation's clock): callout with even-width digits.
+    public static let figure = callout.monospacedDigit()
     public static let monospaced = Font.system(size: 12.5, design: .monospaced)
     /// Code in a reply (blocks, inline, a tool's output): one size, the callout step, on a 16 line.
     public static let code = Font.system(size: 12, design: .monospaced)

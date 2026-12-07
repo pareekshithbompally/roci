@@ -14,7 +14,8 @@ mod level;
 #[cfg(target_os = "macos")]
 mod lid;
 mod live;
-mod microphone;
+mod mic_holder;
+pub(crate) mod microphone;
 mod mixdown;
 mod pause;
 pub mod permissions;
@@ -38,6 +39,7 @@ use tokio::runtime::Handle;
 
 pub use echo::Signal;
 pub use live::{LiveAudioSender, LiveChunk, get_echo_signals};
+pub use mic_holder::MicHolder;
 pub use tracks::MeetingSource;
 
 use crate::events::Event;
@@ -46,6 +48,9 @@ use crate::meetings::records::{MeetingCreateInput, MeetingStatus, list_meetings_
 use crate::meetings::{self, MeetingId};
 use crate::store::Store;
 use crate::{Error, Result};
+pub(crate) use capture::{POLL_INTERVAL, To16k};
+pub(crate) use mic_holder::DictationHold;
+use mic_holder::require_microphone;
 use permissions::PermissionKind;
 use recorder::{Recorder, Sources};
 use recovery::recover_recording;
@@ -211,6 +216,7 @@ pub async fn start_recording(
     options: RecordingOptions,
     live: Option<LiveAudioSender>,
 ) -> Result<RecordingStart> {
+    require_microphone(MicHolder::Meeting)?;
     #[cfg(not(target_os = "macos"))]
     if options.source != CaptureSource::Microphone {
         return Err(Error::InvalidInput("this device records the microphone only".into()));

@@ -1,4 +1,5 @@
 import Bindings
+import Foundation
 
 extension AppEvent {
     init(_ value: ApiEvent) {
@@ -46,6 +47,14 @@ extension AppEvent {
             self = .liveTextUpdated(meetingId: id, committed: committed, tentative: tentative)
         case .transcriptionProgressed(let id, let current, let total):
             self = .transcriptionProgressed(meetingId: id, current: Int(current), total: Int(total))
+        case .dictationStateChanged(let id, let state, let startedAtMs):
+            self = .dictationStateChanged(id: id, state: DictationState(state), startedAt: Date(unixMs: startedAtMs))
+        case .dictationBandsMeasured(let id, let bands): self = .dictationBandsMeasured(id: id, bands: bands)
+        case .dictationTextChanged(let id, let committed, let tentative):
+            self = .dictationTextChanged(id: id, committed: committed, tentative: tentative)
+        case .dictationLiveLost(let id): self = .dictationLiveLost(id: id)
+        case .dictationEnded(let id, let ending, let text):
+            self = .dictationEnded(id: id, ending: DictationEnding(ending), text: text)
         case .speechChunkStarted(let requestId, let index, let text):
             self = .speechChunkStarted(requestId: requestId, index: Int(index), text: text)
         case .speechFinished(let requestId): self = .speechFinished(requestId: requestId)

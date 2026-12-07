@@ -1,6 +1,7 @@
 //! Dictation capture behind one interface: record-then-transcribe, or live engine text as it's spoken. The microphone
-//! is whoever captures it (the app hands its 16 kHz mono slices to `feed_audio`); this keeps the clip beside the stream
-//! so that, if the stream is refused or breaks, the clip is transcribed whole and nothing said is lost.
+//! is whoever captures it (`dictation_session` hands its 16 kHz mono slices to `feed_audio`); this keeps the clip
+//! beside the stream so that, if the stream is refused or breaks, the clip is transcribed whole and nothing said is
+//! lost.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -25,8 +26,8 @@ pub type OnText = Arc<dyn Fn(LiveText) + Send + Sync>;
 /// Says once that the stream was lost, so the screen can say the clip will be transcribed instead.
 pub type OnLost = Arc<dyn Fn() + Send + Sync>;
 
-/// A dictation's clip as text; its usage row carries the dictation's id. No speech is an error.
-pub async fn transcribe_dictation_clip(
+/// A dictation's clip as text; its usage row carries the dictation's id. No speech is no text.
+pub(crate) async fn transcribe_dictation_clip(
     job: &SpeechJob,
     store: &Store,
     samples: &[f32],
@@ -37,7 +38,7 @@ pub async fn transcribe_dictation_clip(
         store,
         samples,
         Some(dictation_id),
-        Silence::Error,
+        Silence::Empty,
         &TranscribeOptions::default(),
     )
     .await?;

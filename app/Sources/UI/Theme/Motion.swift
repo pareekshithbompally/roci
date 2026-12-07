@@ -49,3 +49,73 @@ extension View {
         environment(\.motionHeld, held)
     }
 }
+
+extension Motion {
+    /// Dictation's voice pill (the old app's `animations.config.ts` voice and `motion.config.ts`): its motions, its
+    /// poses, the beats of what waits for what, and how long it holds after capture ends. Under Reduce Motion every
+    /// voice motion is one short fade (`reduced`), with no travel.
+    public enum Voice {
+        /// The pill and the composer it stands in for cross over on this, in and out: it starts at once and lands
+        /// softly.
+        public static let softIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.34)
+        public static let softOut = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.26)
+        /// A beat at the line's end (clock and buttons, a message) appearing and leaving.
+        public static let fadeIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.15)
+        public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.12)
+        /// Reduce Motion: the one short fade, seconds.
+        public static let reducedDuration = 0.16
+        public static let reduced = Animation.easeInOut(duration: reducedDuration)
+
+        /// Seconds after a phase starts: the old end beat has gone before the new one comes in; the pill owns the
+        /// return before the chrome around the composer trails in.
+        public static let controlInBeat = 0.1
+        public static let chromeInBeat = 0.6
+
+        /// `animation`, or the reduced fade under Reduce Motion.
+        public static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation {
+            reduceMotion ? reduced : animation
+        }
+
+        /// Where something stands: its opacity, scale and offset.
+        public struct Pose: Sendable {
+            public let opacity: Double
+            public let scale: CGFloat
+            public let x: CGFloat
+            public let y: CGFloat
+
+            init(opacity: Double, scale: CGFloat = 1, x: CGFloat = 0, y: CGFloat = 0) {
+                self.opacity = opacity
+                self.scale = scale
+                self.x = x
+                self.y = y
+            }
+        }
+
+        /// In place: the pill, a beat at the line's end, the chrome around the composer.
+        public static let settled = Pose(opacity: 1)
+        /// The pill: just below its slot (where it enters from, and where it goes when the words go into the box);
+        /// toward the conversation (where it goes when they're sent); faded, with no travel (Reduce Motion).
+        public static let pillCollapsed = Pose(opacity: 0, scale: 0.97, y: 10)
+        public static let pillLifted = Pose(opacity: 0, y: -16)
+        public static let faded = Pose(opacity: 0)
+        /// A beat at the line's end: in from the right, out to the left.
+        public static let beatEnterFrom = Pose(opacity: 0, x: 6)
+        public static let beatLeaveTo = Pose(opacity: 0, x: -4)
+        /// Chrome around the composer (the greeting, the empty-chat note) steps away from it while the pill is up.
+        public static let chromeAbove = Pose(opacity: 0, y: -8)
+        public static let chromeBelow = Pose(opacity: 0, y: 8)
+
+        /// How long the pill stays after capture ends, by how it ended, seconds: a short beat into the box, none for a
+        /// send (it leaves with the message) or a cancel, long enough to read a message otherwise.
+        public enum Hold {
+            public static let box = 0.2
+            public static let send = 0.0
+            public static let empty = 1.0
+            public static let failed = 1.1
+            public static let cancelled = 0.0
+        }
+
+        /// The live words show at most this many lines, the oldest fading out at the top.
+        public static let liveTextLines = 6
+    }
+}

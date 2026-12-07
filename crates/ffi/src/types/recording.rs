@@ -1,7 +1,7 @@
 //! Recording and transcription: Record, the recorder's state, the live draft, dictations and speech models.
 
 use roci_core::recording::{self as core_recording, permissions};
-use roci_core::transcription::{catalog, dictations, meeting_live, track};
+use roci_core::transcription::{catalog, dictation_session, dictations, meeting_live, track};
 
 use super::convert_all;
 
@@ -271,6 +271,68 @@ impl From<dictations::DictationsListResult> for DictationsListResult {
         Self {
             items: convert_all(result.items),
             total: result.total,
+        }
+    }
+}
+
+/// Where a dictation is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DictationState {
+    /// The microphone is opening.
+    Starting,
+    /// The microphone is delivering audio.
+    Recording,
+    /// The microphone is closed and the words are being finished.
+    Transcribing,
+}
+
+impl From<dictation_session::DictationState> for DictationState {
+    fn from(state: dictation_session::DictationState) -> Self {
+        match state {
+            dictation_session::DictationState::Starting => Self::Starting,
+            dictation_session::DictationState::Recording => Self::Recording,
+            dictation_session::DictationState::Transcribing => Self::Transcribing,
+        }
+    }
+}
+
+/// What Stop does with a dictation's words: puts them in the box, or sends them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DictationIntent {
+    Box,
+    Send,
+}
+
+impl From<DictationIntent> for dictation_session::DictationIntent {
+    fn from(intent: DictationIntent) -> Self {
+        match intent {
+            DictationIntent::Box => Self::Box,
+            DictationIntent::Send => Self::Send,
+        }
+    }
+}
+
+/// How a dictation ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DictationEnding {
+    Box,
+    Send,
+    /// Nothing was said.
+    Empty,
+    /// The microphone never delivered, or transcription failed.
+    Failed,
+    /// Cancelled, or stopped before the microphone delivered.
+    Cancelled,
+}
+
+impl From<dictation_session::DictationEnding> for DictationEnding {
+    fn from(ending: dictation_session::DictationEnding) -> Self {
+        match ending {
+            dictation_session::DictationEnding::Box => Self::Box,
+            dictation_session::DictationEnding::Send => Self::Send,
+            dictation_session::DictationEnding::Empty => Self::Empty,
+            dictation_session::DictationEnding::Failed => Self::Failed,
+            dictation_session::DictationEnding::Cancelled => Self::Cancelled,
         }
     }
 }

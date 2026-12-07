@@ -76,6 +76,34 @@ public struct ShellView: View {
         } message: { item in
             Text(deleteMessage(item))
         }
+        .confirmationDialog(
+            model.voice.micSwitch.map { VoiceCopy.switchQuestion($0.holder) } ?? "",
+            isPresented: Binding(
+                get: { model.voice.micSwitch != nil }, set: { if !$0 { model.voice.dismissSwitch() } }),
+            presenting: model.voice.micSwitch
+        ) { _ in
+            Button(VoiceCopy.switchMic) { Task { await model.voice.confirmSwitch() } }
+            Button("Cancel", role: .cancel) { model.voice.dismissSwitch() }
+        } message: { request in
+            Text(request.reason)
+        }
+        .alert(
+            VoiceCopy.startFailed,
+            isPresented: Binding(get: { model.voice.failure != nil }, set: { if !$0 { model.voice.failure = nil } }),
+            presenting: model.voice.failure
+        ) { failure in
+            switch failure.recovery {
+            case .openSettings(let pane):
+                Button(VoiceCopy.openSettings) { model.openSettings(pane) }
+            default:
+                if failure.code == .micDenied {
+                    Button(VoiceCopy.openSystemSettings) { model.system.openSettings(.microphone) }
+                }
+            }
+            Button("OK", role: .cancel) {}
+        } message: { failure in
+            Text(failure.text)
+        }
     }
 
     @ViewBuilder private var detail: some View {
@@ -124,7 +152,7 @@ public struct ShellView: View {
     private func chat(_ chat: ChatViewModel) -> some View {
         ChatView(
             model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
-            recorder: model.recorder, focusRequest: model.composerFocusRequest
+            recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice
         ) {
             Task { await model.toggleRecording() }
         }

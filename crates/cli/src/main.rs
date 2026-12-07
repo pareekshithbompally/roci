@@ -1,4 +1,4 @@
-//! Developer CLI over the backend API: `chat`, `search` and `meetings list`.
+//! Developer CLI over the backend API: `chat`, `search`, `meetings list` and `dictate`.
 //!
 //! By default it keeps its own data folder and Keychain item, beside the app's, so it never writes to the app's data;
 //! `--data <folder>` points it at another one (the app's own included, on purpose only).
@@ -8,8 +8,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use roci_api::types::{DefaultModelsChange, ItemFilter, ItemKind, KeychainItem, Paths, ProviderUpsertInput};
-use roci_api::{ApiError, Backend, BackendConfig, ChatEvent, ChatInput};
+use roci_api::types::{
+    DefaultModelsChange, DictationEnding, DictationIntent, Event, ItemFilter, ItemKind, KeychainItem, Paths,
+    ProviderUpsertInput,
+};
+use roci_api::{ApiError, ApiEvent, Backend, BackendConfig, ChatEvent, ChatInput};
 
 const BUNDLE_ID: &str = env!("IDENTITY_BUNDLE_ID");
 const DISPLAY_NAME: &str = env!("IDENTITY_DISPLAY_NAME");
@@ -49,6 +52,11 @@ enum Command {
     Meetings {
         #[command(subcommand)]
         command: MeetingsCommand,
+    },
+    /// Dictate from the microphone for `--seconds`: the dictation's events on stderr, its text on stdout.
+    Dictate {
+        #[arg(long, default_value_t = 5)]
+        seconds: u64,
     },
 }
 
@@ -211,6 +219,38 @@ async fn list_meetings(backend: &Backend, limit: u32) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Dictates for `seconds`, then stops for the box; prints each dictation event until it ends, then its text.
+async fn run_dictate(backend: &Backend, seconds: u64) -> Result<(), ApiError> {
+    let mut events = backend.subscribe_events();
+    backend.start_dictation().await?;
+    let stop = tokio::time::sleep(std::time::Duration::from_secs(seconds));
+    tokio::pin!(stop);
+    loop {
+        tokio::select! {
+            () = &mut stop, if !stop.is_elapsed() => backend.stop_dictation(DictationIntent::Box),
+            event = events.next_event() => match event {
+                Some(ApiEvent::Core { event: Event::DictationEnded { ending, text, .. } }) => {
+                    eprintln!("ended: {ending:?}");
+                    if matches!(ending, DictationEnding::Failed) {
+                        return Err(ApiError::new("internal", "the dictation failed"));
+                    }
+                    println!("{text}");
+                    return Ok(());
+                }
+                Some(ApiEvent::Core {
+                    event:
+                        event @ (Event::DictationStateChanged { .. }
+                        | Event::DictationBandsMeasured { .. }
+                        | Event::DictationTextChanged { .. }
+                        | Event::DictationLiveLost { .. }),
+                }) => eprintln!("{event:?}"),
+                Some(_) => {}
+                None => return Err(ApiError::new("internal", "the event stream closed")),
+            },
+        }
+    }
+}
+
 async fn run_command(cli: Cli) -> Result<(), ApiError> {
     let config = build_config(cli.data)?;
     roci_api::start_logging(&config.paths.logs, "cli.log")?;
@@ -226,6 +266,7 @@ async fn run_command(cli: Cli) -> Result<(), ApiError> {
         Command::Meetings {
             command: MeetingsCommand::List { limit },
         } => list_meetings(&backend, limit).await,
+        Command::Dictate { seconds } => run_dictate(&backend, seconds).await,
     };
     backend.shutdown().await;
     result

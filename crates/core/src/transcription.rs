@@ -5,8 +5,10 @@
 pub mod adapters;
 pub mod apple;
 pub mod audio;
+mod bands;
 pub mod capture;
 pub mod catalog;
+pub mod dictation_session;
 pub mod dictations;
 pub mod echo;
 pub(crate) mod engine;
@@ -222,7 +224,9 @@ pub(crate) fn describe_error(error: &Error) -> String {
         | Error::Unavailable(m)
         | Error::SetupRequired { message: m, .. }
         | Error::Internal(m) => m.clone(),
-        Error::Io(_) | Error::Cancelled | Error::InvalidAddress(_) => error.to_string(),
+        Error::Io(_) | Error::Cancelled | Error::InvalidAddress(_) | Error::MicBusy(_) | Error::MicDenied => {
+            error.to_string()
+        }
     }
 }
 

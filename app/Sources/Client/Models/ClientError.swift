@@ -52,6 +52,10 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .checksumMismatch: String(localized: "The download was damaged and was deleted. Download it again.")
         case .keychain: String(localized: "Couldn't use the Keychain. Allow access when macOS asks, then try again.")
         case .cancelled: String(localized: "Stopped.")
+        case .micBusyMeeting: String(localized: "A recording is using the microphone.")
+        case .micBusyDictation: String(localized: "A dictation is using the microphone.")
+        case .micDenied:
+            String(localized: "Allow microphone access in System Settings › Privacy & Security › Microphone.")
         case .conflict, .constraint, .invalidInput, .database, .io, .internal, .unknown:
             String(localized: "Something went wrong.")
         }
@@ -77,8 +81,17 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .keychain: return .allowKeychain
         case .contextTooLong, .toolFailed, .unavailable, .invalidAddress, .needsHttps, .notFound, .conflict,
             .constraint, .invalidInput, .database,
-            .io, .internal, .unknown, .cancelled:
+            .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation, .micDenied:
             return .none
+        }
+    }
+
+    /// What has the microphone, when a recording or a dictation was refused for it.
+    public var micHolder: MicHolder? {
+        switch code {
+        case .micBusyMeeting: .meeting
+        case .micBusyDictation: .dictation
+        default: nil
         }
     }
 

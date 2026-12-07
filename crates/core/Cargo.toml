@@ -30,6 +30,7 @@ sha2.workspace = true
 reqwest.workspace = true
 cpal.workspace = true
 rubato.workspace = true
+realfft.workspace = true
 hound.workspace = true
 transcribe-cpp.workspace = true
 llama-shim-sys = { path = "vendor/llama-sys" }

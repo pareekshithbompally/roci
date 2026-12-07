@@ -63,6 +63,20 @@ public enum Palette {
     public static let glowCompanion = Color(nsColor: Copper.c400)
     public static let glowWash = Color(nsColor: Copper.c600)
 
+    // MARK: Horizon (dictation's voice line, tokens.css `--horizon-*`)
+
+    /// Copper ribbons for your voice: low, mid and the hiss of "s" and "sh".
+    public static let horizonLow = role(light: Copper.c600, dark: Copper.c400)
+    public static let horizonMid = role(light: Copper.c400, dark: Sand.s300)
+    public static let horizonHigh = role(light: Sand.s700, dark: Sand.s100)
+    /// The line itself.
+    public static let horizonLine = role(light: Copper.c600, dark: Copper.c200)
+    /// Teal while the words are transcribed, and the core the waves gather into.
+    public static let horizonWork = role(light: Teal.t600, dark: Teal.t500)
+    public static let horizonWorkCore = role(light: Teal.t800, dark: Teal.t300)
+    /// Red when transcription fails (danger solid).
+    public static let horizonFail = Color(nsColor: Red.r600)
+
     // MARK: Status
 
     public static let recording = role(light: hex(0xF1484F), dark: hex(0xF17471))
@@ -94,9 +108,27 @@ public enum Palette {
     }
 
     private enum Copper {
+        static let c200 = hex(0xFBD7A4)
         static let c400 = hex(0xE39B4A)
         static let c500 = hex(0xCF7440)
         static let c600 = hex(0xB4532A)
+    }
+
+    private enum Sand {
+        static let s100 = hex(0xF3EBE0)
+        static let s300 = hex(0xE8D5B5)
+        static let s700 = hex(0x8C735C)
+    }
+
+    private enum Teal {
+        static let t300 = hex(0xB5DDD7)
+        static let t500 = hex(0x5CC2B4)
+        static let t600 = hex(0x24796F)
+        static let t800 = hex(0x1C5E57)
+    }
+
+    private enum Red {
+        static let r600 = hex(0xF1484F)
     }
 
     private enum Overlay {

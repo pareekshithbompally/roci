@@ -51,6 +51,7 @@ use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::speech::{Speech, VoiceRunner};
 use roci_core::store::Store;
 use roci_core::transcription::adapters::SpeechEngines;
+use roci_core::transcription::dictation_session::DictationSession;
 use roci_core::transcription::meeting_live::MeetingLive;
 use roci_core::transcription::pipeline::CancelToken;
 use roci_core::transcription::{AppleSpeech, Transcription};
@@ -81,10 +82,12 @@ pub use storage::{IndexRow, RetentionRow, StorageSettings};
 
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {
+    pub use roci_core::events::Event;
     pub use roci_core::search::SearchHit;
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
     pub use roci_core::settings::default_models::DefaultModelsChange;
     pub use roci_core::settings::providers::ProviderUpsertInput;
+    pub use roci_core::transcription::dictation_session::{DictationEnding, DictationIntent};
     pub use roci_core::{KeychainItem, Paths};
 }
 
@@ -156,6 +159,7 @@ pub(crate) struct Inner {
     pub(crate) models_dev: ModelsDev,
     pub(crate) transcription: Transcription,
     pub(crate) meeting_live: MeetingLive,
+    pub(crate) dictation: DictationSession,
     pub(crate) speech: Speech,
     pub(crate) engines: SpeechEngines,
     pub(crate) notifications: Arc<Notifications>,
@@ -229,6 +233,7 @@ impl Backend {
 
         let transcription = Transcription::new(events.clone());
         let meeting_live = MeetingLive::new(events.clone());
+        let dictation = DictationSession::new(store.clone());
         let voices = if paths.llama_server.is_some() {
             VoiceRunner::Server
         } else {
@@ -297,6 +302,7 @@ impl Backend {
                 models_dev,
                 transcription,
                 meeting_live,
+                dictation,
                 speech,
                 engines,
                 notifications,
@@ -329,6 +335,8 @@ impl Backend {
     /// Before the app quits: running meeting steps stop, llama-server and the MCP servers' processes end, and a running
     /// recording's tracks are finished (the next launch mixes it).
     pub async fn shutdown(&self) {
+        // A dictation in progress releases the microphone and keeps nothing.
+        self.inner.dictation.cancel_dictation();
         for (_, cancel) in self.inner.running.lock().drain() {
             cancel.cancel();
         }

@@ -8,10 +8,10 @@ use roci_core::models::registry::read_setting_values;
 use roci_core::settings::general::read_general;
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
 use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status, request_apple_speech_access};
-use roci_core::transcription::capture::transcribe_dictation_clip;
 use roci_core::transcription::catalog::{
     SpeechModelOption, SpeechSources, list_speech_model_options, read_spoken_language, require_speech_selection,
 };
+use roci_core::transcription::dictation_session::DictationIntent;
 use roci_core::transcription::dictations::{self, DictationId, DictationRow, DictationsListResult};
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, transcribe_meeting};
 use roci_core::transcription::pipeline::CancelToken;
@@ -63,11 +63,21 @@ impl Backend {
         prepare_speech_job(&self.inner.engines, store.paths(), &selection, &language).await
     }
 
-    /// A dictation's clip (16 kHz mono samples) as text, with the chosen speech model; its usage row carries the
-    /// dictation's id.
-    pub async fn transcribe_dictation(&self, samples: Vec<f32>, dictation_id: String) -> ApiResult<String> {
-        let job = self.prepare_speech_job().await?;
-        Ok(transcribe_dictation_clip(&job, self.store(), &samples, &dictation_id).await?)
+    /// Starts a dictation with the chosen speech model; its id. Refused while a recording or another dictation has the
+    /// microphone (`mic_busy_meeting`, `mic_busy_dictation`), without microphone access (`mic_denied`), or with no
+    /// speech model that runs (`setup_required`). What follows arrives as `Dictation*` events.
+    pub async fn start_dictation(&self) -> ApiResult<String> {
+        Ok(self.inner.dictation.start_dictation(self.prepare_speech_job()).await?.0)
+    }
+
+    /// Stops the dictation's recording: its words are finished, kept, and end it with `intent`.
+    pub fn stop_dictation(&self, intent: DictationIntent) {
+        self.inner.dictation.stop_dictation(intent);
+    }
+
+    /// Ends the dictation at once; nothing is kept.
+    pub fn cancel_dictation(&self) {
+        self.inner.dictation.cancel_dictation();
     }
 
     pub async fn list_dictations(&self, limit: Option<u32>, offset: Option<u32>) -> ApiResult<DictationsListResult> {

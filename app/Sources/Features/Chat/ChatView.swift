@@ -10,6 +10,8 @@ public struct ChatView: View {
     private let showToolActivity: Bool
     private let recorder: RecorderState
     private let onRecord: () -> Void
+    /// Dictation in the composer; nil hides the mic.
+    private let voice: VoiceViewModel?
     /// Each change focuses the composer (⌘L).
     private let focusRequest: Int
     @FocusState private var composerFocused: Bool
@@ -20,13 +22,14 @@ public struct ChatView: View {
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
-        focusRequest: Int = 0, onRecord: @escaping () -> Void = {}
+        focusRequest: Int = 0, voice: VoiceViewModel? = nil, onRecord: @escaping () -> Void = {}
     ) {
         self.model = model
         self.appName = appName
         self.showToolActivity = showToolActivity
         self.recorder = recorder
         self.onRecord = onRecord
+        self.voice = voice
         self.focusRequest = focusRequest
     }
 
@@ -68,19 +71,32 @@ public struct ChatView: View {
     private var composerColumn: some View {
         VStack(spacing: Spacing.small) {
             approvals
-            ChatComposer(model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord)
+            ChatComposer(
+                model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord, voice: voice)
         }
         .frame(maxWidth: Layout.chatColumn)
         .padding(.horizontal, Spacing.large)
     }
 
-    /// The mark and greeting; the glow sits behind them without taking up room.
+    /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while the voice
+    /// pill is up, and trail back in once it has handed the composer back.
     private var landing: some View {
-        VStack(spacing: Spacing.medium) {
+        let voiceUp = voice?.isActive == true
+        let pose = voiceUp ? (reduceMotion ? Motion.Voice.faded : Motion.Voice.chromeAbove) : Motion.Voice.settled
+        return VStack(spacing: Spacing.medium) {
             AppMark(size: IconSize.xLarge)
             Text(model.greeting).font(Typography.greeting)
         }
         .background { LandingGlow() }
+        .opacity(pose.opacity)
+        .offset(x: pose.x, y: pose.y)
+        .animation(
+            voiceUp
+                ? Motion.Voice.animation(Motion.Voice.fadeOut, reduceMotion: reduceMotion)
+                : Motion.Voice.animation(Motion.Voice.fadeIn, reduceMotion: reduceMotion)
+                    .delay(Motion.Voice.chromeInBeat),
+            value: voiceUp
+        )
         .transition(.opacity)
     }
 

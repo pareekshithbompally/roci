@@ -26,6 +26,8 @@ public final class ShellViewModel {
     public var missingPermission: PermissionKind?
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
+    /// Dictation in the chat composer, and the one microphone-switch question for it and recording.
+    public let voice: VoiceViewModel
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel?
@@ -44,6 +46,8 @@ public final class ShellViewModel {
         self.appName = appName
         self.system = system
         capabilities = client.capabilities()
+        voice = VoiceViewModel(client: client, system: system)
+        voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 
     /// Loads the first page and the recorder, then follows the backend's events. Call once, when the window appears.
@@ -234,7 +238,10 @@ public final class ShellViewModel {
                 missingPermission = kind
             }
         } catch let error as ClientError {
-            notice = error
+            let asked = voice.askToSwitch(error) { [weak self] in
+                await self?.startRecording(title: title, calendarEvent: calendarEvent)
+            }
+            if !asked { notice = error }
         } catch {}
     }
 

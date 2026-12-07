@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import Client
 import Features
@@ -26,6 +27,7 @@ final class MacSystemServices: SystemServices {
         case .calendars: state(eventKit.access(to: .event))
         case .reminders: state(eventKit.access(to: .reminder))
         case .notesAutomation: state(await NotesAutomation.access(ask: false))
+        case .microphone: state(AVCaptureDevice.authorizationStatus(for: .audio))
         }
     }
 
@@ -34,6 +36,7 @@ final class MacSystemServices: SystemServices {
         case .calendars: _ = try? await eventKit.requestAccess(to: .event)
         case .reminders: _ = try? await eventKit.requestAccess(to: .reminder)
         case .notesAutomation: _ = await NotesAutomation.access(ask: true)
+        case .microphone: _ = await AVCaptureDevice.requestAccess(for: .audio)
         }
         return await access(permission)
     }
@@ -101,12 +104,21 @@ final class MacSystemServices: SystemServices {
         }
     }
 
+    private func state(_ status: AVAuthorizationStatus) -> PermissionAction.State {
+        switch status {
+        case .authorized: .allowed
+        case .notDetermined: .askable
+        default: .deniedInSettings
+        }
+    }
+
     /// System Settings' own links to its panes.
     private static let settingsURLs: [SystemSettingsPane: String] = [
         .appleIntelligence: "x-apple.systempreferences:com.apple.Siri-Settings.extension",
         .calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
         .reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
         .automation: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+        .microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
         .notifications: "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
         .speechRecognition: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition",
     ]

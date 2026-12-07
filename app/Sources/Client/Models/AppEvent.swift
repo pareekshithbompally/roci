@@ -39,6 +39,15 @@ public enum AppEvent: Sendable, Hashable {
     case inputDeviceChanged(name: String?)
     case liveTextUpdated(meetingId: String?, committed: String, tentative: String)
     case transcriptionProgressed(meetingId: String, current: Int, total: Int)
+    /// A dictation moved to `state` at `startedAt`.
+    case dictationStateChanged(id: String, state: DictationState, startedAt: Date)
+    /// A dictation's voice bands (low, middle, high) in dBFS, about 60 times a second while it records.
+    case dictationBandsMeasured(id: String, bands: [Float])
+    case dictationTextChanged(id: String, committed: String, tentative: String)
+    /// A dictation's live text stopped; its recording is transcribed whole at Stop.
+    case dictationLiveLost(id: String)
+    /// A dictation ended: how, and its text (empty unless it ended `box` or `send`).
+    case dictationEnded(id: String, ending: DictationEnding, text: String)
     case speechChunkStarted(requestId: UInt64, index: Int, text: String)
     case speechFinished(requestId: UInt64)
     case hexMeetingFinished(hexMeetingId: String)

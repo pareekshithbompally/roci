@@ -166,6 +166,11 @@ public final class ChatViewModel {
         attachments.removeAll { $0 == attachment }
     }
 
+    /// Adds dictated words to the draft, after a space when it has text already.
+    public func appendDictation(_ text: String) {
+        draft = draft.isEmpty ? text : "\(draft) \(text)"
+    }
+
     /// Stops the reply; what was written is kept.
     public func stopReply() {
         streaming?.cancel()

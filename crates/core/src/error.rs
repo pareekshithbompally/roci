@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::models::registry::sources::AddressProblem;
+use crate::recording::MicHolder;
 use crate::settings::default_models::ModelChoiceJob;
 use crate::settings::integrations::IntegrationKind;
 
@@ -55,6 +56,12 @@ pub enum Error {
     /// recovery where.
     #[error("setup required: {message}")]
     SetupRequired { message: String, recovery: Recovery },
+    /// The microphone is taken: a recording and a dictation never run together. Its code names the holder.
+    #[error("microphone busy: {0:?}")]
+    MicBusy(MicHolder),
+    /// The app may not use the microphone (not asked yet, or refused).
+    #[error("microphone access not granted")]
+    MicDenied,
     #[error("cancelled")]
     Cancelled,
     #[error("{0}")]
@@ -80,6 +87,9 @@ impl Error {
             Error::InvalidAddress(AddressProblem::Invalid) => "invalid_address",
             Error::InvalidAddress(AddressProblem::NeedsHttps) => "needs_https",
             Error::SetupRequired { .. } => "setup_required",
+            Error::MicBusy(MicHolder::Meeting) => "mic_busy_meeting",
+            Error::MicBusy(MicHolder::Dictation) => "mic_busy_dictation",
+            Error::MicDenied => "mic_denied",
             Error::Cancelled => "cancelled",
             Error::Internal(_) => "internal",
         }

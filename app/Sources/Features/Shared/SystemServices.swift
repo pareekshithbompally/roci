@@ -37,6 +37,8 @@ public enum SystemPermission: Sendable, CaseIterable {
     case reminders
     /// Sending meetings to Notes (Automation).
     case notesAutomation
+    /// Dictation and recording.
+    case microphone
 
     /// The System Settings pane where it is turned back on.
     public var settingsPane: SystemSettingsPane {
@@ -44,6 +46,7 @@ public enum SystemPermission: Sendable, CaseIterable {
         case .calendars: .calendars
         case .reminders: .reminders
         case .notesAutomation: .automation
+        case .microphone: .microphone
         }
     }
 }
@@ -53,6 +56,7 @@ public enum SystemSettingsPane: Sendable {
     case calendars
     case reminders
     case automation
+    case microphone
     case notifications
     case speechRecognition
     /// Apple Intelligence & Siri.

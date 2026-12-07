@@ -14,7 +14,7 @@ use crate::{Error, Result};
 
 const RETRY_INITIAL: Duration = Duration::from_millis(500);
 const RETRY_MAX: Duration = Duration::from_secs(5);
-pub(super) const POLL_INTERVAL: Duration = Duration::from_millis(100);
+pub(crate) const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// Core Audio delivers silence continuously; this long without a buffer means the device or tap stopped.
 pub(super) const STALL_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -158,20 +158,20 @@ fn supervise(sink: &PacketSink, stop: &AtomicBool, open: &mut dyn FnMut() -> Res
 }
 
 /// Converts any device rate to 16 kHz so a reopened device never changes a track's format.
-pub(super) struct To16k {
+pub(crate) struct To16k {
     pub(super) rate: u32,
     resampler: StreamingResampler,
 }
 
 impl To16k {
-    pub(super) fn new(rate: u32) -> Result<Self> {
+    pub(crate) fn new(rate: u32) -> Result<Self> {
         Ok(Self {
             rate,
             resampler: StreamingResampler::new(rate).map_err(Error::Internal)?,
         })
     }
 
-    pub(super) fn push(&mut self, samples: &[f32]) -> Vec<f32> {
+    pub(crate) fn push(&mut self, samples: &[f32]) -> Vec<f32> {
         self.resampler.push(samples)
     }
 }

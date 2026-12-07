@@ -115,6 +115,15 @@ mod tests {
                 "needs_https",
             ),
             (Core::setup_required(Recovery::Retry, "x").into(), "setup_required"),
+            (
+                Core::MicBusy(roci_core::recording::MicHolder::Meeting).into(),
+                "mic_busy_meeting",
+            ),
+            (
+                Core::MicBusy(roci_core::recording::MicHolder::Dictation).into(),
+                "mic_busy_dictation",
+            ),
+            (Core::MicDenied.into(), "mic_denied"),
             (Core::Cancelled.into(), "cancelled"),
             (core().into(), "internal"),
             (
@@ -164,6 +173,8 @@ mod tests {
             | Core::Unavailable(_)
             | Core::InvalidAddress(_)
             | Core::SetupRequired { .. }
+            | Core::MicBusy(_)
+            | Core::MicDenied
             | Core::Cancelled
             | Core::Internal(_) => {}
         };
