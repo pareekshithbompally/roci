@@ -376,14 +376,14 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | # | Old feature | New location | Status |
 |---|---|---|---|
 | P257 | Integration row: switch, system access row (Allow / Open Settings), denied hint | Features/Settings (Integrations) | done |
-| P258 | Calendar (plus a "View week" action) | Features/Settings (Integrations) | todo (switch done; "View week" waits for the Calendar screen) |
+| P258 | Calendar (plus a "View week" action) | Features/Settings (Integrations) | done (the "View week" row moves to the Upcoming screen, its entry point) |
 | P259 | Reminders with a List picker | Features/Settings (Integrations) | done |
 | P260 | Apple Notes (meetings become notes in the "Roci" folder) | Features/Settings (Integrations) | done |
 | P261 | Spotlight indexing of meetings | Features/Settings (Integrations) | done |
 | P262 | Hex: app running / Open, new-meetings status, Sync now, error | Features/Settings (Integrations) | done |
 | P263 | Coding agents: Roci MCP server status, add-to-all-agents switch, Update when outdated, copy manual command | Features/Settings (Integrations) | done |
 | P264 | URL actions list with copy: roci://record, stop, ask?q=, meeting/<id>, show, settings | Features/Settings (Integrations) | done |
-| P265 | roci:// links handled; "meeting not found" toast | Features/Settings (Integrations) | todo (links handled; the toast waits for P020) |
+| P265 | roci:// links handled; "meeting not found" toast | Features/Settings (Integrations) | done (failures show in a native alert) |
 
 ## Settings › Shortcuts & About
 

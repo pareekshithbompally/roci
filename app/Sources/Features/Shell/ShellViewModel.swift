@@ -26,6 +26,8 @@ public final class ShellViewModel {
     public var missingPermission: PermissionKind?
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
+    /// A link the app couldn't follow (its meeting is gone), as the sentence to show.
+    public var linkFailure: String?
     /// Dictation in the chat composer, and the one microphone-switch question for it and recording.
     public let voice: VoiceViewModel
 
@@ -215,7 +217,7 @@ public final class ShellViewModel {
             if (try? await client.getMeeting(id: id)) != nil {
                 open(.meeting(id: id))
             } else {
-                notice = ClientError(code: .notFound, detail: String(localized: "That meeting isn’t in \(appName)."))
+                linkFailure = String(localized: "That meeting isn’t in \(appName).")
             }
         }
     }

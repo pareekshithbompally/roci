@@ -61,6 +61,24 @@ public struct ShellView: View {
         }
         .motion(Motion.quick, value: model.search == nil)
         .alert(
+            String(localized: "Couldn’t Do That"),
+            isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } }),
+            presenting: model.notice
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { notice in
+            Text(notice.text)
+        }
+        .alert(
+            String(localized: "Couldn’t Open the Link"),
+            isPresented: Binding(get: { model.linkFailure != nil }, set: { if !$0 { model.linkFailure = nil } }),
+            presenting: model.linkFailure
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { sentence in
+            Text(sentence)
+        }
+        .alert(
             "Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
             presenting: renaming
         ) { item in

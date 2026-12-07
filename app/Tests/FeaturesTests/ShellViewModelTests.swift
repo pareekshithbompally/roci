@@ -91,7 +91,7 @@ import Testing
         #expect(model.settings == nil)
         #expect(model.destination == .meeting(id: "meeting-standup"))
         await model.run(.meeting(id: "gone"))
-        #expect(model.notice?.code == .notFound)
+        #expect(model.linkFailure == "That meeting isn’t in App.")
         #expect(model.destination == .meeting(id: "meeting-standup"))
     }
 

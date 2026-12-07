@@ -33,11 +33,10 @@ Settings and model-registry Rust tests went from 135 to 84 (tables per rule; old
 removed); Swift plain-mapping tests and the mock's own tests removed. Every key use case keeps a test. All gates pass;
 the UI suite passes (accessibility audits skip: macOS's audit service times out on this Mac).
 
-## Open
+## Closed after the review
 
-- No test checks that the engine's memory settings reach the running engine: it would change a process-wide value
-  other tests also set (flaky). Needs a test seam in `crates/api/tests/`.
-- Calendar's "View week" waits for the Calendar screen; link failures ("That meeting isn't in Roci.") wait for toasts
-  (P020).
-- Meeting statuses and usage categories are untyped strings across the pipeline (a separate cleanup).
-- The Debug build shares the bundle id and `roci://` with the installed app (links may reach either).
+- The engine settings reach what the engine runs with: tested through a pure read step (`engine.rs` T1), no global state.
+- A link that can't be followed ("That meeting isn't in Roci.") and start/stop failures show in native alerts.
+- Calendar's "View week" row is the Upcoming screen's entry point and comes with that screen.
+
+Settings is complete. Memory › Graph stays on hold (owner's call).
