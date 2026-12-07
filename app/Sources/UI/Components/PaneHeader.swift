@@ -36,7 +36,7 @@ public struct PaneHeader: View {
 
     public var body: some View {
         VStack(spacing: Spacing.small) {
-            Glyph.art(art).view(size: Layout.paneArt, tint: .clear).padding(.bottom, Spacing.xSmall)
+            Glyph.art(art).view(style: .tile, tint: .clear, size: Layout.paneArt).padding(.bottom, Spacing.xSmall)
             Text(title).font(Typography.title1)
             Text(description)
                 .font(Typography.body)

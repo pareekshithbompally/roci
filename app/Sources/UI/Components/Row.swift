@@ -32,7 +32,7 @@ public struct Row<Trailing: View>: View {
 
     public var body: some View {
         HStack(spacing: Spacing.small) {
-            glyph?.view(size: IconSize.small, tint: tint)
+            glyph?.view(style: .line, tint: tint)
             Text(title).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
             trailing

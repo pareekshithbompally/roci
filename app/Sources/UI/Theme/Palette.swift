@@ -17,6 +17,8 @@ public enum Palette {
     /// Chips, key caps and bubbles on a raised ground.
     public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
     public static let window = page
+    /// A symbol tile's ground (`SymbolTile`), as the panes' art draws its own.
+    public static let tileGround = layer2
 
     // MARK: Text
 

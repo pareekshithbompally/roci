@@ -18,7 +18,7 @@ public struct SettingsRow<Accessory: View>: View {
 
     public var body: some View {
         HStack(spacing: Spacing.snug) {
-            glyph?.view(size: IconSize.medium, tint: Palette.secondaryText)
+            glyph?.view(style: .tile, tint: Palette.secondaryText)
             VStack(alignment: .leading, spacing: Spacing.hairline) {
                 Text(title).font(Typography.body).foregroundStyle(Palette.primaryText)
                 if let detail {

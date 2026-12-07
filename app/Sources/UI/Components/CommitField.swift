@@ -49,3 +49,14 @@ public struct CommitField: View {
         commit(draft)
     }
 }
+
+#Preview("Commit fields") {
+    VStack(alignment: .leading, spacing: Spacing.small) {
+        CommitField("Insert API Key", text: "", secure: true) { _ in }
+        CommitField("http://localhost:", text: "http://localhost:11434") { _ in }
+        CommitField("About you", text: "I lead the payments team.", lines: 3) { _ in }
+    }
+    .frame(width: Layout.settingsField)
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

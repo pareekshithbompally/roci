@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// What leads a row or a menu item: an SF Symbol, drawn as a thin grey line, or a piece of art (a logo tile, a pane's
-/// icon) drawn as it is.
+/// What leads a row or a menu item: an SF Symbol, a brand's logo, a piece of art (a pane's icon) or the app's mark. It
+/// sits in the row-glyph column, drawn in its list's style; the kit component picks the style, never a screen
+/// (docs/design-system.md §5).
 public enum Glyph {
     case symbol(String)
     /// A brand's logo tile (`LogoTile`), by name.
@@ -10,25 +11,31 @@ public enum Glyph {
     /// The app's mark (`AppMark`).
     case mark
 
-    /// Draws the glyph at `size`, a symbol in `tint`.
-    @MainActor @ViewBuilder func view(size: CGFloat, tint: Color) -> some View {
-        switch self {
-        case .symbol(let name):
+    /// How a list draws its glyphs: one style per list.
+    public enum Style {
+        /// A symbol in the row's own font and weight, so it balances with its title (sidebar, palette, menus).
+        case line
+        /// A symbol on a tile in the panes' art style (Settings rows, as System Settings does).
+        case tile
+    }
+
+    /// Draws the glyph in `style`, a line symbol in `tint`, in a column `size` wide.
+    @MainActor @ViewBuilder func view(style: Style, tint: Color, size: CGFloat = IconSize.rowGlyph) -> some View {
+        switch (self, style) {
+        case (.symbol(let name), .line):
             Image(systemName: name)
                 .symbolRenderingMode(.monochrome)
-                .fontWeight(.light)
-                .font(.system(size: size * Self.symbolScale))
+                .imageScale(.medium)
                 .foregroundStyle(tint)
                 .frame(width: size, height: size)
-        case .logo(let name):
+        case (.symbol(let name), .tile):
+            SymbolTile(name, size: size)
+        case (.logo(let name), _):
             LogoTile(name, size: size)
-        case .mark:
+        case (.mark, _):
             AppMark(size: size)
-        case .art(let image):
+        case (.art(let image), _):
             image.resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: size, height: size)
         }
     }
-
-    /// A symbol sits a little smaller than its box, as a line icon does.
-    private static let symbolScale = 0.875
 }
