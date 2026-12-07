@@ -60,12 +60,13 @@ final class LiveReply {
         await withCheckedContinuation { drained.append($0) }
     }
 
-    /// One frame of the display's clock: on each beat, everything arrived is released, to its last whole word.
+    /// One frame of the display's clock: on each beat, what has arrived is released, up to a chunk's worth, to its last
+    /// whole word; a burst waits for the next beats.
     func advance(to now: Date) {
         lastTick = now
         let onBeat = lastRelease.map { now.timeIntervalSince($0) >= Motion.Reveal.chunkInterval } ?? true
         if onBeat, !waiting.isEmpty {
-            reveal(budget: .infinity, finishing: finished, at: now)
+            reveal(budget: Motion.Reveal.chunkMax, finishing: finished, at: now)
             lastRelease = now
         }
         settle(at: now)
@@ -130,13 +131,17 @@ final class LiveReply {
     }
 
     /// How many characters of `text` to show within `budget`: up to the end of its last whole word, or all of it when
-    /// it is `complete` and fits. None when not even one word fits yet.
+    /// it is `complete` and fits. A first word longer than the budget (a long link) shows whole once it has ended. None
+    /// while the first word is still arriving.
     static func wholeWords(of text: String, within budget: Double, complete: Bool) -> Int {
         guard budget >= 1 else { return 0 }
         if complete, Double(text.count) <= budget { return text.count }
         let window = text.prefix(Int(min(budget, Double(text.count))))
-        guard let lastSpace = window.lastIndex(where: \.isWhitespace) else { return 0 }
-        return window.distance(from: window.startIndex, to: lastSpace) + 1
+        if let lastSpace = window.lastIndex(where: \.isWhitespace) {
+            return window.distance(from: window.startIndex, to: lastSpace) + 1
+        }
+        if let end = text.firstIndex(where: \.isWhitespace) { return text.distance(from: text.startIndex, to: end) + 1 }
+        return complete ? text.count : 0
     }
 
     private func append(_ text: String, reasoning: Bool, at now: Date?) {

@@ -101,13 +101,28 @@ import UI
             }
             shown = total
         }
+        // A burst (a model that sends a lot at once) still comes in chunks of at most a chunk's worth, on the beat.
+        let burst = String(repeating: word, count: 40)
+        live.receive(.textDelta(burst))
+        var released = 0
+        // As many frames as the burst takes at a chunk a beat, and a few more.
+        let burstFrames = Int(Double(burst.count) / Motion.Reveal.chunkMax * Motion.Reveal.chunkInterval / frame) + 12
+        for _ in 0..<burstFrames {
+            now += frame
+            live.advance(to: now)
+            let total = live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0
+            #expect(Double(total - shown) <= Motion.Reveal.chunkMax, "a chunk held more than its worth")
+            if total > shown { released += 1 }
+            shown = total
+        }
+        #expect(released > 1, "the burst came in one piece")
         live.receive(.textDelta("end"))
         live.finish()
-        for _ in 0..<Int((Motion.Reveal.chunkInterval + Motion.Reveal.fadeDuration) / frame) + 2 {
+        for _ in 0..<Int((Motion.Reveal.chunkInterval * 2 + Motion.Reveal.fadeDuration) / frame) + 2 {
             now += frame
             live.advance(to: now)
         }
-        #expect(live.parts == [.text(String(repeating: word, count: 120) + "end")])
+        #expect(live.parts == [.text(String(repeating: word, count: 160) + "end")])
         #expect(!live.isMoving)
     }
 

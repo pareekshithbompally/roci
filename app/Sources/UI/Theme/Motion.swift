@@ -17,6 +17,8 @@ public enum Motion {
     public enum Reveal {
         /// The beat chunks are released on, seconds (Claude: every 3 to 4 frames at 30 fps).
         public static let chunkInterval: Double = 0.1
+        /// The most a chunk holds, characters (Claude: never more than about 7 words); a burst waits for the next beats.
+        public static let chunkMax: Double = 40
         /// A new chunk starts at this opacity and brightens evenly to full over this long, seconds (Claude: about 14%,
         /// about 300 ms).
         public static let fadeFrom: Double = 0.15
