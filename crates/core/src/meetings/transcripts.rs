@@ -19,15 +19,19 @@ pub struct ActionItemInput {
 }
 
 /// A summary's sections as `summaries.data` keeps them (the old app's camelCase, docs/adr/0015); the overview has its
-/// own column. `A` is an action item as its writer has it.
-#[derive(Debug, Serialize)]
+/// own column. `A` is an action item as its writer or reader has it.
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SummarySections<A: Serialize> {
+pub struct SummarySections<A> {
+    #[serde(default)]
     pub key_discussion_points: Vec<String>,
+    #[serde(default)]
     pub decisions_made: Vec<String>,
+    #[serde(default = "Vec::new")]
     pub action_items: Vec<A>,
+    #[serde(default)]
     pub next_steps: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enhanced_notes: Option<Vec<String>>,
 }
 
@@ -35,6 +39,13 @@ impl<A: Serialize> SummarySections<A> {
     /// The text `summaries.data` stores.
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
+    }
+}
+
+impl<A: serde::de::DeserializeOwned> SummarySections<A> {
+    /// Stored text read back; None when it isn't the stored shape.
+    pub fn read(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
     }
 }
 

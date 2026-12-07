@@ -15,7 +15,7 @@ final class Integrations {
     init(client: any BackendClient, identity: AppIdentity, eventKit: EventKitStore) {
         self.client = client
         spotlight = SpotlightIndexer(client: client, bundleId: identity.bundleId)
-        notes = NotesExporter(client: client, appName: identity.displayName)
+        notes = NotesExporter(client: client)
         reminders = RemindersSync(
             client: client, eventKit: eventKit, scheme: identity.urlScheme, appName: identity.displayName)
     }

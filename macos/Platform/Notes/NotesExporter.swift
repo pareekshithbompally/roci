@@ -1,59 +1,21 @@
 import Client
 import Foundation
 
-/// One-way meeting → Apple Notes export while the integration is on (ADR 0011): each saved meeting created after it
-/// was turned on becomes a note in the app's folder, updated in place on later saves.
+/// Writes meetings to Apple Notes while the Notes switch is on (ADR 0011). Rust decides which meetings are exported
+/// and renders each note; this puts the meeting's date, in the user's locale, under the title and writes it to the
+/// app's folder, updating the note that has its tag.
 @MainActor
 final class NotesExporter {
     private let client: any BackendClient
-    private let appName: String
 
-    init(client: any BackendClient, appName: String) {
+    init(client: any BackendClient) {
         self.client = client
-        self.appName = appName
     }
 
     func meetingSaved(_ id: String) async {
-        guard let setting = try? await client.getIntegration(.appleNotes),
-            setting.enabled, let meeting = try? await client.getMeeting(id: id)
-        else { return }
-        if let since = setting.since, meeting.createdAt < since { return }
-        let tag = "\(appName) meeting \(meeting.id)"
-        try? await NotesAutomation.upsert(
-            folder: appName, tag: tag, title: meeting.title, html: Self.html(meeting, tag: tag))
-    }
-
-    /// Title, date, summary sections, transcript with speakers in bold, then the tag line.
-    static func html(_ meeting: MeetingDetail, tag: String) -> String {
-        let content = meeting.summary?.content
-        let segments = meeting.transcript?.timedSegments ?? []
-        let lines =
-            segments.isEmpty
-            ? (meeting.transcript?.text ?? "").split(separator: "\n").map { escape(String($0)) }
-            : segments.map { segment in
-                segment.speaker.map { "<b>\(escape($0)):</b> \(escape(segment.text))" } ?? escape(segment.text)
-            }
-        let overview = content?.overview ?? meeting.summary?.overview ?? ""
-        return [
-            "<h1>\(escape(meeting.title))</h1>",
-            "<div>\(escape(meeting.createdAt.formatted(date: .long, time: .shortened)))</div>",
-            overview.isEmpty ? "" : "<h2>Summary</h2><p>\(escape(overview))</p>",
-            list("Key points", content?.keyDiscussionPoints),
-            list("Decisions", content?.decisionsMade),
-            list("Action items", content?.actionItems.map(\.text)),
-            list("Next steps", content?.nextSteps),
-            lines.isEmpty ? "" : "<h2>Transcript</h2>" + lines.map { "<div>\($0)</div>" }.joined(),
-            "<div><small>\(escape(tag))</small></div>",
-        ].joined()
-    }
-
-    private static func list(_ heading: String, _ items: [String]?) -> String {
-        guard let items, !items.isEmpty else { return "" }
-        return "<h3>\(heading)</h3><ul>" + items.map { "<li>\(escape($0))</li>" }.joined() + "</ul>"
-    }
-
-    private static func escape(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
+        guard let note = try? await client.makeAppleNote(meetingId: id) else { return }
+        let date = note.createdAt.formatted(date: .long, time: .shortened)
+        let html = note.headHtml + "<div>\(date)</div>" + note.bodyHtml
+        try? await NotesAutomation.upsert(folder: note.folder, tag: note.tag, title: note.title, html: html)
     }
 }

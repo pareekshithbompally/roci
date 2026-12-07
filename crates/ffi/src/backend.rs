@@ -815,6 +815,11 @@ impl Backend {
         Ok(self.inner.update_integration(kind.into(), change.into()).await?)
     }
 
+    /// The Apple Notes note for a saved meeting, when the Notes switch exports it; the app writes it.
+    pub async fn make_apple_note(&self, meeting_id: String) -> Result<Option<AppleNote>, ApiError> {
+        Ok(self.inner.make_apple_note(meeting_id).await?.map(Into::into))
+    }
+
     /// Settings › Storage.
     pub async fn get_storage_settings(&self) -> Result<StorageSettings, ApiError> {
         Ok(self.inner.get_storage_settings().await?.into())
@@ -912,9 +917,20 @@ impl Backend {
         Ok(self.inner.transcribe_meeting(id).await?.into())
     }
 
-    /// A dictation's clip (16 kHz mono samples) as text, with the chosen speech model.
-    pub async fn transcribe_dictation(&self, samples: Vec<f32>, dictation_id: String) -> Result<String, ApiError> {
-        Ok(self.inner.transcribe_dictation(samples, dictation_id).await?)
+    /// Starts a dictation with the chosen speech model; its id. Refused with `mic_busy_meeting`,
+    /// `mic_busy_dictation`, `mic_denied` or `setup_required`. What follows arrives as `Dictation*` events.
+    pub async fn start_dictation(&self) -> Result<String, ApiError> {
+        Ok(self.inner.start_dictation().await?)
+    }
+
+    /// Stops the dictation's recording: its words are finished, kept, and end it with `intent`.
+    pub fn stop_dictation(&self, intent: DictationIntent) {
+        self.inner.stop_dictation(intent.into());
+    }
+
+    /// Ends the dictation at once; nothing is kept.
+    pub fn cancel_dictation(&self) {
+        self.inner.cancel_dictation();
     }
 
     pub async fn list_dictations(

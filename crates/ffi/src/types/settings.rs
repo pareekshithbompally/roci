@@ -932,3 +932,28 @@ impl From<roci_api::HexSyncState> for HexSyncState {
         }
     }
 }
+
+/// A meeting as an Apple Notes note: the app puts the meeting's date, in the user's locale, between `head_html` and
+/// `body_html`, and writes it to `folder`, updating the note that has `tag`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AppleNote {
+    pub folder: String,
+    pub tag: String,
+    pub title: String,
+    pub created_at: i64,
+    pub head_html: String,
+    pub body_html: String,
+}
+
+impl From<roci_core::integrations::apple_notes::AppleNote> for AppleNote {
+    fn from(note: roci_core::integrations::apple_notes::AppleNote) -> Self {
+        Self {
+            folder: note.folder,
+            tag: note.tag,
+            title: note.title,
+            created_at: note.created_at,
+            head_html: note.head_html,
+            body_html: note.body_html,
+        }
+    }
+}

@@ -452,6 +452,9 @@ public final class MockClient: BackendClient {
 
     public func startRecording(_ input: RecordInput) async throws -> RecordingStart {
         try enter()
+        if store.withLock({ $0.dictationId != nil }) {
+            throw ClientError(code: .micBusyDictation, detail: "a dictation has the microphone")
+        }
         let refused = store.withLock { state -> PermissionKind? in
             PermissionKind.allCases.first { state.permissions[$0] != .ready }
         }
@@ -534,9 +537,58 @@ public final class MockClient: BackendClient {
         return .done
     }
 
-    public func transcribeDictation(samples: [Float], dictationId: String) async throws -> String {
+    /// A scripted dictation: starting, recording, the script's band frames and words; Stop and Cancel end it.
+    public func startDictation() async throws -> String {
         try enter()
-        return "Dictated text"
+        let started = store.withLock { state -> Result<(String, [[Float]], String), ClientError> in
+            if state.recorder.meetingId != nil {
+                return .failure(ClientError(code: .micBusyMeeting, detail: "a recording has the microphone"))
+            }
+            if state.dictationId != nil {
+                return .failure(ClientError(code: .micBusyDictation, detail: "a dictation has the microphone"))
+            }
+            if state.permissions[.microphone] != .ready {
+                return .failure(ClientError(code: .micDenied, detail: "microphone access not granted"))
+            }
+            let id = UUID().uuidString
+            state.dictationId = id
+            return .success((id, state.dictationBands, state.dictationText))
+        }
+        let (id, bands, text) = try started.get()
+        send(.dictationStateChanged(id: id, state: .starting, startedAt: Date()))
+        send(.dictationStateChanged(id: id, state: .recording, startedAt: Date()))
+        for frame in bands { send(.dictationBandsMeasured(id: id, bands: frame)) }
+        if !text.isEmpty { send(.dictationTextChanged(id: id, committed: text, tentative: "")) }
+        return id
+    }
+
+    public func stopDictation(intent: DictationIntent) {
+        log()
+        let stopped = store.withLock { state -> (id: String, text: String, ends: Bool)? in
+            guard let id = state.dictationId else { return nil }
+            let ends = !state.dictationWaitsInTranscribing
+            if ends {
+                state.dictationId = nil
+                if !state.dictationText.isEmpty {
+                    state.dictations[id] = Dictation(id: id, text: state.dictationText, createdAt: Date())
+                }
+            }
+            return (id, state.dictationText, ends)
+        }
+        guard let stopped else { return }
+        send(.dictationStateChanged(id: stopped.id, state: .transcribing, startedAt: Date()))
+        guard stopped.ends else { return }
+        let ending: DictationEnding = stopped.text.isEmpty ? .empty : (intent == .box ? .box : .send)
+        send(.dictationEnded(id: stopped.id, ending: ending, text: stopped.text))
+    }
+
+    public func cancelDictation() {
+        log()
+        let id = store.withLock { state -> String? in
+            defer { state.dictationId = nil }
+            return state.dictationId
+        }
+        if let id { send(.dictationEnded(id: id, ending: .cancelled, text: "")) }
     }
 
     public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
@@ -1210,6 +1262,11 @@ public final class MockClient: BackendClient {
     public func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting {
         try enter()
         return store.withLock { $0.integrations[kind] ?? IntegrationSetting() }
+    }
+
+    public func makeAppleNote(meetingId: String) async throws -> AppleNote? {
+        try enter()
+        return nil
     }
 
     public func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws {

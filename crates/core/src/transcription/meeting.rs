@@ -105,7 +105,7 @@ async fn read_recording(app_data: &Path, meeting: &MeetingDetail) -> Result<(Vec
 }
 
 /// The meeting's own labelled transcript segments, as stored.
-fn read_stored_segments(meeting: &MeetingDetail) -> Vec<TranscriptSegment> {
+pub(crate) fn read_stored_segments(meeting: &MeetingDetail) -> Vec<TranscriptSegment> {
     meeting
         .transcript
         .as_ref()

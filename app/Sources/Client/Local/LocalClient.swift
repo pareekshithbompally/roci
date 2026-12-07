@@ -283,11 +283,14 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { StepOutcome(try await backend.transcribeMeeting(id: id)) }
     }
 
-    @concurrent public func transcribeDictation(samples: [Float], dictationId: String) async throws -> String {
-        try await ClientError.mapping {
-            try await backend.transcribeDictation(samples: samples, dictationId: dictationId)
-        }
+    @concurrent public func startDictation() async throws -> String {
+        try await ClientError.mapping { try await backend.startDictation() }
     }
+
+    /// Called in place (it only signals the dictation), so a Stop and a Cancel arrive in the order they were made.
+    public func stopDictation(intent: DictationIntent) { backend.stopDictation(intent: intent.bindings) }
+
+    public func cancelDictation() { backend.cancelDictation() }
 
     @concurrent public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
         try await ClientError.mapping {
@@ -676,6 +679,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping {
             try await backend.updateIntegration(kind: kind.bindings, change: change.bindings)
         }
+    }
+
+    @concurrent public func makeAppleNote(meetingId: String) async throws -> AppleNote? {
+        try await ClientError.mapping { try await backend.makeAppleNote(meetingId: meetingId).map(AppleNote.init) }
     }
 
     @concurrent public func getStorageSettings() async throws -> StorageSettings {

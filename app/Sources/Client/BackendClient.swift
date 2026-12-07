@@ -73,7 +73,13 @@ public protocol BackendClient: AnyObject, Sendable {
     // MARK: Transcription
 
     func transcribeMeeting(id: String) async throws -> StepOutcome
-    func transcribeDictation(samples: [Float], dictationId: String) async throws -> String
+    /// Starts a dictation; its id. Throws `micBusyMeeting`, `micBusyDictation`, `micDenied` or `setupRequired`; what
+    /// follows arrives as `dictation…` events.
+    func startDictation() async throws -> String
+    /// Stops the dictation's recording: its words are finished, kept, and end it with `intent`.
+    func stopDictation(intent: DictationIntent)
+    /// Ends the dictation at once; nothing is kept.
+    func cancelDictation()
     func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage
     func createDictation(_ dictation: Dictation) async throws
     func deleteDictation(id: String) async throws
@@ -196,6 +202,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateNotifications(_ change: NotificationsChange) async throws
     func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting
     func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws
+    /// The Apple Notes note for a saved meeting, when the Notes switch exports it; nil otherwise.
+    func makeAppleNote(meetingId: String) async throws -> AppleNote?
     func getStorageSettings() async throws -> StorageSettings
     /// Sets a class's keeping period; what is now too old is removed.
     func updateStorage(_ change: StorageChange) async throws

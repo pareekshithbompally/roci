@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::fetch_provider_models;
+use roci_core::integrations::apple_notes::{AppleNote, make_apple_note};
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
@@ -269,6 +270,17 @@ impl Backend {
 
     pub async fn update_integration(&self, kind: IntegrationKind, change: IntegrationChange) -> ApiResult<()> {
         Ok(core_settings::update_integration(self.store(), kind, change).await?)
+    }
+
+    /// The Apple Notes note for a saved meeting, when the Notes switch exports it (on, and the meeting created after it
+    /// went on); the Mac app writes it.
+    pub async fn make_apple_note(&self, meeting_id: String) -> ApiResult<Option<AppleNote>> {
+        let setting = self.get_integration(IntegrationKind::AppleNotes).await?;
+        if !setting.enabled {
+            return Ok(None);
+        }
+        let meeting = self.get_meeting(meeting_id).await?;
+        Ok(make_apple_note(&meeting, &setting, &self.inner.app_name))
     }
 }
 
