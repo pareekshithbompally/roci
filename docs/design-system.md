@@ -57,9 +57,16 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 
 - **Spacing** (4-point): 2, 4, 6, 8, 10, 12, 16, 20, 24, 32.
 - **Controls:** xs 24, sm 28, md 32, lg 36 (height of icon buttons, rows, chips).
-- **Icons:** xs 14, sm 16, md 20, lg 24, xl 40; SF Symbols at light weight (lucide's 1.5 stroke).
-- **Rows:** sidebar and menu rows `md`: min height 32, padding 4 vertical / 10 horizontal, icon xs + 8 gap, radius 6.
-  Content rows `sm` (thinking, tools, suggestions): min height 28, callout. Settings rows: min height 44, icon gap 10.
+- **Icons:** xs 14, sm 16, md 20, lg 24, xl 40.
+- **Row glyphs (one rule, in `Glyph`):** every row's leading glyph sits in one column, `IconSize.rowGlyph` (20), so
+  titles line up whatever the symbol's shape. A list draws all its glyphs in one style, chosen by its kit component,
+  never by a screen:
+  - **line** (`Row`: app sidebar, ⌘K palette, menus): an SF Symbol in the row's own font and weight
+    (`.imageScale(.medium)`), grey, so it balances with its title as SF Symbols are designed to;
+  - **tile** (`SettingsRow`, the Settings sidebar): a rounded tile like the panes' art, as System Settings does. A
+    symbol becomes a `SymbolTile` (copper on `tileGround`), a logo keeps its `LogoTile`, pane art fills the column.
+- **Rows:** sidebar and menu rows `md`: min height 32, padding 4 vertical / 10 horizontal, row-glyph column + 8 gap, radius 6.
+  Content rows `sm` (thinking, tools, suggestions): min height 28, callout. Settings rows: min height 44, row-glyph column (tile style), gap 10.
 - **Radius:** small 6 (rows, chips), block 8 (code, tables, tool output), card 12, sheet 16, bubble 18, composer 12.
 - **Layout:** chat column 768, sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
 
@@ -67,7 +74,7 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 
 | Component | Spec |
 |---|---|
-| `Row` | 32 min, 4/10 padding, icon xs, 8 gap, radius 6; hover `hover`, selected `pressed`; body type |
+| `Row` | 32 min, 4/10 padding, row-glyph column (line style), 8 gap, radius 6; hover `hover`, selected `pressed`; body type |
 | `IconButton` | control sm (28) square, icon sm, radius 6; secondary until hovered |
 | `Chip` (composer menus) | control sm height, 8 horizontal padding, body type, optional icon xs and chevron; hover `hover` |
 | `ChoiceMenu` (popover) | `raised` ground, radius 12, rows as `Row`, section labels caption tertiary, check in copper |
@@ -77,7 +84,8 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 | `CodeBlock`, `Table` | `raised` ground, radius 8, monospace 12.5, copy on hover |
 | `KeyCaps` | caption, `layer2`, radius 4 |
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
-| `Glyph` | What leads a row or menu item: an SF Symbol (thin, grey) or art (a logo tile, a pane's icon) |
+| `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
+| `SymbolTile` | An SF Symbol on a rounded tile in the panes' art style (copper on `tileGround`): a Settings row's icon |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete). A row's actions are icons; the destructive one is always red and confirms |
 | `ModelCard` | A model's card from its info button (`modelCard(isPresented:)`, the one approved popover): logo, name, repository, facts, its Hugging Face link, its actions |

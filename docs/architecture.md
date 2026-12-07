@@ -96,6 +96,23 @@ every meeting, chat and document whose index state isn't ready, or that changed 
 (`updated_at` / `last_message_at` / `created_at` newer than the state's `attempted_at`), is queued and indexed once saves
 settle (`search::sources::list_stale_sources`). A missed save never waits for the next save or the next launch.
 
+## Settings
+
+Rust owns every setting's rules, defaults, catalogs and what it drives; the app sends one typed change at a time and
+words what comes back.
+
+- **Write:** `update_settings(store, |settings| -> Result<Vec<Patch>>)` builds the patches inside one write, so two
+  quick edits both land and fields the app doesn't know survive. Each pane has a typed change enum (`GeneralChange`,
+  `PersonalizationChange`, …); a refused change returns a typed problem and writes nothing.
+- **React:** each write sends `Event::SettingChanged { key }`. Followers act on it: vocabulary is pushed to speech,
+  Model Tuning resolves into the on-device engine, retention purges, MCP reconfigures, a notice kind mutes.
+- **Read for pickers:** a model that can't run yet carries a typed `SetupStep` (an API key with its provider's name, a
+  download with its size, Speech Recognition access, Hex), and local models carry their Hugging Face `maker` while
+  Model Icons is on. The app's one `ModelMenu` (composer and Default Models) words the step and runs the ones it can.
+- **App side:** each pane has a view model on `SaveTracker` (`load`, `run`, `report`) and lays out with the shared kit
+  (`SettingsPage`, `SettingsSection`, `SettingsRow`, `FormSheet`, `EditableList` as a native table, `CommitField`,
+  `ModelMenu`). Loading follows docs/design-system.md §6: first load crossfades once, later loads refresh in place.
+
 ## What the Mac app supplies (ADR 0002)
 
 Traits the backend calls and the Mac app implements through UniFFI callback interfaces: `AppleOnDeviceModel`,

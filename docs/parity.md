@@ -9,7 +9,8 @@ takes the app's name from its bundle.
 `macos/App`, `macos/Platform/<Area>`, or `core` when the behavior already lives in the Rust backend and the app only
 shows it.
 
-**Status:** `todo`, `done` (built and checked in the app), or `deferred (ADR nnnn)`. A row is closed only as done or
+**Status:** `todo`, `done` (built and checked in the app; the Settings rows on 2026-12-05 against light and dark
+screenshots of each pane, `app/Tests/FeaturesTests/SettingsScreenshots.swift`), or `deferred (ADR nnnn)`. A row is closed only as done or
 deferred with an ADR.
 
 Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens are deferred (ADR 0005).
@@ -242,147 +243,147 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P170 | Nav groups AI (Providers, Default Models, Personalization, MCP Servers), Data (Storage, Analytics), App (General, Notifications, Integrations, Shortcuts, About) | Features/Settings | todo |
-| P171 | Pane header: icon, title, description; toolbar with back/forward for drilled pages | Features/Settings | todo |
-| P172 | Changes save as you edit (no Save button) | Features/Settings | todo |
-| P173 | Form sheets ignore outside clicks, have Save/Done and a dirty state | Features/Settings | todo |
+| P170 | Nav groups AI (Providers, Default Models, Personalization, MCP Servers), Data (Storage, Analytics), App (General, Notifications, Integrations, Shortcuts, About) | Features/Settings | done |
+| P171 | Pane header: icon, title, description; toolbar with back/forward for drilled pages | Features/Settings | done |
+| P172 | Changes save as you edit (no Save button) | Features/Settings | done |
+| P173 | Form sheets ignore outside clicks, have Save/Done and a dirty state | Features/Settings | done |
 | P174 | Secret field: hidden by default, show and copy buttons | Features/Settings | todo |
 
 ## Settings › General
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P175 | Theme: Light / Dark / System (segmented) | Features/Settings (General) | todo |
-| P176 | `showModelAvatars` Model Icons (switch) | Features/Settings (General) | todo |
-| P177 | `hideToolCalls` Tool Activity (switch, inverted) | Features/Settings (General) | todo |
+| P175 | Theme: Light / Dark / System (segmented) | Features/Settings (General) | done |
+| P176 | `showModelAvatars` Model Icons (switch) | Features/Settings (General) | done |
+| P177 | `hideToolCalls` Tool Activity (switch, inverted) | Features/Settings (General) | done |
 | P178 | `haptics` Haptics (switch, haptic devices only) | Features/Settings (General) | todo |
-| P179 | `jobProcessing` {mode, maxConcurrent} Imports › Audio processing (picker: one at a time, or N at once) | Features/Settings (General) | todo |
-| P180 | `defaultAudioSource` Capture › Input Source (picker: System + Microphone / System Audio / Microphone) | Features/Settings (General) | todo |
-| P181 | `liveTranscription` + `autoTranscribe` Transcribe (picker: While Recording / After Recording / Only When I Ask) | Features/Settings (General) | todo |
+| P179 | `jobProcessing` {mode, maxConcurrent} Imports › Audio processing (picker: one at a time, or N at once) | Features/Settings (General) | done |
+| P180 | `defaultAudioSource` Capture › Input Source (picker: System + Microphone / System Audio / Microphone) | Features/Settings (General) | done |
+| P181 | `liveTranscription` + `autoTranscribe` Transcribe (picker: While Recording / After Recording / Only When I Ask) | Features/Settings (General) | done |
 
 ## Settings › Providers
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P182 | List: On this device, cloud providers with status (On / Needs key / Can't connect / Off), OpenAI-compatible servers | Features/Settings (Providers) | todo |
-| P183 | Provider page: enable switch | Features/Settings (Providers) | todo |
-| P184 | Connection: base URL field, API key (secret) field, help footer with links | Features/Settings (Providers) | todo |
-| P185 | Status row (Not set up, Not tested, Checking, Connected · N models · tested X ago, Failed) | Features/Settings (Providers) | todo |
-| P186 | Test Connection button | Features/Settings (Providers) | todo |
-| P187 | Models list with chips; Add model (searchable list, or add a typed name); Browse models link | Features/Settings (Providers) | todo |
-| P188 | Model ⋯ menu: Rename… (clearable), capability corrections (Vision, Audio, Video, PDF, Tool calling, Thinking), Remove Model… (confirm) | Features/Settings (Providers) | todo |
-| P189 | `server_app` Server app picker for servers on unknown ports (or "Other") | Features/Settings (Providers) | todo |
-| P190 | Servers: rows with "N models / Not running", Add Server dialog (address, probes the server first), Rescan | Features/Settings (Providers) | todo |
-| P191 | On this device: Apple Intelligence row, system voices row | Features/Settings (Providers) | todo |
-| P192 | On this device downloads by kind (Chat, Transcription, Speech, Search): size, Download / ■ % cancel / Delete | Features/Settings (Providers) | todo |
-| P193 | `modelDirectory` Model directory: Choose…, Reset | Features/Settings (Providers) | todo |
-| P194 | `modelIdleMinutes` Free unused models after (1 / 2 / 5 / 15 min / Never) | Features/Settings (Providers) | todo |
-| P195 | `onDeviceEngine.memoryMarginMib` Memory to Keep Free (512 MB to 4 GB) | Features/Settings (Providers) | todo |
-| P196 | `onDeviceEngine.cacheRamMib` Prompt Cache (Off to 8 GB per model) | Features/Settings (Providers) | todo |
-| P197 | `onDeviceEngine.modelsMax` Models at Once (One / Two / Three / As Many as Fit) | Features/Settings (Providers) | todo |
-| P198 | On-Device Engine Restart row (enabled when changes are pending) | Features/Settings (Providers) | todo |
+| P182 | List: On this device, cloud providers with status (On / Needs key / Can't connect / Off), OpenAI-compatible servers | Features/Settings (Providers) | done |
+| P183 | Provider page: enable switch | Features/Settings (Providers) | done |
+| P184 | Connection: base URL field, API key (secret) field, help footer with links | Features/Settings (Providers) | done (D10: cloud endpoints are fixed; servers keep a base URL) |
+| P185 | Status row (Not set up, Not tested, Checking, Connected · N models · tested X ago, Failed) | Features/Settings (Providers) | done |
+| P186 | Test Connection button | Features/Settings (Providers) | done |
+| P187 | Models list with chips; Add model (searchable list, or add a typed name); Browse models link | Features/Settings (Providers) | done |
+| P188 | Model ⋯ menu: Rename… (clearable), capability corrections (Vision, Audio, Video, PDF, Tool calling, Thinking), Remove Model… (confirm) | Features/Settings (Providers) | done |
+| P189 | `server_app` Server app picker for servers on unknown ports (or "Other") | Features/Settings (Providers) | done |
+| P190 | Servers: rows with "N models / Not running", Add Server dialog (address, probes the server first), Rescan | Features/Settings (Providers) | done |
+| P191 | On this device: Apple Intelligence row, system voices row | Features/Settings (Providers) | done |
+| P192 | On this device downloads by kind (Chat, Transcription, Speech, Search): size, Download / ■ % cancel / Delete | Features/Settings (Providers) | done |
+| P193 | `modelDirectory` Model directory: Choose…, Reset | Features/Settings (Providers) | done |
+| P194 | `modelIdleMinutes` Free unused models after (1 / 2 / 5 / 15 min / Never) | Features/Settings (Providers) | done |
+| P195 | `onDeviceEngine.memoryMarginMib` Memory to Keep Free (512 MB to 4 GB) | Features/Settings (Providers) | done |
+| P196 | `onDeviceEngine.cacheRamMib` Prompt Cache (Off to 8 GB per model) | Features/Settings (Providers) | done |
+| P197 | `onDeviceEngine.modelsMax` Models at Once (One / Two / Three / As Many as Fit) | Features/Settings (Providers) | done |
+| P198 | On-Device Engine Restart row (enabled when changes are pending) | Features/Settings (Providers) | done |
 | P199 | Crash boundary with error details and Retry | Features/Settings (Providers) | todo |
 
 ## Settings › Default Models
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P200 | Provider default sets (In Use); page lists each job's model, then Use … Defaults / Download and Use | Features/Settings (Default Models) | todo |
-| P201 | `chatModel` Chat model (model menu) | Features/Settings (Default Models) | todo |
-| P202 | `chatTitles` Titles (switch) | Features/Settings (Default Models) | todo |
-| P203 | `followUps` Follow-ups (switch) | Features/Settings (Default Models) | todo |
-| P204 | `transcriptionProvider` / `transcriptionModel` Speech recognition (menu; rows show Download, Allow access, Live mark) | Features/Settings (Default Models) | todo |
-| P205 | `readAloudEngine` Read aloud engine (system / local / cloud voices) | Features/Settings (Default Models) | todo |
-| P206 | `readAloudVoice` Voice picker with a Play sample button | Features/Settings (Default Models) | todo |
-| P207 | `imageProvider` / `imageModel` Image generation (menu with Off) | Features/Settings (Default Models) | todo |
-| P208 | `analyzeModel` Summaries model | Features/Settings (Default Models) | todo |
-| P209 | Meeting search embedding model: name, or a Download button | Features/Settings (Default Models) | todo |
-| P210 | Choosing a model that needs setup runs its step (download or allow) | Features/Settings (Default Models) | todo |
+| P200 | Provider default sets (In Use); page lists each job's model, then Use … Defaults / Download and Use | Features/Settings (Default Models) | done |
+| P201 | `chatModel` Chat model (model menu) | Features/Settings (Default Models) | done |
+| P202 | `chatTitles` Titles (switch) | Features/Settings (Default Models) | done |
+| P203 | `followUps` Follow-ups (switch) | Features/Settings (Default Models) | done |
+| P204 | `transcriptionProvider` / `transcriptionModel` Speech recognition (menu; rows show Download, Allow access, Live mark) | Features/Settings (Default Models) | done |
+| P205 | `readAloudEngine` Read aloud engine (system / local / cloud voices) | Features/Settings (Default Models) | done |
+| P206 | `readAloudVoice` Voice picker with a Play sample button | Features/Settings (Default Models) | done |
+| P207 | `imageProvider` / `imageModel` Image generation (menu with Off) | Features/Settings (Default Models) | done |
+| P208 | `analyzeModel` Summaries model | Features/Settings (Default Models) | done |
+| P209 | Meeting search embedding model: name, or a Download button | Features/Settings (Default Models) | done |
+| P210 | Choosing a model that needs setup runs its step (download or allow) | Features/Settings (Default Models) | done |
 
 ## Settings › Personalization
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P211 | Landing list: Prompts, Saved Prompts, Memory, Vocabulary (with count), Model Tuning | Features/Settings (Personalization) | todo |
-| P212 | About You: Name (field), About (multiline field) | Features/Settings (Personalization) | todo |
-| P213 | Responses: Length (Brief / Balanced / Detailed), Tone (Default / Direct / Friendly / Formal), Format (Prose / Automatic / Structured); disabled when Chat Answer Style is edited | Features/Settings (Personalization) | todo |
-| P214 | Custom Instructions (multiline field) | Features/Settings (Personalization) | todo |
-| P215 | Prompt Templates: Chat Answer Style, Chat Titles, Meeting Summary Rules; "Edited" badge; editor with Reset to Default and a too-long error | Features/Settings (Personalization) | todo |
-| P216 | Preview the effective chat system prompt (read-only) | Features/Settings (Personalization) | todo |
-| P217 | Editable table (Name, Prompt), search, add, edit sheet, delete | Features/Settings (Personalization) | todo |
-| P218 | Use Memory (switch) | Features/Settings (Personalization) | todo |
-| P219 | List / Graph view toggle; table (Memory, About, Updated) with search, add, delete | Features/Settings (Personalization) | todo |
-| P220 | Memory dialog: text, About (You / person / org / project / event…), name, Pin (switch) | Features/Settings (Personalization) | todo |
-| P221 | Delete All Memories… (confirm) | Features/Settings (Personalization) | todo |
-| P222 | Knowledge graph view; click an entity for its details, open a meeting or memory | Features/Settings (Personalization) | todo |
-| P223 | Spoken language picker (Automatic + model languages) with a note | Features/Settings (Personalization) | todo |
-| P224 | Recognition boost (Off / Light / Normal / Strong) | Features/Settings (Personalization) | todo |
-| P225 | Custom vocabulary table (Term, Sounds like); Term dialog with add, edit, delete and a duplicate error | Features/Settings (Personalization) | todo |
-| P226 | Model card (size, quant, context, Speed-Up chip) and model picker | Features/Settings (Personalization) | todo |
-| P227 | Style (Precise / Balanced / Creative, else "Custom"); Avoid Repeating (Off / Light / Strong) | Features/Settings (Personalization) | todo |
-| P228 | Longest Reply, Thinking Budget pickers | Features/Settings (Personalization) | todo |
-| P229 | Context Size (with memory estimate), Memory Saver (Off / Half / Quarter), Speed-Up switch, Engine restart | Features/Settings (Personalization) | todo |
-| P230 | Advanced… sheet sliders: Temperature, Top P, Top K, Min P, Repeat/Presence/Frequency Penalty, DRY Multiplier, Penalties Look Back | Features/Settings (Personalization) | todo |
-| P231 | Restore Defaults; empty state "no downloaded models" | Features/Settings (Personalization) | todo |
+| P211 | Landing list: Prompts, Saved Prompts, Memory, Vocabulary (with count), Model Tuning | Features/Settings (Personalization) | done |
+| P212 | About You: Name (field), About (multiline field) | Features/Settings (Personalization) | done |
+| P213 | Responses: Length (Brief / Balanced / Detailed), Tone (Default / Direct / Friendly / Formal), Format (Prose / Automatic / Structured); disabled when Chat Answer Style is edited | Features/Settings (Personalization) | done |
+| P214 | Custom Instructions (multiline field) | Features/Settings (Personalization) | done |
+| P215 | Prompt Templates: Chat Answer Style, Chat Titles, Meeting Summary Rules; "Edited" badge; editor with Reset to Default and a too-long error | Features/Settings (Personalization) | done |
+| P216 | Preview the effective chat system prompt (read-only) | Features/Settings (Personalization) | done |
+| P217 | Editable table (Name, Prompt), search, add, edit sheet, delete | Features/Settings (Personalization) | done |
+| P218 | Use Memory (switch) | Features/Settings (Personalization) | done |
+| P219 | List / Graph view toggle; table (Memory, About, Updated) with search, add, delete | Features/Settings (Personalization) | todo (table done; Graph on hold) |
+| P220 | Memory dialog: text, About (You / person / org / project / event…), name, Pin (switch) | Features/Settings (Personalization) | done |
+| P221 | Delete All Memories… (confirm) | Features/Settings (Personalization) | done |
+| P222 | Knowledge graph view; click an entity for its details, open a meeting or memory | Features/Settings (Personalization) | todo (on hold: designed after the Settings baseline) |
+| P223 | Spoken language picker (Automatic + model languages) with a note | Features/Settings (Personalization) | done |
+| P224 | Recognition boost (Off / Light / Normal / Strong) | Features/Settings (Personalization) | done |
+| P225 | Custom vocabulary table (Term, Sounds like); Term dialog with add, edit, delete and a duplicate error | Features/Settings (Personalization) | done |
+| P226 | Model card (size, quant, context, Speed-Up chip) and model picker | Features/Settings (Personalization) | done |
+| P227 | Style (Precise / Balanced / Creative, else "Custom"); Avoid Repeating (Off / Light / Strong) | Features/Settings (Personalization) | done |
+| P228 | Longest Reply, Thinking Budget pickers | Features/Settings (Personalization) | done |
+| P229 | Context Size (with memory estimate), Memory Saver (Off / Half / Quarter), Speed-Up switch, Engine restart | Features/Settings (Personalization) | done |
+| P230 | Advanced… sheet sliders: Temperature, Top P, Top K, Min P, Repeat/Presence/Frequency Penalty, DRY Multiplier, Penalties Look Back | Features/Settings (Personalization) | done |
+| P231 | Restore Defaults; empty state "no downloaded models" | Features/Settings (Personalization) | done |
 
 ## Settings › MCP Servers
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P232 | `allowAllTools` Run tools without asking (switch) | Features/Settings (MCP) | todo |
-| P233 | Limits: `toolCallTimeoutSeconds` (10 s to 5 min), `maxToolCalls` (3 to 50), `maxToolOutputChars` (pickers) | Features/Settings (MCP) | todo |
-| P234 | Add Server, Edit all (raw JSON) | Features/Settings (MCP) | todo |
-| P235 | Server row: icon, command or masked URL, env/header counts, status, "Always allowed", "Advanced screens on", enable switch | Features/Settings (MCP) | todo |
-| P236 | Add/Edit dialog: Name, Transport (Command / HTTP / SSE), Command + Arguments + Environment, or URL + Headers | Features/Settings (MCP) | todo |
-| P237 | Options: connect Timeout (Default, 5–60 s), Always Allow (switch), Advanced Screens (switch, danger confirm) | Features/Settings (MCP) | todo |
-| P238 | Paste/Edit JSON for one server; Delete Server (confirm); connect error shown in the form | Features/Settings (MCP) | todo |
-| P239 | JSON editor dialog with "Invalid JSON" error | Features/Settings (MCP) | todo |
-| P240 | Load-failed callout; empty state | Features/Settings (MCP) | todo |
+| P232 | `allowAllTools` Run tools without asking (switch) | Features/Settings (MCP) | done |
+| P233 | Limits: `toolCallTimeoutSeconds` (10 s to 5 min), `maxToolCalls` (3 to 50), `maxToolOutputChars` (pickers) | Features/Settings (MCP) | done |
+| P234 | Add Server, Edit all (raw JSON) | Features/Settings (MCP) | done |
+| P235 | Server row: icon, command or masked URL, env/header counts, status, "Always allowed", "Advanced screens on", enable switch | Features/Settings (MCP) | done |
+| P236 | Add/Edit dialog: Name, Transport (Command / HTTP / SSE), Command + Arguments + Environment, or URL + Headers | Features/Settings (MCP) | done |
+| P237 | Options: connect Timeout (Default, 5–60 s), Always Allow (switch), Advanced Screens (switch, danger confirm) | Features/Settings (MCP) | done |
+| P238 | Paste/Edit JSON for one server; Delete Server (confirm); connect error shown in the form | Features/Settings (MCP) | done |
+| P239 | JSON editor dialog with "Invalid JSON" error | Features/Settings (MCP) | done |
+| P240 | Load-failed callout; empty state | Features/Settings (MCP) | done |
 
 ## Settings › Storage
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P241 | Location path with Copy and Show in Finder | Features/Settings (Storage) | todo |
-| P242 | Keep periods for Meetings, Recordings, Chats, Images, Dictations (30 / 90 / 120 days / Forever / Delete All…); confirm when shortening | Features/Settings (Storage) | todo |
-| P243 | Space: Database, Cache (Clear Cache), Models, Total | Features/Settings (Storage) | todo |
-| P244 | Search Index: Meetings and Chats counts, Synced / Stale, re-index each, Rebuild All (confirm) | Features/Settings (Storage) | todo |
-| P245 | models.dev catalog Refresh, with a toast | Features/Settings (Storage) | todo |
+| P241 | Location path with Copy and Show in Finder | Features/Settings (Storage) | done |
+| P242 | Keep periods for Meetings, Recordings, Chats, Images, Dictations (30 / 90 / 120 days / Forever / Delete All…); confirm when shortening | Features/Settings (Storage) | done |
+| P243 | Space: Database, Cache (Clear Cache), Models, Total | Features/Settings (Storage) | done |
+| P244 | Search Index: Meetings and Chats counts, Synced / Stale, re-index each, Rebuild All (confirm) | Features/Settings (Storage) | done |
+| P245 | models.dev catalog Refresh, with a toast | Features/Settings (Storage) | done |
 
 ## Settings › Analytics (Usage)
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P246 | Period tabs Week / Month / All; ‹ › period stepper | Features/Settings (Usage) | todo |
-| P247 | Lead card: cost or requests, average, stacked bar chart (tap a bar for that day), legend, total, change vs the previous period, unpriced note | Features/Settings (Usage) | todo |
-| P248 | Most Used with meters; Show Use Cases / Models toggle; Show more / less | Features/Settings (Usage) | todo |
-| P249 | Requests card (busiest day), Tokens card (in / out / cached %) | Features/Settings (Usage) | todo |
-| P250 | Model or use-case page: chart, average, Used for / Models, info (provider, requests, tokens, audio, per request, price) | Features/Settings (Usage) | todo |
-| P251 | Tools page: sortable table (Tool, Calls, Failed, Avg time, Last used) with search | Features/Settings (Usage) | todo |
-| P252 | Prices page: scopes All / No price / Yours; Input, Output, Per minute; Edit price form; Reset to models.dev | Features/Settings (Usage) | todo |
-| P253 | Empty, loading and error states | Features/Settings (Usage) | todo |
+| P246 | Period tabs Week / Month / All; ‹ › period stepper | Features/Settings (Usage) | done |
+| P247 | Lead card: cost or requests, average, stacked bar chart (tap a bar for that day), legend, total, change vs the previous period, unpriced note | Features/Settings (Usage) | done |
+| P248 | Most Used with meters; Show Use Cases / Models toggle; Show more / less | Features/Settings (Usage) | done |
+| P249 | Requests card (busiest day), Tokens card (in / out / cached %) | Features/Settings (Usage) | done |
+| P250 | Model or use-case page: chart, average, Used for / Models, info (provider, requests, tokens, audio, per request, price) | Features/Settings (Usage) | done |
+| P251 | Tools page: sortable table (Tool, Calls, Failed, Avg time, Last used) with search | Features/Settings (Usage) | done |
+| P252 | Prices page: scopes All / No price / Yours; Input, Output, Per minute; Edit price form; Reset to models.dev | Features/Settings (Usage) | done |
+| P253 | Empty, loading and error states | Features/Settings (Usage) | done |
 
 ## Settings › Notifications
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P254 | System permission row (Allowed / Allow / Open Settings) | Features/Settings (Notifications) | todo |
-| P255 | Switches: meetingReminders, detectedCalls, recordingReady, hexImports, modelDownloads, chatReplies, todoReminders | Features/Settings (Notifications) | todo |
-| P256 | `meetingLeadMinutes` (1 / 2 / 5 / 10 min before) | Features/Settings (Notifications) | todo |
+| P254 | System permission row (Allowed / Allow / Open Settings) | Features/Settings (Notifications) | done |
+| P255 | Switches: meetingReminders, detectedCalls, recordingReady, hexImports, modelDownloads, chatReplies, todoReminders | Features/Settings (Notifications) | done |
+| P256 | `meetingLeadMinutes` (1 / 2 / 5 / 10 min before) | Features/Settings (Notifications) | done |
 
 ## Settings › Integrations
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P257 | Integration row: switch, system access row (Allow / Open Settings), denied hint | Features/Settings (Integrations) | todo |
-| P258 | Calendar (plus a "View week" action) | Features/Settings (Integrations) | todo |
-| P259 | Reminders with a List picker | Features/Settings (Integrations) | todo |
-| P260 | Apple Notes (meetings become notes in the "Roci" folder) | Features/Settings (Integrations) | todo |
-| P261 | Spotlight indexing of meetings | Features/Settings (Integrations) | todo |
-| P262 | Hex: app running / Open, new-meetings status, Sync now, error | Features/Settings (Integrations) | todo |
-| P263 | Coding agents: Roci MCP server status, add-to-all-agents switch, Update when outdated, copy manual command | Features/Settings (Integrations) | todo |
-| P264 | URL actions list with copy: roci://record, stop, ask?q=, meeting/<id>, show, settings | Features/Settings (Integrations) | todo |
-| P265 | roci:// links handled; "meeting not found" toast | Features/Settings (Integrations) | todo |
+| P257 | Integration row: switch, system access row (Allow / Open Settings), denied hint | Features/Settings (Integrations) | done |
+| P258 | Calendar (plus a "View week" action) | Features/Settings (Integrations) | todo (switch done; "View week" waits for the Calendar screen) |
+| P259 | Reminders with a List picker | Features/Settings (Integrations) | done |
+| P260 | Apple Notes (meetings become notes in the "Roci" folder) | Features/Settings (Integrations) | done |
+| P261 | Spotlight indexing of meetings | Features/Settings (Integrations) | done |
+| P262 | Hex: app running / Open, new-meetings status, Sync now, error | Features/Settings (Integrations) | done |
+| P263 | Coding agents: Roci MCP server status, add-to-all-agents switch, Update when outdated, copy manual command | Features/Settings (Integrations) | done |
+| P264 | URL actions list with copy: roci://record, stop, ask?q=, meeting/<id>, show, settings | Features/Settings (Integrations) | done |
+| P265 | roci:// links handled; "meeting not found" toast | Features/Settings (Integrations) | todo (links handled; the toast waits for P020) |
 
 ## Settings › Shortcuts & About
 
@@ -833,13 +834,13 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P586 | Chat model picker: a native menu on Mac with provider headers, icons, a grey facts line and a checkmark | Features/Chat (Model picker) | todo |
+| P586 | Chat model picker: a native menu on Mac with provider headers, icons, a grey facts line and a checkmark | Features/Chat (Model picker) | done |
 | P587 | Facts line: Vision · Audio · Video · PDF · Tools · Thinking · Loaded | Features/Chat (Model picker) | todo |
-| P588 | "Needs setup" section; rows show "Download", "Downloading N%" or "Allow access" | Features/Chat (Model picker) | todo |
+| P588 | "Needs setup" section; rows show "Download", "Downloading N%" or "Allow access" | Features/Chat (Model picker) | done |
 | P589 | iPhone/iPad: searchable popover "Search models…", "No models found", green dot for a loaded model | — | deferred (ADR 0021: iOS) |
-| P590 | Picker is locked once a chat has answered (tooltip explains why) | Features/Chat (Model picker) | todo |
+| P590 | Picker is locked once a chat has answered (tooltip explains why) | Features/Chat (Model picker) | done |
 | P591 | Icon-only or compact form for a narrow composer | Features/Chat (Model picker) | todo |
-| P592 | Model maker avatars, shown when the "showModelAvatars" setting is on | Features/Chat (Model picker) | todo |
+| P592 | Model maker avatars, shown when the "showModelAvatars" setting is on | Features/Chat (Model picker) | done |
 
 ## Services (user-visible)
 

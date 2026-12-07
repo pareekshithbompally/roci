@@ -254,6 +254,57 @@ Spec `settings-specs/providers.md`. All data from `list_provider_settings()`; al
    agents, URL actions with copy); Shortcuts and About re-checked against the pillars.
 6. `onOpenURL` runs Rust-parsed URL actions.
 
+### Phase 3a build order (survey 2026-12-07)
+Each step goes Rust → ffi → Client/Mock → Swift, committed on its own:
+1. **URL actions:** the scheme in `BackendConfig`; `parse_url_action(url) -> UrlAction` (`record`, `stop`, `ask{q}`,
+   `meeting{id}`, `show`, `settings`); Swift `onOpenURL` runs it; the old app's "That meeting isn’t in Roci." words.
+   **Done** (Rust parser with a table test; `.onOpenURL` + `handlesExternalEvents` in the one window; a link that
+   arrives while the backend starts waits for it; UI test T4). Parsing is a free function, not a `BackendClient` call,
+   because a link can arrive before the backend exists. **Gap:** the shell's `notice` (where "That meeting isn’t in
+   Roci." goes) has no on-screen toast yet: parity P020, Shell work.
+2. **MCP host status:** `command` and `args` (from `mcp_command`) for the "Other agents" row.
+3. **Calendar meta:** Rust builds it from the `CalendarEvent` (recording takes the event); typed participant labels for
+   Spotlight; Swift `CalendarMeta` deleted.
+4. **Hex:** follower (setting → `set_hex_watch`); typed watch-state getter; import of a finished meeting and a catch-up
+   import (ids `hex-<id>`, Hex's notes kept as the summary, else the pipeline); notice "N meetings imported from Hex";
+   sync status (syncing, last synced, error) for the row.
+   **Steps 2–4 done** (`66645466`, `c900fd62`): MCP launch command from `get_manual_command`; calendar details built
+   in Rust (`meetings::calendar_meta`, one reader shared with action-item owners), Swift `CalendarMeta` deleted; Hex
+   follower, import, catch-up, notice and typed sync state in Rust (`integrations::hex::import`, `api::hex`), the
+   TypeScript-era Hex list/get/set-watch calls removed. Shared helpers added on the way: `make_stored_transcript`,
+   `SummarySections`.
+   **Notes for the owner:** (a) meeting statuses are untyped strings across the pipeline (`"transcribed"` …): a typed
+   status is a separate cleanup; (b) the Debug build shares `ai.roci.roci` and `roci://` with the installed app and the
+   mounted DMG, so macOS may send a link to any copy (the link UI test was replaced by a view-model test).
+5. **Notes:** export rule (on, `since`) and HTML renderer in core; ffi returns the note (folder, tag, title, html);
+   Swift's NotesAutomation only writes it.
+6. **Reminders:** sync rule (create/update/delete, completion pull) and sent state in the database; one-time import
+   of `UserDefaults` `remindersSentTodoIds`; Swift's EventKit adapter only reads and writes reminders.
+7. **Integrations screen:** System (Calendar, Reminders + list, Notes, Spotlight), Apps (Hex), Coding agents, URL
+   actions with copy; the old app's copy (`legacy/web/src/config/integrations.config.ts`).
+
+**Phase 3a done** (2026-12-07): `119b3200` links, `66645466` MCP launch, `c900fd62` calendar details + Hex,
+`f41b8fc8` Notes, `3d3a291b` Reminders, `75fe6e30` Integrations screen. Left: Calendar's "View week" (needs the
+Calendar screen), the not-found toast (P020). `f41b8fc8` also carries part of the dictation session's uncommitted
+client changes (owner: leave as is).
+
+### Phase 3b build order (survey 2026-12-07)
+Raw usage exists in Rust (`models/usage.rs`: totals, per model / use case, day or month trend strings, tools,
+`price_unpriced_usage`); nothing shapes it and nothing writes a price. Each step Rust → ffi → Client/Mock → Swift:
+1. **Usage report:** `get_usage_report(period, offset, split, first_weekday)`: window (local time, the process's
+   zone), every bucket with its start time (empty and future ones too), averages over started buckets, lead measure
+   (cost, else requests), top 5 + Other per bucket and overall, previous-window change, busiest bucket, tokens with the
+   cached share, unpriced calls, the Tools and Prices page counts.
+2. **Prices:** prices table (used models first, then active providers' models; source free / yours / models.dev /
+   none; catalog price shown beside yours), `ProviderChange::SetModelPrice` (a set price also prices earlier calls),
+   price parsing and validation in Rust.
+3. **Part page and Tools:** one model's use cases or one use case's models with its info; the tools list.
+4. **Screen:** period tabs and stepper, lead card with Swift Charts (pick a bar), Most Used, Requests and Tokens cards,
+   part page, Tools table, Prices table with scopes and search, price form; empty, loading and error states.
+
+**Phase 3b done** (2026-12-08): `139ccd88`. Report, prices, part page and tools in Rust (`crates/api/src/usage.rs`,
+`SetModelPrice`); the Analytics screen. Left: Phase 3c (Shortcuts, About), review, UI tests.
+
 ### Phase 3 checklist
 - [ ] P1/P3/P4 as 1a for Analytics and Integrations; Reminders sync state no longer in `UserDefaults`
 - [ ] P2 Patch tests for price and integration changes; old-data fixture includes saved prices and reminders state
@@ -295,7 +346,7 @@ Spec `settings-specs/providers.md`. All data from `list_provider_settings()`; al
 - **D8 Haptics:** hidden on the Mac; key kept for iOS.
 - **D9 Phase 1 split:** 1a foundation (no new screens), 1b Providers screens.
 
-## Progress (updated 2026-12-05)
+## Progress (updated 2026-12-05, end of day)
 
 | Step | State | Evidence |
 |---|---|---|
@@ -303,8 +354,13 @@ Spec `settings-specs/providers.md`. All data from `list_provider_settings()`; al
 | Phase 1a — Rust settings core (key registry, typed readers, patch engine, change enums for General / Default Models / Notifications / Integrations, import queue, Transcribe + capture source in recording, model directory persisted, read-aloud reader, Recovery in errors, ffi; `set_setting` removed from ffi) | **Done, green** | `6b89e632`; 599 Rust tests pass, clippy clean |
 | Phase 1a — Rust provider catalog + provider operations | **Done, green** | `8dee160f`; tests, clippy, fmt, check-bindings green; key tests: provider edits keep the row, typed Test failure |
 | Phase 1a — Swift client, mock, callers; minimal Providers screen on typed rows | **Done, green** | `bb3887a0`; swift test (55), audit lint, build-macos green; tests cut per `docs/testing.md` |
-| Phase 1a — shared form sheet + segmented choice, `--backend-temp` | Not started | — |
-| Phase 1b — Providers screens | Not started | — |
-| Reviewer sign-off, proof (screenshots + tests) | Not started | — |
+| Phase 1a — shared form sheet + segmented choice, `--backend-temp` | **Done** | `56c4058f` … `ceb9a05e` |
+| Phase 1b — Providers screens | **Done** | `c92ee51e`, `66910344`, `b819a04c`, `92c17831` |
+| Phase 2 — Notifications, Storage, MCP Servers, Personalization | **Done** | `612db93d`, `27831761`, `8f5934be`, `e15bb01b`, `2a70358d` |
+| Review fixes (Phases 1–2) | **Done** | `0a37e24e`; docs/reviews/settings-phase-1-2.md |
+| Model menu with typed setup steps, Model Icons; native table lists; Hex notice off Hex's event | **Done** | `3d9ef925`, `592f638c`, `ada76146` |
+| Proof: UI tests on `--backend-temp`, audit per pane, screenshots, consumer tests | **Done, UI run pending** | `0c7c6422`; the UI tests need automation mode allowed on this Mac |
+| Memory › Graph | **On hold** (owner, 2026-12-05) | Designed after a clean Settings baseline |
+| Hex "imported" notice with a count | **Phase 3** | Posts from the Hex catch-up import, which Phase 3 builds |
 
 Phase 1a checklist: no box ticked yet (ticks come only from the reviewer agent's report).
