@@ -37,3 +37,9 @@ pub fn run_mcp_relay(app_data: String, launcher: Arc<dyn AppLauncher>) -> Result
             .map_err(|error| roci_ai::Error::Mcp(error.to_string()))
     })?)
 }
+
+/// What one of the app's links asks for (`scheme`: the app's own, from its bundle); None for any other URL.
+#[uniffi::export]
+pub fn parse_url_action(url: String, scheme: String) -> Option<UrlAction> {
+    roci_core::integrations::url_actions::parse_url_action(&url, &scheme).map(Into::into)
+}

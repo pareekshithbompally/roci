@@ -194,6 +194,25 @@ public final class ShellViewModel {
             + destinations.map { PaletteItem(id: "go-\($0.1)", title: $0.1, systemImage: $0.2, action: .open($0.0)) }
     }
 
+    /// Runs one of the app's links. Showing the window is the app's own part.
+    public func run(_ action: UrlAction) async {
+        switch action {
+        case .record: if recorder.meetingId == nil { await startRecording(title: nil) }
+        case .stop: if recorder.meetingId != nil { await stopRecording(saveForLater: false) }
+        case .show: break
+        case .settings: openSettings()
+        case .ask(let question):
+            newChat()
+            chatModel(for: .newChat).send(suggestion: question)
+        case .meeting(let id):
+            if (try? await client.getMeeting(id: id)) != nil {
+                open(.meeting(id: id))
+            } else {
+                notice = ClientError(code: .notFound, detail: String(localized: "That meeting isn’t in \(appName)."))
+            }
+        }
+    }
+
     /// Starts a recording with the capture source from Settings › General, or stops the one running.
     public func toggleRecording() async {
         if recorder.meetingId != nil {

@@ -26,6 +26,9 @@ struct MacApp: App {
                 // Tests and snapshots run with motion held, so every screen settles (docs/adr/0025).
                 .motionStill(ProcessInfo.processInfo.arguments.contains("--still"))
                 .task { await session.start() }
+                // The app's links (`<scheme>://…`) run in the open window rather than opening another.
+                .onOpenURL { session.open($0) }
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
         .commands {
             CommandGroup(replacing: .newItem) {

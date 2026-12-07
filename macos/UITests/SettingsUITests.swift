@@ -58,6 +58,15 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    // T4: a link opened from outside the app (Shortcuts, a browser) runs its action: `<scheme>://settings` opens
+    // Settings in the one window.
+    @MainActor func testSettingsLinkOpensSettings() throws {
+        let app = launch()
+        app.open(try XCTUnwrap(URL(string: "roci://settings")))
+        XCTAssertTrue(app.buttons["settings-pane-providers"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.windows.count, 1)
+    }
+
     @MainActor private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--backend-temp", folder.path, "--still"]

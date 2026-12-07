@@ -15,7 +15,9 @@ final class AppSession {
         case failed(ClientError)
     }
 
-    private(set) var state: State = .starting
+    private(set) var state: State = .starting {
+        didSet { runWaitingActions() }
+    }
     let identity: AppIdentity
     let notificationDelegate = NotificationDelegate()
     private let eventKit = EventKitStore()
@@ -48,6 +50,28 @@ final class AppSession {
         if command != .toggleRecording { showWindow() }
         guard let shell else { return }
         Task { await shell.perform(command) }
+    }
+
+    /// Runs one of the app's links (`<scheme>://record` …), parsed by Rust; others are ignored. Recording starts and
+    /// stops without bringing the window forward, as the menu bar's do; a link that arrives while the backend starts
+    /// waits for it.
+    func open(_ url: URL) {
+        guard let action = UrlAction.parse(url, scheme: identity.urlScheme) else { return }
+        if action != .record, action != .stop { showWindow() }
+        guard let shell else {
+            waitingActions.append(action)
+            return
+        }
+        Task { await shell.run(action) }
+    }
+
+    private var waitingActions: [UrlAction] = []
+
+    private func runWaitingActions() {
+        guard let shell, !waitingActions.isEmpty else { return }
+        let actions = waitingActions
+        waitingActions = []
+        Task { for action in actions { await shell.run(action) } }
     }
 
     /// Brings Roci in front with its main window.

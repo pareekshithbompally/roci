@@ -3,3 +3,4 @@
 pub mod calendar;
 pub mod hex;
 pub mod notifications;
+pub mod url_actions;

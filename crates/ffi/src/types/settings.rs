@@ -936,3 +936,28 @@ impl From<core_defaults::OnDeviceSet> for OnDeviceSet {
         }
     }
 }
+
+/// What one of the app's links asks for.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum UrlAction {
+    Record,
+    Stop,
+    Show,
+    Settings,
+    Ask { question: String },
+    Meeting { id: String },
+}
+
+impl From<roci_core::integrations::url_actions::UrlAction> for UrlAction {
+    fn from(action: roci_core::integrations::url_actions::UrlAction) -> Self {
+        use roci_core::integrations::url_actions::UrlAction as A;
+        match action {
+            A::Record => Self::Record,
+            A::Stop => Self::Stop,
+            A::Show => Self::Show,
+            A::Settings => Self::Settings,
+            A::Ask { question } => Self::Ask { question },
+            A::Meeting { id } => Self::Meeting { id },
+        }
+    }
+}
