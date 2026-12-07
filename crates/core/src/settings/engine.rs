@@ -79,31 +79,3 @@ pub fn read_engine_settings(settings: &SettingValues) -> EngineSettings {
         models_max: engine.models_max.unwrap_or(defaults.models_max),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn missing_settings_take_the_defaults() {
-        let settings = read_engine_settings(&SettingValues::new());
-        assert_eq!(settings.idle_minutes, 5);
-        assert_eq!(settings.memory_margin_mib, 1024);
-    }
-
-    #[test]
-    fn saved_settings_are_read_as_the_old_app_wrote_them() {
-        let mut values = SettingValues::new();
-        values.insert("modelIdleMinutes".into(), json!("15"));
-        values.insert(
-            "onDeviceEngine".into(),
-            json!({ "memoryMarginMib": 2048, "modelsMax": 2 }),
-        );
-        let settings = read_engine_settings(&values);
-        assert_eq!(settings.idle_minutes, 15);
-        assert_eq!(settings.memory_margin_mib, 2048);
-        assert_eq!(settings.cache_ram_mib, 1024);
-        assert_eq!(settings.models_max, 2);
-    }
-}

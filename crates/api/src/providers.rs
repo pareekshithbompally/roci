@@ -9,6 +9,7 @@ use roci_ai::providers::openai_compatible::{
 use roci_ai::providers::{GroupedChoices, fetch_provider_models, group_choices};
 use roci_ai::providers::{ListConnection, find_list_style};
 use roci_core::models::Catalog;
+use roci_core::models::pricing::keep_cache_rates;
 use roci_core::models::registry::get_setting_text;
 use roci_core::models::registry::profile::{ShownFeature, list_features, read_profile};
 use roci_core::models::registry::records::{list_job_choices, list_pending_choices, make_record_key};
@@ -149,8 +150,8 @@ impl Backend {
         Ok(roci_core::settings::save_provider(self.store(), input).await?)
     }
 
-    /// Makes one change to a provider's row, keeping the rest of it.
-    /// One provider change. A price set on a model also prices its earlier calls that had none.
+    /// Makes one change to a provider's row, keeping the rest of it. A price set on a model also prices its earlier
+    /// calls that had none (with models.dev's cache rates, which the user doesn't set).
     pub async fn update_providers(&self, change: ProviderChange) -> ApiResult<()> {
         let priced = match &change {
             ProviderChange::SetModelPrice {
@@ -167,7 +168,9 @@ impl Backend {
         };
         roci_core::settings::update_provider(self.store(), change).await?;
         if let Some((provider, model, price)) = priced {
-            price_unpriced_usage(self.store(), provider, model, price.into()).await?;
+            let catalog = self.inner.models_dev.get_catalog().get_pricing(&provider, &model);
+            let price = keep_cache_rates(price.into(), catalog);
+            price_unpriced_usage(self.store(), provider, model, price).await?;
         }
         Ok(())
     }
@@ -557,6 +560,7 @@ fn make_server_setting(
 mod tests {
     use super::*;
 
+    // T1: a failed connection test shows the wrong reason (a bad key isn't Unauthorized).
     #[test]
     fn a_failed_test_is_saved_as_its_reason() {
         let refused = |status| roci_ai::Error::Refused {

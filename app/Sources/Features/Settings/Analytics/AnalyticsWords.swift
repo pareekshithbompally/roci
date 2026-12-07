@@ -133,21 +133,26 @@ enum AnalyticsWords {
 }
 
 /// Analytics' bars: one bar per bucket, stacked by part, with an Other layer; a picked bar is marked. Shared by the
-/// lead card, the Requests card and a part's page.
+/// lead card, the Requests card and a part's page. Series are keyed by the part's key (two models can share a name);
+/// each bar reads to VoiceOver as its day, its part and its figure.
 struct UsageBars: View {
     struct Layer: Identifiable {
         let start: Date
+        /// The part's key (`provider/model`, a use case, or `UsageBars.other`).
         let part: String
         let value: Double
         var id: String { "\(start.timeIntervalSince1970)-\(part)" }
     }
 
+    /// Other's key in a stack: never a part's key.
+    static let other = "\u{0}other"
+
     let layers: [Layer]
     let size: UsageBucketSize
-    /// The parts' names in the colours' order, for the scale.
+    let measure: UsageMeasure
+    /// The parts' keys in the colours' order, and each key's name.
     let parts: [String]
-    /// The last part is Other (muted).
-    var endsWithOther = false
+    let names: [String: String]
     var height: CGFloat = Layout.chartHeight
     var picked: Binding<Date?>?
 
@@ -155,19 +160,23 @@ struct UsageBars: View {
         Chart(layers) { layer in
             BarMark(
                 x: .value(String(localized: "Day"), layer.start, unit: size == .month ? .month : .day),
-                y: .value(String(localized: "Value"), layer.value)
+                y: .value(AnalyticsWords.measure(measure), layer.value)
             )
             .foregroundStyle(by: .value(String(localized: "Part"), layer.part))
+            .accessibilityLabel(
+                AnalyticsWords.bucketDay(layer.start, size) + ", " + (names[layer.part] ?? layer.part)
+            )
+            .accessibilityValue(AnalyticsWords.figure(layer.value, measure))
         }
-        .chartForegroundStyleScale(domain: parts, range: Self.colors(count: parts.count, endsWithOther: endsWithOther))
+        .chartForegroundStyleScale(domain: parts, range: Self.colors(for: parts))
         .chartLegend(.hidden)
         .chartXSelection(value: picked ?? .constant(nil))
         .frame(height: height)
     }
 
-    /// The parts' colours in order; Other, when it ends the list, muted.
-    static func colors(count: Int, endsWithOther: Bool) -> [Color] {
-        guard endsWithOther else { return Array(Palette.categories.prefix(count)) }
-        return Array(Palette.categories.prefix(max(0, count - 1))) + (count > 0 ? [Palette.tertiaryText] : [])
+    /// The parts' colours in order; Other muted.
+    static func colors(for parts: [String]) -> [Color] {
+        var named = Palette.categories.makeIterator()
+        return parts.map { $0 == other ? Palette.tertiaryText : (named.next() ?? Palette.tertiaryText) }
     }
 }

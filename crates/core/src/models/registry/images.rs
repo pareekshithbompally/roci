@@ -84,6 +84,7 @@ mod tests {
     use crate::models::registry::sources::tests::settings;
     use serde_json::json;
 
+    // T1: image models are offered from providers that can't make images, or a keyless one shows ready.
     #[test]
     fn offers_image_models_on_providers_that_make_images_only() {
         let providers = [
@@ -105,6 +106,7 @@ mod tests {
         );
     }
 
+    // T2: image generation runs with no model chosen or no key instead of naming the setup step.
     #[test]
     fn the_chosen_image_model_resolves_or_says_what_to_do() {
         let providers = [keyed("openai", &["gpt-image-2"], "k")];

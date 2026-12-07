@@ -80,13 +80,13 @@ struct AnalyticsSettingsView: View {
                 .foregroundStyle(Palette.secondaryText)
                 Text(
                     AnalyticsWords.figure(
-                        picked.map { report.measure == .cost ? $0.cost : Double($0.calls) } ?? report.average,
+                        picked?.value ?? report.average,
                         report.measure)
                 )
                 .font(Typography.title1.monospacedDigit())
                 UsageBars(
-                    layers: leadLayers, size: report.bucketSize, parts: partNames, endsWithOther: true,
-                    picked: Binding(get: { model.picked }, set: { model.picked = $0 }))
+                    layers: leadLayers, size: report.bucketSize, measure: report.measure, parts: partKeys,
+                    names: partNames, picked: Binding(get: { model.picked }, set: { model.picked = $0 }))
                 legend
             }
             .padding(Spacing.medium)
@@ -100,10 +100,17 @@ struct AnalyticsSettingsView: View {
     }
 
     /// The named parts' names, then Other.
-    private var partNames: [String] { model.namedParts.map(AnalyticsWords.part) + [String(localized: "Other")] }
+    /// The named parts' keys in the chart's order, then Other's.
+    private var partKeys: [String] { model.namedParts.map(\.key) + [UsageBars.other] }
+
+    /// Each key's name, for the legend and VoiceOver.
+    private var partNames: [String: String] {
+        Dictionary(uniqueKeysWithValues: model.namedParts.map { ($0.key, AnalyticsWords.part($0)) })
+            .merging([UsageBars.other: String(localized: "Other")]) { first, _ in first }
+    }
 
     private var leadLayers: [UsageBars.Layer] {
-        let names = partNames
+        let names = partKeys
         return report.buckets.flatMap { bucket in
             bucket.named.enumerated().map {
                 UsageBars.Layer(start: bucket.startAt, part: names[$0.offset], value: $0.element)
@@ -114,10 +121,9 @@ struct AnalyticsSettingsView: View {
 
     private var legend: some View {
         HStack(spacing: Spacing.medium) {
-            ForEach(Array(zip(partNames, UsageBars.colors(count: partNames.count, endsWithOther: true))), id: \.0) {
-                name, color in
+            ForEach(Array(zip(partKeys, UsageBars.colors(for: partKeys))), id: \.0) { key, color in
                 Label {
-                    Text(name).font(Typography.caption).foregroundStyle(Palette.secondaryText)
+                    Text(partNames[key] ?? key).font(Typography.caption).foregroundStyle(Palette.secondaryText)
                 } icon: {
                     Circle().fill(color).frame(width: Layout.legendDot, height: Layout.legendDot)
                 }
@@ -129,17 +135,17 @@ struct AnalyticsSettingsView: View {
 
     private var mostUsedSection: some View {
         let parts = showingAll ? report.parts : Array(report.parts.prefix(Self.mostUsedRows))
-        let top = report.parts.first.map(value) ?? 0
+        let top = report.parts.first?.value ?? 0
         return SettingsSection(String(localized: "Most Used")) {
             ForEach(parts) { part in
                 SettingsLink(
                     AnalyticsWords.part(part), detail: part.model.map(AnalyticsWords.provider),
                     value: AnalyticsViewModel.Route.part(key: part.key)
                 ) {
-                    ProgressView(value: top > 0 ? value(part) / top : 0)
+                    ProgressView(value: top > 0 ? part.value / top : 0)
                         .tint(Palette.accent)
                         .frame(width: Layout.meterWidth)
-                    SettingsValue(AnalyticsWords.figure(value(part), report.measure))
+                    SettingsValue(AnalyticsWords.figure(part.value, report.measure))
                 }
             }
             SettingsAction(
@@ -158,11 +164,10 @@ struct AnalyticsSettingsView: View {
     /// How many parts Most Used lists before Show More (the old app's).
     private static let mostUsedRows = 5
 
-    private func value(_ part: UsagePart) -> Double {
-        report.measure == .cost ? part.cost : Double(part.calls)
-    }
-
     // MARK: Requests and tokens
+
+    /// The Requests chart's one series.
+    private static let requests = "requests"
 
     private var requestsSection: some View {
         SettingsSection(String(localized: "Requests")) {
@@ -171,9 +176,10 @@ struct AnalyticsSettingsView: View {
             }
             UsageBars(
                 layers: report.buckets.map {
-                    UsageBars.Layer(start: $0.startAt, part: String(localized: "Requests"), value: Double($0.calls))
+                    UsageBars.Layer(start: $0.startAt, part: Self.requests, value: Double($0.calls))
                 },
-                size: report.bucketSize, parts: [String(localized: "Requests")], height: Layout.smallChartHeight
+                size: report.bucketSize, measure: .requests, parts: [Self.requests],
+                names: [Self.requests: String(localized: "Requests")], height: Layout.smallChartHeight
             )
             .padding(.horizontal, Spacing.medium)
             if let busiest = report.busiest.flatMap({ report.buckets.indices.contains($0) ? report.buckets[$0] : nil })

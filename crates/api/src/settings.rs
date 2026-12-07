@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::fetch_provider_models;
-use roci_core::integrations::apple_notes::{AppleNote, make_apple_note};
+use roci_core::integrations::apple_notes::{AppleNote, NoteHeadings, make_apple_note};
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
@@ -283,7 +283,12 @@ impl Backend {
         pull_only: bool,
     ) -> ApiResult<Option<RemindersPlan>> {
         let setting = self.get_integration(IntegrationKind::Reminders).await?;
-        Ok(reminders::sync_reminders(self.store(), &setting, found, &scheme, &self.inner.app_name, pull_only).await?)
+        Ok(reminders::sync_reminders(self.store(), &setting, found, &scheme, pull_only).await?)
+    }
+
+    /// The reminder writes the app saved: their to-dos count as synced, at the completion written.
+    pub async fn confirm_reminders_written(&self, written: Vec<(String, bool)>) -> ApiResult<()> {
+        Ok(reminders::confirm_reminders_written(self.store(), written).await?)
     }
 
     /// The to-dos the Mac app had marked as sent to Reminders (its old state), handed over once.
@@ -293,13 +298,13 @@ impl Backend {
 
     /// The Apple Notes note for a saved meeting, when the Notes switch exports it (on, and the meeting created after it
     /// went on); the Mac app writes it.
-    pub async fn make_apple_note(&self, meeting_id: String) -> ApiResult<Option<AppleNote>> {
+    pub async fn make_apple_note(&self, meeting_id: String, headings: NoteHeadings) -> ApiResult<Option<AppleNote>> {
         let setting = self.get_integration(IntegrationKind::AppleNotes).await?;
         if !setting.enabled {
             return Ok(None);
         }
         let meeting = self.get_meeting(meeting_id).await?;
-        Ok(make_apple_note(&meeting, &setting, &self.inner.app_name))
+        Ok(make_apple_note(&meeting, &setting, &self.inner.app_name, &headings))
     }
 }
 
@@ -406,6 +411,7 @@ mod tests {
     use super::*;
     use crate::testing::{eventually, start_test_backend};
 
+    // T1: the transcribe choice or capture source never reaches a new recording.
     #[tokio::test]
     async fn the_transcribe_choice_and_capture_source_reach_recording() {
         let dir = tempfile::tempdir().unwrap();
@@ -438,6 +444,7 @@ mod tests {
         assert_eq!(backend.get_general().await.unwrap().transcribe, Transcribe::After);
     }
 
+    // T2: Imports at once is saved but the queue keeps its old limit.
     #[tokio::test]
     async fn imports_at_once_reaches_the_import_queue() {
         let dir = tempfile::tempdir().unwrap();
@@ -457,6 +464,7 @@ mod tests {
         assert!(eventually(|| imports.get_limit() == 1).await);
     }
 
+    // T3: a switched-off notification kind still posts.
     #[tokio::test]
     async fn a_muted_kind_reaches_the_notifications() {
         let dir = tempfile::tempdir().unwrap();
@@ -482,6 +490,7 @@ mod tests {
         assert_eq!(offered.len(), 7);
     }
 
+    // T4: a chosen model folder isn't saved or isn't announced.
     #[tokio::test]
     async fn the_model_directory_is_saved_and_read_back() {
         let dir = tempfile::tempdir().unwrap();
@@ -507,6 +516,7 @@ mod tests {
         assert_eq!(backend.get_model_directory().await.unwrap(), None);
     }
 
+    // T5: the read-aloud engine or voice chosen isn't what speech uses.
     #[tokio::test]
     async fn the_read_aloud_choice_reaches_speech() {
         let dir = tempfile::tempdir().unwrap();
@@ -529,6 +539,7 @@ mod tests {
         assert_eq!(read.voice.as_deref(), Some("tara"));
     }
 
+    // T6: applying a default set misses a job or wipes fields of the keys it touches.
     #[tokio::test]
     async fn a_default_set_is_applied_in_one_change_keeping_unknown_fields() {
         let dir = tempfile::tempdir().unwrap();

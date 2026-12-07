@@ -25,6 +25,17 @@ pub struct AppleNote {
     pub body_html: String,
 }
 
+/// The note's headings, in the user's language (the Mac app words them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteHeadings {
+    pub summary: String,
+    pub key_points: String,
+    pub decisions: String,
+    pub action_items: String,
+    pub next_steps: String,
+    pub transcript: String,
+}
+
 /// An action item as the note shows it: its text.
 #[derive(Deserialize)]
 struct ActionText {
@@ -32,7 +43,12 @@ struct ActionText {
 }
 
 /// The note for `meeting` while the Notes switch is on and the meeting was created after it went on; None otherwise.
-pub fn make_apple_note(meeting: &MeetingDetail, setting: &IntegrationSetting, app_name: &str) -> Option<AppleNote> {
+pub fn make_apple_note(
+    meeting: &MeetingDetail,
+    setting: &IntegrationSetting,
+    app_name: &str,
+    headings: &NoteHeadings,
+) -> Option<AppleNote> {
     if !setting.enabled || setting.since.is_some_and(|since| meeting.created_at < since) {
         return None;
     }
@@ -44,16 +60,16 @@ pub fn make_apple_note(meeting: &MeetingDetail, setting: &IntegrationSetting, ap
     let overview = meeting.summary.as_ref().map(|s| s.overview.trim()).unwrap_or_default();
     let mut body = String::new();
     if !overview.is_empty() {
-        body += &format!("<h2>Summary</h2><p>{}</p>", escape(overview));
+        body += &format!("<h2>{}</h2><p>{}</p>", escape(&headings.summary), escape(overview));
     }
     if let Some(sections) = &sections {
-        body += &render_list("Key points", &sections.key_discussion_points);
-        body += &render_list("Decisions", &sections.decisions_made);
+        body += &render_list(&headings.key_points, &sections.key_discussion_points);
+        body += &render_list(&headings.decisions, &sections.decisions_made);
         let actions: Vec<String> = sections.action_items.iter().map(|item| item.text.clone()).collect();
-        body += &render_list("Action items", &actions);
-        body += &render_list("Next steps", &sections.next_steps);
+        body += &render_list(&headings.action_items, &actions);
+        body += &render_list(&headings.next_steps, &sections.next_steps);
     }
-    body += &render_transcript(meeting);
+    body += &render_transcript(meeting, &headings.transcript);
     body += &format!("<div><small>{}</small></div>", escape(&tag));
     Some(AppleNote {
         folder: app_name.to_string(),
@@ -70,11 +86,11 @@ fn render_list(heading: &str, items: &[String]) -> String {
         return String::new();
     }
     let rows: String = items.iter().map(|item| format!("<li>{}</li>", escape(item))).collect();
-    format!("<h3>{heading}</h3><ul>{rows}</ul>")
+    format!("<h3>{}</h3><ul>{rows}</ul>", escape(heading))
 }
 
 /// The transcript, a line each, speakers in bold; its plain lines when it has no segments.
-fn render_transcript(meeting: &MeetingDetail) -> String {
+fn render_transcript(meeting: &MeetingDetail, heading: &str) -> String {
     let segments = read_stored_segments(meeting);
     let lines: Vec<String> = if segments.is_empty() {
         let text = meeting.transcript.as_ref().map(|t| t.text.as_str()).unwrap_or_default();
@@ -95,7 +111,7 @@ fn render_transcript(meeting: &MeetingDetail) -> String {
         return String::new();
     }
     let rows: String = lines.iter().map(|line| format!("<div>{line}</div>")).collect();
-    format!("<h2>Transcript</h2>{rows}")
+    format!("<h2>{}</h2>{rows}", escape(heading))
 }
 
 fn escape(text: &str) -> String {
@@ -168,10 +184,18 @@ mod tests {
             enabled: false,
             ..on(None)
         };
-        assert_eq!(make_apple_note(&meeting, &off, "Roci"), None);
-        assert_eq!(make_apple_note(&meeting, &on(Some(3_000)), "Roci"), None);
+        let headings = NoteHeadings {
+            summary: "Summary".into(),
+            key_points: "Key points".into(),
+            decisions: "Decisions".into(),
+            action_items: "Action items".into(),
+            next_steps: "Next steps".into(),
+            transcript: "Transcript".into(),
+        };
+        assert_eq!(make_apple_note(&meeting, &off, "Roci", &headings), None);
+        assert_eq!(make_apple_note(&meeting, &on(Some(3_000)), "Roci", &headings), None);
 
-        let note = make_apple_note(&meeting, &on(Some(1_000)), "Roci").unwrap();
+        let note = make_apple_note(&meeting, &on(Some(1_000)), "Roci", &headings).unwrap();
         assert_eq!((note.folder.as_str(), note.tag.as_str()), ("Roci", "Roci meeting m1"));
         assert_eq!(note.head_html, "<h1>Pricing &amp; plans</h1>");
         assert_eq!(

@@ -963,6 +963,8 @@ impl From<roci_core::integrations::apple_notes::AppleNote> for AppleNote {
 pub struct FoundReminder {
     pub reminder_id: String,
     pub url: Option<String>,
+    pub title: String,
+    pub due: Option<DueDay>,
     pub completed: bool,
 }
 
@@ -971,6 +973,12 @@ impl From<FoundReminder> for roci_core::integrations::reminders::FoundReminder {
         Self {
             reminder_id: found.reminder_id,
             url: found.url,
+            title: found.title,
+            due: found.due.map(|due| roci_core::integrations::reminders::DueDay {
+                year: due.year,
+                month: due.month,
+                day: due.day,
+            }),
             completed: found.completed,
         }
     }
@@ -987,9 +995,11 @@ pub struct DueDay {
 /// A reminder to create (no `reminder_id`) or update.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ReminderWrite {
+    pub todo_id: String,
     pub reminder_id: Option<String>,
     pub title: String,
-    pub notes: Option<String>,
+    /// The meeting the to-do came from; the app words the reminder's notes (on creation).
+    pub meeting_title: Option<String>,
     pub url: String,
     pub due: Option<DueDay>,
     pub completed: bool,
@@ -1011,9 +1021,10 @@ impl From<roci_core::integrations::reminders::RemindersPlan> for RemindersPlan {
                 .writes
                 .into_iter()
                 .map(|write| ReminderWrite {
+                    todo_id: write.todo_id,
                     reminder_id: write.reminder_id,
                     title: write.title,
-                    notes: write.notes,
+                    meeting_title: write.meeting_title,
                     url: write.url,
                     due: write.due.map(|due| DueDay {
                         year: due.year,
@@ -1058,4 +1069,35 @@ impl From<roci_core::integrations::url_actions::UrlActionKind> for UrlActionKind
 pub struct UrlActionLink {
     pub kind: UrlActionKind,
     pub link: String,
+}
+
+/// A reminder write the app saved: its to-do and the completion written.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WrittenReminder {
+    pub todo_id: String,
+    pub completed: bool,
+}
+
+/// An Apple Notes note's headings, in the user's language.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NoteHeadings {
+    pub summary: String,
+    pub key_points: String,
+    pub decisions: String,
+    pub action_items: String,
+    pub next_steps: String,
+    pub transcript: String,
+}
+
+impl From<NoteHeadings> for roci_core::integrations::apple_notes::NoteHeadings {
+    fn from(headings: NoteHeadings) -> Self {
+        Self {
+            summary: headings.summary,
+            key_points: headings.key_points,
+            decisions: headings.decisions,
+            action_items: headings.action_items,
+            next_steps: headings.next_steps,
+            transcript: headings.transcript,
+        }
+    }
 }

@@ -8,3 +8,11 @@ extension AppleNote {
             headHtml: value.headHtml, bodyHtml: value.bodyHtml)
     }
 }
+
+extension NoteHeadings {
+    var bindings: Bindings.NoteHeadings {
+        Bindings.NoteHeadings(
+            summary: summary, keyPoints: keyPoints, decisions: decisions, actionItems: actionItems,
+            nextSteps: nextSteps, transcript: transcript)
+    }
+}

@@ -1167,6 +1167,8 @@ pub enum UsageMeasure {
 /// A model's provider and name, as the app shows them.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct UsageModelName {
+    /// `provider/model`: the model's id in the report and in Prices.
+    pub key: String,
     pub provider: String,
     pub provider_title: String,
     pub model: String,
@@ -1182,6 +1184,8 @@ pub struct UsagePart {
     pub cost: f64,
     pub calls: i64,
     pub tokens: i64,
+    /// Its lead measure (cost or requests).
+    pub value: f64,
     /// Among the five named (coloured) parts; the rest add up to Other.
     pub named: bool,
 }
@@ -1194,6 +1198,8 @@ pub struct UsageReportBucket {
     pub cost: f64,
     pub calls: i64,
     pub tokens: i64,
+    /// The bucket's lead measure.
+    pub value: f64,
     /// The lead measure of each named part, in the parts' order.
     pub named: Vec<f64>,
     pub other: f64,
@@ -1243,6 +1249,7 @@ impl From<roci_api::UsageReport> for UsageReport {
                     cost: bucket.cost,
                     calls: bucket.calls,
                     tokens: bucket.tokens,
+                    value: bucket.value,
                     named: bucket.named,
                     other: bucket.other,
                 })
@@ -1309,6 +1316,7 @@ impl From<roci_api::PriceRow> for PriceRow {
 impl From<roci_api::UsageModelName> for UsageModelName {
     fn from(name: roci_api::UsageModelName) -> Self {
         Self {
+            key: name.key,
             provider: name.provider,
             provider_title: name.provider_title,
             model: name.model,
@@ -1350,6 +1358,8 @@ pub struct UsagePartPage {
     pub audio_seconds: f64,
     pub cost: f64,
     pub unpriced_calls: i64,
+    /// The cost of a priced call; None when no call was priced.
+    pub cost_per_request: Option<f64>,
     /// A model's price row; None for a use case.
     pub price: Option<PriceRow>,
 }
@@ -1371,6 +1381,7 @@ impl From<roci_api::UsagePart> for UsagePart {
             cost: part.cost,
             calls: part.calls,
             tokens: part.tokens,
+            value: part.value,
             named: part.named,
         }
     }
@@ -1399,6 +1410,7 @@ impl From<roci_api::UsagePartPage> for UsagePartPage {
             audio_seconds: page.audio_seconds,
             cost: page.cost,
             unpriced_calls: page.unpriced_calls,
+            cost_per_request: page.cost_per_request,
             price: page.price.map(Into::into),
         }
     }

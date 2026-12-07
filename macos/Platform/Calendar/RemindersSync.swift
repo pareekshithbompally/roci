@@ -14,13 +14,15 @@ actor RemindersSync {
     private let client: any BackendClient
     private let eventKit: EventKitStore
     private let scheme: String
+    private let appName: String
     /// Where the app kept the sent to-dos before Rust did; handed to Rust once, then removed.
     private static let oldSentKey = "remindersSentTodoIds"
 
-    init(client: any BackendClient, eventKit: EventKitStore, scheme: String) {
+    init(client: any BackendClient, eventKit: EventKitStore, scheme: String, appName: String) {
         self.client = client
         self.eventKit = eventKit
         self.scheme = scheme
+        self.appName = appName
     }
 
     /// The Reminders lists to choose from.
@@ -65,36 +67,49 @@ actor RemindersSync {
         let found = eventKit.sync { store in
             store.calendar(withIdentifier: listId).map { reminders(in: $0, store: store) } ?? []
         }
-        let states = found.map {
-            FoundReminder(reminderId: $0.calendarItemIdentifier, url: $0.url?.absoluteString, completed: $0.isCompleted)
+        let states = found.map { reminder in
+            FoundReminder(
+                reminderId: reminder.calendarItemIdentifier, url: reminder.url?.absoluteString,
+                title: reminder.title ?? "",
+                due: reminder.dueDateComponents.flatMap { parts in
+                    guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+                    return DueDay(year: year, month: month, day: day)
+                },
+                completed: reminder.isCompleted)
         }
         guard let plan = try? await client.syncReminders(found: states, scheme: scheme, pullOnly: pullOnly),
             !plan.writes.isEmpty || !plan.deletes.isEmpty
         else { return }
-        apply(plan, found: found)
+        let saved = apply(plan, found: found)
+        // Only what was saved counts as synced: a failed save is offered again next time.
+        if !saved.isEmpty { try? await client.confirmRemindersWritten(saved) }
     }
 
-    /// Writes and deletes the plan's reminders in one commit.
-    private func apply(_ plan: RemindersPlan, found: [EKReminder]) {
+    /// Writes and deletes the plan's reminders in one commit; the writes that were saved.
+    private func apply(_ plan: RemindersPlan, found: [EKReminder]) -> [ReminderWrite] {
         let byId = Dictionary(found.map { ($0.calendarItemIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
-        eventKit.sync { store in
-            guard let list = store.calendar(withIdentifier: plan.listId) else { return }
+        return eventKit.sync { store in
+            guard let list = store.calendar(withIdentifier: plan.listId) else { return [] }
+            var saved: [ReminderWrite] = []
             for write in plan.writes {
-                let reminder = write.reminderId.flatMap { byId[$0] } ?? EKReminder(eventStore: store)
+                let existing = write.reminderId.flatMap { byId[$0] }
+                let reminder = existing ?? EKReminder(eventStore: store)
                 reminder.calendar = list
                 reminder.title = write.title
-                reminder.notes = write.notes
+                if existing == nil, let meeting = write.meetingTitle {
+                    reminder.notes = String(localized: "From “\(meeting)” in \(appName)")
+                }
                 reminder.url = URL(string: write.url)
                 reminder.dueDateComponents = write.due.map {
                     DateComponents(year: $0.year, month: $0.month, day: $0.day)
                 }
                 reminder.isCompleted = write.completed
-                try? store.save(reminder, commit: false)
+                if (try? store.save(reminder, commit: false)) != nil { saved.append(write) }
             }
             for id in plan.deletes {
                 if let reminder = byId[id] { try? store.remove(reminder, commit: false) }
             }
-            try? store.commit()
+            return (try? store.commit()) != nil ? saved : []
         }
     }
 

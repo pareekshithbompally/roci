@@ -35,6 +35,7 @@ pub fn parse_model_key(key: &str) -> Option<ModelRef> {
 mod tests {
     use super::*;
 
+    // T1: a saved choice whose model id holds "/" or "::" loads as the wrong model.
     #[test]
     fn a_key_names_provider_and_model_and_splits_at_the_first_separator() {
         let model = ModelRef::new("groq", "openai/gpt-oss-20b");

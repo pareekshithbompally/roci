@@ -78,23 +78,26 @@ mod tests {
         }
     }
 
+    // T1: no summary model, or one that's gone, fails without telling the user what to choose.
     #[test]
-    fn no_summary_model_chosen_says_so() {
-        assert_eq!(
-            message(get_summary_model(&SettingValues::new(), &[])),
-            "No Summary model is chosen. Choose one in Settings › Default Models."
-        );
+    fn a_missing_or_gone_summary_model_says_what_to_do() {
+        let gone = settings(json!({ "analyzeModel": "openai::gpt-4o" }));
+        let cases = [
+            (
+                SettingValues::new(),
+                "No Summary model is chosen. Choose one in Settings › Default Models.",
+            ),
+            (
+                gone,
+                "Summary model \"gpt-4o\" isn't available. Choose one in Settings › Default Models.",
+            ),
+        ];
+        for (chosen, expected) in cases {
+            assert_eq!(message(get_summary_model(&chosen, &[])), expected);
+        }
     }
 
-    #[test]
-    fn a_summary_model_that_is_gone_is_named() {
-        let chosen = settings(json!({ "analyzeModel": "openai::gpt-4o" }));
-        assert_eq!(
-            message(get_summary_model(&chosen, &[])),
-            "Summary model \"gpt-4o\" isn't available. Choose one in Settings › Default Models."
-        );
-    }
-
+    // T2: summaries don't fall back to the chat model, or a missing key isn't the typed setup error.
     #[test]
     fn the_chat_model_stands_in_and_a_missing_key_is_the_problem() {
         let chosen = settings(json!({ "analyzeModel": "", "chatModel": "openai::gpt-4o" }));

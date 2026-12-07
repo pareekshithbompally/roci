@@ -19,3 +19,25 @@ public struct AppleNote: Sendable, Hashable {
         self.bodyHtml = bodyHtml
     }
 }
+
+/// An Apple Notes note's headings, in the user's language (Rust renders the note with them).
+public struct NoteHeadings: Sendable, Hashable {
+    public var summary: String
+    public var keyPoints: String
+    public var decisions: String
+    public var actionItems: String
+    public var nextSteps: String
+    public var transcript: String
+
+    public init(
+        summary: String, keyPoints: String, decisions: String, actionItems: String, nextSteps: String,
+        transcript: String
+    ) {
+        self.summary = summary
+        self.keyPoints = keyPoints
+        self.decisions = decisions
+        self.actionItems = actionItems
+        self.nextSteps = nextSteps
+        self.transcript = transcript
+    }
+}

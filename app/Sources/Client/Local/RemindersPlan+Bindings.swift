@@ -3,7 +3,10 @@ import Foundation
 
 extension FoundReminder {
     var bindings: Bindings.FoundReminder {
-        Bindings.FoundReminder(reminderId: reminderId, url: url, completed: completed)
+        Bindings.FoundReminder(
+            reminderId: reminderId, url: url, title: title,
+            due: due.map { Bindings.DueDay(year: Int32($0.year), month: UInt32($0.month), day: UInt32($0.day)) },
+            completed: completed)
     }
 }
 
@@ -13,7 +16,8 @@ extension RemindersPlan {
             listId: value.listId,
             writes: value.writes.map { write in
                 ReminderWrite(
-                    reminderId: write.reminderId, title: write.title, notes: write.notes, url: write.url,
+                    todoId: write.todoId, reminderId: write.reminderId, title: write.title,
+                    meetingTitle: write.meetingTitle, url: write.url,
                     due: write.due.map { DueDay(year: Int($0.year), month: Int($0.month), day: Int($0.day)) },
                     completed: write.completed)
             },

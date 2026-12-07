@@ -12,12 +12,13 @@ struct UsagePartView: View {
     private var part: UsagePart? { model.report.parts.first { $0.key == key } }
 
     var body: some View {
-        let title = part.map(AnalyticsWords.part) ?? AnalyticsWords.useCase(key)
         SettingsPage(title, failure: model.saving.failure, isLoading: model.part == nil) {
             if let page = model.part { content(page) }
         }
         .task(id: key) { await model.loadPart(key) }
     }
+
+    private var title: String { part.map(AnalyticsWords.part) ?? AnalyticsWords.useCase(key) }
 
     @ViewBuilder private func content(_ page: UsagePartPage) -> some View {
         SettingsSection(AnalyticsWords.measure(page.measure)) {
@@ -25,7 +26,8 @@ struct UsagePartView: View {
                 layers: page.buckets.map {
                     UsageBars.Layer(start: $0.startAt, part: key, value: $0.value)
                 },
-                size: page.bucketSize, parts: [key], height: Layout.smallChartHeight
+                size: page.bucketSize, measure: page.measure, parts: [key], names: [key: title],
+                height: Layout.smallChartHeight
             )
             .padding(Spacing.medium)
             SettingsRow(AnalyticsWords.average(page.bucketSize)) {
@@ -40,7 +42,7 @@ struct UsagePartView: View {
                 ForEach(page.pairs) { pair in
                     SettingsRow(AnalyticsWords.part(pair), detail: pair.model.map(AnalyticsWords.provider)) {
                         SettingsValue(
-                            AnalyticsWords.figure(page.measure == .cost ? pair.cost : Double(pair.calls), page.measure))
+                            AnalyticsWords.figure(pair.value, page.measure))
                     }
                 }
             }
@@ -62,10 +64,7 @@ struct UsagePartView: View {
                 }
             }
             SettingsRow(String(localized: "Cost per Request")) {
-                SettingsValue(
-                    page.cost == 0 && page.unpricedCalls > 0
-                        ? String(localized: "No price")
-                        : AnalyticsWords.cost(page.calls > 0 ? page.cost / Double(page.calls) : 0))
+                SettingsValue(page.costPerRequest.map(AnalyticsWords.cost) ?? String(localized: "No price"))
             }
             if let price = page.price {
                 SettingsRow(String(localized: "Price"), detail: AnalyticsWords.source(price.source)) {
@@ -183,12 +182,15 @@ struct PricesView: View {
                         Text(AnalyticsWords.rate(price?.perMinute))
                             .foregroundStyle(row.yours == nil ? Palette.secondaryText : Palette.primaryText)
                     }
+                    TableColumn(String(localized: "Source")) { Text(AnalyticsWords.source($0.source)) }
                 }
                 .tableStyle(.inset(alternatesRowBackgrounds: true))
                 .scrollContentBackground(.hidden)
-                .contextMenu(forSelectionType: String.self) { _ in
+                .contextMenu(forSelectionType: String.self) { ids in
+                    Button(String(localized: "Edit Price…")) { edit(ids) }
+                        .disabled(row(ids)?.editable != true)
                 } primaryAction: { ids in
-                    editing = rows.first { ids.contains($0.id) && $0.editable }
+                    edit(ids)
                 }
                 .overlay {
                     if model.prices.isEmpty {
@@ -198,10 +200,19 @@ struct PricesView: View {
                     }
                 }
                 .frame(height: Layout.pageTableHeight)
+                SettingsAction(String(localized: "Edit Price…")) { edit(selection.map { [$0] } ?? []) }
+                    .disabled(selection.flatMap { row([$0]) }?.editable != true)
             }
         }
         .sheet(item: $editing) { row in PriceSheet(model: model, row: row) { editing = nil } }
         .task { await model.loadPrices() }
+    }
+
+    private func row(_ ids: Set<String>) -> PriceRow? { rows.first { ids.contains($0.id) } }
+
+    /// Opens the price form for the chosen row, when it can be priced.
+    private func edit(_ ids: Set<String>) {
+        if let row = row(ids), row.editable { editing = row }
     }
 
     /// A token rate: yours in the primary colour, models.dev's muted, else a dash; free models read Free.

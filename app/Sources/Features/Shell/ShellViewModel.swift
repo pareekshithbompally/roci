@@ -206,8 +206,11 @@ public final class ShellViewModel {
         case .show: break
         case .settings: openSettings()
         case .ask(let question):
+            // Put in the composer, not sent: a link from another app or a web page never runs a prompt (and its tools)
+            // without the user.
             newChat()
-            chatModel(for: .newChat).send(suggestion: question)
+            chatModel(for: .newChat).draft = question
+            composerFocusRequest += 1
         case .meeting(let id):
             if (try? await client.getMeeting(id: id)) != nil {
                 open(.meeting(id: id))

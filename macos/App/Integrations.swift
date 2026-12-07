@@ -16,7 +16,8 @@ final class Integrations {
         self.client = client
         spotlight = SpotlightIndexer(client: client, bundleId: identity.bundleId)
         notes = NotesExporter(client: client)
-        reminders = RemindersSync(client: client, eventKit: eventKit, scheme: identity.urlScheme)
+        reminders = RemindersSync(
+            client: client, eventKit: eventKit, scheme: identity.urlScheme, appName: identity.displayName)
     }
 
     func start() {

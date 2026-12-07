@@ -4,11 +4,15 @@ import Foundation
 public struct FoundReminder: Sendable, Hashable {
     public var reminderId: String
     public var url: String?
+    public var title: String
+    public var due: DueDay?
     public var completed: Bool
 
-    public init(reminderId: String, url: String?, completed: Bool) {
+    public init(reminderId: String, url: String?, title: String, due: DueDay?, completed: Bool) {
         self.reminderId = reminderId
         self.url = url
+        self.title = title
+        self.due = due
         self.completed = completed
     }
 }
@@ -28,19 +32,23 @@ public struct DueDay: Sendable, Hashable {
 
 /// A reminder to create (no `reminderId`) or update, as Rust decided it.
 public struct ReminderWrite: Sendable, Hashable {
+    public var todoId: String
     public var reminderId: String?
     public var title: String
-    public var notes: String?
+    /// The meeting the to-do came from; the app words the reminder's notes from it (on creation).
+    public var meetingTitle: String?
     public var url: String
     public var due: DueDay?
     public var completed: Bool
 
     public init(
-        reminderId: String?, title: String, notes: String?, url: String, due: DueDay?, completed: Bool
+        todoId: String, reminderId: String?, title: String, meetingTitle: String?, url: String, due: DueDay?,
+        completed: Bool
     ) {
+        self.todoId = todoId
         self.reminderId = reminderId
         self.title = title
-        self.notes = notes
+        self.meetingTitle = meetingTitle
         self.url = url
         self.due = due
         self.completed = completed

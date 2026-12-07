@@ -1139,7 +1139,9 @@ public final class MockClient: BackendClient {
     public func getMcpHostStatus() async -> McpHostStatus {
         McpHostStatus(
             listening: true, clients: 0, agents: [],
-            launch: McpLaunch(name: "roci", command: "/Applications/Roci.app/Contents/MacOS/Roci", args: ["mcp"]))
+            launch: McpLaunch(
+                name: "roci", command: "/Applications/Roci.app/Contents/MacOS/Roci", args: ["mcp"],
+                shellLine: "/Applications/Roci.app/Contents/MacOS/Roci mcp"))
     }
 
     public func listCodingAgents() async throws -> [CodingAgent] {
@@ -1289,9 +1291,11 @@ public final class MockClient: BackendClient {
         return nil
     }
 
+    public func confirmRemindersWritten(_ writes: [ReminderWrite]) async throws { try enter() }
+
     public func importRemindersSent(_ todoIds: [String]) async throws { try enter() }
 
-    public func makeAppleNote(meetingId: String) async throws -> AppleNote? {
+    public func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote? {
         try enter()
         return nil
     }

@@ -68,8 +68,13 @@ public final class IntegrationsViewModel {
 
     // MARK: Switches
 
-    /// Turns an integration on or off. Reminders, turned on without a list, gets one named after the app first.
+    /// Turns an integration on or off. One that needs macOS access asks for it first (it stays off when refused);
+    /// Reminders, turned on without a list, then gets one named after the app.
     public func setEnabled(_ kind: IntegrationKind, _ on: Bool) async {
+        if on, let permission = IntegrationApps.permission(kind), access[permission] != .allowed {
+            await requestAccess(permission)
+            guard access[permission] == .allowed else { return }
+        }
         settings[kind, default: IntegrationSetting()].enabled = on
         await saving.run {
             if kind == .reminders, on, setting(.reminders).listId == nil {

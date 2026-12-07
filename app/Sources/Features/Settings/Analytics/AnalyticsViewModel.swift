@@ -36,10 +36,20 @@ public final class AnalyticsViewModel {
         await saving.load { report = try await client.getUsageReport(period: period, offset: offset, split: split) }
     }
 
+    /// Loads the report for the current choice; a load overtaken by a newer choice is dropped, so quick clicks never
+    /// land an older period's report under the newer title.
     private func reload() async {
         picked = nil
-        await saving.run { report = try await client.getUsageReport(period: period, offset: offset, split: split) }
+        loads += 1
+        let load = loads
+        let (period, offset, split) = (period, offset, split)
+        var fresh: UsageReport?
+        await saving.run { fresh = try await client.getUsageReport(period: period, offset: offset, split: split) }
+        if load == loads, let fresh { report = fresh }
     }
+
+    /// Loads started, so only the latest lands.
+    private var loads = 0
 
     public func setPeriod(_ period: UsagePeriod) async {
         self.period = period

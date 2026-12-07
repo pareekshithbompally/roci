@@ -56,6 +56,8 @@ pub struct UsagePart {
     pub cost: f64,
     pub calls: i64,
     pub tokens: i64,
+    /// Its lead measure (cost or requests), what Most Used and the chart show.
+    pub value: f64,
     /// Among the named parts (coloured in the chart); the rest add up to Other.
     pub named: bool,
 }
@@ -63,6 +65,8 @@ pub struct UsagePart {
 /// A model's provider and name, as the app shows them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsageModelName {
+    /// `provider/model`: the model's id in the report and in Prices.
+    pub key: String,
     pub provider: String,
     pub provider_title: String,
     pub model: String,
@@ -79,6 +83,8 @@ pub struct UsageReportBucket {
     pub cost: f64,
     pub calls: i64,
     pub tokens: i64,
+    /// The bucket's lead measure.
+    pub value: f64,
     /// The lead measure of each named part, in the order of `parts`' named ones.
     pub named: Vec<f64>,
     /// The lead measure of everything else.
@@ -180,6 +186,16 @@ fn make_window(period: UsagePeriod, offset: u32, today: Date, first_weekday: Wee
     }
 }
 
+/// Where the period before stops for a fair comparison: as many days in as the current period has begun (all of it once
+/// the current period is over), so a Tuesday is compared with last Monday and Tuesday, not the whole week before.
+fn read_comparable_end(current: &Window, earlier: &Window, today: Date) -> Date {
+    let begun = current.starts.iter().filter(|start| **start <= today).count();
+    if begun >= current.starts.len() {
+        return earlier.until;
+    }
+    earlier.starts.get(begun).copied().unwrap_or(earlier.until)
+}
+
 /// The key the stored usage gives a bucket: `YYYY-MM-DD`, or `YYYY-MM` for a month.
 fn make_bucket_key(start: Date, size: UsageBucketSize) -> String {
     match size {
@@ -214,6 +230,7 @@ fn rank_parts(summary: &UsageSummary, split: UsageSplit, measure: UsageMeasure) 
                 cost: row.estimated_cost,
                 calls: row.calls,
                 tokens: row.input_tokens + row.output_tokens,
+                value: 0.0,
                 named: false,
             })
             .collect(),
@@ -226,6 +243,7 @@ fn rank_parts(summary: &UsageSummary, split: UsageSplit, measure: UsageMeasure) 
                 cost: row.estimated_cost,
                 calls: row.calls,
                 tokens: row.input_tokens + row.output_tokens,
+                value: 0.0,
                 named: false,
             })
             .collect(),
@@ -238,6 +256,9 @@ fn rank_parts(summary: &UsageSummary, split: UsageSplit, measure: UsageMeasure) 
         let lead = read_measure(measure, b.cost, b.calls).total_cmp(&read_measure(measure, a.cost, a.calls));
         lead.then(other(b).total_cmp(&other(a)))
     });
+    for part in &mut parts {
+        part.value = read_measure(measure, part.cost, part.calls);
+    }
     for part in parts.iter_mut().take(NAMED_PARTS) {
         part.named = true;
     }
@@ -282,11 +303,14 @@ fn make_report(
                     None => other += value,
                 }
             }
+            let cost = totals.map_or(0.0, |b| b.estimated_cost);
+            let calls = totals.map_or(0, |b| b.calls);
             UsageReportBucket {
                 start_at: read_millis(start, tz),
                 started: start <= today,
-                cost: totals.map_or(0.0, |b| b.estimated_cost),
-                calls: totals.map_or(0, |b| b.calls),
+                cost,
+                calls,
+                value: read_measure(measure, cost, calls),
                 tokens: totals.map_or(0, |b| b.input_tokens + b.output_tokens),
                 named: named_values,
                 other,
@@ -389,6 +413,7 @@ fn make_part_page(
                 cost: row.estimated_cost,
                 calls: row.calls,
                 tokens: row.tokens,
+                value: read_measure(measure, row.estimated_cost, row.calls),
                 named: false,
             }
         })
@@ -439,6 +464,10 @@ fn make_part_page(
         audio_seconds,
         cost,
         unpriced_calls,
+        cost_per_request: u32::try_from(calls - unpriced_calls)
+            .ok()
+            .filter(|priced| *priced > 0)
+            .map(|priced| cost / f64::from(priced)),
         price,
     }
 }
@@ -452,6 +481,7 @@ fn name_model(key: &str, providers: &[ModelProvider]) -> Option<UsageModelName> 
         .and_then(|p| p.models.iter().find(|m| m.id == model))
         .map_or_else(|| model.to_string(), |m| m.display_name().to_string());
     Some(UsageModelName {
+        key: key.to_string(),
         provider: provider.to_string(),
         provider_title: get_provider_title(provider, providers),
         model: model.to_string(),
@@ -557,6 +587,8 @@ pub struct UsagePartPage {
     pub cost: f64,
     /// Calls with no known price, left out of the cost.
     pub unpriced_calls: i64,
+    /// The cost of a priced call; None when no call was priced.
+    pub cost_per_request: Option<f64>,
     /// A model's price row (None for a use case).
     pub price: Option<PriceRow>,
 }
@@ -602,7 +634,8 @@ impl Backend {
         let current = summarize_usage(self.store(), query(window.since, window.until, Some(window.size))).await?;
         let before = if with_before && period != UsagePeriod::All {
             let earlier = make_window(period, offset + 1, today, first_weekday, first);
-            Some(summarize_usage(self.store(), query(earlier.since, earlier.until, None)).await?)
+            let until = read_comparable_end(&window, &earlier, today);
+            Some(summarize_usage(self.store(), query(earlier.since, until, None)).await?)
         } else {
             None
         };
@@ -708,6 +741,11 @@ mod tests {
         let all = make_window(UsagePeriod::All, 0, thursday, Weekday::Monday, Some(date(2026, 10, 20)));
         assert_eq!(all.starts, [date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1)]);
         assert_eq!(make_bucket_key(date(2026, 3, 5), UsageBucketSize::Day), "2026-03-05");
+        // On a Thursday this week is compared with last Monday to Thursday; a past week with the whole week before.
+        let last = make_window(UsagePeriod::Week, 1, thursday, Weekday::Monday, None);
+        assert_eq!(read_comparable_end(&week, &last, thursday), date(2026, 12, 4));
+        let before_last = make_window(UsagePeriod::Week, 2, thursday, Weekday::Monday, None);
+        assert_eq!(read_comparable_end(&last, &before_last, thursday), before_last.until);
         assert_eq!(make_bucket_key(date(2026, 3, 5), UsageBucketSize::Month), "2026-03");
     }
 

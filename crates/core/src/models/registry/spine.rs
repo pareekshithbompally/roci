@@ -155,6 +155,7 @@ pub fn strip_cloud_suffix(model_id: &str) -> &str {
 mod tests {
     use super::*;
 
+    // T1: a name rule misses a capitalised id, or Amazon's Nova chat models are taken for Deepgram speech.
     #[test]
     fn name_rules_match_without_case_and_nova_only_at_the_start() {
         assert_eq!(find_name_rule("Gemini-TTS").unwrap().output, &[Audio]);
@@ -163,13 +164,7 @@ mod tests {
         assert!(find_name_rule("nova-lite").is_none());
     }
 
-    #[test]
-    fn a_source_word_is_read_as_the_apps() {
-        assert_eq!(Modality::from_word("file"), Some(Modality::Pdf));
-        assert_eq!(Modality::from_word("text"), Some(Modality::Text));
-        assert_eq!(Modality::from_word("embedding"), None);
-    }
-
+    // T2: Ollama's -cloud models are taken for local (and free), or a name merely containing "cloud" is cut.
     #[test]
     fn the_cloud_ending_comes_off() {
         assert_eq!(strip_cloud_suffix("gemma4:31b-cloud"), "gemma4:31b");

@@ -325,50 +325,53 @@ mod tests {
         settings
     }
 
+    // T1: Use Defaults offers a model the key doesn't list, a cloud speech model (docs/adr/0016), or a server's
+    // embedding or speech model as its chat model.
     #[test]
-    fn offers_only_models_the_key_lists() {
-        assert_eq!(
-            defaults_for("openai", &["gpt-6-luna", "gpt-4o-mini-tts"], false),
-            SetupDefaults {
-                chat: Some(ModelRef::new("openai", "gpt-6-luna")),
-                transcription: None,
-                read_aloud: Some(ModelRef::new("openai", "gpt-4o-mini-tts")),
-                images: None,
+    fn offers_only_listed_models_with_apple_speech_for_speech() {
+        // (provider, listed, Apple Speech can run) → (chat, transcription is Apple Speech)
+        type Case<'a> = (&'a str, &'a [&'a str], bool, Option<&'a str>, bool);
+        let cases: [Case; 6] = [
+            (
+                "openai",
+                &["gpt-6-luna", "gpt-4o-mini-tts"],
+                false,
+                Some("gpt-6-luna"),
+                false,
+            ),
+            ("openai", &["something-else"], false, None, false),
+            ("anthropic", &["claude-haiku-5-5"], true, Some("claude-haiku-5-5"), true),
+            ("groq", &["whisper-large-v3-turbo"], true, None, true),
+            (
+                "local:ollama",
+                &["nomic-embed-text", "whisper-1", "gemma4"],
+                false,
+                Some("gemma4"),
+                false,
+            ),
+            ("local:ollama", &[], false, None, false),
+        ];
+        for (provider, ids, apple, chat, apple_speech) in cases {
+            let defaults = defaults_for(provider, ids, apple);
+            let label = format!("{provider} {ids:?}");
+            assert_eq!(defaults.chat.map(|m| m.model).as_deref(), chat, "{label}");
+            assert_eq!(
+                is_apple_speech(defaults.transcription.as_ref()),
+                apple_speech,
+                "{label}"
+            );
+            if !apple_speech {
+                assert_eq!(defaults.transcription, None, "{label}");
             }
-        );
-        assert_eq!(defaults_for("openai", &["something-else"], false).chat, None);
+        }
+        let openai = defaults_for("openai", &["gpt-6-luna", "gpt-4o-mini-tts"], false);
+        assert_eq!(openai.read_aloud, Some(ModelRef::new("openai", "gpt-4o-mini-tts")));
+        assert_eq!(openai.images, None);
     }
 
+    // T2: accepting a set misses chat or summaries, or clears a speech model Apple Speech can't yet replace.
     #[test]
-    fn apple_speech_stands_in_where_a_provider_has_no_speech_model() {
-        assert!(is_apple_speech(
-            defaults_for("anthropic", &["claude-haiku-5-5"], true)
-                .transcription
-                .as_ref()
-        ));
-        // a cloud speech model is never offered (docs/adr/0016): Apple Speech stands in
-        assert!(is_apple_speech(
-            defaults_for("groq", &["whisper-large-v3-turbo"], true)
-                .transcription
-                .as_ref()
-        ));
-    }
-
-    #[test]
-    fn a_server_offers_its_first_chat_model_by_what_it_does_and_no_speech_model() {
-        let defaults = defaults_for("local:ollama", &["nomic-embed-text", "whisper-1", "gemma4"], false);
-        assert_eq!(defaults.chat.unwrap().model, "gemma4");
-        assert_eq!(defaults.transcription, None);
-        assert_eq!(defaults_for("local:ollama", &[], false).chat, None);
-    }
-
-    #[test]
-    fn covers_this_device() {
-        assert!(get_provider_defaults("on-device").is_some());
-    }
-
-    #[test]
-    fn accepting_sets_chat_and_summaries_on_the_provider_the_system_voices_and_no_images() {
+    fn accepting_sets_chat_and_summaries_the_system_voices_and_no_images() {
         let settings = make_default_settings(&defaults_for(
             "groq",
             &["openai/gpt-oss-20b", "whisper-large-v3-turbo"],
@@ -380,14 +383,12 @@ mod tests {
         assert_eq!(settings["transcriptionModel"], json!(""));
         assert_eq!(settings["readAloudEngine"], json!("macos"));
         assert_eq!(settings["imageModel"], Value::Null);
-    }
-
-    #[test]
-    fn leaves_the_speech_model_alone_until_apple_speech_can_run() {
+        // Apple Speech stands in: the speech model is left alone until it can run.
         let settings = make_default_settings(&defaults_for("anthropic", &["claude-haiku-5-5"], true));
         assert!(!settings.contains_key("transcriptionModel"));
     }
 
+    // T3: accepting a set drops the user's saved models, adds one twice, or saves overrides nobody set.
     #[test]
     fn adds_each_model_once_and_keeps_the_saved_ones() {
         let listed = list(&["gemini-3.1-flash-lite"]);
@@ -400,6 +401,7 @@ mod tests {
         assert!(models.iter().all(|m| m.overrides.is_none()));
     }
 
+    // T4: a provider with a set is judged on its listing instead of the set, or a server ignores its saved models.
     #[test]
     fn judges_a_provider_with_a_set_on_that_set_and_a_server_on_its_saved_models() {
         assert_eq!(
@@ -409,25 +411,25 @@ mod tests {
         assert_eq!(offered("local:ollama", &["gemma4"], None).chat.unwrap().model, "gemma4");
     }
 
+    // T5: "In use" shows for a set after one job was changed, for another provider's set, or for an empty set.
     #[test]
-    fn is_in_use_once_applied_and_not_after_one_job_changes() {
+    fn a_set_is_in_use_only_while_every_job_matches() {
         let gemini = offered("gemini", &[], None);
-        assert!(is_defaults_in_use(&settings_of(&gemini), &gemini));
         let mut changed = settings_of(&gemini);
         changed.insert("analyzeModel".into(), json!("openai::gpt-6-luna"));
-        assert!(!is_defaults_in_use(&changed, &gemini));
-        assert!(!is_defaults_in_use(
-            &settings_of(&gemini),
-            &offered("openai", &[], None)
-        ));
+        let empty = offered("local:ollama", &[], None);
+        let cases = [
+            (settings_of(&gemini), gemini.clone(), true),
+            (changed, gemini.clone(), false),
+            (settings_of(&gemini), offered("openai", &[], None), false),
+            (settings_of(&empty), empty, false),
+        ];
+        for (n, (settings, set, in_use)) in cases.into_iter().enumerate() {
+            assert_eq!(is_defaults_in_use(&settings, &set), in_use, "case {n}");
+        }
     }
 
-    #[test]
-    fn a_set_with_no_chat_model_is_never_in_use() {
-        let none = offered("local:ollama", &[], None);
-        assert!(!is_defaults_in_use(&settings_of(&none), &none));
-    }
-
+    // T6: this device's Western and Indic sets are confused: one shows in use when the other was applied.
     #[test]
     fn this_device_offers_a_western_and_an_indic_set_each_judged_on_its_own() {
         let indic_set = get_on_device_set(OnDeviceSet::Indic);

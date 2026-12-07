@@ -721,12 +721,21 @@ public final class LocalClient: BackendClient {
         }
     }
 
+    @concurrent public func confirmRemindersWritten(_ writes: [ReminderWrite]) async throws {
+        try await ClientError.mapping {
+            try await backend.confirmRemindersWritten(
+                written: writes.map { WrittenReminder(todoId: $0.todoId, completed: $0.completed) })
+        }
+    }
+
     @concurrent public func importRemindersSent(_ todoIds: [String]) async throws {
         try await ClientError.mapping { try await backend.importRemindersSent(todoIds: todoIds) }
     }
 
-    @concurrent public func makeAppleNote(meetingId: String) async throws -> AppleNote? {
-        try await ClientError.mapping { try await backend.makeAppleNote(meetingId: meetingId).map(AppleNote.init) }
+    @concurrent public func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote? {
+        try await ClientError.mapping {
+            try await backend.makeAppleNote(meetingId: meetingId, headings: headings.bindings).map(AppleNote.init)
+        }
     }
 
     @concurrent public func getStorageSettings() async throws -> StorageSettings {

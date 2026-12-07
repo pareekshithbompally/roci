@@ -25,6 +25,25 @@ pub struct McpLaunch {
     pub name: String,
     pub command: String,
     pub args: Vec<String>,
+    /// The command and its arguments as one line to paste into a shell, each part quoted when it needs it.
+    pub shell_line: String,
+}
+
+/// `parts` as a shell line: a part with anything but plain path characters is single-quoted (a `'` inside closed,
+/// escaped and reopened), so a path with spaces, quotes or `$` pastes as itself.
+fn make_shell_line(parts: &[String]) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
+    parts
+        .iter()
+        .map(|part| {
+            if !part.is_empty() && part.chars().all(plain) {
+                part.clone()
+            } else {
+                format!("'{}'", part.replace('\'', "'\\''"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 use roci_ai::mcp::{
     McpApprovalRequest, McpApprover, McpClient, McpDecision, McpHost, McpServerIdentity, McpServerInfo, McpToolInfo,
@@ -237,7 +256,13 @@ impl Backend {
             status: self.inner.mcp.host.get_status(),
             launch: self.inner.mcp.agents.as_ref().map(|agents| {
                 let (name, command, args) = agents.get_manual_command();
-                McpLaunch { name, command, args }
+                let shell_line = make_shell_line(&[vec![command.clone()], args.clone()].concat());
+                McpLaunch {
+                    name,
+                    command,
+                    args,
+                    shell_line,
+                }
             }),
         }
     }
@@ -266,4 +291,21 @@ impl Backend {
 /// argument. `launch_app` opens the app when its socket isn't up. Blocks until the agent hangs up.
 pub fn run_mcp_relay(app_data: &Path, launch_app: impl Fn() -> roci_ai::Result<()>) -> ApiResult<()> {
     Ok(roci_ai::mcp::run_mcp_relay(&get_socket_path(app_data), launch_app)?)
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    // T1: the copied command pastes as itself: plain parts as they are, a path with spaces, quotes or `$` quoted.
+    #[test]
+    fn shell_lines_quote_what_needs_it() {
+        let line = |parts: &[&str]| make_shell_line(&parts.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+        assert_eq!(
+            line(&["/Applications/Roci.app/Contents/MacOS/Roci", "mcp"]),
+            "/Applications/Roci.app/Contents/MacOS/Roci mcp"
+        );
+        assert_eq!(line(&["/Users/a b/Roci", "mcp"]), "'/Users/a b/Roci' mcp");
+        assert_eq!(line(&["/tmp/it's $HOME"]), "'/tmp/it'\\''s $HOME'");
+    }
 }

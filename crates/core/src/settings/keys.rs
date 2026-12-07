@@ -251,6 +251,7 @@ mod tests {
         name: Option<String>,
     }
 
+    // T1: a key's event name drifts from its stored name, so the app never hears the change.
     #[test]
     fn every_key_round_trips_through_its_stored_name() {
         for key in SettingKey::ALL {
@@ -260,6 +261,7 @@ mod tests {
         assert_eq!(SettingKey::parse("noSuchKey"), None);
     }
 
+    // T2: old-app text scalars ("15", unquoted text) read as missing.
     #[test]
     fn scalars_are_read_as_saved_or_from_their_text() {
         assert_eq!(read_scalar::<u32>(Some(&json!(15))), Some(15));
@@ -271,6 +273,7 @@ mod tests {
         assert_eq!(parse_stored_value("\"macos\""), json!("macos"));
     }
 
+    // T3: one bad field in a saved object resets the whole object.
     #[test]
     fn a_wrong_typed_field_takes_its_default_and_the_others_are_read() {
         let read: Sample = read_object(Some(&json!({ "on": "yes", "minutes": "7", "name": "a", "zz": 1 })));
@@ -285,6 +288,7 @@ mod tests {
         assert_eq!(read_object::<Sample>(Some(&json!([1]))), Sample::default());
     }
 
+    // T4: a value of the wrong shape is judged readable and overwritten.
     #[test]
     fn readability_follows_each_keys_shape() {
         assert!(SettingKey::ModelIdleMinutes.is_readable(&json!("15")));

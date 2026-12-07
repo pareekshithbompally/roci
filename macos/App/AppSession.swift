@@ -52,12 +52,12 @@ final class AppSession {
         Task { await shell.perform(command) }
     }
 
-    /// Runs one of the app's links (`<scheme>://record` …), parsed by Rust; others are ignored. Recording starts and
-    /// stops without bringing the window forward, as the menu bar's do; a link that arrives while the backend starts
-    /// waits for it.
+    /// Runs one of the app's links (`<scheme>://record` …), parsed by Rust; others are ignored. Every link but Stop
+    /// brings the window forward, so a recording a link starts is never out of sight; a link that arrives while the
+    /// backend starts waits for it.
     func open(_ url: URL) {
         guard let action = UrlAction.parse(url, scheme: identity.urlScheme) else { return }
-        if action != .record, action != .stop { showWindow() }
+        if action != .stop { showWindow() }
         guard let shell else {
             waitingActions.append(action)
             return

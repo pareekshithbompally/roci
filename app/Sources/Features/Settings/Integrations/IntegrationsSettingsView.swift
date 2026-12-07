@@ -33,7 +33,7 @@ struct IntegrationsSettingsView: View {
         let denied = access == .deniedInSettings
         return SettingsSection(title, footer: IntegrationsWords.footer(kind, denied: denied, app: model.appName)) {
             switchRow(kind)
-            if setting.enabled, let permission {
+            if let permission, setting.enabled || access != .allowed {
                 SettingsRow(String(localized: "macOS access")) {
                     PermissionAction(
                         access, onAsk: { Task { await model.requestAccess(permission) } },
@@ -124,7 +124,7 @@ struct IntegrationsSettingsView: View {
                 .disabled(model.availableAgents.isEmpty || model.changingAgents)
             }
             if let launch = model.host?.launch {
-                let command = IntegrationsWords.command(launch)
+                let command = launch.shellLine
                 SettingsRow(
                     String(localized: "Other agents"),
                     detail: String(localized: "Add a local (stdio) MCP server named “\(launch.name)” that runs:")
@@ -234,7 +234,8 @@ enum IntegrationsWords {
     @MainActor static func agents(_ model: IntegrationsViewModel, app: String) -> String {
         let names = model.availableAgents.map { agent(agent: $0.id) }
         guard !names.isEmpty else {
-            return String(localized: "No supported agent on this Mac: Claude Code, Codex or OpenCode.")
+            let supported = CodingAgentKind.allCases.map { agent(agent: $0) }.formatted(.list(type: .or))
+            return String(localized: "No supported agent on this Mac: \(supported).")
         }
         let list = names.formatted(.list(type: .and))
         if model.agentsOutdated {
@@ -251,12 +252,6 @@ enum IntegrationsWords {
         case .codex: "Codex"
         case .opencode: "OpenCode"
         }
-    }
-
-    /// The command as a shell line: the path quoted when it has spaces, then its arguments.
-    static func command(_ launch: McpLaunch) -> String {
-        let path = launch.command.contains(" ") ? "\"\(launch.command)\"" : launch.command
-        return ([path] + launch.args).joined(separator: " ")
     }
 
     static func link(_ kind: UrlActionKind, app: String) -> String {

@@ -872,14 +872,28 @@ impl Backend {
             .map(Into::into))
     }
 
+    /// The reminder writes the app saved (to-do id, completion written): their to-dos count as synced.
+    pub async fn confirm_reminders_written(&self, written: Vec<WrittenReminder>) -> Result<(), ApiError> {
+        let written = written.into_iter().map(|w| (w.todo_id, w.completed)).collect();
+        Ok(self.inner.confirm_reminders_written(written).await?)
+    }
+
     /// The to-dos the app had marked as sent to Reminders (its old state), handed over once.
     pub async fn import_reminders_sent(&self, todo_ids: Vec<String>) -> Result<(), ApiError> {
         Ok(self.inner.import_reminders_sent(todo_ids).await?)
     }
 
     /// The Apple Notes note for a saved meeting, when the Notes switch exports it; the app writes it.
-    pub async fn make_apple_note(&self, meeting_id: String) -> Result<Option<AppleNote>, ApiError> {
-        Ok(self.inner.make_apple_note(meeting_id).await?.map(Into::into))
+    pub async fn make_apple_note(
+        &self,
+        meeting_id: String,
+        headings: NoteHeadings,
+    ) -> Result<Option<AppleNote>, ApiError> {
+        Ok(self
+            .inner
+            .make_apple_note(meeting_id, headings.into())
+            .await?
+            .map(Into::into))
     }
 
     /// Settings › Storage.

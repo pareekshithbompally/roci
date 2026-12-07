@@ -84,10 +84,20 @@ pub fn find_model_price(
         .find(|p| p.provider == provider)
         .and_then(|p| p.models.iter().find(|m| m.id == model_id))
         .and_then(|m| m.price)
-        .map(ModelPrice::from);
+        .map(|price| keep_cache_rates(price.into(), catalog.get_pricing(provider, model_id)));
     get_model_price(provider, model_id, user_price, || {
         catalog.get_pricing(provider, model_id)
     })
+}
+
+/// The user's price with models.dev's cache rates, which the user doesn't set: cached tokens keep their own (lower)
+/// rate rather than being charged as plain input.
+pub fn keep_cache_rates(price: ModelPrice, catalog: Option<ModelPrice>) -> ModelPrice {
+    ModelPrice {
+        cache_read_per_1m: price.cache_read_per_1m.or(catalog.and_then(|c| c.cache_read_per_1m)),
+        cache_write_per_1m: price.cache_write_per_1m.or(catalog.and_then(|c| c.cache_write_per_1m)),
+        ..price
+    }
 }
 
 /// A model's price from its catalog entry's cost: per 1M tokens when both token rates are stated, per minute of audio
@@ -144,13 +154,6 @@ mod tests {
         .unwrap()
     }
 
-    const USAGE: TokenUsage = TokenUsage {
-        input_tokens: Some(11_722),
-        output_tokens: Some(123),
-        cache_read_tokens: Some(3_806),
-        cache_write_tokens: None,
-    };
-
     fn priced(id: &str, input_per_1m: f64, output_per_1m: f64) -> SavedModel {
         SavedModel {
             price: Some(SavedPrice {
@@ -162,13 +165,13 @@ mod tests {
         }
     }
 
-    fn providers() -> Vec<ModelProvider> {
-        vec![ModelProvider {
-            provider: "openrouter".into(),
+    fn provider(provider: &str, models: Vec<SavedModel>) -> ModelProvider {
+        ModelProvider {
+            provider: provider.into(),
             active: true,
-            models: vec![priced("new-model", 2.0, 8.0), priced("flash", 1.0, 1.0)],
+            models,
             ..Default::default()
-        }]
+        }
     }
 
     fn price(input_per_1m: f64, output_per_1m: f64, per_minute: Option<f64>) -> ModelPrice {
@@ -180,70 +183,83 @@ mod tests {
         }
     }
 
-    // tests/unit/extensions/pricing.test.ts
-
+    // T1: a model is priced from the wrong source: a local model costs money, the user's price loses to models.dev
+    // (or drops models.dev's cache rate, charging cached tokens as input), or a model nobody prices counts as free.
     #[test]
-    fn prices_a_cloud_model_from_models_dev_cached_input_at_the_cache_rate() {
-        let found = find_model_price(&catalog(), &[], "gemini", "flash");
-        let cost = calculate_cost(found.as_ref(), Some(&USAGE), 0.0).unwrap();
-        assert!((cost - 0.00279648).abs() < 1e-9);
-    }
-
-    #[test]
-    fn uses_the_price_the_user_set_over_models_dev() {
-        let providers = providers();
-        assert_eq!(
-            find_model_price(&catalog(), &providers, "openrouter", "new-model"),
-            Some(price(2.0, 8.0, None))
-        );
-        assert_eq!(
-            find_model_price(&catalog(), &providers, "openrouter", "flash"),
-            Some(price(1.0, 1.0, None))
-        );
-    }
-
-    #[test]
-    fn leaves_a_cloud_model_with_no_price_unknown_not_free() {
-        assert_eq!(find_model_price(&catalog(), &[], "openrouter", "mystery"), None);
-        assert_eq!(calculate_cost(None, Some(&USAGE), 0.0), None);
-    }
-
-    #[test]
-    fn counts_models_on_this_mac_or_your_own_server_as_free_but_not_a_servers_cloud_models() {
-        let free = |provider, model| {
-            calculate_cost(
-                find_model_price(&catalog(), &[], provider, model).as_ref(),
-                Some(&USAGE),
-                0.0,
-            )
+    fn a_price_comes_from_this_device_then_yours_then_models_dev() {
+        let providers = [
+            provider("gemini", vec![priced("flash", 1.0, 1.0)]),
+            provider("openrouter", vec![priced("new-model", 2.0, 8.0)]),
+            provider("local:ollama", vec![priced("gemma4:31b", 5.0, 5.0)]),
+        ];
+        let models_dev = ModelPrice {
+            cache_read_per_1m: Some(0.03),
+            ..price(0.3, 2.5, None)
         };
-        assert_eq!(free("on-device", "gemma-4-e2b"), Some(0.0));
-        assert_eq!(free("apple-intelligence", "apple-intelligence"), Some(0.0));
-        assert_eq!(free("local:ollama", "gemma4:31b"), Some(0.0));
-        assert_eq!(
-            find_model_price(&catalog(), &[], "local:ollama", "gemma4:31b-cloud"),
-            None
-        );
+        // (provider, model, the user's prices?) → price
+        let cases = [
+            ("on-device", "gemma-4-e2b", true, Some(FREE)),
+            ("apple-intelligence", "apple-intelligence", true, Some(FREE)),
+            ("local:ollama", "gemma4:31b", true, Some(FREE)),
+            ("local:ollama", "gemma4:31b-cloud", true, None),
+            (
+                "gemini",
+                "flash",
+                true,
+                Some(ModelPrice {
+                    cache_read_per_1m: Some(0.03),
+                    ..price(1.0, 1.0, None)
+                }),
+            ),
+            ("gemini", "flash", false, Some(models_dev)),
+            ("openrouter", "new-model", true, Some(price(2.0, 8.0, None))),
+            ("openrouter", "mystery", true, None),
+        ];
+        for (provider, model, yours, expected) in cases {
+            let providers: &[ModelProvider] = if yours { &providers } else { &[] };
+            assert_eq!(
+                find_model_price(&catalog(), providers, provider, model),
+                expected,
+                "{provider} {model} yours={yours}"
+            );
+        }
     }
 
+    // T2: a call's cost is wrong: cached input at the full rate, tokens and audio minutes not added together, or a
+    // call billed by what has no price shown as free.
     #[test]
-    fn prices_a_call_by_its_audio_minutes_tokens_and_minutes_added_together() {
-        let minutes = calculate_cost(Some(&price(0.0, 0.0, Some(0.006))), None, 90.0).unwrap();
-        assert!((minutes - 0.009).abs() < 1e-12);
+    fn a_calls_cost_adds_tokens_cache_and_minutes_or_stays_unknown() {
+        let usage = TokenUsage {
+            input_tokens: Some(11_722),
+            output_tokens: Some(123),
+            cache_read_tokens: Some(3_806),
+            cache_write_tokens: None,
+        };
         let one_token = TokenUsage {
             input_tokens: Some(1),
             ..Default::default()
         };
-        let both = calculate_cost(Some(&price(1_000_000.0, 0.0, Some(0.006))), Some(&one_token), 60.0).unwrap();
-        assert!((both - 1.006).abs() < 1e-12);
+        let flash = find_model_price(&catalog(), &[], "gemini", "flash");
+        // (price, tokens, audio seconds) → USD
+        let cases = [
+            (flash, Some(usage), 0.0, Some(0.00279648)),
+            (Some(price(0.0, 0.0, Some(0.006))), None, 90.0, Some(0.009)),
+            (
+                Some(price(1_000_000.0, 0.0, Some(0.006))),
+                Some(one_token),
+                60.0,
+                Some(1.006),
+            ),
+            (Some(price(2.0, 8.0, None)), None, 90.0, None),
+            (Some(FREE), None, 90.0, Some(0.0)),
+            (None, Some(usage), 0.0, None),
+        ];
+        for (n, (price, usage, seconds, expected)) in cases.into_iter().enumerate() {
+            let cost = calculate_cost(price.as_ref(), usage.as_ref(), seconds);
+            match (cost, expected) {
+                (Some(cost), Some(expected)) => assert!((cost - expected).abs() < 1e-9, "case {n}: {cost}"),
+                _ => assert_eq!(cost, expected, "case {n}"),
+            }
+        }
     }
-
-    #[test]
-    fn a_speech_call_with_no_per_minute_price_is_unknown_and_on_this_mac_free() {
-        assert_eq!(calculate_cost(Some(&price(2.0, 8.0, None)), None, 90.0), None);
-        let on_device = find_model_price(&catalog(), &[], "on-device", "parakeet-unified-en");
-        assert_eq!(calculate_cost(on_device.as_ref(), None, 90.0), Some(0.0));
-    }
-
-    // tests/unit/ai/modelSeed.test.ts
 }

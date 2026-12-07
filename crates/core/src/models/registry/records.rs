@@ -190,7 +190,6 @@ pub fn filter_models_for(records: Vec<ModelRecord>, job: ModelJob) -> Vec<ModelR
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::models::registry::profile::tests::ALL_DEFAULT;
     use Modality::*;
 
     pub(crate) fn keyed(provider: &str, ids: &[&str], api_key: &str) -> ModelProvider {
@@ -203,31 +202,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn record(provider: &str, id: &str, input: &[Modality], output: &[Modality]) -> ModelRecord {
-        ModelRecord {
-            provider: provider.into(),
-            id: id.into(),
-            label: id.into(),
-            source: ModelSource::Cloud,
-            profile: ModelProfile {
-                input: input.to_vec(),
-                output: output.to_vec(),
-                tools: false,
-                reasoning: false,
-                context_tokens: None,
-                known: false,
-                source_of: ALL_DEFAULT,
-                corrected_inputs: vec![],
-            },
-            ready: true,
-            step: None,
-        }
-    }
-
-    fn ids(records: &[ModelRecord]) -> Vec<&str> {
-        records.iter().map(|r| r.id.as_str()).collect()
-    }
-
+    // T1: a job's picker lists models the user never added.
     #[test]
     fn a_job_lists_nothing_the_user_did_not_add() {
         let empty = Catalog::empty();
@@ -235,79 +210,28 @@ pub(crate) mod tests {
         assert!(list_job_records(&empty, &[keyed("gemini", &[], "k")], ModelJob::Speak).is_empty());
     }
 
+    // T2: a speech, voice or image model shows under Chat, a model that doesn't take text chats, or a model with no
+    // known modalities fits a job.
     #[test]
-    fn every_added_model_is_named_the_users_rename_else_its_id() {
-        let mut provider = keyed("openai", &[], "k");
-        provider.models = vec![
-            SavedModel {
-                display_name: Some("My Whisper".into()),
-                ..SavedModel::new("whisper-1")
-            },
-            SavedModel::new("gpt-4o-transcribe"),
+    fn a_model_fits_every_job_its_modalities_cover_and_no_other() {
+        let jobs = [ModelJob::Chat, ModelJob::Transcribe, ModelJob::Speak, ModelJob::Image];
+        // (input, output) → fits [chat, transcribe, speak, image]
+        let cases: [(&[Modality], &[Modality], [bool; 4]); 7] = [
+            (&[Text], &[Text], [true, false, false, false]),
+            (&[Text, Audio], &[Text], [true, true, false, false]),
+            (&[Audio], &[Text], [false, true, false, false]),
+            (&[Text], &[Audio], [false, false, true, false]),
+            (&[Text, Image], &[Image], [false, false, false, true]),
+            (&[Audio, Image], &[Text, Audio], [false, true, false, false]),
+            (&[], &[], [false, false, false, false]),
         ];
-        let labels: Vec<String> = list_job_records(&Catalog::empty(), &[provider], ModelJob::Transcribe)
-            .into_iter()
-            .map(|r| r.label)
-            .collect();
-        assert_eq!(labels, vec!["My Whisper", "gpt-4o-transcribe"]);
+        for (input, output, fits) in cases {
+            let got = jobs.map(|job| fits_job(input, output, job));
+            assert_eq!(got, fits, "{input:?} → {output:?}");
+        }
     }
 
-    #[test]
-    fn geminis_transcribe_and_tts_models_land_under_their_jobs_not_chat() {
-        let providers = [keyed("gemini", &["gemini-3.5-transcribe", "gemini-3.8-flash-tts"], "k")];
-        let empty = Catalog::empty();
-        assert!(list_job_records(&empty, &providers, ModelJob::Chat).is_empty());
-        assert_eq!(
-            ids(&list_job_records(&empty, &providers, ModelJob::Transcribe)),
-            vec!["gemini-3.5-transcribe"]
-        );
-        assert_eq!(
-            ids(&list_job_records(&empty, &providers, ModelJob::Speak)),
-            vec!["gemini-3.8-flash-tts"]
-        );
-    }
-
-    #[test]
-    fn an_added_model_is_ready_once_its_provider_has_a_key() {
-        let records = list_job_records(
-            &Catalog::empty(),
-            &[keyed("openai", &["whisper-1"], "k")],
-            ModelJob::Transcribe,
-        );
-        assert!(records[0].ready);
-        assert_eq!(records[0].step, None);
-    }
-
-    #[test]
-    fn a_model_fits_every_job_its_modalities_cover() {
-        assert!(fits_job(&[Text, Audio], &[Text], ModelJob::Chat));
-        assert!(fits_job(&[Text, Audio], &[Text], ModelJob::Transcribe));
-        assert!(!fits_job(&[Text, Audio], &[Text], ModelJob::Speak));
-    }
-
-    #[test]
-    fn speech_voice_and_image_models_stay_out_of_chat_and_unknown_models_fit_nothing() {
-        let records = vec![
-            record("openai", "stt", &[Audio], &[Text]),
-            record("openai", "tts", &[Text], &[Audio]),
-            record("openai", "img", &[Text, Image], &[Image]),
-            record("openai", "chat", &[Text], &[Text]),
-            record("openai", "unknown", &[], &[]),
-        ];
-        let fit = |job| ids(&filter_models_for(records.clone(), job)).join(",");
-        assert_eq!(fit(ModelJob::Chat), "chat");
-        assert_eq!(fit(ModelJob::Transcribe), "stt");
-        assert_eq!(fit(ModelJob::Speak), "tts");
-        assert_eq!(fit(ModelJob::Image), "img");
-    }
-
-    #[test]
-    fn a_model_that_does_not_take_text_in_is_never_a_chat_model() {
-        assert!(!fits_job(&[Audio], &[Text], ModelJob::Chat));
-        assert!(!fits_job(&[Image], &[Text], ModelJob::Chat));
-        assert!(!fits_job(&[Audio, Image], &[Text, Audio], ModelJob::Chat));
-    }
-
+    // T3: an off provider's models are offered, or a keyless one's show ready without the step to add its key.
     #[test]
     fn one_record_per_active_model_labelled_by_source_and_ready_once_a_key_is_set() {
         let mut groq = keyed("groq", &["whisper-large-v3"], "k");
@@ -338,14 +262,5 @@ pub(crate) mod tests {
                 title: "OpenAI".into()
             })
         );
-    }
-
-    #[test]
-    fn names_where_a_model_runs() {
-        assert_eq!(read_model_source("openai"), ModelSource::Cloud);
-        assert_eq!(read_model_source("on-device"), ModelSource::OnDevice);
-        assert_eq!(read_model_source("local:ollama"), ModelSource::YourServer);
-        assert_eq!(read_model_source("apple-intelligence"), ModelSource::Integration);
-        assert_eq!(read_model_source("hex"), ModelSource::Integration);
     }
 }

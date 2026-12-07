@@ -48,6 +48,7 @@ mod tests {
     use super::*;
     use crate::models::registry::sources::tests::make_provider;
 
+    // T1: an off or keyless provider fails without saying which step to take.
     #[test]
     fn an_off_or_keyless_provider_says_why() {
         assert_eq!(
@@ -63,6 +64,7 @@ mod tests {
         );
     }
 
+    // T2: a speech model with no saved base URL misses its provider's default, or an empty choice isn't a setup error.
     #[test]
     fn a_keyed_provider_resolves_any_model_with_its_default_base_url() {
         let mut provider = make_provider("groq", true, &[]);

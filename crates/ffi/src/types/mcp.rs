@@ -115,6 +115,8 @@ pub struct McpLaunch {
     pub name: String,
     pub command: String,
     pub args: Vec<String>,
+    /// The command and its arguments as one line to paste into a shell.
+    pub shell_line: String,
 }
 
 impl From<roci_api::McpHostView> for HostStatus {
@@ -129,6 +131,7 @@ impl From<roci_api::McpHostView> for HostStatus {
                 name: launch.name,
                 command: launch.command,
                 args: launch.args,
+                shell_line: launch.shell_line,
             }),
         }
     }

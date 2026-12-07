@@ -32,7 +32,8 @@ extension UsageMeasure {
 extension UsageModelName {
     init(_ value: Bindings.UsageModelName) {
         self.init(
-            provider: value.provider, providerTitle: value.providerTitle, model: value.model, label: value.label)
+            key: value.key, provider: value.provider, providerTitle: value.providerTitle, model: value.model,
+            label: value.label)
     }
 }
 
@@ -40,7 +41,7 @@ extension UsagePart {
     init(_ value: Bindings.UsagePart) {
         self.init(
             key: value.key, model: value.model.map(UsageModelName.init), cost: value.cost, calls: Int(value.calls),
-            tokens: Int(value.tokens), named: value.named)
+            tokens: Int(value.tokens), value: value.value, named: value.named)
     }
 }
 
@@ -52,7 +53,8 @@ extension UsageReport {
             buckets: value.buckets.map { bucket in
                 UsageReportBucket(
                     startAt: Date(unixMs: bucket.startAt), started: bucket.started, cost: bucket.cost,
-                    calls: Int(bucket.calls), tokens: Int(bucket.tokens), named: bucket.named, other: bucket.other)
+                    calls: Int(bucket.calls), tokens: Int(bucket.tokens), value: bucket.value, named: bucket.named,
+                    other: bucket.other)
             },
             parts: value.parts.map(UsagePart.init), total: value.total, average: value.average, change: value.change,
             totalCost: value.totalCost, totalCalls: Int(value.totalCalls), unpricedCalls: Int(value.unpricedCalls),
@@ -72,7 +74,7 @@ extension UsagePartPage {
             total: value.total, average: value.average, pairs: value.pairs.map(UsagePart.init),
             calls: Int(value.calls), inputTokens: Int(value.inputTokens), outputTokens: Int(value.outputTokens),
             audioSeconds: value.audioSeconds, cost: value.cost, unpricedCalls: Int(value.unpricedCalls),
-            price: value.price.map(PriceRow.init))
+            costPerRequest: value.costPerRequest, price: value.price.map(PriceRow.init))
     }
 }
 

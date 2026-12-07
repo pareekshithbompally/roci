@@ -43,6 +43,16 @@ struct CatchUp {
     failed: u32,
 }
 
+/// A running catch-up: dropping it marks the run over and tells the row.
+struct SyncClaim<'a>(&'a Backend);
+
+impl Drop for SyncClaim<'_> {
+    fn drop(&mut self) {
+        self.0.inner.hex_sync.state.lock().syncing = false;
+        self.0.announce_sync();
+    }
+}
+
 /// The importer's state, held by the backend.
 #[derive(Debug, Default)]
 pub(crate) struct HexSync {
@@ -61,9 +71,10 @@ impl Backend {
         if !self.claim_sync() {
             return Ok(self.get_hex_sync());
         }
+        // Releases the run however it ends (an error, a panic, the caller dropping it).
+        let _claim = SyncClaim(self);
         let result = self.catch_up().await;
         let mut state = self.inner.hex_sync.state.lock();
-        state.syncing = false;
         match result {
             Ok(catch_up) => {
                 state.last_synced_at = Some(now_ms());
@@ -78,7 +89,6 @@ impl Backend {
                 drop(state);
             }
         }
-        self.announce_sync();
         Ok(self.get_hex_sync())
     }
 

@@ -124,11 +124,13 @@ mod tests {
         }
     }
 
+    // T1: OpenRouter's "file" input isn't read as PDF, or PDF shows twice.
     #[test]
     fn openrouters_file_input_reads_as_pdfs_once() {
         assert_eq!(to_modalities(&["text", "image", "file", "pdf"]), vec![Text, Image, Pdf]);
     }
 
+    // T2: a listing drops a saved model's name or touches models it doesn't list.
     #[test]
     fn saves_what_the_listing_says_onto_saved_models_and_leaves_unlisted_ones_alone() {
         let saved = vec![
@@ -155,39 +157,24 @@ mod tests {
         );
     }
 
+    // T3: a fresh listing wipes what it leaves unset, or what it states now loses to what was known.
     #[test]
-    fn nothing_changes_when_the_list_says_nothing_new_so_no_save_is_made() {
-        let saved = vec![SavedModel {
-            reported: Some(report(Some(10), None, None)),
-            ..SavedModel::new("a")
-        }];
-        assert!(merge_listed_reports(&saved, &[ListedModel::new("a")]).is_none());
-        let same = [ListedModel {
-            report: report(Some(10), None, None),
-            ..ListedModel::new("a")
-        }];
-        assert!(merge_listed_reports(&saved, &same).is_none());
-    }
-
-    #[test]
-    fn a_fresh_report_keeps_what_it_leaves_unset() {
-        assert_eq!(
-            merge_reports(
-                Some(&report(Some(8), Some(true), Some(false))),
-                &report(Some(16), None, None)
+    fn a_fresh_report_wins_where_it_speaks_and_keeps_the_rest() {
+        // (known, fresh) → merged
+        let cases = [
+            (
+                report(Some(8), Some(true), Some(false)),
+                report(Some(16), None, None),
+                report(Some(16), Some(true), Some(false)),
             ),
-            report(Some(16), Some(true), Some(false))
-        );
-    }
-
-    #[test]
-    fn what_the_report_states_now_wins_over_what_was_known() {
-        assert_eq!(
-            merge_reports(
-                Some(&report(None, Some(true), Some(true))),
-                &report(None, Some(false), Some(false))
+            (
+                report(None, Some(true), Some(true)),
+                report(None, Some(false), Some(false)),
+                report(None, Some(false), Some(false)),
             ),
-            report(None, Some(false), Some(false))
-        );
+        ];
+        for (known, fresh, merged) in cases {
+            assert_eq!(merge_reports(Some(&known), &fresh), merged, "{known:?} + {fresh:?}");
+        }
     }
 }

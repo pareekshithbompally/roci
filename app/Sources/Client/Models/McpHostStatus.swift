@@ -29,10 +29,13 @@ public struct McpLaunch: Sendable, Hashable {
     public var name: String
     public var command: String
     public var args: [String]
+    /// The command and its arguments as one line to paste into a shell (Rust quotes each part as needed).
+    public var shellLine: String
 
-    public init(name: String, command: String, args: [String]) {
+    public init(name: String, command: String, args: [String], shellLine: String) {
         self.name = name
         self.command = command
         self.args = args
+        self.shellLine = shellLine
     }
 }

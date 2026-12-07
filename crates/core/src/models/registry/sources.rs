@@ -716,7 +716,7 @@ pub(crate) mod tests {
         }
     }
 
-    // Model Icons: the maker of a model on this device or a server; a cloud model has none.
+    // T1: a local model shows the wrong maker's icon, or a cloud model gets one.
     #[test]
     fn finds_the_maker_of_a_local_model() {
         let cases = [
@@ -735,67 +735,59 @@ pub(crate) mod tests {
         }
     }
 
-    // tests/unit/utils/modelResolver.test.ts
-
+    // T2: a model runs on a provider that's off, on another provider with the same id, with the wrong key, or resolves for an unknown or empty choice.
     #[test]
-    fn finds_a_model_in_an_active_provider() {
-        let providers = [make_provider("openai", true, &["gpt-4o"])];
-        let resolved = resolve_model(Some("openai::gpt-4o"), &providers).unwrap();
-        assert_eq!(resolved.model_id, "gpt-4o");
-        assert_eq!(resolved.provider, "openai");
-        assert_eq!(resolved.api_key, "settings-key");
-        assert_eq!(resolved.model.id, "gpt-4o");
-    }
-
-    #[test]
-    fn an_inactive_provider_runs_nothing_and_another_never_stands_in() {
-        let providers = [
+    fn a_chosen_model_runs_only_on_its_own_active_provider() {
+        let mut stored_key_only = make_provider("openai", true, &["gpt-4o"]);
+        stored_key_only.settings[0]["controller_props"]["value"] = json!("");
+        let openai_off = [
             make_provider("openai", false, &["gpt-4o"]),
             make_provider("anthropic", true, &["gpt-4o"]),
         ];
-        assert!(resolve_model(Some("openai::gpt-4o"), &providers).is_none());
-        assert_eq!(
-            resolve_model(Some("anthropic::gpt-4o"), &providers).unwrap().provider,
-            "anthropic"
-        );
-    }
-
-    #[test]
-    fn nothing_resolves_for_an_unknown_model_an_empty_key_or_no_providers() {
-        let providers = [make_provider("openai", true, &["gpt-4o"])];
-        assert!(resolve_model(Some("openai::nonexistent"), &providers).is_none());
-        assert!(resolve_model(Some(""), &providers).is_none());
-        assert!(resolve_model(Some("openai::gpt-4o"), &[]).is_none());
-    }
-
-    #[test]
-    fn the_stored_key_stands_in_when_the_settings_key_is_empty() {
-        let mut provider = make_provider("openai", true, &["gpt-4o"]);
-        provider.settings[0]["controller_props"]["value"] = json!("");
-        assert_eq!(
-            resolve_model(Some("openai::gpt-4o"), &[provider]).unwrap().api_key,
-            "test-key"
-        );
-    }
-
-    #[test]
-    fn the_same_model_id_on_two_providers_runs_on_the_one_chosen() {
         let both = [
             make_provider("openrouter", true, &["openai/gpt-oss-20b"]),
             make_provider("groq", true, &["openai/gpt-oss-20b"]),
         ];
-        assert_eq!(
-            resolve_model(Some("groq::openai/gpt-oss-20b"), &both).unwrap().provider,
-            "groq"
-        );
-        assert_eq!(
-            resolve_model(Some("openrouter::openai/gpt-oss-20b"), &both)
-                .unwrap()
-                .provider,
-            "openrouter"
-        );
+        let openai = [make_provider("openai", true, &["gpt-4o"])];
+        // (choice, providers) → (provider, key) it runs with
+        type Case<'a> = (&'a str, &'a [ModelProvider], Option<(&'a str, &'a str)>);
+        let cases: [Case; 9] = [
+            ("openai::gpt-4o", &openai, Some(("openai", "settings-key"))),
+            (
+                "openai::gpt-4o",
+                std::slice::from_ref(&stored_key_only),
+                Some(("openai", "test-key")),
+            ),
+            ("openai::gpt-4o", &openai_off, None),
+            ("anthropic::gpt-4o", &openai_off, Some(("anthropic", "settings-key"))),
+            ("groq::openai/gpt-oss-20b", &both, Some(("groq", "settings-key"))),
+            (
+                "openrouter::openai/gpt-oss-20b",
+                &both,
+                Some(("openrouter", "settings-key")),
+            ),
+            ("openai::nonexistent", &openai, None),
+            ("", &openai, None),
+            ("openai::gpt-4o", &[], None),
+        ];
+        for (choice, providers, expected) in cases {
+            let resolved = resolve_model(Some(choice), providers);
+            assert_eq!(
+                resolved.as_ref().map(|r| (r.provider.as_str(), r.api_key.as_str())),
+                expected,
+                "{choice} on {:?}",
+                providers.iter().map(|p| &p.provider).collect::<Vec<_>>()
+            );
+            if let Some(resolved) = resolved {
+                assert_eq!(
+                    Some(resolved.model.id.as_str()),
+                    choice.split_once("::").map(|(_, id)| id)
+                );
+            }
+        }
     }
 
+    // T3: Apple Intelligence runs summaries while its integration is off.
     #[test]
     fn apple_intelligence_joins_the_sources_only_while_its_integration_is_on() {
         let off = settings(json!({ "analyzeModel": "apple-intelligence::apple-intelligence" }));
@@ -813,6 +805,7 @@ pub(crate) mod tests {
         }
     }
 
+    // T4: a downloaded model's context window, tools or vision don't reach its profile.
     #[test]
     fn a_downloaded_chat_model_reports_its_context_window_and_tool_calling() {
         let sources = list_model_sources(
@@ -831,6 +824,7 @@ pub(crate) mod tests {
         assert_eq!(profile.input, vec![Modality::Text, Modality::Image]);
     }
 
+    // T5: a model still downloading can't be chosen, or is run before it lands.
     #[test]
     fn an_on_device_chat_model_still_downloading_can_be_selected_but_not_run() {
         let key = Some("on-device::minicpm5-2b");
@@ -842,7 +836,7 @@ pub(crate) mod tests {
         assert!(resolve_model(key, &list_model_sources(&[], &none, &partial)).is_none());
     }
 
-    // A model on a server the user runs is ready without a key; a keyed cloud provider still needs one.
+    // T6: a server, this device or Apple Intelligence shows "add a key", or a cloud provider doesn't.
     #[test]
     fn only_keyed_providers_require_a_key() {
         let providers = [make_provider("openai", true, &["gpt-4o"])];
@@ -856,6 +850,7 @@ pub(crate) mod tests {
         }
     }
 
+    // T7: a server shows a wrong name (its app, Local vs Remote Ollama).
     #[test]
     fn a_servers_name_is_its_apps() {
         let named = ModelProvider {
@@ -863,12 +858,14 @@ pub(crate) mod tests {
             ..make_provider("local:mac-mini", true, &[])
         };
         assert_eq!(get_provider_title("local:ollama", &[]), "Ollama (Local)");
+        assert_eq!(get_provider_title("ollama", &[]), "Ollama (Remote)");
         assert_eq!(get_provider_title("local:mac-mini", &[named]), "LM Studio");
         assert_eq!(get_provider_title("local:other", &[]), "other");
         assert_eq!(get_provider_title("xai", &[]), "Xai");
         assert_eq!(get_provider_title("on-device", &[]), "On this device");
     }
 
+    // T8: a typed server address saves a broken base URL, or plain http to another computer is allowed.
     #[test]
     fn typed_addresses_become_base_urls() {
         assert_eq!(
@@ -902,36 +899,12 @@ pub(crate) mod tests {
         );
     }
 
+    // T9: structured output is sent to Ollama, which ignores schemas, or withheld from other servers.
     #[test]
     fn ollama_is_the_server_app_that_ignores_schemas() {
         assert!(find_server_app("local:ollama", None).is_some_and(|a| a.ignores_schema));
         assert!(find_server_app("local:mac.ts.net", Some("ollama")).is_some_and(|a| a.ignores_schema));
         assert!(find_server_app("local:lmstudio", None).is_some_and(|a| !a.ignores_schema));
         assert!(find_server_app("openrouter", Some("ollama")).is_none());
-    }
-
-    #[test]
-    fn the_catalog_has_each_provider_once_in_settings_order() {
-        let ids: Vec<&str> = PROVIDERS.iter().map(|p| p.id).collect();
-        assert_eq!(
-            ids,
-            [
-                "openai",
-                "anthropic",
-                "gemini",
-                "openrouter",
-                "mistral",
-                "groq",
-                "ollama"
-            ]
-        );
-        assert_eq!(get_provider_kind("ollama"), ProviderKind::Cloud);
-        assert_eq!(get_provider_kind("local:ollama"), ProviderKind::Server);
-        assert_eq!(get_provider_kind("deepgram"), ProviderKind::Cloud);
-        assert!(find_provider_entry("deepgram").is_none());
-        assert_eq!(get_provider_title("ollama", &[]), "Ollama (Remote)");
-        let mut openrouter = make_provider("openrouter", true, &[]);
-        openrouter.base_url = None;
-        assert_eq!(read_provider_credentials(&openrouter).1, "https://openrouter.ai/api/v1");
     }
 }

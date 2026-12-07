@@ -649,6 +649,7 @@ mod tests {
         Store::open_memory_store(paths, Events::new(), Secrets::from_key([7; 32])).unwrap()
     }
 
+    // T1: a meeting's usage shows another session's calls, or out of order.
     #[test]
     fn session_usage_lists_only_that_session_newest_first() {
         open_db()
@@ -696,6 +697,7 @@ mod tests {
 
     const DAY_MS: i64 = 86_400_000;
 
+    // T2: repricing picks up another model's calls or already priced ones.
     #[test]
     fn unpriced_usage_lists_only_that_models_calls_without_a_price() {
         open_db()
@@ -728,6 +730,7 @@ mod tests {
             .unwrap();
     }
 
+    // T3: setting a price overwrites the cost a call was logged at.
     #[test]
     fn usage_costs_fill_only_calls_still_without_a_price() {
         open_db()
@@ -755,6 +758,7 @@ mod tests {
             .unwrap();
     }
 
+    // T4: an unpriced call is counted as free (or a free one as unknown).
     #[test]
     fn usage_summary_counts_unknown_prices_apart_from_free() {
         open_db()
@@ -776,6 +780,7 @@ mod tests {
             .unwrap();
     }
 
+    // T5: a period's window leaks the next day, or its bars and splits don't add up to the total.
     #[test]
     fn usage_summary_filters_windows_and_buckets_add_up() {
         open_db()
@@ -848,6 +853,7 @@ mod tests {
             .unwrap();
     }
 
+    // T6: earlier calls are repriced wrong, or audio with no per-minute rate gets a made-up cost.
     #[test]
     fn earlier_unpriced_calls_are_priced_at_the_price_set_and_audio_without_a_minute_rate_stays_unknown() {
         let row = |id: &str, input_tokens, output_tokens, audio_seconds| UnpricedUsageRow {
@@ -873,6 +879,7 @@ mod tests {
         assert_eq!(price_unpriced_rows(&rows, &by_minute)[1].cost, 0.5);
     }
 
+    // T7: a meeting's cost counts unpriced calls as 0 instead of reporting them.
     #[test]
     fn a_sessions_cost_sums_the_priced_calls_and_counts_the_rest() {
         let call = |estimated_cost| SessionUsageRow {
@@ -895,6 +902,7 @@ mod tests {
         );
     }
 
+    // T8: a call isn't logged at the user's price, or an unknown model's call is logged as free.
     #[tokio::test]
     async fn a_call_is_logged_at_the_price_the_user_set() {
         let store = open_db();

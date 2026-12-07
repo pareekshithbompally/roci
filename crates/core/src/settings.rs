@@ -286,6 +286,7 @@ mod tests {
         (diff(&before, &saved(&store)), announced)
     }
 
+    // T1: a General change writes beyond its own fields or announces the wrong key.
     #[tokio::test]
     async fn each_general_change_touches_only_its_paths() {
         let cases: Vec<(GeneralChange, &[&str])> = vec![
@@ -315,6 +316,7 @@ mod tests {
         }
     }
 
+    // T2: a Default Models change clobbers another job's model or a sibling chat tool.
     #[tokio::test]
     async fn each_default_models_change_touches_only_its_paths() {
         let apple_speech = ModelRef::new("apple-intelligence", "apple-speech");
@@ -368,6 +370,7 @@ mod tests {
         }
     }
 
+    // T3: a notification or integration switch rewrites the rest of its object.
     #[tokio::test]
     async fn each_notifications_and_integration_change_touches_only_its_paths() {
         let (changed, announced) = changed_by(|store| async move {
@@ -418,6 +421,7 @@ mod tests {
         }
     }
 
+    // T4: a retention change drops the other classes' periods.
     #[tokio::test]
     async fn each_storage_change_touches_only_its_paths() {
         use storage::{RetentionClass, StorageChange};
@@ -434,6 +438,7 @@ mod tests {
         }
     }
 
+    // T5: an out-of-range value (imports at once, lead minutes, an unoffered period) gets saved.
     #[tokio::test]
     async fn invalid_changes_are_refused_without_writing() {
         let (changed, _) = changed_by(|store| async move {
@@ -458,6 +463,7 @@ mod tests {
         assert!(changed.is_empty());
     }
 
+    // T6: two edits at once and one of them is lost.
     #[tokio::test]
     async fn two_changes_at_once_lose_neither() {
         let store = open_test_store();
@@ -502,6 +508,7 @@ mod tests {
         assert_eq!(read_notification_prefs(&settings).meeting_lead_minutes, 10);
     }
 
+    // T7: a corrupt stored value is replaced by a change, losing what the user had.
     #[tokio::test]
     async fn a_value_that_cant_be_read_is_never_overwritten() {
         let store = open_test_store();
@@ -541,6 +548,7 @@ mod tests {
 
     /// Values as the old app saved them: scalars as text, `null` beside absent, text that isn't JSON, `soundsLike`,
     /// nested personalization, partial objects.
+    // T8: settings the old app saved don't load, or lose fields on the way back.
     #[tokio::test]
     async fn old_data_loads_through_every_typed_reader_with_nothing_lost() {
         let store = open_test_store();
@@ -637,7 +645,7 @@ mod tests {
         assert!(general::read_haptics(&settings));
     }
 
-    /// The bug the old app had: each provider edit saved the whole row and lost what the screen didn't hold.
+    // T9: a provider edit saves the whole row and loses what the screen didn't hold.
     #[tokio::test]
     async fn provider_edits_keep_the_rest_of_the_row() {
         use providers::{ConnectionCheck, ConnectionFailure, ProviderChange as C};

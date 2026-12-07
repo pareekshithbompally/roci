@@ -10,7 +10,8 @@ final class ModelPickerUITests: XCTestCase {
         app.launchArguments = ["--mock", "--still"]
         app.launch()
 
-        let picker = app.menuButtons["Model"]
+        // The menu itself; AppKit also exposes the logo in its label as a small child carrying the same name.
+        let picker = app.menuButtons["Model"].firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
         XCTAssertEqual(picker.value as? String, "GPT-4.1 mini")
         picker.click()

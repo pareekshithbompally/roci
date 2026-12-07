@@ -17,12 +17,15 @@ public enum UsageMeasure: Sendable, Hashable {
 
 /// A model's provider and name, as the app shows them.
 public struct UsageModelName: Sendable, Hashable {
+    /// `provider/model`: the model's id in the report and in Prices.
+    public var key: String
     public var provider: String
     public var providerTitle: String
     public var model: String
     public var label: String
 
-    public init(provider: String, providerTitle: String, model: String, label: String) {
+    public init(key: String, provider: String, providerTitle: String, model: String, label: String) {
+        self.key = key
         self.provider = provider
         self.providerTitle = providerTitle
         self.model = model
@@ -39,16 +42,21 @@ public struct UsagePart: Sendable, Hashable, Identifiable {
     public var cost: Double
     public var calls: Int
     public var tokens: Int
+    /// Its lead measure (cost or requests), as Rust measures it.
+    public var value: Double
     /// Among the five named (coloured) parts; the rest add up to Other.
     public var named: Bool
     public var id: String { key }
 
-    public init(key: String, model: UsageModelName?, cost: Double, calls: Int, tokens: Int, named: Bool) {
+    public init(
+        key: String, model: UsageModelName?, cost: Double, calls: Int, tokens: Int, value: Double, named: Bool
+    ) {
         self.key = key
         self.model = model
         self.cost = cost
         self.calls = calls
         self.tokens = tokens
+        self.value = value
         self.named = named
     }
 }
@@ -60,19 +68,23 @@ public struct UsageReportBucket: Sendable, Hashable, Identifiable {
     public var cost: Double
     public var calls: Int
     public var tokens: Int
+    /// The bucket's lead measure.
+    public var value: Double
     /// The lead measure of each named part, in the parts' order.
     public var named: [Double]
     public var other: Double
     public var id: Date { startAt }
 
     public init(
-        startAt: Date, started: Bool, cost: Double, calls: Int, tokens: Int, named: [Double], other: Double
+        startAt: Date, started: Bool, cost: Double, calls: Int, tokens: Int, value: Double, named: [Double],
+        other: Double
     ) {
         self.startAt = startAt
         self.started = started
         self.cost = cost
         self.calls = calls
         self.tokens = tokens
+        self.value = value
         self.named = named
         self.other = other
     }
@@ -164,14 +176,17 @@ public struct UsagePartPage: Sendable, Hashable {
     public var audioSeconds: Double
     public var cost: Double
     public var unpricedCalls: Int
+    /// The cost of a priced call; nil when no call was priced.
+    public var costPerRequest: Double?
     /// A model's price row; nil for a use case.
     public var price: PriceRow?
 
     public init(
         measure: UsageMeasure, bucketSize: UsageBucketSize, buckets: [UsagePartBucket], total: Double,
         average: Double, pairs: [UsagePart], calls: Int, inputTokens: Int, outputTokens: Int, audioSeconds: Double,
-        cost: Double, unpricedCalls: Int, price: PriceRow?
+        cost: Double, unpricedCalls: Int, costPerRequest: Double?, price: PriceRow?
     ) {
+        self.costPerRequest = costPerRequest
         self.measure = measure
         self.bucketSize = bucketSize
         self.buckets = buckets
@@ -201,7 +216,7 @@ public struct PriceRow: Sendable, Hashable, Identifiable {
     public var catalog: ModelPrice?
     /// Still saved on its provider, and not free: a price can be set.
     public var editable: Bool
-    public var id: String { name.provider + "/" + name.model }
+    public var id: String { name.key }
 
     public init(name: UsageModelName, source: PriceSource, yours: ModelPrice?, catalog: ModelPrice?, editable: Bool) {
         self.name = name

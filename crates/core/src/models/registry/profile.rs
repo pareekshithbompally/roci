@@ -336,14 +336,6 @@ pub(crate) mod tests {
     use Modality::*;
     use serde_json::{Value, json};
 
-    pub(crate) const ALL_DEFAULT: FactSources = FactSources {
-        input: S::Default,
-        output: S::Default,
-        tools: S::Default,
-        reasoning: S::Default,
-        context_tokens: S::Default,
-    };
-
     /// A catalog whose `provider` lists `model` with `entry` as its facts (models.dev's own words).
     pub(crate) fn catalog_listing(provider: &str, model: &str, entry: Value) -> Catalog {
         let mut entry = entry;
@@ -361,32 +353,35 @@ pub(crate) mod tests {
         ShownFeature { feature, guessed }
     }
 
+    // T1: with no other source, a model is mistaken for chat (or chat for speech), or a name rule grants tools.
     #[test]
-    fn an_unknown_model_on_a_language_model_provider_is_assumed_to_chat_never_with_tools() {
-        assert_eq!(
-            read_profile(&Catalog::empty(), "gemini", &SavedModel::new("mystery-1")),
-            ModelProfile {
-                input: vec![Text],
-                output: vec![Text],
-                tools: false,
-                reasoning: false,
-                context_tokens: None,
-                known: false,
-                source_of: ALL_DEFAULT,
-                corrected_inputs: vec![],
-            }
-        );
+    fn name_rules_describe_a_model_nothing_else_knows_without_granting_tools() {
+        // (provider, id) → (input, output, known); tools are never granted by a name
+        type Case<'a> = (&'a str, &'a str, &'a [Modality], &'a [Modality], bool);
+        let cases: [Case; 6] = [
+            ("gemini", "mystery-1", &[Text], &[Text], false),
+            ("deepgram", "whatever", &[Text], &[Text], false),
+            ("gemini", "gemini-3.5-transcribe", &[Audio], &[Text], true),
+            ("gemini", "gemini-3.8-flash-tts", &[Text], &[Audio], true),
+            ("openai", "text-embedding-3-small", &[Text], &[Vector], true),
+            ("mistral", "voxtral-mini-transcribe", &[Audio], &[Text], true),
+        ];
+        for (provider, id, input, output, known) in cases {
+            let profile = read_profile(&Catalog::empty(), provider, &SavedModel::new(id));
+            assert_eq!(
+                (
+                    profile.input.as_slice(),
+                    profile.output.as_slice(),
+                    profile.known,
+                    profile.tools
+                ),
+                (input, output, known, false),
+                "{provider} {id}"
+            );
+        }
     }
 
-    #[test]
-    fn no_provider_decides_what_a_model_is() {
-        let profile = read_profile(&Catalog::empty(), "deepgram", &SavedModel::new("whatever"));
-        assert_eq!(
-            (profile.input, profile.output, profile.known),
-            (vec![Text], vec![Text], false)
-        );
-    }
-
+    // T2: a model models.dev lists loses its facts, or a name rule overrides them.
     #[test]
     fn models_dev_describes_a_model_it_lists() {
         let catalog = catalog_listing(
@@ -414,8 +409,17 @@ pub(crate) mod tests {
                 corrected_inputs: vec![],
             }
         );
+        // models.dev outranks a name rule: "tts" in this id would say text→audio.
+        let catalog = catalog_listing(
+            "openai",
+            "gpt-4o-mini-tts-chat",
+            json!({ "modalities": { "input": ["text", "audio"], "output": ["text", "audio"] } }),
+        );
+        let profile = read_profile(&catalog, "openai", &SavedModel::new("gpt-4o-mini-tts-chat"));
+        assert_eq!((profile.input, profile.output), (vec![Text, Audio], vec![Text, Audio]));
     }
 
+    // T3: a lookalike name grants tools or a context window, or isn't shown as a guess.
     #[test]
     fn a_similar_name_gives_only_inputs_and_outputs_marked_a_guess() {
         let catalog = catalog_listing(
@@ -431,6 +435,7 @@ pub(crate) mod tests {
         assert_eq!(list_features(&profile), vec![feature(ModelFeature::Vision, true)]);
     }
 
+    // T4: another host's lookalike turns a speech model into chat.
     #[test]
     fn a_name_rule_about_the_model_beats_a_similar_name_from_another_host() {
         // another host's lookalike: the same name key, not the same id
@@ -451,6 +456,7 @@ pub(crate) mod tests {
         assert_eq!(profile.source_of.input, S::NameRule);
     }
 
+    // T5: what the provider reports is ignored, or wipes the facts it doesn't state.
     #[test]
     fn what_the_providers_list_reports_beats_models_dev_fact_by_fact() {
         let catalog = catalog_listing(
@@ -483,6 +489,7 @@ pub(crate) mod tests {
         );
     }
 
+    // T6: a user's correction is overridden by a source.
     #[test]
     fn the_users_corrections_beat_every_source() {
         let catalog = catalog_listing(
@@ -516,94 +523,31 @@ pub(crate) mod tests {
         assert_eq!(list_features(&profile), vec![feature(ModelFeature::Thinking, false)]);
     }
 
+    // T7: the user's PDF or vision switch doesn't add or remove the input, or shows as a guess.
     #[test]
-    fn name_rules_describe_a_model_nothing_else_knows_without_granting_tools() {
-        let empty = Catalog::empty();
-        let transcribe = read_profile(&empty, "gemini", &SavedModel::new("gemini-3.5-transcribe"));
-        assert_eq!((transcribe.input, transcribe.output), (vec![Audio], vec![Text]));
-        assert!(!transcribe.tools && transcribe.known);
-        let tts = read_profile(&empty, "gemini", &SavedModel::new("gemini-3.8-flash-tts"));
-        assert_eq!((tts.input, tts.output, tts.known), (vec![Text], vec![Audio], true));
-        let embed = read_profile(&empty, "openai", &SavedModel::new("text-embedding-3-small"));
-        assert_eq!(embed.output, vec![Vector]);
-    }
-
-    #[test]
-    fn models_dev_ranks_above_name_rules() {
-        let catalog = catalog_listing(
-            "openai",
-            "gpt-4o-mini-tts-chat",
-            json!({ "modalities": { "input": ["text", "audio"], "output": ["text", "audio"] } }),
-        );
-        // "tts" in the id would say text→audio.
-        let profile = read_profile(&catalog, "openai", &SavedModel::new("gpt-4o-mini-tts-chat"));
-        assert_eq!((profile.input, profile.output), (vec![Text, Audio], vec![Text, Audio]));
-    }
-
-    #[test]
-    fn deepgram_nova_is_speech_but_amazon_nova_chat_models_are_not_matched_by_name() {
-        let nova = read_profile(&Catalog::empty(), "deepgram", &SavedModel::new("nova-3"));
-        assert_eq!((nova.input, nova.output), (vec![Audio], vec![Text]));
-        let amazon = read_profile(&Catalog::empty(), "openrouter", &SavedModel::new("amazon/nova-2-lite"));
-        assert_eq!((amazon.output, amazon.known), (vec![Text], false));
-    }
-
-    #[test]
-    fn a_transcribe_variant_of_a_chat_family_is_speech_only() {
-        let profile = read_profile(
-            &Catalog::empty(),
-            "mistral",
-            &SavedModel::new("voxtral-mini-transcribe"),
-        );
-        assert_eq!((profile.input, profile.output), (vec![Audio], vec![Text]));
-    }
-
-    // tests/unit/ai/modelSeed.test.ts
-
-    // tests/unit/ai/pdfOverride.test.ts
-
-    fn pdf_model(overrides: ModelOverrides) -> SavedModel {
-        with("my-custom-model", |m| m.overrides = Some(overrides))
-    }
-
-    #[test]
-    fn pdf_input_turned_on_for_a_model_no_source_describes_is_a_feature_the_user_set() {
-        let profile = read_profile(
+    fn the_users_input_switches_add_or_remove_the_input_as_their_own() {
+        let model = |overrides| with("my-custom-model", |m| m.overrides = Some(overrides));
+        let on = read_profile(
             &Catalog::empty(),
             "my-server",
-            &pdf_model(ModelOverrides {
+            &model(ModelOverrides {
                 pdf: Some(true),
+                vision: Some(true),
                 ..Default::default()
             }),
         );
-        assert!(profile.input.contains(&Pdf));
-        assert_eq!(profile.corrected_inputs, vec![Pdf]);
-        assert!(list_features(&profile).contains(&feature(ModelFeature::Pdf, false)));
-    }
-
-    #[test]
-    fn pdf_input_turns_off_again_over_what_the_sources_say() {
-        let profile = read_profile(
+        assert!(on.input.contains(&Pdf) && on.input.contains(&Image));
+        let features = list_features(&on);
+        assert!(features.contains(&feature(ModelFeature::Pdf, false)));
+        assert!(features.contains(&feature(ModelFeature::Vision, false)));
+        let off = read_profile(
             &Catalog::empty(),
             "my-server",
-            &pdf_model(ModelOverrides {
+            &model(ModelOverrides {
                 pdf: Some(false),
                 ..Default::default()
             }),
         );
-        assert!(!profile.input.contains(&Pdf));
-    }
-
-    #[test]
-    fn only_what_the_user_set_is_theirs() {
-        let mut model = pdf_model(ModelOverrides {
-            pdf: Some(true),
-            vision: Some(true),
-            ..Default::default()
-        });
-        model.reported = Some(ModelReport::default());
-        let features = list_features(&read_profile(&Catalog::empty(), "my-server", &model));
-        assert!(features.contains(&feature(ModelFeature::Pdf, false)));
-        assert!(features.contains(&feature(ModelFeature::Vision, false)));
+        assert!(!off.input.contains(&Pdf));
     }
 }

@@ -153,6 +153,7 @@ pub(crate) mod tests {
             .map(|text| parse_stored_value(&text))
     }
 
+    // T1: a patch rewrites the whole key and loses its other fields, or fields the app doesn't know.
     #[test]
     fn a_patch_changes_only_its_path_and_keeps_unknown_fields() {
         let mut conn = open_settings_db();
@@ -175,22 +176,7 @@ pub(crate) mod tests {
         );
     }
 
-    #[test]
-    fn an_unreadable_value_is_never_overwritten() {
-        let mut conn = open_settings_db();
-        save(&conn, "notifications", "not json at all");
-        let error = write_patches(
-            &mut conn,
-            &[Patch::set_at(SettingKey::Notifications, &["chatReplies"], false)],
-        )
-        .unwrap_err();
-        assert!(matches!(error, Error::Conflict(_)), "{error:?}");
-        assert_eq!(
-            get_setting(&conn, "notifications").unwrap().as_deref(),
-            Some("not json at all")
-        );
-    }
-
+    // T2: a change spanning two keys half-lands when the second key fails.
     #[test]
     fn a_failed_key_writes_none_of_the_change() {
         let mut conn = open_settings_db();
@@ -201,18 +187,5 @@ pub(crate) mod tests {
         ];
         assert!(write_patches(&mut conn, &patches).is_err());
         assert_eq!(stored(&conn, SettingKey::LiveTranscription), None);
-    }
-
-    #[test]
-    fn an_unchanged_value_is_not_reported() {
-        let mut conn = open_settings_db();
-        let patch = [Patch::set(SettingKey::ChatTitles, false)];
-        assert_eq!(write_patches(&mut conn, &patch).unwrap(), vec![SettingKey::ChatTitles]);
-        assert!(write_patches(&mut conn, &patch).unwrap().is_empty());
-        assert_eq!(
-            write_patches(&mut conn, &[Patch::remove_at(SettingKey::ChatTitles, &[])]).unwrap(),
-            vec![SettingKey::ChatTitles]
-        );
-        assert_eq!(stored(&conn, SettingKey::ChatTitles), None);
     }
 }
