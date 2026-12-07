@@ -327,8 +327,8 @@ pub struct ModelPrice {
     pub cache_write_per_1m: Option<f64>,
 }
 
-impl From<ModelPrice> for pricing::ModelPrice {
-    fn from(price: ModelPrice) -> Self {
+impl From<pricing::ModelPrice> for ModelPrice {
+    fn from(price: pricing::ModelPrice) -> Self {
         Self {
             input_per_1m: price.input_per_1m,
             output_per_1m: price.output_per_1m,
@@ -901,7 +901,7 @@ impl From<profile::ShownFeature> for ShownFeature {
 }
 
 /// One change to a provider (Settings › Providers); the rest of its row is kept.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum ProviderChange {
     SetActive {
         provider: String,
@@ -943,6 +943,15 @@ pub enum ProviderChange {
         feature: ModelFeature,
         value: Option<bool>,
     },
+    /// The user's price for a model, per million tokens and per minute of audio; all three nil clears it. A set price
+    /// also prices the model's earlier calls.
+    SetModelPrice {
+        provider: String,
+        model: String,
+        input_per_1m: Option<f64>,
+        output_per_1m: Option<f64>,
+        per_minute: Option<f64>,
+    },
 }
 
 impl From<ProviderChange> for core_providers::ProviderChange {
@@ -965,6 +974,19 @@ impl From<ProviderChange> for core_providers::ProviderChange {
                 model,
                 feature: feature.into(),
                 value,
+            },
+            ProviderChange::SetModelPrice {
+                provider,
+                model,
+                input_per_1m,
+                output_per_1m,
+                per_minute,
+            } => Self::SetModelPrice {
+                provider,
+                model,
+                input_per_1m,
+                output_per_1m,
+                per_minute,
             },
         }
     }
@@ -1088,6 +1110,296 @@ impl From<roci_core::models::catalog::Kind> for LocalModelKind {
             K::Voice => Self::Voice,
             K::Embedding => Self::Embedding,
             K::Chat => Self::Chat,
+        }
+    }
+}
+
+impl From<usage::UsageBucketSize> for UsageBucketSize {
+    fn from(size: usage::UsageBucketSize) -> Self {
+        match size {
+            usage::UsageBucketSize::Day => Self::Day,
+            usage::UsageBucketSize::Month => Self::Month,
+        }
+    }
+}
+
+/// Which stretch of time the usage report covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UsagePeriod {
+    Week,
+    Month,
+    All,
+}
+
+impl From<UsagePeriod> for roci_api::UsagePeriod {
+    fn from(period: UsagePeriod) -> Self {
+        match period {
+            UsagePeriod::Week => Self::Week,
+            UsagePeriod::Month => Self::Month,
+            UsagePeriod::All => Self::All,
+        }
+    }
+}
+
+/// What the report's parts are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UsageSplit {
+    Model,
+    UseCase,
+}
+
+impl From<UsageSplit> for roci_api::UsageSplit {
+    fn from(split: UsageSplit) -> Self {
+        match split {
+            UsageSplit::Model => Self::Model,
+            UsageSplit::UseCase => Self::UseCase,
+        }
+    }
+}
+
+/// What the report leads with: cost when anything was priced, else requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UsageMeasure {
+    Cost,
+    Requests,
+}
+
+/// A model's provider and name, as the app shows them.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct UsageModelName {
+    pub provider: String,
+    pub provider_title: String,
+    pub model: String,
+    pub label: String,
+}
+
+/// One model (`provider/model`) or use case in the report.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UsagePart {
+    pub key: String,
+    /// None for a use case.
+    pub model: Option<UsageModelName>,
+    pub cost: f64,
+    pub calls: i64,
+    pub tokens: i64,
+    /// Among the five named (coloured) parts; the rest add up to Other.
+    pub named: bool,
+}
+
+/// One bucket: a local day, or a month for all time.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UsageReportBucket {
+    pub start_at: i64,
+    pub started: bool,
+    pub cost: f64,
+    pub calls: i64,
+    pub tokens: i64,
+    /// The lead measure of each named part, in the parts' order.
+    pub named: Vec<f64>,
+    pub other: f64,
+}
+
+/// Settings › Analytics: the usage report for one period.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UsageReport {
+    pub measure: UsageMeasure,
+    pub bucket_size: UsageBucketSize,
+    pub since_at: Option<i64>,
+    pub until_at: i64,
+    pub buckets: Vec<UsageReportBucket>,
+    pub parts: Vec<UsagePart>,
+    pub total: f64,
+    pub average: f64,
+    /// A fraction; None for all time or when the period before had none.
+    pub change: Option<f64>,
+    pub total_cost: f64,
+    pub total_calls: i64,
+    pub unpriced_calls: i64,
+    pub calls_average: f64,
+    pub busiest: Option<u32>,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cached_share: f64,
+    pub tokens_average: f64,
+    pub tools: u32,
+    /// Models with no known price.
+    pub unpriced_models: u32,
+    pub never_used: bool,
+}
+
+impl From<roci_api::UsageReport> for UsageReport {
+    fn from(report: roci_api::UsageReport) -> Self {
+        Self {
+            measure: report.measure.into(),
+            bucket_size: report.bucket_size.into(),
+            since_at: report.since_at,
+            until_at: report.until_at,
+            buckets: report
+                .buckets
+                .into_iter()
+                .map(|bucket| UsageReportBucket {
+                    start_at: bucket.start_at,
+                    started: bucket.started,
+                    cost: bucket.cost,
+                    calls: bucket.calls,
+                    tokens: bucket.tokens,
+                    named: bucket.named,
+                    other: bucket.other,
+                })
+                .collect(),
+            parts: report.parts.into_iter().map(Into::into).collect(),
+            total: report.total,
+            average: report.average,
+            change: report.change,
+            total_cost: report.total_cost,
+            total_calls: report.total_calls,
+            unpriced_calls: report.unpriced_calls,
+            calls_average: report.calls_average,
+            busiest: report.busiest.and_then(|index| u32::try_from(index).ok()),
+            input_tokens: report.input_tokens,
+            output_tokens: report.output_tokens,
+            cached_share: report.cached_share,
+            tokens_average: report.tokens_average,
+            tools: u32::try_from(report.tools).unwrap_or(u32::MAX),
+            unpriced_models: u32::try_from(report.unpriced_models).unwrap_or(u32::MAX),
+            never_used: report.never_used,
+        }
+    }
+}
+
+/// Where a model's price comes from, in the order that decides it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PriceSource {
+    /// It runs on this Mac or a server the user runs.
+    Free,
+    Yours,
+    /// models.dev's.
+    Catalog,
+    None,
+}
+
+/// One model in Settings › Analytics › Prices.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PriceRow {
+    pub name: UsageModelName,
+    pub source: PriceSource,
+    pub yours: Option<ModelPrice>,
+    pub catalog: Option<ModelPrice>,
+    /// Still saved on its provider, and not free: a price can be set.
+    pub editable: bool,
+}
+
+impl From<roci_api::PriceRow> for PriceRow {
+    fn from(row: roci_api::PriceRow) -> Self {
+        Self {
+            name: row.name.into(),
+            source: match row.source {
+                roci_api::PriceSource::Free => PriceSource::Free,
+                roci_api::PriceSource::Yours => PriceSource::Yours,
+                roci_api::PriceSource::Catalog => PriceSource::Catalog,
+                roci_api::PriceSource::None => PriceSource::None,
+            },
+            yours: row.yours.map(Into::into),
+            catalog: row.catalog.map(Into::into),
+            editable: row.editable,
+        }
+    }
+}
+
+impl From<roci_api::UsageModelName> for UsageModelName {
+    fn from(name: roci_api::UsageModelName) -> Self {
+        Self {
+            provider: name.provider,
+            provider_title: name.provider_title,
+            model: name.model,
+            label: name.label,
+        }
+    }
+}
+
+/// Why a price can't be saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PriceProblem {
+    /// A rate is negative or not a number.
+    NegativeRate,
+    /// Only one of the input and output rates was given.
+    RatesApart,
+}
+
+/// One bucket of a part page: when it starts, whether it has begun, and the part's lead measure in it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UsagePartBucket {
+    pub start_at: i64,
+    pub started: bool,
+    pub value: f64,
+}
+
+/// Settings › Analytics › a model or use case in the period.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct UsagePartPage {
+    pub measure: UsageMeasure,
+    pub bucket_size: UsageBucketSize,
+    pub buckets: Vec<UsagePartBucket>,
+    pub total: f64,
+    pub average: f64,
+    /// Its use cases (a model) or its models (a use case), largest first.
+    pub pairs: Vec<UsagePart>,
+    pub calls: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub audio_seconds: f64,
+    pub cost: f64,
+    pub unpriced_calls: i64,
+    /// A model's price row; None for a use case.
+    pub price: Option<PriceRow>,
+}
+
+impl From<roci_api::UsageMeasure> for UsageMeasure {
+    fn from(measure: roci_api::UsageMeasure) -> Self {
+        match measure {
+            roci_api::UsageMeasure::Cost => Self::Cost,
+            roci_api::UsageMeasure::Requests => Self::Requests,
+        }
+    }
+}
+
+impl From<roci_api::UsagePart> for UsagePart {
+    fn from(part: roci_api::UsagePart) -> Self {
+        Self {
+            key: part.key,
+            model: part.model.map(Into::into),
+            cost: part.cost,
+            calls: part.calls,
+            tokens: part.tokens,
+            named: part.named,
+        }
+    }
+}
+
+impl From<roci_api::UsagePartPage> for UsagePartPage {
+    fn from(page: roci_api::UsagePartPage) -> Self {
+        Self {
+            measure: page.measure.into(),
+            bucket_size: page.bucket_size.into(),
+            buckets: page
+                .buckets
+                .into_iter()
+                .map(|(start_at, started, value)| UsagePartBucket {
+                    start_at,
+                    started,
+                    value,
+                })
+                .collect(),
+            total: page.total,
+            average: page.average,
+            pairs: page.pairs.into_iter().map(Into::into).collect(),
+            calls: page.calls,
+            input_tokens: page.input_tokens,
+            output_tokens: page.output_tokens,
+            audio_seconds: page.audio_seconds,
+            cost: page.cost,
+            unpriced_calls: page.unpriced_calls,
+            price: page.price.map(Into::into),
         }
     }
 }

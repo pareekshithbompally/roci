@@ -126,7 +126,7 @@ pub struct ModelUseCase {
 }
 
 /// Calendar bucket for a usage trend, in the machine's local time zone.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UsageBucketSize {
     Day,

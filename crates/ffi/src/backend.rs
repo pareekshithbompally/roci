@@ -490,22 +490,63 @@ impl Backend {
         Ok(self.inner.get_model_directory().await?)
     }
 
+    /// Settings › Analytics: `period` stepped back `offset` times, split by model or use case; `first_weekday` is the
+    /// user's (1 is Sunday … 7 is Saturday).
+    pub async fn get_usage_report(
+        &self,
+        period: UsagePeriod,
+        offset: u32,
+        split: UsageSplit,
+        first_weekday: u8,
+    ) -> Result<UsageReport, ApiError> {
+        Ok(self
+            .inner
+            .get_usage_report(period.into(), offset, split.into(), first_weekday)
+            .await?
+            .into())
+    }
+
+    /// Settings › Analytics › a model or use case (`key`, as the report gives it) in the period.
+    pub async fn get_usage_part(
+        &self,
+        period: UsagePeriod,
+        offset: u32,
+        split: UsageSplit,
+        key: String,
+        first_weekday: u8,
+    ) -> Result<UsagePartPage, ApiError> {
+        Ok(self
+            .inner
+            .get_usage_part(period.into(), offset, split.into(), key, first_weekday)
+            .await?
+            .into())
+    }
+
+    /// Settings › Analytics › Tools: the tools the AI used in the period, most used first.
+    pub async fn list_usage_tools(
+        &self,
+        period: UsagePeriod,
+        offset: u32,
+        first_weekday: u8,
+    ) -> Result<Vec<ToolBreakdown>, ApiError> {
+        Ok(convert_all(
+            self.inner
+                .list_usage_tools(period.into(), offset, first_weekday)
+                .await?,
+        ))
+    }
+
+    /// Settings › Analytics › Prices: every used or saved model with its price and where it comes from.
+    pub async fn list_model_prices(&self) -> Result<Vec<PriceRow>, ApiError> {
+        Ok(convert_all(self.inner.list_model_prices().await?))
+    }
+
     pub async fn summarize_usage(&self, query: UsageQuery) -> Result<UsageSummary, ApiError> {
         Ok(self.inner.summarize_usage(query.into()).await?.into())
     }
 
     pub async fn list_session_usage(&self, session_id: String) -> Result<Vec<SessionUsageRow>, ApiError> {
         Ok(convert_all(self.inner.list_session_usage(session_id).await?))
-    }
-
-    /// Prices a model's unpriced usage rows at `price`; returns how many were priced.
-    pub async fn price_unpriced_usage(
-        &self,
-        provider: String,
-        model: String,
-        price: ModelPrice,
-    ) -> Result<u64, ApiError> {
-        Ok(self.inner.price_unpriced_usage(provider, model, price.into()).await?)
     }
 
     // ── Speech ──

@@ -480,10 +480,41 @@ public final class LocalClient: BackendClient {
         }
     }
 
-    @concurrent public func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int {
+    /// The user's first weekday (1 is Sunday … 7 is Saturday), which a week's report starts on.
+    private var firstWeekday: UInt8 { UInt8(Calendar.current.firstWeekday) }
+
+    @concurrent public func getUsageReport(
+        period: UsagePeriod, offset: Int, split: UsageSplit
+    ) async throws -> UsageReport {
         try await ClientError.mapping {
-            Int(try await backend.priceUnpricedUsage(provider: provider, model: model, price: price.bindings))
+            UsageReport(
+                try await backend.getUsageReport(
+                    period: period.bindings, offset: UInt32(max(0, offset)), split: split.bindings,
+                    firstWeekday: firstWeekday))
         }
+    }
+
+    @concurrent public func getUsagePart(
+        period: UsagePeriod, offset: Int, split: UsageSplit, key: String
+    ) async throws -> UsagePartPage {
+        try await ClientError.mapping {
+            UsagePartPage(
+                try await backend.getUsagePart(
+                    period: period.bindings, offset: UInt32(max(0, offset)), split: split.bindings, key: key,
+                    firstWeekday: firstWeekday))
+        }
+    }
+
+    @concurrent public func listUsageTools(period: UsagePeriod, offset: Int) async throws -> [ToolUsage] {
+        try await ClientError.mapping {
+            try await backend.listUsageTools(
+                period: period.bindings, offset: UInt32(max(0, offset)), firstWeekday: firstWeekday
+            ).map(ToolUsage.init)
+        }
+    }
+
+    @concurrent public func listModelPrices() async throws -> [PriceRow] {
+        try await ClientError.mapping { try await backend.listModelPrices().map(PriceRow.init) }
     }
 
     @concurrent public func listVoices(engine: ReadAloudEngine) async throws -> [Voice] {

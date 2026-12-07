@@ -873,9 +873,27 @@ public final class MockClient: BackendClient {
         return []
     }
 
-    public func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int {
+    /// The demo backend (it has meetings) shows a sample week; an empty one has no usage.
+    public func getUsageReport(period: UsagePeriod, offset: Int, split: UsageSplit) async throws -> UsageReport {
         try enter()
-        return 0
+        return store.withLock { $0.meetings.isEmpty } ? UsageReport() : .demo()
+    }
+
+    public func getUsagePart(
+        period: UsagePeriod, offset: Int, split: UsageSplit, key: String
+    ) async throws -> UsagePartPage {
+        try enter()
+        throw notFound("usage part")
+    }
+
+    public func listUsageTools(period: UsagePeriod, offset: Int) async throws -> [ToolUsage] {
+        try enter()
+        return []
+    }
+
+    public func listModelPrices() async throws -> [PriceRow] {
+        try enter()
+        return []
     }
 
     public func listVoices(engine: ReadAloudEngine) async throws -> [Voice] {
@@ -910,7 +928,8 @@ public final class MockClient: BackendClient {
         let provider: String
         switch change {
         case .setActive(let p, _), .setApiKey(let p, _), .setBaseUrl(let p, _), .setServerApp(let p, _),
-            .addModel(let p, _), .removeModel(let p, _), .renameModel(let p, _, _), .setModelOverride(let p, _, _, _):
+            .addModel(let p, _), .removeModel(let p, _), .renameModel(let p, _, _), .setModelOverride(let p, _, _, _),
+            .setModelPrice(let p, _, _, _, _):
             provider = p
         }
         store.withLock { state in
@@ -924,7 +943,7 @@ public final class MockClient: BackendClient {
                 case .removeModel(_, let model): row.models.removeAll { $0.id == model }
                 case .renameModel(_, let model, let name):
                     if let i = row.models.firstIndex(where: { $0.id == model }) { row.models[i].displayName = name }
-                case .setModelOverride: break
+                case .setModelOverride, .setModelPrice: break
                 }
             }
         }

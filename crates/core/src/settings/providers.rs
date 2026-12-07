@@ -15,7 +15,7 @@ use crate::models::registry::report::{ListedModel, ModelReport, merge_listed_rep
 use crate::models::registry::sources::{
     BASE_URL_SETTING, ProviderKind, check_server_address, find_server_app_by_id, get_provider_kind, is_local_provider,
 };
-use crate::models::registry::{ModelProvider, SavedModel};
+use crate::models::registry::{ModelProvider, SavedModel, SavedPrice};
 use crate::secrets::{KEY_SETTING, Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result, now_ms};
 
@@ -259,8 +259,47 @@ fn get_override_field(feature: ModelFeature) -> Option<&'static str> {
     }
 }
 
+/// The price a model's fields make, by the old app's rules: all empty clears it (None); the two token rates go
+/// together, or a per-minute rate alone (tokens then cost nothing); no rate is negative or not a number.
+pub fn make_saved_price(
+    input_per_1m: Option<f64>,
+    output_per_1m: Option<f64>,
+    per_minute: Option<f64>,
+) -> std::result::Result<Option<SavedPrice>, PriceProblem> {
+    if [input_per_1m, output_per_1m, per_minute]
+        .into_iter()
+        .flatten()
+        .any(|rate| !rate.is_finite() || rate < 0.0)
+    {
+        return Err(PriceProblem::NegativeRate);
+    }
+    match (input_per_1m, output_per_1m, per_minute) {
+        (None, None, None) => Ok(None),
+        (Some(input), Some(output), per_minute) => Ok(Some(SavedPrice {
+            input_per_1m: input,
+            output_per_1m: output,
+            per_minute,
+        })),
+        (None, None, Some(per_minute)) => Ok(Some(SavedPrice {
+            input_per_1m: 0.0,
+            output_per_1m: 0.0,
+            per_minute: Some(per_minute),
+        })),
+        _ => Err(PriceProblem::RatesApart),
+    }
+}
+
+/// Why a price can't be saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PriceProblem {
+    /// A rate is negative or not a number.
+    NegativeRate,
+    /// Only one of the input and output rates was given.
+    RatesApart,
+}
+
 /// One change to a provider row (Settings › Providers).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ProviderChange {
     SetActive {
         provider: String,
@@ -304,6 +343,15 @@ pub enum ProviderChange {
         feature: ModelFeature,
         value: Option<bool>,
     },
+    /// The user's price for a model (Settings › Analytics › Prices), per million tokens and per minute of audio; all
+    /// three empty clears it (the catalog's price applies again). `make_saved_price` holds the rules.
+    SetModelPrice {
+        provider: String,
+        model: String,
+        input_per_1m: Option<f64>,
+        output_per_1m: Option<f64>,
+        per_minute: Option<f64>,
+    },
 }
 
 impl ProviderChange {
@@ -317,7 +365,8 @@ impl ProviderChange {
             | ProviderChange::AddModel { provider, .. }
             | ProviderChange::RemoveModel { provider, .. }
             | ProviderChange::RenameModel { provider, .. }
-            | ProviderChange::SetModelOverride { provider, .. } => provider,
+            | ProviderChange::SetModelOverride { provider, .. }
+            | ProviderChange::SetModelPrice { provider, .. } => provider,
         }
     }
 
@@ -388,6 +437,25 @@ impl ProviderChange {
                     }
                     None => {
                         saved.remove("displayName");
+                    }
+                }
+            }
+            ProviderChange::SetModelPrice {
+                model,
+                input_per_1m,
+                output_per_1m,
+                per_minute,
+                ..
+            } => {
+                let price = make_saved_price(*input_per_1m, *output_per_1m, *per_minute)
+                    .map_err(|problem| Error::InvalidInput(format!("price refused: {problem:?}")))?;
+                let saved = row.find_model_mut(model)?;
+                match price {
+                    Some(price) => {
+                        saved.insert("price".into(), serde_json::to_value(price)?);
+                    }
+                    None => {
+                        saved.remove("price");
                     }
                 }
             }
@@ -607,4 +675,37 @@ pub fn edit_provider(
 /// Makes one change to its provider's row; returns whether anything was written.
 pub fn update_provider(conn: &mut Connection, secrets: &Secrets, change: &ProviderChange) -> Result<bool> {
     edit_provider(conn, secrets, change.provider(), |row| change.apply(row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // T1: a price is all three fields empty (cleared), both token rates (with or without a per-minute rate), or a
+    // per-minute rate alone; one token rate alone, or a negative or non-number rate, is refused.
+    #[test]
+    fn prices_follow_the_old_rules() {
+        let price = |input, output, per_minute| SavedPrice {
+            input_per_1m: input,
+            output_per_1m: output,
+            per_minute,
+        };
+        let cases = [
+            ((None, None, None), Ok(None)),
+            ((Some(1.0), Some(2.0), None), Ok(Some(price(1.0, 2.0, None)))),
+            ((Some(1.0), Some(2.0), Some(0.5)), Ok(Some(price(1.0, 2.0, Some(0.5))))),
+            ((None, None, Some(0.006)), Ok(Some(price(0.0, 0.0, Some(0.006))))),
+            ((Some(1.0), None, None), Err(PriceProblem::RatesApart)),
+            ((None, Some(2.0), Some(0.1)), Err(PriceProblem::RatesApart)),
+            ((Some(-1.0), Some(2.0), None), Err(PriceProblem::NegativeRate)),
+            ((Some(f64::NAN), Some(2.0), None), Err(PriceProblem::NegativeRate)),
+        ];
+        for ((input, output, per_minute), expected) in cases {
+            assert_eq!(
+                make_saved_price(input, output, per_minute),
+                expected,
+                "{input:?} {output:?} {per_minute:?}"
+            );
+        }
+    }
 }

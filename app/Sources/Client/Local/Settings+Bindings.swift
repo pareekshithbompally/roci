@@ -398,6 +398,9 @@ extension ProviderChange {
             .renameModel(provider: provider, model: model, name: name)
         case .setModelOverride(let provider, let model, let feature, let value):
             .setModelOverride(provider: provider, model: model, feature: feature.bindings, value: value)
+        case .setModelPrice(let provider, let model, let input, let output, let perMinute):
+            .setModelPrice(
+                provider: provider, model: model, inputPer1m: input, outputPer1m: output, perMinute: perMinute)
         }
     }
 }

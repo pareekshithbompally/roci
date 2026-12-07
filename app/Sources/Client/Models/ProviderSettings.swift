@@ -180,6 +180,9 @@ public enum ProviderChange: Sendable, Hashable {
     case removeModel(provider: String, model: String)
     case renameModel(provider: String, model: String, name: String?)
     case setModelOverride(provider: String, model: String, feature: ModelFeature, value: Bool?)
+    /// The user's price per million tokens and per minute of audio; all nil clears it. Rust checks the rates and prices
+    /// the model's earlier calls.
+    case setModelPrice(provider: String, model: String, inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?)
 }
 
 /// What Add Server did.

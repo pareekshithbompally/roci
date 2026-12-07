@@ -27,6 +27,7 @@ mod sessions;
 mod settings;
 mod storage;
 mod transcription;
+mod usage;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -79,6 +80,10 @@ pub use recording::RecordInput;
 pub use sessions::SessionItem;
 pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
+pub use usage::{
+    PriceRow, PriceSource, UsageMeasure, UsageModelName, UsagePart, UsagePartPage, UsagePeriod, UsageReport,
+    UsageReportBucket, UsageSplit,
+};
 
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {

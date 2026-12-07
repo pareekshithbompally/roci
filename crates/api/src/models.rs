@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
+use roci_core::models::ModelId;
 use roci_core::models::catalog::{self, Kind};
 use roci_core::models::read_model_directory;
 use roci_core::models::status::ModelStatus;
 use roci_core::models::usage::{self, SessionUsageRow, UsageQuery, UsageSummary};
-use roci_core::models::{ModelId, pricing::ModelPrice};
 use roci_core::settings::default_models::{ReadAloud, ReadAloudEngine, read_read_aloud};
 use roci_core::settings::patch::Patch;
 use roci_core::settings::{SettingKey, read_settings, update_settings};
@@ -173,12 +173,6 @@ impl Backend {
     /// The AI calls made for one meeting, chat or dictation.
     pub async fn list_session_usage(&self, session_id: String) -> ApiResult<Vec<SessionUsageRow>> {
         Ok(usage::list_session_usage(self.store(), session_id).await?)
-    }
-
-    /// Prices a model's unpriced usage rows at `price`; returns how many were priced.
-    pub async fn price_unpriced_usage(&self, provider: String, model: String, price: ModelPrice) -> ApiResult<u64> {
-        let priced = usage::price_unpriced_usage(self.store(), provider, model, price).await?;
-        Ok(u64::try_from(priced).unwrap_or(u64::MAX))
     }
 }
 

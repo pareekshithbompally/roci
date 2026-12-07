@@ -1,6 +1,7 @@
 import Foundation
 
-public struct ToolUsage: Sendable, Hashable {
+public struct ToolUsage: Sendable, Hashable, Identifiable {
+    public var id: String { tool }
     public var tool: String
     public var calls: Int
     public var failed: Int

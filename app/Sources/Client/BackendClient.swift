@@ -134,7 +134,14 @@ public protocol BackendClient: AnyObject, Sendable {
     func restartEngine() async throws
     func summarizeUsage(_ query: UsageQuery) async throws -> UsageSummary
     func listSessionUsage(sessionId: String) async throws -> [SessionUsage]
-    func priceUnpricedUsage(provider: String, model: String, price: ModelPrice) async throws -> Int
+    /// Settings › Analytics: one period's usage report, split by model or use case.
+    func getUsageReport(period: UsagePeriod, offset: Int, split: UsageSplit) async throws -> UsageReport
+    /// One model or use case (`key`, as the report gives it) in the period.
+    func getUsagePart(period: UsagePeriod, offset: Int, split: UsageSplit, key: String) async throws -> UsagePartPage
+    /// The tools the AI used in the period, most used first.
+    func listUsageTools(period: UsagePeriod, offset: Int) async throws -> [ToolUsage]
+    /// Every used or saved model with its price and where it comes from.
+    func listModelPrices() async throws -> [PriceRow]
     func listVoices(engine: ReadAloudEngine) async throws -> [Voice]
     /// Speaks a reply with the read-aloud engine and voice the settings name.
     func speakReply(requestId: UInt64, text: String) async throws

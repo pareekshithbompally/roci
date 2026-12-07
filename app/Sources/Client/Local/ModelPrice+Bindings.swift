@@ -11,14 +11,4 @@ extension ModelPrice {
             cacheWritePer1m: value.cacheWritePer1m
         )
     }
-
-    var bindings: Bindings.ModelPrice {
-        Bindings.ModelPrice(
-            inputPer1m: inputPer1m,
-            outputPer1m: outputPer1m,
-            perMinute: perMinute,
-            cacheReadPer1m: cacheReadPer1m,
-            cacheWritePer1m: cacheWritePer1m
-        )
-    }
 }

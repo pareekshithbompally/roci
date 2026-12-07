@@ -35,6 +35,11 @@ public enum Layout {
     public static let nameColumn: (min: CGFloat, ideal: CGFloat) = (100, 150)
     public static let labelColumn: (min: CGFloat, ideal: CGFloat) = (80, 110)
     public static let dateColumn: (min: CGFloat, ideal: CGFloat) = (70, 90)
+    /// A small chart (Analytics' requests card, a model's or use case's page); full ones use `chartHeight`.
+    public static let smallChartHeight: CGFloat = 96
+    /// A Most Used meter's width, and a chart legend's colour dot.
+    public static let meterWidth: CGFloat = 120
+    public static let legendDot: CGFloat = 8
     /// A tall form sheet's scrolling body (an MCP server, Advanced tuning).
     public static let tallSheetHeight: CGFloat = 512
     public static let sidebarMin: CGFloat = 220

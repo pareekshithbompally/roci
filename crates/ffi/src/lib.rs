@@ -55,3 +55,19 @@ pub fn list_url_action_links(scheme: String) -> Vec<UrlActionLink> {
         })
         .collect()
 }
+
+/// Why a model price's fields can't be saved, checked as the user types; None when they can (all empty clears it).
+#[uniffi::export]
+pub fn check_model_price(
+    input_per_1m: Option<f64>,
+    output_per_1m: Option<f64>,
+    per_minute: Option<f64>,
+) -> Option<PriceProblem> {
+    use roci_core::settings::providers::{PriceProblem as P, make_saved_price};
+    make_saved_price(input_per_1m, output_per_1m, per_minute)
+        .err()
+        .map(|problem| match problem {
+            P::NegativeRate => PriceProblem::NegativeRate,
+            P::RatesApart => PriceProblem::RatesApart,
+        })
+}

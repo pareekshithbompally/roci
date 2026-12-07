@@ -21,6 +21,7 @@ use roci_core::models::registry::sources::{
 };
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::models::registry::{ModelOverrides, ModelProvider, SavedModel};
+use roci_core::models::usage::price_unpriced_usage;
 use roci_core::now_ms;
 use roci_core::settings::SettingKey;
 use roci_core::settings::engine::{
@@ -30,7 +31,7 @@ use roci_core::settings::engine::{
 use roci_core::settings::general::read_general;
 use roci_core::settings::providers::{
     ConnectionCheck, ConnectionFailure, ProviderChange, ProviderRow, ProviderStatus, ProviderUpsertInput,
-    read_connection_check, read_provider_status, read_server_status,
+    make_saved_price, read_connection_check, read_provider_status, read_server_status,
 };
 use roci_core::settings::read_settings;
 use serde_json::{Map, Value};
@@ -149,8 +150,26 @@ impl Backend {
     }
 
     /// Makes one change to a provider's row, keeping the rest of it.
+    /// One provider change. A price set on a model also prices its earlier calls that had none.
     pub async fn update_providers(&self, change: ProviderChange) -> ApiResult<()> {
-        Ok(roci_core::settings::update_provider(self.store(), change).await?)
+        let priced = match &change {
+            ProviderChange::SetModelPrice {
+                provider,
+                model,
+                input_per_1m,
+                output_per_1m,
+                per_minute,
+            } => make_saved_price(*input_per_1m, *output_per_1m, *per_minute)
+                .ok()
+                .flatten()
+                .map(|price| (provider.clone(), model.clone(), price)),
+            _ => None,
+        };
+        roci_core::settings::update_provider(self.store(), change).await?;
+        if let Some((provider, model, price)) = priced {
+            price_unpriced_usage(self.store(), provider, model, price.into()).await?;
+        }
+        Ok(())
     }
 
     pub async fn delete_provider(&self, provider: String) -> ApiResult<()> {
