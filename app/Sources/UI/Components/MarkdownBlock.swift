@@ -13,6 +13,13 @@ public enum MarkdownBlock: Hashable, Sendable {
     case table(header: [String], rows: [[String]])
     case rule
 
+    var isList: Bool {
+        switch self {
+        case .bulletList, .numberedList: true
+        default: false
+        }
+    }
+
     /// The blocks of `markdown`. An unclosed code fence (a reply still streaming) runs to the end.
     public static func parse(_ markdown: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []

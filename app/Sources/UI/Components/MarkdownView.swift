@@ -50,7 +50,9 @@ public struct MarkdownView: View {
     private func spacing(before index: Int) -> CGFloat {
         guard index > 0 else { return 0 }
         if case .heading = blocks[index] { return style.headingSpacing }
-        if case .heading = blocks[index - 1] { return style.itemSpacing }
+        if case .heading = blocks[index - 1] { return style.headingGap }
+        if blocks[index].isList { return style.blockSpacing + style.listLead }
+        if blocks[index - 1].isList { return style.blockSpacing + style.listTrail }
         return style.blockSpacing
     }
 
@@ -147,7 +149,7 @@ struct MarkdownBlockView: View, Equatable {
     private func list(_ items: [(marker: String, text: String)]) -> some View {
         VStack(alignment: .leading, spacing: style.itemSpacing) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.compact) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
                     Text(item.marker).monospacedDigit().frame(minWidth: Layout.listMarker, alignment: .trailing)
                     writing(inline(item.text), isWriting: index == items.count - 1)
                 }

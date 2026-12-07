@@ -26,8 +26,8 @@ struct MessageView: View {
                 .font(Typography.prose)
                 .lineSpacing(Typography.proseLineSpacing)
                 .textSelection(.enabled)
-                .padding(.horizontal, Layout.bubblePadding)
-                .padding(.vertical, Spacing.small)
+                .padding(.horizontal, Spacing.large)
+                .padding(.vertical, Spacing.medium)
                 .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
                 .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
         }

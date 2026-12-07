@@ -40,8 +40,8 @@ public enum Palette {
     /// A hovered row or control.
     public static let fill = role(light: Overlay.black(0.04), dark: Overlay.white(0.06))
     public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))
-    /// A user's message.
-    public static let bubble = layer2
+    /// A user's message: a quiet fill, a step off the page in dark mode as Claude's is.
+    public static let bubble = role(light: Grey.g200, dark: Grey.g1000)
     public static let surface = raised
     /// The dim behind a floating panel (the palette).
     public static let scrim = role(light: Overlay.black(0.2), dark: Overlay.black(0.4))

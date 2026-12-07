@@ -63,16 +63,15 @@ public enum Layout {
     /// The landing glow's square and blur.
     public static let glowSize: CGFloat = 352
     public static let glowBlur: CGFloat = 56
-    /// A user message is at most this share of the column wide.
-    public static let bubbleMaxShare: CGFloat = 0.75
-    /// A user message's side padding (the old app's 14, between the spacing steps).
-    public static let bubblePadding: CGFloat = 14
+    /// A user message is at most this share of the column wide (Claude: about 85%).
+    public static let bubbleMaxShare: CGFloat = 0.85
     /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.
     public static let chipMaxWidth: CGFloat = 160
     /// A quote's rule in a reply.
     public static let quoteRule: CGFloat = 3
-    /// A list marker's column in a reply; the item's text starts after it and `Spacing.compact`.
-    public static let listMarker: CGFloat = 14
+    /// A list marker's column in a reply; the item's text starts after it and `Spacing.medium`, 32 pt in (Claude:
+    /// 33.5 pt, its bullet 12 pt in).
+    public static let listMarker: CGFloat = 20
     /// Thinking still under way shows at most this tall, following its newest line.
     public static let thinkingMaxHeight: CGFloat = 144
     /// The light that runs round a working model's logo tile: its width, just outside the tile.
