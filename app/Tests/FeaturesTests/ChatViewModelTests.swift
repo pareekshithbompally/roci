@@ -78,36 +78,38 @@ import UI
         #expect(model.failure == nil)
     }
 
-    /// A fast model sends the whole reply at once and finishes: it still shows at the reading pace to its last word, a
-    /// whole word at a time, each new word fading in, never stalling and never bursting at the end.
-    @Test func streamedTextShowsAtAReadingPaceToTheEnd() {
-        let live = LiveReply()
-        let word = "word "
-        // Under the catch-up threshold: one steady pace throughout.
-        let words = String(repeating: word, count: 80)
-        live.receive(.textDelta(words))
-        live.finish()
-        let frame = 1.0 / 60
+    /// Text shows as it arrives, and a word fades in once from when it first showed, however its letters arrive; what is
+    /// already on screen holds still, and the clock stops once the last word has faded in.
+    @Test func streamedWordsShowAsTheyArriveAndFadeInOnce() {
         var now = Date(timeIntervalSinceReferenceDate: 0)
-        var shown = 0
-        var still = 0
-        var frames = 0
-        while live.isMoving, frames < 3600 {
-            now += frame
-            frames += 1
-            live.advance(to: now)
-            let total = live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0
-            still = total > shown ? 0 : still + 1
-            // Words show whole, so a frame may add none; a quarter second without one is a stall.
-            #expect(Double(still) * frame < Motion.Reveal.longestFrame || total == words.count, "it stalled")
-            #expect(total - shown <= word.count + Int(Motion.Reveal.rate * frame) + 1, "it burst ahead of the pace")
-            #expect(total.isMultiple(of: word.count), "a word was cut")
-            if total > shown { #expect(live.ages(of: 0, at: now).first == 0, "a new word didn't start fading in") }
-            shown = total
+        let live = LiveReply(clock: { now })
+        live.receive(.textDelta("Hel"))
+        now += 0.05
+        live.receive(.textDelta("lo wor"))
+        now += 0.05
+        live.receive(.textDelta("ld"))
+        #expect(live.parts == [.text("Hello world")])
+        // " world" (6 characters) showed 0.05 s ago, "Hello" (5) 0.1 s ago: each word from its first letter.
+        let ages = live.ages(of: 0, at: now).map { ($0 * 100).rounded() / 100 }
+        #expect(ages == Array(repeating: 0.05, count: 6) + Array(repeating: 0.1, count: 5))
+        live.advance(to: now)
+        #expect(live.isMoving)
+        live.advance(to: now + Motion.Reveal.fadeDuration)
+        #expect(!live.isMoving)
+        #expect(live.ages(of: 0, at: now + Motion.Reveal.fadeDuration).isEmpty)
+    }
+
+    /// An open bold or code mark on the line being written is closed for now, so bold shows bold, never as stars; a
+    /// mark with nothing after it waits, and code blocks keep their own marks.
+    @Test func openMarksAreHealedWhileTheyStream() {
+        let cases = [
+            ("**What", "**What**"), ("**What's done ", "**What's done**"), ("Say **", "Say "),
+            ("Run `swift te", "Run `swift te`"), ("Done.\n**Next", "Done.\n**Next**"),
+            ("```\nlet a = **b", "```\nlet a = **b"), ("**Done.** Then", "**Done.** Then"),
+        ]
+        for (streamed, shown) in cases {
+            #expect(LiveReply.healingOpenMarks(streamed) == shown, "\(streamed)")
         }
-        #expect(live.parts == [.text(words)])
-        // The reading pace, not the model's speed: it took about as long as the words take to read at it.
-        #expect(Double(frames) * frame >= Double(words.count) / Motion.Reveal.rate)
     }
 
     @Test func aFailedReplyShowsItsError() async {

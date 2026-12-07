@@ -6,9 +6,8 @@ import SwiftUI
 public struct MarkdownView: View {
     private let blocks: [MarkdownBlock]
     private let style: MarkdownStyle
-    /// Its last block is the end of text still arriving: its newest characters fade in (`RevealFade`).
+    /// Its last block is the end of text still arriving: its newest words fade in (`RevealFade`).
     private let edge: LiveEdge?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The end of a reply streaming in: its newest characters' ages, newest first (`RevealFade`).
     public struct LiveEdge: Equatable, Sendable {
@@ -35,13 +34,9 @@ public struct MarkdownView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                let view = MarkdownBlockView(block: block, style: style).equatable()
+                MarkdownBlockView(block: block, style: style, edge: index == blocks.count - 1 ? edge : nil)
+                    .equatable()
                     .padding(.top, spacing(before: index))
-                if let edge, !edge.ages.isEmpty, !reduceMotion, index == blocks.count - 1 {
-                    view.textRenderer(RevealFade(ages: edge.ages))
-                } else {
-                    view
-                }
             }
         }
         .font(style.font)
@@ -95,28 +90,31 @@ public struct MarkdownView: View {
     }
 }
 
-/// One block of Markdown; equal blocks aren't drawn again.
+/// One block of Markdown; equal blocks aren't drawn again. `edge`: the block is the end of text still arriving, and only
+/// the words being written fade in (the paragraph's own, or a list's last item), never earlier items or a marker.
 struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
     let style: MarkdownStyle
+    var edge: MarkdownView.LiveEdge?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static func == (lhs: MarkdownBlockView, rhs: MarkdownBlockView) -> Bool {
-        lhs.block == rhs.block && lhs.style == rhs.style
+        lhs.block == rhs.block && lhs.style == rhs.style && lhs.edge == rhs.edge
     }
 
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            inline(text).font(style.headingFont(level: level))
+            writing(inline(text).font(style.headingFont(level: level)))
         case .paragraph(let text):
-            inline(text)
+            writing(inline(text))
         case .bulletList(let items):
             list(items.map { ("•", $0) })
         case .numberedList(let start, let items):
             list(items.enumerated().map { ("\(start + $0.offset).", $0.element) })
         case .quote(let text):
-            inline(text)
+            writing(inline(text))
                 .foregroundStyle(Palette.secondaryText)
                 .padding(.leading, Spacing.large)
                 .overlay(alignment: .leading) {
@@ -137,12 +135,21 @@ struct MarkdownBlockView: View, Equatable {
         MarkdownView.inline(text, dark: colorScheme == .dark)
     }
 
+    /// Text being written: its newest words fade in. Text already written, and any text under Reduce Motion, as is.
+    @ViewBuilder private func writing(_ text: Text, isWriting: Bool = true) -> some View {
+        if isWriting, let edge, !edge.ages.isEmpty, !reduceMotion {
+            text.textRenderer(RevealFade(ages: edge.ages))
+        } else {
+            text
+        }
+    }
+
     private func list(_ items: [(marker: String, text: String)]) -> some View {
         VStack(alignment: .leading, spacing: style.itemSpacing) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.compact) {
                     Text(item.marker).monospacedDigit().frame(minWidth: Layout.listMarker, alignment: .trailing)
-                    inline(item.text)
+                    writing(inline(item.text), isWriting: index == items.count - 1)
                 }
             }
         }

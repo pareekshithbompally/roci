@@ -11,27 +11,12 @@ public enum Motion {
     public static let shimmerPeriod: Double = 2
     /// One turn of the light round a working model's logo, seconds.
     public static let workingRingPeriod: Double = 1.5
-    /// A reply's text appearing as it streams: a steady reading pace on every provider, each new word fading in
-    /// (`LiveReply`, `RevealFade`). The pace follows OpenHands' reading-pace streaming (about 60 characters a second;
-    /// 120 read as too fast), not the model's speed.
+    /// A reply's text appearing as it streams, OpenCode's way: text shows as it arrives, and each new word fades in
+    /// once, from nothing to full, while what is already on screen holds still (`LiveReply`, `RevealFade`).
     public enum Reveal {
-        /// The steady pace, and the least while text waits, characters a second.
-        public static let rate: Double = 60
-        public static let minRate: Double = 40
-        /// How far behind the arrived text the pace aims to stay within those speeds, seconds.
-        public static let targetLag: Double = 0.35
-        /// Only a backlog longer than this (seconds at `rate`) speeds the pace up, gently, to `catchUpRate`.
-        public static let catchUpAfter: Double = 10
-        public static let catchUpRate: Double = 120
-        /// How quickly the pace follows its target, per second.
-        public static let response: Double = 6
-        /// Each newly shown word fades in from this opacity over this long, seconds.
-        public static let fadeFrom: Double = 0.15
-        public static let fadeDuration: Double = 0.28
-        /// A frame's length when there was none before it, and the longest a frame may count: past it the clock counts
-        /// as stopped (the reply went off screen), and a stall is never caught up in one jump. Seconds.
-        public static let firstFrame: Double = 1.0 / 60
-        public static let longestFrame: Double = 0.25
+        /// A new word fades in from this opacity over this long, seconds (OpenCode: 0 to 1 over 180 ms, ease-out).
+        public static let fadeFrom: Double = 0
+        public static let fadeDuration: Double = 0.18
     }
 
     /// How long a control shows that its action worked (Copy's check) before it returns.
