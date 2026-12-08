@@ -553,6 +553,8 @@ struct RunState {
     results: HashMap<String, ToolResult>,
     /// The turn's tool calls against Settings › MCP › Max tool calls per turn; None when the run has no tools.
     budget: Option<CallBudget>,
+    /// Where context_fit cut the earlier turns, once it has: later calls of the reply make the same cut while it fits.
+    kept_from: Option<usize>,
 }
 
 /// Our rules as one hook (docs/adr/0013): context_fit and step_guard before each model call, the deferred tools narrowed
@@ -572,9 +574,12 @@ impl ChatRules {
     fn build_patch(&self, history: &[Arc<Message>], prompt: &Message, turn: usize) -> Result<Option<RequestPatch>> {
         let mut messages = history.to_vec();
         messages.push(Arc::new(prompt.clone()));
-        let fitted = fit_messages(&messages, self.room)?.map(|mut fitted| {
-            fitted.pop();
-            fitted
+        let held = self.state.lock().kept_from;
+        let fitted = fit_messages(&messages, self.room, held)?.map(|fit| {
+            self.state.lock().kept_from = Some(fit.kept_from);
+            let mut messages = fit.messages;
+            messages.pop();
+            messages
         });
         let mut patch = RequestPatch::new();
         let spent = self.state.lock().budget.as_ref().is_some_and(CallBudget::is_spent);

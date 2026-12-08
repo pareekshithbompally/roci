@@ -14,6 +14,10 @@ use crate::{Error, Result};
 pub const CHARS_PER_TOKEN: usize = 3;
 /// The share of the window the messages may take; the rest is the reply's room.
 pub const PRUNE_ABOVE: f64 = 0.7;
+/// Once past `PRUNE_ABOVE`, the share a cut brings the messages down to, so the cut holds while the reply grows: the
+/// history stays the same between cuts, as the prompt cache and a thinking model's blocks (bound to everything before
+/// them) need.
+pub const PRUNE_TO: f64 = 0.5;
 /// When pruning, the tool calls of this many last messages of the earlier history stay.
 pub const KEEP_TOOL_CALLS_IN_LAST: usize = 3;
 
@@ -151,8 +155,9 @@ pub fn prune_messages(history: &[Arc<Message>]) -> Vec<Arc<Message>> {
         .collect()
 }
 
-/// The oldest whole turns of the history (each starts at a question) left out until the rest fits; all of them if need be.
-fn drop_oldest_turns(history: Vec<Arc<Message>>, room: usize) -> Vec<Arc<Message>> {
+/// Where the history's kept turns start: the oldest whole turns (each starts at a question) left out until the rest fits
+/// `room`; all of them if need be.
+fn find_kept_start(history: &[Arc<Message>], room: usize) -> usize {
     let mut start = 0;
     while start < history.len() && estimate_message_tokens(&history[start..]) > room {
         start = (start + 1..history.len())
@@ -162,15 +167,24 @@ fn drop_oldest_turns(history: Vec<Arc<Message>>, room: usize) -> Vec<Arc<Message
     if start > 0 {
         tracing::info!("Left out the oldest messages: {start}");
     }
-    history[start..].to_vec()
+    start
 }
 
-/// The call's messages within `room`: none (as they are) while they fit; else the earlier turns pruned, then cut to whole
-/// turns. The turn in flight (its question, thinking and tool results) stays whole; when it alone doesn't fit, the reply
-/// says so.
-pub fn fit_messages(messages: &[Arc<Message>], room: Option<usize>) -> Result<Option<Vec<Arc<Message>>>> {
+/// A call's messages cut to fit, and where the earlier turns' kept part starts, so the next call of the reply can make
+/// the same cut.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fitted {
+    pub messages: Vec<Arc<Message>>,
+    pub kept_from: usize,
+}
+
+/// The call's messages within `room`: none (as they are) while they fit and nothing was cut yet; else the earlier turns
+/// pruned, then cut to whole turns: at `held` (the reply's earlier cut) while that still fits, so the history stays the
+/// same, else afresh down to `PRUNE_TO` of the window. The turn in flight (its question, thinking and tool results) stays
+/// whole; when it alone doesn't fit, the reply says so.
+pub fn fit_messages(messages: &[Arc<Message>], room: Option<usize>, held: Option<usize>) -> Result<Option<Fitted>> {
     let Some(room) = room else { return Ok(None) };
-    if estimate_message_tokens(messages) <= room {
+    if held.is_none() && estimate_message_tokens(messages) <= room {
         return Ok(None);
     }
     let start = find_turn_start(messages);
@@ -181,11 +195,30 @@ pub fn fit_messages(messages: &[Arc<Message>], room: Option<usize>) -> Result<Op
             "The latest message and its tool results take about {turn_tokens} tokens; the model has room for {room}"
         )));
     };
-    tracing::info!("Pruning earlier turns; room for them in tokens: {history_room}");
     let pruned = prune_messages(&messages[..start]);
-    let mut fitted = drop_oldest_turns(pruned, history_room);
+    let kept_from = match held {
+        Some(kept) if kept <= pruned.len() && estimate_message_tokens(&pruned[kept..]) <= history_room => kept,
+        _ => {
+            // The room `PRUNE_TO` leaves, scaled from `room` (which is `PRUNE_ABOVE` of the window less the fixed part).
+            #[allow(
+                clippy::cast_precision_loss,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss
+            )]
+            let target = (room as f64 * PRUNE_TO / PRUNE_ABOVE).floor() as usize;
+            tracing::info!(
+                "Pruning earlier turns; room for them in tokens: {}",
+                target.saturating_sub(turn_tokens)
+            );
+            find_kept_start(&pruned, target.saturating_sub(turn_tokens))
+        }
+    };
+    let mut fitted = pruned[kept_from..].to_vec();
     fitted.extend(turn.iter().cloned());
-    Ok(Some(fitted))
+    Ok(Some(Fitted {
+        messages: fitted,
+        kept_from,
+    }))
 }
 
 #[cfg(test)]
@@ -249,13 +282,16 @@ pub(crate) mod tests {
 
     #[test]
     fn leaves_a_conversation_that_fits_as_it_is() {
-        assert_eq!(fit_messages(&conversation(), Some(100_000)).unwrap(), None);
-        assert_eq!(fit_messages(&conversation(), None).unwrap(), None);
+        assert_eq!(fit_messages(&conversation(), Some(100_000), None).unwrap(), None);
+        assert_eq!(fit_messages(&conversation(), None, None).unwrap(), None);
     }
 
     #[test]
     fn past_the_room_prunes_old_tool_calls_and_thinking_first_keeping_every_turn() {
-        let fitted = fit_messages(&conversation(), Some(700)).unwrap().unwrap();
+        let fitted = fit_messages(&conversation(), Some(700), None)
+            .unwrap()
+            .unwrap()
+            .messages;
         assert_eq!(fitted.last(), Some(&user("latest")));
         assert_eq!(fitted.first(), Some(&user("first")));
         let text = text_of(&fitted);
@@ -273,7 +309,7 @@ pub(crate) mod tests {
             call("c2"),
             result("c2", "found it"),
         ];
-        let fitted = fit_messages(&messages, Some(200)).unwrap().unwrap();
+        let fitted = fit_messages(&messages, Some(200), None).unwrap().unwrap().messages;
         assert_eq!(fitted, vec![user("latest"), call("c2"), result("c2", "found it")]);
     }
 
@@ -291,7 +327,7 @@ pub(crate) mod tests {
         ];
         let mut messages = vec![user(&big(3_000)), answer("a1")];
         messages.extend(turn.iter().cloned());
-        let fitted = fit_messages(&messages, Some(600)).unwrap().unwrap();
+        let fitted = fit_messages(&messages, Some(600), None).unwrap().unwrap().messages;
         assert_eq!(fitted, turn);
     }
 
@@ -305,15 +341,46 @@ pub(crate) mod tests {
             user("latest"),
         ];
         assert_eq!(
-            fit_messages(&messages, Some(100)).unwrap().unwrap(),
+            fit_messages(&messages, Some(100), None).unwrap().unwrap().messages,
             vec![user("second"), answer("a2"), user("latest")]
         );
+    }
+
+    /// A cut goes to `PRUNE_TO` and holds while the reply's turn grows, so each call's history extends the one before;
+    /// only when the held cut no longer fits does it cut again.
+    #[test]
+    fn a_cut_holds_while_the_reply_grows() {
+        let mut messages = Vec::new();
+        for i in 0..8 {
+            messages.push(user(&format!("question {i} {}", big(600))));
+            messages.push(answer(&format!("answer {i} {}", big(600))));
+        }
+        messages.push(user("latest"));
+        let room = 2_000;
+        let first = fit_messages(&messages, Some(room), None).unwrap().unwrap();
+        // Brought down to about PRUNE_TO of the window, well under the limit.
+        assert!(estimate_message_tokens(&first.messages) < room * 6 / 7);
+
+        messages.push(call("c1"));
+        messages.push(result("c1", &big(300)));
+        let second = fit_messages(&messages, Some(room), Some(first.kept_from))
+            .unwrap()
+            .unwrap();
+        assert_eq!(second.kept_from, first.kept_from);
+        assert_eq!(second.messages[..first.messages.len()], first.messages[..]);
+
+        messages.push(call("c2"));
+        messages.push(result("c2", &big(3_000)));
+        let third = fit_messages(&messages, Some(room), Some(second.kept_from))
+            .unwrap()
+            .unwrap();
+        assert!(third.kept_from > second.kept_from, "past the limit it cuts again");
     }
 
     #[test]
     fn says_plainly_when_the_latest_question_alone_does_not_fit() {
         let messages = vec![user("first"), answer("a1"), user(&big(3_000))];
-        let error = fit_messages(&messages, Some(100)).unwrap_err();
+        let error = fit_messages(&messages, Some(100), None).unwrap_err();
         assert_eq!(error.code(), "context_too_long");
     }
 
@@ -325,6 +392,6 @@ pub(crate) mod tests {
                 UserContent::image_base64(big(100_000), None, None),
             ],
         });
-        assert_eq!(fit_messages(&[file], Some(1_000)).unwrap(), None);
+        assert_eq!(fit_messages(&[file], Some(1_000), None).unwrap(), None);
     }
 }

@@ -1,5 +1,10 @@
 # Agent eval baseline (2026-12-08)
 
+## Other models (2026-12-08, after the tools review)
+
+Same set, 1 run each, from the build with the steady tool list: **Claude Haiku 5.5: 14 calls, 1 follow-up call, facts
+20/20**; **GPT-6.2 Sol: 12 calls, 1 follow-up call, facts 20/20**; no failures. Gemini 4 Hydrogen's median is 26.
+
 ## After M1–M4 (2026-12-08)
 
 Same command, same set. Median of 3: **26 calls** (55), **3 follow-up calls** (4), **14 reads** (31), no turn at the

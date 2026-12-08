@@ -36,3 +36,10 @@ rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a 
   Opus 5 and 5.5, Sonnet 5.5, Fable. Its catalog doesn't mark Haiku 5.5, so for Haiku nothing may edit a reply's
   history. Still editing it, and open: a connected app's tool revealed mid-reply changes the tool list; `context_fit`
   trims history past 70% of the window.
+- Trimming (context_fit) no longer moves on every call: past `PRUNE_ABOVE` (70%) of the window it cuts the earlier
+  turns down to `PRUNE_TO` (50%) and the reply keeps that cut (`RunState.kept_from`) while it still fits, so each call's
+  history extends the one before; it cuts again only past 70%. Closes the trimming case above. Still open: a
+  connected app's tool revealed mid-reply on a model Rig doesn't mark as binding (Haiku 5.5). Setting `block_binding`
+  through `additional_params` was probed and rejected: it replaces Rig's own `thinking` object (Sonnet 5.5 lost its
+  `type: adaptive`). Clean routes: a Rig release whose catalog marks Haiku 5.5, or `Messages::with_facts` with a
+  `Compat { binds_context: true, .. }` override.
