@@ -32,6 +32,19 @@ use crate::{Error, Result, now_ms};
 const BANDS_PER_SECOND: u64 = 60;
 const BANDS_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / BANDS_PER_SECOND);
 
+/// Audio kept after Stop, so a word still being said as Stop is pressed isn't cut (Hex's release tail, `anomalyco/hex`
+/// `src/dictation.rs`): at least this long, longer while the voice goes on, never past `MAX_STOP_TAIL`.
+const POST_STOP_TAIL: Duration = Duration::from_millis(200);
+const MAX_STOP_TAIL: Duration = Duration::from_millis(600);
+/// The voice is still going while the loudest band stands this far above the quietest moment heard, dB.
+const SPEECH_ABOVE_FLOOR_DB: f32 = 12.0;
+
+/// The microphone is live at its first audio above near-digital silence: a Bluetooth headset switching into call audio
+/// delivers that silence for up to ~1.5 s, and words said then are lost (Hex, `src/dictation/audio/first_audio.rs`).
+/// A built-in microphone's own noise is above it, so it's live at once. Past the cap it's live whatever it hears.
+const FIRST_AUDIO_DBFS: f32 = -70.0;
+const FIRST_AUDIO_CAP: Duration = Duration::from_millis(2_500);
+
 /// Where a dictation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -266,16 +279,17 @@ impl DictationSession {
             _hold: hold,
         });
         self.send_state(&id, DictationState::Starting);
-        let stop = Arc::new(AtomicBool::new(false));
+        let signals = Arc::new(Signals::default());
         let pump = {
-            let (this, id, stop) = (self.clone(), id.clone(), Arc::clone(&stop));
-            tokio::task::spawn_blocking(move || this.pump_audio(&id, capture, open, &stop))
+            let (this, id, signals) = (self.clone(), id.clone(), Arc::clone(&signals));
+            tokio::task::spawn_blocking(move || this.pump_audio(&id, capture, open, &signals))
         };
-        tokio::spawn(self.clone().drive(id, pump, stop, received, model))
+        tokio::spawn(self.clone().drive(id, pump, signals, received, model))
     }
 
-    /// Feeds the capture until told to stop or the source stops: `Recording` at the first audio, then the bands.
-    fn pump_audio(&self, id: &DictationId, capture: DictationCapture, open: OpenSource, stop: &AtomicBool) -> Pumped {
+    /// Feeds the capture until it's cancelled, its tail after Stop is in (`StopTail`), or the source stops: `Recording`
+    /// once the microphone is really live (`is_first_audio`), then the bands.
+    fn pump_audio(&self, id: &DictationId, capture: DictationCapture, open: OpenSource, signals: &Signals) -> Pumped {
         let mut pumped = Pumped {
             capture,
             heard_samples: 0,
@@ -290,7 +304,13 @@ impl DictationSession {
         };
         let mut window = Vec::with_capacity(WINDOW_SAMPLES * 2);
         let mut bands_sent = Instant::now();
-        while !stop.load(Ordering::SeqCst) {
+        let mut tail = StopTail::default();
+        let opened = Instant::now();
+        let mut live = false;
+        while !signals.cancel.load(Ordering::SeqCst) {
+            if signals.finish.load(Ordering::SeqCst) && tail.is_done(Instant::now()) {
+                break;
+            }
             let slice = match source.next_slice(POLL_INTERVAL) {
                 Ok(Some(slice)) if !slice.is_empty() => slice,
                 Ok(_) => continue,
@@ -299,7 +319,8 @@ impl DictationSession {
                     break;
                 }
             };
-            if pumped.heard_samples == 0 {
+            if !live && is_first_audio(level_dbfs(&slice), opened.elapsed()) {
+                live = true;
                 self.send_state(id, DictationState::Recording);
             }
             pumped.heard_samples += slice.len();
@@ -309,6 +330,7 @@ impl DictationSession {
             if bands_sent.elapsed() >= BANDS_INTERVAL {
                 bands_sent = Instant::now();
                 let bands = measure_bands(&window);
+                tail.hear(bands);
                 self.send_if_current(
                     id,
                     Event::DictationBandsMeasured {
@@ -326,7 +348,7 @@ impl DictationSession {
         self,
         id: DictationId,
         mut pump: JoinHandle<Pumped>,
-        stop: Arc<AtomicBool>,
+        signals: Arc<Signals>,
         mut commands: oneshot::Receiver<Command>,
         model: Option<String>,
     ) {
@@ -334,7 +356,12 @@ impl DictationSession {
             command = &mut commands => command.unwrap_or(Command::Cancel),
             pumped = &mut pump => return self.end(id, None, pumped, model).await,
         };
-        stop.store(true, Ordering::SeqCst);
+        // Stop keeps the tail of what's being said; Cancel ends the audio at once.
+        let flag = match told {
+            Command::Stop(_) => &signals.finish,
+            Command::Cancel => &signals.cancel,
+        };
+        flag.store(true, Ordering::SeqCst);
         self.end(id, Some(told), pump.await, model).await;
     }
 
@@ -466,6 +493,61 @@ fn make_state_event(id: &DictationId, state: DictationState) -> Event {
         state,
         started_at_ms: now_ms(),
     }
+}
+
+/// Whether audio at `level` dBFS, `waited` after the microphone opened, means it's live (`FIRST_AUDIO_DBFS`).
+fn is_first_audio(level: f32, waited: Duration) -> bool {
+    level >= FIRST_AUDIO_DBFS || waited >= FIRST_AUDIO_CAP
+}
+
+/// `samples`' RMS level, dBFS (silence reads as minus infinity).
+fn level_dbfs(samples: &[f32]) -> f32 {
+    let mean_square = samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32;
+    10.0 * mean_square.log10()
+}
+
+/// What the driver tells the audio thread: finish (keep the tail, then end) or cancel (end now).
+#[derive(Default)]
+struct Signals {
+    finish: AtomicBool,
+    cancel: AtomicBool,
+}
+
+/// The tail after Stop: how loud the voice is against the quietest moment heard, and when the tail began.
+struct StopTail {
+    floor: f32,
+    speaking: bool,
+    since: Option<Instant>,
+}
+
+impl Default for StopTail {
+    fn default() -> Self {
+        StopTail {
+            floor: f32::INFINITY,
+            speaking: false,
+            since: None,
+        }
+    }
+}
+
+impl StopTail {
+    /// One band reading: the room's floor is the quietest loudest-band heard; the voice goes on well above it.
+    fn hear(&mut self, bands: [f32; 3]) {
+        let loudest = bands.into_iter().fold(f32::NEG_INFINITY, f32::max);
+        self.floor = self.floor.min(loudest);
+        self.speaking = loudest >= self.floor + SPEECH_ABOVE_FLOOR_DB;
+    }
+
+    /// Whether the tail is in, counting from the first ask.
+    fn is_done(&mut self, now: Instant) -> bool {
+        let since = *self.since.get_or_insert(now);
+        is_tail_done(now.saturating_duration_since(since), self.speaking)
+    }
+}
+
+/// The tail is in once `POST_STOP_TAIL` has passed and the voice has paused, or at `MAX_STOP_TAIL` regardless.
+fn is_tail_done(elapsed: Duration, speaking: bool) -> bool {
+    elapsed >= MAX_STOP_TAIL || (elapsed >= POST_STOP_TAIL && !speaking)
 }
 
 #[cfg(test)]
@@ -617,5 +699,47 @@ mod tests {
         assert_eq!(kept.total, 1);
         assert_eq!(kept.items[0].text, "Ship it Friday.");
         assert_eq!(kept.items[0].model.as_deref(), Some("on-device::parakeet"));
+    }
+
+    // T3: Stop keeps the tail of a word still being said (Hex's release tail): at least the base tail, longer while
+    // the voice goes on, never past the cap; a quiet room ends at the base tail.
+    #[test]
+    fn stop_keeps_the_tail_of_a_word_still_being_said() {
+        let ms = Duration::from_millis;
+        for (elapsed, speaking, done) in [
+            (ms(0), false, false),
+            (ms(199), false, false),
+            (ms(200), false, true),
+            (ms(300), true, false),
+            (ms(599), true, false),
+            (ms(600), true, true),
+        ] {
+            assert_eq!(is_tail_done(elapsed, speaking), done, "{elapsed:?} speaking {speaking}");
+        }
+        // The voice is heard against the room: a reading well above the quietest one is still speech.
+        let mut tail = StopTail::default();
+        tail.hear([-55.0, -58.0, -60.0]);
+        tail.hear([-30.0, -40.0, -50.0]);
+        assert!(tail.speaking);
+        tail.hear([-52.0, -58.0, -60.0]);
+        assert!(!tail.speaking);
+    }
+
+    // T4: the microphone counts as live only once it hears more than near-digital silence (a Bluetooth headset's
+    // first second), or after the cap; a room's own noise is live at once.
+    #[test]
+    fn live_waits_for_real_audio_not_a_headsets_silent_start() {
+        let ms = Duration::from_millis;
+        for (level, waited, live) in [
+            (-95.0, ms(100), false),
+            (-75.0, ms(1_500), false),
+            (-95.0, ms(2_500), true),
+            (-62.0, ms(10), true),
+            (f32::NEG_INFINITY, ms(0), false),
+        ] {
+            assert_eq!(is_first_audio(level, waited), live, "{level} dBFS after {waited:?}");
+        }
+        assert!(level_dbfs(&[0.1; 160]) > FIRST_AUDIO_DBFS);
+        assert!(level_dbfs(&[0.0; 160]) < FIRST_AUDIO_DBFS);
     }
 }
