@@ -87,7 +87,9 @@ impl Backend {
             .store()
             .run_blocking(move |conn| chats::get_chat(conn, &id))
             .await?;
-        Ok(chat.into())
+        let mut thread = ChatThread::from(chat);
+        thread.proposals = self.inner.approvals.list_waiting(&thread.id);
+        Ok(thread)
     }
 
     /// Saves a chat whole (its messages replace the stored ones).

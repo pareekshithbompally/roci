@@ -240,6 +240,19 @@ Swift's `mcpApprovals where isStreaming`.
 
 Tests (minimal): R approving a to-do with a reminder schedules it; R a part's activity for `find` with a query and for an MCP call.
 
+Done 2026-12-09 (with T5). As built:
+- #3: the MCP server is saved on the call's part when it starts (`PartsBuilder` reads it from the tool's `source()`),
+  not on `ToolResultMeta`: one place, and the running row has it too.
+- #6: the output's `content` comes indented and the arguments come as `ToolCallPart.arguments` (name, text); no
+  separate `pretty` field. `input_json` stays on the API type for the CLI only.
+- #7: no `JSONDecoder` / `JSONSerialization` under `Features/Chat`; the two left in `Client/Models` are meeting models
+  (`SummaryContent`, `TranscriptSegment`), outside this plan.
+- T5 audit fixes: a failed commit keeps the card waiting, a reminder that can't be set doesn't fail the saved to-do,
+  waiting cards keep their order, `about` crosses as name and kind.
+- Final audit: a failed reply crosses with the same error live and reloaded (`describe_reply_failure`, once);
+  `ToolCallPreparing` carries its activity too (Swift lists no provider tool names); a read's title comes from its
+  citations, not from its output's text; a proposal's kind and action are enums and its reminder a time (`reminder_at`).
+
 ## Audit follow-ups (2026-12-08)
 
 An audit of this session's chat work fixed the bugs and duplication in one pass (suggestions on the reply's own stream,

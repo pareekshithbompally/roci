@@ -46,8 +46,8 @@ final class LiveReply {
         case .modelLoad(let load):
             self.load = load
             return
-        case .toolCallPreparing(let key, let name):
-            preparing.append(PreparingCall(key: key, name: name))
+        case .toolCallPreparing(let key, let name, let activity):
+            preparing.append(PreparingCall(key: key, name: name, activity: activity))
             return
         default:
             break
@@ -142,7 +142,8 @@ final class LiveReply {
                 parts.apply(event)
             case .toolCallPrepared(let key):
                 preparing.removeAll { $0.key == key }
-            case .modelLoad, .toolCallPreparing, .finished, .suggestions, .stopped, .failed:
+            case .modelLoad, .toolCallPreparing, .proposed, .approvalNeeded, .approvalWithdrawn, .finished, .suggestions, .stopped,
+                .failed:
                 break
             }
             waiting.removeFirst()
@@ -195,4 +196,5 @@ final class LiveReply {
 struct PreparingCall: Hashable {
     let key: String
     let name: String
+    let activity: ToolCall.Activity
 }

@@ -12,7 +12,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var model: String?
     public var createdAt: Date
     /// The failure a reply ended with; its parts are what it did before.
-    public var error: String?
+    public var error: ClientError?
     /// Follow-up questions offered under the last reply.
     public var suggestions: [String]
     public var usage: TokenUsage?
@@ -20,6 +20,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var tokensPerSecond: Double?
     /// The reply spent its turn's tool calls and answered without the rest: the chat offers to continue.
     public var callLimitReached: Bool
+    /// The reply stopped at the model's output limit: the chat offers to continue.
+    public var lengthLimitReached: Bool
     /// What the reply drew on, one entry each, grouped by kind.
     public var sources: [ReplySource]
 
@@ -32,11 +34,12 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         provider: String? = nil,
         model: String? = nil,
         createdAt: Date,
-        error: String? = nil,
+        error: ClientError? = nil,
         suggestions: [String] = [],
         usage: TokenUsage? = nil,
         tokensPerSecond: Double? = nil,
         callLimitReached: Bool = false,
+        lengthLimitReached: Bool = false,
         sources: [ReplySource] = []
     ) {
         self.id = id
@@ -51,6 +54,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.usage = usage
         self.tokensPerSecond = tokensPerSecond
         self.callLimitReached = callLimitReached
+        self.lengthLimitReached = lengthLimitReached
         self.sources = sources
     }
 

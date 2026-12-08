@@ -197,7 +197,10 @@ async fn run_chat(
             ChatEvent::ReasoningDelta { .. }
             | ChatEvent::ModelLoad { .. }
             | ChatEvent::ToolCallPreparing { .. }
-            | ChatEvent::ToolCallPrepared { .. } => {}
+            | ChatEvent::ToolCallPrepared { .. }
+            | ChatEvent::Proposed { .. }
+            | ChatEvent::ApprovalNeeded { .. }
+            | ChatEvent::ApprovalWithdrawn { .. } => {}
             ChatEvent::ToolCall { call } => match call.output {
                 None => eprintln!("\n→ {} {}", call.name, call.input_json),
                 Some(output) => {

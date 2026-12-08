@@ -1,6 +1,7 @@
 //! Chat: one reply streamed as `ChatEvent`s, run by ai's agent loop, and saved the way the old chat saved it (the
 //! question before the reply, the reply once it settles — finished, failed or stopped — then its title and follow-ups).
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -57,6 +58,9 @@ use crate::chat_parts::{
 };
 use crate::chat_tools::read_tool_choices;
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
+use crate::approvals::{ApprovalRequest, ReplyApproval};
+use crate::mcp::ReplyApprover;
+use crate::tool_activity::{ToolActivity, read_preparing};
 use crate::{ApiError, ApiResult, Backend};
 
 /// Events a reply can have waiting before the app reads them.
@@ -88,7 +92,7 @@ pub struct ChatInput {
     pub reasoning_effort: ReasoningEffort,
     /// Runs the reply on the GGUF chat model at this path, in this process, instead of the chosen model (the CLI).
     pub model_file: Option<String>,
-    /// Files sent with the question: copied into the app's files, kept with the chat.
+    /// Files sent with the question: documents kept in Knowledge, images the chat's own.
     #[serde(default)]
     pub attachments: Vec<ChatAttachment>,
 }
@@ -97,7 +101,7 @@ pub struct ChatInput {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ChatAttachment {
-    /// Where the file is now (it is copied; the original is left alone).
+    /// A file on disk (copied in, the original left alone), or a Knowledge file's app path (used as is).
     pub path: String,
     pub media_type: String,
     /// The name the chat shows.
@@ -128,15 +132,28 @@ pub enum ChatEvent {
     ModelLoad {
         load: ModelLoad,
     },
-    /// The model began a tool call: its tool is named, its arguments are still coming. Live only, until
-    /// `ToolCallPrepared` with the same `key`; the call follows as `ToolCall` once it runs.
+    /// The model began a tool call, its arguments still coming: live only, until `ToolCallPrepared` with the same `key`.
     ToolCallPreparing {
         key: String,
         tool_name: String,
+        /// What it is about to do, from its tool alone.
+        activity: ToolActivity,
     },
     /// The tool call `key` is fully written.
     ToolCallPrepared {
         key: String,
+    },
+    /// A chat tool proposed a write: its card, answered with `Backend::answer_approval` (also after the reply ends).
+    Proposed {
+        request: ApprovalRequest,
+    },
+    /// An MCP tool asks to run: answer with `Backend::answer_mcp_approval`; unanswered, it is denied after the limit.
+    ApprovalNeeded {
+        request: roci_ai::mcp::McpApprovalRequest,
+    },
+    /// The approval `call_id` is no longer waiting (its time ran out, or the reply stopped): take it away.
+    ApprovalWithdrawn {
+        call_id: String,
     },
     /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
     /// its follow-ups (`Suggestions`), then ends.
@@ -562,11 +579,13 @@ impl Backend {
             Ok(chosen) => chosen,
             Err(problem) => {
                 let now = roci_core::now_ms();
+                let mut metadata = json!({ "createdAt": now, "state": "complete" });
+                record_failure(&mut metadata, &problem);
                 let notice = Message {
                     id: reply_id,
                     role: "model".into(),
                     parts: Vec::new(),
-                    metadata: json!({ "createdAt": now, "state": "complete", "isError": true, "error": problem.message }),
+                    metadata,
                     created_at: now,
                 };
                 let message = Some(notice.to_view());
@@ -596,7 +615,7 @@ impl Backend {
         };
         let personalization = read_personalization(&settings, memories);
         let (tools, toolset, mcp_settings) = self
-            .build_chat_tools(chosen.takes_tools, chosen.web_search, &settings, memory_on)
+            .build_chat_tools(chosen.takes_tools, chosen.web_search, &settings, memory_on, sender.clone())
             .await?;
         let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
         let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
@@ -610,7 +629,10 @@ impl Backend {
             personalization: Some(&personalization),
             app_name: &self.inner.app_name,
         });
-        let approval: Arc<dyn Approval> = self.inner.approvals.clone();
+        let approval: Arc<dyn Approval> = Arc::new(ReplyApproval {
+            approvals: self.inner.approvals.clone(),
+            sender: sender.clone(),
+        });
         let context = ToolContext {
             approval,
             session_id: Some(SessionId(chat.id.clone())),
@@ -677,40 +699,19 @@ impl Backend {
         })
     }
 
-    /// Copies each attachment into the app's files as a `file` asset and returns its message part, as the agent reads
-    /// attachments (`assets/` path; a document sent whole marked so).
+    /// Each attachment as its message part: a file from disk is copied in (a document kept in Knowledge, an image left
+    /// to the chat); a file already in the app (Knowledge's, for Ask) is used as is.
     async fn save_attachments(&self, attachments: &[ChatAttachment]) -> ApiResult<Vec<Value>> {
         let mut parts = Vec::with_capacity(attachments.len());
         for attachment in attachments {
-            let extension = std::path::Path::new(&attachment.filename)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("bin")
-                .to_lowercase();
-            let path = format!("{}/{}.{extension}", roci_core::library::ASSETS_DIR, roci_core::new_id());
-            let target = self.store().paths().app_data.join(&path);
-            let source = PathBuf::from(&attachment.path);
-            tokio::task::spawn_blocking(move || {
-                if let Some(folder) = target.parent() {
-                    std::fs::create_dir_all(folder)?;
-                }
-                std::fs::copy(source, target).map(|_| ())
-            })
-            .await
-            .map_err(|e| ApiError::new("internal", e.to_string()))?
-            .map_err(|e| ApiError::new("io", e.to_string()))?;
-            roci_core::library::create_asset(
-                self.store(),
-                roci_core::library::assets::NewAsset {
-                    kind: "file".into(),
-                    path: path.clone(),
-                    preview_path: None,
-                    duration_seconds: None,
-                    meta: Some(json!({ "name": attachment.filename, "mediaType": attachment.media_type }).to_string()),
-                    kept: false,
-                },
-            )
-            .await?;
+            let path = if self.has_asset(attachment.path.clone()).await? {
+                attachment.path.clone()
+            } else {
+                let kept = !attachment.media_type.starts_with("image/");
+                let (source, name, media_type) =
+                    (attachment.path.clone(), attachment.filename.clone(), attachment.media_type.clone());
+                self.copy_file(source, name, media_type, kept).await?
+            };
             let mut part = json!({
                 "type": "file",
                 "mediaType": attachment.media_type,
@@ -881,6 +882,7 @@ impl Backend {
         web_search: bool,
         settings: &SettingValues,
         memory_on: bool,
+        sender: mpsc::Sender<ChatEvent>,
     ) -> ApiResult<(ToolRegistry, ChatToolset, roci_ai::mcp::McpSettings)> {
         let mut toolset = ChatToolset {
             web_search,
@@ -911,12 +913,18 @@ impl Backend {
         }
         // Connected MCP servers' tools join as deferred tools, each call asking the user first (docs/adr/0014).
         let before = tools.list_tool_names().len();
+        let approver = Arc::new(ReplyApprover {
+            approvals: self.inner.mcp.approvals.clone(),
+            sender,
+            limit: mcp_settings.approval_timeout(),
+        });
         roci_ai::mcp::register_mcp_tools(
             &mut tools,
             &self.inner.mcp.client,
             &mcp_settings,
             &choices.disabled_mcp_tools,
-            self.inner.mcp.approvals.clone(),
+            approver,
+            self.store(),
         )
         .await;
         if tools.list_tool_names().len() > before {
@@ -927,18 +935,25 @@ impl Backend {
 }
 
 /// Builds the reply's parts as the AI SDK kept them: steps, thinking, text, tool calls with their results, sources.
-#[derive(Default)]
 struct PartsBuilder {
     parts: Vec<Value>,
     /// A tool result ended the step: what comes next starts a new one.
     step_ended: bool,
+    /// The MCP server of each of the reply's MCP tools, by tool name, saved on its calls.
+    servers: HashMap<String, String>,
 }
 
 impl PartsBuilder {
-    fn new() -> Self {
+    fn new(tools: &ToolRegistry) -> Self {
+        let servers = tools
+            .list_tools()
+            .iter()
+            .filter_map(|tool| Some((tool.name().to_string(), tool.source()?.to_string())))
+            .collect();
         Self {
             parts: vec![json!({ "type": "step-start" })],
             step_ended: false,
+            servers,
         }
     }
 
@@ -969,7 +984,11 @@ impl PartsBuilder {
             "state": "input-available",
             "input": input,
         }));
-        self.parts.last().and_then(read_tool)
+        let part = self.parts.last_mut()?;
+        if let Some(server) = self.servers.get(tool_name) {
+            part["server"] = json!(server);
+        }
+        read_tool(part)
     }
 
     /// Adds a call's result; returns the call as the chat shows it.
@@ -1040,6 +1059,16 @@ fn usage_metadata(usage: &TokenUsage) -> Value {
     Value::Object(map)
 }
 
+/// What a failed reply keeps of its failure: its words, the code the app words it by, and what the user can do.
+fn record_failure(metadata: &mut Value, error: &ApiError) {
+    metadata["isError"] = json!(true);
+    metadata["error"] = json!(error.message);
+    metadata["errorCode"] = json!(error.code);
+    if let Some(recovery) = &error.recovery {
+        metadata["recovery"] = json!(recovery);
+    }
+}
+
 fn context_metadata(context: &ContextTokens) -> Value {
     json!({ "prompt": context.prompt, "cached": context.cached, "reply": context.reply })
 }
@@ -1064,7 +1093,7 @@ async fn run_reply(reply: Reply) {
     let question = chat.messages.last().map(Message::read_text).unwrap_or_default();
     let sent_title = chat.title.clone();
     let created_at = roci_core::now_ms();
-    let mut parts = PartsBuilder::new();
+    let mut parts = PartsBuilder::new(&request.tools);
     let mut events = stream_chat(request);
     let mut metadata = json!({ "createdAt": created_at, "provider": provider, "model": model_id });
     let mut wait = ReplyWait::start(&load, &backend.inner.events);
@@ -1089,7 +1118,11 @@ async fn run_reply(reply: Reply) {
         wait.hear(&event);
         let sent = match event {
             AgentEvent::Working => continue,
-            AgentEvent::ToolCallPreparing { key, tool_name } => ChatEvent::ToolCallPreparing { key, tool_name },
+            AgentEvent::ToolCallPreparing { key, tool_name } => ChatEvent::ToolCallPreparing {
+                key,
+                activity: read_preparing(&tool_name, parts.servers.get(&tool_name).map(String::as_str)),
+                tool_name,
+            },
             AgentEvent::ToolCallPrepared { key } => ChatEvent::ToolCallPrepared { key },
             AgentEvent::TextDelta(text) => {
                 parts.append("text", &text);
@@ -1121,6 +1154,7 @@ async fn run_reply(reply: Reply) {
                 context,
                 tokens_per_second,
                 call_limit_reached,
+                length_limit_reached,
             } => {
                 break Ending::Finished {
                     text,
@@ -1128,6 +1162,7 @@ async fn run_reply(reply: Reply) {
                     context,
                     tokens_per_second,
                     call_limit_reached,
+                    length_limit_reached,
                 };
             }
             AgentEvent::Failed(error) => break Ending::Failed(error),
@@ -1148,6 +1183,7 @@ async fn run_reply(reply: Reply) {
             context,
             tokens_per_second,
             call_limit_reached,
+            length_limit_reached,
         } => {
             metadata["state"] = json!("complete");
             metadata["usage"] = usage_metadata(&usage);
@@ -1156,6 +1192,9 @@ async fn run_reply(reply: Reply) {
             }
             if call_limit_reached {
                 metadata["callLimitReached"] = json!(true);
+            }
+            if length_limit_reached {
+                metadata["lengthLimitReached"] = json!(true);
             }
             if let Some(context) = &context {
                 metadata["context"] = context_metadata(context);
@@ -1175,8 +1214,8 @@ async fn run_reply(reply: Reply) {
             tracing::error!("chat reply failed: {error}");
             parts.stop_unfinished_tools();
             metadata["state"] = json!("complete");
-            metadata["isError"] = json!(true);
-            metadata["error"] = json!(crate::error::describe_failure(&error));
+            let error = crate::error::describe_reply_failure(&error);
+            record_failure(&mut metadata, &error);
             failure = Some(error);
             None
         }
@@ -1193,14 +1232,14 @@ async fn run_reply(reply: Reply) {
     // Every ending is sent once the reply is saved, with the reply as the chat will reload it.
     if let Err(error) = sessions::save_chat(&store, chat.to_input()).await {
         tracing::error!("chat reply not saved: {error}");
-        let error = failure.map_or_else(|| error.into(), Into::into);
+        let error = failure.unwrap_or_else(|| error.into());
         let _ = sender.send(ChatEvent::Failed { error, message: None }).await;
         return;
     }
     if let Some(error) = failure {
         let _ = sender
             .send(ChatEvent::Failed {
-                error: error.into(),
+                error,
                 message: Some(message),
             })
             .await;
@@ -1259,6 +1298,7 @@ enum Ending {
         context: Option<ContextTokens>,
         tokens_per_second: Option<f64>,
         call_limit_reached: bool,
+        length_limit_reached: bool,
     },
     Stopped,
     Failed(roci_ai::Error),

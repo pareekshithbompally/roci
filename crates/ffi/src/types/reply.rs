@@ -5,7 +5,8 @@
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::show as ai_show;
 
-use super::{ModelRef, TokenUsage, WebSource, convert_all};
+use super::{ApprovalRequest, ModelRef, TokenUsage, WebSource, convert_all};
+use crate::ApiError;
 
 /// A chat with its messages.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -17,6 +18,8 @@ pub struct ChatThread {
     pub messages: Vec<ChatMessageView>,
     /// The model the chat keeps; None until a reply has gone through.
     pub model: Option<ModelRef>,
+    /// The cards its replies proposed that still wait for an answer.
+    pub proposals: Vec<ApprovalRequest>,
 }
 
 impl From<roci_api::ChatThread> for ChatThread {
@@ -28,6 +31,7 @@ impl From<roci_api::ChatThread> for ChatThread {
             last_message_at: chat.last_message_at,
             messages: convert_all(chat.messages),
             model: chat.model.map(Into::into),
+            proposals: convert_all(chat.proposals),
         }
     }
 }
@@ -44,14 +48,16 @@ pub struct ChatMessageView {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub created_at: i64,
-    /// The failure a reply ended with; its parts are what it did before.
-    pub error: Option<String>,
+    /// The failure a reply ended with, as it was raised; its parts are what it did before.
+    pub error: Option<ApiError>,
     pub suggestions: Vec<String>,
     pub usage: Option<TokenUsage>,
     /// How fast the model wrote the reply, output tokens a second.
     pub tokens_per_second: Option<f64>,
     /// The reply spent its turn's tool calls: the chat offers to continue.
     pub call_limit_reached: bool,
+    /// The reply stopped at the model's output limit: the chat offers to continue.
+    pub length_limit_reached: bool,
     /// What the reply drew on, one entry each, grouped by kind.
     pub sources: Vec<ReplySource>,
 }
@@ -115,11 +121,12 @@ impl From<roci_api::ChatMessageView> for ChatMessageView {
             provider: message.provider,
             model: message.model,
             created_at: message.created_at,
-            error: message.error,
+            error: message.error.map(Into::into),
             suggestions: message.suggestions,
             usage: message.usage.map(Into::into),
             tokens_per_second: message.tokens_per_second,
             call_limit_reached: message.call_limit_reached,
+            length_limit_reached: message.length_limit_reached,
             sources: convert_all(message.sources),
         }
     }
@@ -181,8 +188,10 @@ impl From<roci_api::MessagePart> for MessagePart {
 pub struct ToolCallPart {
     pub id: String,
     pub name: String,
-    /// Its arguments as JSON text.
-    pub input_json: String,
+    /// What it did and on what, for its title.
+    pub activity: ToolActivity,
+    /// Its arguments as its row lists them.
+    pub arguments: Vec<ToolArgument>,
     pub state: ToolState,
     /// What it returned: absent while it runs and when it was stopped.
     pub output: Option<ToolOutput>,
@@ -193,9 +202,42 @@ impl From<roci_api::ToolCallPart> for ToolCallPart {
         Self {
             id: call.id,
             name: call.name,
-            input_json: call.input_json,
+            activity: call.activity.into(),
+            arguments: convert_all(call.arguments),
             state: call.state.into(),
             output: call.output.map(Into::into),
+        }
+    }
+}
+
+/// What a tool call did (`find.meetings`, `read.document`, `web_search`, `mcp`, …) and what it worked on.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ToolActivity {
+    pub key: String,
+    pub subject: Option<String>,
+}
+
+impl From<roci_api::ToolActivity> for ToolActivity {
+    fn from(activity: roci_api::ToolActivity) -> Self {
+        Self {
+            key: activity.key,
+            subject: activity.subject,
+        }
+    }
+}
+
+/// One argument of a tool call, as text.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ToolArgument {
+    pub name: String,
+    pub value: String,
+}
+
+impl From<roci_api::ToolArgument> for ToolArgument {
+    fn from(argument: roci_api::ToolArgument) -> Self {
+        Self {
+            name: argument.name,
+            value: argument.value,
         }
     }
 }

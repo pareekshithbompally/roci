@@ -2,6 +2,13 @@
 //! `meetingPipeline` and `unifiedAIService`): transcribe, then — once that is done — analyse the transcript with the
 //! Summary model and save it, each step under the store's guard and cancellable.
 
+use std::sync::Arc;
+
+use futures::future::BoxFuture;
+use roci_ai::Result as AiResult;
+use roci_ai::tools::ScheduleReminder;
+use roci_ai::tools::suggest_todo::TodoChange;
+use roci_core::integrations::notifications::Notifications;
 use roci_ai::prompts::transcription::{MeetingContext, Participant, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
@@ -19,6 +26,7 @@ use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::summary::require_summary_model;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
+
 
 use crate::chat::read_personalization;
 use crate::error::describe_failure;
@@ -227,35 +235,9 @@ impl Backend {
             .await?)
     }
 
-    /// Reminds of a to-do at `at_ms` (Settings › Notifications › To-do reminders): the notice is handed to the system
-    /// for that time and recorded on the to-do, replacing an earlier one.
+    /// Reminds of a to-do at `at_ms` (Settings › Notifications › To-do reminders), replacing an earlier reminder.
     pub async fn schedule_todo_reminder(&self, todo_id: String, at_ms: i64) -> ApiResult<()> {
-        let todo = self
-            .get_todos(vec![todo_id.clone()])
-            .await?
-            .into_iter()
-            .next()
-            .ok_or_else(|| ApiError::new("not_found", format!("no to-do {todo_id}")))?;
-        let notice_id = format!("todo-reminder:{todo_id}");
-        self.inner.notifications.schedule_notice(
-            crate::notices::make_notice(
-                roci_core::settings::notification_prefs::NotificationKind::TodoReminders,
-                notice_id.clone(),
-                todo.meeting_title.clone().unwrap_or_else(|| "To-do".into()),
-                todo.text.clone(),
-                todo.meeting_id.as_ref().map(|id| format!("meeting:{}", id.as_str())),
-            ),
-            at_ms,
-        );
-        let id = TodoId(todo_id);
-        // The notice's own id, hashed: the number the old app recorded as the notification's.
-        let notification_id = notice_id
-            .bytes()
-            .fold(0i32, |h, b| h.wrapping_mul(31).wrapping_add(i32::from(b)));
-        Ok(self
-            .store()
-            .run_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, at_ms))
-            .await?)
+        self.inner.todo_reminders.schedule(todo_id, at_ms).await
     }
 
     pub async fn set_reminder_status(&self, todo_id: String, status: String) -> ApiResult<()> {
@@ -502,6 +484,64 @@ impl Backend {
             Some(format!("meeting:{}", id.as_str())),
         ));
     }
+}
+
+/// To-do reminders, as chat approvals and the app's MCP server schedule them: a system notice, recorded on the to-do.
+pub(crate) struct TodoReminders {
+    pub(crate) store: roci_core::store::Store,
+    pub(crate) notifications: Arc<Notifications>,
+}
+
+impl TodoReminders {
+    pub(crate) async fn schedule(&self, todo_id: String, at_ms: i64) -> ApiResult<()> {
+        let ids = vec![TodoId(todo_id.clone())];
+        let todo = self
+            .store
+            .run_blocking(move |conn| todos::get_todos(conn, &ids))
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| ApiError::new("not_found", format!("no to-do {todo_id}")))?;
+        let notice_id = format!("todo-reminder:{todo_id}");
+        self.notifications.schedule_notice(
+            crate::notices::make_notice(
+                roci_core::settings::notification_prefs::NotificationKind::TodoReminders,
+                notice_id.clone(),
+                todo.meeting_title.clone().unwrap_or_else(|| "To-do".into()),
+                todo.text.clone(),
+                todo.meeting_id.as_ref().map(|id| format!("meeting:{}", id.as_str())),
+            ),
+            at_ms,
+        );
+        let id = TodoId(todo_id);
+        // The notice's own id, hashed: the number the old app recorded as the notification's.
+        let notification_id = notice_id
+            .bytes()
+            .fold(0i32, |h, b| h.wrapping_mul(31).wrapping_add(i32::from(b)));
+        Ok(self
+            .store
+            .run_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, at_ms))
+            .await?)
+    }
+}
+
+impl ScheduleReminder for TodoReminders {
+    fn schedule_reminder<'a>(&'a self, change: &'a TodoChange, todo_id: &'a str) -> BoxFuture<'a, AiResult<()>> {
+        Box::pin(async move {
+            let Some(at) = change.reminder_date_time.as_deref().and_then(read_local_time) else {
+                return Ok(());
+            };
+            self.schedule(todo_id.to_owned(), at)
+                .await
+                .map_err(|error| roci_ai::Error::Core(roci_core::Error::Internal(error.message)))
+        })
+    }
+}
+
+/// A wall-clock `YYYY-MM-DDTHH:MM` on this Mac, as Unix ms.
+pub(crate) fn read_local_time(text: &str) -> Option<i64> {
+    let civil = jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M", text).ok()?;
+    Some(civil.to_zoned_datetime(jiff::tz::TimeZone::system()).ok()?.timestamp().as_millisecond())
 }
 
 #[cfg(test)]

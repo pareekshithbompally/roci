@@ -32,7 +32,6 @@ import Testing
             ApiError.Failed(code: "setup_required", message: "add a key", recovery: .enableIntegration(kind: .hex)))
         #expect(hex.recovery == .openSettings(.integrations))
         #expect(ClientError(code: .setupRequired, detail: "add a key").recovery == .openSettings(.defaultModels))
-        #expect(key.isSetupPrompt)
     }
 
     @Test func recoveriesFollowTheHandoff() {

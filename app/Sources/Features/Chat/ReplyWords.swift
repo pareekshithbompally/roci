@@ -24,11 +24,28 @@ enum ReplyWords {
         return waiting + MenuOption.factSeparator + elapsed
     }
 
+    /// The answer's Save to Knowledge button, by how its save went, and a saved answer's title when it has no words.
+    static let saveToKnowledge = String(localized: "Save to Knowledge")
+    static let savedToKnowledge = String(localized: "Saved to Knowledge")
+    static let saveFailed = String(localized: "Couldn’t save it to Knowledge. Try again.")
+    static let savedAnswer = String(localized: "Saved answer")
+
     /// Under a reply that spent its turn's tool calls.
     static let callLimitReached = String(localized: "Stopped at the tool call limit.")
+    /// Under a reply cut off at the model's output limit.
+    static let lengthLimitReached = String(localized: "Stopped at the model’s output limit.")
     static let continueLabel = String(localized: "Continue")
     /// What Continue sends: the next turn picks up where the capped one stopped, with a fresh limit.
     static let continueRequest = String(localized: "Continue looking into this.")
+
+    /// The button for what the user can do about a failed reply; nil when the chat offers nothing for it.
+    static func recoveryTitle(_ recovery: Recovery) -> String? {
+        switch recovery {
+        case .openSettings: String(localized: "Open Settings")
+        case .retry: String(localized: "Try Again")
+        case .none, .downloadAgain, .allowKeychain: nil
+        }
+    }
 
     /// "45 tokens/s".
     static func speed(_ tokensPerSecond: Double) -> String {

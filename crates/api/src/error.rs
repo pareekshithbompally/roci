@@ -53,6 +53,15 @@ impl From<roci_ai::Error> for ApiError {
     }
 }
 
+/// A failed reply's error as it is saved: its code and recovery, and its sentence (`describe_failure`).
+pub(crate) fn describe_reply_failure(error: &roci_ai::Error) -> ApiError {
+    ApiError {
+        code: error.code().into(),
+        message: describe_failure(error),
+        recovery: error.recovery(),
+    }
+}
+
 /// An error as the sentence a failed meeting step records (the user reads it under the meeting): the text inside the
 /// error, without its kind.
 pub(crate) fn describe_failure(error: &roci_ai::Error) -> String {
@@ -79,6 +88,7 @@ pub(crate) fn describe_failure(error: &roci_ai::Error) -> String {
         | Ai::ContextTooLong(m)
         | Ai::InvalidOutput(m)
         | Ai::Mcp(m)
+        | Ai::RateLimited(m)
         | Ai::InvalidInput(m)
         | Ai::Tool { message: m, .. } => m.clone(),
         other => other.to_string(),
@@ -152,6 +162,8 @@ mod tests {
             ),
             (Ai::Mcp("x".into()).into(), "mcp"),
             (Ai::InvalidInput("x".into()).into(), "invalid_input"),
+            (Ai::RateLimited("x".into()).into(), "rate_limited"),
+            (Ai::EmptyReply { reason: "stop".into() }.into(), "empty_reply"),
             (
                 Ai::Silent {
                     provider: "Gemini".into(),
@@ -196,6 +208,8 @@ mod tests {
             | Ai::Mcp(_)
             | Ai::InvalidInput(_)
             | Ai::Silent { .. }
+            | Ai::RateLimited(_)
+            | Ai::EmptyReply { .. }
             | Ai::Cancelled => {}
         };
     }

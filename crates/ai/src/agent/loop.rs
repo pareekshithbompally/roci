@@ -29,7 +29,7 @@ use rig_agent::streaming::{Item, Part, PartKind, StreamEvent};
 use rig_core::DynModel;
 use rig_core::completion::{FinishReason, ProviderToolDefinition};
 use rig_core::effect::{Answered, EffectKind};
-use rig_core::error::{ErrorKind, ErrorReport, ProviderError};
+use rig_core::error::{ErrorKind, ErrorReport};
 use rig_core::message::{
     AssistantContent, AssistantMessage, AudioMediaType, DocumentMediaType, ImageMediaType, Message, MimeType,
     SourceLocation, ToolName, ToolResult as RigToolResult, ToolResultContent, UserContent, VideoMediaType,
@@ -761,12 +761,7 @@ impl AgentHook for ChatRules {
 /// A run's failure as the crate's error.
 fn map_prompt_error(error: PromptError) -> Error {
     match error {
-        PromptError::Provider(ProviderError::Http(error)) => Error::Network(error.to_string()),
-        PromptError::Provider(ProviderError::InvalidAuthentication(error)) => Error::Unauthorized {
-            provider: String::new(),
-            message: error.to_string(),
-        },
-        PromptError::Provider(error) => Error::Provider(error.to_string()),
+        PromptError::Provider(error) => crate::providers::to_ai_error(error),
         PromptError::Cancelled { .. } => Error::Cancelled,
         other => Error::Provider(other.to_string()),
     }
@@ -776,7 +771,7 @@ fn map_prompt_error(error: PromptError) -> Error {
 fn build_empty_reply_error(finish_reason: Option<&FinishReason>) -> Error {
     tracing::warn!("Produced no text. finishReason: {finish_reason:?}");
     let reason = match finish_reason {
-        Some(FinishReason::ContentFilter) => return Error::Provider("Response blocked by content filter.".into()),
+        Some(FinishReason::ContentFilter) => "content-filter".to_owned(),
         Some(FinishReason::Stop) => "stop".to_owned(),
         Some(FinishReason::Length) => "length".to_owned(),
         Some(FinishReason::ToolCalls) => "tool-calls".to_owned(),
@@ -784,9 +779,7 @@ fn build_empty_reply_error(finish_reason: Option<&FinishReason>) -> Error {
         Some(other) => format!("{other:?}"),
         None => "unknown".to_owned(),
     };
-    Error::Provider(format!(
-        "Model produced no text response (finish reason: {reason}). This may indicate a tool loop exhaustion or an unsupported model."
-    ))
+    Error::EmptyReply { reason }
 }
 
 /// The window after the reply is its last call's prompt and reply; the usage sums every tool step, so it can't say this.
@@ -1015,12 +1008,18 @@ impl EventMapper {
             let reason = self.state.lock().finish_reason.clone();
             return Some(AgentEvent::Failed(build_empty_reply_error(reason.as_ref())));
         }
+        // One look at the run's state: its lock is held once.
+        let (call_limit_reached, length_limit_reached) = {
+            let state = self.state.lock();
+            (!state.final_turns.is_empty(), state.finish_reason == Some(FinishReason::Length))
+        };
         Some(AgentEvent::Finished {
             text: std::mem::take(&mut self.answer),
             usage: self.usage,
             context: self.context,
             tokens_per_second: self.clock.tokens_per_second(self.timed_tokens()),
-            call_limit_reached: !self.state.lock().final_turns.is_empty(),
+            call_limit_reached,
+            length_limit_reached,
         })
     }
 }
@@ -1487,7 +1486,7 @@ mod tests {
             MockCompletionModel::from_stream_turns([vec![MockStreamEvent::final_response_with_total_tokens(1)]]);
         let events: Vec<AgentEvent> = stream_chat(request(&model, ToolRegistry::new())).collect().await;
         assert!(
-            matches!(events.last(), Some(AgentEvent::Failed(Error::Provider(m))) if m.starts_with("Model produced no text response")),
+            matches!(events.last(), Some(AgentEvent::Failed(Error::EmptyReply { .. }))),
             "{events:?}"
         );
     }

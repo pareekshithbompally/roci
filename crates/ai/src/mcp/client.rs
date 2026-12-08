@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use base64::Engine;
 use futures::future::BoxFuture;
 use rig_core::tool::{DynamicTool, ManagedToolSink, ManagedToolToken};
 use rig_rmcp::{McpClientHandler, McpConnection};
@@ -29,6 +30,8 @@ use super::stdio::{self, Processes};
 use crate::{Error, Result};
 
 /// A server that exits within this window after `initialize` failed to start.
+/// The longest tool name providers accept.
+const MAX_TOOL_NAME_CHARS: usize = 64;
 const STARTUP_SETTLE: Duration = Duration::from_millis(500);
 const VERIFY_ATTEMPTS: u32 = 3;
 const VERIFY_BACKOFF: Duration = Duration::from_secs(1);
@@ -41,7 +44,10 @@ static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct McpToolInfo {
+    /// The tool's name on its server.
     pub name: String,
+    /// The name the model calls it by: `name`, or `server_name` when an earlier server offers the same name.
+    pub offered_as: String,
     pub description: Option<String>,
     pub input_schema: Value,
     pub server: String,
@@ -58,6 +64,8 @@ pub struct McpToolInfo {
 pub struct McpToolOutput {
     pub text: String,
     pub is_error: bool,
+    /// The images it returned, decoded; the text names each one in their place.
+    pub images: Vec<Vec<u8>>,
 }
 
 /// What a connected server reports in `initialize` (`serverInfo`): title, version, icon, website.
@@ -288,7 +296,7 @@ impl McpClient {
 
     // ── Tools ──
 
-    /// Every tool from every connected server; a name offered by more than one server is dropped.
+    /// Every tool from every connected server, each offered under a name no other takes.
     pub async fn list_mcp_tools(&self) -> Vec<McpToolInfo> {
         let connected: Vec<(String, u64)> = self
             .inner
@@ -313,6 +321,7 @@ impl McpClient {
                         let definition = tool.definition();
                         McpToolInfo {
                             name: name.clone(),
+                            offered_as: name.clone(),
                             description: Some(definition.description).filter(|d| !d.is_empty()),
                             input_schema: definition.parameters,
                             server: server.clone(),
@@ -322,7 +331,7 @@ impl McpClient {
                     }),
             );
         }
-        drop_ambiguous(tools)
+        name_uniquely(tools)
     }
 
     /// Call one tool on the named server, bounded by the timeout and cancellable with [`Self::cancel_tool_call`].
@@ -757,19 +766,23 @@ fn icon_for(icons: &[Icon], dark: bool) -> Option<String> {
     chosen.or(fallback).map(|icon| icon.src.clone())
 }
 
-fn drop_ambiguous(tools: Vec<McpToolInfo>) -> Vec<McpToolInfo> {
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for tool in &tools {
-        *counts.entry(tool.name.clone()).or_default() += 1;
-    }
+/// A name an earlier server took is offered as `server_name`, in characters models accept; nameless tools go.
+fn name_uniquely(tools: Vec<McpToolInfo>) -> Vec<McpToolInfo> {
+    let mut taken: HashSet<String> = HashSet::new();
     tools
         .into_iter()
-        .filter(|tool| {
-            let unique = counts.get(&tool.name) == Some(&1) && !tool.name.is_empty();
-            if !unique {
-                tracing::warn!("tool '{}' is offered by several servers; not offered", tool.name);
+        .filter(|tool| !tool.name.is_empty())
+        .map(|mut tool| {
+            if !taken.insert(tool.name.clone()) {
+                let joined = format!("{}_{}", tool.server, tool.name);
+                tool.offered_as = joined
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+                    .take(MAX_TOOL_NAME_CHARS)
+                    .collect();
+                taken.insert(tool.offered_as.clone());
             }
-            unique
+            tool
         })
         .collect()
 }
@@ -792,9 +805,18 @@ fn flatten_result(result: &CallToolResult, max_chars: u64) -> McpToolOutput {
     {
         text = structured.to_string();
     }
+    let images = result
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Image(image) => base64::engine::general_purpose::STANDARD.decode(&image.data).ok(),
+            _ => None,
+        })
+        .collect();
     McpToolOutput {
         text: cap_chars(text, max_chars),
         is_error: result.is_error.unwrap_or(false),
+        images,
     }
 }
 
@@ -894,7 +916,8 @@ mod tests {
 
     async fn build_registry(client: &McpClient, settings: &McpSettings) -> ToolRegistry {
         let mut registry = ToolRegistry::new();
-        register_mcp_tools(&mut registry, client, settings, &BTreeSet::new(), Arc::new(Refuse)).await;
+        let store = crate::tools::testing::open_test_data().store;
+        register_mcp_tools(&mut registry, client, settings, &BTreeSet::new(), Arc::new(Refuse), &store).await;
         registry
     }
 

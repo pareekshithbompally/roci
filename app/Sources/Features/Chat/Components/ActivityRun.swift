@@ -43,7 +43,7 @@ struct ActivityRun: View {
         switch live {
         case .thinking: return String(localized: "Thinking…")
         case .tool(let call): return ToolCallTitle.title(of: call)
-        case .preparing(let call): return ToolCallTitle.preparing(call.name)
+        case .preparing(let call): return ToolCallTitle.preparing(call)
         case nil:
             let thought = steps.contains { if case .thinking = $0.step { true } else { false } }
             let count = tools.count
@@ -89,7 +89,7 @@ struct ActivityStepView: View {
             }
         case .preparing(let call):
             ActivityLabel(
-                ToolCallTitle.preparing(call.name), glyph: .symbol(ToolCallTitle.symbol(name: call.name)), running: true
+                ToolCallTitle.preparing(call), glyph: .symbol(ToolCallTitle.symbol(of: call)), running: true
             )
         case .tool(let call):
             DisclosureGroup(isExpanded: $isOpen) {

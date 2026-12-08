@@ -124,7 +124,10 @@ pub async fn commit_todo_change(
             if change.reminder_date_time.is_some()
                 && let Some(reminders) = reminders
             {
-                reminders.schedule_reminder(change, &id).await?;
+                // The to-do is saved: a reminder that can't be set doesn't undo it.
+                if let Err(error) = reminders.schedule_reminder(change, &id).await {
+                    tracing::warn!("to-do {id} saved without its reminder: {error}");
+                }
             }
             Ok(())
         }
@@ -172,7 +175,10 @@ pub async fn commit_todo_change(
                 && wanted != stored
                 && let Some(reminders) = reminders
             {
-                reminders.schedule_reminder(change, &id).await?;
+                // The to-do is saved: a reminder that can't be set doesn't undo it.
+                if let Err(error) = reminders.schedule_reminder(change, &id).await {
+                    tracing::warn!("to-do {id} saved without its reminder: {error}");
+                }
             }
             Ok(())
         }

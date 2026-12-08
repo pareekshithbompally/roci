@@ -10,19 +10,6 @@ use roci_core::events::Event;
 /// How many API events a slow subscriber may fall behind before it misses some.
 const CHANNEL_CAPACITY: usize = 256;
 
-/// A write a chat tool proposed, waiting for the user (`Backend::answer_approval`).
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct ApprovalRequest {
-    pub approval_id: String,
-    /// The chat it was proposed in.
-    pub session_id: Option<String>,
-    /// `todo` or `memory`.
-    pub kind: String,
-    /// The proposed change as JSON (`ai::tools::Proposal`), for the card.
-    pub proposal_json: String,
-}
-
 /// One event on the API's stream.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -31,10 +18,6 @@ pub enum ApiEvent {
     Core { event: Event },
     /// This subscriber fell behind and `missed` events were dropped; read what it shows again.
     Lagged { missed: u64 },
-    /// A chat tool proposed a write; the user approves or declines it.
-    ApprovalRequested { request: ApprovalRequest },
-    /// An MCP tool asks to run; answer with `Backend::answer_mcp_approval`. The call waits for the answer.
-    McpApprovalRequested { request: roci_ai::mcp::McpApprovalRequest },
     /// The calendar's events changed (the Mac app reported it): read them again.
     CalendarChanged,
     /// A meeting reminder's Record or Join & record was pressed: the app records this event (and opens its call link

@@ -50,6 +50,8 @@ fn default_config() -> String {
 #[serde(rename_all = "camelCase", default)]
 pub struct McpSettings {
     pub tool_call_timeout_seconds: u64,
+    /// How long a tool call waits for the user to allow it before it is denied.
+    pub approval_timeout_seconds: u64,
     /// Per-result character cap; `0` disables it.
     pub max_tool_output_chars: u64,
     /// Tool calls per chat turn; once reached, chat answers without tools. Counts every chat tool, not only MCP.
@@ -67,6 +69,7 @@ impl Default for McpSettings {
     fn default() -> Self {
         Self {
             tool_call_timeout_seconds: 30,
+            approval_timeout_seconds: 120,
             max_tool_output_chars: 40_000,
             max_tool_calls: DEFAULT_MAX_TOOL_CALLS,
             base_restart_delay_ms: 1_000,
@@ -82,6 +85,11 @@ impl McpSettings {
     /// At least one second, so a `0` never makes every call time out.
     pub fn tool_call_timeout(&self) -> Duration {
         Duration::from_secs(self.tool_call_timeout_seconds.max(1))
+    }
+
+    /// At least one second, as the call's own timeout.
+    pub fn approval_timeout(&self) -> Duration {
+        Duration::from_secs(self.approval_timeout_seconds.max(1))
     }
 
     /// Backoff before reconnect attempt `failures` (1-based), capped.

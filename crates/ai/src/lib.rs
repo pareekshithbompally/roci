@@ -49,6 +49,12 @@ pub enum Error {
     /// The provider sent nothing for `seconds` while the reply waited on it; `provider` is its name as the user knows it.
     #[error("{provider} didn't answer in {seconds} seconds")]
     Silent { provider: String, seconds: u64 },
+    /// The provider is limiting this key's requests for now.
+    #[error("rate limited: {0}")]
+    RateLimited(String),
+    /// The model answered with no words; `reason` is how its last call ended, as the provider said.
+    #[error("no reply (finish reason: {reason})")]
+    EmptyReply { reason: String },
     /// The run was cancelled.
     #[error("cancelled")]
     Cancelled,
@@ -72,6 +78,8 @@ impl Error {
             Error::Mcp(_) => "mcp",
             Error::InvalidInput(_) => "invalid_input",
             Error::Silent { .. } => "provider_silent",
+            Error::RateLimited(_) => "rate_limited",
+            Error::EmptyReply { .. } => "empty_reply",
             Error::Cancelled => "cancelled",
         }
     }
@@ -83,7 +91,9 @@ impl Error {
     pub fn recovery(&self) -> Option<roci_core::Recovery> {
         match self {
             Error::Core(error) => error.recovery(),
-            Error::Network(_) | Error::Silent { .. } => Some(roci_core::Recovery::Retry),
+            Error::Network(_) | Error::Silent { .. } | Error::RateLimited(_) | Error::EmptyReply { .. } => {
+                Some(roci_core::Recovery::Retry)
+            }
             Error::Unauthorized { provider, .. }
             | Error::Refused {
                 provider,

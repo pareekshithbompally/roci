@@ -34,6 +34,9 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
             String(localized: "The provider rejected the API key. Enter a new one in Settings › Providers.")
         case .network: String(localized: "Can't reach the provider. Check your connection and try again.")
         case .provider: String(localized: "The provider couldn't answer. Try again in a moment.")
+        case .providerSilent: String(localized: "The provider didn't answer in time. Try again, or pick another model.")
+        case .rateLimited: String(localized: "The provider is limiting requests right now. Try again in a moment.")
+        case .emptyReply: String(localized: "The model didn't write an answer. Try again, or pick another model.")
         case .contextTooLong:
             String(
                 localized:
@@ -73,7 +76,7 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         switch code {
         case .setupRequired: return .openSettings(.defaultModels)
         case .unauthorized: return .openSettings(.providers)
-        case .network, .provider, .invalidOutput: return .retry
+        case .network, .provider, .providerSilent, .rateLimited, .emptyReply, .invalidOutput: return .retry
         case .mcp: return .openSettings(.mcp)
         case .checksumMismatch: return .downloadAgain
         case .keychain: return .allowKeychain
@@ -92,9 +95,6 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         default: nil
         }
     }
-
-    /// Not an error state: the UI shows `text` as a setup prompt, not a failure.
-    public var isSetupPrompt: Bool { code == .setupRequired }
 
     /// The user stopped it: the UI shows nothing.
     public var isCancellation: Bool { code == .cancelled }

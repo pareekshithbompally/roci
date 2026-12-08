@@ -1,7 +1,7 @@
 //! Core's one error type. Every code is stable snake_case: the api crate passes it on as `ApiError.code`, with the
 //! error's recovery: what the user can do about it, as a fact the app turns into words and a place to go.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::models::registry::sources::AddressProblem;
 use crate::recording::MicHolder;
@@ -9,7 +9,7 @@ use crate::settings::default_models::ModelChoiceJob;
 use crate::settings::integrations::IntegrationKind;
 
 /// What the user can do about a failure.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Recovery {
     /// Add (or fix) the provider's API key in Settings › Providers.

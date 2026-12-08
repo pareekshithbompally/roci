@@ -43,3 +43,9 @@ rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a 
   through `additional_params` was probed and rejected: it replaces Rig's own `thinking` object (Sonnet 5.5 lost its
   `type: adaptive`). Clean routes: a Rig release whose catalog marks Haiku 5.5, or `Messages::with_facts` with a
   `Compat { binds_context: true, .. }` override.
+
+## Amendment, 2026-12-09: left as they are (docs/plans/chat-flow.md, T6)
+
+- The in-process llama.cpp engine runs with thinking off; llama-server models keep their own thinking switch.
+- OpenAI citation cleaning stays in the loop's `CitationFilter`. Moving it into the provider adapter changes nothing the
+  user sees, so it is not done.

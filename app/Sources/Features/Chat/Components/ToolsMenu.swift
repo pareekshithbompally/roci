@@ -8,7 +8,7 @@ struct ToolsMenu: View {
     let openSettings: (SettingsPane) -> Void
 
     /// An MCP server's tile, as its tool calls show it.
-    private static let serverSymbol = ToolCallTitle.symbol(name: "server/tool")
+    private static let serverSymbol = ToolCallTitle.mcpSymbol
 
     var body: some View {
         Menu {

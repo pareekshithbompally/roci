@@ -1,5 +1,4 @@
 import Client
-import Foundation
 import SwiftUI
 import UI
 
@@ -25,7 +24,7 @@ struct ToolCallBody: View {
                 if let output = call.output, !output.content.isEmpty {
                     outputBlock(output, failed: call.state == .failed)
                 }
-                if !parameters.isEmpty { parametersBlock }
+                if !call.arguments.isEmpty { parametersBlock }
             }
         }
     }
@@ -39,7 +38,7 @@ struct ToolCallBody: View {
                 .frame(minHeight: Control.small)
             Divider()
             CappedScroll(maxHeight: Layout.toolOutputMaxHeight) {
-                Text(Self.pretty(output.content))
+                Text(output.content)
                     .font(Typography.code)
                     .lineSpacing(Typography.codeLineSpacing)
                     .foregroundStyle(failed ? Palette.failure : Palette.primaryText)
@@ -56,8 +55,8 @@ struct ToolCallBody: View {
     private var parametersBlock: some View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
             Text("Parameters").font(Typography.label).foregroundStyle(Palette.tertiaryText)
-            parameters.enumerated().reduce(Text(verbatim: "")) { line, entry in
-                let key = Text(verbatim: entry.element.key).foregroundStyle(Palette.secondaryText)
+            call.arguments.enumerated().reduce(Text(verbatim: "")) { line, entry in
+                let key = Text(verbatim: entry.element.name).foregroundStyle(Palette.secondaryText)
                 let gap = entry.offset == 0 ? "" : Self.pairGap
                 return Text("\(line)\(gap)\(key) \(entry.element.value)")
             }
@@ -68,35 +67,4 @@ struct ToolCallBody: View {
     }
 
     private static let pairGap = "    "
-
-    /// Each argument as one line of text, by name: text as it is, a list joined, anything nested as JSON; none empty.
-    private var parameters: [(key: String, value: String)] {
-        call.input.keys.sorted().compactMap { key in
-            guard let text = Self.shown(call.input[key]) else { return nil }
-            return (key, text)
-        }
-    }
-
-    private static func shown(_ value: Any?) -> String? {
-        switch value {
-        case nil, is NSNull: return nil
-        case let text as String: return text.isEmpty ? nil : text
-        case let list as [Any]: return list.map { "\($0)" }.joined(separator: ", ")
-        case let object as [String: Any]:
-            guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
-                return nil
-            }
-            return String(decoding: data, as: UTF8.self)
-        case let other?: return "\(other)"
-        }
-    }
-
-    /// Text that parses as JSON, indented; anything else as it is.
-    private static func pretty(_ content: String) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(content.utf8), options: [.fragmentsAllowed]),
-            let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-            object is [Any] || object is [String: Any]
-        else { return content }
-        return String(decoding: data, as: UTF8.self)
-    }
 }

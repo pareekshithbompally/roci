@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -54,9 +55,9 @@ use roci_core::events::Events;
 use roci_core::search::Indexer;
 use roci_core::store::Store;
 use roci_core::transcription::meeting_live::MeetingLive;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
-use crate::events::{ApiEvent, OwnEvents};
+use crate::chat::ChatEvent;
 use crate::{ApiError, ApiResult, Backend};
 
 /// What `Backend::start` gives MCP.
@@ -65,7 +66,8 @@ pub(crate) struct McpStart<'a> {
     pub indexer: &'a Indexer,
     pub meeting_live: &'a MeetingLive,
     pub events: &'a Events,
-    pub own_events: &'a OwnEvents,
+    /// Schedules a committed to-do's reminder, as the chat's cards do.
+    pub reminders: Arc<crate::meetings::TodoReminders>,
     pub app_name: &'a str,
     pub app_version: &'a str,
     pub home_dir: PathBuf,
@@ -113,7 +115,7 @@ pub(crate) fn start_mcp(start: McpStart<'_>) -> ApiResult<McpParts> {
         registry,
         CommitAtOnce {
             store: start.store.clone(),
-            reminders: None,
+            reminders: Some(start.reminders.clone()),
         },
         start.events.clone(),
         McpServerIdentity {
@@ -140,7 +142,7 @@ pub(crate) fn start_mcp(start: McpStart<'_>) -> ApiResult<McpParts> {
     Ok(McpParts {
         client,
         host,
-        approvals: Arc::new(McpApprovals::new(start.own_events.clone())),
+        approvals: Arc::new(McpApprovals::new()),
         agents,
     })
 }
@@ -154,30 +156,65 @@ impl LiveTranscript for LiveTail {
     }
 }
 
-/// MCP tool calls waiting for the user's answer: each asks with `ApiEvent::McpApprovalRequested` and waits.
+/// MCP tool calls waiting for the user's answer, by call id; each reply asks for its own (`ReplyApprover`).
 pub(crate) struct McpApprovals {
-    events: OwnEvents,
     waiting: Mutex<HashMap<String, oneshot::Sender<McpDecision>>>,
 }
 
 impl McpApprovals {
-    fn new(events: OwnEvents) -> Self {
+    fn new() -> Self {
         Self {
-            events,
             waiting: Mutex::default(),
         }
     }
 }
 
-impl McpApprover for McpApprovals {
+/// A reply's MCP approvals, asked on its own stream: unanswered within `limit` or stopped, denied and withdrawn.
+pub(crate) struct ReplyApprover {
+    pub(crate) approvals: Arc<McpApprovals>,
+    pub(crate) sender: mpsc::Sender<ChatEvent>,
+    pub(crate) limit: Duration,
+}
+
+impl McpApprover for ReplyApprover {
     fn ask_mcp_tool(&self, request: McpApprovalRequest) -> BoxFuture<'_, McpDecision> {
         Box::pin(async move {
             let (answer, answered) = oneshot::channel();
-            self.waiting.lock().insert(request.call_id.clone(), answer);
-            self.events.send_event(ApiEvent::McpApprovalRequested { request });
-            // A dropped answer (the app went away) runs nothing.
-            answered.await.unwrap_or(McpDecision::Deny)
+            let call_id = request.call_id.clone();
+            self.approvals.waiting.lock().insert(call_id.clone(), answer);
+            let mut pending = PendingApproval {
+                approver: self,
+                call_id,
+                settled: false,
+            };
+            let _ = self.sender.send(ChatEvent::ApprovalNeeded { request }).await;
+            match tokio::time::timeout(self.limit, answered).await {
+                Ok(Ok(decision)) => {
+                    pending.settled = true;
+                    decision
+                }
+                _ => McpDecision::Deny,
+            }
         })
+    }
+}
+
+/// An approval still out; dropped unanswered (timed out, or the reply stopped), it is removed and withdrawn.
+struct PendingApproval<'a> {
+    approver: &'a ReplyApprover,
+    call_id: String,
+    settled: bool,
+}
+
+impl Drop for PendingApproval<'_> {
+    fn drop(&mut self) {
+        if self.settled {
+            return;
+        }
+        self.approver.approvals.waiting.lock().remove(&self.call_id);
+        let _ = self.approver.sender.try_send(ChatEvent::ApprovalWithdrawn {
+            call_id: std::mem::take(&mut self.call_id),
+        });
     }
 }
 
@@ -294,8 +331,28 @@ pub fn run_mcp_relay(app_data: &Path, launch_app: impl Fn() -> roci_ai::Result<(
 }
 
 #[cfg(test)]
-mod shell_tests {
+mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unanswered_approval_is_denied_after_the_limit_and_withdrawn() {
+        let (sender, mut stream) = mpsc::channel(8);
+        let approver = ReplyApprover {
+            approvals: Arc::new(McpApprovals::new()),
+            sender,
+            limit: Duration::from_secs(120),
+        };
+        let request = McpApprovalRequest {
+            call_id: "c1".into(),
+            tool_name: "web_search".into(),
+            server_name: "Exa".into(),
+            args_preview: "{}".into(),
+        };
+        assert_eq!(approver.ask_mcp_tool(request).await, McpDecision::Deny);
+        assert!(matches!(stream.recv().await, Some(ChatEvent::ApprovalNeeded { .. })));
+        assert!(matches!(stream.recv().await, Some(ChatEvent::ApprovalWithdrawn { call_id }) if call_id == "c1"));
+        assert!(approver.approvals.waiting.lock().is_empty());
+    }
 
     // T1: the copied command pastes as itself: plain parts as they are, a path with spaces, quotes or `$` quoted.
     #[test]

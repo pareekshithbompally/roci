@@ -18,8 +18,10 @@ struct ReplyView: View {
     let isOpen: (String) -> Binding<Bool>
     let onReadAloud: () -> Void
     let onSuggestion: (String) -> Void
-    /// Continues a reply that stopped at the tool call limit: the chat's last reply only, nil on earlier ones.
+    /// Continues a reply that stopped at a limit: the chat's last reply only, nil on earlier ones.
     let onContinue: (() -> Void)?
+    /// What a failed reply's error offers, as its button (open its Settings pane, or ask again); nil offers none.
+    let recoveryAction: (Recovery) -> (title: String, run: () -> Void)?
 
     var body: some View {
         var shown = turn
@@ -39,8 +41,12 @@ struct ReplyView: View {
                 }
             }
             // A failed reply shows what it did, then why it stopped: the same live and reloaded.
-            if let error = turn.error { FailureNote(error) }
-            if !turn.isStreaming, turn.callLimitReached { CallLimitNote(onContinue: onContinue) }
+            if let error = turn.error {
+                FailureNote(error.text, action: recoveryAction(error.recovery))
+            }
+            if !turn.isStreaming, let stop = limitReached {
+                LimitNote(reason: stop, onContinue: onContinue)
+            }
             if !turn.isStreaming, turn.error == nil, !turn.text.isEmpty {
                 ReplyActionBar(
                     turn: turn, modelTitle: model.title, suggestions: suggestions, readAloud: readAloud,
@@ -48,6 +54,13 @@ struct ReplyView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Why the reply stopped short, when it hit a limit.
+    private var limitReached: String? {
+        if turn.callLimitReached { return ReplyWords.callLimitReached }
+        if turn.lengthLimitReached { return ReplyWords.lengthLimitReached }
+        return nil
     }
 
     /// The model's logo (a light running round it while it works) and its name; before anything of the reply shows,
@@ -79,13 +92,14 @@ struct ReplyView: View {
     }
 }
 
-/// Under a reply that spent its turn's tool calls: why it stopped, and on the last reply a way to go on.
-private struct CallLimitNote: View {
+/// Under a reply that stopped at a limit (its tool calls, the model's output): why, and on the last reply a way on.
+private struct LimitNote: View {
+    let reason: String
     let onContinue: (() -> Void)?
 
     var body: some View {
         HStack(spacing: Spacing.small) {
-            Label(ReplyWords.callLimitReached, systemImage: "hand.raised")
+            Label(reason, systemImage: "hand.raised")
                 .font(Typography.callout)
                 .foregroundStyle(Palette.secondaryText)
             if let onContinue {

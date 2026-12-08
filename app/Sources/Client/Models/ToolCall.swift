@@ -8,8 +8,10 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
 
     public var id: String
     public var name: String
-    /// The call's arguments as JSON text.
-    public var inputJson: String
+    /// What it did and on what, as Rust read it, for its title.
+    public var activity: Activity
+    /// Its arguments, each as text.
+    public var arguments: [Argument]
     public var state: State
     /// What it returned: nil while it runs and when it was stopped.
     public var output: Output?
@@ -25,18 +27,38 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         }
     }
 
-    public init(id: String, name: String, inputJson: String, state: State = .running, output: Output? = nil) {
+    /// What a call did (`find.meetings`, `web_search`, `mcp`, …) and on what: a query, title, site, limit or server.
+    public struct Activity: Sendable, Hashable {
+        public var key: String
+        public var subject: String?
+
+        public init(key: String, subject: String? = nil) {
+            self.key = key
+            self.subject = subject
+        }
+    }
+
+    public struct Argument: Sendable, Hashable {
+        public var name: String
+        public var value: String
+
+        public init(name: String, value: String) {
+            self.name = name
+            self.value = value
+        }
+    }
+
+    public init(
+        id: String, name: String, activity: Activity? = nil, arguments: [Argument] = [], state: State = .running,
+        output: Output? = nil
+    ) {
         self.id = id
         self.name = name
-        self.inputJson = inputJson
+        self.activity = activity ?? Activity(key: name)
+        self.arguments = arguments
         self.state = state
         self.output = output
     }
 
     public var isRunning: Bool { state == .running }
-
-    /// The call's arguments, decoded.
-    public var input: [String: Any] {
-        (try? JSONSerialization.jsonObject(with: Data(inputJson.utf8))) as? [String: Any] ?? [:]
-    }
 }

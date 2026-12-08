@@ -190,8 +190,10 @@ impl Backend {
 
         // The totals are the reply's own: the tools it would be sent, as `start_run` sends them.
         let searches = web_search.on && web_search.available;
+        // The menu only counts the tools: none runs, so nothing reads its approvals.
+        let (unread, _) = tokio::sync::mpsc::channel(1);
         let (sent, _, _) = self
-            .build_chat_tools(takes_tools, searches, settings, is_memory_on(settings))
+            .build_chat_tools(takes_tools, searches, settings, is_memory_on(settings), unread)
             .await?;
         let tools_on = sent.list_tools().len() + usize::from(searches);
         Ok(ChatToolsMenu {

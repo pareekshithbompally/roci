@@ -33,10 +33,10 @@ import UI
         let client = MockClient()
         client.update {
             $0.chatScript = [
-                .reasoningDelta("Looking"), .toolCall(ToolCall(id: "c1", name: "find", inputJson: #"{"q":"x"}"#)),
+                .reasoningDelta("Looking"), .toolCall(ToolCall(id: "c1", name: "find", arguments: [.init(name: "q", value: "x")])),
                 .toolCall(
                     ToolCall(
-                        id: "c1", name: "find", inputJson: #"{"q":"x"}"#, state: .done,
+                        id: "c1", name: "find", arguments: [.init(name: "q", value: "x")], state: .done,
                         output: .init(content: "1 meeting", meta: ToolResultMeta(toolName: "find", executionMs: 12)))),
                 .textDelta("Found it."), .sourcesFound([WebSource(url: "https://example.com", title: "Example")]),
             ]
@@ -46,7 +46,7 @@ import UI
         let reply = model.turns.last
         #expect(reply?.text == "Found it.")
         #expect(reply?.toolCalls.first?.output?.meta?.executionMs == 12)
-        #expect(reply?.toolCalls.first?.input["q"] as? String == "x")
+        #expect(reply?.toolCalls.first?.arguments.first?.value == "x")
         #expect(reply?.sources.compactMap(\.webURL?.absoluteString) == ["https://example.com"])
         #expect(reply?.parts.contains(.reasoning("Looking")) == true)
     }
@@ -84,7 +84,7 @@ import UI
         let live = LiveReply(keepsTime: false)
         live.receive(.modelLoad(ModelLoad(stage: .weights, percent: 40)))
         #expect(live.load?.percent == 40)
-        live.receive(.toolCallPreparing(key: "1.0", name: "web_search"))
+        live.receive(.toolCallPreparing(key: "1.0", name: "web_search", activity: .init(key: "web_search")))
         let turn = ChatTurn(id: "t", isUser: false, parts: [])
         let steps = turn.segments(showingTools: true, preparing: live.preparing)
         #expect(steps.count == 1)
@@ -182,16 +182,17 @@ import UI
         model.stop()
     }
 
-    @Test func approvalsArriveAndAreAnswered() async throws {
-        let client = MockClient()
-        let model = ChatViewModel(client: client)
+    @Test func aWaitingProposalLoadsWithItsChatAndStaysAsSavedOnceAnswered() async throws {
+        let client = MockClient.demo()
+        let request = ApprovalRequest(
+            approvalId: "a1", sessionId: "chat-launch", proposal: Proposal(kind: .todo, action: .create, text: "Ship"))
+        client.update { $0.chats["chat-launch"]?.proposals = [request] }
+        let model = ChatViewModel(client: client, sessionId: "chat-launch")
         await model.start()
-        let request = ApprovalRequest(approvalId: "a1", kind: "todo", proposalJson: "{}")
-        client.send(.approvalRequested(request))
-        while model.approvals.isEmpty { await Task.yield() }
+        #expect(model.approvals == [request])
         await model.answer(request, approved: true)
-        #expect(model.approvals.isEmpty)
-        #expect(client.state.calls.contains("answerApproval"))
+        #expect(model.approvals == [request])
+        #expect(model.approvalProgress["a1"] == .saved)
         model.stop()
     }
 
@@ -234,9 +235,9 @@ import UI
     @Test func replyPartsGroupIntoRuns() {
         let view = ResultView.stats(title: "T", source: .init(name: "s"), stats: [], asOf: nil)
         let shown = ToolCall(
-            id: "c2", name: "show", inputJson: "{}", state: .done,
+            id: "c2", name: "show", state: .done,
             output: .init(content: "", meta: ToolResultMeta(toolName: "show", view: view)))
-        let find = ToolCall(id: "c1", name: "find", inputJson: "{}")
+        let find = ToolCall(id: "c1", name: "find")
         let turn = ChatTurn(
             id: "r", isUser: false,
             parts: [.reasoning("a"), .reasoning("b"), .tool(find), .text("x"), .text("y"), .tool(shown)])

@@ -8,6 +8,8 @@ public struct Chat: Sendable, Hashable, Identifiable {
     public var messages: [ChatMessage]
     /// The model the chat keeps, as Rust decides it; nil until a reply has gone through.
     public var model: ModelRef?
+    /// The writes its replies proposed that still wait for an answer.
+    public var proposals: [ApprovalRequest]
 
     public init(
         id: String,
@@ -15,7 +17,8 @@ public struct Chat: Sendable, Hashable, Identifiable {
         meetingId: String? = nil,
         lastMessageAt: Date,
         messages: [ChatMessage],
-        model: ModelRef? = nil
+        model: ModelRef? = nil,
+        proposals: [ApprovalRequest] = []
     ) {
         self.id = id
         self.title = title
@@ -23,5 +26,6 @@ public struct Chat: Sendable, Hashable, Identifiable {
         self.lastMessageAt = lastMessageAt
         self.messages = messages
         self.model = model
+        self.proposals = proposals
     }
 }

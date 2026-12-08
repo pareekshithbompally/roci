@@ -16,12 +16,14 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var tokensPerSecond: Double?
     /// The reply spent its turn's tool calls: the chat offers to continue.
     public var callLimitReached = false
+    /// The reply stopped at the model's output limit: the chat offers to continue.
+    public var lengthLimitReached = false
     /// What the reply drew on, one entry each, grouped by kind (the saved message's; none while it streams).
     public var sources: [ReplySource] = []
     public var createdAt: Date
     public var suggestions: [String] = []
     /// The failure a reply ended with; its parts are what it did before.
-    public var error: String?
+    public var error: ClientError?
     public var isStreaming = false
     /// The meetings @-mentioned with it, as they are now; one missing was deleted.
     public var mentions: [Meeting] = []
@@ -65,6 +67,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         usage = message.usage
         tokensPerSecond = message.tokensPerSecond
         callLimitReached = message.callLimitReached
+        lengthLimitReached = message.lengthLimitReached
         sources = message.sources
         createdAt = message.createdAt
         suggestions = message.suggestions

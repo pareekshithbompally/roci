@@ -11,11 +11,12 @@ extension ChatMessage {
             provider: value.provider,
             model: value.model,
             createdAt: Date(unixMs: value.createdAt),
-            error: value.error,
+            error: value.error.map(ClientError.init),
             suggestions: value.suggestions,
             usage: value.usage.map(TokenUsage.init),
             tokensPerSecond: value.tokensPerSecond,
             callLimitReached: value.callLimitReached,
+            lengthLimitReached: value.lengthLimitReached,
             sources: value.sources.map(ReplySource.init)
         )
     }
@@ -53,7 +54,9 @@ extension ChatPart {
 extension ToolCall {
     init(_ value: Bindings.ToolCallPart) {
         self.init(
-            id: value.id, name: value.name, inputJson: value.inputJson, state: State(value.state),
+            id: value.id, name: value.name,
+            activity: Activity(value.activity),
+            arguments: value.arguments.map { Argument(name: $0.name, value: $0.value) }, state: State(value.state),
             output: value.output.map { Output(content: $0.content, meta: $0.meta.map(ToolResultMeta.init)) })
     }
 }
@@ -121,8 +124,12 @@ extension ChatEvent {
         case .toolCall(let call): self = .toolCall(ToolCall(call))
         case .sourcesFound(let sources): self = .sourcesFound(sources.map(WebSource.init))
         case .modelLoad(let load): self = .modelLoad(ModelLoad(load))
-        case .toolCallPreparing(let key, let name): self = .toolCallPreparing(key: key, name: name)
+        case .toolCallPreparing(let key, let name, let activity):
+            self = .toolCallPreparing(key: key, name: name, activity: ToolCall.Activity(activity))
         case .toolCallPrepared(let key): self = .toolCallPrepared(key: key)
+        case .proposed(let request): self = .proposed(ApprovalRequest(request))
+        case .approvalNeeded(let request): self = .approvalNeeded(McpApprovalRequest(request))
+        case .approvalWithdrawn(let callId): self = .approvalWithdrawn(callId: callId)
         case .finished(let message): self = .finished(ChatMessage(message))
         case .suggestions(let messageId, let suggestions): self = .suggestions(messageId: messageId, suggestions)
         case .stopped(let message): self = .stopped(ChatMessage(message))
@@ -141,5 +148,11 @@ extension ModelLoad {
             case .loaded: .loaded
             }
         self.init(stage: stage, percent: value.percent.map(Int.init))
+    }
+}
+
+extension ToolCall.Activity {
+    init(_ value: Bindings.ToolActivity) {
+        self.init(key: value.key, subject: value.subject)
     }
 }

@@ -11,11 +11,13 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use roci_core::store::Store;
+use serde_json::{Map, Value, json};
 
 use super::client::{McpClient, McpToolInfo};
 use super::config::McpSettings;
-use crate::tools::{AgentTool, ToolContext, ToolRegistry, ToolResult, ToolResultMeta, fail, ok};
+use crate::providers::save_image_asset;
+use crate::tools::{AgentTool, GeneratedImage, ToolContext, ToolRegistry, ToolResult, ToolResultMeta, fail, ok};
 use crate::{Error, Result};
 
 /// Characters of tool arguments shown in the approval prompt.
@@ -98,11 +100,32 @@ struct McpAgentTool {
     info: McpToolInfo,
     client: McpClient,
     gate: Arc<ApprovalGate>,
+    /// Where an image it returns is saved, to be shown where it ran.
+    store: Store,
+}
+
+impl McpAgentTool {
+    /// Saves an image the tool returned, to be shown where it ran; one that can't be saved is left out.
+    async fn save_image(&self, bytes: &[u8]) -> Option<GeneratedImage> {
+        let meta = json!({ "server": self.info.server, "tool": self.info.name });
+        match save_image_asset(&self.store, bytes, meta).await {
+            Ok(saved) => Some(GeneratedImage {
+                media_type: saved.media_type.into(),
+                path: saved.app_path,
+                alt: format!("{} · {}", self.info.server, self.info.name),
+            }),
+            Err(error) => {
+                tracing::warn!("{} returned an image that wasn't saved: {error}", self.info.name);
+                None
+            }
+        }
+    }
 }
 
 impl AgentTool for McpAgentTool {
+    #[expect(clippy::misnamed_getters, reason = "the model calls it by its offered name, not its name on the server")]
     fn name(&self) -> &str {
-        &self.info.name
+        &self.info.offered_as
     }
 
     fn description(&self) -> String {
@@ -134,11 +157,14 @@ impl AgentTool for McpAgentTool {
                         other => other.to_string(),
                     },
                 })?;
-            Ok(if output.is_error {
-                fail(output.text)
-            } else {
-                ok(output.text, ToolResultMeta::default())
-            })
+            if output.is_error {
+                return Ok(fail(output.text));
+            }
+            let image = match output.images.first() {
+                Some(bytes) => self.save_image(bytes).await,
+                None => None,
+            };
+            Ok(ok(output.text, ToolResultMeta { image, ..ToolResultMeta::default() }))
         })
     }
 
@@ -190,7 +216,7 @@ fn read_mcp_tool_parameters(tool: &McpToolInfo) -> Value {
 
 /// What a tool costs each message it is sent with, in tokens, as the model is sent it.
 pub fn estimate_mcp_tool_tokens(tool: &McpToolInfo) -> usize {
-    crate::tools::estimate_schema_tokens(&tool.name, &describe_mcp_tool(tool), &read_mcp_tool_parameters(tool))
+    crate::tools::estimate_schema_tokens(&tool.offered_as, &describe_mcp_tool(tool), &read_mcp_tool_parameters(tool))
 }
 
 /// Connected MCP tools minus those switched off (`disabled_keys`, by [`make_mcp_tool_key`]) and those only a screen may
@@ -201,6 +227,7 @@ pub async fn load_mcp_tools(
     settings: &McpSettings,
     disabled_keys: &BTreeSet<String>,
     approver: Arc<dyn McpApprover>,
+    store: &Store,
 ) -> Vec<Arc<dyn AgentTool>> {
     let gate = Arc::new(ApprovalGate {
         allow_all: settings.allow_all_tools,
@@ -215,7 +242,7 @@ pub async fn load_mcp_tools(
         .filter(|tool| !disabled_keys.contains(&make_mcp_tool_key(&tool.server, &tool.name)))
         .filter(|tool| !tool.app_only)
         .filter(|tool| {
-            let clashes = reserved_names.contains(&tool.name);
+            let clashes = reserved_names.contains(&tool.offered_as);
             if clashes {
                 tracing::warn!("Skipping tool that shadows a built-in: {}/{}", tool.server, tool.name);
             }
@@ -226,6 +253,7 @@ pub async fn load_mcp_tools(
                 info,
                 client: client.clone(),
                 gate: Arc::clone(&gate),
+                store: store.clone(),
             }) as Arc<dyn AgentTool>
         })
         .collect()
@@ -238,9 +266,10 @@ pub async fn register_mcp_tools(
     settings: &McpSettings,
     disabled_keys: &BTreeSet<String>,
     approver: Arc<dyn McpApprover>,
+    store: &Store,
 ) {
     let reserved: BTreeSet<String> = registry.list_tool_names().into_iter().collect();
-    for tool in load_mcp_tools(client, &reserved, settings, disabled_keys, approver).await {
+    for tool in load_mcp_tools(client, &reserved, settings, disabled_keys, approver, store).await {
         if let Err(error) = registry.register_tool(tool) {
             tracing::warn!("MCP tool not added: {error}");
         }

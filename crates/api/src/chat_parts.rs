@@ -9,6 +9,10 @@ use roci_core::sessions::chats::{ChatMessageRow, ChatSessionResult};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::ApiError;
+use crate::approvals::ApprovalRequest;
+use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pretty_output, read_activity};
+
 /// What a tool call stopped before it finished is saved with (`output-error`): the model reads it on the next turn, and
 /// the app shows the call as stopped instead of still running.
 pub(crate) const STOPPED_TOOL_TEXT: &str = "Stopped before it finished.";
@@ -25,8 +29,8 @@ pub struct ChatMessageView {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub created_at: i64,
-    /// The failure a reply ended with; its parts are what it did before it failed.
-    pub error: Option<String>,
+    /// The failure a reply ended with, as it was raised; its parts are what it did before it failed.
+    pub error: Option<ApiError>,
     /// Follow-up questions offered under the last reply.
     pub suggestions: Vec<String>,
     pub usage: Option<TokenUsage>,
@@ -34,6 +38,8 @@ pub struct ChatMessageView {
     pub tokens_per_second: Option<f64>,
     /// The reply spent its turn's tool calls and answered without the rest: the chat offers to continue.
     pub call_limit_reached: bool,
+    /// The reply stopped at the model's output limit: the chat offers to continue.
+    pub length_limit_reached: bool,
     /// What the reply drew on, one entry each, grouped by kind.
     pub sources: Vec<ReplySource>,
     /// What the window held after the reply's last model call, when it was measured.
@@ -176,6 +182,10 @@ pub struct ToolCallPart {
     pub name: String,
     /// Its arguments as JSON text.
     pub input_json: String,
+    /// What it did and on what, for its title.
+    pub activity: ToolActivity,
+    /// Its arguments as its row lists them.
+    pub arguments: Vec<ToolArgument>,
     pub state: ToolState,
     /// What it returned: absent while it runs and when it was stopped.
     pub output: Option<ToolOutput>,
@@ -192,7 +202,7 @@ pub enum ToolState {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ToolOutput {
-    /// What the model read (the failure's text for a failed call).
+    /// What the model read (the failure's text for a failed call), JSON indented.
     pub content: String,
     /// What only the app shows: citations, an image, a view, the meetings a find returned.
     pub meta: Option<ToolResultMeta>,
@@ -208,6 +218,8 @@ pub struct ChatThread {
     pub messages: Vec<ChatMessageView>,
     /// The model the chat keeps (`fixes_model`); None until a reply has gone through.
     pub model: Option<ModelRef>,
+    /// The cards its replies proposed that still wait for an answer.
+    pub proposals: Vec<ApprovalRequest>,
 }
 
 impl From<ChatSessionResult> for ChatThread {
@@ -218,6 +230,7 @@ impl From<ChatSessionResult> for ChatThread {
             meeting_id: chat.meeting_id.map(|id| id.0),
             last_message_at: chat.last_message_at,
             model: None,
+            proposals: Vec::new(),
             messages: chat.messages.iter().map(read_row).collect(),
         }
         .with_model()
@@ -264,7 +277,7 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
     let text_of = |key: &str| metadata.get(key).and_then(Value::as_str).map(str::to_string);
     let mut shown = read_parts(parts);
     let is_error = metadata.get("isError").and_then(Value::as_bool) == Some(true);
-    let error = match (is_error, text_of("error")) {
+    let message = match (is_error, text_of("error")) {
         (true, Some(error)) => Some(error),
         // A failure saved before failed replies kept their work: its only text is the failure.
         (true, None) => {
@@ -274,6 +287,12 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
         }
         (false, _) => None,
     };
+    // A failure saved before codes were kept reads as the provider's.
+    let error = message.map(|message| ApiError {
+        code: text_of("errorCode").unwrap_or_else(|| "provider".into()),
+        message,
+        recovery: metadata.get("recovery").and_then(|r| serde_json::from_value(r.clone()).ok()),
+    });
     ChatMessageView {
         id: id.to_string(),
         role: role.to_string(),
@@ -296,6 +315,10 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
             .get("callLimitReached")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        length_limit_reached: metadata
+            .get("lengthLimitReached")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         sources: list_sources(&shown),
         parts: shown,
     }
@@ -316,11 +339,12 @@ pub fn read_tool(part: &Value) -> Option<ToolCallPart> {
         Some("output-available") => {
             let failed = output.and_then(|o| o.get("isError")).and_then(Value::as_bool) == Some(true);
             let shown = ToolOutput {
-                content: output
-                    .and_then(|o| o.get("content"))
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
+                content: make_pretty_output(
+                    output
+                        .and_then(|o| o.get("content"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default(),
+                ),
                 meta: output
                     .and_then(|o| o.get("meta"))
                     .and_then(|meta| serde_json::from_value(meta.clone()).ok()),
@@ -337,10 +361,14 @@ pub fn read_tool(part: &Value) -> Option<ToolCallPart> {
         ),
         _ => (ToolState::Running, None),
     };
+    let input = part.get("input").cloned().unwrap_or_else(|| json!({}));
+    let server = part.get("server").and_then(Value::as_str);
     Some(ToolCallPart {
         id,
         name: name.to_string(),
-        input_json: part.get("input").map_or_else(|| "{}".into(), Value::to_string),
+        input_json: input.to_string(),
+        activity: read_activity(name, &input, output.as_ref().and_then(|o| o.meta.as_ref()), server),
+        arguments: list_arguments(&input),
         state,
         output,
     })
@@ -531,7 +559,10 @@ mod tests {
             &[json!({ "type": "text", "text": "The provider refused the key." })],
             &json!({ "isError": true }),
         );
-        assert_eq!(old_failure.error.as_deref(), Some("The provider refused the key."));
+        assert_eq!(
+            old_failure.error.as_ref().map(|e| e.message.as_str()),
+            Some("The provider refused the key.")
+        );
         assert!(old_failure.parts.is_empty() && old_failure.text.is_empty());
     }
 }

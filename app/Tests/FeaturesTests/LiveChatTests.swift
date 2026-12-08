@@ -64,7 +64,7 @@ struct LiveChatTests {
         let reply = try #require(chat.turns.last)
         print("reply:", reply.text)
         for call in reply.toolCalls {
-            print("tool:", call.name, call.inputJson, "state:", call.state)
+            print("tool:", call.name, call.arguments, "state:", call.state)
             if call.state != .done { print("  output:", call.output?.content.prefix(300) ?? "none") }
         }
         print("failure:", String(describing: chat.failure))
@@ -98,7 +98,7 @@ struct LiveChatTests {
             switch event {
             case .toolCall(let call) where call.isRunning:
                 open.insert(call.id)
-                log.append("started \(call.id) \(call.name) \(call.inputJson)")
+                log.append("started \(call.id) \(call.name) \(call.arguments)")
             case .toolCall(let call):
                 open.remove(call.id)
                 log.append("finished \(call.id) \(call.name) \(call.state) \(call.output?.content.prefix(120) ?? "")")

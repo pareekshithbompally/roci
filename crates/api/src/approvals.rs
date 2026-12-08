@@ -1,112 +1,233 @@
-//! Writes a chat tool proposes (a to-do, a memory): as the old chat did, the tool answers `Proposed` at once and tells
-//! the model the user confirms it on a card; the card is `Event::ApprovalRequested`, and the user's answer
-//! (`Backend::answer_approval`) commits the write or drops it. Waiting inside the tool call instead would run into the
-//! tool bridge's timeout while the user reads the card.
+//! Writes a chat tool proposes: a card on the reply's stream (`ChatEvent::Proposed`), kept with its chat until answered.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use roci_ai::tools::suggest_memory::{MemoryAction, commit_memory_change, is_same_memory};
-use roci_ai::tools::suggest_todo::commit_todo_change;
+use roci_ai::tools::suggest_todo::{TodoAction, commit_todo_change};
 use roci_ai::tools::{Approval, Decision, Proposal};
 use roci_core::sessions::SessionId;
 use roci_core::store::Store;
+use serde::Serialize;
+use tokio::sync::mpsc;
 
-use crate::events::{ApiEvent, ApprovalRequest, OwnEvents};
+use crate::chat::ChatEvent;
+use crate::meetings::{TodoReminders, read_local_time};
 use crate::{ApiError, ApiResult, Backend};
+
+/// A proposed write waiting for the user, as its card shows it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ApprovalRequest {
+    pub approval_id: String,
+    /// The chat it was proposed in.
+    pub session_id: Option<String>,
+    pub proposal: ProposalView,
+}
+
+/// What a proposal writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposalKind {
+    Todo,
+    Memory,
+}
+
+/// What a proposal does to it: delete is a to-do's, forget a memory's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposalAction {
+    Create,
+    Update,
+    Delete,
+    Forget,
+}
+
+/// What a write proposes, flat for its card.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ProposalView {
+    pub kind: ProposalKind,
+    pub action: ProposalAction,
+    pub text: String,
+    pub original_text: Option<String>,
+    pub due_date: Option<String>,
+    /// When its reminder fires (Unix ms).
+    pub reminder_at: Option<i64>,
+    pub owner: Option<String>,
+    pub done: Option<bool>,
+    pub meeting_title: Option<String>,
+    /// A memory's subject: its name.
+    pub about_name: Option<String>,
+    /// A memory's subject: its kind (`person`, `project`, …).
+    pub about_kind: Option<String>,
+}
+
+impl From<&Proposal> for ProposalView {
+    fn from(proposal: &Proposal) -> Self {
+        match proposal {
+            Proposal::Todo(change) => Self {
+                kind: ProposalKind::Todo,
+                action: match change.action {
+                    TodoAction::Create => ProposalAction::Create,
+                    TodoAction::Update => ProposalAction::Update,
+                    TodoAction::Delete => ProposalAction::Delete,
+                },
+                text: change.text.clone(),
+                original_text: change.original_text.clone(),
+                due_date: change.due_date.clone(),
+                reminder_at: change.reminder_date_time.as_deref().and_then(read_local_time),
+                owner: change.owner.clone(),
+                done: change.done,
+                meeting_title: change.meeting_title.clone(),
+                about_name: None,
+                about_kind: None,
+            },
+            Proposal::Memory(change) => Self {
+                kind: ProposalKind::Memory,
+                action: match change.action {
+                    MemoryAction::Create => ProposalAction::Create,
+                    MemoryAction::Update => ProposalAction::Update,
+                    MemoryAction::Forget => ProposalAction::Forget,
+                },
+                text: change.text.clone(),
+                original_text: change.original_text.clone(),
+                due_date: None,
+                reminder_at: None,
+                owner: None,
+                done: None,
+                meeting_title: None,
+                about_name: change.about.as_ref().map(|(name, _)| name.clone()),
+                about_kind: change.about.as_ref().map(|(_, kind)| kind.clone()),
+            },
+        }
+    }
+}
 
 struct Waiting {
     proposal: Proposal,
     session_id: Option<SessionId>,
 }
 
-/// The proposals waiting for the user, and the memories they declined this run.
+/// The proposals waiting for the user, oldest first, and the memories they declined this run.
 pub(crate) struct ChatApprovals {
     store: Store,
-    events: OwnEvents,
-    waiting: Mutex<HashMap<String, Waiting>>,
+    reminders: Arc<TodoReminders>,
+    waiting: Mutex<Vec<(String, Waiting)>>,
     declined: Mutex<HashSet<String>>,
 }
 
 impl ChatApprovals {
-    pub(crate) fn new(store: Store, events: OwnEvents) -> Self {
+    pub(crate) fn new(store: Store, reminders: Arc<TodoReminders>) -> Self {
         Self {
             store,
-            events,
+            reminders,
             waiting: Mutex::default(),
             declined: Mutex::default(),
         }
     }
 
-    /// The user's answer: approved, the write is committed; declined, it is dropped (a declined memory isn't proposed
-    /// again this run).
-    async fn answer(&self, approval_id: &str, approved: bool, edited_text: Option<String>) -> ApiResult<()> {
-        let mut waiting = self
-            .waiting
+    /// Keeps a proposal waiting for its answer, and returns its card.
+    fn register(&self, proposal: &Proposal, session_id: Option<&SessionId>) -> ApprovalRequest {
+        let approval_id = roci_core::new_id();
+        self.waiting.lock().push((
+            approval_id.clone(),
+            Waiting {
+                proposal: proposal.clone(),
+                session_id: session_id.cloned(),
+            },
+        ));
+        ApprovalRequest {
+            approval_id,
+            session_id: session_id.map(ToString::to_string),
+            proposal: proposal.into(),
+        }
+    }
+
+    /// The cards still waiting in chat `session_id`.
+    pub(crate) fn list_waiting(&self, session_id: &str) -> Vec<ApprovalRequest> {
+        self.waiting
             .lock()
-            .remove(approval_id)
-            .ok_or_else(|| ApiError::new("not_found", format!("no proposal {approval_id} is waiting")))?;
+            .iter()
+            .filter(|(_, waiting)| waiting.session_id.as_ref().is_some_and(|id| id.0 == session_id))
+            .map(|(approval_id, waiting)| ApprovalRequest {
+                approval_id: approval_id.clone(),
+                session_id: Some(session_id.to_owned()),
+                proposal: (&waiting.proposal).into(),
+            })
+            .collect()
+    }
+
+    /// Approved, the write is committed; declined, it is dropped; a failed commit keeps it waiting for another try.
+    async fn answer(&self, approval_id: &str, approved: bool, edited_text: Option<String>) -> ApiResult<()> {
+        let mut waiting = {
+            let mut list = self.waiting.lock();
+            let index = list
+                .iter()
+                .position(|(id, _)| id == approval_id)
+                .ok_or_else(|| ApiError::new("not_found", format!("no proposal {approval_id} is waiting")))?;
+            list.remove(index).1
+        };
         if let Some(text) = edited_text.filter(|t| !t.trim().is_empty()) {
             match &mut waiting.proposal {
                 Proposal::Todo(change) => change.text = text,
                 Proposal::Memory(change) => change.text = text,
             }
         }
-        match (&waiting.proposal, approved) {
-            (Proposal::Todo(change), true) => commit_todo_change(&self.store, change, None).await?,
-            (Proposal::Memory(change), true) => commit_memory_change(&self.store, change).await?,
+        let committed = match (&waiting.proposal, approved) {
+            (Proposal::Todo(change), true) => {
+                commit_todo_change(&self.store, change, Some(self.reminders.as_ref())).await
+            }
+            (Proposal::Memory(change), true) => commit_memory_change(&self.store, change).await,
             (Proposal::Memory(change), false) if change.action != MemoryAction::Forget => {
                 self.declined.lock().insert(change.text.trim().to_lowercase());
+                Ok(())
             }
-            (_, false) => {}
+            (_, false) => Ok(()),
+        };
+        if let Err(error) = committed {
+            self.waiting.lock().push((approval_id.to_owned(), waiting));
+            return Err(error.into());
         }
         Ok(())
     }
 }
 
-impl Approval for ChatApprovals {
+/// A reply's proposals: kept with the chat's waiting cards and shown on the reply's own stream.
+pub(crate) struct ReplyApproval {
+    pub(crate) approvals: Arc<ChatApprovals>,
+    pub(crate) sender: mpsc::Sender<ChatEvent>,
+}
+
+impl Approval for ReplyApproval {
     fn ask<'a>(
         &'a self,
         proposal: &'a Proposal,
         session_id: Option<&'a SessionId>,
     ) -> BoxFuture<'a, roci_ai::Result<Decision>> {
         Box::pin(async move {
-            let approval_id = roci_core::new_id();
-            let kind = match proposal {
-                Proposal::Todo(_) => "todo",
-                Proposal::Memory(_) => "memory",
-            };
-            let request = ApprovalRequest {
-                approval_id: approval_id.clone(),
-                session_id: session_id.map(ToString::to_string),
-                kind: kind.into(),
-                proposal_json: serde_json::to_string(proposal)?,
-            };
-            self.waiting.lock().insert(
-                approval_id,
-                Waiting {
-                    proposal: proposal.clone(),
-                    session_id: session_id.cloned(),
-                },
-            );
-            self.events.send_event(ApiEvent::ApprovalRequested { request });
+            let request = self.approvals.register(proposal, session_id);
+            let _ = self.sender.send(ChatEvent::Proposed { request }).await;
             Ok(Decision::Proposed)
         })
     }
 
     fn waiting_memory(&self, session_id: Option<&SessionId>) -> Option<String> {
-        self.waiting
+        self.approvals
+            .waiting
             .lock()
-            .values()
-            .find_map(|waiting| match &waiting.proposal {
+            .iter()
+            .find_map(|(_, waiting)| match &waiting.proposal {
                 Proposal::Memory(change) if waiting.session_id.as_ref() == session_id => Some(change.text.clone()),
                 _ => None,
             })
     }
 
     fn declined_memory(&self, text: &str) -> bool {
-        self.declined
+        self.approvals
+            .declined
             .lock()
             .iter()
             .any(|declined| is_same_memory(declined, text))
@@ -114,8 +235,7 @@ impl Approval for ChatApprovals {
 }
 
 impl Backend {
-    /// The user approved or declined a proposed write (`ApiEvent::ApprovalRequested`), with the text they edited on
-    /// the card, if they did.
+    /// The user's answer to a proposed write (`ChatEvent::Proposed`), with the text they edited on its card.
     pub async fn answer_approval(
         &self,
         approval_id: String,
@@ -123,5 +243,42 @@ impl Backend {
         edited_text: Option<String>,
     ) -> ApiResult<()> {
         self.inner.approvals.answer(&approval_id, approved, edited_text).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use roci_ai::tools::suggest_todo::TodoChange;
+    use roci_core::meetings::todos::list_todos_with_reminders;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn approving_a_to_do_with_a_reminder_schedules_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let change = TodoChange {
+            action: TodoAction::Create,
+            todo_id: None,
+            original_text: None,
+            text: "Send the deck".into(),
+            due_date: None,
+            reminder_date_time: Some("2030-01-02T09:00".into()),
+            owner: None,
+            done: None,
+            meeting_id: None,
+            meeting_title: None,
+        };
+        let session = SessionId("c1".into());
+        let request = backend.inner.approvals.register(&Proposal::Todo(change), Some(&session));
+        assert_eq!(backend.inner.approvals.list_waiting("c1"), vec![request.clone()]);
+        backend.answer_approval(request.approval_id, true, None).await.unwrap();
+        let (todos, _) = backend
+            .store()
+            .run_blocking(|conn| list_todos_with_reminders(conn, None, None, None, None))
+            .await
+            .unwrap();
+        assert!(todos[0].reminder.is_some());
+        assert!(backend.inner.approvals.list_waiting("c1").is_empty());
     }
 }

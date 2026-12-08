@@ -6,8 +6,6 @@ extension AppEvent {
         switch value {
         case .core(let event): self.init(event)
         case .lagged(let missed): self = .lagged(missed: Int(missed))
-        case .approvalRequested(let request): self = .approvalRequested(ApprovalRequest(request))
-        case .mcpApprovalRequested(let request): self = .mcpApprovalRequested(McpApprovalRequest(request))
         case .calendarChanged: self = .calendarChanged
         case .meetingRecordRequested(let event, let join):
             self = .meetingRecordRequested(event: CalendarEvent(event), join: join)

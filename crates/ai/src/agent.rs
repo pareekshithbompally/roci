@@ -68,6 +68,8 @@ pub enum AgentEvent {
         tokens_per_second: Option<f64>,
         /// The turn spent its tool calls: the answer came from a final call with tools off.
         call_limit_reached: bool,
+        /// The answer stopped at the model's output limit, cut off.
+        length_limit_reached: bool,
     },
     /// The reply failed; nothing follows.
     Failed(Error),

@@ -2,7 +2,6 @@ import Client
 import Foundation
 import Observation
 import UI
-import UniformTypeIdentifiers
 
 /// A chat: its messages, the reply streaming in, the composer, the model picker, and the approvals the model asks for.
 @Observable @MainActor
@@ -46,6 +45,8 @@ public final class ChatViewModel {
     public private(set) var chatModel: ModelRef?
     /// To-do and memory proposals waiting for an answer.
     public private(set) var approvals: [ApprovalRequest] = []
+    /// Where each answered proposal's answer is, by `approvalId`.
+    public private(set) var approvalProgress: [String: ApprovalProgress] = [:]
     /// MCP tool calls waiting for permission, oldest first.
     public private(set) var mcpApprovals: [McpApprovalRequest] = []
 
@@ -144,16 +145,32 @@ public final class ChatViewModel {
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = ""
-        send(text)
+        sendWithComposerContext(text)
+    }
+
+    /// Asks the question before a failed reply again, with the meetings it had (its files were the chat's already).
+    public func retry(_ reply: ChatTurn) {
+        guard !isStreaming, let index = turns.firstIndex(where: { $0.id == reply.id }),
+            let question = turns[..<index].last(where: \.isUser)
+        else { return }
+        send(question.text, mentions: question.mentions, attachments: [])
     }
 
     /// Sends a follow-up suggestion as the next message.
     public func send(suggestion: String) {
         guard !isStreaming else { return }
-        send(suggestion)
+        sendWithComposerContext(suggestion)
     }
 
-    private func send(_ text: String) {
+    /// Sends `text` with the meetings and files the composer holds, which then empties.
+    private func sendWithComposerContext(_ text: String) {
+        let (mentions, attachments) = (self.mentions, self.attachments)
+        self.mentions = []
+        self.attachments = []
+        send(text, mentions: mentions, attachments: attachments)
+    }
+
+    private func send(_ text: String, mentions: [Meeting], attachments: [ChatAttachment]) {
         failure = nil
         var question = ChatTurn(id: "question-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
         question.mentions = mentions
@@ -169,8 +186,6 @@ public final class ChatViewModel {
         let input = ChatInput(
             sessionId: sessionId, text: text, meetingId: meetingId, mentionedMeetingIds: mentions.map(\.id),
             reasoningEffort: reasoningEffort, attachments: attachments)
-        mentions = []
-        attachments = []
         isStreaming = true
         stopRequested = false
         let turnIds = (question: question.id, reply: reply.id)
@@ -188,8 +203,7 @@ public final class ChatViewModel {
         let taken = fresh.filter { options?.accepts($0.lastPathComponent) ?? true }
         let room = max((options?.maxFiles ?? .max) - attachments.count, 0)
         for url in taken.prefix(room) {
-            let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            attachments.append(ChatAttachment(path: url.path, mediaType: type, filename: url.lastPathComponent))
+            attachments.append(ChatAttachment(path: url.path, mediaType: url.mediaType, filename: url.lastPathComponent))
         }
         if taken.count < fresh.count {
             failure = ClientError(
@@ -199,6 +213,11 @@ public final class ChatViewModel {
                 code: .invalidInput,
                 detail: String(localized: "A message takes at most \(options?.maxFiles ?? room) files."))
         }
+    }
+
+    /// Where an attachment's file is: a file from disk where it is, a file already in the app (Ask's) in the app's files.
+    public func fileURL(of attachment: ChatAttachment) -> URL {
+        attachment.path.hasPrefix("/") ? URL(filePath: attachment.path) : client.fileURL(path: attachment.path)
     }
 
     /// A screenshot to attach, or why it couldn't be taken.
@@ -347,6 +366,7 @@ public final class ChatViewModel {
             }
             setMessageId(reply.questionId, of: turnIds.question)
             setMessageId(reply.replyId, of: turnIds.reply)
+            if !input.attachments.isEmpty { await takeSavedQuestion(reply.questionId, of: turnIds.question) }
             for try await event in reply.events {
                 switch event {
                 case .finished(let message):
@@ -355,6 +375,12 @@ public final class ChatViewModel {
                     await settle(message)
                     // The reply is done; its stream stays open for its follow-ups while the next question can go.
                     endReply(turnIds.reply)
+                case .proposed(let request):
+                    approvals.append(request)
+                case .approvalNeeded(let request):
+                    mcpApprovals.append(request)
+                case .approvalWithdrawn(let callId):
+                    mcpApprovals.removeAll { $0.callId == callId }
                 case .suggestions(let messageId, let suggestions):
                     guard let index = turns.firstIndex(where: { $0.messageId == messageId }) else { continue }
                     turns[index].suggestions = suggestions
@@ -395,6 +421,15 @@ public final class ChatViewModel {
         mcpApprovals.removeAll()
     }
 
+    /// The question as saved: its files at their app paths (copied in), so its chips open what was kept.
+    private func takeSavedQuestion(_ messageId: String, of turnId: String) async {
+        guard let sessionId, let chat = try? await client.getChat(id: sessionId),
+            let saved = chat.messages.first(where: { $0.id == messageId }),
+            let index = turns.firstIndex(where: { $0.id == turnId })
+        else { return }
+        turns[index].apply(saved)
+    }
+
     private func setMessageId(_ messageId: String, of turnId: String) {
         guard let index = turns.firstIndex(where: { $0.id == turnId }) else { return }
         turns[index].messageId = messageId
@@ -426,6 +461,7 @@ public final class ChatViewModel {
             let chat = try await client.getChat(id: id)
             title = chat.title
             chatModel = chat.model
+            approvals = chat.proposals + approvals.filter { [.saving, .saved].contains(approvalProgress[$0.approvalId]) }
             var loaded = chat.messages.map { message in
                 guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
                 turn.apply(message)
@@ -554,13 +590,21 @@ public final class ChatViewModel {
 
     // MARK: Approvals
 
+    /// A saved proposal stays as its receipt; a declined one goes.
     public func answer(_ approval: ApprovalRequest, approved: Bool, editedText: String? = nil) async {
-        approvals.removeAll { $0.approvalId == approval.approvalId }
+        let id = approval.approvalId
+        approvalProgress[id] = .saving
         do {
-            try await client.answerApproval(approvalId: approval.approvalId, approved: approved, editedText: editedText)
-        } catch let error as ClientError {
-            failure = error
-        } catch {}
+            try await client.answerApproval(approvalId: id, approved: approved, editedText: editedText)
+            if approved {
+                approvalProgress[id] = .saved
+            } else {
+                approvals.removeAll { $0.approvalId == id }
+                approvalProgress[id] = nil
+            }
+        } catch {
+            approvalProgress[id] = .failed
+        }
     }
 
     public func answer(_ request: McpApprovalRequest, decision: McpDecision) async {
@@ -576,10 +620,6 @@ public final class ChatViewModel {
         switch event {
         case .chatSaved(let id) where id == sessionId && !isStreaming:
             Task { await load(id) }
-        case .approvalRequested(let request) where request.sessionId == nil || request.sessionId == sessionId:
-            approvals.append(request)
-        case .mcpApprovalRequested(let request) where isStreaming:
-            mcpApprovals.append(request)
         case .speechChunkStarted(let request, _, _) where request == speechRequest:
             preparingSpeech = false
         case .speechFinished(let request) where request == speechRequest:
@@ -597,4 +637,9 @@ public struct ModelIdentity: Hashable, Sendable {
     public let logo: String
     public let title: String
     public let provider: String
+}
+
+/// Where an answered proposal's answer is: going, saved, or failed (its card offers the buttons again).
+public enum ApprovalProgress: Hashable, Sendable {
+    case saving, saved, failed
 }

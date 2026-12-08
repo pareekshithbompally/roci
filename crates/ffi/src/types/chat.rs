@@ -6,7 +6,7 @@ use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_core::events as core_events;
 
-use super::{ChatMessageView, McpApprovalRequest, SettingKey, ToolCallPart, convert_all};
+use super::{ChatMessageView, McpApprovalRequest, SettingKey, ToolActivity, ToolCallPart, convert_all};
 use crate::ApiError;
 
 /// A question to send.
@@ -108,15 +108,28 @@ pub enum ChatEvent {
     ModelLoad {
         load: ModelLoad,
     },
-    /// The model began a tool call: its tool is named, its arguments are still coming. Live only, until
-    /// `ToolCallPrepared` with the same `key`.
+    /// The model began a tool call, its arguments still coming: live only, until `ToolCallPrepared` with the same `key`.
     ToolCallPreparing {
         key: String,
         tool_name: String,
+        /// What it is about to do, from its tool alone.
+        activity: ToolActivity,
     },
     /// The tool call `key` is fully written.
     ToolCallPrepared {
         key: String,
+    },
+    /// A chat tool proposed a write: its card, answered with `Backend.answer_approval`.
+    Proposed {
+        request: ApprovalRequest,
+    },
+    /// An MCP tool asks to run: answer with `Backend.answer_mcp_approval`; unanswered, it is denied after the limit.
+    ApprovalNeeded {
+        request: McpApprovalRequest,
+    },
+    /// The approval `call_id` is no longer waiting: take it away.
+    ApprovalWithdrawn {
+        call_id: String,
     },
     /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
     /// its follow-ups (`Suggestions`), then ends.
@@ -150,8 +163,23 @@ impl From<roci_api::ChatEvent> for ChatEvent {
                 sources: convert_all(sources),
             },
             Api::ModelLoad { load } => Self::ModelLoad { load: load.into() },
-            Api::ToolCallPreparing { key, tool_name } => Self::ToolCallPreparing { key, tool_name },
+            Api::ToolCallPreparing {
+                key,
+                tool_name,
+                activity,
+            } => Self::ToolCallPreparing {
+                key,
+                tool_name,
+                activity: activity.into(),
+            },
             Api::ToolCallPrepared { key } => Self::ToolCallPrepared { key },
+            Api::Proposed { request } => Self::Proposed {
+                request: request.into(),
+            },
+            Api::ApprovalNeeded { request } => Self::ApprovalNeeded {
+                request: request.into(),
+            },
+            Api::ApprovalWithdrawn { call_id } => Self::ApprovalWithdrawn { call_id },
             Api::Finished { message } => Self::Finished {
                 message: message.into(),
             },
@@ -250,10 +278,7 @@ pub struct ApprovalRequest {
     pub approval_id: String,
     /// The chat it was proposed in.
     pub session_id: Option<String>,
-    /// `todo` or `memory`.
-    pub kind: String,
-    /// The proposed change as JSON text, for the card.
-    pub proposal_json: String,
+    pub proposal: ProposalView,
 }
 
 impl From<roci_api::ApprovalRequest> for ApprovalRequest {
@@ -261,8 +286,80 @@ impl From<roci_api::ApprovalRequest> for ApprovalRequest {
         Self {
             approval_id: request.approval_id,
             session_id: request.session_id,
-            kind: request.kind,
-            proposal_json: request.proposal_json,
+            proposal: request.proposal.into(),
+        }
+    }
+}
+
+/// What a proposal writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ProposalKind {
+    Todo,
+    Memory,
+}
+
+impl From<roci_api::ProposalKind> for ProposalKind {
+    fn from(kind: roci_api::ProposalKind) -> Self {
+        match kind {
+            roci_api::ProposalKind::Todo => Self::Todo,
+            roci_api::ProposalKind::Memory => Self::Memory,
+        }
+    }
+}
+
+/// What a proposal does to it: delete is a to-do's, forget a memory's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ProposalAction {
+    Create,
+    Update,
+    Delete,
+    Forget,
+}
+
+impl From<roci_api::ProposalAction> for ProposalAction {
+    fn from(action: roci_api::ProposalAction) -> Self {
+        match action {
+            roci_api::ProposalAction::Create => Self::Create,
+            roci_api::ProposalAction::Update => Self::Update,
+            roci_api::ProposalAction::Delete => Self::Delete,
+            roci_api::ProposalAction::Forget => Self::Forget,
+        }
+    }
+}
+
+/// What a write proposes, flat for its card.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ProposalView {
+    pub kind: ProposalKind,
+    pub action: ProposalAction,
+    pub text: String,
+    pub original_text: Option<String>,
+    pub due_date: Option<String>,
+    /// When its reminder fires (Unix ms).
+    pub reminder_at: Option<i64>,
+    pub owner: Option<String>,
+    pub done: Option<bool>,
+    pub meeting_title: Option<String>,
+    /// A memory's subject: its name.
+    pub about_name: Option<String>,
+    /// A memory's subject: its kind (`person`, `project`, …).
+    pub about_kind: Option<String>,
+}
+
+impl From<roci_api::ProposalView> for ProposalView {
+    fn from(proposal: roci_api::ProposalView) -> Self {
+        Self {
+            kind: proposal.kind.into(),
+            action: proposal.action.into(),
+            text: proposal.text,
+            original_text: proposal.original_text,
+            due_date: proposal.due_date,
+            reminder_at: proposal.reminder_at,
+            owner: proposal.owner,
+            done: proposal.done,
+            meeting_title: proposal.meeting_title,
+            about_name: proposal.about_name,
+            about_kind: proposal.about_kind,
         }
     }
 }
@@ -278,10 +375,6 @@ pub enum ApiEvent {
     Core { event: Event },
     /// This subscriber fell behind and `missed` events were dropped; read what it shows again.
     Lagged { missed: u64 },
-    /// A chat tool proposed a write; the user approves or declines it.
-    ApprovalRequested { request: ApprovalRequest },
-    /// An MCP tool asks to run; answer with `Backend.answer_mcp_approval`.
-    McpApprovalRequested { request: McpApprovalRequest },
     /// The calendar's events changed: read them again.
     CalendarChanged,
     /// A meeting reminder's Record or Join & record was pressed: record this event (open its call link first when
@@ -300,12 +393,6 @@ impl From<roci_api::ApiEvent> for ApiEvent {
         match event {
             Api::Core { event } => Self::Core { event: event.into() },
             Api::Lagged { missed } => Self::Lagged { missed },
-            Api::ApprovalRequested { request } => Self::ApprovalRequested {
-                request: request.into(),
-            },
-            Api::McpApprovalRequested { request } => Self::McpApprovalRequested {
-                request: request.into(),
-            },
             Api::CalendarChanged => Self::CalendarChanged,
             Api::MeetingRecordRequested { event, join } => Self::MeetingRecordRequested {
                 event: (*event).into(),

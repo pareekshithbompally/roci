@@ -4,8 +4,6 @@ import Foundation
 public enum AppEvent: Sendable, Hashable {
     /// The subscriber fell behind and `missed` events were dropped: re-read everything on screen.
     case lagged(missed: Int)
-    case approvalRequested(ApprovalRequest)
-    case mcpApprovalRequested(McpApprovalRequest)
     case calendarChanged
     /// A meeting reminder's Record or Join & record was pressed: record this event, opening its call link first when
     /// `join`.

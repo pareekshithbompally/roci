@@ -31,6 +31,7 @@ mod secrets;
 mod sessions;
 mod settings;
 mod storage;
+mod tool_activity;
 mod transcription;
 mod usage;
 
@@ -68,10 +69,12 @@ use tokio::sync::broadcast::error::RecvError;
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use chat_attachments::{AttachItem, AttachOptions, AttachmentKind};
 pub use chat_parts::{ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
+pub use tool_activity::{ToolActivity, ToolArgument};
 pub use chat_tools::{BuiltInTool, ChatToolsMenu, McpServerTools, McpToolSwitch};
 pub use chat_usage::{ChatUsage, ContextLevel};
 pub use error::{ApiError, ApiResult};
-pub use events::{ApiEvent, ApprovalRequest, EventStream};
+pub use approvals::{ApprovalRequest, ProposalAction, ProposalKind, ProposalView};
+pub use events::{ApiEvent, EventStream};
 pub use hex::HexSyncState;
 pub use logging::start_logging;
 pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
@@ -198,6 +201,7 @@ pub(crate) struct Inner {
     /// Chat replies still running (a reply's title and follow-ups run after it finishes), to stop at shutdown.
     pub(crate) replies: Mutex<Vec<(CancelToken, tokio::task::JoinHandle<()>)>>,
     pub(crate) approvals: Arc<ChatApprovals>,
+    pub(crate) todo_reminders: Arc<meetings::TodoReminders>,
     pub(crate) mcp: mcp::McpParts,
     /// Imported meetings waiting for and running their pipeline (Settings › General › Imports).
     pub(crate) imports: ImportQueue,
@@ -298,13 +302,17 @@ impl Backend {
         let own_events = OwnEvents::new();
         let meeting_reminders =
             meeting_reminders::MeetingReminders::start(&store, calendar.clone(), &notifications, &own_events);
-        let approvals = Arc::new(ChatApprovals::new(store.clone(), own_events.clone()));
+        let todo_reminders = Arc::new(meetings::TodoReminders {
+            store: store.clone(),
+            notifications: notifications.clone(),
+        });
+        let approvals = Arc::new(ChatApprovals::new(store.clone(), todo_reminders.clone()));
         let mcp = mcp::start_mcp(mcp::McpStart {
             store: &store,
             indexer: &indexer,
             meeting_live: &meeting_live,
             events: &events,
-            own_events: &own_events,
+            reminders: todo_reminders.clone(),
             app_name: &app_name,
             app_version: &app_version,
             home_dir,
@@ -338,6 +346,7 @@ impl Backend {
                 replies: Mutex::default(),
                 last_probe: Mutex::default(),
                 approvals,
+                todo_reminders,
                 mcp,
                 imports,
                 meeting_reminders,

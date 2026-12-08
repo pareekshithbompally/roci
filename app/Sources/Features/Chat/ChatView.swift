@@ -139,7 +139,9 @@ public struct ChatView: View {
                     }
                     .frame(minHeight: room(after: turn), alignment: .top)
                 }
-                if let failure = model.failure { failureView(failure) }
+                if let failure = model.failure {
+                    FailureNote(failure.text, action: recoveryAction(failure.recovery, retrying: model.turns.last))
+                }
             }
             .scrollTargetLayout()
             .frame(maxWidth: Layout.chatColumn)
@@ -186,7 +188,8 @@ public struct ChatView: View {
             readAloud: readAloud(of: turn), showToolActivity: showToolActivity,
             isOpen: { step in openBinding(turn: turn, step: step) },
             onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
-            onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil)
+            onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,
+            recoveryAction: { recovery in recoveryAction(recovery, retrying: turn) })
     }
 
     private func readAloud(of turn: ChatTurn) -> ReplyActionBar.ReadAloudState {
@@ -232,17 +235,26 @@ public struct ChatView: View {
                 Task { await model.answer(request, decision: decision) }
             }
         }
-        ForEach(model.approvals, id: \.approvalId) { request in
-            ApprovalCard(request: request) { approved, edited in
+        ForEach(model.approvals) { request in
+            ApprovalCard(request: request, progress: model.approvalProgress[request.approvalId]) { approved, edited in
                 Task { await model.answer(request, approved: approved, editedText: edited) }
             }
         }
     }
 
-    private func failureView(_ failure: ClientError) -> some View {
-        Label(failure.text, systemImage: failure.isSetupPrompt ? "gearshape" : "exclamationmark.triangle")
-            .font(Typography.body)
-            .foregroundStyle(failure.isSetupPrompt ? Palette.secondaryText : Palette.failure)
+    /// What a failure offers, as its button: the chat offers to open Settings or to ask again; nothing else.
+    private func recoveryAction(_ recovery: Recovery, retrying reply: ChatTurn?) -> (title: String, run: () -> Void)? {
+        guard let title = ReplyWords.recoveryTitle(recovery) else { return nil }
+        return (
+            title,
+            {
+                switch recovery {
+                case .openSettings(let pane): openSettings(pane)
+                case .retry: if let reply { model.retry(reply) }
+                default: break
+                }
+            }
+        )
     }
 }
 

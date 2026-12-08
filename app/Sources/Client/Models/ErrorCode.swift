@@ -4,6 +4,12 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case unauthorized
     case network
     case provider
+    /// The provider sent nothing for too long.
+    case providerSilent = "provider_silent"
+    /// The provider is limiting this key's requests for now.
+    case rateLimited = "rate_limited"
+    /// The model answered with no words.
+    case emptyReply = "empty_reply"
     case contextTooLong = "context_too_long"
     case invalidOutput = "invalid_output"
     case toolFailed = "tool_failed"

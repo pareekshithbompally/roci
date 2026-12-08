@@ -292,7 +292,7 @@ pub fn to_ai_error(error: ProviderError) -> Error {
                 provider: String::new(),
                 message: format!("{status}: {body}"),
             },
-            429 => Error::Provider(format!("rate limited ({status}): {body}")),
+            429 => Error::RateLimited(format!("{status}: {body}")),
             _ if is_context_overflow(&error) => Error::ContextTooLong(body),
             400 => Error::Provider(format!("rejected: {}", first_sentence(&body))),
             _ => Error::Provider(format!("{status}: {body}")),
@@ -708,14 +708,16 @@ fn image_extension(media_type: &str) -> &'static str {
     }
 }
 
-/// Writes the image into app data's assets folder and records its asset row (kind `image`, with its prompt, provider,
-/// model and aspect ratio); a file written for a row that failed is removed.
-async fn save_image(
-    store: &roci_core::store::Store,
-    bytes: &[u8],
-    request: &ImageRequest,
-    resolved: &ResolvedModel,
-) -> Result<GeneratedImage> {
+/// An image written to app data's assets folder with its asset row.
+pub(crate) struct SavedImage {
+    /// Its app path (`assets/…`).
+    pub app_path: String,
+    pub path: std::path::PathBuf,
+    pub media_type: &'static str,
+}
+
+/// Writes an image into the assets folder and records its row (kind `image`, with `meta`); a file whose row failed goes.
+pub(crate) async fn save_image_asset(store: &roci_core::store::Store, bytes: &[u8], meta: Value) -> Result<SavedImage> {
     let media_type = sniff_image_type(bytes);
     let name = format!("{}.{}", uuid::Uuid::new_v4(), image_extension(media_type));
     let folder = store.paths().app_data.join(roci_core::library::ASSETS_DIR);
@@ -725,12 +727,6 @@ async fn save_image(
     let path = folder.join(&name);
     tokio::fs::write(&path, bytes).await.map_err(roci_core::Error::from)?;
     let app_path = format!("{}/{name}", roci_core::library::ASSETS_DIR);
-    let meta = json!({
-        "prompt": request.prompt,
-        "provider": resolved.provider,
-        "model": resolved.model_id,
-        "aspectRatio": request.aspect_ratio.as_str(),
-    });
     let asset = roci_core::library::assets::NewAsset {
         kind: "image".into(),
         path: app_path.clone(),
@@ -743,10 +739,31 @@ async fn save_image(
         let _ = tokio::fs::remove_file(&path).await;
         return Err(error.into());
     }
-    Ok(GeneratedImage {
+    Ok(SavedImage {
         app_path,
-        path: path.display().to_string(),
-        media_type: media_type.into(),
+        path,
+        media_type,
+    })
+}
+
+/// A drawn image saved with its prompt, provider, model and aspect ratio.
+async fn save_image(
+    store: &roci_core::store::Store,
+    bytes: &[u8],
+    request: &ImageRequest,
+    resolved: &ResolvedModel,
+) -> Result<GeneratedImage> {
+    let meta = json!({
+        "prompt": request.prompt,
+        "provider": resolved.provider,
+        "model": resolved.model_id,
+        "aspectRatio": request.aspect_ratio.as_str(),
+    });
+    let saved = save_image_asset(store, bytes, meta).await?;
+    Ok(GeneratedImage {
+        app_path: saved.app_path,
+        path: saved.path.display().to_string(),
+        media_type: saved.media_type.into(),
         model: resolved.model_id.clone(),
     })
 }
@@ -1370,7 +1387,7 @@ mod tests {
             ))
         };
         assert_eq!(to_ai_error(refusal(401, "bad key")).code(), "unauthorized");
-        assert_eq!(to_ai_error(refusal(429, "slow down")).code(), "provider");
+        assert_eq!(to_ai_error(refusal(429, "slow down")).code(), "rate_limited");
         assert_eq!(
             to_ai_error(refusal(400, "This model's maximum context length is 8192 tokens.")).code(),
             "context_too_long"
