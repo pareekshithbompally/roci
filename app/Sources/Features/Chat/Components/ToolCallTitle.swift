@@ -2,7 +2,8 @@ import Client
 import Foundation
 
 /// A tool call's title: a verb and what it worked on for built-in tools ("Searched meetings for “budget”"),
-/// `server · tool` for MCP tools (named `server/tool`), and "failed" on error.
+/// `server · tool` for MCP tools (named `server/tool`), "failed" on error, and "skipped" for a call the turn's budget
+/// refused (a repeat, or past the call limit).
 enum ToolCallTitle {
     private static let labels: [String: (running: String, done: String)] = [
         "find.meetings": ("Searching meetings", "Searched meetings"),
@@ -90,6 +91,7 @@ enum ToolCallTitle {
             return call.isRunning ? "Running \(readable(call.name))…" : "Used \(readable(call.name))"
         }
         if call.state == .failed { return "\(label.running) failed" }
+        if call.output?.meta?.skipped == true { return "\(label.running) skipped" }
         let verb = call.isRunning ? label.running : label.done
         let title = detail(key: key, call: call, input: input).map { "\(verb) \($0)" } ?? verb
         return title + (call.isRunning ? "…" : "")

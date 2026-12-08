@@ -103,6 +103,8 @@ struct ActivityStepView: View {
                         StatusBadge(String(localized: "Failed"), tone: .failure)
                     } else if call.state == .stopped {
                         StatusBadge(String(localized: "Stopped"), tone: .neutral)
+                    } else if call.output?.meta?.skipped == true {
+                        StatusBadge(String(localized: "Skipped"), tone: .neutral)
                     } else if let ms = call.output?.meta?.executionMs, ms > 0 {
                         Text(ToolCallTitle.duration(ms))
                     }

@@ -675,14 +675,17 @@ impl AgentHook for ChatRules {
             .tool_context()
             .and_then(|context| context.result::<ToolCallRecord>().ok().flatten())
             .map(|record| record.0);
+        // A call the budget refused never ran: skipped, not failed.
+        let skipped = event.tool_result().is_some_and(|r| r.is_skipped());
         let mut result = published.unwrap_or_else(|| ToolResult {
             content: event
                 .tool_result()
                 .and_then(|r| r.output().as_text().map(str::to_owned))
                 .unwrap_or_default(),
-            is_error: event.tool_result().is_none_or(|r| !r.is_success()),
+            is_error: !skipped && event.tool_result().is_none_or(|r| !r.is_success()),
             ..ToolResult::default()
         });
+        result.meta.skipped = skipped;
         result.call_id = call_id.clone();
         if result.meta.tool_name.is_empty() {
             result.meta.tool_name = name.to_owned();
@@ -1299,6 +1302,11 @@ mod tests {
             .filter(|e| matches!(e, AgentEvent::ToolCallFinished { result, .. } if result.content.starts_with("found")))
             .count();
         assert_eq!(ran, 2);
+        let refused = events.iter().find_map(|e| match e {
+            AgentEvent::ToolCallFinished { result, .. } if result.content == CALL_LIMIT_TEXT => Some(result),
+            _ => None,
+        });
+        assert!(refused.is_some_and(|r| r.meta.skipped && !r.is_error), "a refused call is skipped, not failed");
         let requests = model.requests();
         assert!(carries_text(&requests[1], CALL_LIMIT_TEXT));
         assert_eq!(requests[1].tool_choice, Some(ToolChoice::None));

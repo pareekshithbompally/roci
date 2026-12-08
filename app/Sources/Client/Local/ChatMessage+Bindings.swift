@@ -73,7 +73,8 @@ extension ToolResultMeta {
             meetings: value.meetings.map {
                 FoundMeeting(id: $0.id, title: $0.title, date: $0.date, snippet: $0.snippet)
             },
-            revealedTools: value.revealedTools
+            revealedTools: value.revealedTools,
+            skipped: value.skipped
         )
     }
 }

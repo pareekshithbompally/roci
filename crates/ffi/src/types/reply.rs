@@ -196,6 +196,8 @@ pub struct ToolResultMeta {
     pub view: Option<ResultView>,
     pub meetings: Vec<FoundMeeting>,
     pub revealed_tools: Vec<String>,
+    /// The call never ran: refused as a repeat or past the turn's call limit.
+    pub skipped: bool,
 }
 
 impl From<ai_tools::ToolResultMeta> for ToolResultMeta {
@@ -210,6 +212,7 @@ impl From<ai_tools::ToolResultMeta> for ToolResultMeta {
             view: meta.view.map(Into::into),
             meetings: convert_all(meta.meetings),
             revealed_tools: meta.revealed_tools,
+            skipped: meta.skipped,
         }
     }
 }

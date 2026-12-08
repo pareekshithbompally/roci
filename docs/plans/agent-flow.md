@@ -93,6 +93,14 @@ reset every turn; a failed reply's results are dropped. These cost little on Gem
 
 **Exit:** set from the local baseline: total and follow-up calls at least halved, facts unchanged.
 
+## Checks after M5 (2026-12-08)
+- **Gemini follow-ups with web search:** a two-turn web question works; the follow-up keeps its context and searches
+  again with sources. Nothing to change.
+- **Long chat on a small model:** 8 turns on Nemotron (32k window) peaked at 6,930 prompt tokens, under the 70% where
+  `context_fit` trims; facts 9/9, the last turn answered from turn 1 with no call. Nothing to change.
+- **Refused calls in the chat:** a call the budget refuses showed as a red failure; it is now marked skipped
+  (`ToolResultMeta.skipped`) and shows a neutral Skipped badge.
+
 ## Not planned
 - A planning tool or plan checklist. Cline deprecated theirs and Goose made its own optional. Revisit only if
   multi-meeting facts drop below 9/9 after M4.

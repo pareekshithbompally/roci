@@ -98,6 +98,9 @@ pub struct ToolResultMeta {
     /// The tools `tool_search` found, now sent to the model.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revealed_tools: Vec<String>,
+    /// The call never ran: refused as a repeat or past the turn's call limit (not a failure).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
 }
 
 /// A meeting an answer drew on.

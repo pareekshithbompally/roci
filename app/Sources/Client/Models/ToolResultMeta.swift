@@ -70,11 +70,13 @@ public struct ToolResultMeta: Sendable, Hashable {
     public var view: ResultView?
     public var meetings: [FoundMeeting]
     public var revealedTools: [String]
+    /// The call never ran: refused as a repeat or past the turn's call limit (not a failure).
+    public var skipped: Bool
 
     public init(
         toolName: String, executionMs: Int = 0, resultCount: Int? = nil, citations: [MeetingCitation] = [],
         documentCitations: [DocumentCitation] = [], image: GeneratedImage? = nil, view: ResultView? = nil,
-        meetings: [FoundMeeting] = [], revealedTools: [String] = []
+        meetings: [FoundMeeting] = [], revealedTools: [String] = [], skipped: Bool = false
     ) {
         self.toolName = toolName
         self.executionMs = executionMs
@@ -85,5 +87,6 @@ public struct ToolResultMeta: Sendable, Hashable {
         self.view = view
         self.meetings = meetings
         self.revealedTools = revealedTools
+        self.skipped = skipped
     }
 }
