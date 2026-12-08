@@ -51,6 +51,7 @@ public struct ChatView: View {
     public var body: some View {
         page
             .environment(\.compactChat, isCompact)
+            .environment(\.textScale, isCompact ? Typography.compactScale : 1)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: {

@@ -58,15 +58,17 @@ public struct MarkdownView: View {
 
     /// Inline Markdown (bold, italic, code, links) with inline formulas drawn in the line; plain text where it doesn't
     /// parse.
-    static func inline(_ text: String, dark: Bool) -> Text {
+    static func inline(_ text: String, dark: Bool, scale: CGFloat = 1) -> Text {
         let pieces = InlineMath.split(text)
-        guard pieces.contains(where: { if case .math = $0 { true } else { false } }) else { return markdown(text) }
+        guard pieces.contains(where: { if case .math = $0 { true } else { false } }) else {
+            return markdown(text, scale: scale)
+        }
         return pieces.reduce(Text(verbatim: "")) { line, piece in
             switch piece {
             case .text(let text):
-                return Text("\(line)\(markdown(text))")
+                return Text("\(line)\(markdown(text, scale: scale))")
             case .math(let latex):
-                let size = Typography.proseSize
+                let size = Typography.proseSize * scale
                 guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
                     return Text("\(line)\(Text(verbatim: "$\(latex)$"))")
                 }
@@ -76,14 +78,14 @@ public struct MarkdownView: View {
         }
     }
 
-    private static func markdown(_ text: String) -> Text {
+    private static func markdown(_ text: String, scale: CGFloat = 1) -> Text {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         guard var attributed = try? AttributedString(markdown: text, options: options) else {
             return Text(verbatim: text)
         }
         for run in attributed.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
-                attributed[run.range].font = Typography.inlineCode
+                attributed[run.range].font = Typography.inlineCode.font(scale: scale)
                 attributed[run.range].backgroundColor = Palette.layer2
             }
             if run.link != nil { attributed[run.range].foregroundColor = Palette.copper }
@@ -108,6 +110,7 @@ struct MarkdownBlockView: View, Equatable {
     let style: MarkdownStyle
     var edge: MarkdownView.LiveEdge?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.textScale) private var textScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static func == (lhs: MarkdownBlockView, rhs: MarkdownBlockView) -> Bool {
@@ -117,7 +120,7 @@ struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            writing(inline(text).font(style.headingFont(level: level)))
+            writing(inline(text).font(style.headingFont(level: level).font(scale: textScale)))
         case .paragraph(let text):
             writing(inline(text))
         case .bulletList(let items):
@@ -143,7 +146,7 @@ struct MarkdownBlockView: View, Equatable {
     }
 
     private func inline(_ text: String) -> Text {
-        MarkdownView.inline(text, dark: colorScheme == .dark)
+        MarkdownView.inline(text, dark: colorScheme == .dark, scale: textScale)
     }
 
     /// Text being written: its newest words fade in. Text already written, and any text under Reduce Motion, as is.

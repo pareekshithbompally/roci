@@ -30,41 +30,41 @@ public enum Typography {
 
     // MARK: Interface
 
-    public static let caption = Font.system(size: Size.caption)
+    public static let caption = TextStyle(Size.caption)
     /// A caption that heads a group (a page's uppercase section label).
-    public static let captionStrong = Font.system(size: Size.caption, weight: strongWeight)
+    public static let captionStrong = TextStyle(Size.caption, weight: strongWeight)
     /// A status badge's words.
-    public static let badge = Font.system(size: Size.caption, weight: mediumWeight)
-    public static let callout = Font.system(size: Size.callout)
+    public static let badge = TextStyle(Size.caption, weight: mediumWeight)
+    public static let callout = TextStyle(Size.callout)
     /// A small label over content (a code block's language, a tool's Output).
-    public static let label = Font.system(size: Size.callout, weight: mediumWeight)
+    public static let label = TextStyle(Size.callout, weight: mediumWeight)
     /// Figures beside a control (dictation's clock): callout with even-width digits.
     public static let figure = callout.monospacedDigit()
-    public static let body = Font.system(size: Size.body)
+    public static let body = TextStyle(Size.body)
     /// Figures in a column that must line up.
     public static let monospacedDigits = body.monospacedDigit()
     /// A group's heading above its card: Body emphasized.
-    public static let section = Font.system(size: Size.body, weight: strongWeight)
+    public static let section = TextStyle(Size.body, weight: strongWeight)
     /// A heading that leads a group of content (a card, a table's columns, a reply's major heading): Title 3
     /// emphasized, as Claude's are.
-    public static let heading = Font.system(size: Size.title3, weight: strongWeight)
+    public static let heading = TextStyle(Size.title3, weight: strongWeight)
     /// Titles head a screen or a thing (a pane, a sheet, an empty state, a model): emphasized, as macOS's own panes
     /// title themselves (System Settings draws its pane titles bold).
-    public static let title3 = Font.system(size: Size.title3, weight: strongWeight)
-    public static let title2 = Font.system(size: Size.title2, weight: strongWeight)
-    public static let title1 = Font.system(size: Size.title1, weight: strongWeight)
+    public static let title3 = TextStyle(Size.title3, weight: strongWeight)
+    public static let title2 = TextStyle(Size.title2, weight: strongWeight)
+    public static let title1 = TextStyle(Size.title1, weight: strongWeight)
     /// The landing greeting: macOS's Large Title, 26 on a 32 line, regular as macOS draws it (it greets; it isn't a
     /// heading).
-    public static let greeting = Font.system(size: Size.largeTitle)
+    public static let greeting = TextStyle(Size.largeTitle)
 
     // MARK: Reading
 
     public static let proseSize = Size.prose
     /// 14 on a 22 line.
-    public static let prose = Font.system(size: Size.prose)
+    public static let prose = TextStyle(Size.prose)
     public static let proseLineSpacing: CGFloat = 5
     /// Strong text at the prose size: a table's header row, a reply's minor heading.
-    public static let proseStrong = Font.system(size: Size.prose, weight: strongWeight)
+    public static let proseStrong = TextStyle(Size.prose, weight: strongWeight)
     /// Thinking and other asides: callout at about 1.45.
     public static let asideLineSpacing: CGFloat = 3
     /// A formula on its own line: Title 2's size.
@@ -74,7 +74,7 @@ public enum Typography {
 
     /// Code in a reply (blocks, inline, a tool's output) and code-like values in the interface (a path, a repository):
     /// one monospaced size, the callout step, on a 16 line.
-    public static let code = Font.system(size: Size.callout, design: .monospaced)
+    public static let code = TextStyle(Size.callout, design: .monospaced)
     public static let codeLineSpacing: CGFloat = 2
     /// Code inside a line of prose.
     public static let inlineCode = code
@@ -82,7 +82,61 @@ public enum Typography {
     // MARK: Dictation
 
     /// The words as they're spoken, larger than the reply they'll become: Title 2's size, regular, 17 on 26.
-    public static let spoken = Font.system(size: Size.title2)
+    public static let spoken = TextStyle(Size.title2)
     public static let spokenLineHeight: CGFloat = 26
     public static let spokenLineSpacing: CGFloat = 6
+
+    /// A narrow place's text scale (a corner panel's chat): about a point smaller at reading sizes.
+    public static let compactScale: CGFloat = 0.9
+}
+
+/// One text style: a size from `Typography.Size`, a weight, a design. Set with `.font(_:)`, it takes the environment's
+/// `textScale`, so a narrow place (a corner panel's chat) scales every style inside it at once.
+public struct TextStyle: Sendable, Hashable {
+    public let size: CGFloat
+    public let weight: Font.Weight
+    public let design: Font.Design
+    public let evenDigits: Bool
+
+    public init(
+        _ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default, evenDigits: Bool = false
+    ) {
+        self.size = size
+        self.weight = weight
+        self.design = design
+        self.evenDigits = evenDigits
+    }
+
+    /// The style's font at `scale`.
+    public func font(scale: CGFloat = 1) -> Font {
+        let font = Font.system(size: size * scale, weight: weight, design: design)
+        return evenDigits ? font.monospacedDigit() : font
+    }
+
+    public func weight(_ weight: Font.Weight) -> TextStyle {
+        TextStyle(size, weight: weight, design: design, evenDigits: evenDigits)
+    }
+
+    public func monospaced() -> TextStyle {
+        TextStyle(size, weight: weight, design: .monospaced, evenDigits: evenDigits)
+    }
+
+    public func monospacedDigit() -> TextStyle { TextStyle(size, weight: weight, design: design, evenDigits: true) }
+}
+
+extension EnvironmentValues {
+    /// How much text is scaled here: 1, or `Typography.compactScale` in a narrow place.
+    @Entry public var textScale: CGFloat = 1
+}
+
+extension View {
+    /// Sets `style` at the environment's `textScale`.
+    public func font(_ style: TextStyle) -> some View { modifier(ScaledFont(style: style)) }
+}
+
+private struct ScaledFont: ViewModifier {
+    let style: TextStyle
+    @Environment(\.textScale) private var scale
+
+    func body(content: Content) -> some View { content.font(style.font(scale: scale)) }
 }

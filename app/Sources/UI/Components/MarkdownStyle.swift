@@ -7,7 +7,7 @@ public enum MarkdownStyle: Sendable {
     case prose
     case aside
 
-    var font: Font { self == .prose ? Typography.prose : Typography.callout }
+    var font: TextStyle { self == .prose ? Typography.prose : Typography.callout }
     var lineSpacing: CGFloat { self == .prose ? Typography.proseLineSpacing : Typography.asideLineSpacing }
     var color: Color { self == .prose ? Palette.primaryText : Palette.secondaryText }
     /// The gap after a block (paragraph, list, table, code): the old app's 0.75em, 0.5em in an aside.
@@ -23,7 +23,7 @@ public enum MarkdownStyle: Sendable {
     var listTrail: CGFloat { self == .prose ? Spacing.large : 0 }
     /// Major headings (levels 1 and 2) a step above the text, the rest at the text's own size, all emphasized; an
     /// aside's headings stay its own size, so it never out-shouts the answer.
-    func headingFont(level: Int) -> Font {
+    func headingFont(level: Int) -> TextStyle {
         guard self == .prose else { return font.weight(Typography.strongWeight) }
         return level <= 2 ? Typography.heading : Typography.proseStrong
     }
