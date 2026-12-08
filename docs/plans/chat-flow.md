@@ -189,14 +189,20 @@ Swift: ChatEvent ─► ChatViewModel (scoped by the stream it came on; no globa
        cut-off: a note under the reply ("Stopped at the length limit")
 ```
 
-### Settings and ids
+### Decisions (2026-12-09)
 
-- `approval_timeout_seconds` goes in `McpSettings` next to `tool_call_timeout_seconds`, with a default (120 s) and a
-  `approval_timeout()` accessor. No literal.
-- **To verify first:** the approval's `call_id` must be the tool call's own id, so the banner links to its row. rig
-  gives the call id only to our dispatch hook (`on_dispatch`, `event.call_id`), not to the tool. The plan is for the hook
-  to put the id into the call's tool context as an inbound slot (rig `ToolContext` typed slots), where `McpAgentTool`
-  reads it. If rig doesn't allow that, the banner matches the running row by tool name, as `preparing` does (T4).
+- **Errors:** `map_prompt_error` hands provider failures to `to_ai_error`. New kinds: `RateLimited` (`rate_limited`, Retry)
+  and `EmptyReply { reason }` (`empty_reply`). A failed reply saves `errorCode` and `recovery` beside `error`;
+  `ChatMessageView.error` becomes an `ApiError`, so Swift gets a `ClientError` and words it by code, with the recovery as
+  a button (open the right Settings pane, or retry the question). A reply cut at the length limit saves
+  `lengthLimitReached` and shows the same note and Continue as a reply that spent its tool calls.
+- **MCP approvals:** a per-reply `ReplyApprover` (api) asks on the reply's stream (`ChatEvent::ApprovalNeeded`), waits
+  at most `McpSettings.approval_timeout_seconds` (default 120), and on timeout or when the reply stops denies and sends
+  `ChatEvent::ApprovalWithdrawn`. The banner is the composer's; the tool row stays "running" (no pairing by name). The
+  answer path (`answer_mcp_approval`) is unchanged.
+- **Proposals:** a per-reply `ReplyApproval` wraps the global `ChatApprovals` (answers can come after the reply) and
+  sends `ChatEvent::Proposed { approval_id, proposal }` typed (`Proposal` mirrored through the FFI). `ChatThread`
+  lists the chat's waiting proposals. Swift's card keeps saving / saved / failed from `answerApproval`.
 
 ### Removed
 
@@ -219,11 +225,20 @@ Swift's `mcpApprovals where isStreaming`.
 
 ## Tranche 6: last contract and data fixes
 
-- To-do reminders scheduled on approve (chat and MCP server paths).
-- MCP: tool names namespaced by server; image and audio results kept as meta.
-- OpenAI citation cleaning moved into its adapter; ADR note that in-process llama.cpp has thinking off.
-- Any JSON still decoded in Swift for chat is gone (grep gate in the review).
-- Tests: R2 approve with reminder schedules it.
+### Decisions (2026-12-09)
+
+| # | Change | Owner | Reuses |
+|---|---|---|---|
+| 1 | **To-do reminders fire.** Approving a chat card and the MCP server's commit both schedule the reminder. One `TodoReminders` (api) implements `ScheduleReminder` on the notifications and the reminders table, the body of today's `schedule_todo_reminder`, which becomes a call to it. | Rust | `ScheduleReminder`, `commit_todo_change`, `schedule_notice` |
+| 2 | **Tool activity from Rust.** Each `ToolCallPart` carries `activity { key, subject }`: the action (`find.meetings`, `read.document`, `web_search`, `mcp`) and what it worked on (the query, the meeting or document title, the MCP server). Swift words the key and drops all argument and output parsing (`ToolCall.input`, `ToolCallTitle.key/detail/header`). | Rust decides, Swift words | the parts reader (`chat_parts.rs`) |
+| 3 | **MCP server on every MCP call.** `ToolResultMeta.server` and the started call carry the server name; the title shows `server · tool` without parsing names. | Rust | `ToolResultMeta` |
+| 4 | **MCP names unique.** Two servers with the same tool name: the later one is sent as `server_tool` (model-safe characters); unique names stay as they are, so saved chats keep reading. | Rust | `load_mcp_tools` |
+| 5 | **MCP images kept.** An MCP result's image is saved as an asset and set as `ToolResultMeta.image`, as `generate_image`'s is. | Rust | the asset writer `generate_image` uses |
+| 6 | **Pretty output in Rust.** A tool's arguments and JSON output come pretty-printed in the part (`ToolOutput.pretty`), so Swift shows text and parses none. | Rust | `serde_json::to_string_pretty` |
+| 7 | **No chat JSON decoded in Swift.** Grep gate in the audit: `JSONDecoder` / `JSONSerialization` under `Features/Chat` and the chat client models is gone. | Swift | — |
+| 8 | ADR note: the in-process llama.cpp engine runs with thinking off. OpenAI citation cleaning stays where it is (the loop's `CitationFilter`); moving it into the adapter is a refactor with no user effect, so it is left. | docs | — |
+
+Tests (minimal): R approving a to-do with a reminder schedules it; R a part's activity for `find` with a query and for an MCP call.
 
 ## Audit follow-ups (2026-12-08)
 
