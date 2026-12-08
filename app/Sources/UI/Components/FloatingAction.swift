@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A page's floating action: its glyph (the Roci mark for Ask) in a glass circle at the page's bottom right. One action
+/// A page's floating action: its glyph (the Roci mark for Ask) in a raised circle at the page's bottom right. One action
 /// runs from it, several open from it as a native menu; a corner panel (a mini chat) opens in its place.
 public struct FloatingAction: View {
     private let title: String
@@ -36,10 +36,13 @@ public struct FloatingAction: View {
     }
 
     private var circle: some View {
+        // A solid raised circle with a ring and a shadow, so it reads over any page, a white PDF as well as the app.
         glyph.view(style: .line, tint: Palette.primaryText, size: IconSize.large)
             .frame(width: Layout.floatingActionSize, height: Layout.floatingActionSize)
+            .background(Palette.raised, in: .circle)
+            .overlay(Circle().strokeBorder(Palette.shadowRing))
+            .shadow(color: Palette.shadow, radius: Spacing.small, y: Spacing.hairline)
             .contentShape(.circle)
-            .glassEffect(.regular.interactive(), in: .circle)
     }
 }
 

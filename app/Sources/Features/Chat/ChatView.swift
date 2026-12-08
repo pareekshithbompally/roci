@@ -64,7 +64,11 @@ public struct ChatView: View {
                 landingPage
             } else {
                 VStack(spacing: 0) {
-                    conversation.transition(firstQuestionRise)
+                    if model.turns.isEmpty && !model.isLoading {
+                        compactStart
+                    } else {
+                        conversation.transition(firstQuestionRise)
+                    }
                     composerColumn.padding(.bottom, Spacing.medium)
                 }
             }
@@ -134,6 +138,17 @@ public struct ChatView: View {
             value: voiceUp
         )
         .transition(.opacity)
+    }
+
+    /// A narrow chat before its first message: the mark, and what it is about (a document's Ask) as its chip.
+    private var compactStart: some View {
+        VStack(spacing: Spacing.medium) {
+            AppMark(size: IconSize.xLarge)
+            if let scope = model.scope {
+                ContextChip(scope.filename, systemImage: SessionSymbol.of(mediaType: scope.mediaType))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// The messages, from the top. Sending a question moves it to the top of the view, once; its reply writes into the
