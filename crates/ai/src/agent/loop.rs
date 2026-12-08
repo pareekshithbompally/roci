@@ -812,6 +812,8 @@ struct EventMapper {
     turns: u32,
     /// The model streamed its thinking (then its time and tokens count; thinking kept to itself is left out of both).
     streamed_reasoning: bool,
+    /// Whitespace not yet followed by words: it shows with the words, and goes if a step comes first.
+    held_space: String,
 }
 
 /// The time the model spent streaming: each model turn from its first streamed item to its last, summed, so the time
@@ -854,10 +856,13 @@ impl StreamClock {
 }
 
 impl EventMapper {
+    /// Words of the answer; whitespace alone waits for them, so a stray newline before a step never becomes a part.
     fn push_text(&mut self, text: String, events: &mut Vec<AgentEvent>) {
-        if text.is_empty() {
+        if text.chars().all(char::is_whitespace) {
+            self.held_space.push_str(&text);
             return;
         }
+        let text = std::mem::take(&mut self.held_space) + &text;
         self.answer.push_str(&text);
         events.push(AgentEvent::TextDelta(text));
     }
@@ -877,10 +882,13 @@ impl EventMapper {
                     part,
                     kind: PartKind::ToolCall,
                     name: Some(name),
-                } => events.push(AgentEvent::ToolCallPreparing {
-                    key: self.call_key(part),
-                    tool_name: name.as_str().to_owned(),
-                }),
+                } => {
+                    self.held_space.clear();
+                    events.push(AgentEvent::ToolCallPreparing {
+                        key: self.call_key(part),
+                        tool_name: name.as_str().to_owned(),
+                    });
+                }
                 StreamEvent::End {
                     part,
                     content: AssistantContent::ToolCall(_),
@@ -896,6 +904,7 @@ impl EventMapper {
                     self.push_text(text, &mut events);
                 }
                 StreamEvent::Reasoning { text, .. } if !text.is_empty() => {
+                    self.held_space.clear();
                     self.streamed_reasoning = true;
                     events.push(AgentEvent::ReasoningDelta(text));
                 }
@@ -1108,6 +1117,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         clock: StreamClock::default(),
         turns: 0,
         streamed_reasoning: false,
+        held_space: String::new(),
     }));
     let tail = Arc::clone(&mapper);
     let events = run
@@ -1203,6 +1213,8 @@ mod tests {
     async fn streams_text_and_runs_a_tool_call_end_to_end() {
         let model = MockCompletionModel::from_stream_turns([
             vec![
+                // A stray newline before the call (Ollama's nemotron sends one) is no part of the answer.
+                MockStreamEvent::text("\n"),
                 MockStreamEvent::tool_call("p1", "lookup", json!({"q": "fox"})).with_call_id("call_1"),
                 MockStreamEvent::final_response_with_total_tokens(4),
             ],
@@ -1215,12 +1227,17 @@ mod tests {
         let events: Vec<AgentEvent> = stream_chat(request(&model, with_lookup())).collect().await;
 
         // The call shows as soon as the model names its tool, before it runs.
-        let preparing = events
+        let (preparing, key) = events
             .iter()
-            .position(|e| matches!(e, AgentEvent::ToolCallPreparing { tool_name, .. } if tool_name == "lookup"));
+            .enumerate()
+            .find_map(|(i, e)| match e {
+                AgentEvent::ToolCallPreparing { key, tool_name } if tool_name == "lookup" => Some((i, key.clone())),
+                _ => None,
+            })
+            .unzip();
         let prepared = events
             .iter()
-            .position(|e| matches!(e, AgentEvent::ToolCallPrepared { key } if key == "1.0"));
+            .position(|e| matches!(e, AgentEvent::ToolCallPrepared { key: done } if Some(done) == key.as_ref()));
         let started = events
             .iter()
             .position(|e| matches!(e, AgentEvent::ToolCallStarted { tool_name, .. } if tool_name == "lookup"));
