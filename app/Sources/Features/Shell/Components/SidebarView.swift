@@ -43,7 +43,7 @@ struct SidebarView: View {
 
     /// The app's mark and name; a new chat, as the pen is.
     private var markRow: some View {
-        button(Row(model.appName, glyph: .mark).fontWeight(.semibold)) { model.newChat() }
+        button(Row(model.appName, glyph: .mark).fontWeight(Typography.strongWeight)) { model.newChat() }
             .accessibilityLabel(Text("New chat in \(model.appName)"))
     }
 

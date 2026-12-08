@@ -18,7 +18,7 @@ public struct EmptyState: View {
             Label {
                 Text(title).font(Typography.title3)
             } icon: {
-                Image(systemName: systemImage).fontWeight(.light)
+                Image(systemName: systemImage).fontWeight(SymbolWeight.line)
             }
         } description: {
             if let message { Text(message).font(Typography.body) }

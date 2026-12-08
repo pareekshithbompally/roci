@@ -13,7 +13,7 @@ struct MarkdownTableView: View {
                 Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.small) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
-                            MarkdownView.inline(cell, dark: colorScheme == .dark).font(Typography.heading)
+                            MarkdownView.inline(cell, dark: colorScheme == .dark).font(Typography.proseStrong)
                         }
                     }
                     Divider()

@@ -90,7 +90,8 @@ private struct ActivityDisclosure: View {
             HStack(spacing: Spacing.small) {
                 if variant == .row {
                     Image(systemName: "chevron.right")
-                        .font(Typography.caption.weight(.semibold))
+                        .font(Typography.caption)
+                        .fontWeight(SymbolWeight.control)
                         .foregroundStyle(Palette.tertiaryText)
                         .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
                 }

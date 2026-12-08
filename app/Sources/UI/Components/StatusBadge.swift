@@ -23,7 +23,7 @@ public struct StatusBadge: View {
             if let systemImage { Image(systemName: systemImage) }
         }
         .labelStyle(.titleAndIcon)
-        .font(Typography.caption.weight(.medium))
+        .font(Typography.badge)
         .foregroundStyle(color)
         .padding(.horizontal, Spacing.small)
         .padding(.vertical, Spacing.hairline)

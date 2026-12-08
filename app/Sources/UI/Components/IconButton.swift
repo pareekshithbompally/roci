@@ -31,7 +31,7 @@ public struct IconButton: View {
     public var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .fontWeight(.light)
+                .fontWeight(SymbolWeight.line)
                 .font(.system(size: IconSize.small))
                 .foregroundStyle(color)
                 .frame(width: Control.small, height: Control.small)
@@ -63,7 +63,7 @@ public struct IconMenu<Content: View>: View {
             content
         } label: {
             Image(systemName: systemImage)
-                .fontWeight(.light)
+                .fontWeight(SymbolWeight.line)
                 .font(.system(size: IconSize.small))
                 .foregroundStyle(isHovered ? Palette.primaryText : Palette.secondaryText)
                 .frame(width: Control.small, height: Control.small)

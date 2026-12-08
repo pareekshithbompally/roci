@@ -3,21 +3,31 @@ import SwiftUI
 /// Text styles: the old app's macOS scale (docs/design-system.md §3). Line spacing is the extra space that brings a
 /// style to its line height.
 public enum Typography {
+    /// A small label that must hold its own at its size (a badge, a code block's language).
+    public static let mediumWeight = Font.Weight.medium
+    /// Emphasis, headings and titles: semibold, as Claude draws `**strong**` text and its headings; the system's bold
+    /// reads too heavy at body size.
+    public static let strongWeight = Font.Weight.semibold
+
     public static let caption = Font.system(size: 11)
+    /// A caption that heads a group (a page's uppercase section label).
+    public static let captionStrong = Font.system(size: 11, weight: strongWeight)
     public static let callout = Font.system(size: 12)
     public static let body = Font.system(size: 13)
-    public static let section = Font.system(size: 13, weight: .semibold)
+    public static let section = Font.system(size: 13, weight: strongWeight)
     public static let proseSize: CGFloat = 14
     /// Replies, the composer, user bubbles: 14 on a 22 line.
     public static let prose = Font.system(size: proseSize)
+    /// Strong text at the prose size: a table's header row.
+    public static let proseStrong = Font.system(size: proseSize, weight: strongWeight)
     public static let proseLineSpacing: CGFloat = 5
     /// Thinking and other asides: 12 at about 1.45.
     public static let asideLineSpacing: CGFloat = 3
-    public static let title3 = Font.system(size: 15, weight: .semibold)
-    public static let title2 = Font.system(size: 17, weight: .semibold)
-    public static let title1 = Font.system(size: 22, weight: .semibold)
+    public static let title3 = Font.system(size: 15, weight: strongWeight)
+    public static let title2 = Font.system(size: 17, weight: strongWeight)
+    public static let title1 = Font.system(size: 22, weight: strongWeight)
     /// The landing greeting: 26 on a 32 line.
-    public static let greeting = Font.system(size: 26, weight: .semibold)
+    public static let greeting = Font.system(size: 26, weight: strongWeight)
     /// Live dictation: the words as they're spoken, larger than the reply they'll become (title2 regular, 17 on 26).
     public static let spoken = Font.system(size: 17)
     public static let spokenLineHeight: CGFloat = 26
@@ -31,7 +41,9 @@ public enum Typography {
     /// Code inside a line of prose.
     public static let inlineCode = code
     /// A small label over content (a code block's language, a tool's Output): callout, medium.
-    public static let label = Font.system(size: 12, weight: .medium)
+    public static let label = Font.system(size: 12, weight: mediumWeight)
+    /// A status badge's words: caption, medium.
+    public static let badge = Font.system(size: 11, weight: mediumWeight)
     public static let monospacedDigits = Font.system(size: 13).monospacedDigit()
     public static let displayMathSize: CGFloat = 17
 

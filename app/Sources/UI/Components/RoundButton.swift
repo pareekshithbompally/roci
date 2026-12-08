@@ -31,7 +31,7 @@ public struct RoundButton: View {
     public var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: IconSize.xSmall, weight: .semibold))
+                .font(.system(size: IconSize.xSmall, weight: SymbolWeight.control))
                 .foregroundStyle(glyph)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: Control.small, height: Control.small)

@@ -88,7 +88,16 @@ public struct MarkdownView: View {
             }
             if run.link != nil { attributed[run.range].foregroundColor = Palette.copper }
         }
-        return Text(attributed)
+        // Strong runs take the prose's strong weight at whatever size the text is set in.
+        return attributed.runs.reduce(Text(verbatim: "")) { line, run in
+            var piece = AttributedString(attributed[run.range])
+            guard var intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized) else {
+                return Text("\(line)\(Text(piece))")
+            }
+            intent.remove(.stronglyEmphasized)
+            piece.inlinePresentationIntent = intent
+            return Text("\(line)\(Text(piece).fontWeight(Typography.strongWeight))")
+        }
     }
 }
 

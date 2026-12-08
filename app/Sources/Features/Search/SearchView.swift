@@ -33,7 +33,7 @@ public struct SearchView: View {
 
     private var field: some View {
         HStack(spacing: Spacing.small) {
-            Image(systemName: "magnifyingglass").fontWeight(.light).foregroundStyle(Palette.secondaryText)
+            Image(systemName: "magnifyingglass").fontWeight(SymbolWeight.line).foregroundStyle(Palette.secondaryText)
             TextField(String(localized: "Search meetings and chats, or type a command…"), text: $model.query)
                 .textFieldStyle(.plain)
                 .font(Typography.prose)

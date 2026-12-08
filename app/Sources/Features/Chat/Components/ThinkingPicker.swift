@@ -12,7 +12,8 @@ struct ThinkingPicker: View {
         ) { option in
             ForEach(ReasoningEffort.allCases, id: \.self) { effort in option(effort) { MenuOption(label(effort)) } }
         } label: {
-            Image(systemName: model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb").fontWeight(.light)
+            Image(systemName: model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb").fontWeight(
+                SymbolWeight.line)
         }
         .buttonStyle(.chip)
         .menuIndicator(.hidden)

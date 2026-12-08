@@ -15,7 +15,7 @@ public struct SymbolTile: View {
         let shape = RoundedRectangle(cornerRadius: size * Radius.tileCorner, style: .continuous)
         Image(systemName: name)
             .symbolRenderingMode(.monochrome)
-            .font(.system(size: size * IconSize.tileSymbol, weight: .medium))
+            .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.tile))
             .foregroundStyle(Palette.copper)
             .frame(width: size, height: size)
             .background(Palette.tileGround, in: shape)
