@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Dictating into another app: Hex's HUD (`anomalyco/hex` `src/rune_hud/`) with Roci's line. A glass pill under the
-/// menu bar holding the Horizon line at its pill size; it narrows while the words are worked on.
+/// Dictating into another app: a glass pill under the menu bar (Hex's HUD, `anomalyco/hex` `src/rune_hud/`) holding the
+/// composer's own Horizon line in miniature: drawn at its own size with its own physics, then scaled across and up
+/// (`Layout.dictationHUDLineScale`) so the waves keep their height. It narrows while the words are worked on.
 ///
-/// The glass is the system's clear Liquid Glass with only the dimming layer Apple asks for under it
-/// (`Palette.glassDimming`); nothing else is drawn on it. Motion has one spring, `Motion.Voice.morph`: the caller
-/// animates `isUp` with it (so it knows when the HUD has left), and the width follows the phase on the same spring.
+/// The glass is the system's own, nothing on it: it and the line follow the app's appearance together, so the line is
+/// always on the ground its colours were made for. Motion has one spring, `Motion.Voice.morph`: the caller animates
+/// `isUp` with it (so it knows when the HUD has left), and the width follows the phase on the same spring.
 public struct DictationHUD: View {
     private let isUp: Bool
     private let phase: VoicePill.Phase
@@ -29,13 +30,14 @@ public struct DictationHUD: View {
     public var body: some View {
         ZStack {
             if isUp {
-                HorizonView(stage: HorizonView.Stage(phase), bands: bands, label: label, size: .pill)
-                    // On the dimmed glass the line takes its bright, dark-appearance colours.
-                    .environment(\.colorScheme, .dark)
+                let scale = Layout.dictationHUDLineScale
+                HorizonView(stage: HorizonView.Stage(phase), bands: bands, label: label)
+                    // The composer's line at its own size, then scaled into the pill.
+                    .frame(width: width / scale.width)
+                    .scaleEffect(x: scale.width, y: scale.height)
                     .frame(width: width, height: Layout.dictationHUDHeight)
                     .clipShape(.capsule)
-                    .glassEffect(.clear, in: .capsule)
-                    .background(Palette.glassDimming, in: .capsule)
+                    .glassEffect(.regular, in: .capsule)
                     .animation(Motion.Voice.animation(Motion.Voice.morph, reduceMotion: reduceMotion), value: width)
                     .transition(PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.hudHidden))
             }
@@ -53,8 +55,8 @@ struct DictationHUDPreview: View {
             Text("The quick brown fox jumps over the lazy dog, then dictates a note into the open document.")
                 .font(Typography.body)
                 .foregroundStyle(Palette.primaryText)
-                .frame(width: Layout.dictationHUDWidth * 2)
-            DictationHUD(isUp: true, phase: phase, bands: [-18, -24, -30], label: "Recording")
+                .frame(width: Layout.dictationHUDWidth + 2 * Spacing.xxLarge)
+            DictationHUD(isUp: true, phase: phase, bands: [-16, -22, -30], label: "Recording")
         }
         .padding(Spacing.large)
         .background(Palette.page)

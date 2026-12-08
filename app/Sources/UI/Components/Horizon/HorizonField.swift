@@ -12,7 +12,6 @@ final class HorizonField {
         /// Loudness per ribbon band, dBFS.
         var bands: [Float]
         var reduceMotion: Bool
-        var fit: Horizon.Fit
     }
 
     /// The line's pose and the field's global terms, for the painter.
@@ -48,8 +47,6 @@ final class HorizonField {
     private var pending = 0.0
     private var lastDate: Date?
     private var reduceMotion = false
-    /// Where the line is drawn; the painter reads it too.
-    private(set) var fit = Horizon.row
     private var live = 0.0
     private var glow = 0.0
     private var bands = Horizon.ribbons.indices.map { Band(phase: Double($0) * Horizon.Field.phaseSpacing) }
@@ -74,7 +71,7 @@ final class HorizonField {
     }
 
     /// Half the height a ribbon may use: the row's half height less the rim clearance, pt.
-    var free: Double { fit.height / 2 - fit.rimClearance }
+    var free: Double { Horizon.height / 2 - Horizon.rimClearance }
 
     /// Soft ceiling: loud speech rounds off at the free height instead of reaching the rim.
     func limit(_ y: Double) -> Double { free * tanh(y / free) }
@@ -106,9 +103,9 @@ final class HorizonField {
         let xn = 2 * u - 1
         let d = abs(xn)
         let window = pow(max(1 - xn * xn, 0), Horizon.Field.windowPower)
-        let level = band.past(d * half / fit.historySpeed)
+        let level = band.past(d * half / Horizon.historySpeed)
         // Waves keep their size on any line: a longer line holds more of them.
-        let span = 2 * half / fit.referenceSpan
+        let span = 2 * half / Horizon.referenceSpan
         let direction: Double = i % 2 == 1 ? -1 : 1
         let voice = level * ribbon.height * sin(ribbon.cycles * span * .pi * xn + band.phase * direction)
         let waves =
@@ -134,7 +131,6 @@ final class HorizonField {
     /// Advances by `dt` seconds in fixed 240 Hz steps (a held still frame steps its whole span at once).
     func advance(by dt: Double, _ input: Input) {
         reduceMotion = input.reduceMotion
-        fit = input.fit
         if input.stage != stage { enter(input.stage) }
         pending += max(dt, 0)
         while pending >= Horizon.Field.step {

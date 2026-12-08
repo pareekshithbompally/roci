@@ -76,16 +76,21 @@ they stay on the clipboard and in Dictations, and a notification opens that dict
    Settings) wherever permissions show today. The first press of the shortcut without them opens that row instead
    of starting.
 3. **Notice** (Rust): `note_dictation_unpasted`, the kind and its Settings switch.
-4. **HUD** (`UI/Components/DictationHUD.swift`), revised 2026-12-08 after the round orb failed (a circle starved the
-   line of width, and five uncoordinated animations fought):
-   - Hex's pill: a capsule 112 × 26 while listening, narrowing to 76 while the words are worked on.
-   - Glass: the system's clear Liquid Glass plus Apple's 35% dimming layer (`Palette.glassDimming`); nothing custom.
-   - Line: `HorizonView(size: .pill)`, its own fit (`Horizon.pill`: 26 pt row, waves sized for the short line).
-   - Motion: one spring, `Motion.Voice.morph` (Hex's `MORPH`, 0.3 s, bounce 0.15, also Horizon's): the host animates
-     `isUp` with it and orders the panel out from the animation's completion; the width follows the phase on it.
-     Reduce Motion fades only.
-   - Verified in the lab before hand-off: `Roci --dictation-lab` (debug builds) plays speak, fail and cancel takes on
-     real glass with timed voice levels and prints the HUD's rectangle for `screencapture -R`.
+4. **HUD** (`UI/Components/DictationHUD.swift`), settled 2026-12-08 after two failed rounds (a round orb, then a
+   re-tuned "pill" Horizon: both squeezed a 600 pt line into a small shape, and dark glass made its bright colours
+   clash), from mocks on real glass the owner approved:
+   - Pill: a capsule 168 × 32 while listening, narrowing to 120 while the words are worked on, under the menu bar.
+   - Glass: the system's `.regular` Liquid Glass, nothing on it, no tint, no forced appearance. Glass and line follow
+     the app's appearance together, so the line is always on the ground its colours were made for (ink copper on
+     light glass, glowing gold on dark).
+   - Line: the composer's own `HorizonView`, untouched, drawn at its own size and scaled 0.28 across and 0.6 up
+     (`Layout.dictationHUDLineScale`) so the waves keep their height. No second tuning.
+   - Motion: one spring, `Motion.Voice.morph` (0.3 s, bounce 0.15, also Horizon's): the host animates `isUp` with it
+     and orders the panel out from the animation's completion; the width follows the phase on it. Reduce Motion
+     fades only.
+   - Verified in the lab before hand-off: `Roci --dictation-lab [--dark]` (debug builds) plays speak, fail and cancel
+     takes on real glass with timed voice levels and prints the HUD's rectangle for `screencapture -R`.
+   - Option kept for later: on Macs with a notch, a black island extending the notch with the same line.
 5. **Panel and flow**:
    - `macos/App/DictationPanel.swift`: an `NSPanel` (`.nonactivatingPanel`, all Spaces, full-screen auxiliary,
      ignores the mouse) on the screen with the pointer, under the menu bar and clear of the notch.

@@ -9,22 +9,9 @@ public struct HorizonView: View {
         case recording, processing, failed
     }
 
-    /// Where the line is drawn: the composer's full-width row, or the dictation HUD's pill (`Horizon.row`, `.pill`).
-    public enum Size: Sendable {
-        case row, pill
-
-        var fit: Horizon.Fit {
-            switch self {
-            case .row: Horizon.row
-            case .pill: Horizon.pill
-            }
-        }
-    }
-
     private let stage: Stage
     private let bands: [Float]
     private let label: String
-    private let fit: Horizon.Fit
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
     @Environment(\.horizonPresent) private var present
@@ -32,18 +19,17 @@ public struct HorizonView: View {
     @State private var field = HorizonField()
 
     /// `bands`: the loudness of each voice band, dBFS (low, mid, high); `label`: what it shows, for VoiceOver.
-    public init(stage: Stage, bands: [Float], label: String, size: Size = .row) {
+    public init(stage: Stage, bands: [Float], label: String) {
         self.stage = stage
         self.bands = bands
         self.label = label
-        fit = size.fit
     }
 
     public var body: some View {
         TimelineView(.animation(paused: motionHeld)) { timeline in
             Canvas { context, size in
                 let input = HorizonField.Input(
-                    stage: stage, visible: present, bands: bands, reduceMotion: reduceMotion, fit: fit)
+                    stage: stage, visible: present, bands: bands, reduceMotion: reduceMotion)
                 if motionHeld {
                     let still = HorizonField()
                     still.advance(by: Horizon.stillFrame, input)
@@ -54,7 +40,7 @@ public struct HorizonView: View {
                 }
             }
         }
-        .frame(height: fit.height)
+        .frame(height: Horizon.height)
         // Its own layer, so the ribbons' blend mixes them with each other, not with what lies behind.
         .compositingGroup()
         .accessibilityElement()
@@ -99,8 +85,8 @@ private struct HorizonPainter {
         pose = field.pose
         look = context.environment.colorScheme == .dark ? Horizon.dark : Horizon.light
         colors = Colors(context.environment)
-        half = max(width / 2 - field.fit.endInset, 0) * pose.reach
-        self.context.translateBy(x: width / 2 + pose.shake, y: field.fit.height / 2)
+        half = max(width / 2 - Horizon.endInset, 0) * pose.reach
+        self.context.translateBy(x: width / 2 + pose.shake, y: Horizon.height / 2)
         self.context.scaleBy(x: pose.scale, y: pose.scale)
         self.context.opacity = pose.opacity
     }

@@ -68,12 +68,14 @@ public enum Layout {
     /// The landing glow's square and blur.
     public static let glowSize: CGFloat = 352
     public static let glowBlur: CGFloat = 56
-    /// The dictation HUD, a glass pill under the menu bar (Hex's, `anomalyco/hex` `src/rune_hud/dot_scope.rs`): its
-    /// width while listening and while the words are worked on, its height, and its gap below the menu bar.
-    public static let dictationHUDWidth: CGFloat = 112
-    public static let dictationHUDWorkingWidth: CGFloat = 76
-    public static let dictationHUDHeight: CGFloat = 26
+    /// The dictation HUD, a glass pill under the menu bar: its width while listening and while the words are worked
+    /// on, its height, its gap below the menu bar, and how its Horizon line is scaled from the composer's (across and
+    /// up: the waves keep their height in the short pill).
+    public static let dictationHUDWidth: CGFloat = 168
+    public static let dictationHUDWorkingWidth: CGFloat = 120
+    public static let dictationHUDHeight: CGFloat = 32
     public static let dictationHUDTop: CGFloat = 8
+    public static let dictationHUDLineScale = CGSize(width: 0.28, height: 0.6)
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
     /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.

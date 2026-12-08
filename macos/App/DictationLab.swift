@@ -5,7 +5,7 @@
     import SwiftUI
     import UI
 
-    /// Development only (`Roci --dictation-lab`): the dictation HUD played through every phase on real glass, over a
+    /// Development only (`Roci --dictation-lab [--dark]`): the dictation HUD played through every phase on real glass, over a
     /// page of text, without a microphone: the real panel and voice model on the mock backend, fed timed voice levels.
     /// It prints the HUD's screen rectangle (for `screencapture -R`), runs its takes, and quits. Hex's HUD Lab is the
     /// model (`anomalyco/hex` `src/rune_ui/hud_lab.rs`).
@@ -15,8 +15,12 @@
         private static let frame = 1.0 / 60
 
         static func run() -> Never {
+            // Each line out as it's printed, so a recorder reading it gets the HUD's rectangle at once.
+            setvbuf(stdout, nil, _IOLBF, 0)
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
+            // `--dark`: the app in dark appearance, whatever the Mac's.
+            if CommandLine.arguments.contains("--dark") { app.appearance = NSAppearance(named: .darkAqua) }
             let client = MockClient()
             client.update { $0.dictationWaitsInTranscribing = true }
             let voice = VoiceViewModel(client: client, system: PreviewSystemServices(), inserter: PreviewTextInserter())
