@@ -3,48 +3,40 @@ import Client
 import SwiftUI
 import UI
 
-/// One Knowledge file in the shared reader; Ask (`ask`) is the inspector's chat about it (docs/plans/knowledge.md).
-public struct DocumentPage<Ask: View>: View {
+/// One Knowledge file in the shared reader, full width; Ask floats at its bottom right and opens the file's chat in its
+/// own window (`AskView`, docs/plans/knowledge-dictations-ui.md).
+public struct DocumentPage: View {
     let model: KnowledgeViewModel
     let path: String
     let page: Int?
     let onBack: () -> Void
     /// Starts the Ask chat the first time Ask is pressed.
     let onAsk: () -> Void
-    let ask: Ask
+    @Environment(\.openWindow) private var openWindow
     @State private var confirmingDelete = false
-    @State private var asking = false
     /// The path looked up last; until it is, a missing file isn't said to be missing.
     @State private var lookedUp: String?
 
     public init(
         model: KnowledgeViewModel, path: String, page: Int?, onBack: @escaping () -> Void,
-        onAsk: @escaping () -> Void, @ViewBuilder ask: () -> Ask
+        onAsk: @escaping () -> Void
     ) {
         self.model = model
         self.path = path
         self.page = page
         self.onBack = onBack
         self.onAsk = onAsk
-        self.ask = ask()
     }
 
     public var body: some View {
         content
-            .inspector(isPresented: $asking) {
-                ask.inspectorColumnWidth(
-                    min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
-            }
+            .floatingAction(KnowledgeCopy.ask, glyph: .mark, actions: askActions)
             .toolbar {
                 ToolbarItem(placement: .navigation) {
                     IconButton("chevron.left", help: KnowledgeCopy.back, action: onBack)
                 }
                 if model.item(path: path) != nil {
                     ToolbarItemGroup {
-                        IconButton("bubble.left.and.text.bubble.right", help: KnowledgeCopy.ask) {
-                            if !asking { onAsk() }
-                            asking.toggle()
-                        }
                         IconButton("arrow.up.forward.app", help: KnowledgeCopy.openWithApp) {
                             NSWorkspace.shared.open(model.fileURL(path))
                         }
@@ -72,6 +64,17 @@ public struct DocumentPage<Ask: View>: View {
             } message: {
                 Text(KnowledgeCopy.deleteMessage)
             }
+    }
+
+    /// Ask: starts the chat once, then opens its window, or brings it to the front.
+    private var askActions: [PageAction] {
+        guard model.item(path: path) != nil else { return [] }
+        return [
+            PageAction(KnowledgeCopy.ask) {
+                onAsk()
+                openWindow(id: AskView.windowID, value: path)
+            }
+        ]
     }
 
     @ViewBuilder private var content: some View {

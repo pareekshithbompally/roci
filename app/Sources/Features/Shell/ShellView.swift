@@ -157,10 +157,7 @@ public struct ShellView: View {
         case .document(let path, let page):
             DocumentPage(
                 model: model.knowledge, path: path, page: page, onBack: model.closeDocument,
-                onAsk: { model.startAsk(about: path) }
-            ) {
-                if let ask = model.askModel(about: path) { chat(ask) }
-            }
+                onAsk: { model.startAsk(about: path) })
         case .library:
             EmptyState("Gallery", systemImage: "photo.on.rectangle", message: "This screen comes next.")
         case .dictations:

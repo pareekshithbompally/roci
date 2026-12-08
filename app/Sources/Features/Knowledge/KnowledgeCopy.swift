@@ -6,13 +6,13 @@ import UniformTypeIdentifiers
 /// What Knowledge says.
 enum KnowledgeCopy {
     static let title = String(localized: "Knowledge")
-    static let empty = String(localized: "Add files with +, or drop them here, and every chat can use them.")
+    static let empty = String(localized: "Add files, or drop them here, and every chat can use them.")
     static let noMatch = String(localized: "Nothing matches.")
     static let search = String(localized: "Search Knowledge")
     static let add = String(localized: "Add files")
     static let addFailed = String(localized: "Couldn’t add that file.")
     static let open = String(localized: "Open")
-    static let ask = String(localized: "Ask about this file")
+    static let ask = String(localized: "Ask")
     static let openWithApp = String(localized: "Open with its app")
     static let showInFinder = String(localized: "Show in Finder")
     static let back = String(localized: "Back")
@@ -27,13 +27,31 @@ enum KnowledgeCopy {
     static let scopeLabel = String(localized: "Show")
     static let loadFailed = String(localized: "Couldn’t load Knowledge.")
 
-    /// Type · pages · added, under a file's name ("PDF document · 12 pages · added 3 Dec").
-    static func facts(_ file: KnowledgeFile) -> String {
-        var parts = [file.isNote ? String(localized: "Note") : kind(of: file.mediaType)]
-        if let pages = file.pages { parts.append(String(localized: "\(pages) pages")) }
-        parts.append(String(localized: "added \(file.addedAt.formatted(.dateTime.day().month(.abbreviated)))"))
-        return parts.joined(separator: MenuOption.factSeparator)
+    /// The list's columns.
+    static let nameColumn = String(localized: "Name")
+    static let kindColumn = String(localized: "Kind")
+    static let pagesColumn = String(localized: "Pages")
+    static let addedColumn = String(localized: "Added")
+    static let stateColumn = String(localized: "State")
+    /// A fact the file doesn't have (a spreadsheet's pages).
+    static let none = "—"
+
+    static func count(_ count: Int) -> String { String(localized: "\(count) files") }
+
+    /// What a file is: "Note", or its type as the Mac names it ("PDF document").
+    static func kind(_ file: KnowledgeFile) -> String {
+        file.isNote ? String(localized: "Note") : kind(of: file.mediaType)
     }
+
+    static func pages(_ file: KnowledgeFile) -> String { file.pages.map { "\($0)" } ?? none }
+
+    /// When a file was added ("28 Nov, 14:02").
+    static func added(_ file: KnowledgeFile) -> String {
+        file.addedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+    }
+
+    /// The Ask window's title ("Ask · Q3 plan.pdf").
+    static func askTitle(_ name: String) -> String { String(localized: "Ask · \(name)") }
 
     /// A media type as the Mac names it ("PDF document"); "File" when it doesn't know it.
     private static func kind(of mediaType: String) -> String {

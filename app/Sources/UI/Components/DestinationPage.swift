@@ -10,6 +10,8 @@ public struct DestinationPage<Content: View>: View {
         case reading
         /// Grids: images, files.
         case wide
+        /// A list page (`ListPage`): the whole width, under its header.
+        case full
     }
 
     private let width: Width
@@ -31,6 +33,14 @@ public struct DestinationPage<Content: View>: View {
         self.content = content()
     }
 
+    private var maxWidth: CGFloat {
+        switch width {
+        case .reading: Layout.pageColumn
+        case .wide: Layout.pageWideColumn
+        case .full: .infinity
+        }
+    }
+
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.hairline, pinnedViews: .sectionHeaders) {
@@ -41,8 +51,9 @@ public struct DestinationPage<Content: View>: View {
                     content
                 }
             }
-            .frame(maxWidth: width == .wide ? Layout.pageWideColumn : Layout.pageColumn, alignment: .leading)
-            .padding(Layout.sectionGap)
+            .frame(maxWidth: maxWidth, alignment: .leading)
+            .padding(width == .full ? [.horizontal, .bottom] : .all, Layout.sectionGap)
+            .padding(.top, width == .full ? Spacing.small : .zero)
             .frame(maxWidth: .infinity)
         }
         .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})

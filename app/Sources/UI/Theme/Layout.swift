@@ -11,10 +11,14 @@ public enum Layout {
     public static let pageColumn: CGFloat = chatColumn
     public static let pageWideColumn: CGFloat = 1040
     public static let pageGroupGap: CGFloat = 32
-    /// A page's inspector chat (a document's Ask): its narrowest, usual and widest.
-    public static let inspectorMin: CGFloat = 320
-    public static let inspectorIdeal: CGFloat = 380
-    public static let inspectorMax: CGFloat = 560
+    /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
+    public static let listColumnNarrow: CGFloat = 64
+    public static let listColumnRegular: CGFloat = 96
+    public static let listColumnWide: CGFloat = 128
+    public static let listColumnBadge: CGFloat = 160
+    /// A document's Ask window when it first opens.
+    public static let askWindowWidth: CGFloat = 440
+    public static let askWindowHeight: CGFloat = 600
     /// Preview canvases (#Preview traits) for whole columns and panes.
     public static let previewTall: CGFloat = 640
     public static let previewShort: CGFloat = 200

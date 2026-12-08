@@ -3,8 +3,9 @@ import Client
 import SwiftUI
 import UI
 
-/// Dictations in the destination frame (docs/design-system.md §7): days of rows, one open in place with its words, its
-/// facts, Copy and Delete. The toolbar holds the search; ↑↓ move, Return opens or closes, ⌘C copies, Delete asks first.
+/// Dictations on the list page (docs/plans/knowledge-dictations-ui.md): days of rows with their length, model and time,
+/// one open in place with its words, Copy and Delete. The toolbar holds the search; ↑↓ move, Return opens or closes, ⌘C
+/// copies, Delete asks first.
 public struct DictationsView: View {
     @Bindable var model: DictationsViewModel
 
@@ -28,7 +29,10 @@ public struct DictationsView: View {
     }
 
     @ViewBuilder private var content: some View {
-        DestinationPage(failure: model.failure, paging: paging) {
+        ListPage(
+            count: DictationsCopy.count(model.entries.count, more: model.hasMore), columns: Self.columns,
+            failure: model.failure, paging: paging
+        ) {
             PhasedList(
                 model.phase,
                 empty: ListNote(
@@ -66,25 +70,35 @@ public struct DictationsView: View {
         model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } }
     }
 
-    /// A dictation's row; a hit shows its excerpt with the matched words strong, and its whole words once open when
-    /// the dictation has been listed.
+    /// Words, then length, model and time.
+    private static let columns = ListColumns(
+        name: DictationsCopy.wordsColumn,
+        columns: [
+            .init(DictationsCopy.lengthColumn, width: Layout.listColumnNarrow, alignment: .trailing),
+            .init(DictationsCopy.modelColumn, width: Layout.listColumnBadge),
+            .init(DictationsCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
+        ])
+
+    /// A dictation's row; a hit shows its excerpt with the matched words strong. Open, its whole words show under it
+    /// once the dictation has been listed, with Copy and Delete.
     private func row(_ entry: DictationsViewModel.Entry) -> some View {
         let isOpen = model.openId == entry.id
-        let whole = isOpen ? entry.dictation : nil
-        return PageRow(
-            whole?.text ?? entry.text, ranges: whole == nil ? entry.ranges : [],
-            isSelected: model.selectedId == entry.id, isExpanded: isOpen
+        return ColumnRow(
+            entry.text, ranges: entry.ranges, columns: Self.columns, isSelected: model.selectedId == entry.id,
+            isExpanded: isOpen
         ) {
+            Text(DictationsCopy.length(entry))
+            if let credit = entry.dictation?.model { ModelBadge(credit) } else { Text(verbatim: "") }
             Text(entry.at.formatted(date: .omitted, time: .shortened))
         } expanded: {
-            HStack(spacing: Spacing.small) {
-                Text(DictationsCopy.facts(entry))
-                    .font(Typography.callout)
-                    .foregroundStyle(Palette.secondaryText)
-                if let credit = entry.dictation?.model { ModelBadge(credit) }
-                Spacer(minLength: .zero)
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
+                Text(entry.dictation?.text ?? entry.text)
+                    .font(Typography.body)
+                    .foregroundStyle(Palette.primaryText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let dictation = entry.dictation { CopyButton(dictation.text, help: DictationsCopy.copy) }
-                IconButton("trash", help: DictationsCopy.delete) { model.deleting = entry }
+                IconButton("trash", help: DictationsCopy.delete, tone: .destructive) { model.deleting = entry }
             }
         }
         .onTapGesture { model.toggle(entry.id) }

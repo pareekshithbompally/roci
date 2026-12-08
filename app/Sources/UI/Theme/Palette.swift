@@ -95,6 +95,18 @@ public enum Palette {
     public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
     public static let info = role(light: Teal.t600, dark: Teal.t500)
 
+    // MARK: File types (tokens.css `--file-*`, `FileTypeIcon`): a page is paper in both appearances
+
+    public static let fileSheet = Color(nsColor: Grey.g100)
+    /// A file page's folded corner and its edge.
+    public static let fileFold = Color(nsColor: Grey.g400)
+    public static let fileEdge = fileFold
+    public static let filePDF = Color(nsColor: Red.r600)
+    public static let fileMarkdown = Color(nsColor: Copper.c600)
+    public static let fileText = Color(nsColor: Grey.g600)
+    public static let fileCSV = Color(nsColor: hex(0x49C970))
+    public static let fileJSON = Color(nsColor: hex(0xF6C251))
+
     // MARK: Code
 
     /// What a token in a code block is, for its colour.
@@ -126,6 +138,7 @@ public enum Palette {
         static let g50 = hex(0xFFFFFF)
         static let g100 = hex(0xFAFAFA)
         static let g200 = hex(0xF2F2F2)
+        static let g400 = hex(0xDBDBDB)
         static let g500 = hex(0xAEAEAE)
         static let g600 = hex(0x808080)
         static let g700 = hex(0x5C5C5C)

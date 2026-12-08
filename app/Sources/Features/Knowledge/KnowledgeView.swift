@@ -16,14 +16,6 @@ public struct KnowledgeView: View {
     public var body: some View {
         content
             .searchable(text: $model.query, placement: .toolbar, prompt: KnowledgeCopy.search)
-            .toolbar {
-                ToolbarItem {
-                    SegmentedChoice(
-                        KnowledgeCopy.scopeLabel, selection: $model.scope,
-                        options: KnowledgeViewModel.Scope.allCases.map { ($0, KnowledgeCopy.scope($0)) })
-                }
-                ToolbarItem { IconButton("plus", help: KnowledgeCopy.add) { isAdding = true } }
-            }
             .fileImporter(isPresented: $isAdding, allowedContentTypes: [.item], allowsMultipleSelection: true) {
                 if case .success(let urls) = $0 { Task { await model.add(urls) } }
             }
@@ -44,51 +36,71 @@ public struct KnowledgeView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.isLoading && !model.hasAny {
-            EmptyState(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty)
-        } else {
-            DestinationPage(failure: model.failure, isLoading: model.isLoading) {
-                if model.days.isEmpty { ListNote(KnowledgeCopy.noMatch) }
-                ForEach(model.days) { day in
-                    PageGroup(day.title) {
-                        ForEach(day.items) { row($0) }
-                    }
+        ListPage(
+            count: KnowledgeCopy.count(model.shown.count),
+            action: PageAction(KnowledgeCopy.add, systemImage: "plus") { isAdding = true },
+            filters: [
+                ListFilter(
+                    KnowledgeCopy.scopeLabel, selection: $model.scope,
+                    options: KnowledgeViewModel.Scope.allCases.map { ($0, KnowledgeCopy.scope($0)) })
+            ],
+            columns: Self.columns, failure: model.failure, isLoading: model.isLoading
+        ) {
+            if !model.hasAny {
+                ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty)
+            } else if model.days.isEmpty {
+                ListNote(KnowledgeCopy.noMatch)
+            }
+            ForEach(model.days) { day in
+                PageGroup(day.title) {
+                    ForEach(day.items) { row($0) }
                 }
             }
-            .focusable()
-            .focusEffectDisabled()
-            .onKeyPress(.upArrow) {
-                model.move(-1); return .handled
-            }
-            .onKeyPress(.downArrow) {
-                model.move(1); return .handled
-            }
-            .onKeyPress(.return) {
-                guard let selected = model.selected else { return .ignored }
-                open(selected)
-                return .handled
-            }
-            .onKeyPress(.delete) {
-                guard let selected = model.selected else { return .ignored }
-                model.deleting = selected
-                return .handled
-            }
-            .onCopyCommand { model.selected.map { [NSItemProvider(object: model.fileURL($0.path) as NSURL)] } ?? [] }
         }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) {
+            model.move(-1); return .handled
+        }
+        .onKeyPress(.downArrow) {
+            model.move(1); return .handled
+        }
+        .onKeyPress(.return) {
+            guard let selected = model.selected else { return .ignored }
+            open(selected)
+            return .handled
+        }
+        .onKeyPress(.delete) {
+            guard let selected = model.selected else { return .ignored }
+            model.deleting = selected
+            return .handled
+        }
+        .onCopyCommand { model.selected.map { [NSItemProvider(object: model.fileURL($0.path) as NSURL)] } ?? [] }
     }
 
+    /// Name, then kind, pages, added and state.
+    private static let columns = ListColumns(
+        name: KnowledgeCopy.nameColumn, hasGlyph: true,
+        columns: [
+            .init(KnowledgeCopy.kindColumn, width: Layout.listColumnWide),
+            .init(KnowledgeCopy.pagesColumn, width: Layout.listColumnNarrow, alignment: .trailing),
+            .init(KnowledgeCopy.addedColumn, width: Layout.listColumnWide),
+            .init(KnowledgeCopy.stateColumn, width: Layout.listColumnRegular),
+        ])
+
     private func row(_ item: KnowledgeFile) -> some View {
-        let glyph = Glyph.symbol(SessionSymbol.of(mediaType: item.mediaType, isNote: item.isNote))
-        // A file the index doesn't read (a sound, a spreadsheet) has no state, so no badge.
-        let isSelected = model.selectedId == item.id
-        return PageRow(item.name, glyph: glyph, detail: KnowledgeCopy.facts(item), isSelected: isSelected) {
+        ColumnRow(item.name, columns: Self.columns, isSelected: model.selectedId == item.id) {
+            FileTypeIcon(name: item.name)
+        } cells: {
+            Text(KnowledgeCopy.kind(item))
+            Text(KnowledgeCopy.pages(item))
+            Text(KnowledgeCopy.added(item))
+            // A file the index doesn't read (a sound, a spreadsheet) has no state, so no badge.
             switch item.state {
             case .pending: StatusBadge(KnowledgeCopy.indexing, tone: .active)
             case .failed: StatusBadge(KnowledgeCopy.unreadable, tone: .failure).help(item.error ?? "")
             case .ready, nil: EmptyView()
             }
-        } expanded: {
-            EmptyView()
         }
         .onTapGesture {
             model.select(item.id)
