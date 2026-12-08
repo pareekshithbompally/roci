@@ -45,6 +45,7 @@ public struct ShellView: View {
                         detail.transaction(value: model.destination) { $0.animation = nil }
                     }
                 }
+                .navigationDestination(for: DocumentRoute.self) { document($0) }
             }
             .id(model.settings?.pane)
         }
@@ -137,8 +138,16 @@ public struct ShellView: View {
         }
     }
 
+    /// The stack's root: the destination, or for a document the screen it was opened from (the document is pushed).
     @ViewBuilder private var detail: some View {
         switch model.destination {
+        case .document: screen(model.documentReturn)
+        default: screen(model.destination)
+        }
+    }
+
+    @ViewBuilder private func screen(_ destination: Destination?) -> some View {
+        switch destination {
         // A chat's view is its view model's: a new chat that gets its id keeps its view (and its reply) on screen.
         case .newChat, nil:
             let chatModel = model.chatModel(for: .newChat)
@@ -154,10 +163,8 @@ public struct ShellView: View {
             EmptyState("Upcoming", systemImage: "calendar", message: "This screen comes next.")
         case .knowledge:
             KnowledgeView(model: model.knowledge)
-        case .document(let path, let page):
-            DocumentPage(
-                model: model.knowledge, path: path, page: page, onBack: model.closeDocument,
-                onAsk: { model.startAsk(about: path) })
+        case .document:
+            EmptyView()
         case .library:
             EmptyState("Gallery", systemImage: "photo.on.rectangle", message: "This screen comes next.")
         case .dictations:
@@ -165,11 +172,34 @@ public struct ShellView: View {
         }
     }
 
-    /// Settings' drill-in pages; outside Settings the stack has none.
+    /// The detail's pushed pages: Settings' drill-ins, or an open document. Popping a document (the native Back) returns
+    /// to the screen it was opened from.
     private var settingsPath: Binding<NavigationPath> {
         Binding(
-            get: { model.settings?.path ?? NavigationPath() },
-            set: { model.settings?.path = $0 })
+            get: {
+                if let settings = model.settings { return settings.path }
+                guard case .document(let path, let page) = model.destination else { return NavigationPath() }
+                return NavigationPath([DocumentRoute(path: path, page: page)])
+            },
+            set: { path in
+                if let settings = model.settings {
+                    settings.path = path
+                } else if path.isEmpty, case .document = model.destination {
+                    model.closeDocument()
+                }
+            })
+    }
+
+    /// An open document, as a page pushed on the detail's stack.
+    @ViewBuilder private func document(_ route: DocumentRoute) -> some View {
+        Page(title: model.knowledge.item(path: route.path)?.name ?? KnowledgeCopy.title) {
+            DocumentPage(
+                model: model.knowledge, path: route.path, page: route.page, onBack: model.closeDocument,
+                onAsk: { model.startAsk(about: route.path) }
+            ) {
+                if let ask = model.askModel(about: route.path) { chat(ask) }
+            }
+        }
     }
 
     /// The detail's title: the settings pane, the chat's name (none on the landing), else the screen's name.
@@ -182,7 +212,7 @@ public struct ShellView: View {
         case .todos: return String(localized: "To-dos")
         case .calendar: return String(localized: "Upcoming")
         case .knowledge: return KnowledgeCopy.title
-        case .document(let path, _): return model.knowledge.item(path: path)?.name ?? KnowledgeCopy.title
+        case .document: return KnowledgeCopy.title
         case .library: return String(localized: "Gallery")
         case .dictations: return String(localized: "Dictations")
         }
@@ -242,4 +272,10 @@ public struct ShellView: View {
     let model = ShellViewModel(client: MockClient.demo(), appName: "App")
     model.showSearch()
     return ShellView(model: model)
+}
+
+/// A document opened on the detail's stack.
+private struct DocumentRoute: Hashable {
+    let path: String
+    let page: Int?
 }

@@ -31,7 +31,6 @@ public final class SearchViewModel {
     private let commands: [PaletteItem]
     private var pending: Task<Void, Never>?
 
-    static let debounce: Duration = .milliseconds(150)
     static let recentCount = 5
     /// How many hits one page asks for.
     static let pageSize = 20
@@ -68,8 +67,8 @@ public final class SearchViewModel {
     /// Where the rows stand, for the palette's `PhasedList`.
     public var phase: ListPhase {
         if let failure { return .failed(failure.text) }
-        if isSearching && items.isEmpty { return .firstLoad }
         if isLoadingMore { return .loadingMore }
+        if isSearching { return .refreshing }
         if items.isEmpty { return query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .empty : .noMatch }
         return .loaded
     }
@@ -99,7 +98,7 @@ public final class SearchViewModel {
         }
         isSearching = true
         pending = Task { [weak self] in
-            try? await Task.sleep(for: Self.debounce)
+            try? await Task.sleep(for: Motion.searchDebounce)
             guard !Task.isCancelled else { return }
             await self?.search(text)
         }
@@ -152,6 +151,7 @@ public final class SearchViewModel {
             case .meeting: .open(.meeting(id: hit.id))
             case .chat: .open(.chat(id: hit.id))
             case .dictation: .openDictation(id: hit.id)
+            case .file: .open(.knowledge)
             }
         let excerpt = (hit.excerpt, hit.ranges.map { $0.start..<$0.end })
         let title = hit.title.isEmpty ? excerpt : (hit.title, hit.titleRanges.map { $0.start..<$0.end })

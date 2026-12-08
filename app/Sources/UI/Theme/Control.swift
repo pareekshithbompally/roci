@@ -15,6 +15,8 @@ public enum Control {
 public enum IconSize {
     public static let xSmall: CGFloat = 14
     public static let small: CGFloat = 16
+    /// The box an icon button's symbol is fitted into, whatever the symbol's own shape.
+    public static let glyphBox: CGFloat = 15
     public static let medium: CGFloat = 20
     public static let large: CGFloat = 24
     public static let xLarge: CGFloat = 40

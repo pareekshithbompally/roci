@@ -89,17 +89,22 @@ public struct KnowledgeView: View {
         ])
 
     private func row(_ item: KnowledgeFile) -> some View {
-        ColumnRow(item.name, columns: Self.columns, isSelected: model.selectedId == item.id) {
+        ColumnRow(
+            item.name, ranges: model.nameRanges(item), columns: Self.columns, isSelected: model.selectedId == item.id
+        ) {
             FileTypeIcon(name: item.name)
         } cells: {
             Text(KnowledgeCopy.kind(item))
             Text(KnowledgeCopy.pages(item))
             Text(KnowledgeCopy.added(item))
-            // A file the index doesn't read (a sound, a spreadsheet) has no state, so no badge.
+            // Every file says where it stands in the index, as the old app's state marks did.
             switch item.state {
-            case .pending: StatusBadge(KnowledgeCopy.indexing, tone: .active)
-            case .failed: StatusBadge(KnowledgeCopy.unreadable, tone: .failure).help(item.error ?? "")
-            case .ready, nil: EmptyView()
+            case .pending: StatusBadge(KnowledgeCopy.indexing, tone: .active, systemImage: "circle.dotted")
+            case .ready: StatusBadge(KnowledgeCopy.ready, tone: .success, systemImage: "checkmark")
+            case .failed:
+                StatusBadge(KnowledgeCopy.unreadable, tone: .failure, systemImage: "exclamationmark.triangle")
+                    .help(item.error ?? "")
+            case nil: StatusBadge(KnowledgeCopy.notSearched, systemImage: "minus")
             }
         }
         .onTapGesture {

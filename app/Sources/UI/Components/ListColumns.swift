@@ -56,7 +56,7 @@ public struct ListColumnHeader: View {
 }
 
 /// A row on a list page: its glyph, its name on one line (a search's matched words strong), and one view per fact
-/// column in `cells`, in order; a row that opens in place shows `expanded` under it.
+/// column in `cells`, in order; a row that opens in place shows its whole name and `expanded` (its actions) under it.
 public struct ColumnRow<Leading: View, Cells: View, Expanded: View>: View {
     private let name: String
     private let ranges: [Range<Int>]
@@ -87,10 +87,11 @@ public struct ColumnRow<Leading: View, Cells: View, Expanded: View>: View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             HStack(spacing: Spacing.medium) {
                 if columns.hasGlyph { leading.frame(width: IconSize.rowGlyph) }
+                // Open, the name shows whole in place; closed, it keeps to one line.
                 HighlightedText(text: name, ranges: ranges)
                     .font(Typography.body)
                     .foregroundStyle(Palette.primaryText)
-                    .lineLimit(1)
+                    .lineLimit(isExpanded ? nil : 1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Group(subviews: cells) { subviews in
@@ -106,7 +107,7 @@ public struct ColumnRow<Leading: View, Cells: View, Expanded: View>: View {
                 .foregroundStyle(Palette.secondaryText)
                 .lineLimit(1)
             }
-            if isExpanded { expanded }
+            if isExpanded { expanded.frame(maxWidth: .infinity, alignment: .trailing) }
         }
         .padding(.horizontal, Spacing.snug)
         .padding(.vertical, Spacing.small)

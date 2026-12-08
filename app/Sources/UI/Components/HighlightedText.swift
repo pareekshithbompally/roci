@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Text with a search's matched words set strong (`Typography.matchWeight`, `Palette.matchText`), in the caller's font.
+/// Text with a search's matched words marked: strong (`Typography.matchWeight`) on a soft accent (`Palette.matchFill`),
+/// in the caller's font.
 public struct HighlightedText: View {
     private let text: String
     private let ranges: [Range<Int>]
@@ -16,7 +17,9 @@ public struct HighlightedText: View {
         var line = Text(verbatim: "")
         for match in Self.matches(in: text, ranges) where match.lowerBound >= cursor {
             let plain = Text(verbatim: String(text[cursor..<match.lowerBound]))
-            let strong = Text(verbatim: String(text[match]))
+            var marked = AttributedString(text[match])
+            marked.backgroundColor = Palette.matchFill
+            let strong = Text(marked)
                 .fontWeight(Typography.matchWeight)
                 .foregroundStyle(Palette.matchText)
             line = Text("\(line)\(plain)\(strong)")

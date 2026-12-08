@@ -4,6 +4,8 @@ import SwiftUI
 public enum Motion {
     public static let quick = Animation.snappy(duration: 0.18)
     public static let standard = Animation.smooth(duration: 0.28)
+    /// How small a floating panel starts as it grows out of its button.
+    public static let panelScale: CGFloat = 0.92
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
     /// A sent message moving to the top of the conversation, the first one and every one after (the glide's curve).
     public static let messageSend = standard
@@ -39,6 +41,9 @@ public enum Motion {
 
     /// How long a control shows that its action worked (Copy's check) before it returns.
     public static let confirmation = Duration.seconds(1.5)
+
+    /// The wait after a keystroke before a search runs, on every searchable list.
+    public static let searchDebounce = Duration.milliseconds(300)
 
     /// `animation`, or none when the user asked for reduced motion.
     public static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {

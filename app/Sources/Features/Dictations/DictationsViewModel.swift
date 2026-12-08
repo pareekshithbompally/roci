@@ -24,8 +24,6 @@ public final class DictationsViewModel {
 
     /// How many dictations or hits one page asks for.
     static let pageSize = 50
-    /// The wait after a keystroke before the search runs.
-    static let debounce: Duration = .milliseconds(150)
 
     private let client: any BackendClient
     public private(set) var dictations: [Dictation] = []
@@ -38,6 +36,12 @@ public final class DictationsViewModel {
     public private(set) var openId: String?
     /// A page is loading (the first one until `load` ends).
     public private(set) var isLoading = true
+    /// The first page has answered once; until then the list shows placeholders.
+    private var hasLoaded = false
+    /// The next page is loading (placeholder rows under the rows).
+    private var isLoadingMore = false
+    /// The query whose rows are shown: kept until a new query's first page replaces them.
+    private var shownText = ""
     /// Why the last page couldn't load.
     public private(set) var loadFailure: String?
     /// The last failed action, over the list.
@@ -57,9 +61,9 @@ public final class DictationsViewModel {
     }
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isSearching: Bool { !searchText.isEmpty }
+    private var isSearching: Bool { !shownText.isEmpty }
 
-    /// The rows shown: the search's hits while there is a query, else the dictations.
+    /// The rows shown: the shown query's hits, else the dictations.
     public var entries: [Entry] {
         guard isSearching else {
             return dictations.map { Entry(id: $0.id, text: $0.text, ranges: [], at: $0.createdAt, dictation: $0) }
@@ -75,10 +79,10 @@ public final class DictationsViewModel {
 
     public var phase: ListPhase {
         if let loadFailure { return .failed(loadFailure) }
-        let isEmpty = entries.isEmpty
-        if isLoading { return isEmpty ? .firstLoad : .loadingMore }
-        if isEmpty { return isSearching ? .noMatch : .empty }
-        return .loaded
+        if !hasLoaded { return .firstLoad }
+        if isLoadingMore { return .loadingMore }
+        if entries.isEmpty { return isSearching ? .noMatch : .empty }
+        return isLoading ? .refreshing : .loaded
     }
 
     public var hasMore: Bool { (isSearching ? searchNext : listNext) != nil }
@@ -113,8 +117,10 @@ public final class DictationsViewModel {
         generation += 1
         let current = generation
         let text = searchText
-        let limit = cursor == nil ? max(Self.pageSize, isSearching ? hits.count : dictations.count) : Self.pageSize
+        let shown = text == shownText ? (text.isEmpty ? dictations.count : hits.count) : 0
+        let limit = cursor == nil ? max(Self.pageSize, shown) : Self.pageSize
         isLoading = true
+        isLoadingMore = cursor != nil
         do {
             if text.isEmpty {
                 let page = try await client.listDictations(cursor: cursor, limit: limit)
@@ -127,19 +133,23 @@ public final class DictationsViewModel {
                 hits = cursor == nil ? page.hits : hits + page.hits
                 searchNext = page.next
             }
+            if cursor == nil { shownText = text }
             loadFailure = nil
         } catch {
             guard current == generation else { return }
             loadFailure = DictationsCopy.loadFailed
         }
+        hasLoaded = true
         isLoading = false
+        isLoadingMore = false
     }
 
     private func scheduleSearch() {
         pending?.cancel()
-        hits = []
-        searchNext = nil
-        guard isSearching else {
+        guard !searchText.isEmpty else {
+            shownText = ""
+            hits = []
+            searchNext = nil
             // The dictations are kept while searching, so clearing the search shows them at once.
             generation += 1
             isLoading = false
@@ -148,7 +158,7 @@ public final class DictationsViewModel {
         }
         isLoading = true
         pending = Task { [weak self] in
-            try? await Task.sleep(for: Self.debounce)
+            try? await Task.sleep(for: Motion.searchDebounce)
             guard !Task.isCancelled else { return }
             await self?.reload()
         }

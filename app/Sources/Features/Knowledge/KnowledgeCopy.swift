@@ -15,7 +15,7 @@ enum KnowledgeCopy {
     static let ask = String(localized: "Ask")
     static let openWithApp = String(localized: "Open with its app")
     static let showInFinder = String(localized: "Show in Finder")
-    static let back = String(localized: "Back")
+
     static let delete = String(localized: "Delete")
     static let deleteQuestion = String(localized: "Delete this file?")
     static let deleteMessage = String(localized: "Chats that used it keep their answers; it won’t be searched again.")
@@ -23,6 +23,8 @@ enum KnowledgeCopy {
     static let missing = String(localized: "This file isn’t in Knowledge any more.")
     static let indexing = String(localized: "Indexing")
     static let unreadable = String(localized: "Couldn’t read")
+    static let ready = String(localized: "Ready")
+    static let notSearched = String(localized: "Not searched")
 
     static let scopeLabel = String(localized: "Show")
     static let loadFailed = String(localized: "Couldn’t load Knowledge.")
@@ -49,9 +51,6 @@ enum KnowledgeCopy {
     static func added(_ file: KnowledgeFile) -> String {
         file.addedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
     }
-
-    /// The Ask window's title ("Ask · Q3 plan.pdf").
-    static func askTitle(_ name: String) -> String { String(localized: "Ask · \(name)") }
 
     /// A media type as the Mac names it ("PDF document"); "File" when it doesn't know it.
     private static func kind(of mediaType: String) -> String {

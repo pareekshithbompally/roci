@@ -28,6 +28,9 @@ public enum Palette {
     public static let tertiaryText = role(light: Grey.g600, dark: Grey.g600)
     /// A search's matched words (`HighlightedText`): the primary text, as the old app's ⌘K drew them.
     public static let matchText = primaryText
+    /// The soft accent behind a search's matched words.
+    public static let matchFill = role(
+        light: Copper.c600.withAlphaComponent(0.22), dark: Copper.c400.withAlphaComponent(0.3))
 
     // MARK: Lines and states
 

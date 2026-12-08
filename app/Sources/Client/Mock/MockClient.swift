@@ -284,6 +284,10 @@ public final class MockClient: BackendClient {
                 + state.dictations.values.map {
                     MockSearch.Source(kind: .dictation, id: $0.id, title: "", text: $0.text, at: $0.createdAt)
                 }
+                + state.assets.values.filter { $0.kind == "file" }.map {
+                    MockSearch.Source(
+                        kind: .file, id: $0.id, title: Self.knowledgeFile($0).name, text: "", at: $0.createdAt)
+                }
         }
         return MockSearch.search(sources, query: query, kinds: kinds, cursor: cursor, limit: limit)
     }

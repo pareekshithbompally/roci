@@ -6,6 +6,7 @@ extension SearchKind {
         case .meeting: self = .meeting
         case .chat: self = .chat
         case .dictation: self = .dictation
+        case .file: self = .file
         }
     }
 
@@ -14,6 +15,7 @@ extension SearchKind {
         case .meeting: .meeting
         case .chat: .chat
         case .dictation: .dictation
+        case .file: .file
         }
     }
 }

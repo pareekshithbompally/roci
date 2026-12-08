@@ -3,38 +3,38 @@ import Client
 import SwiftUI
 import UI
 
-/// One Knowledge file in the shared reader, full width; Ask floats at its bottom right and opens the file's chat in its
-/// own window (`AskView`, docs/plans/knowledge-dictations-ui.md).
-public struct DocumentPage: View {
+/// One Knowledge file in the shared reader, full width, pushed on the detail's stack (its Back is the native one). Ask
+/// floats at its bottom right and opens the file's chat inline above itself (docs/plans/knowledge-dictations-ui.md).
+public struct DocumentPage<Ask: View>: View {
     let model: KnowledgeViewModel
     let path: String
     let page: Int?
     let onBack: () -> Void
     /// Starts the Ask chat the first time Ask is pressed.
     let onAsk: () -> Void
-    @Environment(\.openWindow) private var openWindow
+    let ask: Ask
     @State private var confirmingDelete = false
+    @State private var asking = false
     /// The path looked up last; until it is, a missing file isn't said to be missing.
     @State private var lookedUp: String?
 
     public init(
         model: KnowledgeViewModel, path: String, page: Int?, onBack: @escaping () -> Void,
-        onAsk: @escaping () -> Void
+        onAsk: @escaping () -> Void, @ViewBuilder ask: () -> Ask
     ) {
         self.model = model
         self.path = path
         self.page = page
         self.onBack = onBack
         self.onAsk = onAsk
+        self.ask = ask()
     }
 
     public var body: some View {
         content
-            .floatingAction(KnowledgeCopy.ask, glyph: .mark, actions: askActions)
+            .floatingPanel(KnowledgeCopy.ask, glyph: .mark, isPresented: $asking) { askPanel }
+            .onChange(of: asking) { _, open in if open { onAsk() } }
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    IconButton("chevron.left", help: KnowledgeCopy.back, action: onBack)
-                }
                 if model.item(path: path) != nil {
                     ToolbarItemGroup {
                         IconButton("arrow.up.forward.app", help: KnowledgeCopy.openWithApp) {
@@ -66,15 +66,20 @@ public struct DocumentPage: View {
             }
     }
 
-    /// Ask: starts the chat once, then opens its window, or brings it to the front.
-    private var askActions: [PageAction] {
-        guard model.item(path: path) != nil else { return [] }
-        return [
-            PageAction(KnowledgeCopy.ask) {
-                onAsk()
-                openWindow(id: AskView.windowID, value: path)
+    /// The mini chat: the document it is about, then the chat (its composer at the bottom).
+    private var askPanel: some View {
+        VStack(spacing: 0) {
+            if let item = model.item(path: path) {
+                HStack {
+                    ContextChip(
+                        item.name, systemImage: SessionSymbol.of(mediaType: item.mediaType, isNote: item.isNote))
+                    Spacer(minLength: 0)
+                }
+                .padding(Spacing.medium)
+                Divider()
             }
-        ]
+            ask
+        }
     }
 
     @ViewBuilder private var content: some View {

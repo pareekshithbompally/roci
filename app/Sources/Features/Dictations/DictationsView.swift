@@ -79,24 +79,21 @@ public struct DictationsView: View {
             .init(DictationsCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
         ])
 
-    /// A dictation's row; a hit shows its excerpt with the matched words strong. Open, its whole words show under it
-    /// once the dictation has been listed, with Copy and Delete.
+    /// A dictation's row; a hit shows its excerpt with the matched words marked. Open, the row shows its whole words in
+    /// place, with Copy and Delete under them.
     private func row(_ entry: DictationsViewModel.Entry) -> some View {
         let isOpen = model.openId == entry.id
+        // Open, the row shows the dictation's whole words in place of its line, not a second copy under it.
+        let words = isOpen ? (entry.dictation?.text ?? entry.text) : entry.text
         return ColumnRow(
-            entry.text, ranges: entry.ranges, columns: Self.columns, isSelected: model.selectedId == entry.id,
-            isExpanded: isOpen
+            words, ranges: isOpen && entry.dictation != nil ? [] : entry.ranges, columns: Self.columns,
+            isSelected: model.selectedId == entry.id, isExpanded: isOpen
         ) {
             Text(DictationsCopy.length(entry))
             if let credit = entry.dictation?.model { ModelBadge(credit) } else { Text(verbatim: "") }
             Text(entry.at.formatted(date: .omitted, time: .shortened))
         } expanded: {
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                Text(entry.dictation?.text ?? entry.text)
-                    .font(Typography.body)
-                    .foregroundStyle(Palette.primaryText)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: Spacing.medium) {
                 if let dictation = entry.dictation { CopyButton(dictation.text, help: DictationsCopy.copy) }
                 IconButton("trash", help: DictationsCopy.delete, tone: .destructive) { model.deleting = entry }
             }

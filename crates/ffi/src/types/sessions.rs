@@ -184,6 +184,7 @@ pub enum SearchKind {
     Meeting,
     Chat,
     Dictation,
+    File,
 }
 
 impl From<SearchKind> for core_search::SearchKind {
@@ -192,6 +193,7 @@ impl From<SearchKind> for core_search::SearchKind {
             SearchKind::Meeting => Self::Meeting,
             SearchKind::Chat => Self::Chat,
             SearchKind::Dictation => Self::Dictation,
+            SearchKind::File => Self::File,
         }
     }
 }
@@ -202,6 +204,7 @@ impl From<core_search::SearchKind> for SearchKind {
             core_search::SearchKind::Meeting => Self::Meeting,
             core_search::SearchKind::Chat => Self::Chat,
             core_search::SearchKind::Dictation => Self::Dictation,
+            core_search::SearchKind::File => Self::File,
         }
     }
 }
@@ -227,7 +230,7 @@ impl From<core_search::TextRange> for TextRange {
 pub struct TextHit {
     pub kind: SearchKind,
     pub id: String,
-    /// Empty for a dictation.
+    /// The title or file name; empty for a dictation.
     pub title: String,
     /// The best matching passage; empty when only the title matched.
     pub excerpt: String,

@@ -7,6 +7,7 @@ extension SearchKind {
         case .meeting: SessionSymbol.meeting
         case .chat: SessionSymbol.chat
         case .dictation: SessionSymbol.dictation
+        case .file: SessionSymbol.document
         }
     }
 }

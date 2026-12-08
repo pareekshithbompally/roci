@@ -16,9 +16,10 @@ public enum Layout {
     public static let listColumnRegular: CGFloat = 96
     public static let listColumnWide: CGFloat = 128
     public static let listColumnBadge: CGFloat = 160
-    /// A document's Ask window when it first opens.
-    public static let askWindowWidth: CGFloat = 440
-    public static let askWindowHeight: CGFloat = 600
+    /// A page's floating action: its circle, and the mini panel it opens above itself (a document's Ask chat).
+    public static let floatingActionSize: CGFloat = 44
+    public static let floatingPanelWidth: CGFloat = 380
+    public static let floatingPanelHeight: CGFloat = 520
     /// Preview canvases (#Preview traits) for whole columns and panes.
     public static let previewTall: CGFloat = 640
     public static let previewShort: CGFloat = 200

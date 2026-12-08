@@ -54,7 +54,9 @@ public final class ShellViewModel {
     /// Each document's Ask chat, by its app path: the same one each time its page shows.
     private var documentChats: [String: ChatViewModel] = [:]
     /// The screen a document was opened from, where its Back goes.
-    private var documentReturn: Destination?
+    private var documentReturnTo: Destination?
+    /// The screen under an open document: where it was opened from, else Knowledge.
+    public var documentReturn: Destination { documentReturnTo ?? .knowledge }
 
     /// `inserter`: pastes dictations into other apps; nil leaves the system-wide dictation shortcut doing nothing.
     public init(
@@ -139,7 +141,7 @@ public final class ShellViewModel {
         settings = nil
         switch (destination, self.destination) {
         case (.document, .document?): break
-        case (.document, let from): documentReturn = from
+        case (.document, let from): documentReturnTo = from
         default: break
         }
         self.destination = destination
@@ -147,7 +149,7 @@ public final class ShellViewModel {
 
     /// Leaves a document for the screen it was opened from (a chat's source, Knowledge).
     public func closeDocument() {
-        open(documentReturn ?? .knowledge)
+        open(documentReturn)
     }
 
     /// Asks the chat on screen to focus its composer; the chat view watches it.

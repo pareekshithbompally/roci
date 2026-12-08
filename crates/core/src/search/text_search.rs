@@ -1,9 +1,10 @@
-//! The in-app search by words over meetings, chats and dictations (⌘K, the Dictations list): one hit per source, newest
+//! The in-app search by words over meetings, chats, dictations and Knowledge files (⌘K, the Dictations and Knowledge lists): one hit per source, newest
 //! first, paged by an opaque cursor, each with its matched words as byte ranges; no embeddings. Not macOS Spotlight.
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::library::assets::FILE_NAME;
 use crate::sessions::items::{ItemCursor, ItemKind};
 use crate::{Error, Result};
 
@@ -14,11 +15,18 @@ pub enum SearchKind {
     Meeting,
     Chat,
     Dictation,
+    /// A file kept in Knowledge.
+    File,
 }
 
 impl SearchKind {
     /// Every kind search covers.
-    pub const ALL: [SearchKind; 3] = [SearchKind::Meeting, SearchKind::Chat, SearchKind::Dictation];
+    pub const ALL: [SearchKind; 4] = [
+        SearchKind::Meeting,
+        SearchKind::Chat,
+        SearchKind::Dictation,
+        SearchKind::File,
+    ];
 
     /// The search index's owner kind for it.
     const fn item_kind(self) -> ItemKind {
@@ -26,6 +34,7 @@ impl SearchKind {
             SearchKind::Meeting => ItemKind::Meeting,
             SearchKind::Chat => ItemKind::Chat,
             SearchKind::Dictation => ItemKind::Dictation,
+            SearchKind::File => ItemKind::File,
         }
     }
 
@@ -55,6 +64,10 @@ impl SearchKind {
                 "SELECT '{kind}' AS kind, s.id AS id, '' AS title, s.created_at AS at FROM dictations s
                  WHERE s.id IN ({content})"
             ),
+            SearchKind::File => titled(
+                &format!("(SELECT id, {FILE_NAME} AS title, created_at FROM assets WHERE kind = 'file' AND kept = 1)"),
+                "created_at",
+            ),
         }
     }
 }
@@ -73,11 +86,11 @@ pub struct TextRange {
 pub struct TextHit {
     pub kind: SearchKind,
     pub id: String,
-    /// The meeting's or chat's title; empty for a dictation (it has none).
+    /// The meeting's or chat's title, or the file's name; empty for a dictation (it has none).
     pub title: String,
     /// The best matching passage of its text; empty when only its title matched.
     pub excerpt: String,
-    /// The meeting's creation, the chat's last message or the dictation's creation, Unix ms.
+    /// The meeting's creation, the chat's last message, or the dictation's or file's creation, Unix ms.
     pub at: i64,
     /// The matched words in `excerpt`.
     pub ranges: Vec<TextRange>,
@@ -319,7 +332,7 @@ mod tests {
     use super::*;
     use crate::search::index::MeetingText;
     use crate::search::index::save_pieces;
-    use crate::search::pieces::{split_dictation, split_meeting};
+    use crate::search::pieces::{split_dictation, split_document, split_meeting};
     use crate::search::testing::open_test_store;
 
     /// A meeting, a chat and dictations, all indexed by their words; `at` is each one's time.
@@ -425,6 +438,42 @@ mod tests {
                     let page = search(conn, query, None, 10);
                     assert!(page.hits.is_empty() && page.next.is_none(), "{query:?}");
                 }
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    // S5 a Knowledge file is found by its name and by its words, with ranges on the match.
+    #[test]
+    fn a_file_is_found_by_its_name_and_by_its_words() {
+        let store = open_test_store();
+        store
+            .run_now(|conn| {
+                conn.execute_batch(
+                    "INSERT INTO assets (id, kind, path, meta, created_at, kept) VALUES
+                         ('f1', 'file', 'assets/f1.md', '{\"name\":\"Meter pricing.md\"}', 10, 1);",
+                )
+                .unwrap();
+                let pages = ["The tariff for Zoë rises in April.".to_string()];
+                save_pieces(conn, ItemKind::File, "f1", &split_document(&pages, "page")).unwrap();
+                let files = |query: &str| {
+                    let params = SearchParams {
+                        query: query.into(),
+                        kinds: vec![SearchKind::File],
+                        limit: 10,
+                        ..Default::default()
+                    };
+                    search_text(conn, &params).unwrap().hits
+                };
+                let by_name = files("pricing");
+                assert_eq!(by_name.len(), 1);
+                assert_eq!(by_name[0].kind, SearchKind::File);
+                assert_eq!(by_name[0].title, "Meter pricing.md");
+                assert_eq!(cut(&by_name[0].title, &by_name[0].title_ranges), ["pricing"]);
+                let by_words = files("tarif");
+                assert_eq!(by_words.len(), 1, "the last word as a prefix");
+                assert_eq!(cut(&by_words[0].excerpt, &by_words[0].ranges), ["tariff"]);
+                assert!(by_words[0].title_ranges.is_empty());
                 Ok(())
             })
             .unwrap();

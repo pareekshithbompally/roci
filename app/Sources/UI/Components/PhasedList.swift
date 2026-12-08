@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A paged list's rows drawn by its `ListPhase`, inside the host's scroll view (`PinnedScrollColumn`,
-/// `DestinationPage`), whose `loadsMore` takes `ListPhase.paging`: placeholders on first load, the rows, placeholder
-/// rows under them while the next page loads, the empty or no-match note, and the failure note over any rows.
+/// A paged list's rows by `ListPhase`: placeholders only on first load and under the rows while more load.
 public struct PhasedList<Rows: View>: View {
     private let phase: ListPhase
     private let empty: ListNote
@@ -20,7 +18,7 @@ public struct PhasedList<Rows: View>: View {
         switch phase {
         case .firstLoad:
             PlaceholderRows()
-        case .loaded:
+        case .loaded, .refreshing:
             rows
         case .loadingMore:
             rows
@@ -42,7 +40,8 @@ public struct PhasedList<Rows: View>: View {
     let noMatch = ListNote("No results", systemImage: "magnifyingglass", message: "Try other words.")
     let quiet = ListNote("No recordings or chats yet")
     let phases: [(String, ListPhase, ListNote)] = [
-        ("First load", .firstLoad, empty), ("Loaded", .loaded, empty), ("Loading more", .loadingMore, empty),
+        ("First load", .firstLoad, empty), ("Loaded", .loaded, empty), ("Refreshing", .refreshing, empty),
+        ("Loading more", .loadingMore, empty),
         ("Empty", .empty, empty), ("Empty, quiet", .empty, quiet), ("No match", .noMatch, empty),
         ("Failed", .failed("Couldn’t load the list."), empty),
     ]

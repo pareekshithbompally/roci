@@ -45,19 +45,6 @@ struct MacApp: App {
                 menuItem("Settings…", .openSettings)
             }
         }
-        // A Knowledge file's Ask chat, one window per file: Ask again brings it to the front.
-        WindowGroup(id: AskView.windowID, for: String.self) { $path in
-            Group {
-                if let shell = session.shell, let path {
-                    AskView(shell: shell, path: path)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .preferredColorScheme(appearance.colorScheme)
-            .motionStill(ProcessInfo.processInfo.arguments.contains("--still"))
-        }
-        .defaultSize(width: Layout.askWindowWidth, height: Layout.askWindowHeight)
     }
 
     /// A menu command with its shortcut from `AppShortcut`.

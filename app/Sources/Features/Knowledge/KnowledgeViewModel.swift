@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Observation
+import UI
 
 /// Knowledge's kept files, each with its index state, by scope and search (docs/plans/knowledge.md).
 @Observable @MainActor
@@ -14,8 +15,14 @@ public final class KnowledgeViewModel {
 
     private let client: any BackendClient
     public private(set) var all: [KnowledgeFile] = []
-    public var query = ""
+    public var query = "" {
+        didSet { if query != oldValue { scheduleSearch() } }
+    }
     public var scope: Scope = .all
+    /// The search's hits by file id, in the order Rust ranks them; nil while there is no query.
+    private var hits: [String: TextHit]?
+    private var hitOrder: [String] = []
+    private var searching: Task<Void, Never>?
     /// The row the keys act on.
     public private(set) var selectedId: String?
     public private(set) var isLoading = true
@@ -35,17 +42,42 @@ public final class KnowledgeViewModel {
 
     public var hasAny: Bool { !all.isEmpty }
 
-    /// The files the scope and the search keep.
+    /// The files in scope: all of them, or while searching, the ones Rust found, in its order.
     public var shown: [KnowledgeFile] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return all.filter { item in
-            let inScope =
-                switch scope {
-                case .all: true
-                case .documents: !item.isNote
-                case .notes: item.isNote
-                }
-            return inScope && (query.isEmpty || item.name.localizedStandardContains(query))
+        let inScope = { (item: KnowledgeFile) -> Bool in
+            switch self.scope {
+            case .all: true
+            case .documents: !item.isNote
+            case .notes: item.isNote
+            }
+        }
+        guard hits != nil else { return all.filter(inScope) }
+        let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return hitOrder.compactMap { byId[$0] }.filter(inScope)
+    }
+
+    /// A file's matched words in its name, while searching.
+    public func nameRanges(_ item: KnowledgeFile) -> [Range<Int>] {
+        hits?[item.id]?.titleRanges.map { $0.start..<$0.end } ?? []
+    }
+
+    /// Searches the files through Rust once typing settles; an empty query shows every file again.
+    private func scheduleSearch() {
+        searching?.cancel()
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            hits = nil
+            hitOrder = []
+            return
+        }
+        searching = Task { [weak self] in
+            try? await Task.sleep(for: Motion.searchDebounce)
+            guard !Task.isCancelled, let self else { return }
+            guard let page = try? await client.search(query: text, kinds: [.file], cursor: nil, limit: Self.limit),
+                !Task.isCancelled
+            else { return }
+            hitOrder = page.hits.map(\.id)
+            hits = Dictionary(page.hits.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
     }
 

@@ -30,9 +30,12 @@ public struct IconButton: View {
 
     public var body: some View {
         Button(action: action) {
+            // Every symbol fits one glyph box, so a tall one (copy) or a wide one (speaker) matches the rest in size.
             Image(systemName: systemImage)
+                .resizable()
                 .fontWeight(SymbolWeight.line)
-                .font(.system(size: IconSize.small))
+                .scaledToFit()
+                .frame(width: IconSize.glyphBox, height: IconSize.glyphBox)
                 .foregroundStyle(color)
                 .frame(width: Control.small, height: Control.small)
                 .background(isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
