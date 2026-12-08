@@ -73,13 +73,14 @@ import Testing
         #expect(await CodeHighlighter.colored("x", language: nil, dark: false) == nil)
     }
 
-    /// An open bold or code mark on the line being written is closed for now, so bold shows bold, never as stars; a
-    /// mark with nothing after it waits, and code blocks keep their own marks.
+    /// While streaming, an open bold or code mark closes, a bare block marker waits for its word, code keeps its marks.
     @Test func openMarksAreHealedWhileTheyStream() {
         let cases = [
             ("**What", "**What**"), ("**What's done ", "**What's done**"), ("Say **", "Say "),
             ("Run `swift te", "Run `swift te`"), ("Done.\n**Next", "Done.\n**Next**"),
             ("```\nlet a = **b", "```\nlet a = **b"), ("**Done.** Then", "**Done.** Then"),
+            ("Intro\n\n1. ", "Intro\n\n"), ("1. One\n2. ", "1. One\n"), ("1. One\n2", "1. One\n"),
+            ("Next\n- ", "Next\n"), ("Next\n## ", "Next\n"), ("Code:\n```sw", "Code:\n"), ("Code:\n``", "Code:\n"),
         ]
         for (streamed, shown) in cases {
             #expect(MarkdownDocument.healed(streamed) == shown, "\(streamed)")

@@ -91,5 +91,10 @@ tools (one file each), mcp, structured, prompts
 - Feature folder: <Feature>View.swift, <Feature>ViewModel.swift, Components/.
 - No web views. No third-party UI frameworks.
 
+## Comments
+- One line. A doc comment says what a thing is or why it exists, in a single line (Rust `///` and `//`, Swift `///` and `//`).
+- Needing more than a line means the name or the code should say it, or it belongs in docs/ (a plan, an ADR).
+- New and changed code follows this; an existing multi-line comment is cut to one line when its code is touched.
+
 ## Git
 Branches: rebuild/phase-1-rust, rebuild/phase-2-macos. Conventional Commits.

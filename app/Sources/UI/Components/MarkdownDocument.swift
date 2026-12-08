@@ -31,11 +31,11 @@ public struct MarkdownDocument: Equatable, Sendable {
         blocks = closedBlocks + MarkdownBlock.parse(String(markdown.dropFirst(closedSource.count)))
     }
 
-    /// The text with a bold or code mark still waiting for its pair on its last line closed for now, so bold shows bold as
-    /// it streams; a mark with nothing after it yet waits. Inside a code block every mark is the code's own.
+    /// The streaming text as shown: a bare block marker waits for its first word; an unpaired bold or code mark closes.
     static func healed(_ text: String) -> String {
-        guard !isInsideFence(text) else { return text }
         let lineStart = text.lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
+        if isBlockMarker(text[lineStart...]) { return String(text[..<lineStart]) }
+        guard !isInsideFence(text) else { return text }
         var line = String(text[lineStart...])
         for mark in ["**", "`"] where line.components(separatedBy: mark).count.isMultiple(of: 2) {
             guard let open = line.range(of: mark, options: .backwards) else { continue }
@@ -48,6 +48,19 @@ public struct MarkdownDocument: Equatable, Sendable {
             }
         }
         return String(text[..<lineStart]) + line
+    }
+
+    /// Whether a line is only a block's marker so far ("1.", "-", "#", ">", a fence opening), shown alone it would jump.
+    private static func isBlockMarker(_ line: Substring) -> Bool {
+        let marker = line.trimmingCharacters(in: .whitespaces)
+        guard !marker.isEmpty else { return false }
+        if marker.hasPrefix("`") {
+            return marker.hasPrefix("```") ? !marker.contains(" ") : marker.allSatisfy { $0 == "`" }
+        }
+        if ["-", "*", "+", ">"].contains(marker) { return true }
+        if marker.allSatisfy({ $0 == "#" }) { return marker.count <= 6 }
+        let digits = marker.last == "." || marker.last == ")" ? marker.dropLast() : Substring(marker)
+        return !digits.isEmpty && digits.count <= 9 && digits.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
     /// Whether the text ends inside a code fence (its last line included, when it opens one).
