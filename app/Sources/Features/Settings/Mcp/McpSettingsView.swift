@@ -354,7 +354,7 @@ struct McpJsonSheet: View {
             failure: failure, onCancel: done, onSubmit: save
         ) {
             TextEditor(text: $text)
-                .font(Typography.monospaced)
+                .font(Typography.code)
                 .scrollContentBackground(.hidden)
                 .padding(Spacing.small)
                 .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
@@ -362,7 +362,7 @@ struct McpJsonSheet: View {
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(verbatim: #"{ "server-name": { "type": "http", "url": "https://…" } }"#)
-                            .font(Typography.monospaced)
+                            .font(Typography.code)
                             .foregroundStyle(Palette.tertiaryText)
                             .padding(Spacing.medium)
                             .allowsHitTesting(false)

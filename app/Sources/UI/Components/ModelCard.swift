@@ -29,7 +29,7 @@ public struct ModelCard<Actions: View>: View {
             VStack(alignment: .leading, spacing: Spacing.hairline) {
                 Text(name).font(Typography.title3).foregroundStyle(Palette.primaryText)
                 // One line, cut in the middle where it is long (as Finder shows paths); the whole on hover.
-                Text(repository).font(Typography.monospaced).foregroundStyle(Palette.secondaryText)
+                Text(repository).font(Typography.code).foregroundStyle(Palette.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(repository)

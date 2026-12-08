@@ -20,7 +20,7 @@ struct ResultViewCard: View {
                     ForEach(stats, id: \.label) { stat in
                         VStack(alignment: .leading, spacing: Spacing.xSmall) {
                             Text(stat.label).font(Typography.caption).foregroundStyle(Palette.secondaryText)
-                            Text(stat.value).font(Typography.title).monospacedDigit()
+                            Text(stat.value).font(Typography.title2).monospacedDigit()
                             if let change = stat.change {
                                 Text(change).font(Typography.caption).foregroundStyle(Palette.secondaryText)
                             }

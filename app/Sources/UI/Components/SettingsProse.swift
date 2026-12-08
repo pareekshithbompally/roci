@@ -20,7 +20,7 @@ public struct SettingsProse: View {
             }
             ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
                 Text(paragraph)
-                    .font(monospaced ? Typography.monospaced : Typography.callout)
+                    .font(monospaced ? Typography.code : Typography.callout)
                     .foregroundStyle(Palette.secondaryText)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

@@ -160,7 +160,7 @@ struct TemplateSheet: View {
             failure: failure, onCancel: done, onSubmit: save
         ) {
             TextEditor(text: $text)
-                .font(Typography.monospaced)
+                .font(Typography.code)
                 .scrollContentBackground(.hidden)
                 .padding(Spacing.small)
                 .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
@@ -194,7 +194,7 @@ struct SystemPromptSheet: View {
             .foregroundStyle(Palette.secondaryText)
             ScrollView {
                 Text(text)
-                    .font(Typography.monospaced)
+                    .font(Typography.code)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .loading(text.isEmpty)
