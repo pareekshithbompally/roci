@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use super::{
     AgentTool, Args, DocumentCitation, MAX_CITATION_EXCERPT_CHARS, MAX_DOCUMENT_CITATIONS, MAX_SNIPPET_CHARS,
     MAX_TODOS_FOR_LLM, MeetingCitation, MeetingRow, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error,
-    format_todo_line, format_tool_date, matches_all_words, meeting_not_found, more_of, ok, ok_counted, read_document,
+    format_todo_line, format_tool_date, meeting_not_found, more_of, ok, ok_counted, rank_by_words, read_document,
     start_of_day_ms, take_chars,
 };
 use crate::Result;
@@ -338,7 +338,7 @@ impl FindTool {
         )];
         for (i, r) in results.iter().enumerate() {
             lines.push(format!("{}. Relevance: {}", i + 1, confidence_of(r.score)));
-            lines.push(format!("   \"{}\"", one_line(&r.chunk_text)));
+            lines.push(format!("   \"{}\"", one_line(&take_passage(&r.chunk_text, query))));
             lines.push(String::new());
         }
         let citations = results
@@ -651,10 +651,7 @@ impl FindTool {
             return Ok(meeting_not_found(input.meeting_id.as_deref().unwrap_or_default()));
         };
         let todos: Vec<TodoWithReminder> = match &input.query {
-            Some(query) => todos
-                .into_iter()
-                .filter(|t| matches_all_words(&t.text, query))
-                .collect(),
+            Some(query) => rank_by_words(todos, query, |t| t.text.as_str()),
             None => todos,
         };
         let label = match input.status {
@@ -700,10 +697,10 @@ impl FindTool {
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         let all = super::suggest_memory::list_memory_lines(&graph);
-        let found: Vec<&(String, String)> = all
-            .iter()
-            .filter(|(_, text)| query.is_none_or(|q| matches_all_words(text, q)))
-            .collect();
+        let found: Vec<&(String, String)> = match query {
+            Some(query) => rank_by_words(all.iter().collect(), query, |(_, text)| text.as_str()),
+            None => all.iter().collect(),
+        };
         if found.is_empty() {
             let empty = if query.is_some() {
                 "No saved memory matches."
@@ -905,7 +902,8 @@ mod tests {
     }
 
     /// Indexes one transcript passage of meeting `id`, searchable by its words.
-    fn index_passage(data: &ToolData, id: &'static str, text: &'static str) {
+    fn index_passage(data: &ToolData, id: &'static str, text: &str) {
+        let text = text.to_owned();
         data.store
             .run_now(move |conn| {
                 roci_core::search::index::append_chunks(
@@ -913,7 +911,7 @@ mod tests {
                     id,
                     &[roci_core::search::ChunkData {
                         chunk_index: 0,
-                        chunk_text: text.into(),
+                        chunk_text: text,
                         chunk_type: "transcript".into(),
                         start_pos: Some(0),
                         end_pos: None,
@@ -949,6 +947,30 @@ mod tests {
             find(&tool, empty).await.content,
             "No meetings from 2026-12-20 to today."
         );
+    }
+
+    #[tokio::test]
+    async fn a_search_inside_one_meeting_shows_the_part_that_matched() {
+        let data = open_test_data();
+        insert_meeting(&data.store, "m1", "All hands", 1_000);
+        let filler = "The team walked through the quarter's numbers in detail. ".repeat(40);
+        index_passage(
+            &data,
+            "m1",
+            &format!("{filler}Omar said the Lisbon office opens on March 3. {filler}"),
+        );
+        let tool = FindTool::new(data);
+        let out = find(
+            &tool,
+            json!({"in": "meetings", "query": "Lisbon office", "meeting_id": "m1"}),
+        )
+        .await;
+        assert!(
+            out.content.contains("Lisbon office opens on March 3"),
+            "{}",
+            out.content
+        );
+        assert!(out.content.chars().count() < 1_000, "a passage, not the whole chunk");
     }
 
     #[tokio::test]

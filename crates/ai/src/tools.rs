@@ -756,12 +756,34 @@ pub fn start_of_day_ms(day: &str, days: i64) -> Option<i64> {
 
 // ── What the tools read ──
 
-/// Every word of `query` (lower-cased, blanks dropped) is in `text`, any case.
-pub fn matches_all_words(text: &str, query: &str) -> bool {
-    let haystack = text.to_lowercase();
-    let lowered = query.to_lowercase();
-    let words: Vec<&str> = lowered.split_whitespace().collect();
-    !words.is_empty() && words.iter().all(|w| haystack.contains(w))
+/// Words under this many letters match almost anything; they count only in a query made of nothing longer.
+const MIN_QUERY_WORD_CHARS: usize = 3;
+
+/// `query`'s words, lower-cased: its short words left out when it has longer ones.
+fn list_query_words(query: &str) -> Vec<String> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let long: Vec<String> = words
+        .iter()
+        .filter(|w| w.chars().count() >= MIN_QUERY_WORD_CHARS)
+        .cloned()
+        .collect();
+    if long.is_empty() { words } else { long }
+}
+
+/// The items whose text has at least one of `query`'s words, any case, those with the most first (ties keep their
+/// order): a model's several-word query still finds the entry that holds most of it.
+pub fn rank_by_words<T>(items: Vec<T>, query: &str, text_of: impl Fn(&T) -> &str) -> Vec<T> {
+    let words = list_query_words(query);
+    let mut scored: Vec<(usize, T)> = items
+        .into_iter()
+        .filter_map(|item| {
+            let text = text_of(&item).to_lowercase();
+            let score = words.iter().filter(|w| text.contains(w.as_str())).count();
+            (score > 0).then_some((score, item))
+        })
+        .collect();
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    scored.into_iter().map(|(_, item)| item).collect()
 }
 
 pub fn meeting_not_found(id: &str) -> ToolResult {
@@ -1105,6 +1127,21 @@ mod tests {
         registry.register_tool(Arc::new(Probe)).unwrap();
         assert!(registry.register_tool(Arc::new(Probe)).is_err());
         assert_eq!(registry.list_tool_names(), vec!["probe"]);
+    }
+
+    #[test]
+    fn a_several_word_query_ranks_the_closest_entry_first() {
+        let items = vec![
+            "Book flights",
+            "Send the Q3 report to finance",
+            "Report the outage",
+            "Plan offsite",
+        ];
+        let ranked = rank_by_words(items, "send q3 finance report", |t| t);
+        assert_eq!(ranked, vec!["Send the Q3 report to finance", "Report the outage"]);
+        // Short words count only when the query has nothing longer.
+        assert!(rank_by_words(vec!["Book flights"], "to the finance", |t| t).is_empty());
+        assert_eq!(rank_by_words(vec!["Q3 plan"], "q3", |t| t), vec!["Q3 plan"]);
     }
 
     #[tokio::test]

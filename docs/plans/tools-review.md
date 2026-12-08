@@ -82,12 +82,16 @@ several-word queries; one extra word returns nothing and the model retries elsew
 `find in memories "hiring firmware support lead filled"` → nothing).
 **Change:** rank entries by how many query words they contain; show those with at least one.
 **Check:** a tool test: a several-word query finds the entry that holds most of its words.
+**Done:** `rank_by_words` keeps entries with at least one of the query's words, most matches first; words under 3
+letters count only in a query of nothing longer.
 
 ### F3. Searching inside one meeting returns focused passages
 **Failure:** a search inside one meeting prints each matching chunk whole (up to 2,000 characters, five of them),
 unlike the cross-meeting search, which since M4 shows the part around the match.
 **Change:** the same passage rule as the cross-meeting search.
 **Check:** a tool test: passages are cut around the query's words.
+**Done:** `search_within_meeting` uses `take_passage` like the cross-meeting search; it is the search R1's cut note
+points to.
 
 ## Not planned
 - Reading several meetings in one call: the guidance doesn't cover batching, parallel calls already work, and reads
