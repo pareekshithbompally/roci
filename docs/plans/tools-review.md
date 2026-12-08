@@ -1,0 +1,70 @@
+# Built-in tools: reliability review
+
+Status: proposed, 2026-12-08. Follows `docs/plans/agent-flow.md` (M0–M5 done).
+
+## Scope
+
+The three tools the model actually uses (the app's own chats, read-only counts, 2026-12-08): `find` 38 calls, `read`
+23, `tool_search` 7; every other built-in tool 1 call or none. Only structural changes that make tool calling more
+reliable, each backed by a failure seen in the chats or the eval and by the guidance below. No cosmetic changes.
+
+## Guidance it is checked against (read 2026-12-08)
+
+| Point | Source |
+|---|---|
+| "If you choose to truncate responses, be sure to steer agents with helpful instructions" | Anthropic, Writing effective tools for agents |
+| Tools should offer "pagination, range selection, filtering, and/or truncation with sensible default parameter values" | same |
+| A search tool should return "only relevant log lines and some surrounding context" | same |
+| "Provide extremely detailed descriptions. This is by far the most important factor in tool performance" | Claude docs, Define tools |
+| Tool definitions stay cached across turns; changing `tool_choice` invalidates the cache | same |
+
+## Changes
+
+### R1. A transcript read shows enough, and says how to get the rest
+**Failure:** `read` cuts any transcript to 4,000 characters (its first 60% and last 40%; a one-hour meeting is about
+60,000), with a bare `[…]` where the middle was. The model can't answer "what exactly did X say" and isn't told how
+to find the part it didn't see. The same 4,000 cap is defined a second time in `prompts/meetings.rs` for @-mentioned
+meetings.
+**Change:** one transcript cap, raised to fit current context windows (about 24,000 characters), used by both. Where a
+transcript is cut, the marker says what was left out and how to get it: `find` in meetings with this meeting's id and
+a query.
+**Check:** a new eval question whose answer sits in the middle of a long transcript. It is answered correctly.
+
+### F1. A meeting search honours its dates
+**Failure:** `from_date` and `to_date` apply only to listing meetings without a query. "What did we decide about
+pricing last week?" sends a query and dates; the dates are silently dropped and results come from any time.
+**Change:** a meeting search keeps only meetings inside the dates, and its result says the range it searched.
+**Check:** a new date-scoped eval question that a dateless search answers wrongly. It is answered correctly.
+
+### T1. Tools found once stay loaded for the chat
+**Failure:** tools found with `tool_search` (charts, to-do changes, memory, connected apps) are forgotten at the next
+reply: the model searches again, or calls the tool it saw in the history and is refused. Seen in the app's chats as
+`tool_search` in back-to-back turns.
+**Change:** a reply starts with the tools the chat's earlier `tool_search` results revealed (already stored with each
+result as `revealed_tools`).
+**Check:** a new two-turn eval question that draws a chart, then changes it. The second turn makes no `tool_search`.
+
+### F2. Searching to-dos and memories doesn't need every word to match
+**Failure:** to-do and memory search keeps an entry only when it contains every word of the query. Models write
+several-word queries; one extra word returns nothing and the model retries elsewhere (seen in the eval:
+`find in memories "hiring firmware support lead filled"` → nothing).
+**Change:** rank entries by how many query words they contain; show those with at least one.
+**Check:** a tool test: a several-word query finds the entry that holds most of its words.
+
+### F3. Searching inside one meeting returns focused passages
+**Failure:** a search inside one meeting prints each matching chunk whole (up to 2,000 characters, five of them),
+unlike the cross-meeting search, which since M4 shows the part around the match.
+**Change:** the same passage rule as the cross-meeting search.
+**Check:** a tool test: passages are cut around the query's words.
+
+## Not planned
+- Reading several meetings in one call: the guidance doesn't cover batching, parallel calls already work, and reads
+  fell from 31 to 14 after M4.
+- Ignoring short words in `tool_search`, one `id` parameter for `read`, uniform id labels, warnings for parameters a
+  scope ignores, shorter `tool_search` results: no failure seen.
+- Longer descriptions for every tool: revisit only if a check above fails on the model misusing a tool.
+
+## How it's measured
+Each change: a cheap check with `roci-cli eval --only` on its new question (1 run), or its tool test. At the end, one
+full `--runs 3` on Gemini against the agent-flow result (26 calls, facts 20/20 in every run), plus one run on the local
+Nemotron. Nothing may get worse.
