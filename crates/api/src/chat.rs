@@ -18,8 +18,9 @@ use roci_ai::prompts::{
     ChatModalities, ChatPromptOptions, ChatToolset, format_chat_time_context, make_chat_system_prompt,
 };
 use roci_ai::providers::{
-    CallSettings, CloudImageGenerator, ImageGenerator as _, ImageRequest, ModelOptions, ProviderModel, ProviderType,
-    ReasoningEffort, create_model, get_provider_type, get_web_search_tools, make_chat_settings, resolve_chat_model,
+    CallSettings, CloudImageGenerator, ImageGenerator as _, ImageRequest, ModelOptions, OnDeviceRuntime, ProviderModel,
+    ProviderType, ReasoningEffort, StreamProgress, create_model, get_provider_type, get_web_search_tools,
+    make_chat_settings, resolve_chat_model,
 };
 use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
@@ -35,6 +36,7 @@ use roci_core::models::registry::images::has_image_model;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::profile::read_profile;
 use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
+use roci_core::models::registry::sources::get_provider_title;
 use roci_core::models::registry::spine::Modality;
 use roci_core::models::usage::{UsageCall, log_usage};
 use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput};
@@ -52,6 +54,7 @@ use tokio::sync::mpsc;
 use crate::chat_parts::{
     ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, fixes_model, read_message, read_tool, split_data,
 };
+use crate::chat_wait::{LoadSignal, LoadWatch, SILENCE_LIMIT, SilenceLimit};
 use crate::{ApiError, ApiResult, Backend};
 
 /// Events a reply can have waiting before the app reads them.
@@ -118,6 +121,15 @@ pub enum ChatEvent {
     },
     SourcesFound {
         sources: Vec<WebSource>,
+    },
+    /// The local model is loading before the reply can start. Live only: never saved.
+    Progress {
+        progress: StreamProgress,
+    },
+    /// The model began a tool call: its tool is named, its arguments are still coming. Live only: the call follows as
+    /// `ToolCall` once it runs.
+    ToolCallPreparing {
+        tool_name: String,
     },
     /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
     /// its follow-ups (`Suggestions`), then ends.
@@ -430,7 +442,11 @@ impl ImageGenerator for ImageBridge {
 struct ChatModel {
     model: ProviderModel,
     provider: String,
+    /// The provider's name as the user knows it, for a failure that names it.
+    provider_title: String,
     model_id: String,
+    /// The local load the reply can follow.
+    load: LoadWatch,
     input: Vec<Modality>,
     output: Vec<Modality>,
     takes_tools: bool,
@@ -456,7 +472,9 @@ struct Reply {
     /// The chat's model, bare: its title and follow-ups call.
     model: ProviderModel,
     provider: String,
+    provider_title: String,
     model_id: String,
+    load: LoadWatch,
     reply_id: String,
     want: ChatExtrasWant,
     personalization: PromptPersonalization,
@@ -627,7 +645,9 @@ impl Backend {
             request,
             model: chosen.model.bare(),
             provider: chosen.provider,
+            provider_title: chosen.provider_title,
             model_id: chosen.model_id,
+            load: chosen.load,
             reply_id,
             personalization,
             sender,
@@ -759,7 +779,9 @@ impl Backend {
                     schema_in_prompt: false,
                 },
                 provider: ON_DEVICE_PROVIDER.into(),
+                provider_title: get_provider_title(ON_DEVICE_PROVIDER, providers),
                 model_id,
+                load: LoadWatch::None,
                 input: vec![Modality::Text],
                 output: vec![Modality::Text],
                 takes_tools: true,
@@ -795,6 +817,17 @@ impl Backend {
             llama_server: served.then_some(effort),
         };
         let runtimes = self.build_runtimes(&resolved).await?;
+        // Only a model on this device loads before it answers; its runtime says how to follow that.
+        let load = match &runtimes.on_device {
+            Some(OnDeviceRuntime::Server { base_url }) => LoadWatch::Server {
+                base_url: base_url.clone(),
+                model: resolved.model_id.clone(),
+            },
+            Some(OnDeviceRuntime::InProcess { .. }) => LoadWatch::InProcess {
+                model_id: resolved.model_id.clone(),
+            },
+            None => LoadWatch::None,
+        };
         let mut model = create_model(&resolved, &options, &runtimes)?;
         let mut settings = model
             .settings
@@ -808,7 +841,9 @@ impl Backend {
             context_tokens: find_context_tokens(&resolved, &catalog, self.inner.apple_on_device.as_deref(), None),
             model,
             provider: resolved.provider.clone(),
+            provider_title: get_provider_title(&resolved.provider, providers),
             model_id: resolved.model_id.clone(),
+            load,
             input: profile.input,
             output: profile.output,
             takes_tools: profile.tools,
@@ -1003,7 +1038,9 @@ async fn run_reply(reply: Reply) {
         request,
         model,
         provider,
+        provider_title,
         model_id,
+        load,
         reply_id,
         want,
         personalization,
@@ -1016,15 +1053,31 @@ async fn run_reply(reply: Reply) {
     let mut parts = PartsBuilder::new();
     let mut events = stream_chat(request);
     let mut metadata = json!({ "createdAt": created_at, "provider": provider, "model": model_id });
+    let (load_signals, mut load_heard) = mpsc::unbounded_channel();
+    let _following = load.follow(&backend.inner.events, load_signals);
+    let mut silence = SilenceLimit::new(SILENCE_LIMIT);
     let ending = loop {
         let event = tokio::select! {
             event = events.next() => event,
+            Some(signal) = load_heard.recv() => {
+                silence.hear_load(signal);
+                if let LoadSignal::Progress(progress) = signal {
+                    let _ = sender.send(ChatEvent::Progress { progress }).await;
+                }
+                continue;
+            }
+            () = silence.expired() => break Ending::Failed(roci_ai::Error::Silent {
+                provider: provider_title.clone(),
+                seconds: silence.seconds(),
+            }),
             () = cancel.cancelled() => break Ending::Stopped,
         };
         let Some(event) = event else {
             break Ending::Failed(roci_ai::Error::Provider("The reply ended without finishing.".into()));
         };
+        silence.hear(&event);
         let sent = match event {
+            AgentEvent::ToolCallPreparing { tool_name } => ChatEvent::ToolCallPreparing { tool_name },
             AgentEvent::TextDelta(text) => {
                 parts.append("text", &text);
                 ChatEvent::TextDelta { text }
@@ -1049,7 +1102,19 @@ async fn run_reply(reply: Reply) {
                 parts.add_sources(&sources);
                 ChatEvent::SourcesFound { sources }
             }
-            AgentEvent::Finished { text, usage, context } => break Ending::Finished { text, usage, context },
+            AgentEvent::Finished {
+                text,
+                usage,
+                context,
+                tokens_per_second,
+            } => {
+                break Ending::Finished {
+                    text,
+                    usage,
+                    context,
+                    tokens_per_second,
+                };
+            }
             AgentEvent::Failed(error) => break Ending::Failed(error),
         };
         // The app stopped reading: the reply goes on and is saved.
@@ -1060,9 +1125,17 @@ async fn run_reply(reply: Reply) {
     let store = backend.store().clone();
     let mut failure = None;
     let outcome = match ending {
-        Ending::Finished { text, usage, context } => {
+        Ending::Finished {
+            text,
+            usage,
+            context,
+            tokens_per_second,
+        } => {
             metadata["state"] = json!("complete");
             metadata["usage"] = usage_metadata(&usage);
+            if let Some(speed) = tokens_per_second {
+                metadata["tokensPerSecond"] = json!(speed);
+            }
             if let Some(context) = &context {
                 metadata["context"] = context_metadata(context);
             }
@@ -1163,6 +1236,7 @@ enum Ending {
         text: String,
         usage: TokenUsage,
         context: Option<ContextTokens>,
+        tokens_per_second: Option<f64>,
     },
     Stopped,
     Failed(roci_ai::Error),
@@ -1263,7 +1337,9 @@ mod tests {
                 schema_in_prompt: false,
             },
             provider: "openai".into(),
+            provider_title: "OpenAI".into(),
             model_id: "mock".into(),
+            load: LoadWatch::None,
             input: vec![Modality::Text],
             output: vec![Modality::Text],
             takes_tools: false,

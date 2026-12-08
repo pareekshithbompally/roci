@@ -10,6 +10,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
 
 use base64::Engine;
 use futures::stream::{self, BoxStream, StreamExt};
@@ -23,7 +25,7 @@ use rig_agent::agent::hook::{
 use rig_agent::agent::{AgentBuilder, MultiTurnStreamItem};
 use rig_agent::completion::PromptError;
 use rig_agent::run::RequestPatch;
-use rig_agent::streaming::{Item, StreamEvent};
+use rig_agent::streaming::{Item, PartKind, StreamEvent};
 use rig_core::DynModel;
 use rig_core::completion::{FinishReason, ProviderToolDefinition};
 use rig_core::effect::EffectKind;
@@ -41,7 +43,7 @@ use serde_json::{Value, json};
 use super::citations::CitationFilter;
 use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
 use super::step_guard::{DEFAULT_MAX_TOOL_CALLS, append_final_answer, guard_step, list_run_steps};
-use super::{AgentCallbacks, AgentEvent, ContextTokens, RawChunkReader, TokenUsage, ToolCallUpdate, WebSource};
+use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use crate::providers::CallSettings;
 use crate::tools::tool_search::{DeferredTools, ToolSearchTool};
 use crate::tools::{
@@ -71,6 +73,8 @@ pub const ATTACHMENT_SEND_KEY: &str = "roci";
 const ASSETS_PREFIX: &str = "assets/";
 /// The tools a document set to Search is looked up with; without them every document goes whole.
 const LOOKUP_TOOLS: [&str; 2] = ["find", "read"];
+/// A reply's speed is given only when the model streamed at least this long: a shorter window gives a meaningless rate.
+const MIN_TIMED_STREAMING: Duration = Duration::from_millis(500);
 
 /// One stored chat message: its role (`user`, or `model` for a reply), the provider a reply came from, and the AI SDK
 /// parts and metadata kept whole in its `data` (docs/adr/0015).
@@ -488,13 +492,10 @@ pub struct ChatRequest {
     /// What every model call of the run carries beyond its own (`ProviderModel.settings` merged with
     /// `make_chat_settings`): Rig has no model-level hook, so the run's hook applies them to each request.
     pub settings: CallSettings,
-    pub callbacks: Arc<dyn AgentCallbacks>,
-    /// Reads a local server's own chunks (prompt progress, speed), when the model runs on one.
-    pub raw_reader: Option<Arc<dyn RawChunkReader>>,
 }
 
 impl ChatRequest {
-    /// A request with no tools, the default call limit and nothing heard.
+    /// A request with no tools and the default call limit.
     pub fn new(
         model: DynModel<Completion>,
         system_prompt: String,
@@ -518,8 +519,6 @@ impl ChatRequest {
             provider_tools: Vec::new(),
             additional_params: None,
             settings: CallSettings::default(),
-            callbacks: Arc::new(super::NoCallbacks),
-            raw_reader: None,
         }
     }
 }
@@ -538,7 +537,7 @@ struct RunState {
 }
 
 /// Our rules as one hook (docs/adr/0013): context_fit and step_guard before each model call, the deferred tools narrowed
-/// (docs/adr/0014), and each tool call reported as it starts and finishes.
+/// (docs/adr/0014), and each tool call's whole result kept for the stream.
 pub struct ChatRules {
     /// How many messages the run's input history holds: the run's own steps follow them.
     run_start: usize,
@@ -550,7 +549,6 @@ pub struct ChatRules {
     deferred: DeferredTools,
     /// Applied to every model call's request.
     settings: CallSettings,
-    callbacks: Arc<dyn AgentCallbacks>,
     state: Arc<Mutex<RunState>>,
 }
 
@@ -630,14 +628,6 @@ impl AgentHook for ChatRules {
                     stream: *stream,
                 })
             }
-            EffectKind::ToolCall { name, args } => {
-                self.callbacks.on_tool_call(&ToolCallUpdate::Started {
-                    call_id: event.call_id.map(ToString::to_string).unwrap_or_default(),
-                    tool_name: name.clone(),
-                    input: serde_json::from_str(args).unwrap_or(Value::Null),
-                });
-                DispatchAction::Proceed
-            }
             _ => DispatchAction::Proceed,
         }
     }
@@ -663,10 +653,6 @@ impl AgentHook for ChatRules {
         if result.meta.tool_name.is_empty() {
             result.meta.tool_name = name.to_owned();
         }
-        self.callbacks.on_tool_call(&ToolCallUpdate::Finished {
-            call_id: call_id.clone(),
-            result: Box::new(result.clone()),
-        });
         self.state.lock().results.insert(call_id, result);
         OutcomeAction::Proceed
     }
@@ -747,8 +733,39 @@ struct EventMapper {
     context: Option<ContextTokens>,
     failed: bool,
     state: Arc<Mutex<RunState>>,
-    callbacks: Arc<dyn AgentCallbacks>,
-    raw_reader: Option<Arc<dyn RawChunkReader>>,
+    clock: StreamClock,
+}
+
+/// The time the model spent streaming: each model turn from its first streamed item to its last, summed, so the time
+/// tools run between turns is left out.
+#[derive(Default)]
+struct StreamClock {
+    turn: Option<(Instant, Instant)>,
+    total: Duration,
+}
+
+impl StreamClock {
+    fn tick(&mut self) {
+        let now = Instant::now();
+        match &mut self.turn {
+            Some((_, last)) => *last = now,
+            None => self.turn = Some((now, now)),
+        }
+    }
+
+    /// The model's turn is over (a tool runs next, or the reply ends).
+    fn close_turn(&mut self) {
+        if let Some((first, last)) = self.turn.take() {
+            self.total += last - first;
+        }
+    }
+
+    /// `tokens` over the streaming time; None when the model streamed too briefly for a rate to mean anything.
+    fn tokens_per_second(&mut self, tokens: Option<u64>) -> Option<f64> {
+        self.close_turn();
+        let tokens = tokens.filter(|n| *n > 0)?;
+        (self.total >= MIN_TIMED_STREAMING).then(|| tokens as f64 / self.total.as_secs_f64())
+    }
 }
 
 impl EventMapper {
@@ -765,8 +782,18 @@ impl EventMapper {
         if self.failed {
             return events;
         }
+        if matches!(item, Ok(MultiTurnStreamItem::StreamAssistantItem(_))) {
+            self.clock.tick();
+        }
         match item {
             Ok(MultiTurnStreamItem::StreamAssistantItem(Item::Event(event))) => match event {
+                StreamEvent::Start {
+                    kind: PartKind::ToolCall,
+                    name: Some(name),
+                    ..
+                } => events.push(AgentEvent::ToolCallPreparing {
+                    tool_name: name.as_str().to_owned(),
+                }),
                 StreamEvent::Text { text, .. } => {
                     let text = if self.web_search {
                         self.citations.filter_delta(&text)
@@ -804,21 +831,14 @@ impl EventMapper {
                 }
                 _ => {}
             },
-            Ok(MultiTurnStreamItem::StreamAssistantItem(Item::Unknown(payload))) => {
-                if let Some(reader) = &self.raw_reader {
-                    if let Some(progress) = reader.read_progress(payload.value()) {
-                        self.callbacks.on_progress(Some(progress));
-                    }
-                    if let Some(stats) = reader.read_generation(payload.value()) {
-                        self.callbacks.on_generation(stats);
-                    }
-                }
+            Ok(MultiTurnStreamItem::ToolExecutionStarted { tool_call }) => {
+                self.clock.close_turn();
+                events.push(AgentEvent::ToolCallStarted {
+                    call_id: tool_call.id.to_string(),
+                    tool_name: tool_call.function.name.as_str().to_owned(),
+                    input: tool_call.function.arguments_value(),
+                });
             }
-            Ok(MultiTurnStreamItem::ToolExecutionStarted { tool_call }) => events.push(AgentEvent::ToolCallStarted {
-                call_id: tool_call.id.to_string(),
-                tool_name: tool_call.function.name.as_str().to_owned(),
-                input: tool_call.function.arguments_value(),
-            }),
             Ok(MultiTurnStreamItem::ToolResult { tool_result }) => {
                 let call_id = tool_result.call.to_string();
                 let result = self
@@ -875,6 +895,7 @@ impl EventMapper {
             text: std::mem::take(&mut self.answer),
             usage: self.usage,
             context: self.context,
+            tokens_per_second: self.clock.tokens_per_second(self.usage.output_tokens),
         })
     }
 }
@@ -895,8 +916,6 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         provider_tools,
         additional_params,
         settings,
-        callbacks,
-        raw_reader,
     } = request;
 
     let deferred = DeferredTools::from_registry(&tools);
@@ -934,7 +953,6 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         always_on,
         deferred,
         settings,
-        callbacks: Arc::clone(&callbacks),
         state: Arc::clone(&state),
     };
 
@@ -967,8 +985,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         context: None,
         failed: false,
         state,
-        callbacks,
-        raw_reader,
+        clock: StreamClock::default(),
     }));
     let tail = Arc::clone(&mapper);
     let events = run
@@ -1059,15 +1076,6 @@ mod tests {
         tools
     }
 
-    #[derive(Default)]
-    struct Heard(Mutex<Vec<ToolCallUpdate>>);
-
-    impl AgentCallbacks for Heard {
-        fn on_tool_call(&self, update: &ToolCallUpdate) {
-            self.0.lock().push(update.clone());
-        }
-    }
-
     #[tokio::test]
     async fn streams_text_and_runs_a_tool_call_end_to_end() {
         let model = MockCompletionModel::from_stream_turns([
@@ -1081,18 +1089,21 @@ mod tests {
                 MockStreamEvent::final_response_with_total_tokens(6),
             ],
         ]);
-        let heard = Arc::new(Heard::default());
-        let mut request = request(&model, with_lookup());
-        request.callbacks = heard.clone();
-        let events: Vec<AgentEvent> = stream_chat(request).collect().await;
+        let events: Vec<AgentEvent> = stream_chat(request(&model, with_lookup())).collect().await;
 
+        // The call shows as soon as the model names its tool, before it runs.
+        let preparing = events
+            .iter()
+            .position(|e| matches!(e, AgentEvent::ToolCallPreparing { tool_name } if tool_name == "lookup"));
         let started = events
             .iter()
             .position(|e| matches!(e, AgentEvent::ToolCallStarted { tool_name, .. } if tool_name == "lookup"));
         let finished = events.iter().position(|e| matches!(e, AgentEvent::ToolCallFinished { result, .. } if result.content == "found fox" && result.meta.result_count == Some(1)));
         let first_text = events.iter().position(|e| matches!(e, AgentEvent::TextDelta(_)));
         assert!(
-            started.unwrap() < finished.unwrap() && finished.unwrap() < first_text.unwrap(),
+            preparing.unwrap() < started.unwrap()
+                && started.unwrap() < finished.unwrap()
+                && finished.unwrap() < first_text.unwrap(),
             "{events:?}"
         );
         let deltas: Vec<&str> = events
@@ -1104,12 +1115,6 @@ mod tests {
             .collect();
         assert_eq!(deltas, vec!["A fox ", "is a canid."]);
         assert!(matches!(events.last(), Some(AgentEvent::Finished { text, .. }) if text == "A fox is a canid."));
-
-        let heard = heard.0.lock();
-        assert!(
-            matches!(&heard[0], ToolCallUpdate::Started { tool_name, input, .. } if tool_name == "lookup" && input == &json!({"q": "fox"}))
-        );
-        assert!(matches!(&heard[1], ToolCallUpdate::Finished { result, .. } if result.meta.tool_name == "lookup"));
 
         let requests = model.requests();
         assert_eq!(requests.len(), 2);

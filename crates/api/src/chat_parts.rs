@@ -30,6 +30,8 @@ pub struct ChatMessageView {
     /// Follow-up questions offered under the last reply.
     pub suggestions: Vec<String>,
     pub usage: Option<TokenUsage>,
+    /// How fast the model wrote the reply, output tokens a second; none when it streamed too briefly to tell.
+    pub tokens_per_second: Option<f64>,
 }
 
 /// One piece of a message, in order.
@@ -180,6 +182,7 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
             .map(|list| list.iter().filter_map(Value::as_str).map(str::to_string).collect())
             .unwrap_or_default(),
         usage: metadata.get("usage").and_then(Value::as_object).map(read_usage),
+        tokens_per_second: metadata.get("tokensPerSecond").and_then(Value::as_f64),
     }
 }
 

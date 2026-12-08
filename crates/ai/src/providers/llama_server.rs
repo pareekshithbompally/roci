@@ -17,8 +17,8 @@ use serde_json::{Map, Value, json};
 
 use super::openai_compatible::read_openai_report;
 use super::{
-    CallSettings, GenerationStats, ListConnection, ModelOptions, OPENAI_MODELS_PATH, ProgressStage, ProviderModel,
-    ReasoningEffort, StreamProgress, as_array, get_json, root_of, trimmed,
+    CallSettings, ListConnection, ModelOptions, OPENAI_MODELS_PATH, ProgressStage, ProviderModel, ReasoningEffort,
+    StreamProgress, as_array, get_json, root_of, trimmed,
 };
 use crate::Result;
 
@@ -44,8 +44,6 @@ pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> Provide
 
 /// Share of a model's load progress for each part after its main weights (draft model, projector).
 const MODEL_LOAD_PART_SHARE: f64 = 0.1;
-/// Prompt reading shows no time left until it has run this long, ms (the first reports are too early to tell).
-const PROMPT_ETA_MIN_ELAPSED_MS: f64 = 500.0;
 
 /// llama-server thinking budget per level, tokens (-1 = unlimited); `none` and `provider_default` send no budget.
 pub fn get_thinking_budget(effort: ReasoningEffort) -> Option<i64> {
@@ -157,48 +155,6 @@ fn percent_of(done: f64, total: f64) -> u8 {
     ((done / total) * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
-/// Seconds left at the pace so far; None until some of the prompt is read and enough time has passed to tell.
-fn find_seconds_left(done: f64, total: f64, elapsed_ms: f64) -> Option<u64> {
-    if done <= 0.0 || done >= total || elapsed_ms < PROMPT_ETA_MIN_ELAPSED_MS {
-        return None;
-    }
-    // A positive, finite count of seconds.
-    Some(((elapsed_ms / 1000.0) * (total / done - 1.0)).ceil() as u64)
-}
-
-/// How much of the prompt has been read and the time left, from one raw stream chunk; None when the chunk isn't
-/// progress.
-pub fn read_prompt_progress(chunk: &Value) -> Option<StreamProgress> {
-    let progress = chunk.get("prompt_progress")?;
-    let total = progress["total"].as_f64().filter(|t| *t != 0.0)?;
-    let cache = progress["cache"].as_f64().unwrap_or(0.0); // cached tokens need no reading
-    let total = total - cache;
-    if total <= 0.0 {
-        return Some(StreamProgress {
-            stage: ProgressStage::ReadingPrompt,
-            percent: Some(100),
-            seconds_left: None,
-        });
-    }
-    let done = progress["processed"].as_f64().unwrap_or(cache) - cache;
-    Some(StreamProgress {
-        stage: ProgressStage::ReadingPrompt,
-        percent: Some(percent_of(done, total)),
-        seconds_left: find_seconds_left(done, total, progress["time_ms"].as_f64().unwrap_or(0.0)),
-    })
-}
-
-/// Tokens generated so far and the speed, from one raw stream chunk; None before the first token.
-pub fn read_generation_stats(chunk: &Value) -> Option<GenerationStats> {
-    let timings = chunk.get("timings")?;
-    let tokens = timings["predicted_n"].as_u64().filter(|n| *n != 0)?;
-    Some(GenerationStats {
-        tokens,
-        elapsed_ms: timings["predicted_ms"].as_f64().unwrap_or(0.0),
-        tokens_per_second: timings["predicted_per_second"].as_f64().unwrap_or(0.0),
-    })
-}
-
 /// The server's load stages, as the reply header names them.
 fn find_load_stage(name: &str) -> Option<ProgressStage> {
     match name {
@@ -228,7 +184,6 @@ fn read_load_progress(event: &Value) -> Option<StreamProgress> {
     Some(StreamProgress {
         stage,
         percent: Some(percent_of(done, 1.0)),
-        seconds_left: None,
     })
 }
 
@@ -415,7 +370,6 @@ mod tests {
         StreamProgress {
             stage,
             percent: Some(percent),
-            seconds_left: None,
         }
     }
 
@@ -490,52 +444,6 @@ mod tests {
         assert_eq!(receiver.recv().await, None);
         assert_eq!(server.requests()[0].path(), "/models/sse");
         follower.stop();
-    }
-
-    #[test]
-    fn counts_only_uncached_tokens_and_the_time_left_at_the_pace_so_far() {
-        let progress = read_prompt_progress(
-            &json!({ "prompt_progress": { "total": 300, "cache": 100, "processed": 200, "time_ms": 2000 } }),
-        );
-        assert_eq!(
-            progress,
-            Some(StreamProgress {
-                stage: ProgressStage::ReadingPrompt,
-                percent: Some(50),
-                seconds_left: Some(2),
-            })
-        );
-    }
-
-    #[test]
-    fn gives_no_time_left_before_anything_is_read_or_too_early_to_tell() {
-        let left = |p: Value| read_prompt_progress(&json!({ "prompt_progress": p })).and_then(|p| p.seconds_left);
-        assert_eq!(
-            left(json!({ "total": 3019, "cache": 0, "processed": 0, "time_ms": 0 })),
-            None
-        );
-        assert_eq!(
-            left(json!({ "total": 3019, "cache": 0, "processed": 8, "time_ms": 16 })),
-            None
-        );
-        assert_eq!(read_prompt_progress(&json!({ "choices": [] })), None);
-    }
-
-    #[test]
-    fn reads_tokens_so_far_and_speed_from_a_chunks_timings() {
-        let chunk = json!({ "choices": [{ "delta": { "reasoning_content": "7" } }], "timings": { "prompt_n": 27, "predicted_n": 12, "predicted_ms": 1466.652, "predicted_per_second": 7.5 } });
-        assert_eq!(
-            read_generation_stats(&chunk),
-            Some(GenerationStats {
-                tokens: 12,
-                elapsed_ms: 1466.652,
-                tokens_per_second: 7.5
-            })
-        );
-        assert_eq!(
-            read_generation_stats(&json!({ "timings": { "prompt_n": 27, "predicted_n": 0 } })),
-            None
-        );
     }
 
     #[test]

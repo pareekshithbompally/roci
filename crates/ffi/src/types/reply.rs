@@ -48,6 +48,8 @@ pub struct ChatMessageView {
     pub error: Option<String>,
     pub suggestions: Vec<String>,
     pub usage: Option<TokenUsage>,
+    /// How fast the model wrote the reply, output tokens a second.
+    pub tokens_per_second: Option<f64>,
 }
 
 impl From<roci_api::ChatMessageView> for ChatMessageView {
@@ -63,6 +65,7 @@ impl From<roci_api::ChatMessageView> for ChatMessageView {
             error: message.error,
             suggestions: message.suggestions,
             usage: message.usage.map(Into::into),
+            tokens_per_second: message.tokens_per_second,
         }
     }
 }

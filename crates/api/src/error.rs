@@ -153,6 +153,14 @@ mod tests {
             ),
             (Ai::Mcp("x".into()).into(), "mcp"),
             (Ai::InvalidInput("x".into()).into(), "invalid_input"),
+            (
+                Ai::Silent {
+                    provider: "Gemini".into(),
+                    seconds: 60,
+                }
+                .into(),
+                "provider_silent",
+            ),
             (Ai::Cancelled.into(), "cancelled"),
         ];
         for (error, code) in cases {
@@ -189,6 +197,7 @@ mod tests {
             | Ai::Tool { .. }
             | Ai::Mcp(_)
             | Ai::InvalidInput(_)
+            | Ai::Silent { .. }
             | Ai::Cancelled => {}
         };
     }

@@ -5,6 +5,7 @@
 mod approvals;
 pub mod chat;
 pub mod chat_parts;
+mod chat_wait;
 mod engine;
 mod error;
 pub mod events;

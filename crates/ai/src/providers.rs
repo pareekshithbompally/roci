@@ -232,37 +232,23 @@ impl TokenUsage {
     }
 }
 
-/// What happens before the reply starts: the model list's first download, then what a local runtime reports.
+/// What a local model is loading before the reply can start: its main weights, its draft model or its vision/audio
+/// projector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProgressStage {
-    LoadingCatalog,
     LoadingWeights,
     LoadingDraft,
     LoadingProjector,
-    ReadingPrompt,
 }
 
-/// Getting the models.dev list; loading the model's main weights, its draft model or its vision/audio projector; then
-/// reading the prompt.
+/// A local model's load, as far as its runtime reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct StreamProgress {
     pub stage: ProgressStage,
-    /// 0–100; None when the runtime reports the stage but no fraction (llama.cpp in the app reports only the load's start).
+    /// 0–100; None when the runtime reports the stage but no fraction (the in-process engine reports only the start).
     pub percent: Option<u8>,
-    /// Seconds left reading the prompt, once enough of it has been read to tell.
-    pub seconds_left: Option<u64>,
-}
-
-/// Tokens a local server has generated so far, and how fast (llama-server).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct GenerationStats {
-    pub tokens: u64,
-    /// Time spent generating so far, ms.
-    pub elapsed_ms: f64,
-    pub tokens_per_second: f64,
 }
 
 // ── Failures (errors.ts) ────────────────────────────────────────

@@ -46,6 +46,9 @@ pub enum Error {
     /// The caller asked for something invalid.
     #[error("invalid input: {0}")]
     InvalidInput(String),
+    /// The provider sent nothing for `seconds` while the reply waited on it; `provider` is its name as the user knows it.
+    #[error("{provider} didn't answer in {seconds} seconds. Try again, or choose another model.")]
+    Silent { provider: String, seconds: u64 },
     /// The run was cancelled.
     #[error("cancelled")]
     Cancelled,
@@ -68,6 +71,7 @@ impl Error {
             Error::Tool { .. } => "tool_failed",
             Error::Mcp(_) => "mcp",
             Error::InvalidInput(_) => "invalid_input",
+            Error::Silent { .. } => "provider_silent",
             Error::Cancelled => "cancelled",
         }
     }
@@ -79,7 +83,7 @@ impl Error {
     pub fn recovery(&self) -> Option<roci_core::Recovery> {
         match self {
             Error::Core(error) => error.recovery(),
-            Error::Network(_) => Some(roci_core::Recovery::Retry),
+            Error::Network(_) | Error::Silent { .. } => Some(roci_core::Recovery::Retry),
             Error::Unauthorized { provider, .. }
             | Error::Refused {
                 provider,

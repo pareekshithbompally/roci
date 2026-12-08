@@ -104,6 +104,14 @@ pub enum ChatEvent {
     SourcesFound {
         sources: Vec<WebSource>,
     },
+    /// The local model is loading before the reply can start. Live only: never saved.
+    Progress {
+        progress: StreamProgress,
+    },
+    /// The model began a tool call: its tool is named, its arguments are still coming. Live only.
+    ToolCallPreparing {
+        tool_name: String,
+    },
     /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
     /// its follow-ups (`Suggestions`), then ends.
     Finished {
@@ -135,6 +143,10 @@ impl From<roci_api::ChatEvent> for ChatEvent {
             Api::SourcesFound { sources } => Self::SourcesFound {
                 sources: convert_all(sources),
             },
+            Api::Progress { progress } => Self::Progress {
+                progress: progress.into(),
+            },
+            Api::ToolCallPreparing { tool_name } => Self::ToolCallPreparing { tool_name },
             Api::Finished { message } => Self::Finished {
                 message: message.into(),
             },
@@ -152,6 +164,35 @@ impl From<roci_api::ChatEvent> for ChatEvent {
                 error: error.into(),
                 message: message.map(Into::into),
             },
+        }
+    }
+}
+
+/// What a local model is loading before the reply can start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ProgressStage {
+    LoadingWeights,
+    LoadingDraft,
+    LoadingProjector,
+}
+
+/// A local model's load, as far as its runtime reports it; `percent` is 0–100, none when the runtime gives no fraction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct StreamProgress {
+    pub stage: ProgressStage,
+    pub percent: Option<u8>,
+}
+
+impl From<ai_providers::StreamProgress> for StreamProgress {
+    fn from(progress: ai_providers::StreamProgress) -> Self {
+        use ai_providers::ProgressStage as Ai;
+        Self {
+            stage: match progress.stage {
+                Ai::LoadingWeights => ProgressStage::LoadingWeights,
+                Ai::LoadingDraft => ProgressStage::LoadingDraft,
+                Ai::LoadingProjector => ProgressStage::LoadingProjector,
+            },
+            percent: progress.percent,
         }
     }
 }
