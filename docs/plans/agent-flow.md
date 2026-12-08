@@ -33,55 +33,49 @@ see and an "answer now" note. Today:
 What this tells us: enforce the budget hard and show it to the model; keep planning light and optional (heavy
 checklists were dropped by the projects that tried them); the largest saving is in tool design.
 
+## What the saved chats show (2026-12-08)
+
+Read-only counts over the app's own database: 45 chats, 84 replies, 73 tool calls.
+
+- No exact repeat calls across turns, and no meeting, chat or document fetched again in a later turn. The model does
+  use earlier results: ids from one turn's `find` feed the next turn's `read`.
+- What feels like burnt calls is a widened search done one call at a time (7 `read`s in a row for one chart).
+- Three places where our code makes the model lose or redo work:
+  1. Tools loaded through `tool_search` reset every turn (`DeferredTools` is new per run), so the model has to search
+     for them again.
+  2. Past 70% of the window, `context_fit` deletes every earlier tool result outside the last 3 messages. On the
+     small local models (about half the replies) the model then has nothing to reuse.
+  3. A failed reply is left out of the history whole, tool results included.
+
 ## Phases
 
+Each phase is measured against phase 0; it stays only if it cuts calls or raises coverage without hurting the other.
+
 ### 0. Eval baseline
-A `roci eval` CLI command runs a question set against one data folder and a list of models. For each run it records:
-the tool calls (names and arguments), repeats, whether the cap was hit, whether the answer ran out of steps, tokens,
-time, and the answer. A rubric scores the answer. It prints one compact table per model and writes JSON for
-comparing runs. This is a developer tool, not a test: it uses real models and keys (`docs/testing.md` keeps tests
-off the network).
+`roci eval` on a scratch data folder: synthetic meetings (`crates/cli/evals/agent/`), questions of three kinds (no
+tools needed, one lookup, several meetings) and follow-up turns that should reuse the first turn's results. Per
+question it records calls, repeats, calls in follow-up turns, whether the cap was hit, time, tokens, and must-mention
+coverage (keyword match). No LLM judge yet.
 
-### 1. A real budget
-- The hook owns `RunBudget { max, used }`. In `on_dispatch` it denies each call past the cap with
-  `DispatchAction::Deny`, so the model sees a skipped result.
-- Each model call carries one budget line ("4 of 10 tool calls left"), appended where the final note goes now, so the
-  cached prompt prefix holds.
-- The run ends with the existing final turn that has tools off.
-- UX: a call counter in the tool strip; a capped reply ends with "Stopped at your N-call limit" and a **Continue**
-  button that resumes with a fresh budget.
+### 1. Keep what the chat already has
+- Tools revealed by `tool_search` stay loaded for the whole chat (rebuilt from `revealed_tools` in the stored results).
+- When `context_fit` must cut, an old tool result becomes a one-line stub (tool, input, "removed for space") instead
+  of disappearing, so the model knows what it already looked up.
+- A failed reply's finished tool calls stay in the history.
 
-### 2. Repeats return the earlier result
-A repeated call (same tool, same canonical arguments) gets the earlier result back with "You already called this;
-use the result above". It costs no budget and doesn't turn tools off. A longer cycle (Gemini's 1–5 call pattern) gets
-the nudge once.
+### 2. A real budget
+- `on_dispatch` denies each call past the cap (`DispatchAction::Deny`), so parallel calls can't overshoot it.
+- Every model call carries "N of M tool calls left".
+- A repeated call returns the earlier result with a note instead of turning tools off.
+- A capped reply ends with **Continue** (fresh budget, same chat).
 
 ### 3. Prompt
-- Remove "One call at a time"; add the parallel line: run independent lookups together.
-- Effort scaling: one meeting takes 1–3 calls; comparing or summarizing several takes 4–8; stop once you can answer.
-- Start broad, then narrow.
+Remove "One call at a time"; run independent lookups together. Effort scaling: one meeting 1–3 calls, several 4–8;
+stop once you can answer.
 
 ### 4. Tools that need fewer calls
-- `find` returns title, date and matching snippets, enough to answer without `read` in most cases.
-- `response_format: concise | detailed` where a tool returns a lot.
-- A broad search answers "N matches: narrow by date or person" instead of returning everything.
-- `read` takes a range.
+`find` returns enough (title, date, snippets) to answer without `read` in most cases; broad searches ask to narrow;
+`read` takes a range.
 
-### 5. Light planning
-An optional `plan(steps)` tool whose description says to skip it for single lookups, or one planning call with no
-tools when the budget is above 4 (the facts needed and where to find them). The UI shows a plan card only when a plan
-exists. The eval decides between the two, and whether planning is worth having at all.
-
-### 6. Modes and model profiles
-- Quick (today's flow, with phases 1–4) and Research (a larger budget, a plan, parallel lookups, an answer that cites
-  each claim and names its gaps).
-- Local models (llama, Apple on-device) get Quick only and a low budget.
-
-### 7. Cache check
-Check whether `active_tools` (deferred tools revealed by `tool_search`) removes definitions from the request and
-breaks prompt caching. If it does, keep every tool sent and restrict the turn's tool choice instead.
-
-## Open decisions (phase 0)
-- **Corpus:** which meetings the eval asks about, and where they live.
-- **Models:** which providers and models the baseline runs.
-- **Scoring:** a keyword rubric, an LLM judge, or both.
+### 5. Light planning, only if phase 0–4 numbers still show rushed multi-meeting answers
+An optional `plan(steps)` tool, skipped for single lookups.
