@@ -23,6 +23,8 @@ public struct ChatView: View {
     /// Neither changes while a reply streams.
     @State private var viewportHeight: CGFloat = 0
     @State private var sentQuestionHeight: CGFloat = 0
+    /// The chat's whole height: a first question rises from the composer at its middle.
+    @State private var pageHeight: CGFloat = 0
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
@@ -45,13 +47,18 @@ public struct ChatView: View {
                 landingPage
             } else {
                 VStack(spacing: 0) {
-                    conversation
+                    conversation.transition(firstQuestionRise)
                     composerColumn.padding(.bottom, Spacing.medium)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .motion(Motion.emphasized, value: isLanding)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            pageHeight = $0
+        }
+        .motion(Motion.messageSend, value: isLanding)
         .task {
             await model.start()
             composerFocused = true
@@ -151,7 +158,7 @@ public struct ChatView: View {
         }
         .onChange(of: model.sentQuestion) { _, question in
             guard let question else { return }
-            withAnimation(Motion.animation(Motion.standard, reduceMotion: reduceMotion)) {
+            withAnimation(Motion.animation(Motion.messageSend, reduceMotion: reduceMotion)) {
                 position.scrollTo(id: question, anchor: .top)
             }
         }
@@ -191,6 +198,12 @@ public struct ChatView: View {
             set: { open in
                 if open { model.openThoughts.insert(key) } else { model.openThoughts.remove(key) }
             })
+    }
+
+    /// A chat's first question rises from the composer, mid-page, to the top, as later ones glide there by scrolling.
+    private var firstQuestionRise: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: .offset(y: pageHeight / 2).combined(with: .opacity), removal: .opacity)
     }
 
     /// The newest turn's least height, so the question just sent can sit at the top of the view however short its

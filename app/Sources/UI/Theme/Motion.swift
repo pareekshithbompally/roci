@@ -5,6 +5,8 @@ public enum Motion {
     public static let quick = Animation.snappy(duration: 0.18)
     public static let standard = Animation.smooth(duration: 0.28)
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
+    /// A sent message moving to the top of the conversation, the first one and every one after (the glide's curve).
+    public static let messageSend = standard
     /// A running clock's tick (a dictation's time, a reply's wait), seconds.
     public static let clockTick: TimeInterval = 1
     /// A section opening or closing (thinking, a tool call): its height and fade, as layout moves.

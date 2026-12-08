@@ -75,7 +75,8 @@ private struct ActivityDisclosure: View {
                     .padding(.bottom, Spacing.small)
                     .padding(.leading, variant == .row ? IconSize.rowGlyph + Spacing.small : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    // Held in place under its header: the clipped block reveals it top-down as it grows.
+                    .transition(.opacity)
             }
         }
         .clipped()
