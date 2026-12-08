@@ -247,12 +247,12 @@ async fn list_meetings(backend: &Backend, limit: u32) -> Result<(), ApiError> {
 /// Dictates for `seconds`, then stops for the box; prints each dictation event until it ends, then its text.
 async fn run_dictate(backend: &Backend, seconds: u64) -> Result<(), ApiError> {
     let mut events = backend.subscribe_events();
-    backend.start_dictation().await?;
+    let id = backend.start_dictation().await?;
     let stop = tokio::time::sleep(std::time::Duration::from_secs(seconds));
     tokio::pin!(stop);
     loop {
         tokio::select! {
-            () = &mut stop, if !stop.is_elapsed() => backend.stop_dictation(DictationIntent::Box),
+            () = &mut stop, if !stop.is_elapsed() => backend.stop_dictation(id.clone(), DictationIntent::Box),
             event = events.next_event() => match event {
                 Some(ApiEvent::Core { event: Event::DictationEnded { ending, text, .. } }) => {
                     eprintln!("ended: {ending:?}");
@@ -265,7 +265,6 @@ async fn run_dictate(backend: &Backend, seconds: u64) -> Result<(), ApiError> {
                 Some(ApiEvent::Core {
                     event:
                         event @ (Event::DictationStateChanged { .. }
-                        | Event::DictationBandsMeasured { .. }
                         | Event::DictationTextChanged { .. }
                         | Event::DictationLiveLost { .. }),
                 }) => eprintln!("{event:?}"),

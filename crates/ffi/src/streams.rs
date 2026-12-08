@@ -1,10 +1,10 @@
-//! The API's two streams as objects Swift reads with `next()` until it returns nil, and stops with `cancel()`. Each
+//! The API's streams as objects Swift reads with `next()` until it returns nil, and stops with `cancel()`. Each
 //! holds its API stream behind an async lock, since UniFFI objects are shared and reading one needs it exclusively.
 
 use roci_core::transcription::pipeline::CancelToken;
 use tokio::sync::{Mutex, watch};
 
-use crate::types::{ApiEvent, ChatEvent};
+use crate::types::{ApiEvent, ChatEvent, DictationLevels};
 
 /// A reply being streamed. `cancel` stops it, keeping what it wrote so far.
 #[derive(uniffi::Object)]
@@ -81,6 +81,39 @@ impl EventStream {
             biased;
             _ = cancelled.wait_for(|cancelled| *cancelled) => None,
             event = async { self.stream.lock().await.next_event().await } => event.map(Into::into),
+        }
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.send_replace(true);
+    }
+}
+
+/// A dictation's band levels, newest only: a reader that falls behind gets the latest reading. `cancel` ends it.
+#[derive(uniffi::Object)]
+pub struct DictationLevelsStream {
+    stream: Mutex<roci_api::DictationLevelsStream>,
+    cancelled: watch::Sender<bool>,
+}
+
+impl DictationLevelsStream {
+    pub(crate) fn new(stream: roci_api::DictationLevelsStream) -> Self {
+        Self {
+            stream: Mutex::new(stream),
+            cancelled: watch::channel(false).0,
+        }
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl DictationLevelsStream {
+    /// The next reading newer than the last; nil once the stream is cancelled or the backend is gone.
+    pub async fn next(&self) -> Option<DictationLevels> {
+        let mut cancelled = self.cancelled.subscribe();
+        tokio::select! {
+            biased;
+            _ = cancelled.wait_for(|cancelled| *cancelled) => None,
+            levels = async { self.stream.lock().await.next_levels().await } => levels.map(Into::into),
         }
     }
 

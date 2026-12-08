@@ -49,8 +49,7 @@ use crate::meetings::{self, MeetingId};
 use crate::store::Store;
 use crate::{Error, Result};
 pub(crate) use capture::{POLL_INTERVAL, To16k};
-pub(crate) use mic_holder::DictationHold;
-use mic_holder::require_microphone;
+pub(crate) use mic_holder::{Mic, MicHold, shared_mic};
 use permissions::PermissionKind;
 use recorder::{Recorder, Sources};
 use recovery::recover_recording;
@@ -133,6 +132,8 @@ struct Active {
     paused_by_call: bool,
     /// Its in-call audio goes out as frames for a streaming speech model.
     live_streaming: bool,
+    /// The microphone, until the recording stops.
+    _mic: MicHold,
 }
 
 /// What the recorder is doing: the one source of truth for every view of the live recording.
@@ -216,7 +217,7 @@ pub async fn start_recording(
     options: RecordingOptions,
     live: Option<LiveAudioSender>,
 ) -> Result<RecordingStart> {
-    require_microphone(MicHolder::Meeting)?;
+    let mic = shared_mic().claim(MicHolder::Meeting)?;
     #[cfg(not(target_os = "macos"))]
     if options.source != CaptureSource::Microphone {
         return Err(Error::InvalidInput("this device records the microphone only".into()));
@@ -226,7 +227,7 @@ pub async fn start_recording(
     }
     let store = store.clone();
     let runtime = Handle::current();
-    let meeting_id = tokio::task::spawn_blocking(move || start_capture(&store, &runtime, options, live)).await??;
+    let meeting_id = tokio::task::spawn_blocking(move || start_capture(&store, &runtime, options, live, mic)).await??;
     Ok(RecordingStart::Started { meeting_id })
 }
 
@@ -236,6 +237,7 @@ fn start_capture(
     runtime: &Handle,
     options: RecordingOptions,
     live: Option<LiveAudioSender>,
+    mic: MicHold,
 ) -> Result<MeetingId> {
     let mut active = lock_recorder();
     if let Some(previous) = active.take() {
@@ -275,6 +277,7 @@ fn start_capture(
                 recorder: started,
                 paused_by_call: false,
                 live_streaming: options.live_streaming,
+                _mic: mic,
             });
             store.events().send_event(Event::RecordingStarted {
                 meeting_id: meeting_id.to_string(),

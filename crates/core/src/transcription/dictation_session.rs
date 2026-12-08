@@ -1,16 +1,19 @@
-//! One dictation at a time, start to end: it holds the microphone (recording's pieces, at 16 kHz), measures the voice
-//! bands, captures through `capture::DictationCapture` (live text, the clip kept as the fallback) and keeps the row.
-//! Everything it does goes out as `Dictation*` events. Only the current dictation may end itself, so a cancel always
-//! beats a late result: the cancelled one's text is dropped and nothing is kept.
+//! One dictation at a time, start to end: it holds the microphone (recording's pieces, at 16 kHz) until its audio
+//! stops, measures the voice bands, captures through `capture::DictationCapture` (live text, the clip kept as the
+//! fallback) and keeps the row. What it does goes out as `Dictation*` events; its band levels go out on their own
+//! newest-only channel (`subscribe_dictation_levels`). Its id comes back before its model loads. Stop and Cancel name
+//! the dictation they mean, and only the current dictation may end itself, so a cancel always beats a late result: the
+//! cancelled one's text is dropped and nothing is kept.
 
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use serde::Serialize;
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use super::LiveText;
@@ -24,7 +27,7 @@ use crate::events::Event;
 use crate::models::registry::keys::{ModelRef, make_model_key};
 use crate::recording::microphone::{AudioInput, AudioInputEvent, Opened, open_meeting_input};
 use crate::recording::permissions::{PermissionKind, find_missing_permission};
-use crate::recording::{DictationHold, POLL_INTERVAL, To16k};
+use crate::recording::{Mic, MicHold, MicHolder, POLL_INTERVAL, To16k, shared_mic};
 use crate::store::Store;
 use crate::{Error, Result, now_ms};
 
@@ -49,7 +52,7 @@ const FIRST_AUDIO_CAP: Duration = Duration::from_millis(2_500);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DictationState {
-    /// The microphone is opening.
+    /// The model is loading and the microphone opening.
     Starting,
     /// The microphone is delivering audio.
     Recording,
@@ -74,7 +77,7 @@ pub enum DictationEnding {
     Send,
     /// Nothing was said.
     Empty,
-    /// The microphone never delivered, or transcription failed.
+    /// The model didn't load, the microphone never delivered, or transcription failed.
     Failed,
     /// Cancelled, or stopped before the microphone delivered.
     Cancelled,
@@ -89,6 +92,23 @@ impl From<DictationIntent> for DictationEnding {
     }
 }
 
+/// A dictation's voice bands (low, middle, high), dBFS: the newest reading only, about 60 a second while it records.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DictationLevels {
+    pub id: String,
+    pub low: f32,
+    pub middle: f32,
+    pub high: f32,
+}
+
+/// The dictation running now and where it is, since `changed_at` (Unix ms): repairs a stream that lagged.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DictationSnapshot {
+    pub id: String,
+    pub state: DictationState,
+    pub changed_at: i64,
+}
+
 /// Where a dictation's audio comes from: 16 kHz mono slices, read on the dictation's own thread.
 pub(crate) trait SliceSource {
     /// The next slice, or None when none came within `wait`; an error means the source stopped.
@@ -97,6 +117,18 @@ pub(crate) trait SliceSource {
 
 /// Opens the source on the dictation's thread (a microphone stream stays on the thread that opened it).
 pub(crate) type OpenSource = Box<dyn FnOnce() -> Result<Box<dyn SliceSource>> + Send>;
+
+/// What a dictation runs on once its model is ready.
+struct Prepared {
+    capture: DictationCapture,
+    open: OpenSource,
+    /// The model's key, kept with the row.
+    model: Option<String>,
+}
+
+/// Readies a dictation's model and its capture, whose queued audio is dropped once the flag it's given is set (the
+/// dictation's cancel).
+type Load = Box<dyn FnOnce(Arc<AtomicBool>) -> BoxFuture<'static, Result<Prepared>> + Send>;
 
 /// The microphone, resampled to 16 kHz.
 struct MicrophoneSlices {
@@ -127,18 +159,16 @@ impl SliceSource for MicrophoneSlices {
     }
 }
 
-/// What Stop and Cancel tell a dictation's driver.
-enum Command {
-    Stop(DictationIntent),
-    Cancel,
-}
-
 /// The dictation running now.
 struct Current {
     id: DictationId,
-    /// Reaches its driver until it starts transcribing.
-    commands: Option<oneshot::Sender<Command>>,
-    _hold: DictationHold,
+    state: DictationState,
+    changed_at: i64,
+    /// The microphone, until the audio stops.
+    hold: Option<MicHold>,
+    signals: Arc<Signals>,
+    /// What Stop asked for, once it was pressed.
+    intent: Option<DictationIntent>,
 }
 
 /// What the audio thread heard, handed back with the capture when it ends.
@@ -149,6 +179,14 @@ struct Pumped {
     failure: Option<Error>,
 }
 
+/// What follows once the audio has stopped.
+enum AfterAudio {
+    /// The dictation is no longer current (cancelled while it stopped).
+    Gone,
+    End(DictationEnding),
+    Transcribe(DictationIntent),
+}
+
 /// Dictation: one at a time. Cheap to clone; every clone is the same session.
 #[derive(Clone)]
 pub struct DictationSession {
@@ -157,68 +195,114 @@ pub struct DictationSession {
 
 struct Inner {
     store: Store,
+    mic: Arc<Mic>,
     current: Mutex<Option<Current>>,
+    levels: watch::Sender<Option<DictationLevels>>,
 }
 
 impl DictationSession {
     pub fn new(store: Store) -> Self {
+        Self::with_mic(store, shared_mic())
+    }
+
+    fn with_mic(store: Store, mic: Arc<Mic>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 store,
+                mic,
                 current: Mutex::new(None),
+                levels: watch::Sender::new(None),
             }),
         }
     }
 
-    /// Starts a dictation with the speech model `prepare` readies. Refused while the microphone is taken (`MicBusy`),
-    /// not allowed (`MicDenied`), or with no speech model that runs (`SetupRequired`). Answers with its id; the rest
-    /// arrives as events.
-    pub async fn start_dictation(&self, prepare: impl Future<Output = Result<SpeechJob>>) -> Result<DictationId> {
-        let hold = DictationHold::claim()?;
+    /// Starts a dictation with the speech model `load` readies. Refused while the microphone is taken or another
+    /// dictation is still finishing its words (`MicBusy`), or not allowed (`MicDenied`). Answers with its id once it is
+    /// `Starting`, before the model loads; the rest arrives as events, and a model that doesn't load ends it `Failed`.
+    /// Call from the async runtime.
+    pub fn start_dictation(
+        &self,
+        load: impl Future<Output = Result<SpeechJob>> + Send + 'static,
+    ) -> Result<DictationId> {
+        if self.inner.current.lock().is_some() {
+            return Err(Error::MicBusy(MicHolder::Dictation));
+        }
+        let hold = self.inner.mic.claim(MicHolder::Dictation)?;
         if find_missing_permission(&[PermissionKind::Microphone]).is_some() {
             return Err(Error::MicDenied);
         }
-        let job = prepare.await?;
         let id = DictationId::new_random();
-        let model = make_model_key(&ModelRef::new(&job.selection.provider, job.model()));
-        let capture = self.open_capture(&id, job);
-        self.begin(id.clone(), capture, Box::new(MicrophoneSlices::open), hold, Some(model));
+        let load: Load = {
+            let (this, id) = (self.clone(), id.clone());
+            Box::new(move |cancelled| {
+                Box::pin(async move {
+                    let job = load.await?;
+                    let model = make_model_key(&ModelRef::new(&job.selection.provider, job.model()));
+                    Ok(Prepared {
+                        capture: this.open_capture(&id, job, cancelled),
+                        open: Box::new(MicrophoneSlices::open),
+                        model: Some(model),
+                    })
+                })
+            })
+        };
+        self.begin(id.clone(), hold, load);
         Ok(id)
     }
 
-    /// Ends the recording: its words are finished and kept, then go out as `DictationEnded` with `intent` (Empty when
-    /// nothing was said). Before the microphone delivered, it cancels. Nothing when no dictation is recording.
-    pub fn stop_dictation(&self, intent: DictationIntent) {
-        let commands = self
-            .inner
-            .current
-            .lock()
+    /// Ends dictation `id`'s recording: its words are finished and kept, then go out as `DictationEnded` with `intent`
+    /// (Empty when nothing was said). Before the microphone delivered, it cancels. Nothing for another id, or once it
+    /// is transcribing.
+    pub fn stop_dictation(&self, id: &DictationId, intent: DictationIntent) {
+        let mut current = self.inner.current.lock();
+        let Some(running) = current
             .as_mut()
-            .and_then(|current| current.commands.take());
-        if let Some(commands) = commands {
-            let _ = commands.send(Command::Stop(intent));
-        }
-    }
-
-    /// Ends the dictation at once, whatever it is doing: nothing is kept, and a late result is dropped.
-    pub fn cancel_dictation(&self) {
-        let Some(Current {
-            id,
-            commands,
-            _hold: hold,
-        }) = self.inner.current.lock().take()
+            .filter(|running| &running.id == id && running.state != DictationState::Transcribing)
         else {
             return;
         };
-        if let Some(commands) = commands {
-            let _ = commands.send(Command::Cancel);
+        running.intent.get_or_insert(intent);
+        running.signals.finish.store(true, Ordering::SeqCst);
+        running.signals.told.notify_one();
+    }
+
+    /// Ends dictation `id` at once, whatever it is doing: queued audio is dropped, nothing is kept, and a late result is
+    /// dropped. It ends once its microphone is closed. Nothing for another id.
+    pub fn cancel_dictation(&self, id: &DictationId) {
+        let mut current = self.inner.current.lock();
+        let Some(running) = current.as_ref().filter(|running| &running.id == id) else {
+            return;
+        };
+        running.signals.cancel.store(true, Ordering::SeqCst);
+        running.signals.told.notify_one();
+        // Transcribing, its microphone is already closed: it ends now, and its driver drops the late result.
+        if running.state == DictationState::Transcribing {
+            drop(current.take());
+            self.send_ended(id, DictationEnding::Cancelled, String::new());
         }
-        drop(hold);
-        self.send_ended(&id, DictationEnding::Cancelled, String::new());
+    }
+
+    /// The dictation running now, if any.
+    pub fn get_current_dictation_id(&self) -> Option<DictationId> {
+        self.inner.current.lock().as_ref().map(|running| running.id.clone())
+    }
+
+    /// The dictation running now and where it is.
+    pub fn get_dictation_state(&self) -> Option<DictationSnapshot> {
+        self.inner.current.lock().as_ref().map(|running| DictationSnapshot {
+            id: running.id.to_string(),
+            state: running.state,
+            changed_at: running.changed_at,
+        })
+    }
+
+    /// The newest band levels from now on; a reader that falls behind sees only the latest.
+    pub fn subscribe_dictation_levels(&self) -> watch::Receiver<Option<DictationLevels>> {
+        self.inner.levels.subscribe()
     }
 
     /// The capture for `job`: live text while its model streams here, else the clip transcribed at Stop.
-    fn open_capture(&self, id: &DictationId, job: SpeechJob) -> DictationCapture {
+    fn open_capture(&self, id: &DictationId, job: SpeechJob, cancelled: Arc<AtomicBool>) -> DictationCapture {
         let store = self.inner.store.clone();
         let transcribe: TranscribeClip = {
             let (job, store, id) = (job.clone(), store.clone(), id.to_string());
@@ -228,17 +312,24 @@ impl DictationSession {
             })
         };
         if !runs_live(job.adapter, 1) {
-            return DictationCapture::record(transcribe);
+            return DictationCapture::record(transcribe, cancelled);
         }
         self.stream_capture(
             id,
             async move { open_live_stream(&job, &store, None).await },
             transcribe,
+            cancelled,
         )
     }
 
     /// A capture streaming through `open`, its text and its loss sent as this dictation's events.
-    fn stream_capture<F>(&self, id: &DictationId, open: F, transcribe: TranscribeClip) -> DictationCapture
+    fn stream_capture<F>(
+        &self,
+        id: &DictationId,
+        open: F,
+        transcribe: TranscribeClip,
+        cancelled: Arc<AtomicBool>,
+    ) -> DictationCapture
     where
         F: Future<Output = Result<Arc<dyn LiveStream>>> + Send + 'static,
     {
@@ -259,42 +350,66 @@ impl DictationSession {
             let (this, id) = (self.clone(), id.clone());
             Arc::new(move || this.send_if_current(&id, Event::DictationLiveLost { id: id.to_string() }))
         };
-        DictationCapture::stream(open, on_text, transcribe, on_lost)
+        DictationCapture::stream(open, on_text, transcribe, on_lost, cancelled)
     }
 
-    /// Makes `id` the current dictation and runs it: audio on its own thread, Stop and Cancel through its driver. The
-    /// driver's handle, for tests to wait on.
-    pub(crate) fn begin(
-        &self,
-        id: DictationId,
-        capture: DictationCapture,
-        open: OpenSource,
-        hold: DictationHold,
-        model: Option<String>,
-    ) -> JoinHandle<()> {
-        let (commands, received) = oneshot::channel();
-        *self.inner.current.lock() = Some(Current {
-            id: id.clone(),
-            commands: Some(commands),
-            _hold: hold,
-        });
-        self.send_state(&id, DictationState::Starting);
+    /// Makes `id` the current dictation, `Starting`, and runs it: its model loads in its driver, then audio on its own
+    /// thread. The driver's handle, for tests to wait on.
+    fn begin(&self, id: DictationId, hold: MicHold, load: Load) -> JoinHandle<()> {
         let signals = Arc::new(Signals::default());
-        let pump = {
-            let (this, id, signals) = (self.clone(), id.clone(), Arc::clone(&signals));
-            tokio::task::spawn_blocking(move || this.pump_audio(&id, capture, open, &signals))
+        {
+            let mut current = self.inner.current.lock();
+            let running = current.insert(Current {
+                id: id.clone(),
+                state: DictationState::Starting,
+                changed_at: now_ms(),
+                hold: Some(hold),
+                signals: Arc::clone(&signals),
+                intent: None,
+            });
+            self.send_state(running);
+        }
+        let loading = load(Arc::clone(&signals.cancel));
+        tokio::spawn(self.clone().drive(id, loading, signals))
+    }
+
+    /// Loads the model (Stop or Cancel meanwhile cancels it), runs the audio until it stops, then ends the dictation.
+    /// However the driver ends, even by a panic, its dictation ends with it.
+    async fn drive(self, id: DictationId, loading: BoxFuture<'static, Result<Prepared>>, signals: Arc<Signals>) {
+        let _ends = EndsWithDriver {
+            session: self.clone(),
+            id: id.clone(),
         };
-        tokio::spawn(self.clone().drive(id, pump, signals, received, model))
+        let prepared = tokio::select! {
+            biased;
+            () = signals.told.notified() => return self.end_if_current(&id, DictationEnding::Cancelled),
+            prepared = loading => prepared,
+        };
+        let Prepared { capture, open, model } = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                tracing::warn!(%error, "the dictation's speech model didn't load");
+                return self.end_if_current(&id, DictationEnding::Failed);
+            }
+        };
+        let pumped = {
+            let (this, id) = (self.clone(), id.clone());
+            tokio::task::spawn_blocking(move || this.pump_audio(&id, capture, open, &signals)).await
+        };
+        self.end(id, pumped, model).await;
     }
 
     /// Feeds the capture until it's cancelled, its tail after Stop is in (`StopTail`), or the source stops: `Recording`
-    /// once the microphone is really live (`is_first_audio`), then the bands.
+    /// once the microphone is really live (`is_first_audio`), then the levels. Told before it opens, it never opens.
     fn pump_audio(&self, id: &DictationId, capture: DictationCapture, open: OpenSource, signals: &Signals) -> Pumped {
         let mut pumped = Pumped {
             capture,
             heard_samples: 0,
             failure: None,
         };
+        if signals.is_told() {
+            return pumped;
+        }
         let mut source = match open() {
             Ok(source) => source,
             Err(error) => {
@@ -303,15 +418,19 @@ impl DictationSession {
             }
         };
         let mut window = Vec::with_capacity(WINDOW_SAMPLES * 2);
-        let mut bands_sent = Instant::now();
+        let mut levels_sent = Instant::now();
         let mut tail = StopTail::default();
         let opened = Instant::now();
         let mut live = false;
-        while !signals.cancel.load(Ordering::SeqCst) {
+        loop {
             if signals.finish.load(Ordering::SeqCst) && tail.is_done(Instant::now()) {
                 break;
             }
-            let slice = match source.next_slice(POLL_INTERVAL) {
+            let slice = source.next_slice(POLL_INTERVAL);
+            if signals.cancel.load(Ordering::SeqCst) {
+                break;
+            }
+            let slice = match slice {
                 Ok(Some(slice)) if !slice.is_empty() => slice,
                 Ok(_) => continue,
                 Err(error) => {
@@ -321,54 +440,25 @@ impl DictationSession {
             };
             if !live && is_first_audio(level_dbfs(&slice), opened.elapsed()) {
                 live = true;
-                self.send_state(id, DictationState::Recording);
+                self.move_if_current(id, DictationState::Recording);
             }
             pumped.heard_samples += slice.len();
             pumped.capture.feed_audio(&slice);
             window.extend_from_slice(&slice);
             window.drain(..window.len().saturating_sub(WINDOW_SAMPLES));
-            if bands_sent.elapsed() >= BANDS_INTERVAL {
-                bands_sent = Instant::now();
+            if levels_sent.elapsed() >= BANDS_INTERVAL {
+                levels_sent = Instant::now();
                 let bands = measure_bands(&window);
                 tail.hear(bands);
-                self.send_if_current(
-                    id,
-                    Event::DictationBandsMeasured {
-                        id: id.to_string(),
-                        bands,
-                    },
-                );
+                self.send_levels(id, bands);
             }
         }
         pumped
     }
 
-    /// Waits for Stop or Cancel (or the source stopping by itself), then ends the dictation.
-    async fn drive(
-        self,
-        id: DictationId,
-        mut pump: JoinHandle<Pumped>,
-        signals: Arc<Signals>,
-        mut commands: oneshot::Receiver<Command>,
-        model: Option<String>,
-    ) {
-        let told = tokio::select! {
-            command = &mut commands => command.unwrap_or(Command::Cancel),
-            pumped = &mut pump => return self.end(id, None, pumped, model).await,
-        };
-        // Stop keeps the tail of what's being said; Cancel ends the audio at once.
-        let flag = match told {
-            Command::Stop(_) => &signals.finish,
-            Command::Cancel => &signals.cancel,
-        };
-        flag.store(true, Ordering::SeqCst);
-        self.end(id, Some(told), pump.await, model).await;
-    }
-
     async fn end(
         self,
         id: DictationId,
-        command: Option<Command>,
         pumped: std::result::Result<Pumped, tokio::task::JoinError>,
         model: Option<String>,
     ) {
@@ -386,26 +476,16 @@ impl DictationSession {
         if let Some(error) = &failure {
             tracing::warn!(%error, "dictation audio stopped");
         }
-        let intent = match command {
-            // Cancel has already ended it.
-            Some(Command::Cancel) => return capture.cancel().await,
-            Some(Command::Stop(intent)) => intent,
-            // The microphone stopped by itself: what was said is kept, for the box.
-            None => DictationIntent::Box,
+        let intent = match self.stop_audio(&id, heard_samples > 0, failure.is_some()) {
+            AfterAudio::Gone => return capture.cancel().await,
+            AfterAudio::End(ending) => {
+                capture.cancel().await;
+                return self.end_if_current(&id, ending);
+            }
+            AfterAudio::Transcribe(intent) => intent,
         };
-        if heard_samples == 0 {
-            capture.cancel().await;
-            let ending = match failure {
-                Some(_) => DictationEnding::Failed,
-                None => DictationEnding::Cancelled,
-            };
-            return self.end_if_current(&id, ending);
-        }
-        if !self.begin_transcribing(&id) {
-            return capture.cancel().await;
-        }
         let finished = capture.finish().await;
-        // The microphone is let go before the end is announced, so a Switch can start a recording at once.
+        // A cancel while it was transcribing has ended it: its words are dropped.
         let Some(current) = self.inner.current.lock().take_if(|current| current.id == id) else {
             return;
         };
@@ -424,24 +504,37 @@ impl DictationSession {
         self.send_ended(&id, ending, text);
     }
 
-    /// Moves the current dictation to transcribing (Stop and Cancel no longer reach its driver); false when it is no
-    /// longer current.
-    fn begin_transcribing(&self, id: &DictationId) -> bool {
+    /// The audio has stopped: the microphone is let go now, before the words are finished, so a recording can start
+    /// while they are. Then what follows: the end (cancelled, or nothing heard), or transcribing.
+    fn stop_audio(&self, id: &DictationId, heard: bool, failed: bool) -> AfterAudio {
         let mut current = self.inner.current.lock();
-        let Some(current) = current.as_mut().filter(|current| &current.id == id) else {
-            return false;
+        let Some(running) = current.as_mut().filter(|running| &running.id == id) else {
+            return AfterAudio::Gone;
         };
-        current.commands = None;
-        // Sent under the lock, as `send_if_current` does.
-        self.inner
-            .store
-            .events()
-            .send_event(make_state_event(id, DictationState::Transcribing));
-        true
+        running.hold = None;
+        if running.signals.cancel.load(Ordering::SeqCst) {
+            return AfterAudio::End(DictationEnding::Cancelled);
+        }
+        if !heard {
+            let ending = if failed {
+                DictationEnding::Failed
+            } else {
+                DictationEnding::Cancelled
+            };
+            return AfterAudio::End(ending);
+        }
+        running.state = DictationState::Transcribing;
+        running.changed_at = now_ms();
+        self.send_state(running);
+        // The microphone stopped by itself: what was said is kept, for the box.
+        AfterAudio::Transcribe(running.intent.unwrap_or(DictationIntent::Box))
     }
 
+    /// Ends `id` with `ending` while it is current: its microphone is let go first, then `DictationEnded` goes out.
     fn end_if_current(&self, id: &DictationId, ending: DictationEnding) {
-        if self.inner.current.lock().take_if(|current| &current.id == id).is_some() {
+        let mut current = self.inner.current.lock();
+        if let Some(ended) = current.take_if(|running| &running.id == id) {
+            drop(ended);
             self.send_ended(id, ending, String::new());
         }
     }
@@ -465,8 +558,23 @@ impl DictationSession {
         }
     }
 
-    fn send_state(&self, id: &DictationId, state: DictationState) {
-        self.send_if_current(id, make_state_event(id, state));
+    /// Moves `id` to `state` while it is current.
+    fn move_if_current(&self, id: &DictationId, state: DictationState) {
+        let mut current = self.inner.current.lock();
+        if let Some(running) = current.as_mut().filter(|running| &running.id == id) {
+            running.state = state;
+            running.changed_at = now_ms();
+            self.send_state(running);
+        }
+    }
+
+    /// Sends where `running` is; called under the lock, so nothing of a dictation follows its end.
+    fn send_state(&self, running: &Current) {
+        self.inner.store.events().send_event(Event::DictationStateChanged {
+            id: running.id.to_string(),
+            state: running.state,
+            changed_at: running.changed_at,
+        });
     }
 
     /// Sends `event` while `id` is current, under the lock, so nothing of a dictation follows its end.
@@ -475,6 +583,16 @@ impl DictationSession {
         if current.as_ref().is_some_and(|current| &current.id == id) {
             self.inner.store.events().send_event(event);
         }
+    }
+
+    /// Replaces the newest levels with `bands` (low, middle, high).
+    fn send_levels(&self, id: &DictationId, [low, middle, high]: [f32; 3]) {
+        self.inner.levels.send_replace(Some(DictationLevels {
+            id: id.to_string(),
+            low,
+            middle,
+            high,
+        }));
     }
 
     fn send_ended(&self, id: &DictationId, ending: DictationEnding, text: String) {
@@ -486,12 +604,16 @@ impl DictationSession {
     }
 }
 
-/// `id` moved to `state` now.
-fn make_state_event(id: &DictationId, state: DictationState) -> Event {
-    Event::DictationStateChanged {
-        id: id.to_string(),
-        state,
-        started_at_ms: now_ms(),
+/// Ends its dictation `Failed` when the driver goes without ending it (a panic), so nothing stays stuck holding the
+/// microphone. After a normal end it is no longer current, and this does nothing.
+struct EndsWithDriver {
+    session: DictationSession,
+    id: DictationId,
+}
+
+impl Drop for EndsWithDriver {
+    fn drop(&mut self) {
+        self.session.end_if_current(&self.id, DictationEnding::Failed);
     }
 }
 
@@ -506,11 +628,19 @@ fn level_dbfs(samples: &[f32]) -> f32 {
     10.0 * mean_square.log10()
 }
 
-/// What the driver tells the audio thread: finish (keep the tail, then end) or cancel (end now).
+/// What Stop and Cancel tell a dictation: finish (keep the tail, then end) or cancel (end now, its queued audio
+/// dropped); `told` wakes its driver while the model loads.
 #[derive(Default)]
 struct Signals {
     finish: AtomicBool,
-    cancel: AtomicBool,
+    cancel: Arc<AtomicBool>,
+    told: Notify,
+}
+
+impl Signals {
+    fn is_told(&self) -> bool {
+        self.finish.load(Ordering::SeqCst) || self.cancel.load(Ordering::SeqCst)
+    }
 }
 
 /// The tail after Stop: how loud the voice is against the quietest moment heard, and when the tail began.
@@ -552,12 +682,17 @@ fn is_tail_done(elapsed: Duration, speaking: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use tokio::sync::broadcast;
+    use tokio::sync::{broadcast, oneshot};
 
     use super::*;
     use crate::search::testing::open_test_store;
     use crate::transcription::dictations::list_dictations;
     use crate::transcription::streaming::tests::FakeStream;
+
+    /// The gap between a test microphone's slices: longer than a level reading's interval, so each slice is measured.
+    const SLICE_GAP: Duration = Duration::from_millis(20);
+    /// Level readings written before their reader looks.
+    const UNREAD_LEVELS: usize = 100;
 
     /// A microphone that hears `0` slices of a tenth of a second, then silence that never ends.
     struct Slices(usize);
@@ -569,7 +704,17 @@ mod tests {
                 return Ok(None);
             }
             self.0 -= 1;
+            std::thread::sleep(SLICE_GAP);
             Ok(Some(vec![0.1; SAMPLE_RATE as usize / 10]))
+        }
+    }
+
+    /// A microphone whose stream crashes.
+    struct Crashes;
+
+    impl SliceSource for Crashes {
+        fn next_slice(&mut self, _wait: Duration) -> Result<Option<Vec<f32>>> {
+            panic!("the audio stream crashed")
         }
     }
 
@@ -579,6 +724,38 @@ mod tests {
 
     fn says(text: &'static str) -> TranscribeClip {
         Arc::new(move |_clip| Box::pin(async move { Ok(text.to_string()) }))
+    }
+
+    /// A session on a microphone of its own, so tests run side by side.
+    fn open_session(store: &Store) -> (DictationSession, Arc<Mic>) {
+        let mic = Arc::new(Mic::default());
+        (DictationSession::with_mic(store.clone(), Arc::clone(&mic)), mic)
+    }
+
+    /// Starts a dictation on `mic` whose model is ready at once, as `prepare` makes it from its id and cancel flag.
+    fn start<F>(session: &DictationSession, mic: &Arc<Mic>, prepare: F) -> (DictationId, JoinHandle<()>)
+    where
+        F: FnOnce(&DictationId, Arc<AtomicBool>) -> Prepared + Send + 'static,
+    {
+        let id = DictationId::new_random();
+        let load: Load = {
+            let id = id.clone();
+            Box::new(move |cancelled| {
+                let prepared = prepare(&id, cancelled);
+                Box::pin(async move { Ok(prepared) })
+            })
+        };
+        let hold = mic.claim(MicHolder::Dictation).unwrap();
+        (id.clone(), session.begin(id, hold, load))
+    }
+
+    /// Records the clip, which says `text`, from `open`.
+    fn recorded(text: &'static str, open: OpenSource) -> impl FnOnce(&DictationId, Arc<AtomicBool>) -> Prepared {
+        move |_, cancelled| Prepared {
+            capture: DictationCapture::record(says(text), cancelled),
+            open,
+            model: None,
+        }
     }
 
     /// The next dictation event that `wanted` accepts, skipping the rest.
@@ -604,6 +781,14 @@ mod tests {
         matches!(event, Event::DictationEnded { .. })
     }
 
+    fn ended(id: &DictationId, ending: DictationEnding, text: &str) -> Event {
+        Event::DictationEnded {
+            id: id.to_string(),
+            ending,
+            text: text.into(),
+        }
+    }
+
     async fn count_kept(store: &Store) -> i64 {
         store
             .run_blocking(|conn| list_dictations(conn, None, None))
@@ -612,12 +797,12 @@ mod tests {
             .total
     }
 
-    // T1: a cancel while the words are being finished wins over the late result (the old pill sent words the user had
-    // cancelled, and kept them).
+    // T1 (B4): a cancel while the words are being finished wins over the late result (the old pill sent words the user
+    // had cancelled, and kept them); the microphone was let go when the audio stopped, so a recording could start.
     #[tokio::test]
     async fn cancel_while_transcribing_gives_no_text_and_keeps_nothing() {
         let store = open_test_store();
-        let session = DictationSession::new(store.clone());
+        let (session, mic) = open_session(&store);
         let mut events = store.events().subscribe_events();
         let (release, gate) = oneshot::channel::<()>();
         let gate = Arc::new(Mutex::new(Some(gate)));
@@ -630,26 +815,20 @@ mod tests {
                 Ok("words the user cancelled".to_string())
             })
         });
-        let id = DictationId::new_random();
-        let driver = session.begin(
-            id.clone(),
-            DictationCapture::record(late),
-            hears(3),
-            DictationHold::take(),
-            None,
-        );
+        let (id, driver) = start(&session, &mic, move |_, cancelled| Prepared {
+            capture: DictationCapture::record(late, cancelled),
+            open: hears(3),
+            model: None,
+        });
 
         wait_for(&mut events, is_state(DictationState::Recording)).await;
-        session.stop_dictation(DictationIntent::Send);
+        session.stop_dictation(&id, DictationIntent::Send);
         wait_for(&mut events, is_state(DictationState::Transcribing)).await;
-        session.cancel_dictation();
+        assert!(mic.claim(MicHolder::Meeting).is_ok());
+        session.cancel_dictation(&id);
         assert_eq!(
             wait_for(&mut events, is_ended).await,
-            Event::DictationEnded {
-                id: id.to_string(),
-                ending: DictationEnding::Cancelled,
-                text: String::new(),
-            }
+            ended(&id, DictationEnding::Cancelled, "")
         );
 
         release.send(()).unwrap();
@@ -665,31 +844,24 @@ mod tests {
     #[tokio::test]
     async fn a_broken_live_stream_falls_back_to_the_clip() {
         let store = open_test_store();
-        let session = DictationSession::new(store.clone());
+        let (session, mic) = open_session(&store);
         let mut events = store.events().subscribe_events();
         let broken: Arc<dyn LiveStream> = Arc::new(FakeStream::new(
             |_| Err(Error::Network("connection lost".into())),
             || Ok(String::new()),
         ));
-        let id = DictationId::new_random();
-        let capture = session.stream_capture(&id, async move { Ok(broken) }, says("Ship it Friday."));
-        let driver = session.begin(
-            id.clone(),
-            capture,
-            hears(3),
-            DictationHold::take(),
-            Some("on-device::parakeet".into()),
-        );
+        let streams = session.clone();
+        let (id, driver) = start(&session, &mic, move |id, cancelled| Prepared {
+            capture: streams.stream_capture(id, async move { Ok(broken) }, says("Ship it Friday."), cancelled),
+            open: hears(3),
+            model: Some("on-device::parakeet".into()),
+        });
 
         wait_for(&mut events, |event| matches!(event, Event::DictationLiveLost { .. })).await;
-        session.stop_dictation(DictationIntent::Box);
+        session.stop_dictation(&id, DictationIntent::Box);
         assert_eq!(
             wait_for(&mut events, is_ended).await,
-            Event::DictationEnded {
-                id: id.to_string(),
-                ending: DictationEnding::Box,
-                text: "Ship it Friday.".into(),
-            }
+            ended(&id, DictationEnding::Box, "Ship it Friday.")
         );
         driver.await.unwrap();
         let kept = store
@@ -741,5 +913,177 @@ mod tests {
         }
         assert!(level_dbfs(&[0.1; 160]) > FIRST_AUDIO_DBFS);
         assert!(level_dbfs(&[0.0; 160]) < FIRST_AUDIO_DBFS);
+    }
+
+    // T5 (B2): a cancel while the model loads (its id came back first) never opens the microphone, ends it, and frees
+    // the microphone for the next start at once.
+    #[tokio::test]
+    async fn cancel_while_the_model_loads_never_opens_the_microphone() {
+        let store = open_test_store();
+        let (session, mic) = open_session(&store);
+        let mut events = store.events().subscribe_events();
+        let opened = Arc::new(AtomicBool::new(false));
+        let (release, gate) = oneshot::channel::<()>();
+        let load: Load = {
+            let opened = Arc::clone(&opened);
+            Box::new(move |cancelled| {
+                Box::pin(async move {
+                    let _ = gate.await;
+                    let open: OpenSource = Box::new(move || {
+                        opened.store(true, Ordering::SeqCst);
+                        Ok(Box::new(Slices(3)) as Box<dyn SliceSource>)
+                    });
+                    Ok(Prepared {
+                        capture: DictationCapture::record(says("never said"), cancelled),
+                        open,
+                        model: None,
+                    })
+                })
+            })
+        };
+        let id = DictationId::new_random();
+        let driver = session.begin(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
+
+        wait_for(&mut events, is_state(DictationState::Starting)).await;
+        session.cancel_dictation(&id);
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            ended(&id, DictationEnding::Cancelled, "")
+        );
+        assert!(mic.claim(MicHolder::Meeting).is_ok());
+        drop(release);
+        driver.await.unwrap();
+        assert!(!opened.load(Ordering::SeqCst));
+    }
+
+    // T6 (B3): a cancel while recording drops the audio still queued for the live stream instead of feeding it through,
+    // and at its end the microphone is free.
+    #[tokio::test]
+    async fn cancel_while_recording_feeds_nothing_more() {
+        let store = open_test_store();
+        let (session, mic) = open_session(&store);
+        let mut events = store.events().subscribe_events();
+        let stream = Arc::new(FakeStream::new(|_| Ok(LiveText::default()), || Ok(String::new())));
+        let (release, gate) = oneshot::channel::<()>();
+        let opening = {
+            let stream = Arc::clone(&stream);
+            async move {
+                let _ = gate.await;
+                Ok(stream as Arc<dyn LiveStream>)
+            }
+        };
+        let streams = session.clone();
+        let (id, driver) = start(&session, &mic, move |id, cancelled| Prepared {
+            capture: streams.stream_capture(id, opening, says("never said"), cancelled),
+            open: hears(usize::MAX),
+            model: None,
+        });
+
+        wait_for(&mut events, is_state(DictationState::Recording)).await;
+        session.cancel_dictation(&id);
+        release.send(()).unwrap();
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            ended(&id, DictationEnding::Cancelled, "")
+        );
+        assert!(mic.claim(MicHolder::Meeting).is_ok());
+        driver.await.unwrap();
+        assert_eq!(stream.fed.load(Ordering::SeqCst), 0);
+        assert_eq!(stream.cancelled.load(Ordering::SeqCst), 1);
+    }
+
+    // T7 (B5): an audio thread or a driver that panics ends the dictation `Failed` and lets the microphone go (it
+    // stayed taken until the app quit).
+    #[tokio::test]
+    async fn a_panic_ends_the_dictation_and_frees_the_microphone() {
+        let store = open_test_store();
+        let (session, mic) = open_session(&store);
+        let mut events = store.events().subscribe_events();
+        let crashes: OpenSource = Box::new(|| Ok(Box::new(Crashes) as Box<dyn SliceSource>));
+        let (id, driver) = start(&session, &mic, recorded("never said", crashes));
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            ended(&id, DictationEnding::Failed, "")
+        );
+        driver.await.unwrap();
+        assert!(mic.claim(MicHolder::Meeting).is_ok());
+
+        let id = DictationId::new_random();
+        let load: Load = Box::new(|_| Box::pin(async { panic!("the model crashed") }));
+        let driver = session.begin(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            ended(&id, DictationEnding::Failed, "")
+        );
+        assert!(driver.await.is_err());
+        assert!(mic.claim(MicHolder::Meeting).is_ok());
+    }
+
+    // T8 (B6): band levels are newest-only, off the event bus: a reader that fell behind gets the latest reading, and a
+    // dictation's events are only where it is and how it ended.
+    #[tokio::test]
+    async fn levels_keep_only_the_newest_reading_off_the_event_bus() {
+        let store = open_test_store();
+        let (session, mic) = open_session(&store);
+        let mut levels = session.subscribe_dictation_levels();
+        let unread = DictationId::new_random();
+        for reading in 0..UNREAD_LEVELS {
+            session.send_levels(&unread, [reading as f32, 0.0, 0.0]);
+        }
+        let newest = levels.borrow_and_update().clone().unwrap();
+        assert_eq!(newest.low, (UNREAD_LEVELS - 1) as f32);
+        assert!(!levels.has_changed().unwrap());
+
+        let mut events = store.events().subscribe_events();
+        let (id, driver) = start(&session, &mic, recorded("Ship it.", hears(5)));
+        let measured = levels.wait_for(|newest| newest.as_ref().is_some_and(|newest| newest.id == id.0));
+        tokio::time::timeout(Duration::from_secs(5), measured)
+            .await
+            .expect("a reading came")
+            .unwrap();
+        session.stop_dictation(&id, DictationIntent::Box);
+        driver.await.unwrap();
+        let mut seen = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            seen.push(event);
+        }
+        assert!(
+            seen.iter().all(|event| matches!(
+                event,
+                Event::DictationStateChanged { .. } | Event::DictationEnded { .. }
+            )),
+            "{seen:?}"
+        );
+        assert_eq!(seen.last(), Some(&ended(&id, DictationEnding::Box, "Ship it.")));
+    }
+
+    // T9 (B7): Stop and Cancel naming another dictation (a late tap from the last one) change nothing.
+    #[tokio::test]
+    async fn stop_and_cancel_with_a_stale_id_change_nothing() {
+        let store = open_test_store();
+        let (session, mic) = open_session(&store);
+        let mut events = store.events().subscribe_events();
+        let (id, driver) = start(&session, &mic, recorded("Ship it.", hears(3)));
+        wait_for(&mut events, is_state(DictationState::Recording)).await;
+
+        let stale = DictationId::new_random();
+        session.stop_dictation(&stale, DictationIntent::Send);
+        session.cancel_dictation(&stale);
+        let snapshot = session.get_dictation_state().unwrap();
+        assert_eq!(
+            (snapshot.id, snapshot.state),
+            (id.to_string(), DictationState::Recording)
+        );
+        while let Ok(event) = events.try_recv() {
+            assert!(!is_ended(&event), "{event:?}");
+        }
+
+        session.stop_dictation(&id, DictationIntent::Box);
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            ended(&id, DictationEnding::Box, "Ship it.")
+        );
+        driver.await.unwrap();
+        assert_eq!(session.get_dictation_state(), None);
     }
 }

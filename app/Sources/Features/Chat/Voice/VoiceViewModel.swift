@@ -6,7 +6,8 @@ import UI
 /// Dictation, one at a time (there is one microphone): in the chat composer, where Stop and Send put the words into the
 /// chat they were started from, or anywhere on the Mac, where the system-wide shortcut starts it, the HUD shows it and
 /// the words are pasted into the app it started in (`TextInserter`). Its state comes from the backend's `dictation…`
-/// events; the question when the microphone is taken is `micSwitch`.
+/// events, its voice bands from `dictationLevels()` into `levels`; the question when the microphone is taken is
+/// `micSwitch`.
 @Observable @MainActor
 public final class VoiceViewModel {
     /// A start refused because the microphone is taken: Switch stops `holder`, then runs the start again.
@@ -41,13 +42,15 @@ public final class VoiceViewModel {
     public private(set) var isActive = false
     public private(set) var surface: Surface = .composer
     public private(set) var phase: VoicePill.Phase = .starting
-    /// Each voice band's loudness, dBFS.
-    public private(set) var bands: [Float] = []
+    /// Each voice band's newest loudness, for the line to read as it draws: never observed, so a reading (about 60 a
+    /// second) changes no state here.
+    @ObservationIgnored public let levels = HorizonLevels()
     /// The live words, firm and still settling; kept while the pill leaves.
     public private(set) var committed = ""
     public private(set) var tentative = ""
     public private(set) var liveLost = false
-    /// When the microphone started delivering; the pill's clock counts from it.
+    /// When the dictation started recording (its first `recording` state's `changedAt`); the pill's clock counts from
+    /// it.
     public private(set) var startedAt: Date?
     /// How the last dictation ended; nil while it runs.
     public private(set) var ending: DictationEnding?
@@ -58,17 +61,26 @@ public final class VoiceViewModel {
     /// A dictation that couldn't start: the window shows it with its way out.
     public var failure: ClientError?
 
-    /// The dictation on screen, once its id is known.
+    /// The dictation on screen: the id `startDictation` returned. Only its events count.
     private var id: String?
-    /// The one before it, whose late events are never taken for the next one's.
+    /// The one before it, whose paste may still be settling.
     private var lastId: String?
-    /// `startDictation` hasn't answered yet; its first event names the dictation.
+    /// `startDictation` hasn't answered yet: events that come before its answer wait in `early` for the id.
     private var awaitingStart = false
-    /// Cancelled before `startDictation` answered: the dictation it starts is cancelled at once.
-    private var cancelledEarly = false
+    private var early: [AppEvent] = []
+    /// Counts starts; a cancel before the answer moves it on, so that answer is cancelled when it comes.
+    private var attempt = 0
+    /// Stop pressed before `startDictation` answered: applied to the id once it does.
+    private var earlyStop: DictationIntent?
+    /// Switch waits here for the dictation it stopped to end (`dictationEnded`), so the microphone is free.
+    private var switching: (id: String, ended: CheckedContinuation<Void, Never>)?
     private var intent: DictationIntent = .box
     private var destination: Destination?
+    /// The chat the last dictation was started from: only its composer shows the pill, through the ending's hold.
+    /// Nil for a dictation into another app, which belongs to no page.
+    private weak var owner: ChatViewModel?
     private var listening: Task<Void, Never>?
+    private var reading: Task<Void, Never>?
     private var holding: Task<Void, Never>?
 
     public init(client: any BackendClient, system: any SystemServices, inserter: (any TextInserter)? = nil) {
@@ -82,6 +94,10 @@ public final class VoiceViewModel {
 
     /// The composer's pill is up (a dictation into the chat, or its ending holding).
     public var isPillUp: Bool { isActive && surface == .composer }
+
+    /// The pill is up in `chat`'s composer: it shows only in the chat the dictation was started from.
+    public func isShowing(in chat: ChatViewModel) -> Bool { isPillUp && owner === chat }
+
     /// The HUD is up over other apps.
     public var isHUDUp: Bool { isActive && surface == .hud }
 
@@ -136,35 +152,49 @@ public final class VoiceViewModel {
         listen()
         holding?.cancel()
         self.destination = destination
-        if case .chat = destination { surface = .composer } else { surface = .hud }
+        if case .chat(let chat) = destination {
+            surface = .composer
+            owner = chat
+        } else {
+            surface = .hud
+            owner = nil
+        }
         id = nil
         intent = .box
         ending = nil
         delivered = nil
         phase = .starting
-        bands = []
+        levels.bands = []
         committed = ""
         tentative = ""
         liveLost = false
         startedAt = nil
         isActive = true
         awaitingStart = true
-        cancelledEarly = false
+        early = []
+        earlyStop = nil
+        attempt += 1
+        let mine = attempt
         do {
             let started = try await client.startDictation()
-            awaitingStart = false
-            if cancelledEarly {
-                lastId = started
-                client.cancelDictation()
-            } else if id == nil {
-                id = started
+            // Cancelled before the answer (or another start since): this one goes at once.
+            guard mine == attempt else {
+                client.cancelDictation(id: started)
+                return
             }
-        } catch let error as ClientError {
             awaitingStart = false
-            guard !cancelledEarly else { return }
+            id = started
+            let missed = early
+            early = []
+            for event in missed where event.dictationId == started { apply(event) }
+            if let intent = earlyStop, isCapturing { client.stopDictation(id: started, intent: intent) }
+        } catch let error as ClientError {
+            guard mine == attempt else { return }
+            awaitingStart = false
             finish(.cancelled, text: "")
             await refused(error) { [weak self] in await self?.start(destination) }
         } catch {
+            guard mine == attempt else { return }
             awaitingStart = false
             finish(.cancelled, text: "")
         }
@@ -174,14 +204,28 @@ public final class VoiceViewModel {
     public func stop(_ intent: DictationIntent) {
         guard isCapturing else { return }
         self.intent = intent
-        client.stopDictation(intent: intent)
+        if let id {
+            client.stopDictation(id: id, intent: intent)
+        } else if awaitingStart {
+            earlyStop = intent
+        }
     }
 
     /// Ends the dictation at once, whatever it is doing; nothing is kept and the draft is left as it was.
     public func cancel() {
-        client.cancelDictation()
-        if awaitingStart { cancelledEarly = true }
+        if let id { client.cancelDictation(id: id) }
+        if awaitingStart {
+            awaitingStart = false
+            early = []
+            attempt += 1
+        }
         if isCapturing { finish(.cancelled, text: "") }
+    }
+
+    /// `chat`'s page has gone: a dictation started from it is cancelled. Leaving any other chat changes nothing.
+    public func leave(_ chat: ChatViewModel) {
+        guard owner === chat, isCapturing else { return }
+        cancel()
     }
 
     /// Asks whether to stop what holds the microphone and run `then` (a dictation or a recording refused for it).
@@ -192,13 +236,23 @@ public final class VoiceViewModel {
         return true
     }
 
-    /// Switch: stops what holds the microphone, then starts what was refused.
+    /// Switch: stops what holds the microphone, then starts what was refused once it's free: after the recording has
+    /// stopped, or after the dictation's `dictationEnded`.
     public func confirmSwitch() async {
         guard let request = micSwitch else { return }
         micSwitch = nil
         switch request.holder {
         case .meeting: await stopRecording()
-        case .dictation: cancel()
+        case .dictation:
+            listen()
+            var holder = id
+            if holder == nil { holder = await client.getDictationState()?.id }
+            if let holder {
+                await withCheckedContinuation { ended in
+                    switching = (holder, ended)
+                    if holder == id { cancel() } else { client.cancelDictation(id: holder) }
+                }
+            }
         }
         await request.then()
     }
@@ -303,39 +357,89 @@ public final class VoiceViewModel {
                 self?.receive(event)
             }
         }
+        let frames = client.dictationLevels()
+        reading = Task { [weak self] in
+            for await frame in frames {
+                guard let self, self.isCapturing, frame.id == self.id else { continue }
+                self.levels.bands = [frame.low, frame.middle, frame.high]
+            }
+        }
     }
 
     private func receive(_ event: AppEvent) {
+        if case .lagged = event {
+            Task { await repair() }
+            return
+        }
+        guard let eventId = event.dictationId else { return }
+        if case .dictationEnded = event, let switching, switching.id == eventId {
+            self.switching = nil
+            switching.ended.resume()
+        }
+        // Before `startDictation` answers, its id isn't known yet: the events wait for it.
+        if awaitingStart, id == nil {
+            early.append(event)
+            return
+        }
+        guard isCapturing, eventId == id else { return }
+        apply(event)
+    }
+
+    /// An event of the dictation on screen.
+    private func apply(_ event: AppEvent) {
         switch event {
-        case .dictationStateChanged(let id, let state, let startedAt):
-            guard isCurrent(id) else { return }
-            switch state {
-            case .starting: phase = .starting
-            case .recording:
-                phase = .recording
-                self.startedAt = startedAt
-            case .transcribing: phase = .transcribing
-            }
-        case .dictationBandsMeasured(let id, let bands):
-            if isCurrent(id) { self.bands = bands }
-        case .dictationTextChanged(let id, let committed, let tentative):
-            guard isCurrent(id) else { return }
+        case .dictationStateChanged(_, let state, let changedAt):
+            enter(state, at: changedAt)
+        case .dictationTextChanged(_, let committed, let tentative):
             self.committed = committed
             self.tentative = tentative
-        case .dictationLiveLost(let id):
-            if isCurrent(id) { liveLost = true }
-        case .dictationEnded(let id, let ending, let text):
-            if isCurrent(id) { finish(ending, text: text) }
+        case .dictationLiveLost:
+            liveLost = true
+        case .dictationEnded(_, let ending, let text):
+            finish(ending, text: text)
         default:
             break
         }
     }
 
-    /// The event is about the dictation on screen. Its first events can arrive before `startDictation` answers, and
-    /// name it.
-    private func isCurrent(_ eventId: String) -> Bool {
-        guard isCapturing else { return false }
-        if id == nil, awaitingStart, !cancelledEarly, eventId != lastId { id = eventId }
-        return id == eventId
+    private func enter(_ state: DictationState, at changedAt: Date) {
+        switch state {
+        case .starting: phase = .starting
+        case .recording:
+            phase = .recording
+            if startedAt == nil { startedAt = changedAt }
+        case .transcribing: phase = .transcribing
+        }
+    }
+
+    /// The event stream fell behind: the backend says what runs now. The dictation on screen carries on from its state
+    /// when it's still running; when it isn't, its ending was missed and the pill ends as failed. A Switch waiting for a
+    /// dictation that has gone goes on.
+    private func repair() async {
+        let shown = id
+        let running = await client.getDictationState()
+        if let switching, running?.id != switching.id {
+            self.switching = nil
+            switching.ended.resume()
+        }
+        // Another dictation started while the backend answered: the answer is about the one before.
+        guard isCapturing, let id, id == shown else { return }
+        if let running, running.id == id {
+            enter(running.state, at: running.changedAt)
+        } else {
+            finish(.failed, text: "")
+        }
+    }
+}
+
+extension AppEvent {
+    /// The dictation an event is about; nil for every other event.
+    fileprivate var dictationId: String? {
+        switch self {
+        case .dictationStateChanged(let id, _, _), .dictationTextChanged(let id, _, _), .dictationLiveLost(let id),
+            .dictationEnded(let id, _, _):
+            id
+        default: nil
+        }
     }
 }

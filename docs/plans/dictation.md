@@ -111,3 +111,65 @@ audit: [finding — fixed | left (why)]
 deviations: [from plan, with reason]
 open: [anything the next step needs]
 ```
+
+## Tranche 1 — audit fixes (2026-12-08)
+
+Fixes the audit's bugs and top risks (rows 1–10). The contract is settled here once, so later tranches add to it and
+don't rework it.
+
+### Invariants (what "fixed" means)
+- **I1 — one mic owner.** Claiming the mic is one atomic step under one lock, for both recording and dictation. A
+  status read never claims.
+- **I2 — `DictationEnded` means the mic is free.** Ended is sent only after the mic is closed and the hold is
+  released. Cancel drops queued audio; it doesn't feed it through.
+- **I3 — the mic is freed when audio stops**, not when transcription ends. A recording can start while a dictation is
+  still transcribing.
+- **I4 — the id comes first.** `start_dictation` registers the dictation, sends `Starting` and returns its id before
+  loading the model. Model loading runs in the session and can be cancelled. Errors known before the id is returned
+  still throw (MicBusy, setup_required). Later failures end the dictation as `Failed`.
+- **I5 — stop and cancel name their dictation.** `stop_dictation(id, intent)` and `cancel_dictation(id)`. A stale id
+  does nothing.
+- **I6 — nothing stays stuck.** A panic in the driver or the audio thread ends the dictation as `Failed` and frees the
+  mic. Dropping a live stream frees the on-device stream.
+- **I7 — levels are not events.** Bands leave the event bus. They go through a newest-only channel
+  (`subscribe_dictation_levels` → `DictationLevels { id, low, middle, high }`). `get_dictation_state() -> Option<DictationSnapshot { id, state, changed_at }>`
+  repairs a lagged event stream.
+- **I8 — the screen ignores levels.** Level frames never touch observed state. The Horizon reads the newest frame per
+  drawn frame and builds its field once.
+- **I9 — one chat owns the pill.** Only the chat that started the dictation shows it. Leaving that chat cancels it. A
+  dictation into another app is not tied to any page.
+- **I10 — a hidden box takes no keys.** While the pill is up the box has no focus, and Return doesn't send.
+
+### Success metrics, as numbered tests
+| Test | Layer | Proves |
+|---|---|---|
+| B1 | Rust core | Two threads claiming 1,000 times: exactly one wins each round; a status read during a claim never refuses (I1) |
+| B2 | Rust core | Cancel during a held model load: the source is never opened, Ended(Cancelled), the mic can be claimed right after (I4, I2) |
+| B3 | Rust core | Cancel during recording: no slice is fed after the cancel, and at Ended the mic can be claimed (I2) |
+| B4 | Rust core | While transcribing (held), a recording's mic claim succeeds (I3) |
+| B5 | Rust core | A source that panics: Ended(Failed) and the mic can be claimed; a dropped live stream can be opened again (I6) |
+| B6 | Rust core | 100 level frames unread: the reader gets only the newest; no `Event` variant carries bands (I7) |
+| B7 | Rust core | Stop and cancel with a stale id change nothing (I5) |
+| F1 | Swift VM | Leaving the owning chat cancels; leaving another chat doesn't (I9) |
+| F2 | Swift VM | The pill shows only in the owning chat (I9) |
+| F3 | Swift VM | Cancel while start is held: it ends Cancelled and calls cancel with that id; a foreign id's events are ignored (I4, I5) |
+| F4 | Swift VM | 60 level frames cause no observation change on the view model (`withObservationTracking`) (I8) |
+| F5 | Swift VM | A lagged stream with no dictation running ends the pill; with the same id running, it continues (I7) |
+| F6 | Swift VM | Switch: the second start is called only after the first's Ended (I2) |
+| M1 | Manual | Return and typing do nothing while the pill is up; the caret returns after (I10) |
+
+Tests that the new contract makes pointless are deleted, not kept (docs/testing.md).
+
+### Who does what
+- **Agent R:** Rust, ffi, bindings, the Swift `Client` layer (protocol, LocalClient, models, MockClient: levels
+  stream, held start, ids, snapshot), and B1–B7.
+- **Agent S, phase A** (alongside R): I9, I10, the field built once, and F1, F2.
+- **Agent S, phase B** (after R): I4/I5/I7/I8 in Swift: the id guard, the levels source into the Horizon, lagged
+  repair, Switch waiting for Ended, and F3–F6.
+
+### Stop rules for agents
+- Work only on the listed items. Each item is: build it → run its test → at most **2** fix attempts. If it still
+  fails, mark it `blocked` with the output and move on.
+- When every item is done or blocked, **stop** and report. No extra polishing, no unlisted refactors.
+- A build or test failure caused by someone else's in-flight work: report it, don't fix it, don't retry it.
+- No git commands, except read-only `git status` and `git diff`.

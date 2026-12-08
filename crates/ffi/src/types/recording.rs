@@ -278,7 +278,7 @@ impl From<dictations::DictationsListResult> for DictationsListResult {
 /// Where a dictation is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DictationState {
-    /// The microphone is opening.
+    /// The model is loading and the microphone opening.
     Starting,
     /// The microphone is delivering audio.
     Recording,
@@ -292,6 +292,44 @@ impl From<dictation_session::DictationState> for DictationState {
             dictation_session::DictationState::Starting => Self::Starting,
             dictation_session::DictationState::Recording => Self::Recording,
             dictation_session::DictationState::Transcribing => Self::Transcribing,
+        }
+    }
+}
+
+/// A dictation's voice bands, dBFS: the newest reading, about 60 a second while it records.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DictationLevels {
+    pub id: String,
+    pub low: f32,
+    pub middle: f32,
+    pub high: f32,
+}
+
+impl From<dictation_session::DictationLevels> for DictationLevels {
+    fn from(levels: dictation_session::DictationLevels) -> Self {
+        Self {
+            id: levels.id,
+            low: levels.low,
+            middle: levels.middle,
+            high: levels.high,
+        }
+    }
+}
+
+/// The dictation running now and where it is, since `changed_at` (Unix ms).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DictationSnapshot {
+    pub id: String,
+    pub state: DictationState,
+    pub changed_at: i64,
+}
+
+impl From<dictation_session::DictationSnapshot> for DictationSnapshot {
+    fn from(snapshot: dictation_session::DictationSnapshot) -> Self {
+        Self {
+            id: snapshot.id,
+            state: snapshot.state.into(),
+            changed_at: snapshot.changed_at,
         }
     }
 }
@@ -319,7 +357,7 @@ pub enum DictationEnding {
     Send,
     /// Nothing was said.
     Empty,
-    /// The microphone never delivered, or transcription failed.
+    /// The model didn't load, the microphone never delivered, or transcription failed.
     Failed,
     /// Cancelled, or stopped before the microphone delivered.
     Cancelled,

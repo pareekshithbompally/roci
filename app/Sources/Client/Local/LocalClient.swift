@@ -272,9 +272,32 @@ public final class LocalClient: BackendClient {
     }
 
     /// Called in place (it only signals the dictation), so a Stop and a Cancel arrive in the order they were made.
-    public func stopDictation(intent: DictationIntent) { backend.stopDictation(intent: intent.bindings) }
+    public func stopDictation(id: String, intent: DictationIntent) {
+        backend.stopDictation(id: id, intent: intent.bindings)
+    }
 
-    public func cancelDictation() { backend.cancelDictation() }
+    public func cancelDictation(id: String) { backend.cancelDictation(id: id) }
+
+    @concurrent public func getDictationState() async -> DictationSnapshot? {
+        backend.getDictationState().map(DictationSnapshot.init)
+    }
+
+    /// Newest only: a reader that falls behind gets the latest reading.
+    public func dictationLevels() -> AsyncStream<DictationLevels> {
+        let stream = backend.subscribeDictationLevels()
+        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let task = Task {
+                while let levels = await stream.next() {
+                    continuation.yield(DictationLevels(levels))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+                stream.cancel()
+            }
+        }
+    }
 
     public func noteDictationUnpasted(id: String, text: String) { backend.noteDictationUnpasted(id: id, text: text) }
 

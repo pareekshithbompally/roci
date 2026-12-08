@@ -22,22 +22,22 @@ public struct DictationHUD: View {
 
     private let isUp: Bool
     private let phase: VoicePill.Phase
-    private let bands: [Float]
+    private let levels: HorizonLevels
     private let label: String
     private let outcome: Outcome?
     private let committed: String
     private let tentative: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// `bands`: each voice band's loudness, dBFS; `label`: what it's doing, for VoiceOver; `outcome`: how it ended, once
+    /// `levels`: each voice band's newest loudness, read by the line as it draws; `label`: what it's doing, for VoiceOver; `outcome`: how it ended, once
     /// known; `committed` / `tentative`: the live words, firm and still settling (empty when the model doesn't stream).
     public init(
-        isUp: Bool, phase: VoicePill.Phase, bands: [Float], label: String, outcome: Outcome? = nil,
+        isUp: Bool, phase: VoicePill.Phase, levels: HorizonLevels, label: String, outcome: Outcome? = nil,
         committed: String = "", tentative: String = ""
     ) {
         self.isUp = isUp
         self.phase = phase
-        self.bands = bands
+        self.levels = levels
         self.label = label
         self.outcome = outcome
         self.committed = committed
@@ -110,7 +110,7 @@ public struct DictationHUD: View {
     private var line: some View {
         let scale = Layout.dictationHUDLineScale
         let waiting = phase == .starting
-        return HorizonView(stage: HorizonView.Stage(phase), bands: waiting ? [] : bands, label: label)
+        return HorizonView(stage: HorizonView.Stage(phase), levels: waiting ? HorizonLevels() : levels, label: label)
             .frame(width: width / scale.width)
             .scaleEffect(x: scale.width, y: scale.height)
             .opacity(waiting ? Motion.Voice.hudWaitingOpacity : 1)
@@ -149,7 +149,7 @@ struct DictationHUDPreview: View {
                 .foregroundStyle(Palette.primaryText)
                 .frame(width: Layout.dictationHUDWidth + 2 * Spacing.xxLarge)
             DictationHUD(
-                isUp: true, phase: phase, bands: [-16, -22, -30], label: "Recording", outcome: outcome,
+                isUp: true, phase: phase, levels: HorizonLevels([-16, -22, -30]), label: "Recording", outcome: outcome,
                 committed: words)
         }
         .padding(Spacing.large)

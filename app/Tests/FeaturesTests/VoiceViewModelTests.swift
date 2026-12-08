@@ -79,21 +79,32 @@ import Testing
         #expect(chat.draft == "Hi")
     }
 
-    // T5
-    @Test func cancelWhileStartingStopsTheDictationItStarts() async {
+    // T5 (F3): Cancel while start is held ends it Cancelled at once and cancels the id start then returns; events of
+    // another dictation never reach the one on screen.
+    @Test func cancelWhileStartIsHeldCancelsThatIdAndForeignEventsAreIgnored() async {
         let client = MockClient()
+        client.update { $0.dictationHoldsStart = true }
         let voice = VoiceViewModel(client: client, system: PreviewSystemServices())
         let chat = ChatViewModel(client: client)
         let starting = Task { await voice.start(into: chat) }
-        await Task.yield()
-        #expect(voice.isActive)
+        await until { client.state.dictationId != nil }
         voice.cancel()
-        await starting.value
-        await until { client.state.dictationId == nil }
-        #expect(client.state.dictationId == nil, "the microphone is released")
-        #expect(!voice.isActive)
         #expect(voice.ending == .cancelled)
+        #expect(!voice.isActive)
+        client.releaseStart()
+        await starting.value
+        #expect(client.state.calls.contains("cancelDictation"))
+        #expect(client.state.dictationId == nil, "the id start returned was cancelled")
         #expect(chat.draft.isEmpty)
+
+        client.update { $0.dictationHoldsStart = false }
+        let (other, _) = await recording(client)
+        client.send(.dictationTextChanged(id: "foreign", committed: "Not mine", tentative: ""))
+        client.send(.dictationEnded(id: "foreign", ending: .box, text: "Not mine"))
+        await until { false }
+        #expect(other.committed == "Dictated text")
+        #expect(other.ending == nil)
+        #expect(other.phase == .recording)
     }
 
     // T6
@@ -127,22 +138,28 @@ import Testing
         #expect(shell.voice.isActive)
     }
 
-    // T8
-    @Test func switchCancelsTheDictationThenRecordsAndCancelChangesNothing() async {
+    // T8 (F6): Switch from a dictation starts the recording only after that dictation's Ended (the microphone is
+    // free then); Cancel changes nothing.
+    @Test func switchRecordsOnlyAfterTheDictationHasEnded() async {
         let client = MockClient()
         let shell = ShellViewModel(client: client, appName: "App")
         await shell.voice.start(into: ChatViewModel(client: client))
+        let id = client.state.dictationId
         await shell.startRecording(title: "Standup")
         #expect(shell.voice.micSwitch?.holder == .dictation)
-        #expect(shell.notice == nil)
         shell.voice.dismissSwitch()
-        #expect(client.state.dictationId != nil)
+        #expect(client.state.dictationId == id)
         #expect(client.state.recorder.meetingId == nil)
         await shell.startRecording(title: "Standup")
-        await shell.voice.confirmSwitch()
-        #expect(client.state.dictationId == nil)
-        #expect(client.state.recorder.meetingId != nil)
+        // The backend frees the microphone late: its Ended comes only when the test sends it.
+        client.update { $0.dictationId = nil }
+        let switching = Task { await shell.voice.confirmSwitch() }
+        await until { false }
         #expect(!shell.voice.isActive)
+        #expect(client.state.recorder.meetingId == nil, "no start before the dictation's Ended")
+        if let id { client.send(.dictationEnded(id: id, ending: .cancelled, text: "")) }
+        await switching.value
+        #expect(client.state.recorder.meetingId != nil)
     }
 
     // T9: the system-wide shortcut dictates into the app in front, on the HUD, not the composer's pill. Words that
@@ -180,5 +197,70 @@ import Testing
         #expect(!voice.isActive)
         #expect(client.state.dictationId == nil)
         #expect(system.permissions[.accessibility] == .allowed, "macOS's request was shown")
+    }
+
+    // T11 (F1): leaving the chat that started the dictation cancels it; leaving another chat doesn't.
+    @Test func leavingTheOwningChatCancelsAndLeavingAnotherDoesNot() async {
+        let client = MockClient()
+        let (voice, chat) = await recording(client)
+        voice.leave(ChatViewModel(client: client))
+        #expect(voice.isActive)
+        #expect(voice.ending == nil)
+        voice.leave(chat)
+        await until { client.state.dictationId == nil }
+        #expect(client.state.dictationId == nil, "the microphone is released")
+        #expect(voice.ending == .cancelled)
+        #expect(chat.draft == "Hi")
+    }
+
+    // T12 (F2): the pill shows only in the composer of the chat that started it, and in no chat for another app.
+    @Test func thePillShowsOnlyInTheOwningChat() async {
+        let client = MockClient()
+        let (voice, chat) = await recording(client)
+        let other = ChatViewModel(client: client)
+        #expect(voice.isShowing(in: chat))
+        #expect(!voice.isShowing(in: other))
+        voice.cancel()
+        let anywhere = VoiceViewModel(client: client, system: PreviewSystemServices(), inserter: PreviewTextInserter())
+        await anywhere.toggleAnywhere()
+        #expect(anywhere.isHUDUp)
+        #expect(!anywhere.isShowing(in: chat))
+    }
+
+    // T13 (F4): level frames reach the line's levels without touching any observed state.
+    @Test func levelFramesChangeNoObservedState() async {
+        let client = MockClient()
+        let (voice, _) = await recording(client)
+        guard let id = client.state.dictationId else { return #expect(Bool(false), "a dictation runs") }
+        nonisolated(unsafe) var changed = false
+        withObservationTracking {
+            _ = (voice.isActive, voice.surface, voice.phase, voice.committed, voice.tentative, voice.liveLost)
+            _ = (voice.startedAt, voice.ending, voice.delivered, voice.micSwitch == nil, voice.failure)
+        } onChange: {
+            changed = true
+        }
+        for i in 0..<60 {
+            client.sendLevels(DictationLevels(id: id, low: Float(-60 + i), middle: -30, high: -40))
+            await Task.yield()
+        }
+        await until { voice.levels.bands.first == -1 }
+        #expect(voice.levels.bands == [-1, -30, -40])
+        #expect(!changed)
+    }
+
+    // T14 (F5): after the event stream lags, a dictation the backend no longer runs ends the pill as failed; the same
+    // one still running carries on.
+    @Test func aLaggedStreamEndsAGoneDictationAndKeepsARunningOne() async {
+        let client = MockClient()
+        let (voice, _) = await recording(client)
+        client.send(.lagged(missed: 3))
+        await until { false }
+        #expect(voice.ending == nil)
+        #expect(voice.phase == .recording)
+        client.update { $0.dictationId = nil }
+        client.send(.lagged(missed: 3))
+        await until { voice.ending != nil }
+        #expect(voice.ending == .failed)
+        #expect(voice.phase == .failed)
     }
 }

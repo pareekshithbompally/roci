@@ -83,6 +83,7 @@ pub use recording::RecordInput;
 pub use sessions::SessionItem;
 pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
+pub use transcription::DictationLevelsStream;
 pub use usage::{
     PriceRow, PriceSource, UsageMeasure, UsageModelName, UsagePart, UsagePartPage, UsagePeriod, UsageReport,
     UsageReportBucket, UsageSplit,
@@ -95,7 +96,9 @@ pub mod types {
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
     pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
     pub use roci_core::settings::providers::ProviderUpsertInput;
-    pub use roci_core::transcription::dictation_session::{DictationEnding, DictationIntent};
+    pub use roci_core::transcription::dictation_session::{
+        DictationEnding, DictationIntent, DictationLevels, DictationSnapshot, DictationState,
+    };
     pub use roci_core::{KeychainItem, Paths};
 }
 
@@ -344,7 +347,9 @@ impl Backend {
     /// recording's tracks are finished (the next launch mixes it).
     pub async fn shutdown(&self) {
         // A dictation in progress releases the microphone and keeps nothing.
-        self.inner.dictation.cancel_dictation();
+        if let Some(id) = self.inner.dictation.get_current_dictation_id() {
+            self.inner.dictation.cancel_dictation(&id);
+        }
         for (_, cancel) in self.inner.running.lock().drain() {
             cancel.cancel();
         }

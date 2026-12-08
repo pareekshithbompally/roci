@@ -6,6 +6,9 @@ import Synchronization
 public final class MockClient: BackendClient {
     private let store: Mutex<MockState>
     private let subscribers = Mutex<[UUID: AsyncStream<AppEvent>.Continuation]>([:])
+    private let levelReaders = Mutex<[UUID: AsyncStream<DictationLevels>.Continuation]>([:])
+    /// Where a held `startDictation` waits (`MockState.dictationHoldsStart`).
+    private let startGate = MockGate()
 
     public init(state: MockState = MockState()) {
         store = Mutex(state)
@@ -518,7 +521,8 @@ public final class MockClient: BackendClient {
 
     public func startRecording(_ input: RecordInput) async throws -> RecordingStart {
         try enter()
-        if store.withLock({ $0.dictationId != nil }) {
+        // A dictation lets the microphone go once it's transcribing.
+        if store.withLock({ $0.dictationId != nil && $0.dictationState != .transcribing }) {
             throw ClientError(code: .micBusyDictation, detail: "a dictation has the microphone")
         }
         let refused = store.withLock { state -> PermissionKind? in
@@ -603,10 +607,13 @@ public final class MockClient: BackendClient {
         return .done
     }
 
-    /// A scripted dictation: starting, recording, the script's band frames and words; Stop and Cancel end it.
+    /// A scripted dictation, in the real backend's order: `starting` (then the answer, held while
+    /// `dictationHoldsStart`), `recording`, the script's band frames on `dictationLevels()`, its words; Stop and Cancel
+    /// name it and end it. Knobs: `dictationStaysStarting`, `dictationLosesLive`, `dictationFails`,
+    /// `dictationWaitsInTranscribing`.
     public func startDictation() async throws -> String {
         try enter()
-        let started = store.withLock { state -> Result<(String, [[Float]], String), ClientError> in
+        let started = store.withLock { state -> Result<(id: String, holds: Bool), ClientError> in
             if state.recorder.meetingId != nil {
                 return .failure(ClientError(code: .micBusyMeeting, detail: "a recording has the microphone"))
             }
@@ -618,43 +625,101 @@ public final class MockClient: BackendClient {
             }
             let id = UUID().uuidString
             state.dictationId = id
-            return .success((id, state.dictationBands, state.dictationText))
+            state.dictationState = .starting
+            state.dictationChangedAt = Date()
+            return .success((id, state.dictationHoldsStart))
         }
-        let (id, bands, text) = try started.get()
-        send(.dictationStateChanged(id: id, state: .starting, startedAt: Date()))
-        send(.dictationStateChanged(id: id, state: .recording, startedAt: Date()))
-        for frame in bands { send(.dictationBandsMeasured(id: id, bands: frame)) }
-        if !text.isEmpty { send(.dictationTextChanged(id: id, committed: text, tentative: "")) }
+        let (id, holds) = try started.get()
+        send(.dictationStateChanged(id: id, state: .starting, changedAt: Date()))
+        if holds { await startGate.wait() }
+        let script = store.withLock { state -> (bands: [[Float]], text: String, losesLive: Bool)? in
+            guard state.dictationId == id, !state.dictationStaysStarting else { return nil }
+            state.dictationState = .recording
+            state.dictationChangedAt = Date()
+            return (state.dictationBands, state.dictationText, state.dictationLosesLive)
+        }
+        guard let script else { return id }
+        send(.dictationStateChanged(id: id, state: .recording, changedAt: Date()))
+        for frame in script.bands where frame.count == 3 {
+            sendLevels(DictationLevels(id: id, low: frame[0], middle: frame[1], high: frame[2]))
+        }
+        if script.losesLive {
+            send(.dictationLiveLost(id: id))
+        } else if !script.text.isEmpty {
+            send(.dictationTextChanged(id: id, committed: script.text, tentative: ""))
+        }
         return id
     }
 
-    public func stopDictation(intent: DictationIntent) {
-        log()
-        let stopped = store.withLock { state -> (id: String, text: String, ends: Bool)? in
-            guard let id = state.dictationId else { return nil }
-            let ends = !state.dictationWaitsInTranscribing
-            if ends {
-                state.dictationId = nil
-                if !state.dictationText.isEmpty {
-                    state.dictations[id] = Dictation(id: id, text: state.dictationText, createdAt: Date())
-                }
-            }
-            return (id, state.dictationText, ends)
-        }
-        guard let stopped else { return }
-        send(.dictationStateChanged(id: stopped.id, state: .transcribing, startedAt: Date()))
-        guard stopped.ends else { return }
-        let ending: DictationEnding = stopped.text.isEmpty ? .empty : (intent == .box ? .box : .send)
-        send(.dictationEnded(id: stopped.id, ending: ending, text: stopped.text))
+    /// Lets a held `startDictation` answer (`dictationHoldsStart`); a release before it waits lets it through.
+    public func releaseStart() {
+        startGate.open()
     }
 
-    public func cancelDictation() {
-        log()
-        let id = store.withLock { state -> String? in
-            defer { state.dictationId = nil }
-            return state.dictationId
+    /// Sends `levels` to every `dictationLevels()` reader.
+    public func sendLevels(_ levels: DictationLevels) {
+        for continuation in levelReaders.withLock({ Array($0.values) }) {
+            continuation.yield(levels)
         }
-        if let id { send(.dictationEnded(id: id, ending: .cancelled, text: "")) }
+    }
+
+    public func stopDictation(id: String, intent: DictationIntent) {
+        log()
+        enum Stop { case cancelled, transcribing(ends: DictationEnding?, text: String) }
+        let stopped = store.withLock { state -> Stop? in
+            guard state.dictationId == id, state.dictationState != .transcribing else { return nil }
+            // Stopped before the microphone delivered: it's cancelled.
+            if state.dictationState == .starting {
+                state.dictationId = nil
+                return .cancelled
+            }
+            state.dictationState = .transcribing
+            state.dictationChangedAt = Date()
+            if state.dictationWaitsInTranscribing { return .transcribing(ends: nil, text: "") }
+            state.dictationId = nil
+            if state.dictationFails { return .transcribing(ends: .failed, text: "") }
+            let text = state.dictationText
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .transcribing(ends: .empty, text: "")
+            }
+            state.dictations[id] = Dictation(id: id, text: text, createdAt: Date())
+            return .transcribing(ends: intent == .box ? .box : .send, text: text)
+        }
+        switch stopped {
+        case nil: return
+        case .cancelled: send(.dictationEnded(id: id, ending: .cancelled, text: ""))
+        case .transcribing(let ending, let text):
+            send(.dictationStateChanged(id: id, state: .transcribing, changedAt: Date()))
+            if let ending { send(.dictationEnded(id: id, ending: ending, text: text)) }
+        }
+    }
+
+    public func cancelDictation(id: String) {
+        log()
+        let cancelled = store.withLock { state -> Bool in
+            guard state.dictationId == id else { return false }
+            state.dictationId = nil
+            return true
+        }
+        if cancelled { send(.dictationEnded(id: id, ending: .cancelled, text: "")) }
+    }
+
+    public func getDictationState() async -> DictationSnapshot? {
+        store.withLock { state in
+            state.dictationId.map {
+                DictationSnapshot(id: $0, state: state.dictationState, changedAt: state.dictationChangedAt)
+            }
+        }
+    }
+
+    public func dictationLevels() -> AsyncStream<DictationLevels> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<DictationLevels>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        levelReaders.withLock { $0[id] = continuation }
+        continuation.onTermination = { [weak self] _ in
+            _ = self?.levelReaders.withLock { $0.removeValue(forKey: id) }
+        }
+        return stream
     }
 
     public func noteDictationUnpasted(id: String, text: String) {

@@ -11,7 +11,7 @@ use crate::platform::{
     AppleOnDeviceModel, AppleOnDeviceModelAdapter, AppleSpeech, AppleSpeechAdapter, CalendarSource,
     CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, Notifier, NotifierAdapter,
 };
-use crate::streams::{ChatStream, EventStream};
+use crate::streams::{ChatStream, DictationLevelsStream, EventStream};
 use crate::types::*;
 
 /// What the app hands the backend at startup: where everything lives (docs/adr/0012), the Keychain item for API keys,
@@ -993,20 +993,31 @@ impl Backend {
         Ok(self.inner.transcribe_meeting(id).await?.into())
     }
 
-    /// Starts a dictation with the chosen speech model; its id. Refused with `mic_busy_meeting`,
-    /// `mic_busy_dictation`, `mic_denied` or `setup_required`. What follows arrives as `Dictation*` events.
+    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads.
+    /// Refused with `mic_busy_meeting`, `mic_busy_dictation`, `mic_denied` or `setup_required`. What follows arrives as
+    /// `Dictation*` events; a model that doesn't load ends it `Failed`.
     pub async fn start_dictation(&self) -> Result<String, ApiError> {
         Ok(self.inner.start_dictation().await?)
     }
 
-    /// Stops the dictation's recording: its words are finished, kept, and end it with `intent`.
-    pub fn stop_dictation(&self, intent: DictationIntent) {
-        self.inner.stop_dictation(intent.into());
+    /// Stops dictation `id`'s recording: its words are finished, kept, and end it with `intent`. Nothing for another id.
+    pub fn stop_dictation(&self, id: String, intent: DictationIntent) {
+        self.inner.stop_dictation(id, intent.into());
     }
 
-    /// Ends the dictation at once; nothing is kept.
-    pub fn cancel_dictation(&self) {
-        self.inner.cancel_dictation();
+    /// Ends dictation `id` at once; nothing is kept. Nothing for another id.
+    pub fn cancel_dictation(&self, id: String) {
+        self.inner.cancel_dictation(id);
+    }
+
+    /// The dictation running now and where it is: what a lagged event stream missed. Nil when none runs.
+    pub fn get_dictation_state(&self) -> Option<DictationSnapshot> {
+        self.inner.get_dictation_state().map(Into::into)
+    }
+
+    /// The running dictation's band levels from now on, newest only.
+    pub fn subscribe_dictation_levels(&self) -> Arc<DictationLevelsStream> {
+        Arc::new(DictationLevelsStream::new(self.inner.subscribe_dictation_levels()))
     }
 
     /// A dictation made outside the app couldn't be pasted where it was spoken: says so, and where its words are kept.

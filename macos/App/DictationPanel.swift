@@ -98,7 +98,7 @@ private struct DictationHUDHost: View {
 
     var body: some View {
         DictationHUD(
-            isUp: isUp, phase: voice.phase, bands: voice.bands, label: voice.label, outcome: voice.hudOutcome,
+            isUp: isUp, phase: voice.phase, levels: voice.levels, label: voice.label, outcome: voice.hudOutcome,
             committed: voice.committed, tentative: voice.tentative
         )
         .padding(.top, Spacing.large)

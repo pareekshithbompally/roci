@@ -52,29 +52,56 @@ pub fn runs_live(adapter: SpeechAdapter, count: usize) -> bool {
 /// The on-device engine's one stream is taken (a meeting or a dictation holds it until it finishes or is cancelled).
 static ON_DEVICE_STREAM_TAKEN: AtomicBool = AtomicBool::new(false);
 
-/// Streaming on-device with a model that streams (Parakeet, Nemotron: the catalog knows which). A second open is
-/// refused while one is held (a dictation then records its clip, a meeting goes to chunks), never replacing it.
-struct OnDeviceStream {
-    job: SpeechJob,
-}
+/// The on-device engine's one stream, taken until it finishes, is cancelled or is dropped.
+struct OnDeviceSlot(());
 
-impl OnDeviceStream {
-    async fn open(job: &SpeechJob) -> Result<Self> {
+impl OnDeviceSlot {
+    fn take() -> Result<Self> {
         if ON_DEVICE_STREAM_TAKEN.swap(true, Ordering::SeqCst) {
             return Err(Error::Unavailable(format!(
                 "Live speech is already running on this {DEVICE_NAME}."
             )));
         }
-        let started = job
-            .engines
+        Ok(Self(()))
+    }
+}
+
+impl Drop for OnDeviceSlot {
+    fn drop(&mut self) {
+        ON_DEVICE_STREAM_TAKEN.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Streaming on-device with a model that streams (Parakeet, Nemotron: the catalog knows which). A second open is
+/// refused while one is held (a dictation then records its clip, a meeting goes to chunks), never replacing it.
+/// Dropped without a finish or cancel, it lets the engine's stream go too.
+struct OnDeviceStream {
+    job: SpeechJob,
+    slot: Mutex<Option<OnDeviceSlot>>,
+}
+
+impl OnDeviceStream {
+    async fn open(job: &SpeechJob) -> Result<Self> {
+        let slot = OnDeviceSlot::take()?;
+        job.engines
             .transcription
             .start_live_dictation(&job.paths, &ModelId(job.model.clone()), &job.language)
-            .await;
-        if let Err(error) = started {
-            ON_DEVICE_STREAM_TAKEN.store(false, Ordering::SeqCst);
-            return Err(describe_on_device_error(error, &job.model));
+            .await
+            .map_err(|error| describe_on_device_error(error, &job.model))?;
+        Ok(Self {
+            job: job.clone(),
+            slot: Mutex::new(Some(slot)),
+        })
+    }
+}
+
+impl Drop for OnDeviceStream {
+    fn drop(&mut self) {
+        // The engine's stream goes before the slot, so a stream opened next is never the one cancelled.
+        if let Some(slot) = self.slot.get_mut().take() {
+            self.job.engines.transcription.cancel_live_dictation();
+            drop(slot);
         }
-        Ok(Self { job: job.clone() })
     }
 }
 
@@ -93,7 +120,7 @@ impl LiveStream for OnDeviceStream {
     fn finish(&self) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move {
             let text = self.job.engines.transcription.finish_live_dictation().await;
-            ON_DEVICE_STREAM_TAKEN.store(false, Ordering::SeqCst);
+            self.slot.lock().take();
             text.map(|t| format!("{}{}", t.committed, t.tentative).trim().to_string())
                 .map_err(|error| describe_on_device_error(error, &self.job.model))
         })
@@ -102,7 +129,7 @@ impl LiveStream for OnDeviceStream {
     fn cancel(&self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
             self.job.engines.transcription.cancel_live_dictation();
-            ON_DEVICE_STREAM_TAKEN.store(false, Ordering::SeqCst);
+            self.slot.lock().take();
         })
     }
 }
@@ -293,6 +320,16 @@ pub(crate) mod tests {
             self.cancelled.fetch_add(1, Ordering::SeqCst);
             Box::pin(async {})
         }
+    }
+
+    // B5: an on-device stream dropped without a finish or cancel (its dictation panicked) frees the engine's one
+    // stream, so the next dictation streams again.
+    #[test]
+    fn a_dropped_on_device_stream_lets_the_next_one_open() {
+        let held = OnDeviceSlot::take().unwrap();
+        assert!(OnDeviceSlot::take().is_err());
+        drop(held);
+        assert!(OnDeviceSlot::take().is_ok());
     }
 
     #[test]

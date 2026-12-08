@@ -16,7 +16,7 @@ pub use error::{ApiError, AppleModelError, AppleSpeechError, PlatformError};
 pub use platform::{
     AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, CalendarSource, DocumentReader, Notifier,
 };
-pub use streams::{ChatStream, EventStream};
+pub use streams::{ChatStream, DictationLevelsStream, EventStream};
 pub use types::*;
 
 uniffi::setup_scaffolding!("backend");

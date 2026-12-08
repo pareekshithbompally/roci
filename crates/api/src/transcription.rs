@@ -11,10 +11,13 @@ use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status
 use roci_core::transcription::catalog::{
     SpeechModelOption, SpeechSources, list_speech_model_options, read_spoken_language, require_speech_selection,
 };
-use roci_core::transcription::dictation_session::DictationIntent;
+use roci_core::transcription::dictation_session::{DictationIntent, DictationLevels, DictationSnapshot};
 use roci_core::transcription::dictations::{self, DictationId, DictationRow, DictationsListResult};
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, transcribe_meeting};
 use roci_core::transcription::pipeline::CancelToken;
+use roci_core::transcription::types::SpeechSelection;
+
+use tokio::sync::watch;
 
 use crate::error::describe_failure;
 use crate::{ApiResult, Backend};
@@ -56,28 +59,49 @@ impl Backend {
 
     /// The chosen speech model, ready to run in the spoken language Settings names.
     pub(crate) async fn prepare_speech_job(&self) -> roci_core::Result<SpeechJob> {
-        let store = self.store();
-        let settings = store.run_blocking(|conn| read_setting_values(conn)).await?;
+        let (selection, language) = self.read_speech_choice().await?;
+        prepare_speech_job(&self.inner.engines, self.store().paths(), &selection, &language).await
+    }
+
+    /// The chosen speech model and the spoken language Settings names; `SetupRequired` when none is chosen or its
+    /// engine is off.
+    async fn read_speech_choice(&self) -> roci_core::Result<(SpeechSelection, String)> {
+        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
         let selection = require_speech_selection(&settings)?;
-        let language = read_spoken_language(&settings, LANGUAGE);
-        prepare_speech_job(&self.inner.engines, store.paths(), &selection, &language).await
+        Ok((selection, read_spoken_language(&settings, LANGUAGE)))
     }
 
-    /// Starts a dictation with the chosen speech model; its id. Refused while a recording or another dictation has the
-    /// microphone (`mic_busy_meeting`, `mic_busy_dictation`), without microphone access (`mic_denied`), or with no
-    /// speech model that runs (`setup_required`). What follows arrives as `Dictation*` events.
+    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads.
+    /// Refused while a recording or another dictation has the microphone (`mic_busy_meeting`, `mic_busy_dictation`),
+    /// without microphone access (`mic_denied`), or with no speech model chosen (`setup_required`). What follows arrives
+    /// as `Dictation*` events; a model that doesn't load ends it `failed`.
     pub async fn start_dictation(&self) -> ApiResult<String> {
-        Ok(self.inner.dictation.start_dictation(self.prepare_speech_job()).await?.0)
+        let (selection, language) = self.read_speech_choice().await?;
+        let (engines, paths) = (self.inner.engines.clone(), self.store().paths().clone());
+        let load = async move { prepare_speech_job(&engines, &paths, &selection, &language).await };
+        Ok(self.inner.dictation.start_dictation(load)?.0)
     }
 
-    /// Stops the dictation's recording: its words are finished, kept, and end it with `intent`.
-    pub fn stop_dictation(&self, intent: DictationIntent) {
-        self.inner.dictation.stop_dictation(intent);
+    /// Stops dictation `id`'s recording: its words are finished, kept, and end it with `intent`. Nothing for another id.
+    pub fn stop_dictation(&self, id: String, intent: DictationIntent) {
+        self.inner.dictation.stop_dictation(&DictationId(id), intent);
     }
 
-    /// Ends the dictation at once; nothing is kept.
-    pub fn cancel_dictation(&self) {
-        self.inner.dictation.cancel_dictation();
+    /// Ends dictation `id` at once; nothing is kept. Nothing for another id.
+    pub fn cancel_dictation(&self, id: String) {
+        self.inner.dictation.cancel_dictation(&DictationId(id));
+    }
+
+    /// The dictation running now and where it is: what a lagged event stream missed.
+    pub fn get_dictation_state(&self) -> Option<DictationSnapshot> {
+        self.inner.dictation.get_dictation_state()
+    }
+
+    /// The running dictation's band levels from now on, newest only.
+    pub fn subscribe_dictation_levels(&self) -> DictationLevelsStream {
+        DictationLevelsStream {
+            receiver: self.inner.dictation.subscribe_dictation_levels(),
+        }
     }
 
     /// A dictation made outside the app couldn't be pasted where it was spoken: says so, and where its words are kept.
@@ -142,5 +166,23 @@ impl Backend {
     /// The Speech Recognition prompt (only while undecided); whether it's granted.
     pub async fn request_apple_speech_access(&self) -> ApiResult<bool> {
         Ok(request_apple_speech_access(self.inner.apple_speech.as_ref()).await?)
+    }
+}
+
+/// A dictation's band levels as they're measured. Read with `next_levels`; a reader that falls behind gets only the
+/// newest reading.
+pub struct DictationLevelsStream {
+    receiver: watch::Receiver<Option<DictationLevels>>,
+}
+
+impl DictationLevelsStream {
+    /// The next reading newer than the last one read; None once the backend is gone.
+    pub async fn next_levels(&mut self) -> Option<DictationLevels> {
+        loop {
+            self.receiver.changed().await.ok()?;
+            if let Some(levels) = self.receiver.borrow_and_update().clone() {
+                return Some(levels);
+            }
+        }
     }
 }

@@ -3,25 +3,27 @@ import SwiftUI
 /// Dictation's voice indicator (the old app's Horizon): a full-width glowing line that opens into copper ribbons with
 /// your voice, gathers into a teal core while the words are transcribed, and shakes red when that fails. It draws back
 /// into its centre while a `VoicePill.transition` takes it away. Under Reduce Motion it only fades; while motion is
-/// held it draws one still frame (`Horizon.stillFrame`).
+/// held it draws one still frame (`Horizon.stillFrame`). It reads `levels` on each frame it draws, so a new reading
+/// never re-renders the view.
 public struct HorizonView: View {
     public enum Stage: Sendable {
         case recording, processing, failed
     }
 
     private let stage: Stage
-    private let bands: [Float]
+    private let levels: HorizonLevels
     private let label: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
     @Environment(\.horizonPresent) private var present
-    /// Stepped inside the canvas each frame; a reference, so a frame sets no SwiftUI state.
-    @State private var field = HorizonField()
+    /// Stepped inside the canvas each frame; a reference, so a frame sets no SwiftUI state. Its field is made once, on
+    /// the first frame drawn, not each time the view is initialised.
+    @State private var model = Model()
 
-    /// `bands`: the loudness of each voice band, dBFS (low, mid, high); `label`: what it shows, for VoiceOver.
-    public init(stage: Stage, bands: [Float], label: String) {
+    /// `levels`: the newest loudness of each voice band; `label`: what it shows, for VoiceOver.
+    public init(stage: Stage, levels: HorizonLevels, label: String) {
         self.stage = stage
-        self.bands = bands
+        self.levels = levels
         self.label = label
     }
 
@@ -29,14 +31,14 @@ public struct HorizonView: View {
         TimelineView(.animation(paused: motionHeld)) { timeline in
             Canvas { context, size in
                 let input = HorizonField.Input(
-                    stage: stage, visible: present, bands: bands, reduceMotion: reduceMotion)
+                    stage: stage, visible: present, bands: levels.bands, reduceMotion: reduceMotion)
                 if motionHeld {
                     let still = HorizonField()
                     still.advance(by: Horizon.stillFrame, input)
                     HorizonPainter(field: still, context: context, width: size.width).draw()
                 } else {
-                    field.advance(to: timeline.date, input)
-                    HorizonPainter(field: field, context: context, width: size.width).draw()
+                    model.field.advance(to: timeline.date, input)
+                    HorizonPainter(field: model.field, context: context, width: size.width).draw()
                 }
             }
         }
@@ -46,6 +48,14 @@ public struct HorizonView: View {
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isImage)
+    }
+}
+
+extension HorizonView {
+    /// Holds the view's one `HorizonField`. `@State` builds its initial value on every init of the view and keeps only
+    /// the first, so the field itself is made lazily here, once.
+    fileprivate final class Model {
+        lazy var field = HorizonField()
     }
 }
 
@@ -235,15 +245,15 @@ private func mix(_ a: Color.Resolved, _ b: Color.Resolved, _ t: Double) -> Color
 }
 
 #Preview("Horizon") {
-    let speech: [Float] = [-18, -24, -32]
-    let silence: [Float] = []
+    let speech = HorizonLevels([-18, -24, -32])
+    let silence = HorizonLevels()
     VStack(spacing: 0) {
         ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
             VStack(spacing: 0) {
-                HorizonView(stage: .recording, bands: speech, label: "Recording")
-                HorizonView(stage: .recording, bands: silence, label: "Starting")
-                HorizonView(stage: .processing, bands: silence, label: "Transcribing")
-                HorizonView(stage: .failed, bands: silence, label: "Transcription failed")
+                HorizonView(stage: .recording, levels: speech, label: "Recording")
+                HorizonView(stage: .recording, levels: silence, label: "Starting")
+                HorizonView(stage: .processing, levels: silence, label: "Transcribing")
+                HorizonView(stage: .failed, levels: silence, label: "Transcription failed")
             }
             .padding(Spacing.medium)
             .background(Palette.page)

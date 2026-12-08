@@ -65,14 +65,14 @@
         ) async {
             await voice.toggleAnywhere()
             guard let id = client.state.dictationId else { return }
-            client.send(.dictationStateChanged(id: id, state: .starting, startedAt: Date()))
+            client.send(.dictationStateChanged(id: id, state: .starting, changedAt: Date()))
             try? await Task.sleep(for: .seconds(wake))
-            client.send(.dictationStateChanged(id: id, state: .recording, startedAt: Date()))
+            client.send(.dictationStateChanged(id: id, state: .recording, changedAt: Date()))
             let start = Date()
             while Date().timeIntervalSince(start) < speaking {
                 let elapsed = Date().timeIntervalSince(start)
                 let level = speech(at: elapsed)
-                client.send(.dictationBandsMeasured(id: id, bands: [level, level - 4, level - 12]))
+                client.sendLevels(DictationLevels(id: id, low: level, middle: level - 4, high: level - 12))
                 // A streaming model's words: firm behind, the newest still settling.
                 let said = sentence.prefix(Int(elapsed / wordEvery) + 1)
                 client.send(

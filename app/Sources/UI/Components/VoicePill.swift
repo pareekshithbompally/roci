@@ -54,7 +54,7 @@ public struct VoicePill: View {
     }
 
     private let phase: Phase
-    private let bands: [Float]
+    private let levels: HorizonLevels
     private let committed: String
     private let tentative: String
     private let liveLost: Bool
@@ -68,16 +68,16 @@ public struct VoicePill: View {
     /// The live words' full height, measured, so their scroll view is as tall as they are up to the cap.
     @State private var liveTextHeight = Typography.spokenLineHeight
 
-    /// `bands`: each voice band's loudness, dBFS; `committed` / `tentative`: the live words, firm and still settling;
+    /// `levels`: each voice band's newest loudness, read by the line as it draws; `committed` / `tentative`: the live words, firm and still settling;
     /// `liveLost`: the live words stopped and the recording will be transcribed instead; `elapsed`: seconds recorded;
     /// `label`: what the pill is doing, for VoiceOver; `onSend`: nil while a message can't go out.
     public init(
-        phase: Phase, bands: [Float], committed: String, tentative: String, liveLost: Bool = false,
+        phase: Phase, levels: HorizonLevels, committed: String, tentative: String, liveLost: Bool = false,
         elapsed: TimeInterval, label: String, words: Words, onCancel: @escaping () -> Void,
         onStop: @escaping () -> Void, onSend: (() -> Void)?
     ) {
         self.phase = phase
-        self.bands = bands
+        self.levels = levels
         self.committed = committed
         self.tentative = tentative
         self.liveLost = liveLost
@@ -111,7 +111,7 @@ public struct VoicePill: View {
                     }
                 }
                 .frame(width: Control.small, height: Control.small)
-                HorizonView(stage: stage, bands: bands, label: label)
+                HorizonView(stage: stage, levels: levels, label: label)
                     .frame(maxWidth: .infinity)
                 // The composer's control height, so the row never jumps as its end swaps.
                 ZStack(alignment: .trailing) {
@@ -276,7 +276,7 @@ let previewWords = VoicePill.Words(
 
 struct VoicePillPreview: View {
     let phase: VoicePill.Phase
-    var bands: [Float] = [-18, -24, -32]
+    var levels = HorizonLevels([-18, -24, -32])
     var committed = ""
     var tentative = ""
     var liveLost = false
@@ -286,7 +286,7 @@ struct VoicePillPreview: View {
         VStack(spacing: 0) {
             ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
                 VoicePill(
-                    phase: phase, bands: bands, committed: committed, tentative: tentative,
+                    phase: phase, levels: levels, committed: committed, tentative: tentative,
                     liveLost: liveLost, elapsed: 83, label: label, words: previewWords, onCancel: {}, onStop: {},
                     onSend: {}
                 )
@@ -315,7 +315,7 @@ struct VoicePillPreview: View {
 }
 
 #Preview("Voice pill starting") {
-    VoicePillPreview(phase: .starting, bands: [], label: "Starting")
+    VoicePillPreview(phase: .starting, levels: HorizonLevels(), label: "Starting")
 }
 
 #Preview("Voice pill transcribing") {

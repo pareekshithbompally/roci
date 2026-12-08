@@ -5,6 +5,7 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -50,6 +51,8 @@ struct Shared {
     /// The stream failed (refused or broke): no more audio goes to it, and the clip is the dictation.
     lost: Mutex<Option<String>>,
     on_lost: OnLost,
+    /// The dictation was cancelled: audio still queued is dropped, never fed.
+    cancelled: Arc<AtomicBool>,
 }
 
 impl Shared {
@@ -66,6 +69,10 @@ impl Shared {
     fn is_lost(&self) -> bool {
         self.lost.lock().is_some()
     }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
 }
 
 /// Where the microphone's slices go, and the task feeding them to the stream (it answers with the stream).
@@ -80,13 +87,15 @@ pub struct DictationCapture {
 }
 
 impl DictationCapture {
-    /// Record-then-transcribe: the clip is kept and transcribed whole at `finish`.
-    pub fn record(transcribe: TranscribeClip) -> Self {
+    /// Record-then-transcribe: the clip is kept and transcribed whole at `finish`. `cancelled`, once set, drops what's
+    /// still queued (the dictation's own cancel flag, so a cancel takes effect before its driver gets here).
+    pub fn record(transcribe: TranscribeClip, cancelled: Arc<AtomicBool>) -> Self {
         Self {
             shared: Arc::new(Shared {
                 clip: Mutex::default(),
                 lost: Mutex::default(),
                 on_lost: Arc::new(|| {}),
+                cancelled,
             }),
             transcribe,
             feeder: None,
@@ -95,7 +104,13 @@ impl DictationCapture {
 
     /// Feeds the microphone to one live stream (`open`) and reports the engine's own text as it comes; the dictation is
     /// the engine's final text. Call from the async runtime.
-    pub fn stream<F>(open: F, on_text: OnText, transcribe: TranscribeClip, on_lost: OnLost) -> Self
+    pub fn stream<F>(
+        open: F,
+        on_text: OnText,
+        transcribe: TranscribeClip,
+        on_lost: OnLost,
+        cancelled: Arc<AtomicBool>,
+    ) -> Self
     where
         F: Future<Output = Result<Arc<dyn LiveStream>>> + Send + 'static,
     {
@@ -103,6 +118,7 @@ impl DictationCapture {
             clip: Mutex::default(),
             lost: Mutex::default(),
             on_lost,
+            cancelled,
         });
         let (sender, mut slices) = mpsc::unbounded_channel::<Vec<f32>>();
         let worker = Arc::clone(&shared);
@@ -115,7 +131,7 @@ impl DictationCapture {
                 }
             };
             while let Some(pcm) = slices.recv().await {
-                let Some(stream) = live.as_ref().filter(|_| !worker.is_lost()) else {
+                let Some(stream) = live.as_ref().filter(|_| !worker.is_lost() && !worker.is_cancelled()) else {
                     continue;
                 };
                 match stream.feed(pcm).await {
@@ -182,8 +198,9 @@ impl DictationCapture {
         Ok(strip_non_speech(&(self.transcribe)(clip).await?))
     }
 
-    /// Ends capture and discards it.
+    /// Ends capture and discards it: audio still queued is dropped, not fed.
     pub async fn cancel(mut self) {
+        self.shared.cancelled.store(true, Ordering::SeqCst);
         if let Some(stream) = self.stop_feeding().await {
             stream.cancel().await;
         }
@@ -226,6 +243,7 @@ mod tests {
             Arc::new(|_| {}),
             clip_says("from the clip", calls.clone()),
             Arc::new(|| {}),
+            Arc::default(),
         );
         capture.feed_audio(&[0.0; 1_600]);
         assert_eq!(capture.finish().await.unwrap(), "Ship it Friday.");
@@ -250,7 +268,13 @@ mod tests {
             move || Ok(settled[3].into()),
         ));
         let calls = Arc::new(AtomicUsize::new(0));
-        let capture = DictationCapture::stream(opened(stream), Arc::new(|_| {}), clip_says("", calls), Arc::new(|| {}));
+        let capture = DictationCapture::stream(
+            opened(stream),
+            Arc::new(|_| {}),
+            clip_says("", calls),
+            Arc::new(|| {}),
+            Arc::default(),
+        );
         for _ in settled {
             capture.feed_audio(&[0.0; 1_600]);
         }
@@ -275,6 +299,7 @@ mod tests {
             Arc::new(move || {
                 told.fetch_add(1, Ordering::SeqCst);
             }),
+            Arc::default(),
         );
         capture.feed_audio(&[0.0; 1_600]);
         capture.feed_audio(&[0.0; 1_600]);
@@ -292,6 +317,7 @@ mod tests {
             Arc::new(|_| {}),
             clip_says("Ship it Friday.", calls.clone()),
             Arc::new(|| {}),
+            Arc::default(),
         );
         capture.feed_audio(&[0.0; 1_600]);
         assert_eq!(capture.finish().await.unwrap(), "Ship it Friday.");
@@ -300,7 +326,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_recorded_dictation_strips_the_engines_markers() {
-        let capture = DictationCapture::record(clip_says("[BLANK_AUDIO] hello <noise>", Arc::default()));
+        let capture =
+            DictationCapture::record(clip_says("[BLANK_AUDIO] hello <noise>", Arc::default()), Arc::default());
         capture.feed_audio(&[0.0; 16]);
         assert_eq!(capture.finish().await.unwrap(), "hello");
     }

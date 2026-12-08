@@ -432,16 +432,12 @@ pub enum Event {
         current: u64,
         total: u64,
     },
-    /// A dictation moved to `state` at `started_at_ms`.
+    /// A dictation moved to `state` at `changed_at` (Unix ms). Its band levels have their own stream
+    /// (`subscribe_dictation_levels`).
     DictationStateChanged {
         id: String,
         state: super::DictationState,
-        started_at_ms: i64,
-    },
-    /// A dictation's voice bands (low, middle, high) in dBFS, about 60 times a second while it records.
-    DictationBandsMeasured {
-        id: String,
-        bands: Vec<f32>,
+        changed_at: i64,
     },
     /// A dictation's live text moved on.
     DictationTextChanged {
@@ -578,18 +574,10 @@ impl From<core_events::Event> for Event {
                 current,
                 total,
             },
-            Core::DictationStateChanged {
-                id,
-                state,
-                started_at_ms,
-            } => Self::DictationStateChanged {
+            Core::DictationStateChanged { id, state, changed_at } => Self::DictationStateChanged {
                 id,
                 state: state.into(),
-                started_at_ms,
-            },
-            Core::DictationBandsMeasured { id, bands } => Self::DictationBandsMeasured {
-                id,
-                bands: bands.to_vec(),
+                changed_at,
             },
             Core::DictationTextChanged {
                 id,

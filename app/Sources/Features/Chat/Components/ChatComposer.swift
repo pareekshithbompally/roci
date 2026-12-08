@@ -17,16 +17,19 @@ struct ChatComposer: View {
     @State private var isDropTarget = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The pill is up in this chat's composer (only the chat that started the dictation shows it).
+    private var voiceUp: Bool { voice?.isShowing(in: model) == true }
+
     /// The box never unmounts: while dictating it fades flat and the pill rises over it, the two crossing over on
-    /// `Motion.Voice.soft…`. The caret comes back to the box once the pill has gone.
+    /// `Motion.Voice.soft…`. Hidden, it takes no keys: it loses the caret and can't get it back until the pill has gone,
+    /// then the caret comes back to it.
     var body: some View {
-        let voiceUp = voice?.isPillUp == true
         box
             .opacity(voiceUp ? Motion.Voice.faded.opacity : Motion.Voice.settled.opacity)
             .allowsHitTesting(!voiceUp)
             .accessibilityHidden(voiceUp)
             .overlay(alignment: .bottom) {
-                if let voice, voice.isPillUp {
+                if let voice, voiceUp {
                     pill(voice).transition(VoicePill.transition(exit: voice.exit, reduceMotion: reduceMotion))
                 }
             }
@@ -36,7 +39,10 @@ struct ChatComposer: View {
                 value: voiceUp
             )
             .onChange(of: voiceUp) { _, up in
-                if !up { focused = true }
+                focused = !up
+            }
+            .onChange(of: focused) { _, now in
+                if now, voiceUp { focused = false }
             }
     }
 
@@ -59,7 +65,7 @@ struct ChatComposer: View {
                 .focused($focused)
                 .onKeyPress(.return, phases: .down) { press in
                     guard !press.modifiers.contains(.shift) else { return .ignored }
-                    model.send()
+                    if !voiceUp { model.send() }
                     return .handled
                 }
                 .accessibilityIdentifier("chat.composer")
@@ -101,7 +107,7 @@ struct ChatComposer: View {
     private func pill(_ voice: VoiceViewModel) -> some View {
         TimelineView(.periodic(from: voice.startedAt ?? .now, by: Motion.clockTick)) { context in
             VoicePill(
-                phase: voice.phase, bands: voice.bands, committed: voice.committed, tentative: voice.tentative,
+                phase: voice.phase, levels: voice.levels, committed: voice.committed, tentative: voice.tentative,
                 liveLost: voice.liveLost, elapsed: voice.elapsed(at: context.date), label: voice.label,
                 words: VoiceCopy.words, onCancel: voice.cancel, onStop: { voice.stop(.box) },
                 onSend: model.isStreaming ? nil : { voice.stop(.send) })
