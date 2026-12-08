@@ -12,7 +12,7 @@ public enum Palette {
     public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
     public static let raised = role(light: Grey.g100, dark: Grey.g1000)
-    /// The composer and the voice pill (`floatingSurface`): solid, so nothing behind them (the landing glow, the
+    /// The composer (`floatingSurface`): solid, so nothing behind them (the landing glow, the
     /// conversation) shows through; set off the page by its ring and shadow.
     public static let bar = role(light: Grey.g50, dark: Grey.g1000)
     /// Chips, key caps and bubbles on a raised ground.

@@ -123,7 +123,7 @@ public struct VoicePill: View {
             }
         }
         .padding(.horizontal, Spacing.medium)
-        .padding(.vertical, Spacing.small)
+        .padding(.bottom, Spacing.xSmall)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -285,8 +285,7 @@ struct VoicePillPreview: View {
                     liveLost: liveLost, elapsed: 83, label: label, words: previewWords, onCancel: {}, onStop: {},
                     onSend: {}
                 )
-                .floatingSurface(cornerRadius: Radius.composer)
-                .padding(Spacing.medium)
+                .padding(.vertical, Spacing.medium)
                 .background(Palette.page)
                 .environment(\.colorScheme, scheme)
             }

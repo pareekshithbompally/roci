@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// The surface that floats over the page (the composer, the voice pill): a solid fill, a hairline ring and a soft
+    /// The surface that floats over the page (the composer): a solid fill, a hairline ring and a soft
     /// drop, so it stands off the page and nothing behind it shows through. `highlighted` rings it in copper (a drop
     /// target).
     public func floatingSurface(cornerRadius: CGFloat, highlighted: Bool = false) -> some View {

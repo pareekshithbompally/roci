@@ -97,7 +97,7 @@ struct ChatComposer: View {
         }
     }
 
-    /// The pill, on the composer's own floating surface so dictating reads as the box changing; Esc cancels.
+    /// The pill, on the page's ground so a conversation behind it never shows through its words; Esc cancels.
     private func pill(_ voice: VoiceViewModel) -> some View {
         TimelineView(.periodic(from: voice.startedAt ?? .now, by: VoiceViewModel.clockTick)) { context in
             VoicePill(
@@ -107,7 +107,7 @@ struct ChatComposer: View {
                 onSend: model.isStreaming ? nil : { voice.stop(.send) })
         }
         .fixedSize(horizontal: false, vertical: true)
-        .floatingSurface(cornerRadius: Radius.composer)
+        .background(Palette.page)
         .background {
             Button(action: voice.cancel) { EmptyView() }
                 .buttonStyle(.plain)
