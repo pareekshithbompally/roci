@@ -1,81 +1,95 @@
-# Agent flow: budget, planning, research
+# Agent flow: fewer tool calls, same right answers
 
-Status: proposed, 2026-12-08. Measure first (phase 0), then change the loop in the order below; the eval decides
-what stays.
+Status: M0 done 2026-12-08; M1 next.
 
-## Why
+## Goal
 
-Models burn through their tool calls, don't plan, and rush the answer. The loop (`crates/ai/src/agent/loop.rs`, on
-rig-agent per ADR 0013) has one phase: call tools until the model stops. Our only controls are a cap the model can't
-see and an "answer now" note. Today:
+The chat agent answers with the calls the question needs and no more, reuses what the chat already found, and never
+passes the user's call limit. Answers stay as correct as today.
 
-- **The cap can be passed.** `step_guard` checks between model calls, so every parallel call in one step runs.
-- **The model never sees its budget.**
-- **One repeated call turns tools off for the rest of the run**, which forces the rushed answer.
-- **The prompt says "One call at a time"**, so independent lookups run one after another and use up turns.
-- **Nothing asks for a plan or checks coverage before answering.**
+## How every milestone is checked
 
-## What other agents do (read 2026-12-08)
+One command, one set: `roci-cli --data <scratch> eval --model <provider::model> --runs 3` over
+`crates/cli/evals/agent/` (6 synthetic meetings, 10 questions, 3 with a follow-up turn). It reports per question:
+calls, excess (calls past what the turn needs), repeats, follow-up calls, facts found, seconds.
+
+A milestone is done when its exit numbers hold on the **median of 3 runs** and facts stay **20/20**. A change that
+misses its numbers is reverted, not tuned forever.
+
+Baseline (M0, `gemini-4-hydrogen`, 1 run; `docs/investigations/agent-eval-baseline.md`):
+
+| calls | excess | follow-up calls | `read` calls | hit the cap | facts |
+|---|---|---|---|---|---|
+| 60 | 31 | 8 | 32 | 2 questions | 20/20 |
+
+## Milestones
+
+### M0. Baseline: done
+`roci eval` exists; the numbers above are the baseline.
+
+### M1. Gemini chats with tools work with web search on
+**Problem:** web search is on by default, and Gemini then refuses every request that also carries our tools
+(`400 … include_server_side_tool_invocations`).
+**Change:** send what Gemini needs to combine its web search with function tools.
+**Exit:** the eval with web search **on** has 0 failed questions; facts 20/20.
+
+### M2. It stops when it has the answer
+**Problem:** it keeps searching after a result answers, and fans out to memories, todos, documents and knowledge
+unasked. A follow-up turn sometimes re-searches what the last turn found (`followup-hiring`: 7 calls).
+**Change:** the "How to work" prompt and `find`'s description, nothing else:
+- answer from what this chat already found before calling a tool;
+- search meetings unless the question names another source;
+- stop as soon as a result answers;
+- one meeting: 1–3 calls; several meetings: 4–8;
+- run independent lookups together (drop "One call at a time").
+
+**Exit:** excess ≤ 10, follow-up calls ≤ 2, no question at the cap.
+
+### M3. The call limit is enforced and the model sees it
+**Problem:** the limit is checked only between model calls, so a step with several calls runs past it; the model
+never knows how many it has left; one repeated call turns all tools off.
+**Change:**
+- each call past the limit is refused at dispatch (`DispatchAction::Deny`), so the model reads a refusal;
+- every model call carries "N of M tool calls left";
+- a repeated call returns the earlier result instead of turning tools off;
+- a reply stopped at the limit ends with a **Continue** button (same chat, a fresh limit).
+
+**Exit:** with the limit set to 3, no turn runs more than 3 calls, and each capped answer states what it found or
+says what is missing.
+
+### M4. `find` answers without a `read`
+**Problem:** 32 of 60 calls are `read`, mostly after a `find` whose result already held the fact.
+**Change:** `find` returns title, date and enough matching text per meeting to answer; a broad search asks to narrow.
+**Exit:** `read` calls ≤ 16 (half the baseline), excess no worse than M2.
+
+### M5. Small local models keep what the chat found
+**Problem:** past 70% of a small window, `context_fit` deletes earlier tool results; tools loaded with `tool_search`
+reset every turn; a failed reply's results are dropped. These cost little on Gemini but may on 4B local models.
+**First:** run the eval on one local model as its own baseline. Build only what that run shows:
+- a cut tool result becomes a one-line stub (tool, input, "removed for space") instead of disappearing;
+- tools loaded with `tool_search` stay loaded for the chat;
+- a failed reply's finished calls stay in the history.
+
+**Exit:** set from the local baseline: follow-up calls and excess at least halved, facts unchanged.
+
+## Not planned
+- A planning tool or plan checklist. Cline deprecated theirs and Goose made its own optional. Revisit only if
+  multi-meeting facts drop below 9/9 after M4.
+- Quick and Research modes, per-model prompt profiles, an LLM judge. Revisit after M5 with numbers.
+
+## Evidence
+
+**Saved chats** (read-only counts over the app's database, 2026-12-08): 45 chats, 84 replies, 73 calls. No exact
+repeats across turns. Earlier results were reused (ids from one turn's `find` fed the next turn's `read`).
+
+**Other agents** (read 2026-12-08):
 
 | Technique | Who | Source |
 |---|---|---|
 | Budget shown in context (`<turn-budget>taken/max</turn-budget>`); "continue?" at the cap | Goose | `crates/oi-kit-agent/src/max_turns.rs` |
-| Re-plan with "you have {remaining_steps} steps remaining"; one call with no tools when steps run out | smolagents | `src/smolagents/agents.py`, `prompts/toolcalling_agent.yaml` |
 | Over-limit calls get "Tool call limit exceeded…"; the model decides when to stop | LangChain v1 | `agents/middleware/tool_call_limit.py` |
-| Repeat detection plus a one-time nudge ("Repeating the exact same call again will not work") | OpenHands SDK | `sdk/conversation/stuck_detector.py` |
-| Hash of tool name and arguments, cycles of 1–5 calls; an LLM judge that tells loops from batches | Gemini CLI | `services/loopDetectionService.ts` |
-| Optional `update_plan`; "do not use plans for simple or single-step queries" | Codex CLI | `codex-rs/core/src/tools/handlers/plan_spec.rs` |
-| Plan checklist **deprecated**: "no longer providing enough additional benefit" | Cline | `docs/resources/deprecations.mdx` |
-| Effort scaling in the prompt (simple: 3–10 calls); start broad, then narrow | Anthropic | engineering/multi-agent-research-system |
+| Repeat detection with a one-time nudge | OpenHands SDK | `sdk/conversation/stuck_detector.py` |
+| Effort scaling in the prompt; start broad, then narrow | Anthropic | engineering/multi-agent-research-system |
 | Tools that need fewer calls: snippets, `response_format`, errors that point to a cheaper way | Anthropic, SWE-agent | engineering/writing-tools-for-agents; `tools/search/bin/search_dir` |
-| Hide tools by masking, not removing, so the KV cache holds | Manus | blog: Context Engineering for AI Agents |
-
-What this tells us: enforce the budget hard and show it to the model; keep planning light and optional (heavy
-checklists were dropped by the projects that tried them); the largest saving is in tool design.
-
-## What the saved chats show (2026-12-08)
-
-Read-only counts over the app's own database: 45 chats, 84 replies, 73 tool calls.
-
-- No exact repeat calls across turns, and no meeting, chat or document fetched again in a later turn. The model does
-  use earlier results: ids from one turn's `find` feed the next turn's `read`.
-- What feels like burnt calls is a widened search done one call at a time (7 `read`s in a row for one chart).
-- Three places where our code makes the model lose or redo work:
-  1. Tools loaded through `tool_search` reset every turn (`DeferredTools` is new per run), so the model has to search
-     for them again.
-  2. Past 70% of the window, `context_fit` deletes every earlier tool result outside the last 3 messages. On the
-     small local models (about half the replies) the model then has nothing to reuse.
-  3. A failed reply is left out of the history whole, tool results included.
-
-## Phases
-
-Each phase is measured against phase 0; it stays only if it cuts calls or raises coverage without hurting the other.
-
-### 0. Eval baseline
-`roci eval` on a scratch data folder: synthetic meetings (`crates/cli/evals/agent/`), questions of three kinds (no
-tools needed, one lookup, several meetings) and follow-up turns that should reuse the first turn's results. Per
-question it records calls, repeats, calls in follow-up turns, whether the cap was hit, time, tokens, and must-mention
-coverage (keyword match). No LLM judge yet.
-
-### 1. Keep what the chat already has
-- Tools revealed by `tool_search` stay loaded for the whole chat (rebuilt from `revealed_tools` in the stored results).
-- When `context_fit` must cut, an old tool result becomes a one-line stub (tool, input, "removed for space") instead
-  of disappearing, so the model knows what it already looked up.
-- A failed reply's finished tool calls stay in the history.
-
-### 2. A real budget
-- `on_dispatch` denies each call past the cap (`DispatchAction::Deny`), so parallel calls can't overshoot it.
-- Every model call carries "N of M tool calls left".
-- A repeated call returns the earlier result with a note instead of turning tools off.
-- A capped reply ends with **Continue** (fresh budget, same chat).
-
-### 3. Prompt
-Remove "One call at a time"; run independent lookups together. Effort scaling: one meeting 1–3 calls, several 4–8;
-stop once you can answer.
-
-### 4. Tools that need fewer calls
-`find` returns enough (title, date, snippets) to answer without `read` in most cases; broad searches ask to narrow;
-`read` takes a range.
-
-### 5. Light planning, only if phase 0–4 numbers still show rushed multi-meeting answers
-An optional `plan(steps)` tool, skipped for single lookups.
+| Optional plan tool, skipped for simple questions | Codex CLI | `codex-rs/core/src/tools/handlers/plan_spec.rs` |
+| Plan checklist deprecated: "no longer providing enough additional benefit" | Cline | `docs/resources/deprecations.mdx` |
