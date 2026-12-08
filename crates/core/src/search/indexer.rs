@@ -476,16 +476,15 @@ impl Indexer {
         Ok(vectors.and_then(|mut v| v.pop()))
     }
 
-    /// Meeting pieces matching `query`, by meaning and words, best first: the best of each meeting, or every matching piece
-    /// of `meeting_id` when given (a long meeting, or the one being recorded).
+    /// Meeting pieces matching `query`, by meaning and words, best first, in every meeting or only `within` these
+    /// (one meeting: a long one, or the one being recorded; several: the meetings of a date range).
     pub async fn search_meetings(
         &self,
         query: String,
         limit: usize,
-        meeting_id: Option<String>,
+        within: Option<Vec<String>>,
     ) -> Result<Vec<SearchHit>> {
         let vector = self.embed_query(&query).await?;
-        let within = meeting_id.map(|id| vec![id]);
         self.context
             .store
             .run_blocking(move |conn| index::search_meetings(conn, &query, vector.as_deref(), limit, within.as_deref()))

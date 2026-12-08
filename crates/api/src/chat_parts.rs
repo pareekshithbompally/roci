@@ -185,7 +185,10 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
             .unwrap_or_default(),
         usage: metadata.get("usage").and_then(Value::as_object).map(read_usage),
         tokens_per_second: metadata.get("tokensPerSecond").and_then(Value::as_f64),
-        call_limit_reached: metadata.get("callLimitReached").and_then(Value::as_bool).unwrap_or(false),
+        call_limit_reached: metadata
+            .get("callLimitReached")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }
 }
 

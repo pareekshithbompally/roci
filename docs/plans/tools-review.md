@@ -37,7 +37,10 @@ and attached meetings; `read`'s own copy of the cut is gone.
 **Failure:** `from_date` and `to_date` apply only to listing meetings without a query. "What did we decide about
 pricing last week?" sends a query and dates; the dates are silently dropped and results come from any time.
 **Change:** a meeting search keeps only meetings inside the dates, and its result says the range it searched.
-**Check:** a new date-scoped eval question that a dateless search answers wrongly. It is answered correctly.
+**Check:** a tool test: a dated search returns only the meetings inside its dates, and says the range. (Whether the
+model sends dates is its own choice; the eval's keyword check can't score "only these meetings".)
+**Done:** a dated search lists the range's meetings and searches within them (`Indexer::search_meetings` takes a list
+of meetings now), so meetings outside the range can't crowd out those inside it.
 
 ### T1. Tools found once stay loaded for the chat
 **Failure:** tools found with `tool_search` (charts, to-do changes, memory, connected apps) are forgotten at the next

@@ -19,7 +19,7 @@ impl Backend {
         Ok(self
             .inner
             .indexer
-            .search_meetings(query, to_usize(limit), meeting_id)
+            .search_meetings(query, to_usize(limit), meeting_id.map(|id| vec![id]))
             .await?)
     }
 

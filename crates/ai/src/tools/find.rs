@@ -128,8 +128,8 @@ impl AgentTool for FindTool {
                     "description": make_find_scopes(&self.data.app_name)
                 },
                 "query": { "type": "string", "minLength": 1, "description": "Words to look for: topics, names, keywords. Leave out to list the newest." },
-                "from_date": { "type": "string", "description": "meetings without a query: only those on or after this day, YYYY-MM-DD." },
-                "to_date": { "type": "string", "description": "meetings without a query: only those on or before this day, YYYY-MM-DD." },
+                "from_date": { "type": "string", "description": "meetings: only those on or after this day, YYYY-MM-DD, for a search or a list." },
+                "to_date": { "type": "string", "description": "meetings: only those on or before this day, YYYY-MM-DD, for a search or a list." },
                 "status": { "type": "string", "enum": STATUSES, "default": "open", "description": "todos: open (not done yet), done, or all." },
                 "document": { "type": "string", "minLength": 1, "description": "documents: search only this document (its document id, e.g. an attached file). Copy it exactly from the attached file's note or find in documents." },
                 "meeting_id": { "type": "string", "minLength": 1, "description": "todos: only this meeting's to-dos. meetings with a query: this meeting's passages that match (a long meeting, or the one being recorded). Copy it exactly from find in meetings." },
@@ -178,6 +178,28 @@ fn confidence_of(score: f64) -> &'static str {
     }
 }
 
+/// The meetings inside the input's dates (all when it has none).
+fn make_meeting_filter(input: &Input) -> ItemFilter {
+    ItemFilter {
+        kind: Some(ItemKind::Meeting),
+        since: input.from_date.as_deref().and_then(|d| start_of_day_ms(d, 0)),
+        until: input.to_date.as_deref().and_then(|d| start_of_day_ms(d, 1)),
+        ..ItemFilter::default()
+    }
+}
+
+/// " from 2026-11-01 to 2026-11-30" when the input has dates, so a result says which range it covers; empty without.
+fn describe_range(input: &Input) -> String {
+    if input.from_date.is_none() && input.to_date.is_none() {
+        return String::new();
+    }
+    format!(
+        " from {} to {}",
+        input.from_date.as_deref().unwrap_or("the first"),
+        input.to_date.as_deref().unwrap_or("today")
+    )
+}
+
 fn one_line(text: &str) -> String {
     text.replace('\n', " ")
 }
@@ -192,20 +214,39 @@ impl FindTool {
         };
         match &input.meeting_id {
             Some(id) => self.search_within_meeting(id, query, input.count()).await,
-            None => self.search_meetings(query, input.count()).await,
+            None => self.search_meetings(query, input).await,
         }
     }
 
-    async fn search_meetings(&self, query: &str, count: usize) -> Result<ToolResult> {
+    /// The meetings that match, best first; with dates, only meetings inside them (searched within, so none outside
+    /// the range crowds them out).
+    async fn search_meetings(&self, query: &str, input: &Input) -> Result<ToolResult> {
+        let count = input.count();
+        let range = describe_range(input);
+        let within = if input.from_date.is_some() || input.to_date.is_some() {
+            let ids = self.list_meeting_ids(input).await?;
+            if ids.is_empty() {
+                return Ok(ok_counted(format!("No meetings{range}."), 0));
+            }
+            Some(ids)
+        } else {
+            None
+        };
         let results = self
             .data
             .indexer
-            .search_meetings(query.to_owned(), count * PASSAGES_PER_MEETING * PASSAGE_OVERFETCH, None)
+            .search_meetings(
+                query.to_owned(),
+                count * PASSAGES_PER_MEETING * PASSAGE_OVERFETCH,
+                within,
+            )
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         if results.is_empty() {
             return Ok(ok_counted(
-                "No meetings match that search. Try other words, or find meetings without a query to list them by date.",
+                format!(
+                    "No meetings{range} match that search. Try other words, or find meetings without a query to list them by date."
+                ),
                 0,
             ));
         }
@@ -235,7 +276,7 @@ impl FindTool {
                 snippet: Some(one_line(&take_chars(&r.chunk_text, MAX_SNIPPET_CHARS))),
             })
             .collect();
-        let mut lines = vec![format!("Found {} relevant meeting(s):\n", hits.len())];
+        let mut lines = vec![format!("Found {} relevant meeting(s){range}:\n", hits.len())];
         for (i, (r, m)) in hits.iter().zip(&meetings).enumerate() {
             lines.push(format!(
                 "{}. \"{}\" ({}) | Relevance: {}",
@@ -281,7 +322,7 @@ impl FindTool {
         let results = self
             .data
             .indexer
-            .search_meetings(query.to_owned(), count, Some(meeting_id.to_owned()))
+            .search_meetings(query.to_owned(), count, Some(vec![meeting_id.to_owned()]))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         let Some(first) = results.first() else {
@@ -321,14 +362,26 @@ impl FindTool {
         ))
     }
 
+    /// Every meeting inside the input's dates, by id.
+    async fn list_meeting_ids(&self, input: &Input) -> Result<Vec<String>> {
+        let filter = make_meeting_filter(input);
+        Ok(self
+            .data
+            .store
+            .run_blocking(move |conn| list_items(conn, None, u32::MAX, &filter))
+            .await
+            .map_err(|e| core_error(FIND_TOOL, e))?
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Meeting(m) => Some(m.id.0),
+                Item::Chat(_) => None,
+            })
+            .collect())
+    }
+
     async fn list_meetings(&self, input: &Input) -> Result<ToolResult> {
         let count = input.count();
-        let filter = ItemFilter {
-            kind: Some(ItemKind::Meeting),
-            since: input.from_date.as_deref().and_then(|d| start_of_day_ms(d, 0)),
-            until: input.to_date.as_deref().and_then(|d| start_of_day_ms(d, 1)),
-            ..ItemFilter::default()
-        };
+        let filter = make_meeting_filter(input);
         // One more than asked, so the reply can say there are more.
         let limit = u32::try_from(count + 1).unwrap_or(u32::MAX);
         let found: Vec<(String, String, i64)> = self
@@ -343,15 +396,7 @@ impl FindTool {
                 Item::Chat(_) => None,
             })
             .collect();
-        let range = if input.from_date.is_some() || input.to_date.is_some() {
-            format!(
-                " from {} to {}",
-                input.from_date.as_deref().unwrap_or("the first"),
-                input.to_date.as_deref().unwrap_or("today")
-            )
-        } else {
-            String::new()
-        };
+        let range = describe_range(input);
         if found.is_empty() {
             return Ok(ok_counted(format!("No meetings{range}."), 0));
         }
@@ -859,27 +904,54 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn searches_meetings_by_words_without_an_embedding_model() {
-        let data = open_test_data();
-        insert_meeting(&data.store, "m1", "Budget review", 1_000);
+    /// Indexes one transcript passage of meeting `id`, searchable by its words.
+    fn index_passage(data: &ToolData, id: &'static str, text: &'static str) {
         data.store
-            .run_now(|conn| {
+            .run_now(move |conn| {
                 roci_core::search::index::append_chunks(
                     conn,
-                    "m1",
+                    id,
                     &[roci_core::search::ChunkData {
                         chunk_index: 0,
-                        chunk_text: "We agreed the marketing budget".into(),
+                        chunk_text: text.into(),
                         chunk_type: "transcript".into(),
                         start_pos: Some(0),
-                        end_pos: Some(30),
+                        end_pos: None,
                         page: None,
                         embedding: None,
                     }],
                 )
             })
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_dated_meeting_search_keeps_to_its_dates() {
+        let data = open_test_data();
+        let nov_2 = start_of_day_ms("2026-11-02", 0).unwrap();
+        let nov_30 = start_of_day_ms("2026-11-30", 0).unwrap();
+        insert_meeting(&data.store, "early", "Kickoff", nov_2);
+        insert_meeting(&data.store, "late", "Status", nov_30);
+        index_passage(&data, "early", "The pricing decision was to hold list price");
+        index_passage(&data, "late", "The pricing decision is unchanged");
+        let tool = FindTool::new(data);
+        let dated = json!({"in": "meetings", "query": "pricing decision", "from_date": "2026-11-20"});
+        let out = find(&tool, dated).await;
+        assert!(
+            out.content.starts_with("Found 1 relevant meeting(s) from 2026-11-20 to today:"),
+            "{}",
+            out.content
+        );
+        assert!(out.content.contains("Meeting ID: late") && !out.content.contains("Meeting ID: early"));
+        let empty = json!({"in": "meetings", "query": "pricing", "from_date": "2026-12-20"});
+        assert_eq!(find(&tool, empty).await.content, "No meetings from 2026-12-20 to today.");
+    }
+
+    #[tokio::test]
+    async fn searches_meetings_by_words_without_an_embedding_model() {
+        let data = open_test_data();
+        insert_meeting(&data.store, "m1", "Budget review", 1_000);
+        index_passage(&data, "m1", "We agreed the marketing budget");
         let tool = FindTool::new(data);
         let out = find(&tool, json!({"in": "meetings", "query": "marketing budget"})).await;
         assert!(
