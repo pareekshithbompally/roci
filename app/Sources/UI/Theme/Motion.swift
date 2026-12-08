@@ -129,6 +129,8 @@ extension Motion {
         public static let faded = Pose(opacity: 0)
         /// The HUD away: shrunk into its centre and clear.
         public static let hudHidden = Pose(opacity: 0, scale: 0.6)
+        /// The HUD's line while the microphone isn't live yet: at rest and dim, so speaking waits for it to wake.
+        public static let hudWaitingOpacity = 0.4
         /// A beat at the line's end: in from the right, out to the left.
         public static let beatEnterFrom = Pose(opacity: 0, x: 6)
         public static let beatLeaveTo = Pose(opacity: 0, x: -4)
@@ -144,6 +146,10 @@ extension Motion {
             public static let empty = 1.0
             public static let failed = 1.1
             public static let cancelled = 0.0
+            /// The HUD after dictating into another app: its check once the words landed, and its note when they were
+            /// kept instead (long enough to read).
+            public static let pasted = 0.6
+            public static let kept = 1.6
         }
 
         /// The live words show at most this many lines, the oldest fading out at the top.

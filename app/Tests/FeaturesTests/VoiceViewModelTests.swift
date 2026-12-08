@@ -163,6 +163,9 @@ import Testing
             await until { client.state.calls.contains("noteDictationUnpasted") }
             #expect(inserter.inserted == ["Dictated text"])
             #expect(client.state.calls.contains("noteDictationUnpasted") == (outcome != .pasted))
+            // The HUD stays up to show where the words went.
+            #expect(voice.delivered == outcome)
+            #expect(voice.isHUDUp)
         }
     }
 

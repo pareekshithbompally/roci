@@ -127,5 +127,22 @@ columns, and a 1100 pt window left the text about 500 pt. A dictation opens in p
   and P628–P629 in `docs/parity.md`.
 - **Done:** builds and tests pass. A failed paste's notice opens its dictation.
 
+## Baseline (2026-12-08): done, then frozen
+Dictate anywhere stops here; anything past it is new work, not a fix.
+1. ⌥⇧D starts, ⌥⇧D stops and pastes, Esc cancels, from any app.
+2. Words land at the cursor, or stay on the clipboard and in Dictations with a notice; nothing is lost.
+3. The user's clipboard comes back, back-to-back pastes included (Hex's generation guard).
+4. No clipped words: Stop keeps a 200–600 ms tail; listening starts at real first audio (above −70 dBFS or 2.5 s).
+5. Secure input and missing permissions never paste blindly.
+6. The HUD: native glass, the composer's line in miniature, one spring, clean in light and dark.
+7. The HUD says when to speak: the line rests dim until the microphone is live.
+8. The HUD says what happened: a check once pasted; "Copied · in Dictations" when kept.
+
+Parked, not planned: start and stop sounds, the notch island, re-homing the HUD across Spaces, pre-roll (needs the
+microphone always open), live text in the HUD, hover controls, Chromium's dropped ⌘V.
+
+Owner's one-time check: TextEdit, Chrome, Slack, Terminal, a password field, two dictations back to back, AirPods,
+light and dark, and a Space switch mid-dictation (the HUD should follow).
+
 ## Open
 - Chromium 155–156 drop ⌘V on a race (Hex `paste/macos/chromium.rs`). Add the typed fallback only if we see it.

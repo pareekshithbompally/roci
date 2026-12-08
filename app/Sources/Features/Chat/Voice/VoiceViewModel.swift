@@ -51,6 +51,8 @@ public final class VoiceViewModel {
     public private(set) var startedAt: Date?
     /// How the last dictation ended; nil while it runs.
     public private(set) var ending: DictationEnding?
+    /// Where the last dictation into another app went, once its paste is settled; the HUD shows it before it leaves.
+    public private(set) var delivered: InsertOutcome?
     /// The microphone is taken: the window asks whether to switch.
     public private(set) var micSwitch: MicSwitch?
     /// A dictation that couldn't start: the window shows it with its way out.
@@ -82,6 +84,15 @@ public final class VoiceViewModel {
     public var isPillUp: Bool { isActive && surface == .composer }
     /// The HUD is up over other apps.
     public var isHUDUp: Bool { isActive && surface == .hud }
+
+    /// How the HUD ends: a check once the words landed, where they're kept when they couldn't.
+    public var hudOutcome: DictationHUD.Outcome? {
+        switch delivered {
+        case .pasted: .pasted
+        case .unpasted: .kept(note: VoiceCopy.kept)
+        case nil: nil
+        }
+    }
 
     /// A dictation into another app is listening or transcribing: Esc cancels it from anywhere.
     public var isCapturingAnywhere: Bool { isCapturing && surface == .hud }
@@ -129,6 +140,7 @@ public final class VoiceViewModel {
         id = nil
         intent = .box
         ending = nil
+        delivered = nil
         phase = .starting
         bands = []
         committed = ""
@@ -216,34 +228,44 @@ public final class VoiceViewModel {
         lastId = id ?? lastId
         id = nil
         self.ending = ending
+        var awaitsPaste = false
         switch ending {
         case .box, .send:
-            deliver(text, dictation: finished, send: ending == .send)
+            awaitsPaste = deliver(text, dictation: finished, send: ending == .send)
             phase = .done
         case .empty: phase = .empty
         case .failed: phase = .failed
         case .cancelled: break
         }
         destination = nil
-        hold(Self.hold(ending))
+        // A paste into another app holds the HUD until it's settled, then shows where the words went (`delivered`).
+        if !awaitsPaste { hold(Self.hold(ending)) }
     }
 
     /// The words go where the dictation was started: into its chat (sent, for Send), or pasted into its app. Words
-    /// that can't be pasted are kept (the clipboard, Dictations) and the backend's notice says where.
-    private func deliver(_ text: String, dictation: String?, send: Bool) {
+    /// that can't be pasted are kept (the clipboard, Dictations) and the backend's notice says where. True when the
+    /// ending waits for the paste.
+    private func deliver(_ text: String, dictation: String?, send: Bool) -> Bool {
         switch destination {
         case .chat(let chat):
             chat.appendDictation(text)
             if send { chat.send() }
+            return false
         case .app(let target):
-            guard let inserter else { return }
+            guard let inserter else { return false }
             Task {
-                if case .unpasted = await inserter.insert(text, into: target), let dictation {
+                let outcome = await inserter.insert(text, into: target)
+                if case .unpasted = outcome, let dictation {
                     client.noteDictationUnpasted(id: dictation, text: text)
                 }
+                // A dictation started since owns the HUD now.
+                guard ending != nil, lastId == dictation else { return }
+                delivered = outcome
+                hold(outcome == .pasted ? Motion.Voice.Hold.pasted : Motion.Voice.Hold.kept)
             }
+            return true
         case nil:
-            break
+            return false
         }
     }
 

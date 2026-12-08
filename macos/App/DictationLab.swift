@@ -11,8 +11,9 @@
     /// model (`anomalyco/hex` `src/rune_ui/hud_lab.rs`).
     @MainActor
     enum DictationLab {
-        /// How often the lab sends voice levels, s (the backend's band rate).
+        /// How often the lab sends voice levels, s (the backend's band rate), and how long the microphone takes to wake.
         private static let frame = 1.0 / 60
+        private static let wake = 0.8
 
         static func run() -> Never {
             // Each line out as it's printed, so a recorder reading it gets the HUD's rectangle at once.
@@ -23,7 +24,8 @@
             if CommandLine.arguments.contains("--dark") { app.appearance = NSAppearance(named: .darkAqua) }
             let client = MockClient()
             client.update { $0.dictationWaitsInTranscribing = true }
-            let voice = VoiceViewModel(client: client, system: PreviewSystemServices(), inserter: PreviewTextInserter())
+            let inserter = PreviewTextInserter()
+            let voice = VoiceViewModel(client: client, system: PreviewSystemServices(), inserter: inserter)
             let panel = DictationPanel(voice: voice)
             let backdrop = makeBackdrop(around: panel.frame)
             backdrop.orderFrontRegardless()
@@ -32,9 +34,13 @@
                 let top = (NSScreen.screens.first?.frame.maxY ?? rect.maxY) - rect.maxY
                 print("hud-rect \(Int(rect.minX)),\(Int(top)),\(Int(rect.width)),\(Int(rect.height))")
                 try? await Task.sleep(for: .seconds(1))
-                print("take speak")
+                print("take pasted")
                 await take(client, voice, speaking: 2.5, working: 1.2, ending: .box)
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(1.6))
+                print("take kept")
+                inserter.outcome = .unpasted(.notRead)
+                await take(client, voice, speaking: 1.2, working: 0.8, ending: .box)
+                try? await Task.sleep(for: .seconds(2.4))
                 print("take fail")
                 await take(client, voice, speaking: 1.2, working: 0.8, ending: .failed)
                 try? await Task.sleep(for: .seconds(1.6))
@@ -48,13 +54,16 @@
             exit(0)
         }
 
-        /// One dictation: it listens for `speaking` s to a voice, then works for `working` s and ends with `ending` (a
-        /// cancel ends it at once).
+        /// One dictation: the microphone wakes after a moment (as a headset's does), it listens for `speaking` s to a
+        /// voice, then works for `working` s and ends with `ending` (a cancel ends it at once).
         private static func take(
             _ client: MockClient, _ voice: VoiceViewModel, speaking: Double, working: Double, ending: DictationEnding
         ) async {
             await voice.toggleAnywhere()
             guard let id = client.state.dictationId else { return }
+            client.send(.dictationStateChanged(id: id, state: .starting, startedAt: Date()))
+            try? await Task.sleep(for: .seconds(wake))
+            client.send(.dictationStateChanged(id: id, state: .recording, startedAt: Date()))
             let start = Date()
             while Date().timeIntervalSince(start) < speaking {
                 let level = speech(at: Date().timeIntervalSince(start))

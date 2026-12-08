@@ -84,17 +84,19 @@ private struct DictationHUDHost: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        DictationHUD(isUp: isUp, phase: voice.phase, bands: voice.bands, label: voice.label)
-            .frame(width: DictationPanel.size.width, height: DictationPanel.size.height)
-            .preferredColorScheme(appearance.colorScheme)
-            .onChange(of: voice.isHUDUp) { _, up in
-                if up { onShow() }
-                withAnimation(Motion.Voice.animation(Motion.Voice.morph, reduceMotion: reduceMotion)) {
-                    isUp = up
-                } completion: {
-                    // A dictation started again while this one left keeps the panel.
-                    if !up, !voice.isHUDUp { onGone() }
-                }
+        DictationHUD(
+            isUp: isUp, phase: voice.phase, bands: voice.bands, label: voice.label, outcome: voice.hudOutcome
+        )
+        .frame(width: DictationPanel.size.width, height: DictationPanel.size.height)
+        .preferredColorScheme(appearance.colorScheme)
+        .onChange(of: voice.isHUDUp) { _, up in
+            if up { onShow() }
+            withAnimation(Motion.Voice.animation(Motion.Voice.morph, reduceMotion: reduceMotion)) {
+                isUp = up
+            } completion: {
+                // A dictation started again while this one left keeps the panel.
+                if !up, !voice.isHUDUp { onGone() }
             }
+        }
     }
 }

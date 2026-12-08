@@ -9,6 +9,8 @@ enum VoiceCopy {
     static let switchMic = String(localized: "Switch")
     static let openSettings = String(localized: "Open Settings")
     static let openSystemSettings = String(localized: "Open System Settings")
+    /// The HUD's note when words dictated into another app couldn't be pasted.
+    static let kept = String(localized: "Copied · in Dictations")
 
     static let words = VoicePill.Words(
         placeholder: String(localized: "Listening…"), transcribing: String(localized: "Transcribing…"),
