@@ -1,6 +1,7 @@
 # Built-in tools: reliability review
 
-Status: proposed, 2026-12-08. Follows `docs/plans/agent-flow.md` (M0–M5 done).
+Status: done 2026-12-08 (R1, F1, T1, C1, F2, F3; history kept append-only). Open: an app tool revealed mid-reply on
+Claude Haiku 5.5 (ADR 0013). Follows `docs/plans/agent-flow.md` (M0–M5 done).
 
 ## Scope
 

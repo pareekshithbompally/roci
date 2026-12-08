@@ -1,5 +1,13 @@
 # Agent eval baseline (2026-12-08)
 
+## Final, all fixes in (2026-12-08)
+
+| Model | Runs | Calls | Follow-up calls | Reads | Facts | Failed |
+|---|---|---|---|---|---|---|
+| Gemini 4 Hydrogen | median of 3 | **25** (55 at the start) | **0** | 14 | 20/20 every run | 0 |
+| Claude Haiku 5.5 | 1 | 14 | 1 | 1 | 20/20 | 0 |
+| GPT-6.2 Sol | 1 | 11 | 1 | 0 | 20/20 | 0 |
+
 ## Other models (2026-12-08, after the tools review)
 
 Same set, 1 run each, from the build with the steady tool list: **Claude Haiku 5.5: 14 calls, 1 follow-up call, facts
