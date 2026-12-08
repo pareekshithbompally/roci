@@ -21,10 +21,10 @@ public enum MarkdownStyle: Sendable {
     /// The extra room before and after a list, beyond the block gap (Claude: 18.5 pt before, 29.5 pt after, ink to ink).
     var listLead: CGFloat { self == .prose ? Spacing.xSmall : 0 }
     var listTrail: CGFloat { self == .prose ? Spacing.large : 0 }
-    /// Section headings (levels 1 and 2) a step above the text, the rest at the body's next step; an aside's headings
-    /// stay its own size, so it never out-shouts the answer.
+    /// Major headings (levels 1 and 2) a step above the text, the rest at the text's own size, all emphasized; an
+    /// aside's headings stay its own size, so it never out-shouts the answer.
     func headingFont(level: Int) -> Font {
         guard self == .prose else { return font.weight(Typography.strongWeight) }
-        return level <= 2 ? Typography.title2 : Typography.title3
+        return level <= 2 ? Typography.proseHeading : Typography.proseStrong
     }
 }

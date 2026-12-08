@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Text styles: the old app's macOS scale (docs/design-system.md §3). Line spacing is the extra space that brings a
-/// style to its line height.
+/// Text styles: the old app's macOS scale (docs/design-system.md §3), weighted as macOS weights its own text styles
+/// (`NSFont.preferredFont(forTextStyle:)`): a style is regular, and emphasis takes the style's emphasized weight
+/// (semibold for body sizes and Title 3). Line spacing is the extra space that brings a style to its line height.
 public enum Typography {
     /// A small label that must hold its own at its size (a badge, a code block's language).
     public static let mediumWeight = Font.Weight.medium
@@ -18,16 +19,19 @@ public enum Typography {
     public static let proseSize: CGFloat = 14
     /// Replies, the composer, user bubbles: 14 on a 22 line.
     public static let prose = Font.system(size: proseSize)
-    /// Strong text at the prose size: a table's header row.
+    /// Strong text at the prose size: a table's header row, a reply's minor heading.
     public static let proseStrong = Font.system(size: proseSize, weight: strongWeight)
+    /// A reply's major heading: Title 3 emphasized (15, semibold), one step above the prose, as Claude's are.
+    public static let proseHeading = Font.system(size: 15, weight: strongWeight)
     public static let proseLineSpacing: CGFloat = 5
     /// Thinking and other asides: 12 at about 1.45.
     public static let asideLineSpacing: CGFloat = 3
     public static let title3 = Font.system(size: 15, weight: strongWeight)
     public static let title2 = Font.system(size: 17, weight: strongWeight)
     public static let title1 = Font.system(size: 22, weight: strongWeight)
-    /// The landing greeting: 26 on a 32 line.
-    public static let greeting = Font.system(size: 26, weight: strongWeight)
+    /// The landing greeting: macOS's Large Title, 26 on a 32 line, regular as macOS draws it (it greets; it isn't a
+    /// heading).
+    public static let greeting = Font.system(size: 26)
     /// Live dictation: the words as they're spoken, larger than the reply they'll become (title2 regular, 17 on 26).
     public static let spoken = Font.system(size: 17)
     public static let spokenLineHeight: CGFloat = 26
