@@ -1,8 +1,9 @@
 //! A turn's tool-call budget (docs/plans/agent-flow.md, M3). Each call is checked as it is dispatched: it runs, or it is
 //! refused as a repeat of an earlier call (its result is already in the history) or as past the limit, so calls made at
-//! once in one step can't pass the limit. Each model call carries how many calls are used; once the limit is spent the
-//! next model call has tools off (`tool_choice: none`) and the "answer now" note goes last, after the tool results, so
-//! the cached prompt prefix is kept.
+//! once in one step can't pass the limit. Each tool result that ran carries how many calls are used: inside the result
+//! it stays in the history, which only grows within a reply (a thinking model's earlier blocks are bound to everything
+//! before them; Anthropic, "prefix checks"). Once the limit is spent the next model call has tools off
+//! (`tool_choice: none`) and the "answer now" note goes last, after the tool results, so the cached prompt prefix is kept.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -77,15 +78,10 @@ impl CallBudget {
         self.used >= self.max
     }
 
-    /// The request with "N of M tool calls used" as its last message, once a call has run and while tools are on.
-    pub fn append_note(&self, request: &CompletionRequest) -> CompletionRequest {
-        let mut request = request.clone();
-        if self.used > 0 && !self.is_spent() {
-            request
-                .chat_history
-                .push(Arc::new(Message::user(make_budget_note(self.used, self.max))));
-        }
-        request
+    /// "N of M tool calls used" for the result of a call that ran, while tools stay on; none once the limit is spent
+    /// (the final note says so instead).
+    pub fn read_note(&self) -> Option<String> {
+        (self.used > 0 && !self.is_spent()).then(|| make_budget_note(self.used, self.max))
     }
 }
 
@@ -130,17 +126,14 @@ mod tests {
 
     // T2 The budget note shows once a call ran and while tools are on; the final note goes last.
     #[test]
-    fn notes_go_last_as_user_messages() {
+    fn notes_show_while_tools_are_on_and_the_final_note_goes_last() {
         let request = CompletionRequest::new(Message::user("tool results"));
         let mut budget = CallBudget::new(2);
-        assert_eq!(budget.append_note(&request), request);
+        assert_eq!(budget.read_note(), None);
         budget.check_call("find", &json!({"q": "a"}));
-        assert_eq!(
-            budget.append_note(&request).chat_history.last().map(|m| m.as_ref()),
-            Some(&Message::user(make_budget_note(1, 2)))
-        );
+        assert_eq!(budget.read_note(), Some(make_budget_note(1, 2)));
         budget.check_call("find", &json!({"q": "b"}));
-        assert_eq!(budget.append_note(&request), request);
+        assert_eq!(budget.read_note(), None);
         assert_eq!(
             append_final_answer(&request).chat_history.last().map(|m| m.as_ref()),
             Some(&Message::user(FINAL_ANSWER_PROMPT))

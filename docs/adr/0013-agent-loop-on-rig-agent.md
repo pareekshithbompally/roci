@@ -23,3 +23,16 @@ rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a 
 - Once the limit is spent, the next model call has tools off and the "answer now" note, as before. For a request that
   sets its own `toolConfig` (Gemini with web search), tools go off inside that config: Rig refuses a tool choice beside it.
 - The turn cap is `max_tool_calls * 2 + 1`, room for one refused call per run call.
+
+## Amendment, 2026-12-08: the budget note rides in the tool result; a reply's history is append-only
+- A thinking model's blocks are bound to everything before them: system, tools and earlier messages (Anthropic,
+  "prefix checks": "Changing, inserting, moving, or deleting an earlier message counts"). The "Tool calls used: N of
+  M" note was added at dispatch, so it was never in Rig's history and the next call's prefix lost it: Claude Haiku 5.5
+  rejected the request with a 400 after a reply's second tool step.
+- The note now joins the result of each call that ran (`on_outcome`, `OutcomeAction::Replace`), where Rig keeps it.
+  Within a reply each request's history is the one before plus what came since (tested). Only the final "answer now"
+  note is still added at dispatch: nothing follows it in the reply.
+- Rig 0.47.1 protects models its catalog marks `binds_context` (it asks Anthropic to `drop_block` mismatched blocks):
+  Opus 5 and 5.5, Sonnet 5.5, Fable. Its catalog doesn't mark Haiku 5.5, so for Haiku nothing may edit a reply's
+  history. Still editing it, and open: a connected app's tool revealed mid-reply changes the tool list; `context_fit`
+  trims history past 70% of the window.

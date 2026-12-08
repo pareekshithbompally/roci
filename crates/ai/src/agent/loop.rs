@@ -28,13 +28,14 @@ use rig_agent::run::RequestPatch;
 use rig_agent::streaming::{Item, Part, PartKind, StreamEvent};
 use rig_core::DynModel;
 use rig_core::completion::{FinishReason, ProviderToolDefinition};
-use rig_core::effect::EffectKind;
+use rig_core::effect::{Answered, EffectKind};
 use rig_core::error::{ErrorKind, ErrorReport, ProviderError};
 use rig_core::message::{
     AssistantContent, AssistantMessage, AudioMediaType, DocumentMediaType, ImageMediaType, Message, MimeType,
     SourceLocation, ToolName, ToolResult as RigToolResult, ToolResultContent, UserContent, VideoMediaType,
 };
 use rig_core::operation::Completion;
+use rig_core::tool::ToolOutput;
 use roci_core::models::registry::spine::Modality;
 use roci_core::search::Indexer;
 use roci_core::sessions::chats::ChatMessageRow;
@@ -645,13 +646,11 @@ impl AgentHook for ChatRules {
                 } else {
                     self.settings.apply_options(original.clone())
                 };
-                let state = self.state.lock();
-                if state.final_turns.contains(&event.turn) {
+                // Only the final call gets a note here: nothing follows it in the reply, so no later call replays a
+                // history without it. Every other note travels inside a tool result.
+                if self.state.lock().final_turns.contains(&event.turn) {
                     request = append_final_answer(&request);
-                } else if let Some(budget) = &state.budget {
-                    request = budget.append_note(&request);
                 }
-                drop(state);
                 if &request == original {
                     return DispatchAction::Proceed;
                 }
@@ -705,8 +704,26 @@ impl AgentHook for ChatRules {
         if result.meta.tool_name.is_empty() {
             result.meta.tool_name = name.to_owned();
         }
-        self.state.lock().results.insert(call_id, result);
-        OutcomeAction::Proceed
+        let mut state = self.state.lock();
+        let note = if skipped {
+            None
+        } else {
+            state.budget.as_ref().and_then(CallBudget::read_note)
+        };
+        state.results.insert(call_id, result);
+        drop(state);
+        // The budget note joins the result the model reads (the app's copy stays as the tool gave it), so it stays in
+        // the history: a request's history is always a prefix of the next one's.
+        let (Some(note), Some(answer)) = (note, event.tool_result()) else {
+            return OutcomeAction::Proceed;
+        };
+        let Some(text) = answer.output().as_text() else {
+            return OutcomeAction::Proceed;
+        };
+        let noted = answer
+            .clone()
+            .with_output(ToolOutput::text(format!("{text}\n\n{note}")));
+        OutcomeAction::Replace(Ok(Answered::ToolResult { result: noted }))
     }
 
     async fn on_model_turn_finished(&self, _ctx: &HookContext, event: ModelTurnFinished<'_>) -> ModelTurnAction {
@@ -1293,6 +1310,49 @@ mod tests {
         assert_eq!(requests[2].tool_choice, Some(ToolChoice::Auto));
         assert!(carries_text(&requests[2], REPEATED_CALL_TEXT));
         assert!(carries_text(&requests[1], &make_budget_note(1, DEFAULT_MAX_TOOL_CALLS)));
+    }
+
+    /// A thinking model's earlier blocks are bound to everything before them (Anthropic, "prefix checks"): within a
+    /// reply, each request's history is the one before it plus what came since, never edited; the budget note travels
+    /// inside the tool result, where it stays.
+    #[tokio::test]
+    async fn each_request_extends_the_one_before_it() {
+        let step = |q: &str, id: &str| {
+            vec![
+                MockStreamEvent::tool_call("p", "lookup", json!({"q": q})).with_call_id(id),
+                MockStreamEvent::final_response_with_total_tokens(1),
+            ]
+        };
+        let model = MockCompletionModel::from_stream_turns([
+            step("fox", "c1"),
+            step("den", "c2"),
+            vec![
+                MockStreamEvent::text("Done."),
+                MockStreamEvent::final_response_with_total_tokens(1),
+            ],
+        ]);
+        let events: Vec<AgentEvent> = stream_chat(request(&model, with_lookup())).collect().await;
+        assert!(matches!(events.last(), Some(AgentEvent::Finished { .. })), "{events:?}");
+        let requests = model.requests();
+        for pair in requests.windows(2) {
+            let (before, after) = (&pair[0].chat_history, &pair[1].chat_history);
+            assert!(
+                after.len() > before.len() && after[..before.len()] == before[..],
+                "{before:?}\n{after:?}"
+            );
+        }
+        let note = make_budget_note(1, DEFAULT_MAX_TOOL_CALLS);
+        let in_result = requests[1].chat_history.iter().any(|m| {
+            matches!(m.as_ref(), Message::User { content } if content.iter().any(|c|
+                matches!(c, UserContent::ToolResult(r) if serde_json::to_string(&r.content).is_ok_and(|t| t.contains(&note)))))
+        });
+        assert!(in_result, "the budget note rides in the tool result");
+        // The app's own copy of a result stays as the tool gave it.
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, AgentEvent::ToolCallFinished { result, .. } if result.content == "found fox"))
+        );
     }
 
     #[tokio::test]

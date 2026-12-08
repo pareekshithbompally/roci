@@ -63,6 +63,19 @@ and with T1 the list only grows within a chat. ADR 0014 amended.
 `tool_search` 3, 3 → **0, 0**; input tokens 101k, 104k → **81k, 71k**; tool calls 20, 21 → **16, 13**.
 Full set, median of 3: calls 26 (26), follow-up calls 2 (3), reads 14 (14), facts 20/20 every run: no regression.
 
+**Checked on three providers (3-turn chat with tables and a chart, 2 runs each, before → after):**
+
+| Model | Cache hits | `tool_search` | Input tokens |
+|---|---|---|---|
+| Claude Haiku 5.5 | 44%, 45% → 73%, 85% (after the fix below) | 1, 1 → 0, 0 | — |
+| GPT-6.2 Sol | 23%, 20% → 58%, 67% | 1, 1 → 0, 0 | 20.5k, 27.0k → 20.9k, 16.2k |
+| Gemini 4 Hydrogen | 40%, 45% → 51%, 55% | 3, 3 → 0, 0 | 89k, 91k → 72k, 73k |
+
+**Found on the way: Claude rejected replies with two or more tool steps** (400, a thinking block "bound to a
+different conversation"): the budget note was added per request and dropped from the next, editing the history a
+thinking model's blocks are bound to. Fixed by carrying the note in the tool result (ADR 0013 amendment). A forced
+multi-step question on Haiku: before, both turns failed; after, 5 steps and 4 calls, facts 3/3.
+
 ### F2. Searching to-dos and memories doesn't need every word to match
 **Failure:** to-do and memory search keeps an entry only when it contains every word of the query. Models write
 several-word queries; one extra word returns nothing and the model retries elsewhere (seen in the eval:
