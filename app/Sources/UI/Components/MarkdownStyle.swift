@@ -25,6 +25,6 @@ public enum MarkdownStyle: Sendable {
     /// aside's headings stay its own size, so it never out-shouts the answer.
     func headingFont(level: Int) -> Font {
         guard self == .prose else { return font.weight(Typography.strongWeight) }
-        return level <= 2 ? Typography.proseHeading : Typography.proseStrong
+        return level <= 2 ? Typography.heading : Typography.proseStrong
     }
 }

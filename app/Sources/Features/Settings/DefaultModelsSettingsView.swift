@@ -25,7 +25,7 @@ struct DefaultModelsSettingsView: View {
                         }
                     }
                 }
-                Text("Pick your own").font(Typography.title3).padding(.horizontal, Spacing.xSmall)
+                Text("Pick your own").font(Typography.heading).padding(.horizontal, Spacing.xSmall)
             }
             SettingsSection(
                 String(localized: "Conversation"), footer: String(localized: "The model new chats start with.")

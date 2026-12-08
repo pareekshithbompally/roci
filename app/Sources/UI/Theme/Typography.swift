@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Text styles: the old app's macOS scale (docs/design-system.md §3), weighted as macOS weights its own text styles
 /// (`NSFont.preferredFont(forTextStyle:)`): a style is regular, and emphasis takes the style's emphasized weight
-/// (semibold for body sizes and Title 3). Every style is one size from `Size` and one weight below; line spacing is
+/// (semibold for body sizes and Title 3). Titles and headings are emphasis; reading text and the greeting are not.
+/// Every style is one size from `Size` and one weight below; line spacing is
 /// the extra space that brings a style to its line height.
 public enum Typography {
     /// The scale's sizes, points: macOS's text-style sizes, and prose, the reading size between Body and Title 3.
@@ -40,12 +41,16 @@ public enum Typography {
     public static let body = Font.system(size: Size.body)
     /// Figures in a column that must line up.
     public static let monospacedDigits = body.monospacedDigit()
-    /// A group's heading above its card.
+    /// A group's heading above its card: Body emphasized.
     public static let section = Font.system(size: Size.body, weight: strongWeight)
+    /// A heading that leads a group of content (a card, a table's columns, a reply's major heading): Title 3
+    /// emphasized, as Claude's are.
+    public static let heading = Font.system(size: Size.title3, weight: strongWeight)
+    /// Titles head a screen or a thing (a pane, a sheet, an empty state, a model): emphasized, as macOS's own panes
+    /// title themselves (System Settings draws its pane titles bold).
     public static let title3 = Font.system(size: Size.title3, weight: strongWeight)
     public static let title2 = Font.system(size: Size.title2, weight: strongWeight)
     public static let title1 = Font.system(size: Size.title1, weight: strongWeight)
-    public static let heading = title3
     /// The landing greeting: macOS's Large Title, 26 on a 32 line, regular as macOS draws it (it greets; it isn't a
     /// heading).
     public static let greeting = Font.system(size: Size.largeTitle)
@@ -58,8 +63,6 @@ public enum Typography {
     public static let proseLineSpacing: CGFloat = 5
     /// Strong text at the prose size: a table's header row, a reply's minor heading.
     public static let proseStrong = Font.system(size: Size.prose, weight: strongWeight)
-    /// A reply's major heading: Title 3 emphasized, one step above the prose, as Claude's are.
-    public static let proseHeading = Font.system(size: Size.title3, weight: strongWeight)
     /// Thinking and other asides: callout at about 1.45.
     public static let asideLineSpacing: CGFloat = 3
     /// A formula on its own line: Title 2's size.
