@@ -6,6 +6,7 @@ import UI
 /// files as chips above it.
 struct QuestionView: View {
     let turn: ChatTurn
+    @Environment(\.openDestination) private var openDestination
     @State private var columnWidth: CGFloat = 0
 
     var body: some View {
@@ -39,7 +40,18 @@ struct QuestionView: View {
                 }
             }
             ForEach(turn.files, id: \.path) { file in
-                ContextChip(file.filename, systemImage: file.isImage ? "photo" : "doc")
+                let chip = ContextChip(file.filename, systemImage: SessionSymbol.of(mediaType: file.mediaType))
+                // A sent document is kept in Knowledge: its chip opens it there. An image stays the chat's.
+                if file.isImage {
+                    chip
+                } else {
+                    Button {
+                        openDestination(.document(path: file.path, page: nil))
+                    } label: {
+                        chip
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }

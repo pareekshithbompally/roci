@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Observation
+import UI
 
 /// The main window's state: where it is, the sidebar's history, the recorder. The menu bar, links, App Intents and
 /// shortcuts drive the app through its commands (`newChat`, `open`, `toggleRecording`, `showSearch`).
@@ -21,6 +22,13 @@ public final class ShellViewModel {
     /// The next page of history is loading (the sidebar shows placeholder rows under the list).
     public private(set) var isLoadingMoreHistory = false
     public private(set) var historyError: ClientError?
+
+    /// Where Recents stand, for the sidebar's `PhasedList`.
+    public var historyPhase: ListPhase {
+        if isLoadingMoreHistory { return .loadingMore }
+        if history.isEmpty { return isLoadingHistory ? .firstLoad : .empty }
+        return .loaded
+    }
     public private(set) var recorder: RecorderState = .idle
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
@@ -30,6 +38,7 @@ public final class ShellViewModel {
     /// permission handler.
     public let voice: VoiceViewModel
     public let dictations: DictationsViewModel
+    public let knowledge: KnowledgeViewModel
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel?
@@ -42,6 +51,10 @@ public final class ShellViewModel {
     /// Chats kept while the window runs, so leaving and coming back keeps a streaming reply.
     private var chats: [String: ChatViewModel] = [:]
     private var draftChat: ChatViewModel?
+    /// Each document's Ask chat, by its app path: the same one each time its page shows.
+    private var documentChats: [String: ChatViewModel] = [:]
+    /// The screen a document was opened from, where its Back goes.
+    private var documentReturn: Destination?
 
     /// `inserter`: pastes dictations into other apps; nil leaves the system-wide dictation shortcut doing nothing.
     public init(
@@ -54,6 +67,7 @@ public final class ShellViewModel {
         capabilities = client.capabilities()
         voice = VoiceViewModel(client: client, system: system, inserter: inserter)
         dictations = DictationsViewModel(client: client)
+        knowledge = KnowledgeViewModel(client: client)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 
@@ -104,12 +118,38 @@ public final class ShellViewModel {
         return model
     }
 
+    /// The chat about the Knowledge file at `path`, once Ask started it; nil when it is no longer kept.
+    public func askModel(about path: String) -> ChatViewModel? {
+        knowledge.item(path: path) == nil ? nil : documentChats[path]
+    }
+
+    /// Starts the chat about the Knowledge file at `path` (Ask), the file attached as Search, unless it has one.
+    public func startAsk(about path: String) {
+        guard documentChats[path] == nil, let item = knowledge.item(path: path) else { return }
+        let model = ChatViewModel(client: client)
+        model.attachments = [ChatAttachment(path: item.path, mediaType: item.mediaType, filename: item.name)]
+        model.onCreated = { [weak self, weak model] id in
+            guard let self, let model else { return }
+            chats[id] = model
+        }
+        documentChats[path] = model
+    }
+
     public func open(_ destination: Destination) {
         settings = nil
+        switch (destination, self.destination) {
+        case (.document, .document?): break
+        case (.document, let from): documentReturn = from
+        default: break
+        }
         self.destination = destination
     }
 
-    /// Opens Settings in the window, at `pane`.
+    /// Leaves a document for the screen it was opened from (a chat's source, Knowledge).
+    public func closeDocument() {
+        open(documentReturn ?? .knowledge)
+    }
+
     /// Asks the chat on screen to focus its composer; the chat view watches it.
     public private(set) var composerFocusRequest = 0
 
@@ -137,6 +177,7 @@ public final class ShellViewModel {
         composerFocusRequest += 1
     }
 
+    /// Opens Settings in the window, at `pane`.
     public func openSettings(_ pane: SettingsPane = .providers) {
         if let settings {
             settings.pane = pane
@@ -173,6 +214,9 @@ public final class ShellViewModel {
         closeSearch()
         switch action {
         case .open(let destination): open(destination)
+        case .openDictation(let id):
+            dictations.reveal(id)
+            open(.dictations)
         case .newChat: newChat()
         case .toggleRecording: Task { await toggleRecording() }
         case .openSettings: openSettings()
@@ -354,6 +398,7 @@ public final class ShellViewModel {
             await reloadHistory()
         case .chatDeleted(let id):
             chats[id] = nil
+            documentChats = documentChats.filter { $0.value.sessionId != id }
             if destination == .chat(id: id) { destination = .newChat }
             await reloadHistory()
         case .notificationAnswered(_, "open", let userInfo):

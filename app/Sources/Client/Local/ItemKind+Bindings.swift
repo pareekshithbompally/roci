@@ -6,6 +6,7 @@ extension ItemKind {
         case .meeting: self = .meeting
         case .chat: self = .chat
         case .file: self = .file
+        case .dictation: self = .dictation
         }
     }
 
@@ -14,6 +15,7 @@ extension ItemKind {
         case .meeting: .meeting
         case .chat: .chat
         case .file: .file
+        case .dictation: .dictation
         }
     }
 }

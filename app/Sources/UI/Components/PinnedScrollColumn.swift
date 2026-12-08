@@ -2,8 +2,8 @@ import SwiftUI
 
 /// A column with a fixed top and bottom and everything between them scrolling: the sidebar's mark and Search above,
 /// Settings below (docs/design-system.md §7). The middle fades at an edge only while content lies past it and never
-/// scrolls under the fixed parts. With `paging`, the middle loads its next page as its end comes near, showing
-/// placeholder rows while it loads.
+/// scrolls under the fixed parts. With `paging`, the middle loads its next page as its end comes near (its
+/// `PhasedList` shows the placeholder rows).
 public struct PinnedScrollColumn<Header: View, Content: View, Footer: View>: View {
     private let header: Header
     private let content: Content
@@ -24,10 +24,7 @@ public struct PinnedScrollColumn<Header: View, Content: View, Footer: View>: Vie
         VStack(alignment: .leading, spacing: 0) {
             header
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    content
-                    if paging?.isLoading == true { PlaceholderRows() }
-                }
+                LazyVStack(alignment: .leading, spacing: 0) { content }
             }
             .scrollIndicators(.never)
             .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})

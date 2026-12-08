@@ -6,9 +6,9 @@ extension ReplySource.Kind {
     var symbol: String {
         switch self {
         case .meeting: SessionSymbol.meeting
-        case .document: "doc.text"
+        case .document: SessionSymbol.document
         case .chat: SessionSymbol.chat
-        case .web: "globe"
+        case .web: SessionSymbol.web
         }
     }
 
@@ -61,12 +61,13 @@ extension ReplySource {
         }
     }
 
-    /// The screen it opens; none for a document (no reader yet) or a web page (it opens in the browser).
+    /// The screen it opens: its meeting, chat, or the document at its page; none for a web page (the browser opens it).
     var destination: Destination? {
         switch self {
         case .meeting(let id, _, _, _): .meeting(id: id)
         case .chat(let id, _, _): .chat(id: id)
-        case .document, .web: nil
+        case .document(let path, _, let page, _): .document(path: path, page: page)
+        case .web: nil
         }
     }
 

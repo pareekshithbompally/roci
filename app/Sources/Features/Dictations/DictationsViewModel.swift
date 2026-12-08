@@ -1,67 +1,157 @@
 import Client
 import Foundation
 import Observation
+import UI
 
-/// Dictations (P430–P436): every dictation kept, newest first under its day, filtered by the toolbar's search, one open
-/// in place at a time. A notice about a dictation that couldn't be pasted opens it here (`reveal`).
+/// Dictations (P430–P436): every dictation kept, newest first under its day and paged as it scrolls; the toolbar's
+/// search asks the backend and shows its hits, matched words strong; one row open in place at a time. A notice about a
+/// dictation that couldn't be pasted opens it here (`reveal`).
 @Observable @MainActor
 public final class DictationsViewModel {
-    /// A day's dictations, newest first.
-    public struct Day: Identifiable, Sendable {
-        public let title: String
-        public let items: [Dictation]
-        public var id: String { title }
+    /// A row: a listed dictation, or a search hit's excerpt with its matched words.
+    public struct Entry: Identifiable, Sendable, Hashable {
+        public let id: String
+        public let text: String
+        /// The matched words in `text`, as UTF-8 byte ranges.
+        public let ranges: [Range<Int>]
+        public let at: Date
+        /// The whole dictation, when it has been listed.
+        public let dictation: Dictation?
     }
 
-    /// The most the screen loads (P436).
-    static let limit = 500
+    /// A day's rows, newest first.
+    public typealias Day = DayGroup<Entry>
+
+    /// How many dictations or hits one page asks for.
+    static let pageSize = 50
+    /// The wait after a keystroke before the search runs.
+    static let debounce: Duration = .milliseconds(150)
 
     private let client: any BackendClient
-    public private(set) var all: [Dictation] = []
-    public var query = ""
+    public private(set) var dictations: [Dictation] = []
+    public private(set) var hits: [TextHit] = []
+    public var query = "" {
+        didSet { if query != oldValue { scheduleSearch() } }
+    }
     /// The row the keys act on, and the one open in place (at most one).
     public private(set) var selectedId: String?
     public private(set) var openId: String?
+    /// A page is loading (the first one until `load` ends).
     public private(set) var isLoading = true
+    /// Why the last page couldn't load.
+    public private(set) var loadFailure: String?
     /// The last failed action, over the list.
     public var failure: String?
     /// Asked before it's deleted.
-    public var deleting: Dictation?
+    public var deleting: Entry?
+    private var listNext: String?
+    private var searchNext: String?
+    /// Bumped by every reload, so a page that answers late for an older one is dropped.
+    private var generation = 0
+    /// The search waiting out the debounce.
+    private(set) var pending: Task<Void, Never>?
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient) {
         self.client = client
     }
 
-    public var hasAny: Bool { !all.isEmpty }
+    private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isSearching: Bool { !searchText.isEmpty }
 
-    /// The dictations the search matches.
-    public var shown: [Dictation] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty ? all : all.filter { $0.text.localizedStandardContains(query) }
+    /// The rows shown: the search's hits while there is a query, else the dictations.
+    public var entries: [Entry] {
+        guard isSearching else {
+            return dictations.map { Entry(id: $0.id, text: $0.text, ranges: [], at: $0.createdAt, dictation: $0) }
+        }
+        return hits.map { hit in
+            Entry(
+                id: hit.id, text: hit.excerpt, ranges: hit.ranges.map { $0.start..<$0.end }, at: hit.at,
+                dictation: dictations.first { $0.id == hit.id })
+        }
     }
 
-    public var days: [Day] { Self.days(shown, now: .now, calendar: .current) }
+    public var days: [Day] { Day.group(entries, by: \.at) }
 
-    /// Loads the dictations, then follows the ones made after.
+    public var phase: ListPhase {
+        if let loadFailure { return .failed(loadFailure) }
+        let isEmpty = entries.isEmpty
+        if isLoading { return isEmpty ? .firstLoad : .loadingMore }
+        if isEmpty { return isSearching ? .noMatch : .empty }
+        return .loaded
+    }
+
+    public var hasMore: Bool { (isSearching ? searchNext : listNext) != nil }
+
+    /// Loads the first page, then follows the dictations kept and deleted after.
     public func load() async {
         await reload()
-        isLoading = false
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
             for await event in events {
-                // A dictation that ended with words was kept: it joins the list.
-                if case .dictationEnded(_, let ending, _, _) = event, ending == .box || ending == .send {
-                    await self?.reload()
+                switch event {
+                case .dictationSaved, .dictationDeleted: await self?.reload()
+                default: break
                 }
             }
         }
     }
 
-    private func reload() async {
-        guard let page = try? await client.listDictations(limit: Self.limit, offset: nil) else { return }
-        all = page.items.sorted { $0.createdAt > $1.createdAt }
+    /// The first pages again, as many rows as are shown, for the query as it is now.
+    func reload() async {
+        await fetch(after: nil)
+    }
+
+    /// The next page, while there is one and none is loading.
+    public func loadMore() async {
+        guard hasMore, !isLoading else { return }
+        await fetch(after: isSearching ? searchNext : listNext)
+    }
+
+    private func fetch(after cursor: String?) async {
+        generation += 1
+        let current = generation
+        let text = searchText
+        let limit = cursor == nil ? max(Self.pageSize, isSearching ? hits.count : dictations.count) : Self.pageSize
+        isLoading = true
+        do {
+            if text.isEmpty {
+                let page = try await client.listDictations(cursor: cursor, limit: limit)
+                guard current == generation else { return }
+                dictations = cursor == nil ? page.items : dictations + page.items
+                listNext = page.next
+            } else {
+                let page = try await client.search(query: text, kinds: [.dictation], cursor: cursor, limit: limit)
+                guard current == generation else { return }
+                hits = cursor == nil ? page.hits : hits + page.hits
+                searchNext = page.next
+            }
+            loadFailure = nil
+        } catch {
+            guard current == generation else { return }
+            loadFailure = DictationsCopy.loadFailed
+        }
+        isLoading = false
+    }
+
+    private func scheduleSearch() {
+        pending?.cancel()
+        hits = []
+        searchNext = nil
+        guard isSearching else {
+            // The dictations are kept while searching, so clearing the search shows them at once.
+            generation += 1
+            isLoading = false
+            loadFailure = nil
+            return
+        }
+        isLoading = true
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: Self.debounce)
+            guard !Task.isCancelled else { return }
+            await self?.reload()
+        }
     }
 
     /// A click: selects `id` and opens it, or closes it when it's open.
@@ -75,7 +165,7 @@ public final class DictationsViewModel {
         if let selectedId { toggle(selectedId) }
     }
 
-    /// Opens `id`, from outside the screen (a notice's link), clearing a search that would hide it.
+    /// Opens `id`, from outside the screen (a notice's link, ⌘K), clearing a search that would hide it.
     public func reveal(_ id: String) {
         query = ""
         selectedId = id
@@ -84,7 +174,7 @@ public final class DictationsViewModel {
 
     /// Selects the next (`step` 1) or previous (-1) row shown, or the first when none is; an open row moves with it.
     public func move(_ step: Int) {
-        let ids = shown.map(\.id)
+        let ids = days.flatMap(\.items).map(\.id)
         guard !ids.isEmpty else { return }
         let next = selectedId.flatMap { ids.firstIndex(of: $0) }.map { ids[min(max($0 + step, 0), ids.count - 1)] }
         let wasOpen = openId != nil
@@ -92,47 +182,21 @@ public final class DictationsViewModel {
         if wasOpen { openId = selectedId }
     }
 
-    public var selected: Dictation? { all.first { $0.id == selectedId } }
+    public var selected: Entry? { entries.first { $0.id == selectedId } }
 
-    /// Deletes the dictation asked about; it comes back, with a note, when that fails (P435).
+    /// Deletes the dictation asked about; when that fails the list comes back from the backend, with a note (P435).
     public func confirmDelete() async {
-        guard let dictation = deleting else { return }
+        guard let entry = deleting else { return }
         deleting = nil
-        all.removeAll { $0.id == dictation.id }
-        if openId == dictation.id { openId = nil }
-        if selectedId == dictation.id { selectedId = nil }
+        dictations.removeAll { $0.id == entry.id }
+        hits.removeAll { $0.id == entry.id }
+        if openId == entry.id { openId = nil }
+        if selectedId == entry.id { selectedId = nil }
         do {
-            try await client.deleteDictation(id: dictation.id)
+            try await client.deleteDictation(id: entry.id)
         } catch {
-            all = (all + [dictation]).sorted { $0.createdAt > $1.createdAt }
             failure = DictationsCopy.deleteFailed
+            await reload()
         }
-    }
-
-    /// `items` under Today, Yesterday, then their dates, newest first (P430).
-    static func days(_ items: [Dictation], now: Date, calendar: Calendar) -> [Day] {
-        let sorted = items.sorted { $0.createdAt > $1.createdAt }
-        var days: [Day] = []
-        for item in sorted {
-            let title = dayTitle(item.createdAt, now: now, calendar: calendar)
-            if let last = days.last, last.title == title {
-                days[days.count - 1] = Day(title: title, items: last.items + [item])
-            } else {
-                days.append(Day(title: title, items: [item]))
-            }
-        }
-        return days
-    }
-
-    private static func dayTitle(_ date: Date, now: Date, calendar: Calendar) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return DictationsCopy.today }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-            calendar.isDate(date, inSameDayAs: yesterday)
-        {
-            return DictationsCopy.yesterday
-        }
-        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
-        let style = Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.wide)
-        return date.formatted(sameYear ? style : style.year())
     }
 }

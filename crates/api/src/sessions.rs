@@ -1,7 +1,6 @@
 //! Sessions: the sidebar's meetings and chats, and a chat's messages.
 
 use roci_core::meetings::records::MeetingRow;
-use roci_core::search::{SessionSearchHit, SessionSearchParams, search_sessions};
 use roci_core::sessions::chats::{self, ChatsUpsertInput};
 use roci_core::sessions::items::{self, ChatIndexRow, Item, ItemCounts, ItemCursor, ItemFilter, ItemKind};
 use roci_core::sessions::{self, SessionId};
@@ -66,18 +65,6 @@ impl Backend {
 
     pub async fn count_items(&self) -> ApiResult<ItemCounts> {
         Ok(self.store().run_blocking(|conn| items::count_items(conn)).await?)
-    }
-
-    /// Meetings and chats whose words match `query`.
-    pub async fn search_sessions(&self, query: String, limit: u32) -> ApiResult<Vec<SessionSearchHit>> {
-        let params = SessionSearchParams {
-            query,
-            limit: usize::try_from(limit).unwrap_or(usize::MAX),
-        };
-        Ok(self
-            .store()
-            .run_blocking(move |conn| search_sessions(conn, &params))
-            .await?)
     }
 
     /// A chat with its messages, as the chat shows them.

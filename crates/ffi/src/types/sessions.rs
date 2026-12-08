@@ -28,6 +28,7 @@ pub enum ItemKind {
     Meeting,
     Chat,
     File,
+    Dictation,
 }
 
 impl From<ItemKind> for core_items::ItemKind {
@@ -36,6 +37,7 @@ impl From<ItemKind> for core_items::ItemKind {
             ItemKind::Meeting => Self::Meeting,
             ItemKind::Chat => Self::Chat,
             ItemKind::File => Self::File,
+            ItemKind::Dictation => Self::Dictation,
         }
     }
 }
@@ -46,6 +48,7 @@ impl From<core_items::ItemKind> for ItemKind {
             core_items::ItemKind::Meeting => Self::Meeting,
             core_items::ItemKind::Chat => Self::Chat,
             core_items::ItemKind::File => Self::File,
+            core_items::ItemKind::Dictation => Self::Dictation,
         }
     }
 }
@@ -175,30 +178,93 @@ impl From<core_items::ChatIndexRow> for ChatIndexRow {
     }
 }
 
-/// One in-app search result (a meeting or chat, by title or by content).
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct SessionSearchHit {
-    /// `meeting` or `chat`.
-    pub source_type: String,
-    pub source_id: String,
-    pub title: String,
-    /// Excerpt with <<MARK>> / <</MARK>> around matched terms; empty for title-only matches.
-    pub excerpt: String,
-    /// Unix ms.
-    pub timestamp: i64,
-    /// `title` or `content`.
-    pub match_type: String,
+/// What a search hit is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SearchKind {
+    Meeting,
+    Chat,
+    Dictation,
 }
 
-impl From<core_search::SessionSearchHit> for SessionSearchHit {
-    fn from(hit: core_search::SessionSearchHit) -> Self {
+impl From<SearchKind> for core_search::SearchKind {
+    fn from(kind: SearchKind) -> Self {
+        match kind {
+            SearchKind::Meeting => Self::Meeting,
+            SearchKind::Chat => Self::Chat,
+            SearchKind::Dictation => Self::Dictation,
+        }
+    }
+}
+
+impl From<core_search::SearchKind> for SearchKind {
+    fn from(kind: core_search::SearchKind) -> Self {
+        match kind {
+            core_search::SearchKind::Meeting => Self::Meeting,
+            core_search::SearchKind::Chat => Self::Chat,
+            core_search::SearchKind::Dictation => Self::Dictation,
+        }
+    }
+}
+
+/// Where matched words sit in a text: UTF-8 byte offsets, `start` inclusive, `end` exclusive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TextRange {
+    pub start: u32,
+    pub end: u32,
+}
+
+impl From<core_search::TextRange> for TextRange {
+    fn from(range: core_search::TextRange) -> Self {
         Self {
-            source_type: hit.source_type,
-            source_id: hit.source_id,
+            start: u32::try_from(range.start).unwrap_or(u32::MAX),
+            end: u32::try_from(range.end).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// One source that matched a search.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TextHit {
+    pub kind: SearchKind,
+    pub id: String,
+    /// Empty for a dictation.
+    pub title: String,
+    /// The best matching passage; empty when only the title matched.
+    pub excerpt: String,
+    /// Unix ms.
+    pub at: i64,
+    /// The matched words in `excerpt`.
+    pub ranges: Vec<TextRange>,
+    /// The matched words in `title`.
+    pub title_ranges: Vec<TextRange>,
+}
+
+impl From<core_search::TextHit> for TextHit {
+    fn from(hit: core_search::TextHit) -> Self {
+        Self {
+            kind: hit.kind.into(),
+            id: hit.id,
             title: hit.title,
             excerpt: hit.excerpt,
-            timestamp: hit.timestamp,
-            match_type: hit.match_type,
+            at: hit.at,
+            ranges: convert_all(hit.ranges),
+            title_ranges: convert_all(hit.title_ranges),
+        }
+    }
+}
+
+/// One page of search hits and the opaque cursor of the next (none at the end).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SearchPage {
+    pub hits: Vec<TextHit>,
+    pub next: Option<String>,
+}
+
+impl From<core_search::SearchPage> for SearchPage {
+    fn from(page: core_search::SearchPage) -> Self {
+        Self {
+            hits: convert_all(page.hits),
+            next: page.next,
         }
     }
 }

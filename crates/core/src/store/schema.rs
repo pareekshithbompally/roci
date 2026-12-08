@@ -4,7 +4,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 18;
+pub const SCHEMA_VERSION: u32 = 19;
 
 /// Default embedding model and dimension.
 pub const DEFAULT_MODEL: &str = "qwen3-embedding-0.6b";
@@ -42,12 +42,12 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema in a new database, or brings a v10–v17 database to the current version with its data. Any other
+/// Creates the schema in a new database, or brings a v10–v18 database to the current version with its data. Any other
 /// version is refused, not upgraded: pre-release, there is nothing else to carry forward.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn) {
         0 => create_schema(conn)?,
-        version @ 10..=17 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=18 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -131,7 +131,37 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 16 {
         upgrade_to_v17(conn)?;
     }
-    upgrade_to_v18(conn)
+    if version <= 17 {
+        upgrade_to_v18(conn)?;
+    }
+    upgrade_to_v19(conn)
+}
+
+/// v18 → v19: dictations join the search index: index state may name a dictation (its rows carried over), and a
+/// dictation's delete takes its pieces and state with it.
+fn upgrade_to_v19(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v19: {}", e)))?;
+    tx.execute_batch(
+        "DROP TRIGGER IF EXISTS meetings_index_state_ad; DROP TRIGGER IF EXISTS chats_index_state_ad; DROP TRIGGER IF EXISTS files_source_ad;
+         ALTER TABLE index_state RENAME TO index_state_v18;",
+    )
+    .map_err(|e| Error::Database(format!("v19 set index state aside: {}", e)))?;
+    tx.execute_batch(SEARCH_DDL)
+        .map_err(|e| Error::Database(format!("v19 search index: {}", e)))?;
+    tx.execute_batch(SOURCES_DDL)
+        .map_err(|e| Error::Database(format!("v19 index state: {}", e)))?;
+    tx.execute_batch(
+        "INSERT INTO index_state (owner_kind, owner_id, version, state, error, attempted_at)
+             SELECT owner_kind, owner_id, version, state, error, attempted_at FROM index_state_v18;
+         DROP TABLE index_state_v18;",
+    )
+    .map_err(|e| Error::Database(format!("v19 carry index state: {}", e)))?;
+    write_schema_version(&tx, 19)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v19: {}", e)))?;
+    tracing::info!("Schema v18→v19 (dictations in the search index)");
+    Ok(())
 }
 
 /// v17 → v18: the search index knows each vector's owner and whether it is kept in the library (sqlite-vec filter columns),
@@ -399,6 +429,9 @@ const SEARCH_DDL: &str = "
     END;
     CREATE TRIGGER IF NOT EXISTS chats_chunks_ad AFTER DELETE ON chats BEGIN
         DELETE FROM chunks WHERE owner_kind = 'chat' AND owner_id = old.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS dictations_chunks_ad AFTER DELETE ON dictations BEGIN
+        DELETE FROM chunks WHERE owner_kind = 'dictation' AND owner_id = old.id;
     END;";
 
 /// Knowledge sources: each indexed source's state, keyed like its pieces (`owner_kind`, `owner_id`): by which indexer version
@@ -407,7 +440,7 @@ const SEARCH_DDL: &str = "
 /// asset id); every owner's delete takes its state, and a file's its pieces, with it.
 const SOURCES_DDL: &str = "
     CREATE TABLE IF NOT EXISTS index_state (
-        owner_kind   TEXT    NOT NULL CHECK(owner_kind IN ('meeting','chat','file')),
+        owner_kind   TEXT    NOT NULL CHECK(owner_kind IN ('meeting','chat','file','dictation')),
         owner_id     TEXT    NOT NULL,
         version      INTEGER NOT NULL,
         state        TEXT    NOT NULL CHECK(state IN ('pending','ready','failed')),
@@ -424,6 +457,9 @@ const SOURCES_DDL: &str = "
     CREATE TRIGGER IF NOT EXISTS files_source_ad AFTER DELETE ON assets WHEN old.kind = 'file' BEGIN
         DELETE FROM chunks WHERE owner_kind = 'file' AND owner_id = old.id;
         DELETE FROM index_state WHERE owner_kind = 'file' AND owner_id = old.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS dictations_index_state_ad AFTER DELETE ON dictations BEGIN
+        DELETE FROM index_state WHERE owner_kind = 'dictation' AND owner_id = old.id;
     END;";
 
 /// The pieces' vectors (sqlite-vec, partitioned by owner kind so a search reads one kind's; each with its owner and whether
@@ -914,7 +950,7 @@ mod tests {
         init_db(&conn);
         // The v15 search tables, as they were (each owner's pieces, keyword index and vectors apart).
         conn.execute_batch(&format!(
-            "DROP TRIGGER meetings_chunks_ad; DROP TRIGGER chats_chunks_ad; DROP TRIGGER files_source_ad; DROP TRIGGER assets_kept_au; DROP TABLE vec_chunks; DROP TABLE chunks_fts; DROP TABLE chunks;
+            "DROP TRIGGER meetings_chunks_ad; DROP TRIGGER chats_chunks_ad; DROP TRIGGER dictations_chunks_ad; DROP TRIGGER files_source_ad; DROP TRIGGER assets_kept_au; DROP TABLE vec_chunks; DROP TABLE chunks_fts; DROP TABLE chunks;
              CREATE TABLE chunks (id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
                  chunk_index INTEGER NOT NULL, chunk_text TEXT NOT NULL, chunk_type TEXT NOT NULL DEFAULT 'transcript',
                  start_pos INTEGER, end_pos INTEGER, UNIQUE(meeting_id, chunk_index));

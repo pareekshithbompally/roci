@@ -18,6 +18,9 @@ public enum AppEvent: Sendable, Hashable {
     case callOfferWithdrawn(bundleId: String)
     case chatSaved(sessionId: String)
     case chatDeleted(sessionId: String)
+    /// A dictation was kept for the Dictations list.
+    case dictationSaved(id: String)
+    case dictationDeleted(id: String)
     case fileAdded(assetId: String)
     case indexProgressed(done: Int, total: Int)
     case sourceIndexed(ownerKind: String, ownerId: String, state: String)

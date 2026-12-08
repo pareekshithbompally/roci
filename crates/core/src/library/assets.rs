@@ -16,10 +16,18 @@ use crate::{Error, Result, new_id, now_ms};
 
 /// The kind of a file you gave (an attachment, or a document in the library).
 pub const FILE_KIND: &str = "file";
-/// A `file` row read as a document (a PDF, or text: every text file is saved with a `text/` type or JSON's); any other
-/// file (an image, a sound) is never indexed.
-pub(crate) const DOCUMENT: &str = "(json_extract(meta, '$.mediaType') = 'application/pdf'
-    OR json_extract(meta, '$.mediaType') LIKE 'text/%' OR json_extract(meta, '$.mediaType') = 'application/json')";
+/// A `file` row the index reads: PDF, text, JSON, Word, RTF, ODT or an image (OCR); `is_plain_text` splits them.
+pub(crate) const DOCUMENT: &str = "(json_extract(meta, '$.mediaType') IN ('application/pdf', 'application/json',
+    'application/rtf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.oasis.opendocument.text')
+    OR json_extract(meta, '$.mediaType') LIKE 'text/%' OR json_extract(meta, '$.mediaType') LIKE 'image/%')";
+
+/// Whether a document is read as it is (text, JSON), not by the document reader; RTF and HTML are converted.
+pub(crate) fn is_plain_text(media_type: &str) -> bool {
+    media_type == "application/json"
+        || (media_type.starts_with("text/") && !matches!(media_type, "text/rtf" | "text/html"))
+}
+
 /// A file's own name (its path when it records none).
 pub(crate) const FILE_NAME: &str = "COALESCE(json_extract(meta, '$.name'), path)";
 /// How long an unclaimed asset or an untracked file waits for its owner (a save in flight, an import half done).
@@ -175,6 +183,19 @@ pub fn list_assets(
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(rows)
+}
+
+
+
+/// The kept file whose content hash (meta `sha256`) is `hash`: Knowledge keeps one copy of the same file.
+pub fn find_kept_by_hash(conn: &Connection, hash: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT path FROM assets WHERE kind = ?1 AND kept = 1 AND json_extract(meta, '$.sha256') = ?2 LIMIT 1",
+            [FILE_KIND, hash],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// How many files of `kind` there are, or only its kept ones (the Gallery's "N images").
@@ -428,6 +449,11 @@ fn decode_data_url(url: &str) -> Option<(String, Vec<u8>)> {
     Some((media_type.to_string(), bytes))
 }
 
+/// A new file's app path in the assets folder, keeping `name`'s extension.
+pub fn make_asset_path(name: &str) -> String {
+    format!("{ASSETS_DIR}/{}.{}", new_id(), find_extension(name))
+}
+
 /// A file's extension from its name ("plan.PDF" → "pdf"); `bin` when it has none (as a new attachment is named).
 fn find_extension(name: &str) -> String {
     match name.rsplit_once('.') {
@@ -448,7 +474,7 @@ fn write_out_inline(root: &Path, message: &mut serde_json::Value) -> Vec<(String
             continue;
         };
         let name = part["filename"].as_str().unwrap_or("attachment").to_string();
-        let path = format!("{ASSETS_DIR}/{}.{}", new_id(), find_extension(&name));
+        let path = make_asset_path(&name);
         if let Err(error) = std::fs::write(root.join(&path), &bytes) {
             tracing::warn!("Attachment {} not written out: {}", name, error);
             continue;

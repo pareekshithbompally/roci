@@ -26,6 +26,8 @@ public enum Palette {
     public static let primaryText = role(light: Grey.g1100, dark: Grey.g100)
     public static let secondaryText = role(light: Grey.g700, dark: Grey.g500)
     public static let tertiaryText = role(light: Grey.g600, dark: Grey.g600)
+    /// A search's matched words (`HighlightedText`): the primary text, as the old app's ⌘K drew them.
+    public static let matchText = primaryText
 
     // MARK: Lines and states
 

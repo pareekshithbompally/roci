@@ -15,16 +15,19 @@ public struct DestinationPage<Content: View>: View {
     private let width: Width
     private let failure: String?
     private let isLoading: Bool
+    private let paging: Paging?
     private let content: Content
 
     /// `failure`: the screen's last failed action, over its content; while `isLoading` the content waits as
-    /// placeholder rows.
+    /// placeholder rows; `paging` loads the next page as the end comes near (`PhasedList` draws its rows).
     public init(
-        width: Width = .reading, failure: String? = nil, isLoading: Bool = false, @ViewBuilder content: () -> Content
+        width: Width = .reading, failure: String? = nil, isLoading: Bool = false, paging: Paging? = nil,
+        @ViewBuilder content: () -> Content
     ) {
         self.width = width
         self.failure = failure
         self.isLoading = isLoading
+        self.paging = paging
         self.content = content()
     }
 
@@ -42,6 +45,7 @@ public struct DestinationPage<Content: View>: View {
             .padding(Layout.sectionGap)
             .frame(maxWidth: .infinity)
         }
+        .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})
         .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
     }
 }
@@ -90,10 +94,13 @@ public struct PageSectionLabel: View {
     }
 }
 
-/// A row on a destination page: up to two lines of text with a trailing figure (a time, a count), the hover and
-/// selected grounds of every row. `expanded` content (a row opened in place) shows under it, inside the same ground.
+/// A row on a destination page: a glyph, up to two lines of text, a facts line, a trailing figure, hover and selection.
 public struct PageRow<Trailing: View, Expanded: View>: View {
     private let text: String
+    private let ranges: [Range<Int>]
+    private let glyph: Glyph?
+    /// Facts under the text ("PDF · 12 pages").
+    private let detail: String?
     private let isSelected: Bool
     private let isExpanded: Bool
     private let trailing: Trailing
@@ -101,18 +108,22 @@ public struct PageRow<Trailing: View, Expanded: View>: View {
     @State private var isHovered = false
 
     public init(
-        _ text: String, isSelected: Bool = false, isExpanded: Bool = false, @ViewBuilder trailing: () -> Trailing,
-        @ViewBuilder expanded: () -> Expanded
+        _ text: String, ranges: [Range<Int>] = [], glyph: Glyph? = nil, detail: String? = nil, isSelected: Bool = false,
+        isExpanded: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder expanded: () -> Expanded
     ) {
         self.text = text
+        self.ranges = ranges
+        self.glyph = glyph
+        self.detail = detail
         self.isSelected = isSelected
         self.isExpanded = isExpanded
         self.trailing = trailing()
         self.expanded = expanded()
     }
 
+    /// `ranges`: a search's matched words in `text` (`HighlightedText`).
     private var label: some View {
-        Text(text)
+        HighlightedText(text: text, ranges: ranges)
             .font(Typography.body)
             .foregroundStyle(Palette.primaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,11 +132,17 @@ public struct PageRow<Trailing: View, Expanded: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                // Open, the whole text shows and can be selected.
-                if isExpanded {
-                    label.lineLimit(nil).textSelection(.enabled)
-                } else {
-                    label.lineLimit(2)
+                glyph?.view(style: .line, tint: Palette.tertiaryText)
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    // Open, the whole text shows and can be selected.
+                    if isExpanded {
+                        label.lineLimit(nil).textSelection(.enabled)
+                    } else {
+                        label.lineLimit(2)
+                    }
+                    if let detail {
+                        Text(detail).font(Typography.caption).foregroundStyle(Palette.tertiaryText).lineLimit(1)
+                    }
                 }
                 trailing
                     .font(Typography.figure)

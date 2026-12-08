@@ -61,7 +61,11 @@ public struct ChatView: View {
         } action: {
             pageHeight = $0
         }
-        .motion(Motion.messageSend, value: isLanding)
+        // The first question rises when it is sent; a chat that opens with messages appears in place.
+        .animation(
+            model.sentQuestion == nil ? nil : Motion.animation(Motion.messageSend, reduceMotion: reduceMotion),
+            value: isLanding
+        )
         .task {
             await model.start()
             composerFocused = true
@@ -169,16 +173,19 @@ public struct ChatView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if !isAtEnd {
-                RoundButton(
-                    systemImage: "arrow.down", role: .overlay,
-                    help: String(localized: "Scroll to bottom"), action: scrollToEnd
-                )
-                .padding(.bottom, Spacing.medium)
-                .transition(.opacity)
+            // Only the button fades: the messages never animate as a chat loads or scrolls.
+            ZStack {
+                if !isAtEnd {
+                    RoundButton(
+                        systemImage: "arrow.down", role: .overlay,
+                        help: String(localized: "Scroll to bottom"), action: scrollToEnd
+                    )
+                    .padding(.bottom, Spacing.medium)
+                    .transition(.opacity)
+                }
             }
+            .motion(Motion.quick, value: isAtEnd)
         }
-        .motion(Motion.quick, value: isAtEnd)
     }
 
     private func reply(_ turn: ChatTurn) -> some View {

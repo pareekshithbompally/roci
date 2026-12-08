@@ -432,6 +432,15 @@ pub enum Event {
         session_id: String,
     },
 
+    // dictations
+    /// A dictation was kept for the Dictations list.
+    DictationSaved {
+        id: String,
+    },
+    DictationDeleted {
+        id: String,
+    },
+
     // library
     /// A file was added to the library or to a chat.
     FileAdded {
@@ -603,6 +612,8 @@ impl From<core_events::Event> for Event {
             Core::CallDetected { app_name, bundle_id } => Self::CallDetected { app_name, bundle_id },
             Core::ChatSaved { session_id } => Self::ChatSaved { session_id },
             Core::ChatDeleted { session_id } => Self::ChatDeleted { session_id },
+            Core::DictationSaved { id } => Self::DictationSaved { id },
+            Core::DictationDeleted { id } => Self::DictationDeleted { id },
             Core::FileAdded { asset_id } => Self::FileAdded { asset_id },
             Core::IndexProgressed { done, total } => Self::IndexProgressed { done, total },
             Core::SourceIndexed {

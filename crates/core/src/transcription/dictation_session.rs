@@ -570,7 +570,7 @@ impl DictationSession {
         }
     }
 
-    /// Keeps the dictation for the Dictations list; a failure is only logged.
+    /// Keeps the dictation for the Dictations list and tells search (`DictationSaved`); a failure is only logged.
     async fn keep_dictation(&self, id: &DictationId, text: &str, heard_samples: usize, model: Option<String>) {
         let row = DictationRow {
             id: id.clone(),
@@ -579,13 +579,18 @@ impl DictationSession {
             duration_ms: i64::try_from(heard_samples * 1000 / SAMPLE_RATE as usize).ok(),
             model,
         };
-        if let Err(error) = self
+        match self
             .inner
             .store
             .run_blocking(move |conn| create_dictation(conn, &row))
             .await
         {
-            tracing::error!(%error, "the dictation wasn't kept");
+            Ok(()) => self
+                .inner
+                .store
+                .events()
+                .send_event(Event::DictationSaved { id: id.to_string() }),
+            Err(error) => tracing::error!(%error, "the dictation wasn't kept"),
         }
     }
 
@@ -841,10 +846,11 @@ mod tests {
 
     async fn count_kept(store: &Store) -> i64 {
         store
-            .run_blocking(|conn| list_dictations(conn, None, None))
+            .run_blocking(|conn| list_dictations(conn, None, u32::MAX))
             .await
             .unwrap()
-            .total
+            .items
+            .len() as i64
     }
 
     // T1 (B4): a cancel while the words are being finished wins over the late result (the old pill sent words the user
@@ -915,10 +921,10 @@ mod tests {
         );
         driver.await.unwrap();
         let kept = store
-            .run_blocking(|conn| list_dictations(conn, None, None))
+            .run_blocking(|conn| list_dictations(conn, None, u32::MAX))
             .await
             .unwrap();
-        assert_eq!(kept.total, 1);
+        assert_eq!(kept.items.len(), 1);
         assert_eq!(kept.items[0].text, "Ship it Friday.");
         assert_eq!(kept.items[0].model.as_deref(), Some("on-device::parakeet"));
     }
@@ -1106,7 +1112,7 @@ mod tests {
         assert!(
             seen.iter().all(|event| matches!(
                 event,
-                Event::DictationStateChanged { .. } | Event::DictationEnded { .. }
+                Event::DictationStateChanged { .. } | Event::DictationSaved { .. } | Event::DictationEnded { .. }
             )),
             "{seen:?}"
         );

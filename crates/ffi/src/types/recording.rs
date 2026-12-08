@@ -241,32 +241,62 @@ pub struct DictationRow {
     pub text: String,
     pub created_at: i64,
     pub duration_ms: Option<i64>,
-    pub model: Option<String>,
+    /// The model that wrote it; None when none was stored.
+    pub model: Option<ModelCredit>,
 }
 
-impl From<dictations::DictationRow> for DictationRow {
-    fn from(row: dictations::DictationRow) -> Self {
+impl From<roci_api::DictationItem> for DictationRow {
+    fn from(item: roci_api::DictationItem) -> Self {
+        let row: dictations::DictationRow = item.row;
         Self {
             id: row.id.0,
             text: row.text,
             created_at: row.created_at,
             duration_ms: row.duration_ms,
-            model: row.model,
+            model: item.model.map(Into::into),
         }
     }
 }
 
+/// One page of dictations and the opaque cursor of the next (none at the end).
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct DictationsListResult {
+pub struct DictationPage {
     pub items: Vec<DictationRow>,
-    pub total: i64,
+    pub next: Option<String>,
 }
 
-impl From<dictations::DictationsListResult> for DictationsListResult {
-    fn from(result: dictations::DictationsListResult) -> Self {
+impl From<roci_api::DictationPage> for DictationPage {
+    fn from(page: roci_api::DictationPage) -> Self {
         Self {
-            items: convert_all(result.items),
-            total: result.total,
+            items: convert_all(page.items),
+            next: page.next,
+        }
+    }
+}
+
+/// A model that did some work, as the screens credit it: its provider and model, their names, and its tile's sources.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ModelCredit {
+    pub provider: String,
+    pub provider_title: String,
+    pub model: String,
+    /// Its readable name.
+    pub label: String,
+    /// Its provider's logo tile; None: the tile follows the provider.
+    pub logo: Option<String>,
+    /// The Hugging Face org that made it; None while Model Icons is off.
+    pub maker: Option<String>,
+}
+
+impl From<catalog::ModelCredit> for ModelCredit {
+    fn from(credit: catalog::ModelCredit) -> Self {
+        Self {
+            provider: credit.provider,
+            provider_title: credit.provider_title,
+            model: credit.model,
+            label: credit.label,
+            logo: credit.logo,
+            maker: credit.maker,
         }
     }
 }

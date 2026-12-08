@@ -24,7 +24,9 @@ public protocol BackendClient: AnyObject, Sendable {
     func listItems(before: ItemCursor?, limit: Int, filter: ItemFilter) async throws -> [SessionItem]
     func getItems(kind: ItemKind, ids: [String]) async throws -> [SessionItem]
     func countItems() async throws -> ItemCounts
-    func searchSessions(query: String, limit: Int) async throws -> [SessionHit]
+    /// Meetings, chats and dictations of `kinds` (all when empty) matching every word of `query`, newest first, a page
+    /// of `limit` after `cursor` (a page's `next`).
+    func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws -> SearchPage
     func getChat(id: String) async throws -> Chat
     func saveChat(_ input: ChatSaveInput) async throws
     func renameChat(id: String, title: String) async throws
@@ -88,7 +90,8 @@ public protocol BackendClient: AnyObject, Sendable {
     /// A dictation made outside the app couldn't be pasted where it was spoken: the backend says so in a notice that
     /// opens it in Dictations.
     func noteDictationUnpasted(id: String, text: String)
-    func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage
+    /// A page of `limit` dictations after `cursor` (a page's `next`), newest first.
+    func listDictations(cursor: String?, limit: Int) async throws -> DictationPage
     func deleteDictation(id: String) async throws
     func listSpeechModels() async throws -> [SpeechModelOption]
     func getAppleSpeechStatus() async throws -> AppleSpeechStatus
@@ -118,11 +121,21 @@ public protocol BackendClient: AnyObject, Sendable {
 
     func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws -> [Asset]
     func countAssets(kind: String, kept: Bool) async throws -> Int
+    /// The files kept in Knowledge with their index state, newest first, at most `limit`.
+    func listKnowledge(limit: Int) async throws -> [KnowledgeFile]
+    /// The file kept in Knowledge at `path`; nil when it isn't kept.
+    func getKnowledgeFile(path: String) async throws -> KnowledgeFile?
     func hasAsset(path: String) async throws -> Bool
     func createAsset(_ asset: NewAsset) async throws -> String
     func keepAsset(path: String) async throws
     func deleteAsset(id: String) async throws
     func getDocumentPages(path: String) async throws -> DocumentPages
+    /// Adds a file from disk to Knowledge (copied in, kept, indexed); returns its app path.
+    func addToKnowledge(source: URL, mediaType: String) async throws -> String
+    /// Saves text (an answer) as a note in Knowledge; returns its app path.
+    func saveToKnowledge(title: String, text: String) async throws -> String
+    /// An app path (`assets/…`) as the file on disk.
+    func fileURL(path: String) -> URL
 
     // MARK: Local models, usage, voices
 

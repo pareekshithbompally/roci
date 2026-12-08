@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::hybrid::encode_vector;
 use crate::Result;
-use crate::library::assets::{DOCUMENT, FILE_NAME};
+use crate::library::assets::{DOCUMENT, FILE_NAME, is_plain_text};
 use crate::sessions::items::ItemKind;
 
 /// Where indexing a source stands.
@@ -78,7 +78,7 @@ pub struct RelatedSource {
 }
 
 /// The kinds a related source can be, searched one partition at a time.
-const KINDS: [ItemKind; 3] = ItemKind::ALL;
+const KINDS: [ItemKind; 3] = [ItemKind::Meeting, ItemKind::Chat, ItemKind::File];
 /// Pieces each kind's nearest-vector search returns before they're grouped by owner.
 const NEIGHBOURS: i64 = 64;
 
@@ -121,12 +121,16 @@ pub fn set_index_state(
 }
 
 /// Sources to read at launch: documents never read by this indexer version (new, or read by an older one; one that failed
-/// at this version is settled: a file never changes), and any source with pieces but no state (indexed before states).
+/// at this version is settled: a file never changes), dictations never indexed (kept before they were searched), and any
+/// source with pieces but no state (indexed before states).
 pub fn list_unindexed_sources(conn: &Connection, version: i64) -> Result<Vec<(ItemKind, String)>> {
     let sql = format!(
         "SELECT 'file', a.id FROM assets a
              LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id
              WHERE a.kind = 'file' AND {DOCUMENT} AND (s.owner_id IS NULL OR s.version != ?1)
+         UNION
+         SELECT 'dictation', d.id FROM dictations d
+             WHERE NOT EXISTS (SELECT 1 FROM index_state s WHERE s.owner_kind = 'dictation' AND s.owner_id = d.id)
          UNION
          SELECT DISTINCT c.owner_kind, c.owner_id FROM chunks c
              WHERE NOT EXISTS (SELECT 1 FROM index_state s WHERE s.owner_kind = c.owner_kind AND s.owner_id = c.owner_id)"
@@ -134,9 +138,9 @@ pub fn list_unindexed_sources(conn: &Connection, version: i64) -> Result<Vec<(It
     read_sources(conn, &sql, [version])
 }
 
-/// Sources the indexer may have missed (its event receiver lagged): every meeting, chat and document whose index state
-/// isn't ready, or that changed after it was last indexed (`updated_at` / `last_message_at` / `created_at` newer than the
-/// state's `attempted_at`).
+/// Sources the indexer may have missed (its event receiver lagged): every meeting, chat, document and dictation whose index
+/// state isn't ready, or that changed after it was last indexed (`updated_at` / `last_message_at` / `created_at` newer than
+/// the state's `attempted_at`). A document that failed stays failed until a newer indexer (`list_unindexed_sources`).
 pub fn list_stale_sources(conn: &Connection) -> Result<Vec<(ItemKind, String)>> {
     let sql = format!(
         "SELECT 'meeting', m.id FROM meetings m
@@ -149,7 +153,11 @@ pub fn list_stale_sources(conn: &Connection) -> Result<Vec<(ItemKind, String)>> 
          UNION
          SELECT 'file', a.id FROM assets a
              LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id
-             WHERE a.kind = 'file' AND {DOCUMENT} AND (s.owner_id IS NULL OR s.state != 'ready' OR a.created_at > s.attempted_at)"
+             WHERE a.kind = 'file' AND {DOCUMENT} AND (s.owner_id IS NULL OR s.state = 'pending' OR a.created_at > s.attempted_at)
+         UNION
+         SELECT 'dictation', d.id FROM dictations d
+             LEFT JOIN index_state s ON s.owner_kind = 'dictation' AND s.owner_id = d.id
+             WHERE s.owner_id IS NULL OR s.state != 'ready' OR d.created_at > s.attempted_at"
     );
     read_sources(conn, &sql, [])
 }
@@ -184,6 +192,56 @@ pub fn list_index_states(conn: &Connection, kind: ItemKind) -> Result<Vec<Source
                 owner_id: row.get(0)?,
                 state: SourceState::from_stored(&row.get::<_, String>(1)?),
                 error: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// A file kept in Knowledge as its screen lists it: what it is, and how far its indexing got (none: the index doesn't read
+/// its kind).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct KnowledgeFile {
+    pub id: String,
+    pub path: String,
+    pub name: String,
+    pub media_type: String,
+    /// An answer saved as a note.
+    pub is_note: bool,
+    /// Read as it is written (text, JSON), not converted.
+    pub is_text: bool,
+    /// A PDF's pages, once it is read.
+    pub pages: Option<i64>,
+    pub added_at: i64,
+    pub state: Option<SourceState>,
+    pub error: Option<String>,
+}
+
+/// The files kept in Knowledge, newest first, at most `limit`; only the one at `path` when given.
+pub fn list_knowledge(conn: &Connection, path: Option<&str>, limit: u32) -> Result<Vec<KnowledgeFile>> {
+    let sql = format!(
+        "SELECT a.id, a.path, {FILE_NAME}, COALESCE(json_extract(a.meta, '$.mediaType'), ''),
+                COALESCE(json_extract(a.meta, '$.note'), 0), a.created_at, s.state, s.error,
+                (SELECT MAX(c.page) FROM chunks c WHERE c.owner_kind = 'file' AND c.owner_id = a.id)
+         FROM assets a LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id
+         WHERE a.kind = 'file' AND a.kept = 1 AND (?1 IS NULL OR a.path = ?1)
+         ORDER BY a.created_at DESC, a.id DESC LIMIT ?2"
+    );
+    Ok(conn
+        .prepare(&sql)?
+        .query_map(rusqlite::params![path, limit], |row| {
+            let media_type: String = row.get(3)?;
+            Ok(KnowledgeFile {
+                id: row.get(0)?,
+                path: row.get(1)?,
+                name: row.get(2)?,
+                is_text: is_plain_text(&media_type),
+                media_type,
+                is_note: row.get(4)?,
+                added_at: row.get(5)?,
+                state: row.get::<_, Option<String>>(6)?.map(|s| SourceState::from_stored(&s)),
+                error: row.get(7)?,
+                pages: row.get(8)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
@@ -251,6 +309,7 @@ fn get_source_title(conn: &Connection, kind: ItemKind, id: &str) -> Result<Optio
             file_sql = format!("SELECT {FILE_NAME}, created_at FROM assets WHERE id = ?1 AND kept = 1");
             &file_sql
         }
+        ItemKind::Dictation => "SELECT '', created_at FROM dictations WHERE id = ?1",
     };
     Ok(conn
         .query_row(sql, [id], |row| Ok((row.get(0)?, row.get(1)?)))
@@ -389,13 +448,13 @@ mod tests {
                     "a newer indexer reads it again"
                 );
                 conn.execute(
-                    "INSERT INTO assets (id, kind, path, meta, created_at) VALUES ('img', 'file', 'assets/a.png', '{\"mediaType\":\"image/png\"}', 0)",
+                    "INSERT INTO assets (id, kind, path, meta, created_at) VALUES ('snd', 'file', 'assets/a.m4a', '{\"mediaType\":\"audio/mp4\"}', 0)",
                     [],
                 )
                 .unwrap();
                 assert!(
-                    list_unindexed_sources(conn, 2).unwrap().iter().all(|(_, id)| id != "img"),
-                    "an image is no document"
+                    list_unindexed_sources(conn, 2).unwrap().iter().all(|(_, id)| id != "snd"),
+                    "a sound is no document"
                 );
                 Ok(())
             })

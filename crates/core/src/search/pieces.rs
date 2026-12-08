@@ -1,6 +1,6 @@
-//! How meetings, chats and documents are split into search pieces: sentence pieces with overlap for long text, a meeting's
-//! title and summary as one piece and its notes and to-dos as another, a chat's turns (a long answer split like a
-//! transcript), and a document page by page (each piece keeps its page).
+//! How meetings, chats, documents and dictations are split into search pieces: sentence pieces with overlap for long text, a
+//! meeting's title and summary as one piece and its notes and to-dos as another, a chat's turns (a long answer split like a
+//! transcript), a document page by page (each piece keeps its page), and a dictation like long text.
 
 use super::index::{ChatLine, ChunkData, MeetingText};
 
@@ -196,6 +196,15 @@ pub fn split_meeting(text: &MeetingText) -> Vec<ChunkData> {
         pieces.push(make_piece(pieces.len(), notes, "notes", None));
     }
     pieces
+}
+
+/// A dictation's pieces: its text split like long text.
+pub fn split_dictation(text: &str) -> Vec<ChunkData> {
+    split_long(text)
+        .iter()
+        .enumerate()
+        .map(|(i, s)| make_piece(i, s.text.clone(), "dictation", Some(s)))
+        .collect()
 }
 
 /// A chat's pieces: each question with the answer after it; a long answer is split, each part with its question.

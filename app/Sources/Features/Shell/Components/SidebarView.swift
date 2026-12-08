@@ -57,35 +57,26 @@ struct SidebarView: View {
 
     @ViewBuilder private var recents: some View {
         SidebarSectionLabel(String(localized: "Recents"))
-        if model.history.isEmpty, !model.isLoadingHistory {
-            Text("No recordings or chats yet")
-                .font(Typography.body)
-                .foregroundStyle(Palette.secondaryText)
-                .padding(.horizontal, Spacing.snug)
-        }
-        ForEach(model.history) { item in
-            button(HistoryRow(item: item, isSelected: model.isOpen(item))) { model.open(destination(of: item)) }
-                .contextMenu {
-                    Button("Rename…") { onRename(item) }
-                    Divider()
-                    Button("Delete…", role: .destructive) { onDelete(item) }
-                }
+        let none = ListNote(String(localized: "No recordings or chats yet"))
+        PhasedList(model.historyPhase, empty: none, noMatch: none) {
+            ForEach(model.history) { item in
+                button(HistoryRow(item: item, isSelected: model.isOpen(item))) { model.open(destination(of: item)) }
+                    .contextMenu {
+                        Button("Rename…") { onRename(item) }
+                        Divider()
+                        Button("Delete…", role: .destructive) { onDelete(item) }
+                    }
+            }
         }
     }
 
-    /// Recents load page by page as they scroll; placeholder rows stand under the list while a page loads, and in
-    /// place of it while the first one does.
+    /// Recents load page by page as they scroll.
     private var paging: Paging {
-        Paging(
-            hasMore: model.hasMoreHistory,
-            isLoading: model.isLoadingMoreHistory || (model.history.isEmpty && model.isLoadingHistory)
-        ) {
-            Task { await model.loadMoreHistory() }
-        }
+        model.historyPhase.paging(hasMore: model.hasMoreHistory) { Task { await model.loadMoreHistory() } }
     }
 
     private func destination(_ destination: Destination, _ title: String, _ icon: String) -> some View {
-        button(Row(title, systemImage: icon, isSelected: model.destination == destination)) {
+        button(Row(title, systemImage: icon, isSelected: model.destination?.section == destination)) {
             model.open(destination)
         }
     }

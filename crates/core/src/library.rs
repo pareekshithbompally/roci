@@ -9,7 +9,7 @@
 
 pub mod assets;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::events::Event;
 use crate::store::Store;
@@ -27,11 +27,22 @@ pub const ASSETS_DIR: &str = "assets";
 /// The folders files lived in by kind before v17, moved into `ASSETS_DIR` at the first open after the upgrade.
 pub(crate) const OLD_DIRS: &[&str] = &["recordings", "images", "speech"];
 
-/// Reads a PDF's text, one string per page. The Mac app implements it with PDFKit (docs/adr/0002); without one,
-/// PDFs are not indexed.
+/// Reads documents that aren't plain text (PDFKit, Vision, AppKit; docs/adr/0002); without one they aren't indexed.
 pub trait DocumentReader: Send + Sync {
-    /// The text of each page, in order; a page with no text layer is an empty string.
+    /// A PDF's text, one string per page in order; a scanned page is read by OCR, a page with no text is empty.
     fn read_pdf_pages(&self, path: &Path) -> Result<Vec<String>>;
+    /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
+    fn read_text(&self, path: &Path) -> Result<String>;
+}
+
+/// The hash of the file at `source` (anywhere on disk), and the kept file with the same content if there is one.
+pub async fn find_kept_copy(store: &Store, source: PathBuf) -> Result<(String, Option<String>)> {
+    let hash = tokio::task::spawn_blocking(move || crate::models::storage::hash_file_sha256(&source))
+        .await
+        .map_err(|e| crate::Error::Io(std::io::Error::other(e)))??;
+    let key = hash.clone();
+    let kept = store.run_blocking(move |conn| assets::find_kept_by_hash(conn, &key)).await?;
+    Ok((hash, kept))
 }
 
 /// Saves a file a feature just wrote (unclaimed until a chat save that references it claims it); returns its id. A file

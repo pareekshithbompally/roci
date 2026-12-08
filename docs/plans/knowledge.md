@@ -46,7 +46,7 @@ question searches, and every answer shows where it came from. The loop: **add â†
 |---|---|
 | Chip | The shared `ContextChip` (one line, no wrapping, âœ• to remove), its glyph from the file type |
 | How it's sent | The chip opens a `ChoiceMenu`: **Search** (default) / **Send whole Â· N tokens**; only for documents |
-| Kept | Every attached document is **kept in Knowledge automatically** (your loop: what you add becomes knowledge); a sent chip's menu has "Remove from Knowledge" |
+| Kept | Every attached document is **kept in Knowledge automatically** (your loop: what you add becomes knowledge); an image stays the chat's. A sent document's chip opens its page, where Delete (with a confirm) removes it |
 
 ### 4. Sources under an answer (the paused work, reshaped)
 | Part | Design |
@@ -78,7 +78,7 @@ question searches, and every answer shows where it came from. The loop: **add â†
 | Piece | Change |
 |---|---|
 | Knowledge list | One api call: kept files with their index state, kind, size, pages, added date |
-| Keep | Attachments `kept` on save; "Remove from Knowledge" unkeeps |
+| Keep | Attached documents `kept` when sent (images stay the chat's); a document is removed from its page |
 | Extractors (later phase) | One per type, Mac-native, behind the existing `DocumentReader` seam: Vision OCR (scans, images), Word/RTF/HTML (macOS text conversion), audio (Roci's transcription). The index pipeline after extraction stays as it is |
 | Save to Knowledge | Write the answer as a Markdown file, keep it |
 | Naming | The people/projects graph becomes "People & Topics" in copy and the `find` scope description, so "Knowledge" means one thing |

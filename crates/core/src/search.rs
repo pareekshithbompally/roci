@@ -1,12 +1,12 @@
-//! Search: the hybrid keyword and vector index over meetings, chats and documents, the indexer that keeps it in step with
-//! saves, each source's index state and related sources, and the ⌘K search over meetings and chats.
+//! Search: the hybrid keyword and vector index over meetings, chats, documents and dictations, the indexer that keeps it in
+//! step with saves, each source's index state and related sources, and the in-app search by words.
 
 pub mod hybrid;
 pub mod index;
 pub mod indexer;
 pub mod pieces;
-pub mod session_search;
 pub mod sources;
+pub mod text_search;
 
 use std::sync::Arc;
 
@@ -16,8 +16,11 @@ pub use crate::store::schema::{DEFAULT_DIM, DEFAULT_MODEL};
 pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_search};
 pub use index::{ChunkData, FileHit, IndexStats, get_index_stats};
 pub use indexer::{DocumentPages, Indexer, Scope};
-pub use session_search::{SessionSearchHit, SessionSearchParams, search_sessions};
-pub use sources::{IndexState, RelatedSource, SourceState, SourceStatus, list_index_states, list_related_sources};
+pub use sources::{
+    IndexState, KnowledgeFile, RelatedSource, SourceState, SourceStatus, list_index_states, list_knowledge,
+    list_related_sources,
+};
+pub use text_search::{SearchKind, SearchPage, SearchParams, TextHit, TextRange, search_text};
 
 use crate::Result;
 use crate::events::Event;

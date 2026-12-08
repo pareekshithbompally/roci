@@ -17,14 +17,16 @@ use super::Embedder;
 use super::hybrid::{ChatSearchHit, SearchHit};
 use super::index::{
     self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, append_chunks, clear_index, find_file_id,
-    get_file_source, list_embedded_texts, list_source_ids, read_chat_lines, read_meeting_text, save_pieces,
+    get_file_source, list_embedded_texts, list_source_ids, read_chat_lines, read_dictation_text, read_meeting_text,
+    save_pieces,
 };
-use super::pieces::{split_chat, split_document, split_meeting, split_transcript};
+use super::pieces::{split_chat, split_dictation, split_document, split_meeting, split_transcript};
 use super::sources::{
     SourceState, get_index_state, list_pending_sources, list_stale_sources, list_unindexed_sources, set_index_state,
 };
 use crate::events::Event;
 use crate::library::DocumentReader;
+use crate::library::assets::is_plain_text;
 use crate::models::gpu::Priority;
 use crate::sessions::items::ItemKind;
 use crate::store::Store;
@@ -38,13 +40,13 @@ const EMBED_BATCH: usize = 8;
 const QUERY_INSTRUCTION: &str =
     "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:";
 /// The indexer's version: raise it when how sources are read or split changes, and every library file is indexed again.
-const INDEXER_VERSION: i64 = 1;
+const INDEXER_VERSION: i64 = 2;
 /// A file read as PDF pages (the apps save every PDF with this type).
 const PDF_MEDIA_TYPE: &str = "application/pdf";
 /// Why a file with no text (a scan, an empty file) isn't ready.
 const NO_TEXT: &str = "No text in it";
-/// Why a PDF isn't ready when it can't be read (no document reader, as on a build without PDFKit).
-const PDF_UNREADABLE: &str = "The PDF couldn't be read";
+/// Why a document isn't ready when there is no document reader to read it (a build without the Mac's).
+const UNREADABLE: &str = "This kind of file can't be read here";
 /// Why a rebuild couldn't be asked for.
 const NOT_RUNNING: &str = "The search index isn't running";
 
@@ -177,6 +179,7 @@ async fn follow_saves(
                     Ok(Event::MeetingUpdated { meeting_id }) => Some((ItemKind::Meeting, meeting_id)),
                     Ok(Event::ChatSaved { session_id }) => Some((ItemKind::Chat, session_id)),
                     Ok(Event::FileAdded { asset_id }) => Some((ItemKind::File, asset_id)),
+                    Ok(Event::DictationSaved { id }) => Some((ItemKind::Dictation, id)),
                     Ok(Event::StoreOpened) => {
                         run_indexing(&context, |context| {
                             retry_unindexed(context);
@@ -291,6 +294,7 @@ fn read_pieces(context: &Context, owner: ItemKind, id: &str) -> Result<Option<Ve
             Some(file) => Source::File(Some(read_document_text(context, &file)?)),
             None => Source::File(None),
         },
+        ItemKind::Dictation => Source::Dictation(store.run_now(|conn| read_dictation_text(conn, id))?),
     };
     split_source(source)
 }
@@ -300,32 +304,40 @@ enum Source {
     Meeting(Option<MeetingText>),
     Chat(Option<Vec<ChatLine>>),
     File(Option<DocumentText>),
+    Dictation(Option<String>),
 }
 
-/// A library file's text: a PDF's pages (through the document reader), or a text file whole as one page.
+/// A library file's text: a PDF's pages, or any other document whole as one page.
 struct DocumentText {
     pages: Vec<String>,
-    /// Its pieces' type: `page` for a PDF's, `text` for a text file's.
+    /// Its pieces' type: `page` for a PDF's, `text` for any other document's.
     kind: &'static str,
 }
 
-/// Reads a library file's text from disk; an error when it can't be opened, or is a PDF with no reader to open it.
+/// A library file's text: plain text from disk, anything else by the document reader (an error when there is none).
 fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentText> {
     let path = context.store.paths().app_data.join(&file.path);
-    if file.media_type == PDF_MEDIA_TYPE {
-        let Some(reader) = &context.reader else {
-            return Err(Error::Unavailable(PDF_UNREADABLE.into()));
-        };
+    if is_plain_text(&file.media_type) {
+        let bytes = std::fs::read(&path)
+            .map_err(|e| Error::Io(std::io::Error::new(e.kind(), format!("{}: {e}", file.name))))?;
         return Ok(DocumentText {
-            pages: reader.read_pdf_pages(&path)?,
-            kind: "page",
+            pages: vec![String::from_utf8_lossy(&bytes).into_owned()],
+            kind: "text",
         });
     }
-    let bytes =
-        std::fs::read(&path).map_err(|e| Error::Io(std::io::Error::new(e.kind(), format!("{}: {e}", file.name))))?;
-    Ok(DocumentText {
-        pages: vec![String::from_utf8_lossy(&bytes).into_owned()],
-        kind: "text",
+    let Some(reader) = &context.reader else {
+        return Err(Error::Unavailable(UNREADABLE.into()));
+    };
+    Ok(if file.media_type == PDF_MEDIA_TYPE {
+        DocumentText {
+            pages: reader.read_pdf_pages(&path)?,
+            kind: "page",
+        }
+    } else {
+        DocumentText {
+            pages: vec![reader.read_text(&path)?],
+            kind: "text",
+        }
     })
 }
 
@@ -335,6 +347,7 @@ fn split_source(source: Source) -> Result<Option<Vec<ChunkData>>> {
     Ok(match source {
         Source::Meeting(Some(text)) if !text.waiting => Some(split_meeting(&text)),
         Source::Chat(Some(lines)) => Some(split_chat(&lines)),
+        Source::Dictation(Some(text)) => Some(split_dictation(&text)),
         Source::File(Some(text)) => {
             let pieces = split_document(&text.pages, text.kind);
             if pieces.is_empty() {
@@ -443,7 +456,7 @@ fn catch_up_pending(context: &Context) {
 /// Everything in `scope` cleared and indexed again, announcing progress source by source and then the end.
 fn rebuild_scope(context: &Context, scope: Scope) -> Result<()> {
     let owners: &[ItemKind] = match scope {
-        Scope::All => &[ItemKind::Meeting, ItemKind::Chat, ItemKind::File],
+        Scope::All => &ItemKind::ALL,
         Scope::Meetings => &[ItemKind::Meeting],
         Scope::Chats => &[ItemKind::Chat],
     };
@@ -712,6 +725,62 @@ mod tests {
         assert_eq!(hits.first().map(|h| h.meeting_id.as_str()), Some("m1"));
     }
 
+    // S3 a kept dictation is indexed on its save and found by its words; its delete takes it out.
+    #[tokio::test(start_paused = true)]
+    async fn a_dictation_is_found_by_its_words() {
+        use crate::search::text_search::{SearchKind, SearchParams, search_text};
+        use crate::transcription::dictations::{DictationRow, create_dictation, delete_dictation};
+
+        let store = open_test_store();
+        let mut seen = store.events().subscribe_events();
+        let _indexer = Indexer::start_indexer(
+            store.clone(),
+            store.events().subscribe_events(),
+            Arc::new(FakeEmbedder),
+            None,
+        );
+        store
+            .run_blocking(|conn| {
+                create_dictation(
+                    conn,
+                    &DictationRow {
+                        id: "d1".into(),
+                        text: "Remind Priya the invoice is due Friday.".into(),
+                        created_at: 1,
+                        duration_ms: None,
+                        model: None,
+                    },
+                )
+            })
+            .await
+            .unwrap();
+        store.events().send_event(Event::DictationSaved { id: "d1".into() });
+        wait_for_state(&mut seen, "d1", "ready").await;
+        let params = SearchParams {
+            query: "invoice".into(),
+            kinds: vec![SearchKind::Dictation],
+            limit: 10,
+            ..Default::default()
+        };
+        let page = store
+            .run_blocking(move |conn| search_text(conn, &params))
+            .await
+            .unwrap();
+        assert_eq!(page.hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["d1"]);
+        let (pieces, states) = store
+            .run_blocking(|conn| {
+                delete_dictation(conn, &"d1".into())?;
+                let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
+                Ok((
+                    count("SELECT COUNT(*) FROM chunks WHERE owner_kind = 'dictation'")?,
+                    count("SELECT COUNT(*) FROM index_state WHERE owner_kind = 'dictation'")?,
+                ))
+            })
+            .await
+            .unwrap();
+        assert_eq!((pieces, states), (0, 0), "its delete takes its pieces and state");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_pdf_with_no_reader_is_failed_and_says_why() {
         let folder = tempfile::tempdir().unwrap();
@@ -757,7 +826,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (state.as_str(), error.as_deref(), pieces),
-            ("failed", Some(PDF_UNREADABLE), 0)
+            ("failed", Some(UNREADABLE), 0)
         );
         let pages = indexer.get_document_pages("assets/q3.pdf".into()).await.unwrap_err();
         assert_eq!(pages.code(), "unavailable");

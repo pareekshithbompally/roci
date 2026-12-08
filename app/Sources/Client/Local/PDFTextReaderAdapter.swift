@@ -12,4 +12,9 @@ final class PDFTextReaderAdapter: DocumentReader {
         if CallbackThread.assertOffMain() != nil { throw PlatformError.Failed(message: "called on the main thread") }
         return try PlatformError.bridging { try reader.pages(path: path) }
     }
+
+    func readText(path: String) throws -> String {
+        if CallbackThread.assertOffMain() != nil { throw PlatformError.Failed(message: "called on the main thread") }
+        return try PlatformError.bridging { try reader.text(path: path) }
+    }
 }

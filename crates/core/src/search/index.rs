@@ -336,12 +336,20 @@ pub fn read_chat_lines(conn: &Connection, id: &str) -> Result<Option<Vec<ChatLin
     Ok(Some(lines))
 }
 
-/// Every meeting, chat (with messages) or document id, newest first: what a rebuild indexes.
+/// The dictation's text; `None` when it doesn't exist.
+pub fn read_dictation_text(conn: &Connection, id: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row("SELECT text FROM dictations WHERE id = ?1", [id], |row| row.get(0))
+        .optional()?)
+}
+
+/// Every meeting, chat (with messages), document or dictation id, newest first: what a rebuild indexes.
 pub fn list_source_ids(conn: &Connection, owner: ItemKind) -> Result<Vec<String>> {
     let sql = match owner {
         ItemKind::Meeting => "SELECT id FROM meetings ORDER BY created_at DESC".to_string(),
         ItemKind::Chat => "SELECT c.id FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = c.id) ORDER BY last_message_at DESC".to_string(),
         ItemKind::File => format!("SELECT id FROM assets WHERE kind = 'file' AND {DOCUMENT} ORDER BY created_at DESC"),
+        ItemKind::Dictation => "SELECT id FROM dictations ORDER BY created_at DESC".to_string(),
     };
     Ok(conn
         .prepare(&sql)?

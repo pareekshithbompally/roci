@@ -1,5 +1,6 @@
 //! Transcription: a meeting's transcribe step, dictations, and which speech models can run here.
 
+use roci_core::events::Event;
 use roci_core::integrations::hex::get_hex_status;
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::{self, MeetingId};
@@ -10,12 +11,13 @@ use roci_core::settings::general::read_general;
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
 use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status, request_apple_speech_access};
 use roci_core::transcription::catalog::{
-    SpeechModelOption, SpeechSources, list_speech_model_options, read_spoken_language, require_speech_selection,
+    ModelCredit, SpeechModelOption, SpeechSources, credit_speech_model, list_speech_model_options, read_spoken_language,
+    require_speech_selection,
 };
 use roci_core::transcription::dictation_session::{
     DictationIntent, DictationLevels, DictationSnapshot, DictationStart,
 };
-use roci_core::transcription::dictations::{self, DictationId, DictationsListResult};
+use roci_core::transcription::dictations::{self, DictationId, DictationRow};
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, transcribe_meeting};
 use roci_core::transcription::pipeline::CancelToken;
 use roci_core::transcription::types::SpeechSelection;
@@ -120,19 +122,32 @@ impl Backend {
         self.inner.notifications.post_notice(&notice);
     }
 
-    pub async fn list_dictations(&self, limit: Option<u32>, offset: Option<u32>) -> ApiResult<DictationsListResult> {
-        Ok(self
+    /// A page of `limit` dictations after `cursor` (a page's `next`), newest first, each with the credit for the model
+    /// that wrote it.
+    pub async fn list_dictations(&self, cursor: Option<String>, limit: u32) -> ApiResult<DictationPage> {
+        let page = self
             .store()
-            .run_blocking(move |conn| dictations::list_dictations(conn, limit, offset))
-            .await?)
+            .run_blocking(move |conn| dictations::list_dictations(conn, cursor.as_deref(), limit))
+            .await?;
+        let options = self.list_speech_models().await?;
+        let items = page
+            .items
+            .into_iter()
+            .map(|row| {
+                let model = row.model.as_deref().and_then(|key| credit_speech_model(key, &options));
+                DictationItem { row, model }
+            })
+            .collect();
+        Ok(DictationPage { items, next: page.next })
     }
 
     pub async fn delete_dictation(&self, id: String) -> ApiResult<()> {
-        let id = DictationId(id);
-        Ok(self
-            .store()
-            .run_blocking(move |conn| dictations::delete_dictation(conn, &id))
-            .await?)
+        let dictation = DictationId(id.clone());
+        self.store()
+            .run_blocking(move |conn| dictations::delete_dictation(conn, &dictation))
+            .await?;
+        self.store().events().send_event(Event::DictationDeleted { id });
+        Ok(())
     }
 
     /// The speech models the picker offers: Apple speech (when the Mac app gave it), the curated local models, and
@@ -188,4 +203,18 @@ impl DictationLevelsStream {
             }
         }
     }
+}
+
+/// A dictation as the Dictations list shows it: its stored row and the credit for the model that wrote it.
+#[derive(Debug)]
+pub struct DictationItem {
+    pub row: DictationRow,
+    pub model: Option<ModelCredit>,
+}
+
+/// One page of dictations and the opaque cursor of the next (none at the end).
+#[derive(Debug)]
+pub struct DictationPage {
+    pub items: Vec<DictationItem>,
+    pub next: Option<String>,
 }

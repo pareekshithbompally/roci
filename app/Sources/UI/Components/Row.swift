@@ -11,6 +11,8 @@ public struct Row<Trailing: View>: View {
     }
 
     private let title: String
+    private let ranges: [Range<Int>]
+    private let detail: HighlightedText?
     private let glyph: Glyph?
     private let tint: Color
     private let size: Size
@@ -19,11 +21,15 @@ public struct Row<Trailing: View>: View {
     private let trailing: Trailing
     @State private var isHovered = false
 
+    /// `ranges`: a search's matched words in the title; `detail`: a search hit's excerpt, on a quieter line under it.
     public init(
-        _ title: String, glyph: Glyph?, tint: Color = Palette.secondaryText, size: Size = .regular,
-        isSelected: Bool = false, lines: Int = 1, @ViewBuilder trailing: () -> Trailing
+        _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, glyph: Glyph?,
+        tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false, lines: Int = 1,
+        @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
+        self.ranges = ranges
+        self.detail = detail
         self.glyph = glyph
         self.tint = tint
         self.size = size
@@ -36,7 +42,14 @@ public struct Row<Trailing: View>: View {
         // A title that wraps keeps its glyph on its first line.
         HStack(alignment: lines > 1 ? .firstTextBaseline : .center, spacing: Spacing.small) {
             glyph?.view(style: .line, tint: tint)
-            Text(title).lineLimit(lines).truncationMode(.tail)
+            VStack(alignment: .leading, spacing: .zero) {
+                HighlightedText(text: title, ranges: ranges).lineLimit(lines).truncationMode(.tail)
+                detail?
+                    .font(Typography.callout)
+                    .foregroundStyle(Palette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             Spacer(minLength: 0)
             trailing
         }
@@ -58,12 +71,13 @@ public struct Row<Trailing: View>: View {
 extension Row {
     /// A row led by an SF Symbol.
     public init(
-        _ title: String, systemImage: String? = nil, tint: Color = Palette.secondaryText, size: Size = .regular,
-        isSelected: Bool = false, @ViewBuilder trailing: () -> Trailing
+        _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, systemImage: String? = nil,
+        tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false,
+        @ViewBuilder trailing: () -> Trailing
     ) {
         self.init(
-            title, glyph: systemImage.map(Glyph.symbol), tint: tint, size: size, isSelected: isSelected,
-            trailing: trailing)
+            title, ranges: ranges, detail: detail, glyph: systemImage.map(Glyph.symbol), tint: tint, size: size,
+            isSelected: isSelected, trailing: trailing)
     }
 }
 

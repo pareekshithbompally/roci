@@ -32,6 +32,12 @@ pub enum Event {
     /// A chat was deleted.
     ChatDeleted { session_id: String },
 
+    // dictations
+    /// A dictation was kept for the Dictations list.
+    DictationSaved { id: String },
+    /// A dictation was deleted.
+    DictationDeleted { id: String },
+
     // library
     /// A file was added to the library or to a chat.
     FileAdded { asset_id: String },

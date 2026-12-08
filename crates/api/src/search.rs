@@ -1,14 +1,35 @@
 //! Search: meetings, chats and documents by meaning and words, and the index behind it.
 
 use roci_core::search::{
-    ChatSearchHit, FileHit, IndexStats, RelatedSource, Scope, SearchHit, SourceStatus, get_index_stats,
-    list_index_states, list_related_sources,
+    ChatSearchHit, FileHit, IndexStats, RelatedSource, Scope, SearchHit, SearchKind, SearchPage, SearchParams,
+    SourceStatus, get_index_stats, list_index_states, list_related_sources, search_text,
 };
 use roci_core::sessions::items::ItemKind;
 
 use crate::{ApiResult, Backend};
 
 impl Backend {
+    /// Meetings, chats and dictations of `kinds` (all when empty) matching every word of `query`, newest first, a page of
+    /// `limit` after `cursor` (a page's `next`); each hit with its matched words' byte ranges.
+    pub async fn search(
+        &self,
+        query: String,
+        kinds: Vec<SearchKind>,
+        cursor: Option<String>,
+        limit: u32,
+    ) -> ApiResult<SearchPage> {
+        let params = SearchParams {
+            query,
+            kinds,
+            cursor,
+            limit,
+        };
+        Ok(self
+            .store()
+            .run_blocking(move |conn| search_text(conn, &params))
+            .await?)
+    }
+
     /// Meeting passages matching `query`, best first: the best of each meeting, or every match within `meeting_id`.
     pub async fn search_meetings(
         &self,

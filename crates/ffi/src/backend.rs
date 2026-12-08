@@ -170,6 +170,16 @@ impl Backend {
         Ok(self.inner.count_assets(kind, kept).await?)
     }
 
+    /// The files kept in Knowledge with their index state, newest first, at most `limit`.
+    pub async fn list_knowledge(&self, limit: u32) -> Result<Vec<KnowledgeFile>, ApiError> {
+        Ok(convert_all(self.inner.list_knowledge(limit).await?))
+    }
+
+    /// The file kept in Knowledge at `path`; none when it isn't kept.
+    pub async fn get_knowledge_file(&self, path: String) -> Result<Option<KnowledgeFile>, ApiError> {
+        Ok(self.inner.get_knowledge_file(path).await?.map(Into::into))
+    }
+
     /// Whether a file is still kept.
     pub async fn has_asset(&self, path: String) -> Result<bool, ApiError> {
         Ok(self.inner.has_asset(path).await?)
@@ -183,6 +193,26 @@ impl Backend {
     /// Keep in Knowledge: the attached file at `path` joins the library.
     pub async fn keep_asset(&self, path: String) -> Result<(), ApiError> {
         Ok(self.inner.keep_asset(path).await?)
+    }
+
+    /// Adds a file from disk to Knowledge; returns its app path.
+    pub async fn add_to_knowledge(
+        &self,
+        source: String,
+        filename: String,
+        media_type: String,
+    ) -> Result<String, ApiError> {
+        Ok(self.inner.add_to_knowledge(source, filename, media_type).await?)
+    }
+
+    /// Saves text (an answer) as a note in Knowledge; returns its app path.
+    pub async fn save_to_knowledge(&self, title: String, text: String) -> Result<String, ApiError> {
+        Ok(self.inner.save_to_knowledge(title, text).await?)
+    }
+
+    /// An app path as the file on disk.
+    pub fn resolve_file(&self, path: String) -> String {
+        self.inner.resolve_file(path)
     }
 
     /// Deletes a kept file.
@@ -799,9 +829,20 @@ impl Backend {
         Ok(self.inner.count_items().await?.into())
     }
 
-    /// Meetings and chats whose words match `query`.
-    pub async fn search_sessions(&self, query: String, limit: u32) -> Result<Vec<SessionSearchHit>, ApiError> {
-        Ok(convert_all(self.inner.search_sessions(query, limit).await?))
+    /// Meetings, chats and dictations of `kinds` (all when empty) matching every word of `query`, newest first, a page of
+    /// `limit` after `cursor` (a page's `next`).
+    pub async fn search(
+        &self,
+        query: String,
+        kinds: Vec<SearchKind>,
+        cursor: Option<String>,
+        limit: u32,
+    ) -> Result<SearchPage, ApiError> {
+        Ok(self
+            .inner
+            .search(query, convert_all(kinds), cursor, limit)
+            .await?
+            .into())
     }
 
     /// A chat with its messages.
@@ -1040,12 +1081,9 @@ impl Backend {
         self.inner.note_dictation_unpasted(id, text);
     }
 
-    pub async fn list_dictations(
-        &self,
-        limit: Option<u32>,
-        offset: Option<u32>,
-    ) -> Result<DictationsListResult, ApiError> {
-        Ok(self.inner.list_dictations(limit, offset).await?.into())
+    /// A page of `limit` dictations after `cursor` (a page's `next`), newest first.
+    pub async fn list_dictations(&self, cursor: Option<String>, limit: u32) -> Result<DictationPage, ApiError> {
+        Ok(self.inner.list_dictations(cursor, limit).await?.into())
     }
 
     pub async fn delete_dictation(&self, id: String) -> Result<(), ApiError> {

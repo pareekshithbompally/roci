@@ -154,11 +154,13 @@ impl apple_speech::AppleSpeech for AppleSpeechAdapter {
     }
 }
 
-/// Reads a PDF's text, one string per page (PDFKit); without one, PDFs are not indexed.
+/// Reads documents that aren't plain text (PDFKit, Vision, AppKit); without one, they are not indexed.
 #[uniffi::export(foreign)]
 pub trait DocumentReader: Send + Sync {
-    /// The text of each page, in order; a page with no text layer is an empty string.
+    /// A PDF's text, one string per page in order; a scanned page is read by OCR, a page with no text is empty.
     fn read_pdf_pages(&self, path: String) -> Result<Vec<String>, PlatformError>;
+    /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
+    fn read_text(&self, path: String) -> Result<String, PlatformError>;
 }
 
 pub(crate) struct DocumentReaderAdapter(pub(crate) Arc<dyn DocumentReader>);
@@ -166,6 +168,10 @@ pub(crate) struct DocumentReaderAdapter(pub(crate) Arc<dyn DocumentReader>);
 impl roci_core::library::DocumentReader for DocumentReaderAdapter {
     fn read_pdf_pages(&self, path: &Path) -> roci_core::Result<Vec<String>> {
         Ok(self.0.read_pdf_pages(path.to_string_lossy().into_owned())?)
+    }
+
+    fn read_text(&self, path: &Path) -> roci_core::Result<String> {
+        Ok(self.0.read_text(path.to_string_lossy().into_owned())?)
     }
 }
 

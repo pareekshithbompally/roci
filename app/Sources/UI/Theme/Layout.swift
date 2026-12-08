@@ -11,6 +11,10 @@ public enum Layout {
     public static let pageColumn: CGFloat = chatColumn
     public static let pageWideColumn: CGFloat = 1040
     public static let pageGroupGap: CGFloat = 32
+    /// A page's inspector chat (a document's Ask): its narrowest, usual and widest.
+    public static let inspectorMin: CGFloat = 320
+    public static let inspectorIdeal: CGFloat = 380
+    public static let inspectorMax: CGFloat = 560
     /// Preview canvases (#Preview traits) for whole columns and panes.
     public static let previewTall: CGFloat = 640
     public static let previewShort: CGFloat = 200
@@ -65,8 +69,6 @@ public enum Layout {
     public static let paletteHeight: CGFloat = 380
     /// The palette's search field row.
     public static let paletteField: CGFloat = 48
-    /// The palette's empty state.
-    public static let paletteEmptyHeight: CGFloat = 160
     /// The palette sits this far below the window's top.
     public static let paletteTop: CGFloat = 96
     /// The landing glow's square and blur.

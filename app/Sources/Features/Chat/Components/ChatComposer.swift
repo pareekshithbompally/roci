@@ -183,7 +183,7 @@ struct ChatComposer: View {
                 }
                 ForEach(model.attachments, id: \.path) { attachment in
                     Menu {
-                        Button(String(localized: "Quick Look")) { preview = URL(filePath: attachment.path) }
+                        Button(String(localized: "Quick Look")) { preview = model.fileURL(of: attachment) }
                         if let options = model.composer.attach, options.canLookUp,
                             options.isDocument(attachment.filename)
                         {
@@ -202,7 +202,7 @@ struct ChatComposer: View {
                     } label: {
                         ContextChip(
                             attachment.filename,
-                            systemImage: attachment.mediaType.hasPrefix("image/") ? "photo" : "doc",
+                            systemImage: SessionSymbol.of(mediaType: attachment.mediaType),
                             thumbnail: thumbnails[attachment.path])
                     }
                     .menuStyle(.button)
@@ -221,7 +221,7 @@ struct ChatComposer: View {
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         for attachment in model.attachments where thumbnails[attachment.path] == nil {
             let request = QLThumbnailGenerator.Request(
-                fileAt: URL(filePath: attachment.path), size: CGSize(width: IconSize.small, height: IconSize.small),
+                fileAt: model.fileURL(of: attachment), size: CGSize(width: IconSize.small, height: IconSize.small),
                 scale: scale, representationTypes: .thumbnail)
             if let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
                 thumbnails[attachment.path] = Image(nsImage: made.nsImage)

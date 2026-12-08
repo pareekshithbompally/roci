@@ -2,10 +2,10 @@ import Bindings
 import Foundation
 
 extension DictationPage {
-    init(_ value: Bindings.DictationsListResult) {
+    init(_ value: Bindings.DictationPage) {
         self.init(
             items: value.items.map(Dictation.init),
-            total: Int(value.total)
+            next: value.next
         )
     }
 }

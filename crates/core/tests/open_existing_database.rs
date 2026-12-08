@@ -11,6 +11,8 @@ use roci_core::{Paths, now_ms};
 use rusqlite::{Connection, params};
 
 const SCHEMA_V18: &str = include_str!("fixtures/schema_v18.sql");
+/// What the v18 → v19 upgrade changes: index state's kinds, and the triggers that clear a deleted dictation's index.
+const V19_OBJECTS: [&str; 3] = ["index_state", "dictations_chunks_ad", "dictations_index_state_ad"];
 const TEST_KEY: [u8; 32] = [9; 32];
 
 fn test_paths(dir: &Path, database: &Path) -> Paths {
@@ -127,8 +129,21 @@ async fn an_existing_v18_database_opens_with_its_schema_and_rows_unchanged() {
         .await
         .unwrap();
 
-    assert_eq!(schema_after, schema_before, "the schema is unchanged");
-    assert_eq!(rows_after, rows_before, "every row is unchanged");
+    // v19 is the one upgrade since v18: index state may name a dictation, and deleting a dictation clears its index.
+    let upgraded = |name: &str| V19_OBJECTS.contains(&name);
+    let kept = |schema: &[(String, String, Option<String>)]| -> Vec<_> {
+        schema.iter().filter(|(_, name, _)| !upgraded(name)).cloned().collect()
+    };
+    assert_eq!(kept(&schema_after), kept(&schema_before), "the schema is unchanged but for v19");
+    for name in V19_OBJECTS {
+        assert!(schema_after.iter().any(|(_, n, _)| n == name), "v19 added {name}");
+    }
+    // Every row is unchanged but the stored schema version, which the upgrade moves to v19.
+    let version = |rows: &[String]| -> Vec<String> {
+        rows.iter().filter(|row| !row.contains("schema_version=")).cloned().collect()
+    };
+    assert_eq!(version(&rows_after), version(&rows_before), "every row is unchanged");
+    assert!(rows_after.iter().any(|row| row.contains(&format!("schema_version={}", schema::SCHEMA_VERSION))));
     assert_eq!(
         store.secrets().open_key(&key).unwrap(),
         "sk-test",

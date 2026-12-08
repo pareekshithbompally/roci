@@ -1,13 +1,30 @@
 import Client
 
-/// The symbol a meeting or chat is shown with, wherever it is listed (sidebar, search, chips): one source, so every
-/// list agrees (docs/design-system.md §5).
+/// The one symbol for a meeting, chat, document, note or web page, wherever it is listed (docs/design-system.md §5).
 public enum SessionSymbol {
     public static let meeting = "waveform"
     public static let chat = "bubble.left"
+    public static let dictation = "mic"
+    public static let document = "doc.text"
+    public static let note = "note.text"
+    public static let web = "globe"
+
+    /// A file's symbol by its type: a note, a PDF, an image, a sound or video, or any other document.
+    public static func of(mediaType: String, isNote: Bool = false) -> String {
+        if isNote { return note }
+        if mediaType == "application/pdf" { return "doc.richtext" }
+        if mediaType.hasPrefix("image/") { return "photo" }
+        if mediaType.hasPrefix("audio/") || mediaType.hasPrefix("video/") { return "play.rectangle" }
+        return document
+    }
 
     public static func of(_ kind: ItemKind) -> String {
-        kind == .meeting ? meeting : chat
+        switch kind {
+        case .meeting: meeting
+        case .chat: chat
+        case .dictation: dictation
+        case .file: chat
+        }
     }
 
     public static func of(_ item: SessionItem) -> String {
@@ -15,10 +32,5 @@ public enum SessionSymbol {
         case .meeting: meeting
         case .chat: chat
         }
-    }
-
-    /// A search hit's symbol, by its source type (`meeting` or `chat`).
-    public static func of(sourceType: String) -> String {
-        sourceType == "meeting" ? meeting : chat
     }
 }

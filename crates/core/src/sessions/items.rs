@@ -5,9 +5,9 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 use serde::{Deserialize, Serialize};
 
-use crate::Result;
 use crate::meetings::records::{MeetingRow, select_meeting_rows};
 use crate::sessions::SessionId;
+use crate::{Error, Result};
 
 /// Where a page ends: its last item's time and id (newest first; equal times ordered by id).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -17,19 +17,42 @@ pub struct ItemCursor {
     pub id: String,
 }
 
+/// Between a cursor token's time and id.
+const TOKEN_SEPARATOR: char = ':';
+/// Why a cursor token is refused.
+const BAD_TOKEN: &str = "The page cursor isn't one this list gave";
+
+impl ItemCursor {
+    /// The cursor as the opaque token a page's `next` carries.
+    pub fn to_token(&self) -> String {
+        format!("{}{TOKEN_SEPARATOR}{}", self.at, self.id)
+    }
+
+    /// The cursor a `to_token` token names; `InvalidInput` for anything else.
+    pub fn from_token(token: &str) -> Result<Self> {
+        let (at, id) = token
+            .split_once(TOKEN_SEPARATOR)
+            .ok_or_else(|| Error::InvalidInput(BAD_TOKEN.into()))?;
+        let at = at.parse().map_err(|_| Error::InvalidInput(BAD_TOKEN.into()))?;
+        Ok(Self { at, id: id.to_string() })
+    }
+}
+
 /// One kind of item: a meeting (by when it was made) or a chat that has messages (by its last message); and, for the search
-/// index only, a file you gave (kept in the Knowledge library, or a chat's attachment; no list shows it as an item).
+/// index only, a file you gave (kept in the Knowledge library, or a chat's attachment) and a dictation (no list here shows
+/// either as an item).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {
     Meeting,
     Chat,
     File,
+    Dictation,
 }
 
 impl ItemKind {
     /// Every kind the search index holds.
-    pub const ALL: [ItemKind; 3] = [ItemKind::Meeting, ItemKind::Chat, ItemKind::File];
+    pub const ALL: [ItemKind; 4] = [ItemKind::Meeting, ItemKind::Chat, ItemKind::File, ItemKind::Dictation];
 
     /// The kind an `owner_kind` names; none for anything else.
     pub fn from_index_kind(kind: &str) -> Option<ItemKind> {
@@ -42,6 +65,7 @@ impl ItemKind {
             ItemKind::Meeting => "meeting",
             ItemKind::Chat => "chat",
             ItemKind::File => "file",
+            ItemKind::Dictation => "dictation",
         }
     }
 
@@ -51,6 +75,7 @@ impl ItemKind {
             ItemKind::Meeting => "SELECT EXISTS (SELECT 1 FROM meetings WHERE id = ?1)",
             ItemKind::Chat => "SELECT EXISTS (SELECT 1 FROM chats WHERE id = ?1)",
             ItemKind::File => "SELECT EXISTS (SELECT 1 FROM assets WHERE id = ?1 AND kind = 'file')",
+            ItemKind::Dictation => "SELECT EXISTS (SELECT 1 FROM dictations WHERE id = ?1)",
         };
         Ok(conn.query_row(sql, [id], |row| row.get(0))?)
     }
@@ -221,7 +246,7 @@ pub fn get_items(conn: &Connection, kind: ItemKind, ids: &[String]) -> Result<Ve
             .into_iter()
             .map(Item::Chat)
             .collect(),
-        ItemKind::File => Vec::new(),
+        ItemKind::File | ItemKind::Dictation => Vec::new(),
     })
 }
 

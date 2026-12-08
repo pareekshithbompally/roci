@@ -25,6 +25,8 @@ public enum Typography {
     /// Emphasis, headings and titles: semibold, macOS's emphasized weight at body sizes and Title 3, as Claude draws
     /// `**strong**` text and its headings; the system's bold reads too heavy at these sizes.
     public static let strongWeight = Font.Weight.semibold
+    /// A search's matched words (`HighlightedText`): strong, as the old app's ⌘K set them.
+    public static let matchWeight = strongWeight
 
     // MARK: Interface
 

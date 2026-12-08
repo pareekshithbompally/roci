@@ -103,6 +103,45 @@ impl SpeechModelOption {
     }
 }
 
+/// A model that did some work (a dictation's, later a meeting's), as the screens credit it: its provider and model,
+/// their names, and what its logo tile is drawn from.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ModelCredit {
+    pub provider: String,
+    pub provider_title: String,
+    pub model: String,
+    /// Its readable name: the catalog's label, else its id.
+    pub label: String,
+    pub logo: Option<String>,
+    pub maker: Option<String>,
+}
+
+/// The credit for a stored `provider::model` key, named as the picker names it; a model no longer offered keeps its
+/// ids and its provider's name. None when `key` names no model.
+pub fn credit_speech_model(key: &str, options: &[SpeechModelOption]) -> Option<ModelCredit> {
+    let selection = SpeechSelection::from_key(key)?;
+    let offered = options.iter().find(|option| option.key() == (selection.provider.as_str(), selection.model.as_str()));
+    Some(match offered {
+        Some(option) => ModelCredit {
+            provider: option.provider.clone(),
+            provider_title: option.provider_title.clone(),
+            model: option.model.clone(),
+            label: option.label.clone(),
+            logo: option.logo.clone(),
+            maker: option.maker.clone(),
+        },
+        None => ModelCredit {
+            provider_title: get_provider_title(&selection.provider, &[]),
+            label: selection.model.clone(),
+            provider: selection.provider,
+            model: selection.model,
+            logo: None,
+            maker: None,
+        },
+    })
+}
+
 /// The engines on offer; one is present only while its integration is on (`Some`), with its status when known.
 #[derive(Debug, Default)]
 pub struct SpeechSources {
@@ -582,5 +621,19 @@ mod tests {
         assert_eq!(read_spoken_language(&settings(json!({})), "en-IN"), "en-IN");
         let chosen = settings(json!({ "personalization": { "spokenLanguage": "hi" } }));
         assert_eq!(read_spoken_language(&chosen, "en-IN"), "hi");
+    }
+
+    #[test]
+    fn a_stored_model_is_credited_by_its_picker_name_or_kept_by_its_ids() {
+        let options = list_speech_model_options(&SpeechSources {
+            on_device: Some(on_device()),
+            ..Default::default()
+        });
+        let offered = credit_speech_model("on-device::parakeet-unified-en", &options).expect("a credit");
+        assert_eq!((offered.label.as_str(), offered.provider_title.as_str()), ("Parakeet", "On this device"));
+        assert_eq!((offered.logo.as_deref(), offered.maker.as_deref()), (Some("device-mac"), Some("nvidia")));
+        let gone = credit_speech_model("on-device::whisper-large-v3", &options).expect("a credit");
+        assert_eq!((gone.label.as_str(), gone.logo), ("whisper-large-v3", None));
+        assert_eq!(credit_speech_model("parakeet", &options), None);
     }
 }

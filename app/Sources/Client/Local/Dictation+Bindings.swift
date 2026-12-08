@@ -8,7 +8,7 @@ extension Dictation {
             text: value.text,
             createdAt: Date(unixMs: value.createdAt),
             durationMs: value.durationMs.map { Int($0) },
-            model: value.model
+            model: value.model.map(ModelCredit.init)
         )
     }
 }

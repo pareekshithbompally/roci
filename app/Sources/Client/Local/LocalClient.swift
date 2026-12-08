@@ -111,9 +111,13 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { ItemCounts(try await backend.countItems()) }
     }
 
-    @concurrent public func searchSessions(query: String, limit: Int) async throws -> [SessionHit] {
+    @concurrent public func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws
+        -> SearchPage
+    {
         try await ClientError.mapping {
-            try await backend.searchSessions(query: query, limit: UInt32(limit)).map(SessionHit.init)
+            SearchPage(
+                try await backend.search(
+                    query: query, kinds: kinds.map(\.bindings), cursor: cursor, limit: UInt32(clamping: limit)))
         }
     }
 
@@ -301,10 +305,9 @@ public final class LocalClient: BackendClient {
 
     public func noteDictationUnpasted(id: String, text: String) { backend.noteDictationUnpasted(id: id, text: text) }
 
-    @concurrent public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
+    @concurrent public func listDictations(cursor: String?, limit: Int) async throws -> DictationPage {
         try await ClientError.mapping {
-            DictationPage(
-                try await backend.listDictations(limit: limit.map { UInt32($0) }, offset: offset.map { UInt32($0) }))
+            DictationPage(try await backend.listDictations(cursor: cursor, limit: UInt32(clamping: limit)))
         }
     }
 
@@ -415,6 +418,14 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { Int(try await backend.countAssets(kind: kind, kept: kept)) }
     }
 
+    @concurrent public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {
+        try await ClientError.mapping { try await backend.listKnowledge(limit: UInt32(limit)).map(KnowledgeFile.init) }
+    }
+
+    @concurrent public func getKnowledgeFile(path: String) async throws -> KnowledgeFile? {
+        try await ClientError.mapping { try await backend.getKnowledgeFile(path: path).map(KnowledgeFile.init) }
+    }
+
     @concurrent public func hasAsset(path: String) async throws -> Bool {
         try await ClientError.mapping { try await backend.hasAsset(path: path) }
     }
@@ -433,6 +444,21 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func getDocumentPages(path: String) async throws -> DocumentPages {
         try await ClientError.mapping { DocumentPages(try await backend.getDocumentPages(path: path)) }
+    }
+
+    @concurrent public func addToKnowledge(source: URL, mediaType: String) async throws -> String {
+        try await ClientError.mapping {
+            try await backend.addToKnowledge(
+                source: source.path, filename: source.lastPathComponent, mediaType: mediaType)
+        }
+    }
+
+    @concurrent public func saveToKnowledge(title: String, text: String) async throws -> String {
+        try await ClientError.mapping { try await backend.saveToKnowledge(title: title, text: text) }
+    }
+
+    public func fileURL(path: String) -> URL {
+        URL(filePath: backend.resolveFile(path: path))
     }
 
     // MARK: Local models, usage, voices

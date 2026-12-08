@@ -28,59 +28,71 @@ public struct DictationsView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.isLoading && !model.hasAny {
-            EmptyState(DictationsCopy.title, systemImage: "mic", message: DictationsCopy.empty)
-        } else {
-            DestinationPage(failure: model.failure, isLoading: model.isLoading) {
-                if model.days.isEmpty {
-                    Text(DictationsCopy.noMatch)
-                        .font(Typography.body)
-                        .foregroundStyle(Palette.secondaryText)
-                }
+        DestinationPage(failure: model.failure, paging: paging) {
+            PhasedList(
+                model.phase,
+                empty: ListNote(
+                    DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty),
+                noMatch: ListNote(DictationsCopy.noMatch)
+            ) {
                 ForEach(model.days) { day in
                     PageGroup(day.title) {
                         ForEach(day.items) { row($0) }
                     }
                 }
             }
-            .focusable()
-            .focusEffectDisabled()
-            .onKeyPress(.upArrow) {
-                model.move(-1); return .handled
-            }
-            .onKeyPress(.downArrow) {
-                model.move(1); return .handled
-            }
-            .onKeyPress(.return) {
-                model.toggleSelected(); return .handled
-            }
-            .onKeyPress(.delete) {
-                guard let selected = model.selected else { return .ignored }
-                model.deleting = selected
-                return .handled
-            }
-            .onCopyCommand { model.selected.map { [NSItemProvider(object: $0.text as NSString)] } ?? [] }
         }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) {
+            model.move(-1); return .handled
+        }
+        .onKeyPress(.downArrow) {
+            model.move(1); return .handled
+        }
+        .onKeyPress(.return) {
+            model.toggleSelected(); return .handled
+        }
+        .onKeyPress(.delete) {
+            guard let selected = model.selected else { return .ignored }
+            model.deleting = selected
+            return .handled
+        }
+        .onCopyCommand { model.selected?.dictation.map { [NSItemProvider(object: $0.text as NSString)] } ?? [] }
     }
 
-    private func row(_ dictation: Dictation) -> some View {
-        let isOpen = model.openId == dictation.id
-        return PageRow(dictation.text, isSelected: model.selectedId == dictation.id, isExpanded: isOpen) {
-            Text(dictation.createdAt.formatted(date: .omitted, time: .shortened))
+    /// Dictations page in as the list scrolls.
+    private var paging: Paging {
+        model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } }
+    }
+
+    /// A dictation's row; a hit shows its excerpt with the matched words strong, and its whole words once open when
+    /// the dictation has been listed.
+    private func row(_ entry: DictationsViewModel.Entry) -> some View {
+        let isOpen = model.openId == entry.id
+        let whole = isOpen ? entry.dictation : nil
+        return PageRow(
+            whole?.text ?? entry.text, ranges: whole == nil ? entry.ranges : [],
+            isSelected: model.selectedId == entry.id, isExpanded: isOpen
+        ) {
+            Text(entry.at.formatted(date: .omitted, time: .shortened))
         } expanded: {
             HStack(spacing: Spacing.small) {
-                Text(DictationsCopy.facts(dictation))
+                Text(DictationsCopy.facts(entry))
                     .font(Typography.callout)
                     .foregroundStyle(Palette.secondaryText)
+                if let credit = entry.dictation?.model { ModelBadge(credit) }
                 Spacer(minLength: .zero)
-                CopyButton(dictation.text, help: DictationsCopy.copy)
-                IconButton("trash", help: DictationsCopy.delete) { model.deleting = dictation }
+                if let dictation = entry.dictation { CopyButton(dictation.text, help: DictationsCopy.copy) }
+                IconButton("trash", help: DictationsCopy.delete) { model.deleting = entry }
             }
         }
-        .onTapGesture { model.toggle(dictation.id) }
+        .onTapGesture { model.toggle(entry.id) }
         .contextMenu {
-            Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) }
-            Button(DictationsCopy.delete, role: .destructive) { model.deleting = dictation }
+            if let dictation = entry.dictation {
+                Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) }
+            }
+            Button(DictationsCopy.delete, role: .destructive) { model.deleting = entry }
         }
         .accessibilityAddTraits(.isButton)
     }

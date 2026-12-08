@@ -1,11 +1,33 @@
 //! The library: files the user gave the app (attached to chats or kept in Knowledge), images tools made, saved speech.
 
-use roci_core::library::assets::{self, AssetRow, NewAsset};
-use roci_core::library::{self, AssetId};
-use roci_core::search::DocumentPages;
-use roci_core::sessions::items::ItemCursor;
+use std::path::PathBuf;
 
-use crate::{ApiResult, Backend};
+use roci_core::library::assets::{self, AssetRow, FILE_KIND, NewAsset, make_asset_path};
+use roci_core::library::{self, AssetId};
+use roci_core::search::{DocumentPages, KnowledgeFile, list_knowledge};
+use roci_core::sessions::items::ItemCursor;
+use serde_json::{Value, json};
+
+use crate::{ApiError, ApiResult, Backend};
+
+/// A note's file type: Markdown, indexed like any text file.
+const NOTE_MEDIA_TYPE: &str = "text/markdown";
+
+/// Writes a file off the async runtime: `write` gets the target, its folder made first.
+async fn write_file(
+    target: PathBuf,
+    write: impl FnOnce(&std::path::Path) -> std::io::Result<()> + Send + 'static,
+) -> ApiResult<()> {
+    tokio::task::spawn_blocking(move || {
+        if let Some(folder) = target.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        write(&target)
+    })
+    .await
+    .map_err(|e| ApiError::new("internal", e.to_string()))?
+    .map_err(|e| ApiError::new("io", e.to_string()))
+}
 
 impl Backend {
     /// Files of `kind` (`file`, `image`, `speech` …), or only the kept ones, newest first, `limit` after `before`.
@@ -27,6 +49,23 @@ impl Backend {
             .store()
             .run_blocking(move |conn| assets::count_assets(conn, &kind, kept))
             .await?)
+    }
+
+    /// The files kept in Knowledge with their index state, newest first, at most `limit`.
+    pub async fn list_knowledge(&self, limit: u32) -> ApiResult<Vec<KnowledgeFile>> {
+        Ok(self
+            .store()
+            .run_blocking(move |conn| list_knowledge(conn, None, limit))
+            .await?)
+    }
+
+    /// The file kept in Knowledge at `path`, however old; `None` when it isn't kept.
+    pub async fn get_knowledge_file(&self, path: String) -> ApiResult<Option<KnowledgeFile>> {
+        let mut found = self
+            .store()
+            .run_blocking(move |conn| list_knowledge(conn, Some(&path), 1))
+            .await?;
+        Ok(found.pop())
     }
 
     /// Whether a file is still kept; a chat shows "removed" where it isn't.
@@ -55,5 +94,61 @@ impl Backend {
     /// A document's text, page by page.
     pub async fn get_document_pages(&self, path: String) -> ApiResult<DocumentPages> {
         Ok(self.inner.indexer.get_document_pages(path).await?)
+    }
+
+    /// Copies the file at `source` into Knowledge (kept, so indexed); returns its app path.
+    pub async fn add_to_knowledge(&self, source: String, filename: String, media_type: String) -> ApiResult<String> {
+        self.copy_file(source, filename, media_type, true).await
+    }
+
+    /// Copies the file at `source` into the app's files as a `file` asset, kept in Knowledge (one copy of the same
+    /// content) or left for the chat that sends it to claim; returns its app path.
+    pub(crate) async fn copy_file(
+        &self,
+        source: String,
+        filename: String,
+        media_type: String,
+        kept: bool,
+    ) -> ApiResult<String> {
+        let mut meta = json!({ "name": filename, "mediaType": media_type });
+        if kept {
+            let (hash, copy) = library::find_kept_copy(self.store(), PathBuf::from(&source)).await?;
+            if let Some(path) = copy {
+                return Ok(path);
+            }
+            meta["sha256"] = json!(hash);
+        }
+        let path = make_asset_path(&filename);
+        let target = self.store().paths().app_data.join(&path);
+        write_file(target, move |to| std::fs::copy(source, to).map(|_| ())).await?;
+        self.record_file(path, meta, kept).await
+    }
+
+    /// Saves `text` (an answer) as a Markdown note in Knowledge, kept and indexed; returns its app path.
+    pub async fn save_to_knowledge(&self, title: String, text: String) -> ApiResult<String> {
+        let path = make_asset_path("note.md");
+        let target = self.store().paths().app_data.join(&path);
+        write_file(target, move |to| std::fs::write(to, text)).await?;
+        let meta = json!({ "name": format!("{}.md", title.trim()), "mediaType": NOTE_MEDIA_TYPE, "note": true });
+        self.record_file(path, meta, true).await
+    }
+
+    /// An app path (`assets/…`, as the backend gave it) as the file on disk, for a viewer that opens it.
+    pub fn resolve_file(&self, path: String) -> String {
+        self.store().paths().app_data.join(path).display().to_string()
+    }
+
+    /// Records a file just written at `path` (announced, so it is indexed); returns its path.
+    async fn record_file(&self, path: String, meta: Value, kept: bool) -> ApiResult<String> {
+        let asset = NewAsset {
+            kind: FILE_KIND.into(),
+            path: path.clone(),
+            preview_path: None,
+            duration_seconds: None,
+            meta: Some(meta.to_string()),
+            kept,
+        };
+        library::create_asset(self.store(), asset).await?;
+        Ok(path)
     }
 }

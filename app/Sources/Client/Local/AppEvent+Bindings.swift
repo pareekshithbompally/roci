@@ -21,6 +21,8 @@ extension AppEvent {
         case .callDetected(let appName, let bundleId): self = .callDetected(appName: appName, bundleId: bundleId)
         case .chatSaved(let id): self = .chatSaved(sessionId: id)
         case .chatDeleted(let id): self = .chatDeleted(sessionId: id)
+        case .dictationSaved(let id): self = .dictationSaved(id: id)
+        case .dictationDeleted(let id): self = .dictationDeleted(id: id)
         case .fileAdded(let id): self = .fileAdded(assetId: id)
         case .indexProgressed(let done, let total): self = .indexProgressed(done: Int(done), total: Int(total))
         case .sourceIndexed(let kind, let id, let state):

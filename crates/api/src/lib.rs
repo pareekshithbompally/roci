@@ -92,7 +92,7 @@ pub use recording::RecordInput;
 pub use sessions::SessionItem;
 pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
-pub use transcription::DictationLevelsStream;
+pub use transcription::{DictationItem, DictationLevelsStream, DictationPage};
 pub use usage::{
     PriceRow, PriceSource, UsageMeasure, UsageModelName, UsagePart, UsagePartPage, UsagePeriod, UsageReport,
     UsageReportBucket, UsageSplit,

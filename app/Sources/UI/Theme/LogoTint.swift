@@ -15,6 +15,18 @@ public enum LogoTint {
     /// How strongly the tint shows: the strip from its leading edge to its trailing one, in light and dark.
     public static let washFrom = (light: 0.55, dark: 0.6)
     public static let washTo = (light: 0.18, dark: 0.22)
+    /// A model badge's wash, mixed into its neutral pill: lighter than a card's, as the old app's `badge-tint`.
+    public static let badgeFrom = (light: 0.28, dark: 0.34)
+    public static let badgeTo = (light: 0.08, dark: 0.10)
+
+    /// `tint` fading from its leading edge to its trailing one, at `from` and `to` for the scheme.
+    public static func wash(
+        _ tint: Color, from: (light: Double, dark: Double), to: (light: Double, dark: Double), dark: Bool
+    ) -> LinearGradient {
+        LinearGradient(
+            colors: [tint.opacity(dark ? from.dark : from.light), tint.opacity(dark ? to.dark : to.light)],
+            startPoint: .leading, endPoint: .trailing)
+    }
 
     @MainActor private static var cache: [String: Color?] = [:]
 
@@ -73,12 +85,7 @@ private struct TintWash: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             if let tint {
-                let dark = scheme == .dark
-                LinearGradient(
-                    colors: [
-                        tint.opacity(dark ? LogoTint.washFrom.dark : LogoTint.washFrom.light),
-                        tint.opacity(dark ? LogoTint.washTo.dark : LogoTint.washTo.light),
-                    ], startPoint: .leading, endPoint: .trailing)
+                LogoTint.wash(tint, from: LogoTint.washFrom, to: LogoTint.washTo, dark: scheme == .dark)
             } else {
                 LinearGradient(
                     colors: [Palette.glowWash, Palette.glowCore, Palette.glowCompanion], startPoint: .leading,

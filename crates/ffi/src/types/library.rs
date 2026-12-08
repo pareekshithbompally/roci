@@ -187,6 +187,38 @@ impl From<core_search::IndexStats> for IndexStats {
     }
 }
 
+/// A file kept in Knowledge: what it is, and how far its indexing got (none: its kind isn't indexed).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct KnowledgeFile {
+    pub id: String,
+    pub path: String,
+    pub name: String,
+    pub media_type: String,
+    pub is_note: bool,
+    pub is_text: bool,
+    pub pages: Option<i64>,
+    pub added_at: i64,
+    pub state: Option<SourceState>,
+    pub error: Option<String>,
+}
+
+impl From<core_search::KnowledgeFile> for KnowledgeFile {
+    fn from(file: core_search::KnowledgeFile) -> Self {
+        Self {
+            id: file.id,
+            path: file.path,
+            name: file.name,
+            media_type: file.media_type,
+            is_note: file.is_note,
+            is_text: file.is_text,
+            pages: file.pages,
+            added_at: file.added_at,
+            state: file.state.map(Into::into),
+            error: file.error,
+        }
+    }
+}
+
 /// One source's index state.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SourceStatus {

@@ -71,6 +71,9 @@ pub struct TranscriptionProgress {
     pub total: usize,
 }
 
+/// Between a stored model key's provider and model (`SpeechSelection::key`).
+const KEY_SEPARATOR: &str = "::";
+
 /// A transcription model choice: which engine, which of its models (empty for Hex: its first downloaded one).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -87,9 +90,15 @@ impl SpeechSelection {
         }
     }
 
-    /// `provider::model`, as a meeting's transcript names its model.
+    /// `provider::model`, as a meeting's transcript and a dictation name their model.
     pub fn key(&self) -> String {
-        format!("{}::{}", self.provider, self.model)
+        format!("{}{KEY_SEPARATOR}{}", self.provider, self.model)
+    }
+
+    /// The selection a stored `key` names; None when it isn't `provider::model`.
+    pub fn from_key(key: &str) -> Option<Self> {
+        let (provider, model) = key.split_once(KEY_SEPARATOR)?;
+        (!provider.is_empty() && !model.is_empty()).then(|| Self::new(provider, model))
     }
 }
 

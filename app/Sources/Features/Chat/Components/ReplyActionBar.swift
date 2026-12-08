@@ -11,9 +11,16 @@ struct ReplyActionBar: View {
     let onReadAloud: () -> Void
     let onSuggestion: (String) -> Void
     @State private var showsDetails = false
+    /// How saving the answer to Knowledge went, this time the bar is shown.
+    @State private var save = SaveState.idle
+    @Environment(\.saveToKnowledge) private var saveToKnowledge
 
     enum ReadAloudState {
         case idle, preparing, speaking
+    }
+
+    enum SaveState {
+        case idle, saving, saved, failed
     }
 
     var body: some View {
@@ -26,6 +33,11 @@ struct ReplyActionBar: View {
                 if !turn.sources.isEmpty { SourcesBar(sources: turn.sources) }
                 Spacer(minLength: 0)
                 HStack(spacing: Spacing.xSmall) {
+                    IconButton(save == .saved ? "checkmark" : "square.and.arrow.down", help: saveHelp) {
+                        guard save == .idle || save == .failed else { return }
+                        save = .saving
+                        Task { save = await saveToKnowledge(noteTitle, turn.text) ? .saved : .failed }
+                    }
                     CopyButton(turn.text, help: String(localized: "Copy message"))
                     readAloudButton
                     IconButton("ellipsis", help: String(localized: "Details")) { showsDetails.toggle() }
@@ -50,6 +62,23 @@ struct ReplyActionBar: View {
             }
         }
     }
+
+    /// A saved answer's title: its first line, without Markdown's marks, cut to a title's length.
+    private var noteTitle: String {
+        let firstLine = turn.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let words = firstLine.trimmingCharacters(in: CharacterSet(charactersIn: "#*_>`- ").union(.whitespaces))
+        return words.isEmpty ? ReplyWords.savedAnswer : String(words.prefix(Self.noteTitleLength))
+    }
+
+    private var saveHelp: String {
+        switch save {
+        case .idle, .saving: ReplyWords.saveToKnowledge
+        case .saved: ReplyWords.savedToKnowledge
+        case .failed: ReplyWords.saveFailed
+        }
+    }
+
+    private static let noteTitleLength = 60
 
     @ViewBuilder private var readAloudButton: some View {
         switch readAloud {

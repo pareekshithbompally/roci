@@ -258,7 +258,7 @@ public final class MockClient: BackendClient {
                 switch kind {
                 case .meeting: state.meetings[id].map { .meeting($0.row) }
                 case .chat: state.chats[id].map { .chat($0.summary) }
-                case .file: nil
+                case .file, .dictation: nil
                 }
             }
         }
@@ -269,28 +269,23 @@ public final class MockClient: BackendClient {
         return store.withLock { ItemCounts(meetings: $0.meetings.count, chats: $0.chats.count) }
     }
 
-    public func searchSessions(query: String, limit: Int) async throws -> [SessionHit] {
+    public func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws -> SearchPage {
         try enter()
-        let needle = query.lowercased()
-        return store.withLock { state in
-            let meetings = state.meetings.values.compactMap { meeting -> SessionHit? in
-                let text = meeting.transcript?.text ?? ""
-                guard meeting.title.lowercased().contains(needle) || text.lowercased().contains(needle) else {
-                    return nil
+        let sources = store.withLock { state in
+            state.meetings.values.map {
+                MockSearch.Source(
+                    kind: .meeting, id: $0.id, title: $0.title, text: $0.transcript?.text ?? "", at: $0.createdAt)
+            }
+                + state.chats.values.map {
+                    MockSearch.Source(
+                        kind: .chat, id: $0.id, title: $0.title, text: $0.messages.map(\.text).joined(separator: " "),
+                        at: $0.lastMessageAt)
                 }
-                return SessionHit(
-                    sourceType: "meeting", sourceId: meeting.id, title: meeting.title,
-                    excerpt: String(text.prefix(120)), timestamp: meeting.createdAt, matchType: "content")
-            }
-            let chats = state.chats.values.compactMap { chat -> SessionHit? in
-                let text = chat.messages.map(\.text).joined(separator: " ")
-                guard chat.title.lowercased().contains(needle) || text.lowercased().contains(needle) else { return nil }
-                return SessionHit(
-                    sourceType: "chat", sourceId: chat.id, title: chat.title, excerpt: String(text.prefix(120)),
-                    timestamp: chat.lastMessageAt, matchType: "content")
-            }
-            return Array((meetings + chats).sorted { $0.timestamp > $1.timestamp }.prefix(limit))
+                + state.dictations.values.map {
+                    MockSearch.Source(kind: .dictation, id: $0.id, title: "", text: $0.text, at: $0.createdAt)
+                }
         }
+        return MockSearch.search(sources, query: query, kinds: kinds, cursor: cursor, limit: limit)
     }
 
     public func getChat(id: String) async throws -> Chat {
@@ -730,12 +725,16 @@ public final class MockClient: BackendClient {
         log()
     }
 
-    public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
+    public func listDictations(cursor: String?, limit: Int) async throws -> DictationPage {
         try enter()
-        let all = store.withLock { $0.dictations.values.sorted { $0.createdAt > $1.createdAt } }
-        let start = min(offset ?? 0, all.count)
-        let end = limit.map { min(start + $0, all.count) } ?? all.count
-        return DictationPage(items: Array(all[start..<end]), total: all.count)
+        let all = store.withLock { state in
+            state.dictations.values.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+        }
+        let (items, next) = MockSearch.page(
+            all, cursor: cursor, limit: limit,
+            key: { MockSearch.Key(at: $0.createdAt.unixMs, kind: "", id: $0.id) },
+            token: { "\($0.createdAt.unixMs):\($0.id)" })
+        return DictationPage(items: items, next: next)
     }
 
     public func deleteDictation(id: String) async throws {
@@ -907,6 +906,28 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.assets.values.filter { $0.kind == kind }.count }
     }
 
+    public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {
+        try enter()
+        return store.withLock { state in
+            state.assets.values.filter { $0.kind == "file" }.sorted { $0.createdAt > $1.createdAt }
+                .prefix(limit).map(Self.knowledgeFile)
+        }
+    }
+
+    public func getKnowledgeFile(path: String) async throws -> KnowledgeFile? {
+        try enter()
+        return store.withLock {
+            $0.assets.values.first { $0.path == path && $0.kind == "file" }.map(Self.knowledgeFile)
+        }
+    }
+
+    /// A mock file as Knowledge lists it: its file name, an unknown type, not indexed.
+    private static func knowledgeFile(_ asset: Asset) -> KnowledgeFile {
+        KnowledgeFile(
+            id: asset.id, path: asset.path, name: URL(filePath: asset.path).lastPathComponent,
+            mediaType: "application/octet-stream", addedAt: asset.createdAt)
+    }
+
     public func hasAsset(path: String) async throws -> Bool {
         try enter()
         return store.withLock { $0.assets.values.contains { $0.path == path } }
@@ -925,6 +946,24 @@ public final class MockClient: BackendClient {
     }
 
     public func keepAsset(path: String) async throws { try enter() }
+
+    public func addToKnowledge(source: URL, mediaType: String) async throws -> String {
+        let path = "assets/\(UUID().uuidString).\(source.pathExtension)"
+        let meta = #"{"name":"\#(source.lastPathComponent)","mediaType":"\#(mediaType)"}"#
+        _ = try await createAsset(NewAsset(kind: "file", path: path, meta: meta, kept: true))
+        return path
+    }
+
+    public func saveToKnowledge(title: String, text: String) async throws -> String {
+        let path = "assets/\(UUID().uuidString).md"
+        let meta = #"{"name":"\#(title).md","mediaType":"text/markdown","note":true}"#
+        _ = try await createAsset(NewAsset(kind: "file", path: path, meta: meta, kept: true))
+        return path
+    }
+
+    public func fileURL(path: String) -> URL {
+        URL(filePath: "/tmp/mock/\(path)")
+    }
 
     public func deleteAsset(id: String) async throws {
         try enter()

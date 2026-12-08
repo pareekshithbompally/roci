@@ -57,16 +57,11 @@ public struct SearchView: View {
         .frame(height: Layout.paletteField)
     }
 
-    @ViewBuilder private var rows: some View {
-        if model.items.isEmpty {
-            EmptyState(
-                model.failure?.text ?? String(localized: "No results for “\(model.query)”"),
-                systemImage: "magnifyingglass"
-            )
-            .frame(height: Layout.paletteEmptyHeight)
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+    /// The groups, paged as they scroll; placeholders while the first hits load, the note when nothing matches.
+    private var rows: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                PhasedList(model.phase, empty: noMatch, noMatch: noMatch) {
                     ForEach(model.groups) { group in
                         Text(group.title)
                             .font(Typography.caption)
@@ -79,7 +74,9 @@ public struct SearchView: View {
                                 onChoose(item)
                             } label: {
                                 Row(
-                                    item.title, systemImage: item.systemImage, isSelected: item.id == model.selected?.id
+                                    item.title, ranges: item.titleRanges,
+                                    detail: item.detail.map { HighlightedText(text: $0, ranges: item.detailRanges) },
+                                    systemImage: item.systemImage, isSelected: item.id == model.selected?.id
                                 ) {
                                     if !item.keys.isEmpty { KeyCaps(item.keys) }
                                 }
@@ -88,12 +85,17 @@ public struct SearchView: View {
                         }
                     }
                 }
-                .padding(Spacing.small)
             }
-            .frame(maxHeight: Layout.paletteHeight)
-            .fixedSize(horizontal: false, vertical: true)
-            .scrollEdgeFade()
+            .padding(Spacing.small)
         }
+        .frame(maxHeight: Layout.paletteHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .loadsMore(model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } })
+        .scrollEdgeFade()
+    }
+
+    private var noMatch: ListNote {
+        ListNote(String(localized: "No results for “\(model.query)”"), systemImage: "magnifyingglass")
     }
 
     private var footer: some View {

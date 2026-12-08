@@ -41,13 +41,18 @@ public struct ShellView: View {
                     if let settings = model.settings {
                         SettingsPaneView(model: settings)
                     } else {
-                        detail
+                        // Moving between chats and destinations swaps the page in place, with no animation.
+                        detail.transaction(value: model.destination) { $0.animation = nil }
                     }
                 }
             }
             .id(model.settings?.pane)
         }
         .tint(Palette.copper)
+        // The shell's actions every screen may ask for: open a screen, save an answer to Knowledge.
+        .environment(\.openDestination) { model.open($0) }
+        .environment(\.saveToKnowledge) { title, text in await model.knowledge.saveToKnowledge(title: title, text: text)
+        }
         .task { await model.start() }
         .overlay(alignment: .top) {
             if let search = model.search {
@@ -148,7 +153,14 @@ public struct ShellView: View {
         case .calendar:
             EmptyState("Upcoming", systemImage: "calendar", message: "This screen comes next.")
         case .knowledge:
-            EmptyState("Knowledge", systemImage: "books.vertical", message: "This screen comes next.")
+            KnowledgeView(model: model.knowledge)
+        case .document(let path, let page):
+            DocumentPage(
+                model: model.knowledge, path: path, page: page, onBack: model.closeDocument,
+                onAsk: { model.startAsk(about: path) }
+            ) {
+                if let ask = model.askModel(about: path) { chat(ask) }
+            }
         case .library:
             EmptyState("Gallery", systemImage: "photo.on.rectangle", message: "This screen comes next.")
         case .dictations:
@@ -172,7 +184,8 @@ public struct ShellView: View {
         case .meeting: return String(localized: "Meeting")
         case .todos: return String(localized: "To-dos")
         case .calendar: return String(localized: "Upcoming")
-        case .knowledge: return String(localized: "Knowledge")
+        case .knowledge: return KnowledgeCopy.title
+        case .document(let path, _): return model.knowledge.item(path: path)?.name ?? KnowledgeCopy.title
         case .library: return String(localized: "Gallery")
         case .dictations: return String(localized: "Dictations")
         }
