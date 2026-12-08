@@ -71,9 +71,12 @@ aborts otherwise), stops llama-server and MCP children, and finishes a running r
 
 `stream_chat` saves the question, picks the model (the chat's locked one, the chat model setting, or a GGUF file for
 the CLI), builds the system prompt and the tool registry (built-ins, then connected MCP servers' tools as deferred
-tools), and runs the agent. `ChatEvent`s stream one for one from the agent: `TextDelta`, `ReasoningDelta`,
-`ToolCallStarted`, `ToolCallFinished`, `SourcesFound`, then `Finished` or `Failed`. The reply is saved as it ends, then
-its title and follow-ups are asked for and saved.
+tools), and runs the agent. The reply's `ChatEvent`s are its one event path: `TextDelta`, `ReasoningDelta`,
+`ToolCallPreparing` and `ToolCallPrepared` (a call the model is still writing, by key), `ToolCall` (a call started or
+its result, as the saved part), `SourcesFound`, and `ModelLoad` (a local model's load, live only). It ends with
+`Finished` (then `Suggestions`), `Stopped` or `Failed`, each sent once the reply is saved. A provider that isn't on this
+device and stays silent for 60 s fails the reply (`provider_silent`; paused while a tool runs). The saved reply keeps its
+speed (`tokensPerSecond`: output tokens over the time the model spent streaming).
 
 Chat writes are proposed on a card (`ApiEvent::ApprovalRequested`; `answer_approval` commits or drops them). MCP tool
 calls wait for `answer_mcp_approval`. Over the app's own MCP server, writes commit at once (the agent asked the user).

@@ -78,22 +78,23 @@ import UI
         #expect(model.failure == nil)
     }
 
-    /// What the reply waits on shows at once: a model loading until the reply moves on, a tool being prepared until
-    /// its call shows. The speed it was written at comes back with the saved reply.
+    /// What the reply waits on shows at once: a model loading until the reply's first words show, a tool call the model
+    /// is writing as the live step until it is written (left out with the rest of the tool activity).
     @Test func whatAReplyWaitsOnShowsUntilItMovesOn() {
         let live = LiveReply(keepsTime: false)
-        live.receive(.progress(StreamProgress(stage: .weights, percent: 40)))
-        #expect(live.progress?.percent == 40)
-        live.receive(.toolCallPreparing("web_search"))
-        #expect(live.progress == nil)
-        #expect(live.preparing == ["web_search"])
-        live.receive(.toolCall(ToolCall(id: "c1", name: "web_search", inputJson: "{}")))
+        live.receive(.modelLoad(ModelLoad(stage: .weights, percent: 40)))
+        #expect(live.load?.percent == 40)
+        live.receive(.toolCallPreparing(key: "1.0", name: "web_search"))
+        let turn = ChatTurn(id: "t", isUser: false, parts: [])
+        let steps = turn.segments(showingTools: true, preparing: live.preparing)
+        #expect(steps.count == 1)
+        #expect(turn.segments(showingTools: false, preparing: live.preparing).isEmpty)
+
+        live.receive(.toolCallPrepared(key: "1.0"))
+        live.receive(.textDelta("Found it. "))
         live.advance(to: Date())
         #expect(live.preparing.isEmpty)
-
-        var turn = ChatTurn(id: "t", isUser: false, parts: [])
-        turn.apply(ChatMessage(id: "r", role: "model", text: "Hi", createdAt: Date(), tokensPerSecond: 45))
-        #expect(turn.tokensPerSecond == 45)
+        #expect(live.load == nil)
     }
 
     /// As a fast model streams, what has arrived shows in chunks on an even beat, never mid-word, each chunk starting to

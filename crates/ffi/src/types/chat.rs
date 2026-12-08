@@ -104,13 +104,19 @@ pub enum ChatEvent {
     SourcesFound {
         sources: Vec<WebSource>,
     },
-    /// The local model is loading before the reply can start. Live only: never saved.
-    Progress {
-        progress: StreamProgress,
+    /// Where the local model's load is, before the reply can start. Live only: never saved.
+    ModelLoad {
+        load: ModelLoad,
     },
-    /// The model began a tool call: its tool is named, its arguments are still coming. Live only.
+    /// The model began a tool call: its tool is named, its arguments are still coming. Live only, until
+    /// `ToolCallPrepared` with the same `key`.
     ToolCallPreparing {
+        key: String,
         tool_name: String,
+    },
+    /// The tool call `key` is fully written.
+    ToolCallPrepared {
+        key: String,
     },
     /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
     /// its follow-ups (`Suggestions`), then ends.
@@ -143,10 +149,9 @@ impl From<roci_api::ChatEvent> for ChatEvent {
             Api::SourcesFound { sources } => Self::SourcesFound {
                 sources: convert_all(sources),
             },
-            Api::Progress { progress } => Self::Progress {
-                progress: progress.into(),
-            },
-            Api::ToolCallPreparing { tool_name } => Self::ToolCallPreparing { tool_name },
+            Api::ModelLoad { load } => Self::ModelLoad { load: load.into() },
+            Api::ToolCallPreparing { key, tool_name } => Self::ToolCallPreparing { key, tool_name },
+            Api::ToolCallPrepared { key } => Self::ToolCallPrepared { key },
             Api::Finished { message } => Self::Finished {
                 message: message.into(),
             },
@@ -168,31 +173,33 @@ impl From<roci_api::ChatEvent> for ChatEvent {
     }
 }
 
-/// What a local model is loading before the reply can start.
+/// Where a local model's load is: its main weights, its draft model or its vision/audio projector loading, then loaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum ProgressStage {
-    LoadingWeights,
-    LoadingDraft,
-    LoadingProjector,
+pub enum LoadStage {
+    Weights,
+    Draft,
+    Projector,
+    Loaded,
 }
 
 /// A local model's load, as far as its runtime reports it; `percent` is 0–100, none when the runtime gives no fraction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct StreamProgress {
-    pub stage: ProgressStage,
+pub struct ModelLoad {
+    pub stage: LoadStage,
     pub percent: Option<u8>,
 }
 
-impl From<ai_providers::StreamProgress> for StreamProgress {
-    fn from(progress: ai_providers::StreamProgress) -> Self {
-        use ai_providers::ProgressStage as Ai;
+impl From<ai_providers::ModelLoad> for ModelLoad {
+    fn from(load: ai_providers::ModelLoad) -> Self {
+        use ai_providers::LoadStage as Ai;
         Self {
-            stage: match progress.stage {
-                Ai::LoadingWeights => ProgressStage::LoadingWeights,
-                Ai::LoadingDraft => ProgressStage::LoadingDraft,
-                Ai::LoadingProjector => ProgressStage::LoadingProjector,
+            stage: match load.stage {
+                Ai::Weights => LoadStage::Weights,
+                Ai::Draft => LoadStage::Draft,
+                Ai::Projector => LoadStage::Projector,
+                Ai::Loaded => LoadStage::Loaded,
             },
-            percent: progress.percent,
+            percent: load.percent,
         }
     }
 }

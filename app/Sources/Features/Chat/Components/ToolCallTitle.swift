@@ -41,21 +41,46 @@ enum ToolCallTitle {
         "find": "in", "suggest_todo": "action", "suggest_memory": "action", "show": "kind",
     ]
 
-    /// A call the model has begun, before its arguments are in: what it is about to do, from its tool alone.
-    static func preparing(_ name: String) -> (title: String, symbol: String) {
-        let call = ToolCall(id: "", name: name, inputJson: "{}", state: .running)
-        return (title(of: call), symbol(of: call))
+    /// A call the model is still writing: what it is about to do, from its tool alone (its arguments aren't in yet).
+    static func preparing(_ name: String) -> String {
+        if let server = server(name: name) { return "\(server) · \(readable(tool(of: name)))…" }
+        return preparingLabels[name] ?? String(localized: "Preparing \(readable(name))…")
     }
+
+    /// What each built-in tool is about to do, before its arguments say which way.
+    private static let preparingLabels: [String: String] = [
+        "find": String(localized: "Searching…"),
+        "read": String(localized: "Reading…"),
+        "suggest_todo": String(localized: "Drafting a to-do…"),
+        "suggest_memory": String(localized: "Drafting a memory…"),
+        "show": String(localized: "Preparing a view…"),
+        "generate_image": String(localized: "Making an image…"),
+        "tool_search": String(localized: "Finding tools…"),
+        "webSearch": String(localized: "Searching the web…"),
+        "web_search": String(localized: "Searching the web…"),
+        "googleSearch": String(localized: "Searching the web…"),
+        "browserSearch": String(localized: "Searching the web…"),
+    ]
 
     /// The MCP server that ran it; nil for a built-in tool.
     static func server(of call: ToolCall) -> String? {
-        call.name.contains("/") ? String(call.name.prefix { $0 != "/" }) : nil
+        server(name: call.name)
+    }
+
+    /// The tool part of an MCP tool's `server/tool` name.
+    private static func tool(of name: String) -> String {
+        String(name.drop { $0 != "/" }.dropFirst())
+    }
+
+    /// The MCP server a tool named `server/tool` belongs to; nil for a built-in tool.
+    private static func server(name: String) -> String? {
+        name.contains("/") ? String(name.prefix { $0 != "/" }) : nil
     }
 
     static func title(of call: ToolCall) -> String {
         let input = call.input
         if let server = server(of: call) {
-            let tool = readable(String(call.name.drop { $0 != "/" }.dropFirst()))
+            let tool = readable(tool(of: call.name))
             if call.state == .failed { return "\(server) · \(tool) failed" }
             return "\(server) · \(tool)" + (call.isRunning ? "…" : "")
         }
@@ -72,8 +97,13 @@ enum ToolCallTitle {
 
     /// The call's symbol: an MCP server's tool, else what the built-in tool does.
     static func symbol(of call: ToolCall) -> String {
-        if server(of: call) != nil { return "puzzlepiece.extension" }
-        return symbols[call.name] ?? "globe"
+        symbol(name: call.name)
+    }
+
+    /// The symbol for a tool named `name`.
+    static func symbol(name: String) -> String {
+        if server(name: name) != nil { return "puzzlepiece.extension" }
+        return symbols[name] ?? "globe"
     }
 
     private static let symbols = [

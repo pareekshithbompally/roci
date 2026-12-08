@@ -232,22 +232,23 @@ impl TokenUsage {
     }
 }
 
-/// What a local model is loading before the reply can start: its main weights, its draft model or its vision/audio
-/// projector.
+/// Where a local model's load is: its main weights, its draft model or its vision/audio projector loading, then
+/// loaded (the reply reads its prompt next).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ProgressStage {
-    LoadingWeights,
-    LoadingDraft,
-    LoadingProjector,
+pub enum LoadStage {
+    Weights,
+    Draft,
+    Projector,
+    Loaded,
 }
 
 /// A local model's load, as far as its runtime reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub struct StreamProgress {
-    pub stage: ProgressStage,
-    /// 0–100; None when the runtime reports the stage but no fraction (the in-process engine reports only the start).
+pub struct ModelLoad {
+    pub stage: LoadStage,
+    /// 0–100; None when the runtime gives no fraction (the in-process engine reports only the start) and once loaded.
     pub percent: Option<u8>,
 }
 

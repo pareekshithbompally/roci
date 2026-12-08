@@ -18,9 +18,9 @@ use roci_ai::prompts::{
     ChatModalities, ChatPromptOptions, ChatToolset, format_chat_time_context, make_chat_system_prompt,
 };
 use roci_ai::providers::{
-    CallSettings, CloudImageGenerator, ImageGenerator as _, ImageRequest, ModelOptions, OnDeviceRuntime, ProviderModel,
-    ProviderType, ReasoningEffort, StreamProgress, create_model, get_provider_type, get_web_search_tools,
-    make_chat_settings, resolve_chat_model,
+    CallSettings, CloudImageGenerator, ImageGenerator as _, ImageRequest, ModelLoad, ModelOptions, ProviderModel,
+    ProviderType, ReasoningEffort, create_model, get_provider_type, get_web_search_tools, make_chat_settings,
+    resolve_chat_model,
 };
 use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
@@ -54,7 +54,7 @@ use tokio::sync::mpsc;
 use crate::chat_parts::{
     ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, fixes_model, read_message, read_tool, split_data,
 };
-use crate::chat_wait::{LoadSignal, LoadWatch, SILENCE_LIMIT, SilenceLimit};
+use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::{ApiError, ApiResult, Backend};
 
 /// Events a reply can have waiting before the app reads them.
@@ -122,14 +122,19 @@ pub enum ChatEvent {
     SourcesFound {
         sources: Vec<WebSource>,
     },
-    /// The local model is loading before the reply can start. Live only: never saved.
-    Progress {
-        progress: StreamProgress,
+    /// Where the local model's load is, before the reply can start. Live only: never saved.
+    ModelLoad {
+        load: ModelLoad,
     },
-    /// The model began a tool call: its tool is named, its arguments are still coming. Live only: the call follows as
-    /// `ToolCall` once it runs.
+    /// The model began a tool call: its tool is named, its arguments are still coming. Live only, until
+    /// `ToolCallPrepared` with the same `key`; the call follows as `ToolCall` once it runs.
     ToolCallPreparing {
+        key: String,
         tool_name: String,
+    },
+    /// The tool call `key` is fully written.
+    ToolCallPrepared {
+        key: String,
     },
     /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
     /// its follow-ups (`Suggestions`), then ends.
@@ -817,17 +822,7 @@ impl Backend {
             llama_server: served.then_some(effort),
         };
         let runtimes = self.build_runtimes(&resolved).await?;
-        // Only a model on this device loads before it answers; its runtime says how to follow that.
-        let load = match &runtimes.on_device {
-            Some(OnDeviceRuntime::Server { base_url }) => LoadWatch::Server {
-                base_url: base_url.clone(),
-                model: resolved.model_id.clone(),
-            },
-            Some(OnDeviceRuntime::InProcess { .. }) => LoadWatch::InProcess {
-                model_id: resolved.model_id.clone(),
-            },
-            None => LoadWatch::None,
-        };
+        let load = LoadWatch::of(&runtimes, &resolved.model_id);
         let mut model = create_model(&resolved, &options, &runtimes)?;
         let mut settings = model
             .settings
@@ -1053,31 +1048,30 @@ async fn run_reply(reply: Reply) {
     let mut parts = PartsBuilder::new();
     let mut events = stream_chat(request);
     let mut metadata = json!({ "createdAt": created_at, "provider": provider, "model": model_id });
-    let (load_signals, mut load_heard) = mpsc::unbounded_channel();
-    let _following = load.follow(&backend.inner.events, load_signals);
-    let mut silence = SilenceLimit::new(SILENCE_LIMIT);
+    let mut wait = ReplyWait::start(&load, &backend.inner.events);
     let ending = loop {
         let event = tokio::select! {
             event = events.next() => event,
-            Some(signal) = load_heard.recv() => {
-                silence.hear_load(signal);
-                if let LoadSignal::Progress(progress) = signal {
-                    let _ = sender.send(ChatEvent::Progress { progress }).await;
+            waited = wait.next() => match waited {
+                Waited::Load(load) => {
+                    let _ = sender.send(ChatEvent::ModelLoad { load }).await;
+                    continue;
                 }
-                continue;
-            }
-            () = silence.expired() => break Ending::Failed(roci_ai::Error::Silent {
-                provider: provider_title.clone(),
-                seconds: silence.seconds(),
-            }),
+                Waited::Silent { seconds } => break Ending::Failed(roci_ai::Error::Silent {
+                    provider: provider_title.clone(),
+                    seconds,
+                }),
+            },
             () = cancel.cancelled() => break Ending::Stopped,
         };
         let Some(event) = event else {
             break Ending::Failed(roci_ai::Error::Provider("The reply ended without finishing.".into()));
         };
-        silence.hear(&event);
+        wait.hear(&event);
         let sent = match event {
-            AgentEvent::ToolCallPreparing { tool_name } => ChatEvent::ToolCallPreparing { tool_name },
+            AgentEvent::Working => continue,
+            AgentEvent::ToolCallPreparing { key, tool_name } => ChatEvent::ToolCallPreparing { key, tool_name },
+            AgentEvent::ToolCallPrepared { key } => ChatEvent::ToolCallPrepared { key },
             AgentEvent::TextDelta(text) => {
                 parts.append("text", &text);
                 ChatEvent::TextDelta { text }
@@ -1120,7 +1114,9 @@ async fn run_reply(reply: Reply) {
         // The app stopped reading: the reply goes on and is saved.
         let _ = sender.send(sent).await;
     };
+    // The model is done: its stream and its waits (a load follower's connection) go before the save and the extras.
     drop(events);
+    drop(wait);
 
     let store = backend.store().clone();
     let mut failure = None;

@@ -22,10 +22,10 @@ struct ReplyView: View {
     var body: some View {
         var shown = turn
         if let live { shown.parts = live.parts }
-        let segments = shown.segments(showingTools: showToolActivity)
+        let segments = shown.segments(showingTools: showToolActivity, preparing: live?.preparing ?? [])
         let liveIndex = shown.liveIndex(in: segments)
         return VStack(alignment: .leading, spacing: Spacing.small) {
-            header(waiting: turn.isStreaming && segments.isEmpty && live?.preparing.isEmpty != false)
+            header(waiting: turn.isStreaming && segments.isEmpty)
             ForEach(segments) { segment in
                 switch segment {
                 case .activity(let steps):
@@ -35,11 +35,6 @@ struct ReplyView: View {
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 }
-            }
-            // A call the model has begun shows at once, before its arguments are in.
-            ForEach(Array((live?.preparing ?? []).enumerated()), id: \.offset) { _, name in
-                let preparing = ToolCallTitle.preparing(name)
-                ActivityLabel(preparing.title, glyph: .symbol(preparing.symbol), running: true)
             }
             // A failed reply shows what it did, then why it stopped: the same live and reloaded.
             if let error = turn.error { FailureNote(error) }
@@ -70,9 +65,9 @@ struct ReplyView: View {
 
     /// A local model loading, with its share when the runtime gives one; else the wait on the provider, counted.
     @ViewBuilder private var status: some View {
-        if let progress = live?.progress {
-            Text(ReplyWords.loading(progress.stage)).lineLimit(1)
-            if let percent = progress.percent { ProgressRing(Double(percent) / 100) }
+        if let load = live?.load {
+            Text(ReplyWords.loading(load.stage)).lineLimit(1)
+            if let percent = load.percent { ProgressRing(Double(percent) / 100) }
         } else {
             TimelineView(.periodic(from: turn.createdAt, by: Motion.clockTick)) { context in
                 Text(ReplyWords.waiting(for: model.provider, since: turn.createdAt, at: context.date)).lineLimit(1)

@@ -43,6 +43,7 @@ struct ActivityRun: View {
         switch live {
         case .thinking: return String(localized: "Thinking…")
         case .tool(let call): return ToolCallTitle.title(of: call)
+        case .preparing(let call): return ToolCallTitle.preparing(call.name)
         case nil:
             let thought = steps.contains { if case .thinking = $0.step { true } else { false } }
             let count = tools.count
@@ -69,7 +70,8 @@ struct ActivityRun: View {
     }
 }
 
-/// One step: thinking or a tool call, a line that opens to show it.
+/// One step: thinking or a tool call, a line that opens to show it; a call still being written, a line with nothing yet
+/// to open.
 struct ActivityStepView: View {
     let step: IndexedStep
     let isLive: Bool
@@ -85,6 +87,10 @@ struct ActivityStepView: View {
                     isLive ? String(localized: "Thinking…") : String(localized: "Thought"), glyph: .symbol("lightbulb"),
                     running: isLive)
             }
+        case .preparing(let call):
+            ActivityLabel(
+                ToolCallTitle.preparing(call.name), glyph: .symbol(ToolCallTitle.symbol(name: call.name)), running: true
+            )
         case .tool(let call):
             DisclosureGroup(isExpanded: $isOpen) {
                 ToolCallBody(call: call)

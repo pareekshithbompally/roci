@@ -47,7 +47,7 @@ pub enum Error {
     #[error("invalid input: {0}")]
     InvalidInput(String),
     /// The provider sent nothing for `seconds` while the reply waited on it; `provider` is its name as the user knows it.
-    #[error("{provider} didn't answer in {seconds} seconds. Try again, or choose another model.")]
+    #[error("{provider} didn't answer in {seconds} seconds")]
     Silent { provider: String, seconds: u64 },
     /// The run was cancelled.
     #[error("cancelled")]

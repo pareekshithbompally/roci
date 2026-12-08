@@ -17,8 +17,8 @@ use serde_json::{Map, Value, json};
 
 use super::openai_compatible::read_openai_report;
 use super::{
-    CallSettings, ListConnection, ModelOptions, OPENAI_MODELS_PATH, ProgressStage, ProviderModel, ReasoningEffort,
-    StreamProgress, as_array, get_json, root_of, trimmed,
+    CallSettings, ListConnection, LoadStage, ModelLoad, ModelOptions, OPENAI_MODELS_PATH, ProviderModel,
+    ReasoningEffort, as_array, get_json, root_of, trimmed,
 };
 use crate::Result;
 
@@ -156,18 +156,18 @@ fn percent_of(done: f64, total: f64) -> u8 {
 }
 
 /// The server's load stages, as the reply header names them.
-fn find_load_stage(name: &str) -> Option<ProgressStage> {
+fn find_load_stage(name: &str) -> Option<LoadStage> {
     match name {
-        "text_model" => Some(ProgressStage::LoadingWeights),
-        "spec_model" => Some(ProgressStage::LoadingDraft),
-        "mmproj_model" => Some(ProgressStage::LoadingProjector),
+        "text_model" => Some(LoadStage::Weights),
+        "spec_model" => Some(LoadStage::Draft),
+        "mmproj_model" => Some(LoadStage::Projector),
         _ => None,
     }
 }
 
 /// The stage being loaded and the overall percent: the main weights fill all but one share per later part (draft,
 /// projector).
-fn read_load_progress(event: &Value) -> Option<StreamProgress> {
+fn read_load_progress(event: &Value) -> Option<ModelLoad> {
     let progress = &event["data"]["progress"];
     let current = progress["current"].as_str().unwrap_or_default();
     let stage = find_load_stage(current)?;
@@ -181,7 +181,7 @@ fn read_load_progress(event: &Value) -> Option<StreamProgress> {
         None | Some(0) => value * weights_share,
         Some(index) => weights_share + ((index - 1) as f64 + value) * MODEL_LOAD_PART_SHARE,
     };
-    Some(StreamProgress {
+    Some(ModelLoad {
         stage,
         percent: Some(percent_of(done, 1.0)),
     })
@@ -197,7 +197,7 @@ struct LoadFollow {
 #[derive(Debug, PartialEq)]
 enum LoadStep {
     Skip,
-    Report(StreamProgress),
+    Report(ModelLoad),
     Done,
 }
 
@@ -238,12 +238,12 @@ impl Drop for ModelLoadFollower {
     }
 }
 
-/// Reports a model's load stage and rising percent (`GET /models/sse`) until it's loaded, fails, or the follow is
-/// stopped.
+/// Reports a model's load stage and rising percent (`GET /models/sse`), then `Loaded` once it's loaded or failed (the
+/// reply goes on either way), until the follow is stopped.
 pub fn follow_model_load(
     base_url: &str,
     model: &str,
-    mut on_progress: impl FnMut(StreamProgress) + Send + 'static,
+    mut on_load: impl FnMut(ModelLoad) + Send + 'static,
 ) -> ModelLoadFollower {
     let url = format!("{}/models/sse", root_of(base_url));
     let model = model.to_string();
@@ -274,8 +274,13 @@ pub fn follow_model_load(
                 };
                 match follow.read_event(&model, &event) {
                     LoadStep::Skip => {}
-                    LoadStep::Report(progress) => on_progress(progress),
-                    LoadStep::Done => return,
+                    LoadStep::Report(progress) => on_load(progress),
+                    LoadStep::Done => {
+                        return on_load(ModelLoad {
+                            stage: LoadStage::Loaded,
+                            percent: None,
+                        });
+                    }
                 }
             }
         }
@@ -353,7 +358,7 @@ mod tests {
         json!({ "model": MODEL, "data": { "status": "loading", "progress": { "stages": stages, "current": current, "value": value } } })
     }
 
-    fn follow(events: &[Value]) -> Vec<StreamProgress> {
+    fn follow(events: &[Value]) -> Vec<ModelLoad> {
         let mut follow = LoadFollow::default();
         let mut reports = Vec::new();
         for event in events {
@@ -366,8 +371,8 @@ mod tests {
         reports
     }
 
-    fn at(stage: ProgressStage, percent: u8) -> StreamProgress {
-        StreamProgress {
+    fn at(stage: LoadStage, percent: u8) -> ModelLoad {
+        ModelLoad {
             stage,
             percent: Some(percent),
         }
@@ -385,9 +390,9 @@ mod tests {
         assert_eq!(
             reports,
             vec![
-                at(ProgressStage::LoadingWeights, 45),
-                at(ProgressStage::LoadingWeights, 90),
-                at(ProgressStage::LoadingDraft, 95)
+                at(LoadStage::Weights, 45),
+                at(LoadStage::Weights, 90),
+                at(LoadStage::Draft, 95)
             ]
         );
     }
@@ -395,7 +400,7 @@ mod tests {
     #[test]
     fn fills_the_whole_bar_with_the_weights_when_they_are_the_only_part() {
         let reports = follow(&[loading("text_model", 0.5, &["text_model"])]);
-        assert_eq!(reports, vec![at(ProgressStage::LoadingWeights, 50)]);
+        assert_eq!(reports, vec![at(LoadStage::Weights, 50)]);
     }
 
     #[test]
@@ -407,13 +412,7 @@ mod tests {
             loading("text_model", 0.3, &stages),
             loading("text_model", 0.6, &stages),
         ]);
-        assert_eq!(
-            reports,
-            vec![
-                at(ProgressStage::LoadingWeights, 30),
-                at(ProgressStage::LoadingWeights, 60)
-            ]
-        );
+        assert_eq!(reports, vec![at(LoadStage::Weights, 30), at(LoadStage::Weights, 60)]);
     }
 
     #[test]
@@ -426,7 +425,7 @@ mod tests {
             json!({ "model": MODEL, "data": { "status": "loaded" } }),
             loading("text_model", 0.7, &["text_model"]),
         ]);
-        assert_eq!(reports, vec![at(ProgressStage::LoadingWeights, 50)]);
+        assert_eq!(reports, vec![at(LoadStage::Weights, 50)]);
     }
 
     #[tokio::test]
@@ -440,7 +439,14 @@ mod tests {
         let follower = follow_model_load(&server.base_url(), MODEL, move |progress| {
             let _ = sender.send(progress);
         });
-        assert_eq!(receiver.recv().await, Some(at(ProgressStage::LoadingWeights, 50)));
+        assert_eq!(receiver.recv().await, Some(at(LoadStage::Weights, 50)));
+        assert_eq!(
+            receiver.recv().await,
+            Some(ModelLoad {
+                stage: LoadStage::Loaded,
+                percent: None
+            })
+        );
         assert_eq!(receiver.recv().await, None);
         assert_eq!(server.requests()[0].path(), "/models/sse");
         follower.stop();

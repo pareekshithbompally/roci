@@ -41,8 +41,14 @@ pub enum AgentEvent {
     TextDelta(String),
     /// More of the model's thinking.
     ReasoningDelta(String),
-    /// The model began a tool call: its tool is named, its arguments are still coming.
-    ToolCallPreparing { tool_name: String },
+    /// The model began a tool call: its tool is named, its arguments are still coming. `key` names it within the reply
+    /// until `ToolCallPrepared`.
+    ToolCallPreparing { key: String, tool_name: String },
+    /// The tool call `key` is fully written; it runs next (`ToolCallStarted`), or not at all.
+    ToolCallPrepared { key: String },
+    /// The model sent something that shows nothing (a tool call's arguments, thinking it keeps to itself): it is still
+    /// at work.
+    Working,
     /// A tool call started.
     ToolCallStarted {
         call_id: String,

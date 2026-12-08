@@ -16,10 +16,10 @@ final class LiveReply {
     private(set) var documents: [Int: MarkdownDocument] = [:]
     /// Whether anything waits to show or is still fading in: the fade's drawing clock runs only then.
     private(set) var isMoving = false
-    /// The local model's load, until anything else of the reply arrives.
-    private(set) var progress: StreamProgress?
-    /// The tools the model has begun calling, by name, each until its call shows.
-    private(set) var preparing: [String] = []
+    /// The local model's load, until the reply's first part shows.
+    private(set) var load: ModelLoad?
+    /// The tool calls the model is writing, in order, each until it is fully written.
+    private(set) var preparing: [PreparingCall] = []
 
     /// Arrived and not shown yet, in order.
     @ObservationIgnored private var waiting: [ChatEvent] = []
@@ -40,17 +40,17 @@ final class LiveReply {
     }
 
     func receive(_ event: ChatEvent) {
+        // What the reply waits on shows at once: it is status, not words to pace. A call stops preparing in order with
+        // what was written before it.
         switch event {
-        // What the reply waits on shows at once: it is status, not words to pace.
-        case .progress(let progress):
-            self.progress = progress
+        case .modelLoad(let load):
+            self.load = load
             return
-        case .toolCallPreparing(let name):
-            progress = nil
-            preparing.append(name)
+        case .toolCallPreparing(let key, let name):
+            preparing.append(PreparingCall(key: key, name: name))
             return
         default:
-            progress = nil
+            break
         }
         waiting.append(event)
         isMoving = true
@@ -69,6 +69,7 @@ final class LiveReply {
         beat = nil
         steps = [:]
         reveal(budget: .infinity, finishing: true, at: nil)
+        load = nil
         preparing = []
         isMoving = false
     }
@@ -136,12 +137,12 @@ final class LiveReply {
                     waiting[0] = isReasoning ? .reasoningDelta(rest) : .textDelta(rest)
                 }
                 continue
-            case .toolCall(let call):
-                if let index = preparing.firstIndex(of: call.name) { preparing.remove(at: index) }
+            case .toolCall, .sourcesFound:
+                load = nil
                 parts.apply(event)
-            case .sourcesFound:
-                parts.apply(event)
-            case .progress, .toolCallPreparing, .finished, .suggestions, .stopped, .failed:
+            case .toolCallPrepared(let key):
+                preparing.removeAll { $0.key == key }
+            case .modelLoad, .toolCallPreparing, .finished, .suggestions, .stopped, .failed:
                 break
             }
             waiting.removeFirst()
@@ -164,6 +165,7 @@ final class LiveReply {
 
     private func append(_ text: String, reasoning: Bool, at now: Date?) {
         guard !text.isEmpty else { return }
+        load = nil
         parts.apply(reasoning ? .reasoningDelta(text) : .textDelta(text))
         guard !reasoning else { return }
         let run = runStart(of: parts.count - 1)
@@ -187,4 +189,10 @@ final class LiveReply {
     private func runText(from start: Int) -> String {
         parts[start...].compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
     }
+}
+
+/// A tool call the model is still writing: its key within the reply, and its tool.
+struct PreparingCall: Hashable {
+    let key: String
+    let name: String
 }

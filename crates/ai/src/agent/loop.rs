@@ -25,7 +25,7 @@ use rig_agent::agent::hook::{
 use rig_agent::agent::{AgentBuilder, MultiTurnStreamItem};
 use rig_agent::completion::PromptError;
 use rig_agent::run::RequestPatch;
-use rig_agent::streaming::{Item, PartKind, StreamEvent};
+use rig_agent::streaming::{Item, Part, PartKind, StreamEvent};
 use rig_core::DynModel;
 use rig_core::completion::{FinishReason, ProviderToolDefinition};
 use rig_core::effect::EffectKind;
@@ -734,6 +734,10 @@ struct EventMapper {
     failed: bool,
     state: Arc<Mutex<RunState>>,
     clock: StreamClock,
+    /// Model turns begun so far: a part's index restarts with each turn, so a tool call's key is `turn.part`.
+    turns: u32,
+    /// The model streamed its thinking (then its time and tokens count; thinking kept to itself is left out of both).
+    streamed_reasoning: bool,
 }
 
 /// The time the model spent streaming: each model turn from its first streamed item to its last, summed, so the time
@@ -745,11 +749,18 @@ struct StreamClock {
 }
 
 impl StreamClock {
-    fn tick(&mut self) {
+    /// The model streamed something; true when it begins a new turn.
+    fn tick(&mut self) -> bool {
         let now = Instant::now();
         match &mut self.turn {
-            Some((_, last)) => *last = now,
-            None => self.turn = Some((now, now)),
+            Some((_, last)) => {
+                *last = now;
+                false
+            }
+            None => {
+                self.turn = Some((now, now));
+                true
+            }
         }
     }
 
@@ -782,17 +793,25 @@ impl EventMapper {
         if self.failed {
             return events;
         }
-        if matches!(item, Ok(MultiTurnStreamItem::StreamAssistantItem(_))) {
-            self.clock.tick();
+        if matches!(item, Ok(MultiTurnStreamItem::StreamAssistantItem(_))) && self.clock.tick() {
+            self.turns += 1;
         }
+        let received = item.is_ok();
         match item {
             Ok(MultiTurnStreamItem::StreamAssistantItem(Item::Event(event))) => match event {
                 StreamEvent::Start {
+                    part,
                     kind: PartKind::ToolCall,
                     name: Some(name),
-                    ..
                 } => events.push(AgentEvent::ToolCallPreparing {
+                    key: self.call_key(part),
                     tool_name: name.as_str().to_owned(),
+                }),
+                StreamEvent::End {
+                    part,
+                    content: AssistantContent::ToolCall(_),
+                } => events.push(AgentEvent::ToolCallPrepared {
+                    key: self.call_key(part),
                 }),
                 StreamEvent::Text { text, .. } => {
                     let text = if self.web_search {
@@ -803,7 +822,8 @@ impl EventMapper {
                     self.push_text(text, &mut events);
                 }
                 StreamEvent::Reasoning { text, .. } if !text.is_empty() => {
-                    events.push(AgentEvent::ReasoningDelta(text))
+                    self.streamed_reasoning = true;
+                    events.push(AgentEvent::ReasoningDelta(text));
                 }
                 StreamEvent::End {
                     content: AssistantContent::Text(text),
@@ -876,7 +896,26 @@ impl EventMapper {
                 events.push(AgentEvent::Failed(failure.unwrap_or_else(|| map_prompt_error(error))));
             }
         }
+        if received && events.is_empty() {
+            events.push(AgentEvent::Working);
+        }
         events
+    }
+
+    /// A tool call's key within the reply: its model turn and its part in that turn.
+    fn call_key(&self, part: Part) -> String {
+        format!("{}.{}", self.turns, part.index())
+    }
+
+    /// The output tokens the streaming time covers: thinking the model kept to itself was neither streamed nor timed.
+    fn timed_tokens(&self) -> Option<u64> {
+        let output = self.usage.output_tokens?;
+        let hidden = if self.streamed_reasoning {
+            0
+        } else {
+            self.usage.reasoning_tokens.unwrap_or(0)
+        };
+        Some(output.saturating_sub(hidden))
     }
 
     fn finish_run(&mut self) -> Option<AgentEvent> {
@@ -895,7 +934,7 @@ impl EventMapper {
             text: std::mem::take(&mut self.answer),
             usage: self.usage,
             context: self.context,
-            tokens_per_second: self.clock.tokens_per_second(self.usage.output_tokens),
+            tokens_per_second: self.clock.tokens_per_second(self.timed_tokens()),
         })
     }
 }
@@ -986,6 +1025,8 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         failed: false,
         state,
         clock: StreamClock::default(),
+        turns: 0,
+        streamed_reasoning: false,
     }));
     let tail = Arc::clone(&mapper);
     let events = run
@@ -1094,14 +1135,18 @@ mod tests {
         // The call shows as soon as the model names its tool, before it runs.
         let preparing = events
             .iter()
-            .position(|e| matches!(e, AgentEvent::ToolCallPreparing { tool_name } if tool_name == "lookup"));
+            .position(|e| matches!(e, AgentEvent::ToolCallPreparing { tool_name, .. } if tool_name == "lookup"));
+        let prepared = events
+            .iter()
+            .position(|e| matches!(e, AgentEvent::ToolCallPrepared { key } if key == "1.0"));
         let started = events
             .iter()
             .position(|e| matches!(e, AgentEvent::ToolCallStarted { tool_name, .. } if tool_name == "lookup"));
         let finished = events.iter().position(|e| matches!(e, AgentEvent::ToolCallFinished { result, .. } if result.content == "found fox" && result.meta.result_count == Some(1)));
         let first_text = events.iter().position(|e| matches!(e, AgentEvent::TextDelta(_)));
         assert!(
-            preparing.unwrap() < started.unwrap()
+            preparing.unwrap() < prepared.unwrap()
+                && prepared.unwrap() < started.unwrap()
                 && started.unwrap() < finished.unwrap()
                 && finished.unwrap() < first_text.unwrap(),
             "{events:?}"

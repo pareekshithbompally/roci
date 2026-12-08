@@ -13,7 +13,7 @@ extension Array where Element == ChatPart {
             }
         case .sourcesFound(let sources): append(contentsOf: sources.map(ChatPart.source))
         // Live only: what the reply waits on is never one of its parts.
-        case .progress, .toolCallPreparing, .finished, .suggestions, .stopped, .failed: break
+        case .modelLoad, .toolCallPreparing, .toolCallPrepared, .finished, .suggestions, .stopped, .failed: break
         }
     }
 

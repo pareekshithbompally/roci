@@ -4,6 +4,16 @@ import Client
 enum ActivityStep: Hashable {
     case thinking(String)
     case tool(ToolCall)
+    /// A tool call the model is still writing (live only).
+    case preparing(PreparingCall)
+
+    /// A tool's step, called or being written: tool activity, which the reply can leave out.
+    var isTool: Bool {
+        switch self {
+        case .thinking: false
+        case .tool, .preparing: true
+        }
+    }
 }
 
 /// A step as shown: what it is, the newest part it covers (`index`: the live step while the reply streams), and its
@@ -31,8 +41,9 @@ enum ReplySegment: Hashable, Identifiable {
 }
 
 extension ChatTurn {
-    /// The reply's segments; without tool activity, its tool steps are left out (what they showed stays).
-    func segments(showingTools: Bool) -> [ReplySegment] {
+    /// The reply's segments, then the tool calls still being written (`preparing`, live) as its newest steps; without
+    /// tool activity, its tool steps are left out (what they showed stays).
+    func segments(showingTools: Bool, preparing: [PreparingCall] = []) -> [ReplySegment] {
         var segments: [ReplySegment] = []
         for (index, part) in parts.enumerated() {
             switch part {
@@ -44,10 +55,15 @@ extension ChatTurn {
             case .source, .mentions, .file: break
             }
         }
+        for (offset, call) in preparing.enumerated() {
+            Self.addStep(
+                IndexedStep(step: .preparing(call), index: parts.count + offset, key: "preparing-\(call.key)"),
+                to: &segments)
+        }
         guard !showingTools else { return segments }
         return segments.compactMap { segment in
             guard case .activity(let steps) = segment else { return segment }
-            let kept = steps.filter { if case .tool = $0.step { false } else { true } }
+            let kept = steps.filter { !$0.step.isTool }
             return kept.isEmpty ? nil : .activity(kept)
         }
     }

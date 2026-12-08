@@ -102,8 +102,9 @@ extension ChatEvent {
         case .reasoningDelta(let text): self = .reasoningDelta(text)
         case .toolCall(let call): self = .toolCall(ToolCall(call))
         case .sourcesFound(let sources): self = .sourcesFound(sources.map(WebSource.init))
-        case .progress(let progress): self = .progress(StreamProgress(progress))
-        case .toolCallPreparing(let name): self = .toolCallPreparing(name)
+        case .modelLoad(let load): self = .modelLoad(ModelLoad(load))
+        case .toolCallPreparing(let key, let name): self = .toolCallPreparing(key: key, name: name)
+        case .toolCallPrepared(let key): self = .toolCallPrepared(key: key)
         case .finished(let message): self = .finished(ChatMessage(message))
         case .suggestions(let messageId, let suggestions): self = .suggestions(messageId: messageId, suggestions)
         case .stopped(let message): self = .stopped(ChatMessage(message))
@@ -112,13 +113,14 @@ extension ChatEvent {
     }
 }
 
-extension StreamProgress {
-    init(_ value: Bindings.StreamProgress) {
+extension ModelLoad {
+    init(_ value: Bindings.ModelLoad) {
         let stage: Stage =
             switch value.stage {
-            case .loadingWeights: .weights
-            case .loadingDraft: .draft
-            case .loadingProjector: .projector
+            case .weights: .weights
+            case .draft: .draft
+            case .projector: .projector
+            case .loaded: .loaded
             }
         self.init(stage: stage, percent: value.percent.map(Int.init))
     }
