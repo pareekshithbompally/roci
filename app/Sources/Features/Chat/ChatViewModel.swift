@@ -26,6 +26,8 @@ public final class ChatViewModel {
     public private(set) var modelChoices = ModelChoices(groups: [], needsSetup: [])
     /// The chat model setting: what a new chat runs on.
     private var defaultModel: String?
+    /// The question sent last from this view: the conversation puts it at the top once, its reply writing below.
+    public private(set) var sentQuestion: String?
     /// The model this chat keeps, from Rust (`Chat.model`); nil until a reply has gone through.
     public private(set) var chatModel: ModelRef?
     /// To-do and memory proposals waiting for an answer.
@@ -143,6 +145,7 @@ public final class ChatViewModel {
         reply.isStreaming = true
         turns.append(question)
         turns.append(reply)
+        sentQuestion = question.id
         let input = ChatInput(
             sessionId: sessionId, text: text, meetingId: meetingId, mentionedMeetingIds: mentions.map(\.id),
             reasoningEffort: reasoningEffort, attachments: attachments)
