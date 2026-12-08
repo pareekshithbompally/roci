@@ -203,7 +203,8 @@ public final class ChatViewModel {
         let taken = fresh.filter { options?.accepts($0.lastPathComponent) ?? true }
         let room = max((options?.maxFiles ?? .max) - attachments.count, 0)
         for url in taken.prefix(room) {
-            attachments.append(ChatAttachment(path: url.path, mediaType: url.mediaType, filename: url.lastPathComponent))
+            attachments.append(
+                ChatAttachment(path: url.path, mediaType: url.mediaType, filename: url.lastPathComponent))
         }
         if taken.count < fresh.count {
             failure = ClientError(
@@ -461,7 +462,8 @@ public final class ChatViewModel {
             let chat = try await client.getChat(id: id)
             title = chat.title
             chatModel = chat.model
-            approvals = chat.proposals + approvals.filter { [.saving, .saved].contains(approvalProgress[$0.approvalId]) }
+            approvals =
+                chat.proposals + approvals.filter { [.saving, .saved].contains(approvalProgress[$0.approvalId]) }
             var loaded = chat.messages.map { message in
                 guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
                 turn.apply(message)

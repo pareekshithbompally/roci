@@ -142,7 +142,8 @@ final class LiveReply {
                 parts.apply(event)
             case .toolCallPrepared(let key):
                 preparing.removeAll { $0.key == key }
-            case .modelLoad, .toolCallPreparing, .proposed, .approvalNeeded, .approvalWithdrawn, .finished, .suggestions, .stopped,
+            case .modelLoad, .toolCallPreparing, .proposed, .approvalNeeded, .approvalWithdrawn, .finished,
+                .suggestions, .stopped,
                 .failed:
                 break
             }
