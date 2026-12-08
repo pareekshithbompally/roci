@@ -150,14 +150,72 @@ global `loadingModel`.
 
 ## Tranche 5: approvals and errors
 
-- MCP approval requests carry the chat and tool-call ids; a timeout from MCP settings (setting with a default, not a
-  literal) denies; stop or timeout sends `McpApprovalWithdrawn`; the server's name is in `ToolResultMeta` and the started
-  event. Swift filters by chat, clears on withdrawn, titles the row "Waiting for approval", animates banners.
-- To-do and memory proposals cross as a typed `Proposal`; the card keeps saving / saved / failed states and shows the
-  action kind and reminder.
-- Errors: chat failures go through `to_ai_error` (auth, rate limit, overflow keep their kind); the empty-reply and
-  length-cut cases are reason codes; Swift words them and offers the recovery (open the right Settings pane).
-- Tests: R1 error mapping table; R3 approval timeout denies and withdraws; S1 approval filtered by chat.
+Found (2026-12-08):
+- **The 02:41 "MCP hang" was the approval, not the call.** Each MCP call is already capped at 30 s
+  (`McpSettings.tool_call_timeout_seconds`, `client.rs:354`). The approval gate runs before that, inside the tool, and
+  waits with no limit (`mcp.rs:172`, `answered.await`).
+- **MCP approvals are a global app event** (`ApiEvent::McpApprovalRequested`). Any streaming chat takes them
+  (`ChatViewModel.swift:427`), so nothing ties a request to its chat. `call_id` is a fresh UUID unrelated to the tool row,
+  and a stopped reply leaves its entry in `McpApprovals.waiting` forever.
+- **Proposals are a global event with JSON** (`ApprovalRequest.proposal_json`), decoded in Swift (`Proposal.swift:39`).
+  A waiting card is lost when the chat is reopened: the waiting list is in memory and no read of the chat lists it.
+- **Two error mappers.** `to_ai_error` (statuses: auth, rate limit, overflow) isn't used by the chat. The chat's
+  `map_prompt_error` turns every provider failure into `Provider(text)`. A rate limit has no kind of its own, an empty
+  reply is free text, and a reply cut at the length limit looks finished.
+- **A failed reply crosses as a string** (`ChatMessageView.error`). Its code and recovery are lost, so the reply can't
+  offer the fix, even though Swift's `ClientError` already carries code, text and `Recovery`.
+
+### Schematic
+
+```
+                ┌──────────────── one reply stream (T1/T4 path) ────────────────┐
+ai McpAgentTool ─ gate.allow_call ─► ReplyAsker (per reply, api) ─► ChatEvent::ApprovalNeeded{call_id, server, tool, args}
+                                     │  waits: answer │ APPROVAL_LIMIT (McpSettings.approval_timeout_seconds, default) │ drop
+                                     └─► answered ─► Allow/AllowAlways/Deny
+                                         timed out / reply stopped (drop guard) ─► Deny + ChatEvent::ApprovalWithdrawn{call_id, reason}
+ai suggest_* ─ ToolContext.approval ─► ChatApprovals (global registry; answers can come after the reply)
+                                     └─► ChatEvent::Proposed{approval_id, proposal: Proposal}   (typed, no JSON)
+                                         ChatThread.waiting_proposals  (a reopened chat still shows its cards)
+
+errors: rig PromptError ─► map_prompt_error ─► to_ai_error (one mapper) ─► ai::Error
+        kinds: Unauthorized │ RateLimited │ ContextTooLong │ Silent (T4) │ EmptyReply{reason} │ Provider │ Network
+        saved reply: metadata {errorCode, error, recovery} ─► ChatMessageView.error: ApiError (code, message, recovery)
+        cut-off:     Finished + finishReason "length"     ─► ChatMessageView.cut_off: bool
+
+Swift: ChatEvent ─► ChatViewModel (scoped by the stream it came on; no global approval events read)
+       McpApprovalBanner: shows for its call; withdrawn clears it; the tool row reads "Waiting for approval"
+       ProposalCard: typed Proposal; saving / saved / failed from answerApproval's outcome; kind and reminder shown
+       FailureNote(ClientError): the words for its code + the recovery button (openSettings(pane), retry)
+       cut-off: a note under the reply ("Stopped at the length limit")
+```
+
+### Settings and ids
+
+- `approval_timeout_seconds` goes in `McpSettings` next to `tool_call_timeout_seconds`, with a default (120 s) and a
+  `approval_timeout()` accessor. No literal.
+- **To verify first:** the approval's `call_id` must be the tool call's own id, so the banner links to its row. rig
+  gives the call id only to our dispatch hook (`on_dispatch`, `event.call_id`), not to the tool. The plan is for the hook
+  to put the id into the call's tool context as an inbound slot (rig `ToolContext` typed slots), where `McpAgentTool`
+  reads it. If rig doesn't allow that, the banner matches the running row by tool name, as `preparing` does (T4).
+
+### Removed
+
+`ApiEvent::McpApprovalRequested`, `ApiEvent::ApprovalRequested`, the global `McpApprovals` registry, the Swift
+`Proposal` JSON decoding, `ApprovalRequest.proposal_json`, the chat's own status mapping in `map_prompt_error`, and
+Swift's `mcpApprovals where isStreaming`.
+
+### Order
+
+1. Errors: one mapper, new kinds, the typed saved error, cut-off (Rust, then Swift `FailureNote` with recovery).
+2. MCP approvals on the reply stream, with limit and withdraw.
+3. Proposals typed on the reply stream, and listed with the chat.
+
+### Tests (minimal)
+
+- R: status table through the chat path (401, 429, overflow, empty, length cut) gives the right code and recovery.
+- R: an unanswered approval denies after the limit and sends `ApprovalWithdrawn`; dropping the reply withdraws it too.
+- R: a reopened chat lists its waiting proposals.
+- S: a withdrawn approval clears its banner; a failed reply shows its recovery button.
 
 ## Tranche 6: last contract and data fixes
 
