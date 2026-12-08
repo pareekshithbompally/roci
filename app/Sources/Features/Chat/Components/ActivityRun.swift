@@ -117,25 +117,3 @@ private struct ThinkingText: View {
         }
     }
 }
-
-/// Content that scrolls inside itself past `maxHeight` and is only as tall as it needs below it; `followsEnd`: it keeps
-/// its newest line in view as it grows.
-struct CappedScroll<Content: View>: View {
-    let maxHeight: CGFloat
-    var followsEnd = false
-    @ViewBuilder let content: Content
-    @State private var height: CGFloat = 0
-
-    var body: some View {
-        ScrollView {
-            content.onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                height = $0
-            }
-        }
-        .frame(height: min(height, maxHeight))
-        .scrollBounceBehavior(.basedOnSize)
-        .defaultScrollAnchor(followsEnd ? .bottom : .top, for: .sizeChanges)
-    }
-}

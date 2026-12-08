@@ -81,7 +81,7 @@ import UI
     /// As a fast model streams, what has arrived shows in chunks on an even beat, never mid-word, each chunk starting to
     /// fade in; once the model is done the rest shows on the next beat and the clock stops after its fade.
     @Test func streamedTextShowsInChunksOnAnEvenBeat() {
-        let live = LiveReply()
+        let live = LiveReply(keepsTime: false)
         let word = "word "
         let frame = 1.0 / 60
         var now = Date(timeIntervalSinceReferenceDate: 0)
@@ -126,21 +126,6 @@ import UI
         #expect(!live.isMoving)
     }
 
-    /// An open bold or code mark on the line being written is closed for now, so bold shows bold, never as stars; a
-    /// mark with nothing after it waits, and code blocks keep their own marks.
-    @Test func openMarksAreHealedWhileTheyStream() {
-        let cases = [
-            ("**What", "**What**"), ("**What's done ", "**What's done**"), ("Say **", "Say "),
-            ("Run `swift te", "Run `swift te`"), ("Done.\n**Next", "Done.\n**Next**"),
-            ("```\nlet a = **b", "```\nlet a = **b"), ("**Done.** Then", "**Done.** Then"),
-        ]
-        for (streamed, shown) in cases {
-            #expect(LiveReply.healingOpenMarks(streamed) == shown, "\(streamed)")
-        }
-    }
-
-    /// A finished reply's follow-ups arrive on its own stream after it ends, whenever they come, and show on it; the
-    /// chat is free for the next question meanwhile.
     @Test func followUpsArriveOnTheirReplyAfterItEnds() async {
         let client = MockClient()
         client.update { $0.replySuggestions = ["Tell me more", "Why?"] }

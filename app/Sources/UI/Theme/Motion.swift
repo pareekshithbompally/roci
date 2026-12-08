@@ -11,6 +11,10 @@ public enum Motion {
     public static let shimmerPeriod: Double = 2
     /// One turn of the light round a working model's logo, seconds.
     public static let workingRingPeriod: Double = 1.5
+    /// The two endless motions, played by SwiftUI's animation system so they keep their pace however busy the app is:
+    /// the light round a working model's logo, and the band across running work's label.
+    public static let workingRingTurn = Animation.linear(duration: workingRingPeriod).repeatForever(autoreverses: false)
+    public static let shimmerSweep = Animation.linear(duration: shimmerPeriod).repeatForever(autoreverses: false)
     /// A reply's text appearing as it streams, measured from Claude's desktop app (a screen recording at 30 and 60 fps,
     /// 2026-12-08): what has arrived is released in a chunk on an even beat, and each chunk brightens evenly from faint
     /// to full, so about three chunks are fading at any moment: the glide (`LiveReply`, `RevealFade`).
@@ -23,8 +27,6 @@ public enum Motion {
         /// about 300 ms).
         public static let fadeFrom: Double = 0.15
         public static let fadeDuration: Double = 0.3
-        /// The longest a frame may count: past it the clock counts as stopped (the reply went off screen). Seconds.
-        public static let longestFrame: Double = 0.25
     }
 
     /// A code block still growing (a reply streaming) is coloured again once it has paused this long; until then its new

@@ -14,7 +14,10 @@ public struct MarkdownDocument: Equatable, Sendable {
     }
 
     /// Takes the whole markdown as it is now. Text added at the end parses only the open tail; anything else starts over.
-    public mutating func update(_ markdown: String) {
+    /// `streaming`: the text is still arriving, so a bold or code mark on its last line still waiting for its pair is
+    /// closed for now (`healed`), never shown as stars.
+    public mutating func update(_ markdown: String, streaming: Bool = false) {
+        let markdown = streaming ? Self.healed(markdown) : markdown
         if !markdown.hasPrefix(closedSource) {
             closedSource = ""
             closedBlocks = []
@@ -26,6 +29,32 @@ public struct MarkdownDocument: Equatable, Sendable {
             closedSource += closing
         }
         blocks = closedBlocks + MarkdownBlock.parse(String(markdown.dropFirst(closedSource.count)))
+    }
+
+    /// The text with a bold or code mark still waiting for its pair on its last line closed for now, so bold shows bold as
+    /// it streams; a mark with nothing after it yet waits. Inside a code block every mark is the code's own.
+    static func healed(_ text: String) -> String {
+        guard !isInsideFence(text) else { return text }
+        let lineStart = text.lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
+        var line = String(text[lineStart...])
+        for mark in ["**", "`"] where line.components(separatedBy: mark).count.isMultiple(of: 2) {
+            guard let open = line.range(of: mark, options: .backwards) else { continue }
+            if line[open.upperBound...].trimmingCharacters(in: .whitespaces).isEmpty {
+                line.removeSubrange(open)
+            } else {
+                // A closing mark may not follow a space, so it goes right after the last letter.
+                while line.last?.isWhitespace == true { line.removeLast() }
+                line += mark
+            }
+        }
+        return String(text[..<lineStart]) + line
+    }
+
+    /// Whether the text ends inside a code fence (its last line included, when it opens one).
+    static func isInsideFence(_ text: String) -> Bool {
+        let fences = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .count { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }
+        return !fences.isMultiple(of: 2)
     }
 
     /// Where the last blank line outside a fence or formula ends, when more text follows it: everything before it is

@@ -43,33 +43,32 @@ public struct LogoTile: View {
     }
 }
 
-/// A light running round a tile: a ring just outside it, lit by a turning sweep (info into the accent). A still,
-/// lit ring under Reduce Motion.
+/// A light running round a tile: a ring just outside it, lit by a sweep (info into the accent) turning under it. The
+/// turn is one endless animation (`Motion.workingRingTurn`), so it never waits on the app's work; a still, lit ring under
+/// Reduce Motion.
 private struct WorkingRing: View {
     let corner: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotionSetting
     @Environment(\.motionHeld) private var motionHeld
+    @State private var turned = false
 
     private static let light = Gradient(colors: [.clear, Palette.info, Palette.copper, .clear])
     private static let fullTurn = 360.0
+    /// The turning sweep is a square; at a slant its corners must still reach past the ring's.
+    private static let cover = 2.0.squareRoot()
 
     var body: some View {
-        if reduceMotionSetting || motionHeld {
-            ring(angle: .zero)
-        } else {
-            TimelineView(.animation) { timeline in
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                let turn = time.truncatingRemainder(dividingBy: Motion.workingRingPeriod) / Motion.workingRingPeriod
-                ring(angle: .degrees(turn * Self.fullTurn))
+        AngularGradient(gradient: Self.light, center: .center)
+            .scaleEffect(Self.cover)
+            .rotationEffect(.degrees(turned ? Self.fullTurn : 0))
+            .mask {
+                RoundedRectangle(cornerRadius: corner + Layout.workingRing, style: .continuous)
+                    .strokeBorder(lineWidth: Layout.workingRing)
             }
-        }
-    }
-
-    private func ring(angle: Angle) -> some View {
-        RoundedRectangle(cornerRadius: corner + Layout.workingRing, style: .continuous)
-            .strokeBorder(
-                AngularGradient(gradient: Self.light, center: .center, angle: angle), lineWidth: Layout.workingRing
-            )
+            .onAppear {
+                guard !reduceMotionSetting, !motionHeld else { return }
+                withAnimation(Motion.workingRingTurn) { turned = true }
+            }
             .accessibilityHidden(true)
     }
 }

@@ -320,7 +320,7 @@ public final class ChatViewModel {
 
     /// The logo and name of the model that wrote `turn`, as the model menu shows them: "Provider · Model", one name
     /// when they match. A reply still streaming is the selected model's.
-    public func replyModel(of turn: ChatTurn) -> (logo: String, title: String) {
+    public func replyModel(of turn: ChatTurn) -> ModelIdentity {
         let groups = modelChoices.groups
         let choice: ModelChoice? =
             if let provider = turn.provider, let id = turn.model {
@@ -330,12 +330,12 @@ public final class ChatViewModel {
             }
         guard let choice else {
             let named = [turn.provider, turn.model].compactMap { $0 }.joined(separator: MenuOption.factSeparator)
-            return (turn.provider.map(BrandLogo.provider) ?? BrandLogo.generic, named)
+            return ModelIdentity(logo: turn.provider.map(BrandLogo.provider) ?? BrandLogo.generic, title: named)
         }
         let providerTitle = groups.first { $0.provider == choice.provider }?.title ?? choice.provider
         let title =
             providerTitle == choice.label ? choice.label : providerTitle + MenuOption.factSeparator + choice.label
-        return (BrandLogo.model(logo: choice.logo, maker: choice.maker), title)
+        return ModelIdentity(logo: BrandLogo.model(logo: choice.logo, maker: choice.maker), title: title)
     }
 
     // MARK: Read aloud
@@ -415,4 +415,10 @@ public final class ChatViewModel {
             break
         }
     }
+}
+
+/// The model that wrote a reply, as the chat names it: its logo tile and "Provider · Model".
+public struct ModelIdentity: Hashable, Sendable {
+    public let logo: String
+    public let title: String
 }

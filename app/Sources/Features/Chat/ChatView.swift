@@ -106,9 +106,7 @@ public struct ChatView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
                 ForEach(model.turns) { turn in
-                    MessageView(
-                        turn: turn, isLast: turn.id == model.turns.last?.id, model: model,
-                        showToolActivity: showToolActivity)
+                    if turn.isUser { QuestionView(turn: turn) } else { reply(turn) }
                 }
                 if let failure = model.failure { failureView(failure) }
             }
@@ -136,6 +134,31 @@ public struct ChatView: View {
             }
         }
         .motion(Motion.quick, value: isAtEnd)
+    }
+
+    private func reply(_ turn: ChatTurn) -> some View {
+        ReplyView(
+            turn: turn, live: turn.isStreaming ? model.live : nil, model: model.replyModel(of: turn),
+            isLoadingModel: model.loadingModel,
+            suggestions: turn.id == model.turns.last?.id ? model.suggestions : [],
+            readAloud: readAloud(of: turn), showToolActivity: showToolActivity,
+            isOpen: { step in openBinding(turn: turn, step: step) },
+            onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:))
+    }
+
+    private func readAloud(of turn: ChatTurn) -> ReplyActionBar.ReadAloudState {
+        guard model.readingAloud == turn.id else { return .idle }
+        return model.preparingSpeech ? .preparing : .speaking
+    }
+
+    /// A work section's open state, kept by the chat so it outlives the reply's view.
+    private func openBinding(turn: ChatTurn, step: String) -> Binding<Bool> {
+        let key = ChatViewModel.thoughtKey(turn: turn.id, step: step)
+        return Binding(
+            get: { model.openThoughts.contains(key) },
+            set: { open in
+                if open { model.openThoughts.insert(key) } else { model.openThoughts.remove(key) }
+            })
     }
 
     private func scrollToEnd() {
