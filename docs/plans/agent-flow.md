@@ -13,14 +13,17 @@ One command, one set: `roci-cli --data <scratch> eval --model <provider::model> 
 `crates/cli/evals/agent/` (6 synthetic meetings, 10 questions, 3 with a follow-up turn). It reports per question:
 calls, excess (calls past what the turn needs), repeats, follow-up calls, facts found, seconds.
 
-A milestone is done when its exit numbers hold on the **median of 3 runs** and facts stay **20/20**. A change that
-misses its numbers is reverted, not tuned forever.
+The headline numbers are **total calls** and **follow-up calls**: plain counts, judged against the baseline. "Excess"
+(calls past each turn's allowance) is a guide only; the allowances follow one written rule in `questions.toml`.
 
-Baseline (M0, `gemini-4-hydrogen`, 1 run; `docs/investigations/agent-eval-baseline.md`):
+A milestone is done when its exit numbers hold on the **median of 3 runs** (`--runs 3` prints it) and facts stay
+**20/20** in every run. A change that misses its numbers is reverted, not tuned forever.
 
-| calls | excess | follow-up calls | `read` calls | hit the cap | facts |
-|---|---|---|---|---|---|
-| 60 | 31 | 8 | 32 | 2 questions | 20/20 |
+Baseline (M0, `gemini-4-hydrogen`, web search off, median of 3; `docs/investigations/agent-eval-baseline.md`):
+
+| calls | follow-up calls | `read` calls | turns at the cap | facts |
+|---|---|---|---|---|
+| 55 | 4 | 31 | 2 | 20/20 |
 
 ## Milestones
 
@@ -43,7 +46,7 @@ unasked. A follow-up turn sometimes re-searches what the last turn found (`follo
 - one meeting: 1–3 calls; several meetings: 4–8;
 - run independent lookups together (drop "One call at a time").
 
-**Exit:** excess ≤ 10, follow-up calls ≤ 2, no question at the cap.
+**Exit:** total calls ≤ 35 (55 today), follow-up calls ≤ 2, no question at the cap.
 
 ### M3. The call limit is enforced and the model sees it
 **Problem:** the limit is checked only between model calls, so a step with several calls runs past it; the model
@@ -60,7 +63,7 @@ says what is missing.
 ### M4. `find` answers without a `read`
 **Problem:** 32 of 60 calls are `read`, mostly after a `find` whose result already held the fact.
 **Change:** `find` returns title, date and enough matching text per meeting to answer; a broad search asks to narrow.
-**Exit:** `read` calls ≤ 16 (half the baseline), excess no worse than M2.
+**Exit:** `read` calls ≤ 15 (31 today), total calls no worse than M2.
 
 ### M5. Small local models keep what the chat found
 **Problem:** past 70% of a small window, `context_fit` deletes earlier tool results; tools loaded with `tool_search`
@@ -70,7 +73,7 @@ reset every turn; a failed reply's results are dropped. These cost little on Gem
 - tools loaded with `tool_search` stay loaded for the chat;
 - a failed reply's finished calls stay in the history.
 
-**Exit:** set from the local baseline: follow-up calls and excess at least halved, facts unchanged.
+**Exit:** set from the local baseline: total and follow-up calls at least halved, facts unchanged.
 
 ## Not planned
 - A planning tool or plan checklist. Cline deprecated theirs and Goose made its own optional. Revisit only if

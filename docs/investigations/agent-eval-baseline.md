@@ -1,9 +1,26 @@
 # Agent eval baseline (2026-12-08)
 
+## Baseline of record: median of 3 runs
+
+`roci-cli --data <scratch> eval --model gemini::gemini-4-hydrogen --runs 3`, web search off. Milestones in
+`docs/plans/agent-flow.md` are judged against this row.
+
+| run | calls | follow-up calls | `read` calls | excess | repeats | turns at the 10-call cap | facts |
+|---|---|---|---|---|---|---|---|
+| 1 | 53 | 6 | 31 | 31 | 0 | 2 | 20/20 |
+| 2 | 55 | 4 | 31 | 33 | 0 | 1 | 20/20 |
+| 3 | 61 | 3 | 32 | 40 | 0 | 3 | 20/20 |
+| **median** | **55** | **4** | **31** | **33** | **0** | **2** | **20/20** |
+
+Excess uses the allowance rule written in `crates/cli/evals/agent/questions.toml`. The single first run below used
+earlier, looser allowances; its call counts stand, its excess figure doesn't compare.
+
+## First run (1 run, for the record)
+
 Phase 0 of `docs/plans/agent-flow.md`. `roci eval` on the synthetic set (`crates/cli/evals/agent/`: 6 meetings, 10
 questions, 3 of them with a follow-up turn), model `gemini::gemini-4-hydrogen`, web search off, 1 run.
 
-## Result
+### Result
 
 | question | kind | calls | excess | follow-up calls | facts | secs |
 |---|---|---|---|---|---|---|
@@ -21,7 +38,7 @@ questions, 3 of them with a follow-up turn), model `gemini::gemini-4-hydrogen`, 
 
 Calls: 28 `find` (15 meetings, 5 memories, 3 todos, 3 documents, 2 knowledge) and 32 `read`.
 
-## What it shows
+### What it shows
 
 1. **Answers are right; calls are about twice what is needed.** 31 of 60 calls were past what a good answer takes.
    Two multi-meeting questions ran into the 10-call cap.
@@ -33,7 +50,7 @@ Calls: 28 `find` (15 meetings, 5 memories, 3 todos, 3 documents, 2 knowledge) an
 4. **Exact repeats aren't the problem (0).** The waste is wide, "to be thorough" searches across every scope, and
    `read` after a `find` whose snippet already answered.
 
-## Bug found on the way
+### Bug found on the way
 
 Gemini with web search on and our tools fails every turn: `400 Please enable
 tool_config.include_server_side_tool_invocations to use Built-in tools with Function calling.` Web search is on by
