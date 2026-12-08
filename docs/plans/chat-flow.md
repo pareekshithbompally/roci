@@ -99,12 +99,51 @@ Reduce Motion: no fade. The demo (`--mock`) streams at about 220 characters a se
 
 ## Tranche 4: no silent waits
 
-- Rust: `ChatEvent::Progress { stage, percent, seconds_left }`, `Generation { tokens, tokens_per_second }`,
-  `ToolCallPending { call_id, tool_name }` (from rig's tool-call `Start`), all on the one event path; the unused
-  `AgentCallbacks` tool hooks and the duplicate usage/progress types deleted.
-- Swift: the reply header shows the stage and a `ProgressRing` before the first word; a pending tool row shimmers
-  "Preparing…" until it runs.
-- Tests: R3 progress reaches the stream from a stub llama-server payload.
+Found (2026-12-08):
+- `AgentCallbacks` has no implementer, and `RawChunkReader` was never set.
+- The llama-server chunk readers can't work: rig 0.47 decodes llama-server's chunks as ordinary chat chunks and drops
+  their `prompt_progress` and `timings` fields. It hands through only frames it doesn't recognise (`driver.rs:608`).
+- The progress types exist twice (`agent::StreamProgress`, `providers::StreamProgress`, and `GenerationStats` twice).
+- Chat learns that a model is loading from a global app event.
+- A provider that never answers spins forever (Gemini sat silent for 40 s before its first byte).
+
+### Schematic
+
+```
+provider ──► ai::stream_chat (EventMapper)            one event path; no callbacks
+               Text / Reasoning / ToolCall* / Sources   (as today)
+               ToolCallPreparing{tool_name}            ◄ rig Start{kind: ToolCall}
+               Finished{…, tokens_per_second}          ◄ output tokens ÷ seconds the model spent streaming
+                                                          (summed per model turn, tool time excluded)
+
+local load ──► api LoadWatch (from the resolved model; the one on-device branch, where `served` is decided today)
+               Server   : llama_server::follow_model_load  ─► Progress{stage, percent}
+               InProcess: engine ModelLoadStarted/Changed    ─► Progress{LoadingWeights, None} … resumed
+
+api reply loop: select! { agent event | load progress | answer limit | cancel }
+               answer limit (FIRST_ANSWER_LIMIT, 60 s): silence while waiting on the provider; any item resets
+               it; paused while a tool runs or the in-process engine loads ─► Error::Silent{provider, seconds}
+               ─► ChatEvent::Progress / ToolCallPreparing (live only, never saved)
+               ─► reply metadata.tokensPerSecond (saved) ─► ChatMessageView.tokens_per_second
+
+Swift: ChatEvent ─► LiveReply.stage (progress) and .preparing (tool names)
+       ReplyView header: "Loading model 40%" + ProgressRing │ "Waiting for Gemini · 12s" (Swift's clock) │ model title
+       ActivityRun: "Preparing <tool>…" shimmer row until that call's ToolCall arrives
+       ReplyActionBar details: "45 tok/s" beside the tokens
+```
+
+### Removed
+
+`AgentCallbacks`, `NoCallbacks`, `ToolCallUpdate`, `RawChunkReader`, `ChatRequest.callbacks` / `raw_reader`,
+`read_prompt_progress`, `read_generation_stats`, `agent::{StreamProgress, ProgressStage, GenerationStats}`,
+`providers::GenerationStats`, the unused `LoadingCatalog` / `ReadingPrompt` stages and `seconds_left`, and the chat's
+global `loadingModel`.
+
+### Tests (minimal)
+
+- R: a rig tool-call `Start` becomes `ToolCallPreparing`.
+- R: the answer limit fails a silent reply with `provider_silent`, and doesn't fire while a tool runs (paused tokio time).
+- S: `Progress` and `ToolCallPreparing` set `LiveReply`, and the saved speed reaches the turn.
 
 ## Tranche 5: approvals and errors
 
