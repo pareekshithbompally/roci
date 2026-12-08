@@ -55,7 +55,9 @@ public final class ChatViewModel {
     /// The landing page's greeting, picked once per chat.
     public let greeting = ChatViewModel.greetings.randomElement() ?? ""
     /// The composer's hint, picked once per chat.
-    public let placeholder = ChatViewModel.hints.randomElement() ?? ""
+    public var placeholder = ChatViewModel.hints.randomElement() ?? ""
+    /// What this chat is about (a document's Ask): sent with its first message, never a chip in the composer.
+    public var scope: ChatAttachment?
 
     /// The reply being read aloud, and whether its voice is still getting ready.
     public private(set) var readingAloud: String?
@@ -164,7 +166,8 @@ public final class ChatViewModel {
 
     /// Sends `text` with the meetings and files the composer holds, which then empties.
     private func sendWithComposerContext(_ text: String) {
-        let (mentions, attachments) = (self.mentions, self.attachments)
+        let scoped = turns.isEmpty ? [scope].compactMap(\.self) : []
+        let (mentions, attachments) = (self.mentions, scoped + self.attachments)
         self.mentions = []
         self.attachments = []
         send(text, mentions: mentions, attachments: attachments)

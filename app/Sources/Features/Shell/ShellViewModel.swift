@@ -129,7 +129,8 @@ public final class ShellViewModel {
     public func startAsk(about path: String) {
         guard documentChats[path] == nil, let item = knowledge.item(path: path) else { return }
         let model = ChatViewModel(client: client)
-        model.attachments = [ChatAttachment(path: item.path, mediaType: item.mediaType, filename: item.name)]
+        model.scope = ChatAttachment(path: item.path, mediaType: item.mediaType, filename: item.name)
+        model.placeholder = KnowledgeCopy.askPlaceholder
         model.onCreated = { [weak self, weak model] id in
             guard let self, let model else { return }
             chats[id] = model

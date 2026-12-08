@@ -32,7 +32,10 @@ public struct DocumentPage<Ask: View>: View {
 
     public var body: some View {
         content
-            .floatingPanel(KnowledgeCopy.ask, glyph: .mark, isPresented: $asking) { askPanel }
+            .floatingPanel(
+                KnowledgeCopy.ask, glyph: .mark, isPresented: $asking,
+                barTitle: model.item(path: path)?.name ?? KnowledgeCopy.title, closeLabel: KnowledgeCopy.closeAsk
+            ) { ask }
             .onChange(of: asking) { _, open in if open { onAsk() } }
             .toolbar {
                 if model.item(path: path) != nil {
@@ -64,22 +67,6 @@ public struct DocumentPage<Ask: View>: View {
             } message: {
                 Text(KnowledgeCopy.deleteMessage)
             }
-    }
-
-    /// The mini chat: the document it is about, then the chat (its composer at the bottom).
-    private var askPanel: some View {
-        VStack(spacing: 0) {
-            if let item = model.item(path: path) {
-                HStack {
-                    ContextChip(
-                        item.name, systemImage: SessionSymbol.of(mediaType: item.mediaType, isNote: item.isNote))
-                    Spacer(minLength: 0)
-                }
-                .padding(Spacing.medium)
-                Divider()
-            }
-            ask
-        }
     }
 
     @ViewBuilder private var content: some View {

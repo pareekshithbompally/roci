@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// A page's floating action: its glyph (the Roci mark for Ask) in a glass circle at the page's bottom right. One action
-/// runs from it, several open from it as a native menu, and a panel (a mini chat) opens above it, inline over the page.
-/// It keeps its glyph whether its panel is open or not.
+/// runs from it, several open from it as a native menu; a corner panel (a mini chat) opens in its place.
 public struct FloatingAction: View {
     private let title: String
     private let glyph: Glyph
@@ -44,35 +43,63 @@ public struct FloatingAction: View {
     }
 }
 
-/// The panel a floating action opens: the page's own ground in a card above the circle, closed by the circle or Esc.
+/// The corner panel a floating action opens in its own place, as the old app's `PanelScreen`: a bar (its title, its
+/// controls, ⌄ to put it away), then what it holds filling the rest (a chat). Esc puts it away too.
 private struct FloatingPanel<Panel: View>: ViewModifier {
     let title: String
     let glyph: Glyph
     @Binding var isPresented: Bool
+    let barTitle: String
+    let closeLabel: String
+    let barActions: [PageAction]
     let panel: Panel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottomTrailing) {
-            VStack(alignment: .trailing, spacing: Spacing.medium) {
+            Group {
                 if isPresented {
-                    panel
-                        .frame(width: Layout.floatingPanelWidth, height: Layout.floatingPanelHeight)
-                        .background(Palette.page)
-                        .clipShape(.rect(cornerRadius: Radius.card))
-                        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
-                        .shadow(color: Palette.shadow, radius: Spacing.large, y: Spacing.xSmall)
-                        .onKeyPress(.escape) {
-                            isPresented = false
-                            return .handled
-                        }
-                        .transition(.scale(scale: Motion.panelScale, anchor: .bottomTrailing).combined(with: .opacity))
+                    VStack(spacing: 0) {
+                        bar
+                        Divider()
+                        panel.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(width: Layout.floatingPanelWidth)
+                    .frame(maxHeight: Layout.floatingPanelHeight)
+                    .background(Palette.page)
+                    .clipShape(.rect(cornerRadius: Radius.card))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
+                    .shadow(color: Palette.shadow, radius: Spacing.large, y: Spacing.xSmall)
+                    .onKeyPress(.escape) {
+                        isPresented = false
+                        return .handled
+                    }
+                    .transition(.scale(scale: Motion.panelScale, anchor: .bottomTrailing).combined(with: .opacity))
+                } else {
+                    FloatingAction(title, glyph: glyph, actions: [PageAction(title) { isPresented = true }])
+                        .transition(.opacity)
                 }
-                FloatingAction(title, glyph: glyph, actions: [PageAction(title) { isPresented.toggle() }])
             }
             .padding(Layout.sectionGap)
             .motion(Motion.standard, value: isPresented)
         }
+    }
+
+    private var bar: some View {
+        HStack(spacing: Spacing.xSmall) {
+            Text(barTitle)
+                .font(Typography.section)
+                .foregroundStyle(Palette.primaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(barActions) { action in
+                IconButton(action.systemImage ?? "", help: action.title, action: action.action)
+            }
+            IconButton("chevron.down", help: closeLabel) { isPresented = false }
+        }
+        .padding(.leading, Spacing.medium)
+        .padding(.trailing, Spacing.small)
+        .frame(height: Layout.floatingPanelBar)
     }
 }
 
@@ -86,11 +113,16 @@ extension View {
         }
     }
 
-    /// Floats `FloatingAction` at the page's bottom right; it opens and closes `panel` above itself, inline over the page.
+    /// Floats `FloatingAction` at the page's bottom right; it opens `panel` as a corner panel in its place, with a bar of
+    /// `barTitle`, `barActions` (icon buttons) and ⌄ (`closeLabel`) to put it away.
     public func floatingPanel<Panel: View>(
-        _ title: String, glyph: Glyph, isPresented: Binding<Bool>, @ViewBuilder panel: () -> Panel
+        _ title: String, glyph: Glyph, isPresented: Binding<Bool>, barTitle: String, closeLabel: String,
+        barActions: [PageAction] = [], @ViewBuilder panel: () -> Panel
     ) -> some View {
-        modifier(FloatingPanel(title: title, glyph: glyph, isPresented: isPresented, panel: panel()))
+        modifier(
+            FloatingPanel(
+                title: title, glyph: glyph, isPresented: isPresented, barTitle: barTitle, closeLabel: closeLabel,
+                barActions: barActions, panel: panel()))
     }
 }
 
@@ -106,7 +138,10 @@ extension View {
             )
             .padding(Layout.sectionGap)
         }
-        .floatingPanel("Ask", glyph: .mark, isPresented: $open) {
+        .floatingPanel(
+            "Ask", glyph: .mark, isPresented: $open, barTitle: "Q3 plan.pdf", closeLabel: "Close",
+            barActions: [PageAction("Open as full chat", systemImage: "arrow.up.left.and.arrow.down.right") {}]
+        ) {
             Text(verbatim: "Ask about this document").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
 }

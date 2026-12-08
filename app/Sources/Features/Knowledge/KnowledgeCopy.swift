@@ -24,6 +24,9 @@ enum KnowledgeCopy {
     static let indexing = String(localized: "Indexing")
     static let unreadable = String(localized: "Couldn’t read")
     static let ready = String(localized: "Ready")
+    /// The Ask chat's field hint, and the control that puts its panel away.
+    public static let askPlaceholder = String(localized: "Ask about this document")
+    static let closeAsk = String(localized: "Close")
     static let notSearched = String(localized: "Not searched")
 
     static let scopeLabel = String(localized: "Show")

@@ -42,9 +42,23 @@ public struct ChatView: View {
         self.focusRequest = focusRequest
     }
 
-    private var isLanding: Bool { model.turns.isEmpty && !model.isLoading }
+    /// The chat's own width: below `Layout.compactChat` (a corner panel, a narrow window) it lays out as on a phone: no
+    /// landing, the composer at the bottom, controls as icons, tighter margins.
+    @State private var width: CGFloat = 0
+    private var isCompact: Bool { width > 0 && width < Layout.compactChat }
+    private var isLanding: Bool { !isCompact && model.turns.isEmpty && !model.isLoading }
 
     public var body: some View {
+        page
+            .environment(\.compactChat, isCompact)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                width = $0
+            }
+    }
+
+    private var page: some View {
         Group {
             if isLanding {
                 landingPage
@@ -97,7 +111,7 @@ public struct ChatView: View {
                 openSettings: openSettings, voice: voice)
         }
         .frame(maxWidth: Layout.chatColumn)
-        .padding(.horizontal, Spacing.large)
+        .padding(.horizontal, isCompact ? Spacing.medium : Spacing.large)
     }
 
     /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while dictation
@@ -149,7 +163,7 @@ public struct ChatView: View {
             }
             .scrollTargetLayout()
             .frame(maxWidth: Layout.chatColumn)
-            .padding(.horizontal, Spacing.large)
+            .padding(.horizontal, isCompact ? Spacing.medium : Spacing.large)
             .padding(.vertical, Spacing.large)
             .frame(maxWidth: .infinity)
             .loading(model.isLoading)
@@ -272,4 +286,9 @@ public struct ChatView: View {
 
 #Preview("Chat: landing", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
     ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
+}
+
+extension EnvironmentValues {
+    /// The chat is narrow (`Layout.compactChat`): its controls drop their words for their icons.
+    @Entry var compactChat = false
 }

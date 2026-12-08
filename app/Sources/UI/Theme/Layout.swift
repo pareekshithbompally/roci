@@ -4,6 +4,8 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings.
     public static let chatColumn: CGFloat = 768
+    /// Below this width a chat lays out as on a phone (a corner panel, a narrow window).
+    public static let compactChat: CGFloat = 560
     /// A facts popover's width (a reply's details, the context window).
     public static let factsPanelWidth: CGFloat = 300
     /// A destination's column (`DestinationPage`): the chat's, so every screen reads at the same width; grids take the
@@ -16,10 +18,12 @@ public enum Layout {
     public static let listColumnRegular: CGFloat = 96
     public static let listColumnWide: CGFloat = 128
     public static let listColumnBadge: CGFloat = 160
-    /// A page's floating action: its circle, and the mini panel it opens above itself (a document's Ask chat).
+    /// A page's floating action: its circle, and the corner panel it opens in its place (the old app's `cornerPanel`).
     public static let floatingActionSize: CGFloat = 44
-    public static let floatingPanelWidth: CGFloat = 380
-    public static let floatingPanelHeight: CGFloat = 520
+    public static let floatingPanelWidth: CGFloat = 400
+    public static let floatingPanelHeight: CGFloat = 600
+    /// A corner panel's bar: its title, its controls, and the control that puts it away.
+    public static let floatingPanelBar: CGFloat = 44
     /// Preview canvases (#Preview traits) for whole columns and panes.
     public static let previewTall: CGFloat = 640
     public static let previewShort: CGFloat = 200

@@ -10,11 +10,17 @@ struct ToolsMenu: View {
     /// An MCP server's tile, as its tool calls show it.
     private static let serverSymbol = ToolCallTitle.mcpSymbol
 
+    @Environment(\.compactChat) private var compact
+
     var body: some View {
         Menu {
             if let menu = composer.tools { items(menu) }
         } label: {
-            Label(String(localized: "Tools"), systemImage: "slider.horizontal.3")
+            if compact {
+                Label(String(localized: "Tools"), systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+            } else {
+                Label(String(localized: "Tools"), systemImage: "slider.horizontal.3")
+            }
         }
         .buttonStyle(.chip)
         .menuIndicator(.visible)
