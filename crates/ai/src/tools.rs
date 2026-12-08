@@ -882,6 +882,38 @@ pub(crate) mod testing {
     use parking_lot::Mutex;
     use roci_core::sessions::SessionId;
 
+    /// A tool as a connected app (MCP server) gives it: sent only once `tool_search` finds it.
+    pub(crate) struct AppTool;
+
+    impl AppTool {
+        pub(crate) const NAME: &'static str = "linear_create_issue";
+    }
+
+    impl super::AgentTool for AppTool {
+        fn name(&self) -> &str {
+            Self::NAME
+        }
+        fn description(&self) -> String {
+            "Create an issue in Linear from a title.".into()
+        }
+        fn parameters(&self) -> serde_json::Value {
+            serde_json::json!({"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]})
+        }
+        fn execute<'a>(
+            &'a self,
+            _args: serde_json::Value,
+            _context: &'a ToolContext,
+        ) -> BoxFuture<'a, Result<super::ToolResult>> {
+            Box::pin(async { Ok(super::ok("Created.", super::ToolResultMeta::default())) })
+        }
+        fn source(&self) -> Option<&str> {
+            Some("linear")
+        }
+        fn deferred(&self) -> bool {
+            true
+        }
+    }
+
     struct NoEmbedder;
 
     impl Embedder for NoEmbedder {
@@ -1093,11 +1125,9 @@ mod tests {
         let registry = build_builtin_registry(&testing::open_test_data()).unwrap();
         let description = |name: &str| registry.get_tool(name).map(|t| t.description()).unwrap_or_default();
         let deferred = |name: &str| registry.get_tool(name).is_some_and(|t| t.deferred());
-        // find and read are always sent; a to-do change loads through tool_search, found by "todo" or "task".
-        assert_eq!(
-            [deferred("find"), deferred("read"), deferred("suggest_todo")],
-            [false, false, true]
-        );
+        // Every built-in tool is always sent (a steady tool list keeps the prompt cache); only connected apps' tools
+        // load through tool_search.
+        assert!(registry.list_tools().iter().all(|t| !deferred(t.name())));
         assert!(description("suggest_todo").contains("task"));
         // Every to-do change is confirmed the same way, scoped to chat (MCP agents read these too).
         assert!(

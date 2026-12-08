@@ -16,7 +16,7 @@ pub const TOOL_SEARCH_TOOL: &str = "tool_search";
 /// Most tools one search reveals.
 const MAX_MATCHES: usize = 5;
 
-const DESCRIPTION: &str = "Find more tools by what they do: some tools are loaded only once found here (making images, charts and tables, memory, to-do changes, connected apps). Give words for the task; the tools found can be called from your next step.";
+const DESCRIPTION: &str = "Find the tools of the user's connected apps by what they do: they are loaded only once found here. Give words for the task; the tools found can be called from your next step and stay loaded for the rest of the chat.";
 
 /// One deferred tool as the model is shown it once found.
 #[derive(Debug, Clone, PartialEq)]
@@ -161,21 +161,20 @@ impl AgentTool for ToolSearchTool {
 mod tests {
     use super::*;
     use crate::tools::run_tool;
-    use crate::tools::show::ShowTool;
-    use crate::tools::testing::{chat_context, open_test_data};
+    use crate::tools::testing::{AppTool, chat_context, open_test_data};
 
     #[tokio::test]
     async fn finds_deferred_tools_by_their_words_and_reveals_them() {
         let data = open_test_data();
         let mut registry = crate::tools::build_builtin_registry(&data).unwrap();
-        registry.register_tool(Arc::new(ShowTool)).unwrap();
+        registry.register_tool(Arc::new(AppTool)).unwrap();
         let deferred = DeferredTools::from_registry(&registry);
         assert!(!deferred.is_empty());
         let tool = ToolSearchTool::new(deferred.clone());
-        let out = run_tool(&tool, json!({"query": "chart table"}), &chat_context().0, "c").await;
-        assert_eq!(out.meta.revealed_tools, vec!["show"]);
-        assert!(out.content.contains("\"name\":\"show\""));
-        assert_eq!(deferred.list_revealed(), vec!["show"]);
+        let out = run_tool(&tool, json!({"query": "linear issue"}), &chat_context().0, "c").await;
+        assert_eq!(out.meta.revealed_tools, vec![AppTool::NAME]);
+        assert!(out.content.contains(&format!("\"name\":\"{}\"", AppTool::NAME)));
+        assert_eq!(deferred.list_revealed(), vec![AppTool::NAME]);
         let out = run_tool(&tool, json!({"query": "zebra"}), &chat_context().0, "c").await;
         assert_eq!(out.content, "No tools match. Try other words.");
         // find and read are sent whole; only deferred ones are searched.

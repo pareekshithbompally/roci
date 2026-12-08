@@ -45,7 +45,7 @@ use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
 use super::step_guard::{CallBudget, CallVerdict, DEFAULT_MAX_TOOL_CALLS, append_final_answer, make_final_step};
 use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use crate::providers::{CallSettings, TOOL_CONFIG_PARAM};
-use crate::tools::tool_search::{DeferredTools, ToolSearchTool};
+use crate::tools::tool_search::{DeferredTools, TOOL_SEARCH_TOOL, ToolSearchTool};
 use crate::tools::{
     AgentTool, ToolCallRecord, ToolContext, ToolRegistry, ToolResult, estimate_tool_tokens, to_rig_tool,
 };
@@ -409,6 +409,21 @@ fn convert_reply(parts: &[Value]) -> Vec<Message> {
     }
     flush(&mut content, &mut results);
     messages
+}
+
+/// The deferred tools this chat's earlier `tool_search` calls found (each result keeps their names): they stay loaded
+/// for the rest of the chat, so the model neither searches for them again nor calls one it isn't sent.
+fn list_revealed_tools(messages: &[ChatMessage]) -> Vec<String> {
+    messages
+        .iter()
+        .filter(|m| m.is_conversation())
+        .flat_map(|m| m.parts.iter())
+        .filter(|part| tool_part_name(part).as_deref() == Some(TOOL_SEARCH_TOOL))
+        .filter_map(|part| part.pointer("/output/meta/revealed_tools").and_then(Value::as_array))
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The history without calls to tools this run doesn't have, and messages left empty by that.
@@ -996,6 +1011,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
     } = request;
 
     let deferred = DeferredTools::from_registry(&tools);
+    deferred.reveal_tools(&list_revealed_tools(&messages));
     let mut sent: Vec<Arc<dyn AgentTool>> = tools.list_tools().to_vec();
     // Deferred tools load only once the model finds them with tool_search (sent only when something is deferred).
     if !deferred.is_empty() {
@@ -1102,8 +1118,7 @@ pub fn read_message_text(message: &ChatMessage) -> String {
 mod tests {
     use super::*;
     use crate::prompts::chat::make_budget_note;
-    use crate::tools::show::ShowTool;
-    use crate::tools::testing::{chat_context, open_test_data};
+    use crate::tools::testing::{AppTool, chat_context, open_test_data};
     use crate::tools::tool_search::TOOL_SEARCH_TOOL;
     use crate::tools::{AgentTool, ToolResultMeta, build_builtin_registry, ok};
     use futures::future::BoxFuture;
@@ -1319,10 +1334,10 @@ mod tests {
     async fn deferred_tools_are_hidden_until_tool_search_reveals_them() {
         let data = open_test_data();
         let mut tools = build_builtin_registry(&data).unwrap();
-        tools.register_tool(Arc::new(ShowTool)).unwrap();
+        tools.register_tool(Arc::new(AppTool)).unwrap();
         let model = MockCompletionModel::from_stream_turns([
             vec![
-                MockStreamEvent::tool_call("p", TOOL_SEARCH_TOOL, json!({"query": "chart"})).with_call_id("s1"),
+                MockStreamEvent::tool_call("p", TOOL_SEARCH_TOOL, json!({"query": "linear issue"})).with_call_id("s1"),
                 MockStreamEvent::final_response_with_total_tokens(1),
             ],
             vec![
@@ -1337,8 +1352,39 @@ mod tests {
             names.sort();
             names
         };
-        assert_eq!(names(0), vec!["find", "read", "tool_search"]);
-        assert_eq!(names(1), vec!["find", "read", "show", "tool_search"]);
+        // The built-ins are always sent; the app's tool only once tool_search found it.
+        assert_eq!(names(0), vec!["find", "read", "suggest_todo", "tool_search"]);
+        assert_eq!(
+            names(1),
+            vec!["find", AppTool::NAME, "read", "suggest_todo", "tool_search"]
+        );
+    }
+
+    #[tokio::test]
+    async fn tools_found_earlier_in_the_chat_stay_loaded() {
+        let data = open_test_data();
+        let mut tools = build_builtin_registry(&data).unwrap();
+        tools.register_tool(Arc::new(AppTool)).unwrap();
+        let earlier = ChatMessage {
+            role: "model".into(),
+            provider: Some("test".into()),
+            parts: vec![json!({
+                "type": format!("tool-{TOOL_SEARCH_TOOL}"), "toolCallId": "s1", "state": "output-available",
+                "input": {"query": "chart"},
+                "output": {"content": "found", "isError": false, "meta": {"tool_name": TOOL_SEARCH_TOOL, "execution_ms": 0, "revealed_tools": [AppTool::NAME]}},
+            })],
+            ..ChatMessage::default()
+        };
+        let model = MockCompletionModel::from_stream_turns([vec![
+            MockStreamEvent::text("Here."),
+            MockStreamEvent::final_response_with_total_tokens(1),
+        ]]);
+        let mut chat = request(&model, tools);
+        chat.messages = vec![question("Chart it"), earlier, question("Now as a table")];
+        let events: Vec<AgentEvent> = stream_chat(chat).collect().await;
+        assert!(matches!(events.last(), Some(AgentEvent::Finished { .. })), "{events:?}");
+        let names: BTreeSet<String> = model.requests()[0].tools.iter().map(|t| t.name.to_string()).collect();
+        assert!(names.contains(AppTool::NAME), "{names:?}");
     }
 
     #[tokio::test]

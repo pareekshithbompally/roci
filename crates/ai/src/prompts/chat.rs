@@ -22,13 +22,13 @@ pub struct ChatToolset {
     pub meetings: bool,
     /// The provider's own web search.
     pub web_search: bool,
-    /// generate_image, with the image model chosen in Settings (loaded on demand).
+    /// generate_image, with the image model chosen in Settings.
     pub image: bool,
-    /// show: charts, headline figures and tables drawn in the chat (loaded on demand).
+    /// show: charts, headline figures and tables drawn in the chat.
     pub views: bool,
     /// Connected apps (MCP servers) whose tools are sent, by name (loaded on demand).
     pub apps: Vec<String>,
-    /// suggest_memory, while Memory is on (loaded on demand).
+    /// suggest_memory, while Memory is on.
     pub memory: bool,
 }
 
@@ -87,23 +87,24 @@ fn list_words(modalities: &[Modality]) -> Vec<&'static str> {
     modalities.iter().filter_map(|m| get_modality_word(*m)).collect()
 }
 
-/// The tools that load through `tool_search`, as the prompt names them: their groups, then each connected app. The
-/// words are ones their descriptions carry, so a search for one finds it.
+/// The connected apps whose tools load through `tool_search`, by name (words their tools' descriptions carry). The
+/// built-in tools are always sent: a steady tool list keeps the prompt cache.
 fn list_deferred_tools(tools: &ChatToolset) -> Vec<&str> {
-    [
-        (tools.meetings, "to-dos"),
-        (tools.views, "charts"),
-        (tools.image, "images"),
-        (tools.memory, "memory"),
-    ]
-    .into_iter()
-    .filter_map(|(on, name)| on.then_some(name))
-    .chain(tools.apps.iter().map(String::as_str).filter(|app| !app.is_empty()))
-    .collect()
+    tools
+        .apps
+        .iter()
+        .map(String::as_str)
+        .filter(|app| !app.is_empty())
+        .collect()
 }
 
 fn has_tools(tools: &ChatToolset) -> bool {
-    tools.meetings || tools.web_search || !list_deferred_tools(tools).is_empty()
+    tools.meetings
+        || tools.web_search
+        || tools.image
+        || tools.views
+        || tools.memory
+        || !list_deferred_tools(tools).is_empty()
 }
 
 fn make_identity(app_name: &str, meeting_count: usize, modalities: &ChatModalities, tools: &ChatToolset) -> String {
@@ -153,7 +154,7 @@ fn make_deferred_line(tools: &ChatToolset) -> Option<String> {
     let names = list_deferred_tools(tools);
     (!names.is_empty()).then(|| {
         format!(
-            "- More tools aren't loaded yet, e.g. {}. Call `{TOOL_SEARCH_TOOL}` with keywords for the task to load what it needs.",
+            "- Connected apps' tools aren't loaded yet ({}). Call `{TOOL_SEARCH_TOOL}` with keywords for the task to load what it needs.",
             names.join(", ")
         )
     })

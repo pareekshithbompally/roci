@@ -234,10 +234,6 @@ impl AgentTool for SuggestTodoTool {
         true
     }
 
-    fn deferred(&self) -> bool {
-        true
-    }
-
     fn execute<'a>(&'a self, args: Value, context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
         Box::pin(async move {
             let mut args = Args::new(args);

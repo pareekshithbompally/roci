@@ -357,10 +357,6 @@ impl AgentTool for ShowTool {
         })
     }
 
-    fn deferred(&self) -> bool {
-        true
-    }
-
     fn execute<'a>(&'a self, args: Value, _context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
         Box::pin(async move {
             Ok(match build_result_view(args) {

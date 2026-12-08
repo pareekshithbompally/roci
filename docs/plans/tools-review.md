@@ -50,6 +50,19 @@ reply: the model searches again, or calls the tool it saw in the history and is 
 result as `revealed_tools`).
 **Check:** a new two-turn eval question that draws a chart, then changes it. The second turn makes no `tool_search`.
 
+**Done, together with C1 below.**
+
+### C1. Built-in tools are always sent; only connected apps' tools are found with `tool_search`
+**Failure:** `active_tools` removes hidden tools' definitions, so revealing one changes the tool list, which is the
+start of every request: the provider's whole prompt cache misses (Anthropic: tools → system → messages; "Modifying
+tool definitions … invalidates the entire cache"). Hiding `show`, `suggest_todo`, `suggest_memory` and
+`generate_image` also cost a `tool_search` every reply (7 searches against 1 `show` call in the app's chats).
+**Change:** the built-ins are always sent (as OpenCode sends its whole tool list); only MCP app tools stay deferred,
+and with T1 the list only grows within a chat. ADR 0014 amended.
+**Check (3-turn chat drawing tables and a chart, Gemini, 2 runs each):** cache hit rate 49%, 49% → **62%, 55%**;
+`tool_search` 3, 3 → **0, 0**; input tokens 101k, 104k → **81k, 71k**; tool calls 20, 21 → **16, 13**.
+Full set, median of 3: calls 26 (26), follow-up calls 2 (3), reads 14 (14), facts 20/20 every run: no regression.
+
 ### F2. Searching to-dos and memories doesn't need every word to match
 **Failure:** to-do and memory search keeps an entry only when it contains every word of the query. Models write
 several-word queries; one extra word returns nothing and the model retries elsewhere (seen in the eval:

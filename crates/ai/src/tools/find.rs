@@ -938,13 +938,17 @@ mod tests {
         let dated = json!({"in": "meetings", "query": "pricing decision", "from_date": "2026-11-20"});
         let out = find(&tool, dated).await;
         assert!(
-            out.content.starts_with("Found 1 relevant meeting(s) from 2026-11-20 to today:"),
+            out.content
+                .starts_with("Found 1 relevant meeting(s) from 2026-11-20 to today:"),
             "{}",
             out.content
         );
         assert!(out.content.contains("Meeting ID: late") && !out.content.contains("Meeting ID: early"));
         let empty = json!({"in": "meetings", "query": "pricing", "from_date": "2026-12-20"});
-        assert_eq!(find(&tool, empty).await.content, "No meetings from 2026-12-20 to today.");
+        assert_eq!(
+            find(&tool, empty).await.content,
+            "No meetings from 2026-12-20 to today."
+        );
     }
 
     #[tokio::test]
