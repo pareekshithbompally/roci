@@ -45,8 +45,9 @@ pub const TOOL_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_SNIPPET_CHARS: usize = 200;
 /// A citation's excerpt, in characters (shown on the answer's source card).
 pub const MAX_CITATION_EXCERPT_CHARS: usize = 300;
-/// Max transcript characters a meeting `read` returns.
-pub const MAX_TRANSCRIPT_FOR_LLM: usize = 4_000;
+/// Most of one meeting's transcript the model is sent (by `read`, and with a meeting attached to a question), in
+/// characters: about 6k tokens, its opening and end when longer; `find` with the meeting's id reaches the middle.
+pub const MAX_TRANSCRIPT_FOR_LLM: u64 = 24_000;
 /// Most of one document `read` returns (its first pages); find in documents looks up the rest.
 pub const MAX_DOCUMENT_FOR_LLM: usize = 12_000;
 /// Most document pages one answer cites: the best few, each page once.

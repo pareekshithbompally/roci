@@ -1306,7 +1306,10 @@ mod tests {
             AgentEvent::ToolCallFinished { result, .. } if result.content == CALL_LIMIT_TEXT => Some(result),
             _ => None,
         });
-        assert!(refused.is_some_and(|r| r.meta.skipped && !r.is_error), "a refused call is skipped, not failed");
+        assert!(
+            refused.is_some_and(|r| r.meta.skipped && !r.is_error),
+            "a refused call is skipped, not failed"
+        );
         let requests = model.requests();
         assert!(carries_text(&requests[1], CALL_LIMIT_TEXT));
         assert_eq!(requests[1].tool_choice, Some(ToolChoice::None));

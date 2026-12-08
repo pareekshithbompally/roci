@@ -9,9 +9,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::Result;
 use crate::structured::{MeetingSummary, excerpt_transcript, parse_meeting_summary};
+use crate::tools::MAX_TRANSCRIPT_FOR_LLM;
 
-/// The most of a full transcript a meeting reference carries, in characters.
-const MAX_TRANSCRIPT_FOR_LLM: u64 = 4_000;
+/// A meeting's transcript as the model reads it: whole, or its opening and end with a note on how to reach the middle
+/// that was left out.
+pub fn make_transcript_section(transcript: &str, meeting_id: &str) -> String {
+    let shown = excerpt_transcript(transcript, Some(MAX_TRANSCRIPT_FOR_LLM));
+    if shown.len() == transcript.len() {
+        return format!("### Transcript\n{shown}");
+    }
+    format!(
+        "### Transcript (long: its opening and end; the middle is left out where it shows […]. To find something in \
+         the middle, call find in meetings with meeting_id \"{meeting_id}\" and a query)\n{shown}"
+    )
+}
+
 /// The newest part of a running meeting's transcript a chat reads, in characters.
 pub const CHAT_TAIL_CHARS: usize = 2_000;
 
@@ -204,10 +216,7 @@ pub fn format_meeting_references(references: &[MeetingReference]) -> String {
                 parts.push(format!("### Action Items\n{}", lines.join("\n")));
             }
             if let Some(transcript) = reference.transcript.as_deref().filter(|t| !t.is_empty()) {
-                parts.push(format!(
-                    "### Transcript\n{}",
-                    excerpt_transcript(transcript, Some(MAX_TRANSCRIPT_FOR_LLM))
-                ));
+                parts.push(make_transcript_section(transcript, &reference.id));
             }
             if let Some(live) = reference.live_transcript.as_deref().filter(|t| !t.is_empty()) {
                 parts.push(format!(
@@ -269,6 +278,17 @@ pub async fn load_mentioned_meetings(
 mod tests {
     use super::*;
     use crate::structured::SummaryActionItem;
+
+    #[test]
+    fn a_cut_transcript_says_how_to_reach_its_middle() {
+        assert_eq!(make_transcript_section("short", "m1"), "### Transcript\nshort");
+        let line = "[00:01] You: a routine line of the meeting.\n";
+        let long = line.repeat(usize::try_from(MAX_TRANSCRIPT_FOR_LLM).unwrap() / line.len() + 10);
+        let section = make_transcript_section(&long, "m1");
+        assert!(section.contains("[…]"));
+        assert!(section.contains("find in meetings with meeting_id \"m1\" and a query"));
+        assert!(section.len() < long.len());
+    }
 
     #[test]
     fn a_summary_reads_as_overview_then_its_lists() {

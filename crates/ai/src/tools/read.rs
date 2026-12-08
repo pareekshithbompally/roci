@@ -3,6 +3,7 @@
 //! its relations, the meetings that discussed it), by the id `find` returned; read from the database as it is now, and a
 //! meeting being recorded reads its transcript so far.
 
+use crate::prompts::meetings::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;
 use futures::future::BoxFuture;
 use roci_core::knowledge::{EntityId, get_entity};
@@ -15,9 +16,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    AgentTool, Args, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS, MAX_TRANSCRIPT_FOR_LLM,
-    MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line,
-    format_tool_date, meeting_not_found, more_of, ok, ok_counted, read_document, take_chars,
+    AgentTool, Args, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS, MeetingCitation,
+    ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line, format_tool_date,
+    meeting_not_found, more_of, ok, ok_counted, read_document, take_chars,
 };
 use crate::Result;
 
@@ -28,11 +29,6 @@ const DEFAULT_PARTS: [&str; 3] = ["summary", "notes", "todos"];
 
 /// Longest message text read back from a chat.
 const MESSAGE_CHARS: usize = 800;
-
-/// Where a cut transcript leaves out its middle.
-const GAP_MARKER: &str = "\n[…]\n";
-/// The share of a cut transcript's room its opening keeps; the end gets the rest.
-const HEAD_SHARE: f64 = 0.6;
 
 const DESCRIPTION: &str = "Read one meeting, chat, document or entity in full, by the id find returned. A meeting gives its summary, notes and to-dos (its transcript only when asked for); a document its pages (the first ones when long); an entity gives what the user approved about it, its relations and every meeting that discussed it, newest first.";
 
@@ -199,33 +195,6 @@ fn format_summary(summary: &SummaryRow) -> String {
     parts.join("\n\n")
 }
 
-/// The transcript within `budget` characters: whole, or opening + `[…]` + end, cut on line breaks.
-fn excerpt_transcript(transcript: &str, budget: usize) -> String {
-    let chars: Vec<char> = transcript.chars().collect();
-    if chars.len() <= budget {
-        return transcript.to_owned();
-    }
-    let room = budget.saturating_sub(GAP_MARKER.chars().count());
-    // The opening's share of the room, rounded down as the old code did.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
-    let head_len = (room as f64 * HEAD_SHARE).floor() as usize;
-    let head: String = chars[..head_len].iter().collect();
-    let tail: String = chars[chars.len() - (room - head_len)..].iter().collect();
-    let head = match head.rfind('\n') {
-        Some(cut) if cut > 0 => head[..cut].to_owned(),
-        _ => head,
-    };
-    let tail = match tail.find('\n') {
-        Some(cut) => tail[cut + 1..].to_owned(),
-        None => tail,
-    };
-    format!("{head}{GAP_MARKER}{tail}")
-}
-
 impl ReadTool {
     // ── Meeting ──
 
@@ -305,8 +274,7 @@ impl ReadTool {
                         .as_ref()
                         .and_then(|live| live.running_transcript(detail.id.as_str()))
                 })?;
-                (!text.is_empty())
-                    .then(|| format!("### Transcript\n{}", excerpt_transcript(&text, MAX_TRANSCRIPT_FOR_LLM)))
+                (!text.is_empty()).then(|| make_transcript_section(&text, detail.id.as_str()))
             }
         }
     }
@@ -546,16 +514,6 @@ mod tests {
             read(&tool, json!({"document_id": "assets/x.pdf"})).await.content,
             "No document can be read at \"assets/x.pdf\". Get document IDs from find in documents."
         );
-    }
-
-    #[test]
-    fn a_long_transcript_keeps_its_opening_and_end() {
-        let text = format!("{}\n{}\n{}", "a".repeat(50), "b".repeat(100), "c".repeat(50));
-        let cut = excerpt_transcript(&text, 100);
-        assert!(cut.contains(GAP_MARKER));
-        assert!(cut.starts_with('a'));
-        assert!(cut.ends_with('c'));
-        assert_eq!(excerpt_transcript("short", 100), "short");
     }
 
     #[test]

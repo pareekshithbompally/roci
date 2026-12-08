@@ -28,7 +28,10 @@ meetings.
 **Change:** one transcript cap, raised to fit current context windows (about 24,000 characters), used by both. Where a
 transcript is cut, the marker says what was left out and how to get it: `find` in meetings with this meeting's id and
 a query.
-**Check:** a new eval question whose answer sits in the middle of a long transcript. It is answered correctly.
+**Check:** a tool test (the cut, its note and the meeting id). An eval question can't tell this apart: since M4 a
+fact in the middle of a transcript is reached by `find`'s passages anyway.
+**Done:** one cap (`tools::MAX_TRANSCRIPT_FOR_LLM`, 24,000) and one cut (`structured::excerpt_transcript`) for `read`
+and attached meetings; `read`'s own copy of the cut is gone.
 
 ### F1. A meeting search honours its dates
 **Failure:** `from_date` and `to_date` apply only to listing meetings without a query. "What did we decide about
