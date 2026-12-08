@@ -189,7 +189,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P133 | ⋯ reply details popover: model, timestamp, speed tok/s, tokens in/out, cost | Features/Chat | todo |
 | P134 | Follow-up suggestions (last message only) as clickable rows that send | Features/Chat | todo |
 | P135 | Suggestions / Sources tabs; "N Meetings" and "N Web Search" buttons | Features/Chat | todo |
-| P136 | Sources list: meeting rows and web rows (favicon, site), "+N more" | Features/Chat | todo |
+| P136 | Sources list: meeting rows and web rows (favicon, site), "+N more"; earlier-chat rows too (ADR 0028) | Features/Chat | todo |
 | P137 | Document citation pills "name · p. N" open the Knowledge reader at that page | Features/Chat | todo |
 | P138 | Inline source links as site pills; links open in the browser; unsafe links shown as plain text | Features/Chat | todo |
 | P139 | Markdown table: Copy (MD/CSV/TSV), Save (CSV/MD), Expand to full dialog | Features/Chat | todo |
