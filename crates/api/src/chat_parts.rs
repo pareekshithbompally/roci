@@ -4,6 +4,7 @@
 
 use roci_ai::agent::{TokenUsage, WebSource};
 use roci_ai::tools::ToolResultMeta;
+use roci_core::models::registry::keys::ModelRef;
 use roci_core::sessions::chats::{ChatMessageRow, ChatSessionResult};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -96,6 +97,8 @@ pub struct ChatThread {
     pub meeting_id: Option<String>,
     pub last_message_at: i64,
     pub messages: Vec<ChatMessageView>,
+    /// The model the chat keeps (`fixes_model`); None until a reply has gone through.
+    pub model: Option<ModelRef>,
 }
 
 impl From<ChatSessionResult> for ChatThread {
@@ -105,9 +108,29 @@ impl From<ChatSessionResult> for ChatThread {
             title: chat.title,
             meeting_id: chat.meeting_id.map(|id| id.0),
             last_message_at: chat.last_message_at,
+            model: None,
             messages: chat.messages.iter().map(read_row).collect(),
         }
+        .with_model()
     }
+}
+
+impl ChatThread {
+    fn with_model(mut self) -> Self {
+        self.model = self
+            .messages
+            .iter()
+            .find_map(|m| fixes_model(&m.role, m.error.is_some(), m.provider.as_deref(), m.model.as_deref()));
+        self
+    }
+}
+
+/// The model a message fixes for its chat, if it does: a chat keeps the model of its first reply that didn't fail.
+/// The one rule for which model a chat runs on, read by the chat on screen and by the next reply alike.
+pub(crate) fn fixes_model(role: &str, failed: bool, provider: Option<&str>, model: Option<&str>) -> Option<ModelRef> {
+    (role == "model" && !failed)
+        .then(|| Some(ModelRef::new(provider?, model?)))
+        .flatten()
 }
 
 /// A stored row as the chat shows it.

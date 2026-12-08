@@ -176,18 +176,24 @@ import UI
         model.stop()
     }
 
-    @Test func choosingAModelSavesItUntilTheChatAnswers() async {
+    @Test func aChatKeepsTheModelItAnsweredWith() async {
         let client = MockClient.demo()
         let model = ChatViewModel(client: client)
         await model.start()
         #expect(model.selectedChoice?.label == "GPT-4.1 mini")
-        let other = ModelChoice(value: "openai:o4", provider: "openai", modelId: "o4", label: "o4", ready: true)
-        await model.choose(model: other)
-        #expect(client.state.defaultModels.chatModel == "openai:o4")
+        await model.choose(value: "openai:o4-mini")
+        #expect(client.state.defaultModels.chatModel == "openai:o4-mini")
         await send("hi", on: model)
-        await model.choose(model: ModelChoice(value: "x:y", provider: "x", modelId: "y", label: "y", ready: true))
-        #expect(model.selectedModel == "openai:o4")
+        #expect(model.isModelLocked)
+        // Another chat changes the default; this one, reopened, still shows and keeps its own.
+        client.update { $0.defaultModels.chatModel = "anthropic:claude-haiku-4-5" }
+        let reopened = ChatViewModel(client: client, sessionId: model.sessionId)
+        await reopened.start()
+        #expect(reopened.selectedModel == "openai:o4-mini")
+        await reopened.choose(value: "anthropic:claude-sonnet-4-5")
+        #expect(reopened.selectedModel == "openai:o4-mini")
         model.stop()
+        reopened.stop()
     }
 
     @Test func readAloudEndsWhenTheSpeechFinishes() async {

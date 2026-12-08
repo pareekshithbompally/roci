@@ -5,7 +5,7 @@
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::show as ai_show;
 
-use super::{TokenUsage, WebSource, convert_all};
+use super::{ModelRef, TokenUsage, WebSource, convert_all};
 
 /// A chat with its messages.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -15,6 +15,8 @@ pub struct ChatThread {
     pub meeting_id: Option<String>,
     pub last_message_at: i64,
     pub messages: Vec<ChatMessageView>,
+    /// The model the chat keeps; None until a reply has gone through.
+    pub model: Option<ModelRef>,
 }
 
 impl From<roci_api::ChatThread> for ChatThread {
@@ -25,6 +27,7 @@ impl From<roci_api::ChatThread> for ChatThread {
             meeting_id: chat.meeting_id,
             last_message_at: chat.last_message_at,
             messages: convert_all(chat.messages),
+            model: chat.model.map(Into::into),
         }
     }
 }

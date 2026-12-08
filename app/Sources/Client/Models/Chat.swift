@@ -6,18 +6,22 @@ public struct Chat: Sendable, Hashable, Identifiable {
     public var meetingId: String?
     public var lastMessageAt: Date
     public var messages: [ChatMessage]
+    /// The model the chat keeps, as Rust decides it; nil until a reply has gone through.
+    public var model: ModelRef?
 
     public init(
         id: String,
         title: String,
         meetingId: String? = nil,
         lastMessageAt: Date,
-        messages: [ChatMessage]
+        messages: [ChatMessage],
+        model: ModelRef? = nil
     ) {
         self.id = id
         self.title = title
         self.meetingId = meetingId
         self.lastMessageAt = lastMessageAt
         self.messages = messages
+        self.model = model
     }
 }

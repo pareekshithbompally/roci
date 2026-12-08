@@ -24,7 +24,10 @@ public final class ChatViewModel {
     public var attachments: [ChatAttachment] = []
     public var reasoningEffort: ReasoningEffort = .providerDefault
     public private(set) var modelChoices = ModelChoices(groups: [], needsSetup: [])
-    public private(set) var selectedModel: String?
+    /// The chat model setting: what a new chat runs on.
+    private var defaultModel: String?
+    /// The model this chat keeps, from Rust (`Chat.model`); nil until a reply has gone through.
+    public private(set) var chatModel: ModelRef?
     /// To-do and memory proposals waiting for an answer.
     public private(set) var approvals: [ApprovalRequest] = []
     /// MCP tool calls waiting for permission, oldest first.
@@ -81,8 +84,8 @@ public final class ChatViewModel {
         isLoading = sessionId != nil
     }
 
-    /// The chat has answered: its model stays the one it started with.
-    public var isModelLocked: Bool { turns.contains { !$0.isUser && $0.error == nil } }
+    /// The chat has answered: it keeps its model.
+    public var isModelLocked: Bool { chatModel != nil }
 
     public var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isStreaming
@@ -199,7 +202,7 @@ public final class ChatViewModel {
                 case .finished(let message):
                     live?.finish()
                     await live?.waitUntilShown()
-                    settle(message)
+                    await settle(message)
                     // The reply is done; its stream stays open for its follow-ups while the next question can go.
                     endReply(turnIds.reply)
                 case .suggestions(let messageId, let suggestions):
@@ -207,11 +210,11 @@ public final class ChatViewModel {
                     turns[index].suggestions = suggestions
                 case .stopped(let message):
                     live?.showAll()
-                    settle(message)
+                    await settle(message)
                 case .failed(let error, let message):
                     live?.showAll()
                     if let message {
-                        settle(message)
+                        await settle(message)
                     } else {
                         endUnsaved(turnIds.reply)
                         if !error.isCancellation { failure = error }
@@ -248,10 +251,12 @@ public final class ChatViewModel {
         turns[index].messageId = messageId
     }
 
-    /// The saved message takes the place of its turn, which keeps its identity on screen.
-    private func settle(_ message: ChatMessage) {
-        guard let index = turns.firstIndex(where: { $0.messageId == message.id }) else { return }
-        turns[index].apply(message)
+    /// The saved message takes the place of its turn, which keeps its identity on screen. Until the chat keeps a model,
+    /// it is read back from Rust, which decides it.
+    private func settle(_ message: ChatMessage) async {
+        if let index = turns.firstIndex(where: { $0.messageId == message.id }) { turns[index].apply(message) }
+        guard chatModel == nil, let sessionId, let chat = try? await client.getChat(id: sessionId) else { return }
+        chatModel = chat.model
     }
 
     /// A reply that ended before it was saved keeps what it showed; one that showed nothing goes.
@@ -270,6 +275,7 @@ public final class ChatViewModel {
         do {
             let chat = try await client.getChat(id: id)
             title = chat.title
+            chatModel = chat.model
             var loaded = chat.messages.map { message in
                 guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
                 turn.apply(message)
@@ -298,13 +304,13 @@ public final class ChatViewModel {
 
     public func loadModels() async {
         modelChoices = (try? await client.listModelChoices(.chat)) ?? modelChoices
-        selectedModel = (try? await client.getDefaultModels()).map(\.chatModel).flatMap { $0.isEmpty ? nil : $0 }
+        defaultModel = (try? await client.getDefaultModels()).map(\.chatModel).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Picks the chat model (the default for new chats).
     public func choose(model: ModelChoice) async {
         guard !isModelLocked, model.ready else { return }
-        selectedModel = model.value
+        defaultModel = model.value
         try? await client.updateDefaultModels(.setChatModel(model.value))
     }
 
@@ -314,25 +320,46 @@ public final class ChatViewModel {
         await choose(model: choice)
     }
 
+    /// The model the next reply runs on: the chat's own once it has answered, else the chat model setting. Nil when
+    /// that model is no longer offered (the chat's model was removed): the next reply says so.
     public var selectedChoice: ModelChoice? {
-        modelChoices.groups.flatMap(\.choices).first { $0.value == selectedModel }
+        let choices = modelChoices.groups.flatMap(\.choices)
+        if let chatModel {
+            return choices.first { $0.provider == chatModel.provider && $0.modelId == chatModel.model }
+        }
+        return choices.first { $0.value == defaultModel }
+    }
+
+    /// The model menu's selection.
+    public var selectedModel: String? { selectedChoice?.value }
+
+    /// The logo and name of the model the next reply runs on, as the menu shows it; a chat's model no longer offered
+    /// keeps its name. Nil while nothing is chosen.
+    public var selectedIdentity: ModelIdentity? {
+        if let chatModel { return identity(provider: chatModel.provider, model: chatModel.model) }
+        return selectedChoice.map(identity(of:))
     }
 
     /// The logo and name of the model that wrote `turn`, as the model menu shows them: "Provider · Model", one name
     /// when they match. A reply still streaming is the selected model's.
     public func replyModel(of turn: ChatTurn) -> ModelIdentity {
-        let groups = modelChoices.groups
-        let choice: ModelChoice? =
-            if let provider = turn.provider, let id = turn.model {
-                groups.flatMap(\.choices).first { $0.provider == provider && $0.modelId == id }
-            } else {
-                selectedChoice
-            }
-        guard let choice else {
-            let named = [turn.provider, turn.model].compactMap { $0 }.joined(separator: MenuOption.factSeparator)
-            return ModelIdentity(logo: turn.provider.map(BrandLogo.provider) ?? BrandLogo.generic, title: named)
+        guard let provider = turn.provider, let model = turn.model else {
+            return selectedIdentity ?? ModelIdentity(logo: BrandLogo.generic, title: "")
         }
-        let providerTitle = groups.first { $0.provider == choice.provider }?.title ?? choice.provider
+        return identity(provider: provider, model: model)
+    }
+
+    /// A model by its provider and id: as its choice shows it, or by its ids when it is no longer offered.
+    private func identity(provider: String, model: String) -> ModelIdentity {
+        let choice = modelChoices.groups.flatMap(\.choices).first { $0.provider == provider && $0.modelId == model }
+        return choice.map(identity(of:))
+            ?? ModelIdentity(
+                logo: BrandLogo.provider(provider),
+                title: [provider, model].joined(separator: MenuOption.factSeparator))
+    }
+
+    private func identity(of choice: ModelChoice) -> ModelIdentity {
+        let providerTitle = modelChoices.groups.first { $0.provider == choice.provider }?.title ?? choice.provider
         let title =
             providerTitle == choice.label ? choice.label : providerTitle + MenuOption.factSeparator + choice.label
         return ModelIdentity(logo: BrandLogo.model(logo: choice.logo, maker: choice.maker), title: title)

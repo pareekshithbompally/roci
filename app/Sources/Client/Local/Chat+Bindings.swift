@@ -8,7 +8,8 @@ extension Chat {
             title: value.title,
             meetingId: value.meetingId,
             lastMessageAt: Date(unixMs: value.lastMessageAt),
-            messages: value.messages.map(ChatMessage.init)
+            messages: value.messages.map(ChatMessage.init),
+            model: value.model.map(ModelRef.init)
         )
     }
 }

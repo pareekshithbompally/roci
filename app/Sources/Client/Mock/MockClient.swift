@@ -104,12 +104,13 @@ public final class MockClient: BackendClient {
     }
 
     /// A reply as the backend saves it, from the events it streamed.
-    static func reply(of script: [ChatEvent], id: String, at date: Date) -> ChatMessage {
+    static func reply(of script: [ChatEvent], id: String, on model: ModelRef, at date: Date) -> ChatMessage {
         var parts: [ChatPart] = []
         for event in script { parts.apply(event) }
         let text = parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
         return ChatMessage(
-            id: id, role: "model", text: text, parts: parts, provider: "mock", model: "mock", createdAt: date)
+            id: id, role: "model", text: text, parts: parts, provider: model.provider, model: model.model,
+            createdAt: date)
     }
 
     // MARK: Lifecycle
@@ -145,6 +146,13 @@ public final class MockClient: BackendClient {
             return ([.textDelta("You said: "), .textDelta(input.text)], false, state.replySuggestions)
         }
         let now = Date()
+        // The chat model setting's choice, as the backend runs a reply on it.
+        let runsOn =
+            store.withLock { state in
+                state.modelChoices[.chat]?.groups.flatMap(\.choices)
+                    .first { $0.value == state.defaultModels.chatModel }
+                    .map { ModelRef(provider: $0.provider, model: $0.modelId) }
+            } ?? ModelRef(provider: "mock", model: "mock")
         let question = Self.question(input, id: UUID().uuidString, at: now)
         // A script may end the reply itself (stopped, failed); its message stands for the saved reply.
         let ending = script.last.flatMap { event -> ChatMessage? in
@@ -154,7 +162,7 @@ public final class MockClient: BackendClient {
             default: nil
             }
         }
-        let reply = ending ?? Self.reply(of: script, id: UUID().uuidString, at: now)
+        let reply = ending ?? Self.reply(of: script, id: UUID().uuidString, on: runsOn, at: now)
         store.withLock { state in
             var chat =
                 state.chats[sessionId]
@@ -173,7 +181,7 @@ public final class MockClient: BackendClient {
                 for event in script {
                     if likeAModel { try? await Task.sleep(for: Self.demoChunkGap) }
                     if stopped.isOn {
-                        let partial = Self.reply(of: shown, id: reply.id, at: now)
+                        let partial = Self.reply(of: shown, id: reply.id, on: runsOn, at: now)
                         self.saveReply(partial, in: sessionId)
                         continuation.yield(.stopped(partial))
                         continuation.finish()
@@ -280,7 +288,14 @@ public final class MockClient: BackendClient {
 
     public func getChat(id: String) async throws -> Chat {
         try enter()
-        guard let chat = store.withLock({ $0.chats[id] }) else { throw notFound("chat") }
+        guard var chat = store.withLock({ $0.chats[id] }) else { throw notFound("chat") }
+        // The backend's rule: the model of the first reply that didn't fail.
+        chat.model =
+            chat.messages.lazy.compactMap { message -> ModelRef? in
+                guard !message.isUser, message.error == nil, let provider = message.provider, let model = message.model
+                else { return nil }
+                return ModelRef(provider: provider, model: model)
+            }.first
         return chat
     }
 

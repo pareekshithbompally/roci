@@ -49,7 +49,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
-use crate::chat_parts::{ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data};
+use crate::chat_parts::{
+    ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, fixes_model, read_message, read_tool, split_data,
+};
 use crate::{ApiError, ApiResult, Backend};
 
 /// Events a reply can have waiting before the app reads them.
@@ -247,12 +249,12 @@ struct Chat {
 }
 
 impl Chat {
-    /// The model of the chat's first reply: a chat keeps it.
+    /// The model the chat keeps (`fixes_model`).
     fn find_locked_model(&self) -> Option<ModelRef> {
-        self.messages
-            .iter()
-            .filter(|m| m.role == "model" && m.metadata.get("isError").and_then(Value::as_bool) != Some(true))
-            .find_map(|m| Some(ModelRef::new(m.read_meta("provider")?, m.read_meta("model")?)))
+        self.messages.iter().find_map(|m| {
+            let failed = m.metadata.get("isError").and_then(Value::as_bool) == Some(true);
+            fixes_model(&m.role, failed, m.read_meta("provider"), m.read_meta("model"))
+        })
     }
 
     /// Every kept file the messages show (attached files, images tools made): the chat owns exactly these.
