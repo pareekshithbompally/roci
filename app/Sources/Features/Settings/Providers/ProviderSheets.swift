@@ -46,60 +46,110 @@ struct AddServerSheet: View {
     }
 }
 
-/// Add Model: the provider's models not yet added, searchable; a name it doesn't list can still be added.
+/// Add Models: the provider's models not yet added, each with a checkbox, searchable; a name it doesn't list can still
+/// be ticked. Ticked rows stay in view while the search changes, and the action adds them all.
 struct AddModelSheet: View {
     let model: ProvidersViewModel
     let provider: String
     let done: () -> Void
     @State private var query = ""
+    /// The ticked ids, in the order ticked.
+    @State private var chosen: [String] = []
+    @State private var adding = false
 
     var body: some View {
         FormSheet(
-            String(localized: "Add Model"), action: String(localized: "Done"), onCancel: done, onSubmit: done
+            String(localized: "Add Models"), action: action, busyAction: String(localized: "Adding…"),
+            isBusy: adding, canSubmit: !chosen.isEmpty, isDirty: !chosen.isEmpty, failure: model.offeredFailure,
+            onCancel: done, onSubmit: add
         ) {
-            TextField(String(localized: "Search models…"), text: $query)
+            TextField(String(localized: "Search"), text: $query)
                 .textFieldStyle(.roundedBorder)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.small) {
-                    if let offered = model.offered {
-                        if let failure = model.offeredFailure { FailureNote(failure) }
-                        ForEach(matches(offered), id: \.id) { listed in
-                            SettingsAction(listed.id) { Task { await model.addModel(listed.id, to: provider) } }
-                        }
-                        if !typed.isEmpty, !offered.contains(where: { $0.id == typed }), !isSaved(typed) {
-                            Text("Not in the provider’s list").font(Typography.section)
-                            SettingsAction(String(localized: "Add “\(typed)”")) {
-                                Task { await model.addModel(typed, to: provider) }
-                            }
-                        }
-                        if matches(offered).isEmpty, typed.isEmpty {
-                            Text(
-                                offered.isEmpty
-                                    ? String(localized: "Type the model’s name, as Browse Models lists it")
-                                    : String(localized: "No models found")
-                            )
-                            .font(Typography.callout)
-                            .foregroundStyle(Palette.secondaryText)
-                        }
-                    } else {
-                        Text("Loading models…").font(Typography.callout).foregroundStyle(Palette.secondaryText)
+            if let offered = model.offered {
+                List {
+                    ForEach(rows(offered), id: \.id) { row in
+                        ModelCheckRow(
+                            id: row.id, detail: row.detail,
+                            isOn: Binding(get: { chosen.contains(row.id) }, set: { tick(row.id, $0) })
+                        )
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .listStyle(.bordered)
+                .overlay {
+                    if rows(offered).isEmpty {
+                        Text(
+                            offered.isEmpty
+                                ? String(localized: "Type the model’s name, as Browse Models lists it")
+                                : String(localized: "No models found")
+                        )
+                        .font(Typography.callout)
+                        .foregroundStyle(Palette.secondaryText)
+                    }
+                }
+                .frame(height: Layout.sheetListHeight)
+            } else {
+                ProgressView(String(localized: "Loading models…"))
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Layout.sheetListHeight)
             }
-            .frame(height: Layout.sheetListHeight)
         }
         .task { await model.loadOffered(provider) }
     }
 
+    private var action: String {
+        chosen.count > 1 ? String(localized: "Add \(chosen.count) Models") : String(localized: "Add Model")
+    }
+
     private var typed: String { query.trimmingCharacters(in: .whitespaces) }
+
+    /// The listed models that match or are ticked, then the ticked or typed names the list doesn't have.
+    private func rows(_ offered: [ProviderModel]) -> [(id: String, detail: String?)] {
+        let listed = offered.filter { listed in
+            !isSaved(listed.id)
+                && (chosen.contains(listed.id) || typed.isEmpty || listed.id.localizedCaseInsensitiveContains(typed))
+        }
+        let unlisted = (chosen + [typed]).filter { id in
+            !id.isEmpty && !isSaved(id) && !offered.contains { $0.id == id }
+        }
+        return listed.map { ($0.id, ProviderWords.features($0.features)) }
+            + Set(unlisted).sorted().map { ($0, String(localized: "Not in the provider’s list")) }
+    }
 
     private func isSaved(_ id: String) -> Bool {
         model.row(provider)?.models.contains { $0.id == id } == true
     }
 
-    private func matches(_ offered: [ListedModel]) -> [ListedModel] {
-        offered.filter { !isSaved($0.id) && (typed.isEmpty || $0.id.localizedCaseInsensitiveContains(typed)) }
+    private func tick(_ id: String, _ on: Bool) {
+        if on { chosen.append(id) } else { chosen.removeAll { $0 == id } }
+    }
+
+    private func add() {
+        adding = true
+        Task {
+            await model.addModels(chosen, to: provider)
+            done()
+        }
+    }
+}
+
+/// One model in Add Models: a checkbox with its id, and its features (or why it's there) on a grey line.
+private struct ModelCheckRow: View {
+    let id: String
+    let detail: String?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: Spacing.hairline) {
+                Text(id).font(Typography.body).foregroundStyle(Palette.primaryText)
+                if let detail {
+                    Text(detail).font(Typography.callout).foregroundStyle(Palette.secondaryText)
+                }
+            }
+        }
+        .toggleStyle(.checkbox)
+        .padding(.vertical, Spacing.hairline)
     }
 }
 

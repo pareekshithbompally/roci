@@ -159,7 +159,7 @@ public protocol BackendClient: AnyObject, Sendable {
     /// Test Connection: lists the provider's models and saves the outcome.
     func testProvider(_ provider: String) async throws -> ConnectionCheck
     func deleteProvider(_ provider: String) async throws
-    func listProviderModels(_ provider: String) async throws -> [ListedModel]
+    func listProviderModels(_ provider: String) async throws -> [ProviderModel]
     /// Saves a server by its address; `requireAnswer` asks it for its models first.
     func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome
     func listModelChoices(_ job: ModelJob) async throws -> ModelChoices

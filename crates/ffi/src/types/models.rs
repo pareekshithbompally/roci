@@ -1,7 +1,7 @@
 //! Models: local models, usage and prices, providers and the model pickers.
 
 use roci_ai::providers as ai_providers;
-use roci_core::models::registry::{self, profile, records, report, sources, spine};
+use roci_core::models::registry::{self, profile, records, sources, spine};
 use roci_core::models::{pricing, usage};
 use roci_core::settings::{engine as core_engine, providers as core_providers};
 
@@ -335,47 +335,6 @@ impl From<pricing::ModelPrice> for ModelPrice {
             per_minute: price.per_minute,
             cache_read_per_1m: price.cache_read_per_1m,
             cache_write_per_1m: price.cache_write_per_1m,
-        }
-    }
-}
-
-/// One model a provider's list names.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct ListedModel {
-    pub id: String,
-    pub report: ModelReport,
-    /// In memory now; only servers that say so set it.
-    pub loaded: Option<bool>,
-}
-
-impl From<report::ListedModel> for ListedModel {
-    fn from(model: report::ListedModel) -> Self {
-        Self {
-            id: model.id,
-            report: model.report.into(),
-            loaded: model.loaded,
-        }
-    }
-}
-
-/// What one source says about a model; a fact it doesn't state stays unset.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct ModelReport {
-    pub input: Option<Vec<Modality>>,
-    pub output: Option<Vec<Modality>>,
-    pub tools: Option<bool>,
-    pub reasoning: Option<bool>,
-    pub context_tokens: Option<u64>,
-}
-
-impl From<report::ModelReport> for ModelReport {
-    fn from(report: report::ModelReport) -> Self {
-        Self {
-            input: report.input.map(convert_all),
-            output: report.output.map(convert_all),
-            tools: report.tools,
-            reasoning: report.reasoning,
-            context_tokens: report.context_tokens,
         }
     }
 }

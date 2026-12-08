@@ -82,6 +82,12 @@ enum ProviderWords {
         return lines.joined(separator: " ")
     }
 
+    /// A model's features on one grey line (Vision · Tools · Thinking); nil when it reports none.
+    static func features(_ shown: [ShownFeature]) -> String? {
+        let names = shown.map { feature($0.feature) + ($0.guessed ? String(localized: " (estimated)") : "") }
+        return names.isEmpty ? nil : names.joined(separator: " · ")
+    }
+
     static func feature(_ feature: ModelFeature) -> String {
         switch feature {
         case .vision: String(localized: "Vision")

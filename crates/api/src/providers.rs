@@ -13,7 +13,6 @@ use roci_core::models::pricing::keep_cache_rates;
 use roci_core::models::registry::get_setting_text;
 use roci_core::models::registry::profile::{ShownFeature, list_features, read_profile};
 use roci_core::models::registry::records::{list_job_choices, list_pending_choices, make_record_key};
-use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
     ProviderEntry, ProviderKind, SERVER_APPS, check_server_address, find_local_server, find_provider_entry,
@@ -254,10 +253,18 @@ impl Backend {
         })
     }
 
-    /// A saved provider's models, from its own list (Add Model).
-    pub async fn list_provider_models(&self, provider: String) -> ApiResult<Vec<ListedModel>> {
+    /// A saved provider's models, from its own list (Add Model): each as a saved row would show it.
+    pub async fn list_provider_models(&self, provider: String) -> ApiResult<Vec<ProviderModel>> {
         let saved = self.find_saved_provider(&provider).await?;
-        Ok(fetch_provider_models(&saved).await?)
+        let listed: Vec<SavedModel> = fetch_provider_models(&saved)
+            .await?
+            .into_iter()
+            .map(|model| SavedModel {
+                reported: Some(model.report),
+                ..SavedModel::new(model.id)
+            })
+            .collect();
+        Ok(make_models(&self.inner.models_dev.get_catalog(), &provider, &listed))
     }
 
     /// Test Connection: lists the provider's models, saves the outcome (`connection_check`) and what the list says

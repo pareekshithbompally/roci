@@ -82,7 +82,9 @@ struct ProviderModelRow: View {
     @State private var removing = false
 
     var body: some View {
-        SettingsRow(saved.name, detail: chips, glyph: .logo(BrandLogo.provider(provider))) {
+        SettingsRow(
+            saved.name, detail: ProviderWords.features(saved.features), glyph: .logo(BrandLogo.provider(provider))
+        ) {
             Menu {
                 Button(String(localized: "Rename…")) { renaming = true }
                 Divider()
@@ -120,13 +122,5 @@ struct ProviderModelRow: View {
 
     private func has(_ feature: ModelFeature) -> Bool {
         saved.features.contains { $0.feature == feature }
-    }
-
-    /// The features in one line; a guessed one says so.
-    private var chips: String? {
-        let names = saved.features.map { shown in
-            ProviderWords.feature(shown.feature) + (shown.guessed ? String(localized: " (estimated)") : "")
-        }
-        return names.isEmpty ? nil : names.joined(separator: " · ")
     }
 }

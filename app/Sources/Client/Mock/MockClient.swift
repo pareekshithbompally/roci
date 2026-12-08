@@ -1020,7 +1020,7 @@ public final class MockClient: BackendClient {
         }
     }
 
-    public func listProviderModels(_ provider: String) async throws -> [ListedModel] {
+    public func listProviderModels(_ provider: String) async throws -> [ProviderModel] {
         try enter()
         return store.withLock { $0.providerModels[provider] ?? [] }
     }

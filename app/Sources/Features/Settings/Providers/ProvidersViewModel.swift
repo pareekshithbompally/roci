@@ -19,7 +19,7 @@ public final class ProvidersViewModel {
     /// The provider whose Test Connection is running.
     public private(set) var testing: String?
     /// Models the open provider lists (Add Model); nil until asked.
-    public private(set) var offered: [ListedModel]?
+    public private(set) var offered: [ProviderModel]?
     public private(set) var offeredFailure: String?
     /// The last failed load or save, shown under the pane's header.
     public let saving = SaveTracker()
@@ -79,8 +79,9 @@ public final class ProvidersViewModel {
         await change(.setServerApp(provider: provider, app: app))
     }
 
-    public func addModel(_ id: String, to provider: String) async {
-        await change(.addModel(provider: provider, model: id))
+    /// Add Models: the ticked models, in the order given.
+    public func addModels(_ ids: [String], to provider: String) async {
+        for id in ids { await change(.addModel(provider: provider, model: id)) }
     }
 
     public func removeModel(_ id: String, from provider: String) async {

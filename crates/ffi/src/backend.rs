@@ -611,7 +611,7 @@ impl Backend {
     }
 
     /// A saved provider's models, from its own list (Add Model).
-    pub async fn list_provider_models(&self, provider: String) -> Result<Vec<ListedModel>, ApiError> {
+    pub async fn list_provider_models(&self, provider: String) -> Result<Vec<ProviderModel>, ApiError> {
         Ok(convert_all(self.inner.list_provider_models(provider).await?))
     }
 

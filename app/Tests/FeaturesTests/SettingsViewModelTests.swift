@@ -25,7 +25,7 @@ import Testing
         let model = ProvidersViewModel(client: client)
         await model.load()
         await model.setKey("sk-test", for: "openai")
-        await model.addModel("gpt-5", to: "openai")
+        await model.addModels(["gpt-5"], to: "openai")
         #expect(model.row("openai")?.apiKey == "sk-test")
         #expect(model.row("openai")?.models.map(\.id) == ["gpt-5"])
         #expect(client.state.calls.filter { $0 == "updateProviders" }.count == 2)

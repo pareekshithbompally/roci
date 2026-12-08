@@ -539,8 +539,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.deleteProvider(provider: provider) }
     }
 
-    @concurrent public func listProviderModels(_ provider: String) async throws -> [ListedModel] {
-        try await ClientError.mapping { try await backend.listProviderModels(provider: provider).map(ListedModel.init) }
+    @concurrent public func listProviderModels(_ provider: String) async throws -> [ProviderModel] {
+        try await ClientError.mapping {
+            try await backend.listProviderModels(provider: provider).map(ProviderModel.init)
+        }
     }
 
     @concurrent public func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome {

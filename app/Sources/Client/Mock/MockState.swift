@@ -22,7 +22,7 @@ public struct MockState: Sendable {
     public var integrations: [IntegrationKind: IntegrationSetting] = [:]
     public var providerSettings = ProviderSettings()
     /// What Add Model lists, by provider.
-    public var providerModels: [String: [ListedModel]] = [:]
+    public var providerModels: [String: [ProviderModel]] = [:]
     /// Test Connection's canned outcome, by provider; none: ok with the listed models' count.
     public var connectionChecks: [String: ConnectionCheck] = [:]
     /// Add Server's canned outcome; none: saved as `local:<address>`.
