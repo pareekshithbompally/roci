@@ -13,3 +13,13 @@ The TS agent was one `streamText` call with a 10-tool-call limit and two per-ste
 
 ## Consequences
 rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a later Rig removes these hooks, this ADR is replaced by our own loop.
+
+## Amendment, 2026-12-08: the tool-call budget (docs/plans/agent-flow.md, M3)
+- The limit is enforced per call in `on_dispatch`, not between model calls: each tool call runs, or is refused with
+  `DispatchAction::Deny` as a repeat (same tool, same input, already run this turn; not counted) or as past the limit.
+  The model reads the refusal as the call's result, so calls made at once in one step can't pass the limit.
+- A repeated call no longer turns tools off; it is refused and the model is pointed to the earlier result.
+- Each model call carries "Tool calls used: N of M" as its last message once a call has run.
+- Once the limit is spent, the next model call has tools off and the "answer now" note, as before. For a request that
+  sets its own `toolConfig` (Gemini with web search), tools go off inside that config: Rig refuses a tool choice beside it.
+- The turn cap is `max_tool_calls * 2 + 1`, room for one refused call per run call.

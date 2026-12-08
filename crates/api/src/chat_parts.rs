@@ -32,6 +32,8 @@ pub struct ChatMessageView {
     pub usage: Option<TokenUsage>,
     /// How fast the model wrote the reply, output tokens a second; none when it streamed too briefly to tell.
     pub tokens_per_second: Option<f64>,
+    /// The reply spent its turn's tool calls and answered without the rest: the chat offers to continue.
+    pub call_limit_reached: bool,
 }
 
 /// One piece of a message, in order.
@@ -183,6 +185,7 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
             .unwrap_or_default(),
         usage: metadata.get("usage").and_then(Value::as_object).map(read_usage),
         tokens_per_second: metadata.get("tokensPerSecond").and_then(Value::as_f64),
+        call_limit_reached: metadata.get("callLimitReached").and_then(Value::as_bool).unwrap_or(false),
     }
 }
 

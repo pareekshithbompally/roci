@@ -29,7 +29,7 @@ use rig_agent::streaming::{Item, Part, PartKind, StreamEvent};
 use rig_core::DynModel;
 use rig_core::completion::{FinishReason, ProviderToolDefinition};
 use rig_core::effect::EffectKind;
-use rig_core::error::ProviderError;
+use rig_core::error::{ErrorKind, ErrorReport, ProviderError};
 use rig_core::message::{
     AssistantContent, AssistantMessage, AudioMediaType, DocumentMediaType, ImageMediaType, Message, MimeType,
     SourceLocation, ToolName, ToolResult as RigToolResult, ToolResultContent, UserContent, VideoMediaType,
@@ -42,9 +42,9 @@ use serde_json::{Value, json};
 
 use super::citations::CitationFilter;
 use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
-use super::step_guard::{DEFAULT_MAX_TOOL_CALLS, append_final_answer, guard_step, list_run_steps};
+use super::step_guard::{CallBudget, CallVerdict, DEFAULT_MAX_TOOL_CALLS, append_final_answer, make_final_step};
 use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
-use crate::providers::CallSettings;
+use crate::providers::{CallSettings, TOOL_CONFIG_PARAM};
 use crate::tools::tool_search::{DeferredTools, ToolSearchTool};
 use crate::tools::{
     AgentTool, ToolCallRecord, ToolContext, ToolRegistry, ToolResult, estimate_tool_tokens, to_rig_tool,
@@ -52,7 +52,8 @@ use crate::tools::{
 use crate::{Error, Result};
 
 use crate::prompts::chat::{
-    make_attached_file_text, make_attached_meetings_text, make_searchable_file_text, make_unreadable_file_text,
+    CALL_LIMIT_TEXT, REPEATED_CALL_TEXT, make_attached_file_text, make_attached_meetings_text,
+    make_searchable_file_text, make_unreadable_file_text,
 };
 
 /// When a chat message was sent, in this Mac's time zone (the prompt text is `prompts::temporal`'s).
@@ -523,9 +524,6 @@ impl ChatRequest {
     }
 }
 
-/// The request body field some providers configure function calling with (Gemini's `toolConfig`).
-const TOOL_CONFIG_PARAM: &str = "toolConfig";
-
 /// What the hook and the stream share during one run.
 #[derive(Default)]
 struct RunState {
@@ -537,15 +535,13 @@ struct RunState {
     finish_reason: Option<FinishReason>,
     /// Each finished call's whole result, by call id, until the stream hands it on.
     results: HashMap<String, ToolResult>,
+    /// The turn's tool calls against Settings › MCP › Max tool calls per turn; None when the run has no tools.
+    budget: Option<CallBudget>,
 }
 
 /// Our rules as one hook (docs/adr/0013): context_fit and step_guard before each model call, the deferred tools narrowed
 /// (docs/adr/0014), and each tool call's whole result kept for the stream.
 pub struct ChatRules {
-    /// How many messages the run's input history holds: the run's own steps follow them.
-    run_start: usize,
-    /// None when the run has no tools.
-    max_tool_calls: Option<usize>,
     room: Option<usize>,
     /// The tools sent every turn, when some are deferred (then `tool_search` is among them).
     always_on: Option<Vec<String>>,
@@ -565,12 +561,9 @@ impl ChatRules {
             fitted
         });
         let mut patch = RequestPatch::new();
-        let guarded = self.max_tool_calls.and_then(|max| {
-            let steps = list_run_steps(&messages, self.run_start);
-            guard_step(&steps, max, fitted.clone().unwrap_or_else(|| history.to_vec()))
-        });
-        if let Some((_, guard)) = guarded {
-            patch = self.make_tools_off(guard);
+        let spent = self.state.lock().budget.as_ref().is_some_and(CallBudget::is_spent);
+        if spent {
+            patch = self.make_tools_off(make_final_step(fitted.unwrap_or_else(|| history.to_vec())));
             self.state.lock().final_turns.insert(turn);
         } else if let Some(fitted) = fitted {
             patch = patch.history(fitted);
@@ -631,18 +624,43 @@ impl AgentHook for ChatRules {
     async fn on_dispatch(&self, _ctx: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
         match event.kind {
             EffectKind::Completion { request, stream } => {
-                let is_final = self.state.lock().final_turns.contains(&event.turn);
-                if !is_final && self.settings == CallSettings::default() {
-                    return DispatchAction::Proceed;
-                }
-                let mut request = self.settings.apply_options(request.as_ref().clone());
-                if is_final {
+                let original = request.as_ref();
+                let mut request = if self.settings == CallSettings::default() {
+                    original.clone()
+                } else {
+                    self.settings.apply_options(original.clone())
+                };
+                let state = self.state.lock();
+                if state.final_turns.contains(&event.turn) {
                     request = append_final_answer(&request);
+                } else if let Some(budget) = &state.budget {
+                    request = budget.append_note(&request);
+                }
+                drop(state);
+                if &request == original {
+                    return DispatchAction::Proceed;
                 }
                 DispatchAction::Patch(EffectKind::Completion {
                     request: Arc::new(request),
                     stream: *stream,
                 })
+            }
+            EffectKind::ToolCall { name, args } => {
+                let mut state = self.state.lock();
+                let Some(budget) = state.budget.as_mut() else {
+                    return DispatchAction::Proceed;
+                };
+                let input: Value = serde_json::from_str(args).unwrap_or(Value::Null);
+                // A refused call never runs: the model reads the refusal as the call's result.
+                match budget.check_call(name, &input) {
+                    CallVerdict::Run => DispatchAction::Proceed,
+                    CallVerdict::Repeated => {
+                        DispatchAction::Deny(ErrorReport::new(ErrorKind::Request, REPEATED_CALL_TEXT))
+                    }
+                    CallVerdict::OverLimit => {
+                        DispatchAction::Deny(ErrorReport::new(ErrorKind::Request, CALL_LIMIT_TEXT))
+                    }
+                }
             }
             _ => DispatchAction::Proceed,
         }
@@ -951,6 +969,7 @@ impl EventMapper {
             usage: self.usage,
             context: self.context,
             tokens_per_second: self.clock.tokens_per_second(self.timed_tokens()),
+            call_limit_reached: !self.state.lock().final_turns.is_empty(),
         })
     }
 }
@@ -1002,10 +1021,11 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
 
     // A provider config that sets its own toolConfig takes no separate tool choice (Rig refuses both).
     let own_tool_config = settings.params.contains_key(TOOL_CONFIG_PARAM);
-    let state = Arc::new(Mutex::new(RunState::default()));
+    let state = Arc::new(Mutex::new(RunState {
+        budget: has_tools.then(|| CallBudget::new(max_tool_calls)),
+        ..RunState::default()
+    }));
     let rules = ChatRules {
-        run_start: history.len(),
-        max_tool_calls: has_tools.then_some(max_tool_calls),
         room,
         always_on,
         deferred,
@@ -1031,8 +1051,9 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         builder = builder.additional_params(params);
     }
     let agent = builder.build();
-    // Every model call before the answer calls at least one tool, so the guard has turned tools off by this count.
-    let max_turns = if has_tools { max_tool_calls + 1 } else { 1 };
+    // Every model call before the answer makes at least one call, run or refused; refused repeats don't spend the
+    // budget, so the turns allow one refusal per call before the final, tools-off answer.
+    let max_turns = if has_tools { max_tool_calls * 2 + 1 } else { 1 };
     let run = agent.prompt(prompt).history(history).max_turns(max_turns).stream();
 
     let mapper = Arc::new(Mutex::new(EventMapper {
@@ -1077,12 +1098,14 @@ pub fn read_message_text(message: &ChatMessage) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prompts::chat::make_budget_note;
     use crate::tools::show::ShowTool;
     use crate::tools::testing::{chat_context, open_test_data};
     use crate::tools::tool_search::TOOL_SEARCH_TOOL;
     use crate::tools::{AgentTool, ToolResultMeta, build_builtin_registry, ok};
     use futures::future::BoxFuture;
     use rig_agent::test_utils::{MockCompletionModel, MockStreamEvent};
+    use rig_core::completion::CompletionRequest;
     use rig_core::message::ToolChoice;
 
     fn question(text: &str) -> ChatMessage {
@@ -1225,8 +1248,13 @@ mod tests {
         );
     }
 
+    /// Whether the request's history carries `text` (a tool result's, here).
+    fn carries_text(request: &CompletionRequest, text: &str) -> bool {
+        serde_json::to_string(&request.chat_history).is_ok_and(|history| history.contains(text))
+    }
+
     #[tokio::test]
-    async fn turns_tools_off_on_a_repeated_call() {
+    async fn a_repeated_call_is_refused_and_tools_stay_on() {
         let same = |id: &str| {
             vec![
                 MockStreamEvent::tool_call("p", "lookup", json!({"q": "fox"})).with_call_id(id),
@@ -1244,8 +1272,36 @@ mod tests {
         let events: Vec<AgentEvent> = stream_chat(request(&model, with_lookup())).collect().await;
         assert!(matches!(events.last(), Some(AgentEvent::Finished { .. })), "{events:?}");
         let requests = model.requests();
-        assert_eq!(requests[1].tool_choice, Some(ToolChoice::Auto));
-        assert_eq!(requests[2].tool_choice, Some(ToolChoice::None));
+        assert_eq!(requests[2].tool_choice, Some(ToolChoice::Auto));
+        assert!(carries_text(&requests[2], REPEATED_CALL_TEXT));
+        assert!(carries_text(&requests[1], &make_budget_note(1, DEFAULT_MAX_TOOL_CALLS)));
+    }
+
+    #[tokio::test]
+    async fn calls_made_at_once_past_the_limit_are_refused_then_tools_go_off() {
+        let wide: Vec<MockStreamEvent> = (1..=3)
+            .map(|i| MockStreamEvent::tool_call("p", "lookup", json!({"q": i})).with_call_id(format!("c{i}")))
+            .chain([MockStreamEvent::final_response_with_total_tokens(1)])
+            .collect();
+        let model = MockCompletionModel::from_stream_turns([
+            wide,
+            vec![
+                MockStreamEvent::text("Done."),
+                MockStreamEvent::final_response_with_total_tokens(1),
+            ],
+        ]);
+        let mut limited = request(&model, with_lookup());
+        limited.max_tool_calls = 2;
+        let events: Vec<AgentEvent> = stream_chat(limited).collect().await;
+        assert!(matches!(events.last(), Some(AgentEvent::Finished { .. })), "{events:?}");
+        let ran = events
+            .iter()
+            .filter(|e| matches!(e, AgentEvent::ToolCallFinished { result, .. } if result.content.starts_with("found")))
+            .count();
+        assert_eq!(ran, 2);
+        let requests = model.requests();
+        assert!(carries_text(&requests[1], CALL_LIMIT_TEXT));
+        assert_eq!(requests[1].tool_choice, Some(ToolChoice::None));
     }
 
     #[tokio::test]

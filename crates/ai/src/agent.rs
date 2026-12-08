@@ -66,6 +66,8 @@ pub enum AgentEvent {
         usage: TokenUsage,
         context: Option<ContextTokens>,
         tokens_per_second: Option<f64>,
+        /// The turn spent its tool calls: the answer came from a final call with tools off.
+        call_limit_reached: bool,
     },
     /// The reply failed; nothing follows.
     Failed(Error),

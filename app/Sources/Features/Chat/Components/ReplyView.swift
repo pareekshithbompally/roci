@@ -18,6 +18,8 @@ struct ReplyView: View {
     let isOpen: (String) -> Binding<Bool>
     let onReadAloud: () -> Void
     let onSuggestion: (String) -> Void
+    /// Continues a reply that stopped at the tool call limit: the chat's last reply only, nil on earlier ones.
+    let onContinue: (() -> Void)?
 
     var body: some View {
         var shown = turn
@@ -38,6 +40,7 @@ struct ReplyView: View {
             }
             // A failed reply shows what it did, then why it stopped: the same live and reloaded.
             if let error = turn.error { FailureNote(error) }
+            if !turn.isStreaming, turn.callLimitReached { CallLimitNote(onContinue: onContinue) }
             if !turn.isStreaming, turn.error == nil, !turn.text.isEmpty {
                 ReplyActionBar(
                     turn: turn, modelTitle: model.title, suggestions: suggestions, readAloud: readAloud,
@@ -73,6 +76,23 @@ struct ReplyView: View {
                 Text(ReplyWords.waiting(for: model.provider, since: turn.createdAt, at: context.date)).lineLimit(1)
             }
         }
+    }
+}
+
+/// Under a reply that spent its turn's tool calls: why it stopped, and on the last reply a way to go on.
+private struct CallLimitNote: View {
+    let onContinue: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: Spacing.small) {
+            Label(ReplyWords.callLimitReached, systemImage: "hand.raised")
+                .font(Typography.callout)
+                .foregroundStyle(Palette.secondaryText)
+            if let onContinue {
+                Button(ReplyWords.continueLabel, action: onContinue).buttonStyle(.chip)
+            }
+        }
+        .padding(.horizontal, Spacing.xSmall)
     }
 }
 

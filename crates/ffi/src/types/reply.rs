@@ -50,6 +50,8 @@ pub struct ChatMessageView {
     pub usage: Option<TokenUsage>,
     /// How fast the model wrote the reply, output tokens a second.
     pub tokens_per_second: Option<f64>,
+    /// The reply spent its turn's tool calls: the chat offers to continue.
+    pub call_limit_reached: bool,
 }
 
 impl From<roci_api::ChatMessageView> for ChatMessageView {
@@ -66,6 +68,7 @@ impl From<roci_api::ChatMessageView> for ChatMessageView {
             suggestions: message.suggestions,
             usage: message.usage.map(Into::into),
             tokens_per_second: message.tokens_per_second,
+            call_limit_reached: message.call_limit_reached,
         }
     }
 }

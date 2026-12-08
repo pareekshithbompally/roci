@@ -131,12 +131,22 @@ fn make_identity(app_name: &str, meeting_count: usize, modalities: &ChatModaliti
 /// when nothing is recorded).
 fn make_meetings_line(tools: &ChatToolset, meeting_count: usize) -> Option<String> {
     if tools.meetings {
-        return Some("- Their meetings, to-dos and past chats: `find`, then `read` only if the snippets don't answer. Name the meeting each fact comes from.".into());
+        return Some("- Their meetings: `find` in meetings with a query. A search ranks every meeting, so don't list meetings to double-check it. The matches carry passages that often hold the answer; `read` a meeting only when they don't. Name the meeting each fact comes from.".into());
     }
     (meeting_count > 0).then(|| {
         "- Their meetings: you see only meetings attached to the question; if none is, suggest attaching one with @."
             .into()
     })
+}
+
+/// When to stop: always, and with the meeting tools how many calls a question usually takes.
+fn make_stop_line(tools: &ChatToolset) -> String {
+    let usual = if tools.meetings {
+        " A question about one meeting usually takes 1–2 calls; one across several meetings, 3–6."
+    } else {
+        ""
+    };
+    format!("- Stop calling tools as soon as you can answer.{usual}")
 }
 
 fn make_deferred_line(tools: &ChatToolset) -> Option<String> {
@@ -153,13 +163,16 @@ fn make_how_to_work(tools: &ChatToolset, meeting_count: usize) -> String {
     let with_tools = has_tools(tools);
     let lines = join_present(
         [
+            with_tools.then(|| "- Check this conversation first: when an earlier answer or tool result already covers the question, answer from it without calling a tool.".into()),
             make_meetings_line(tools, meeting_count),
+            tools.meetings.then(|| "- Search to-dos, memories, documents, knowledge or past chats only when the question is about them.".into()),
             tools
                 .web_search
                 .then(|| "- Anything that may have changed (news, prices, people, releases): search the web first.".into()),
             Some("- Writing, explaining, reasoning, small talk: answer directly, no tools.".into()),
             make_deferred_line(tools),
-            with_tools.then(|| "- Use results already in this conversation before calling a tool. One call at a time; never repeat a call with the same input; stop once you can answer.".into()),
+            with_tools.then(|| make_stop_line(tools)),
+            with_tools.then(|| "- Make lookups that don't depend on each other together, in one step.".into()),
             with_tools.then(|| "- If a tool fails or finds nothing, say so, then answer from what you know.".into()),
         ],
         "\n",
@@ -288,6 +301,19 @@ pub fn make_chat_system_prompt(options: &ChatPromptOptions<'_>) -> String {
         "\n\n",
     )
 }
+
+/// Sent as the last message of each model call once a tool call has run: the turn's budget, as the model sees it.
+pub fn make_budget_note(used: usize, max: usize) -> String {
+    format!("Tool calls used: {used} of {max}.")
+}
+
+/// The result of a call refused because the same call already ran this turn.
+pub const REPEATED_CALL_TEXT: &str =
+    "Not run: this exact call already ran in this turn, and its result is above. Use that result.";
+
+/// The result of a call refused because the turn's tool calls are spent.
+pub const CALL_LIMIT_TEXT: &str =
+    "Not run: the tool call limit for this turn is reached. Answer from the results above, and say what is missing.";
 
 /// Sent as the last message when the agent loop must stop calling tools and answer.
 pub const FINAL_ANSWER_PROMPT: &str = "Stop looking things up: answer now from the tool results above. If they don't cover part of the question, say what is missing.";

@@ -19,8 +19,8 @@ use roci_ai::prompts::{
 };
 use roci_ai::providers::{
     CallSettings, CloudImageGenerator, ImageGenerator as _, ImageRequest, ModelLoad, ModelOptions, ProviderModel,
-    ProviderType, ReasoningEffort, create_model, get_provider_type, get_web_search_tool_config, get_web_search_tools,
-    make_chat_settings, resolve_chat_model,
+    ProviderType, ReasoningEffort, TOOL_CONFIG_PARAM, create_model, get_provider_type, get_web_search_tool_config,
+    get_web_search_tools, make_chat_settings, resolve_chat_model,
 };
 use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
@@ -831,7 +831,7 @@ impl Backend {
         if let Some(tools) = web_tools.clone() {
             settings = settings.with_raw_tools(tools);
             if let Some(config) = get_web_search_tool_config(&resolved) {
-                settings.params.insert("toolConfig".into(), config);
+                settings.params.insert(TOOL_CONFIG_PARAM.into(), config);
             }
         }
         model.settings = settings;
@@ -1104,12 +1104,14 @@ async fn run_reply(reply: Reply) {
                 usage,
                 context,
                 tokens_per_second,
+                call_limit_reached,
             } => {
                 break Ending::Finished {
                     text,
                     usage,
                     context,
                     tokens_per_second,
+                    call_limit_reached,
                 };
             }
             AgentEvent::Failed(error) => break Ending::Failed(error),
@@ -1129,11 +1131,15 @@ async fn run_reply(reply: Reply) {
             usage,
             context,
             tokens_per_second,
+            call_limit_reached,
         } => {
             metadata["state"] = json!("complete");
             metadata["usage"] = usage_metadata(&usage);
             if let Some(speed) = tokens_per_second {
                 metadata["tokensPerSecond"] = json!(speed);
+            }
+            if call_limit_reached {
+                metadata["callLimitReached"] = json!(true);
             }
             if let Some(context) = &context {
                 metadata["context"] = context_metadata(context);
@@ -1236,6 +1242,7 @@ enum Ending {
         usage: TokenUsage,
         context: Option<ContextTokens>,
         tokens_per_second: Option<f64>,
+        call_limit_reached: bool,
     },
     Stopped,
     Failed(roci_ai::Error),

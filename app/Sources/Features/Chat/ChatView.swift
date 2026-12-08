@@ -142,7 +142,8 @@ public struct ChatView: View {
             suggestions: turn.id == model.turns.last?.id ? model.suggestions : [],
             readAloud: readAloud(of: turn), showToolActivity: showToolActivity,
             isOpen: { step in openBinding(turn: turn, step: step) },
-            onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:))
+            onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
+            onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil)
     }
 
     private func readAloud(of turn: ChatTurn) -> ReplyActionBar.ReadAloudState {

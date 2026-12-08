@@ -14,7 +14,8 @@ extension ChatMessage {
             error: value.error,
             suggestions: value.suggestions,
             usage: value.usage.map(TokenUsage.init),
-            tokensPerSecond: value.tokensPerSecond
+            tokensPerSecond: value.tokensPerSecond,
+            callLimitReached: value.callLimitReached
         )
     }
 }

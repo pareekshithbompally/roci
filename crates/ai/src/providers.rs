@@ -553,6 +553,9 @@ pub fn get_web_search_tools(resolved: &ResolvedModel) -> Option<Vec<Value>> {
     }
 }
 
+/// The request body field some providers configure function calling with (Gemini's `toolConfig`).
+pub const TOOL_CONFIG_PARAM: &str = "toolConfig";
+
 /// The request's `toolConfig` a provider needs to run its web search beside our function tools; None when it needs none.
 /// Gemini refuses the pair without `includeServerSideToolInvocations` (ai.google.dev, "tool combination").
 pub fn get_web_search_tool_config(resolved: &ResolvedModel) -> Option<Value> {

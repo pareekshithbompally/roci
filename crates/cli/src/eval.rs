@@ -126,7 +126,11 @@ async fn import_meetings(backend: &Backend, meetings: &[Meeting]) -> Result<(), 
                 id
             }
         };
-        let probe = meeting.transcript.lines().find(|l| l.len() > 40).unwrap_or(&meeting.title);
+        let probe = meeting
+            .transcript
+            .lines()
+            .find(|l| l.len() > 40)
+            .unwrap_or(&meeting.title);
         wanted.push((id, probe.to_string(), meeting.date.as_str()));
     }
     let started = Instant::now();
@@ -143,7 +147,10 @@ async fn import_meetings(backend: &Backend, meetings: &[Meeting]) -> Result<(), 
             return Ok(());
         }
         if started.elapsed() > INDEX_TIMEOUT {
-            return Err(ApiError::new("timeout", format!("not searchable yet: {}", missing.join(", "))));
+            return Err(ApiError::new(
+                "timeout",
+                format!("not searchable yet: {}", missing.join(", ")),
+            ));
         }
         eprintln!("waiting for search: {}", missing.join(", "));
         tokio::time::sleep(Duration::from_secs(5)).await;
@@ -218,10 +225,24 @@ fn count_repeats(calls: &[(String, String)]) -> usize {
 }
 
 /// Runs the set on the chosen chat model and prints one row per question, then the totals; returns the rows as JSON.
-pub async fn run_eval(backend: &Backend, data: &Path, suite: &Path, model: &str, runs: usize) -> Result<Value, ApiError> {
+pub async fn run_eval(
+    backend: &Backend,
+    data: &Path,
+    suite: &Path,
+    model: &str,
+    runs: usize,
+    only: &[String],
+) -> Result<Value, ApiError> {
     check_embedder(data)?;
     let meetings: MeetingFile = read_toml(&suite.join("meetings.toml"))?;
     let questions: QuestionFile = read_toml(&suite.join("questions.toml"))?;
+    let mut questions = questions;
+    if !only.is_empty() {
+        questions.question.retain(|q| only.contains(&q.id));
+        if questions.question.is_empty() {
+            return Err(invalid(format!("no question has the id(s): {}", only.join(", "))));
+        }
+    }
     import_meetings(backend, &meetings.meeting).await?;
 
     println!("model {model}, {runs} run(s)");
@@ -265,7 +286,11 @@ pub async fn run_eval(backend: &Backend, data: &Path, suite: &Path, model: &str,
                 calls,
                 excess,
                 repeats,
-                if question.turns.len() > 1 { follow.to_string() } else { "-".into() },
+                if question.turns.len() > 1 {
+                    follow.to_string()
+                } else {
+                    "-".into()
+                },
                 format!("{found}/{must}"),
                 secs,
                 if failed { "  FAILED" } else { "" }

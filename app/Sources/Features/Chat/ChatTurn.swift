@@ -14,6 +14,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var usage: TokenUsage?
     /// How fast the model wrote it, output tokens a second.
     public var tokensPerSecond: Double?
+    /// The reply spent its turn's tool calls: the chat offers to continue.
+    public var callLimitReached = false
     public var createdAt: Date
     public var suggestions: [String] = []
     /// The failure a reply ended with; its parts are what it did before.
@@ -64,6 +66,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         model = message.model
         usage = message.usage
         tokensPerSecond = message.tokensPerSecond
+        callLimitReached = message.callLimitReached
         createdAt = message.createdAt
         suggestions = message.suggestions
         error = message.error

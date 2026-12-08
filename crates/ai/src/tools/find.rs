@@ -5,7 +5,7 @@
 //! name in the graph. Every result carries the id `read` and the suggest tools take.
 
 use crate::prompts::tool_results::{make_find_scopes, make_memory_off, make_unsearchable_document};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use futures::future::BoxFuture;
 use roci_core::knowledge::find_entities;
@@ -37,8 +37,47 @@ const LIST_COUNT: (i64, i64) = (10, 50);
 
 /// A to-do not from a meeting is listed under this heading (the to-dos screen's name for them).
 const GENERAL: &str = "General";
+/// How many matching passages a meeting search shows per meeting.
+const PASSAGES_PER_MEETING: usize = 2;
+/// A passage's length in characters: enough to hold the fact the search matched, around where it matched.
+const PASSAGE_CHARS: usize = 600;
+/// How far before the first matching word a passage starts.
+const PASSAGE_LEAD_CHARS: usize = 120;
+/// Passages fetched per passage shown: a meeting's matches crowd the ranking, so fetch more to fill every meeting.
+const PASSAGE_OVERFETCH: usize = 2;
 
-const DESCRIPTION: &str = "Find the user's own meetings, chats, documents, to-dos, memories or knowledge (the people, projects and topics in them); not for facts about the world. Set `in`. With a query: the best matches, by meaning and keywords. Without: the newest. Results carry ids; read one only when the snippets do not answer.";
+/// The part of `text` a search result shows: `PASSAGE_CHARS` around the first word of `query` it contains (the start
+/// when none), with "…" where it was cut.
+fn take_passage(text: &str, query: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= PASSAGE_CHARS {
+        return text.to_owned();
+    }
+    let lower: Vec<char> = chars.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
+    let first_hit = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| word.chars().count() >= 3)
+        .filter_map(|word| {
+            let word: Vec<char> = word.to_lowercase().chars().collect();
+            lower.windows(word.len()).position(|w| w == word.as_slice())
+        })
+        .min()
+        .unwrap_or(0);
+    let start = first_hit
+        .saturating_sub(PASSAGE_LEAD_CHARS)
+        .min(chars.len() - PASSAGE_CHARS);
+    let end = start + PASSAGE_CHARS;
+    let mut passage: String = chars[start..end].iter().collect();
+    if start > 0 {
+        passage.insert(0, '…');
+    }
+    if end < chars.len() {
+        passage.push('…');
+    }
+    passage
+}
+
+const DESCRIPTION: &str = "Find the user's own meetings, chats, documents, to-dos, memories or knowledge (the people, projects and topics in them); not for facts about the world. Set `in`: meetings, unless the question is about to-dos, memories, documents, knowledge or past chats. With a query: the best matches, by meaning and keywords, each with a snippet. Without: the newest. Results carry ids; read one only when the snippets do not answer.";
 
 /// The call, checked.
 struct Input {
@@ -161,7 +200,7 @@ impl FindTool {
         let results = self
             .data
             .indexer
-            .search_meetings(query.to_owned(), count, None)
+            .search_meetings(query.to_owned(), count * PASSAGES_PER_MEETING * PASSAGE_OVERFETCH, None)
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         if results.is_empty() {
@@ -170,9 +209,23 @@ impl FindTool {
                 0,
             ));
         }
-        // One entry per meeting: its best match.
-        let mut seen = HashSet::new();
-        let hits: Vec<&SearchHit> = results.iter().filter(|r| seen.insert(r.meeting_id.clone())).collect();
+        // One entry per meeting, in rank order, with its best passages: enough of the text to answer from.
+        let mut order: Vec<&str> = Vec::new();
+        let mut passages: HashMap<&str, Vec<&SearchHit>> = HashMap::new();
+        for hit in &results {
+            let id = hit.meeting_id.as_str();
+            let held = passages.entry(id).or_default();
+            if held.is_empty() {
+                if order.len() == count {
+                    continue;
+                }
+                order.push(id);
+            }
+            if held.len() < PASSAGES_PER_MEETING {
+                held.push(hit);
+            }
+        }
+        let hits: Vec<&SearchHit> = order.iter().filter_map(|id| passages[id].first().copied()).collect();
         let meetings: Vec<MeetingRow> = hits
             .iter()
             .map(|r| MeetingRow {
@@ -184,13 +237,20 @@ impl FindTool {
             .collect();
         let mut lines = vec![format!("Found {} relevant meeting(s):\n", hits.len())];
         for (i, (r, m)) in hits.iter().zip(&meetings).enumerate() {
-            lines.push(format!("{}. \"{}\" ({})", i + 1, m.title, m.date));
             lines.push(format!(
-                "   Relevance: {} | Match: \"{}...\"",
-                confidence_of(r.score),
-                m.snippet.as_deref().unwrap_or_default()
+                "{}. \"{}\" ({}) | Relevance: {}",
+                i + 1,
+                m.title,
+                m.date,
+                confidence_of(r.score)
             ));
             lines.push(format!("   Meeting ID: {}", r.meeting_id));
+            for passage in &passages[r.meeting_id.as_str()] {
+                lines.push(format!(
+                    "   - \"{}\"",
+                    one_line(&take_passage(&passage.chunk_text, query))
+                ));
+            }
             lines.push(String::new());
         }
         // Sources show only the truly relevant meetings.
@@ -730,6 +790,18 @@ mod tests {
 
     async fn find(tool: &FindTool, args: Value) -> ToolResult {
         run_tool(tool, args, &chat_context().0, "call").await
+    }
+
+    #[test]
+    fn a_passage_holds_the_fact_where_the_query_matched() {
+        let filler = "The team reviewed the schedule and the open risks in detail. ".repeat(20);
+        let text = format!("{filler}Atlas Pro is priced at 1,499 dollars. {filler}");
+        let passage = take_passage(&text, "Atlas Pro price");
+        assert!(passage.contains("1,499 dollars"), "{passage}");
+        assert!(passage.starts_with('…') && passage.ends_with('…'));
+        assert_eq!(take_passage("Short summary.", "anything"), "Short summary.");
+        let no_hit = take_passage(&filler, "zebra");
+        assert!(no_hit.starts_with("The team") && no_hit.ends_with('…'));
     }
 
     fn add_todo(data: &ToolData, id: &str, meeting: Option<&str>, text: &str, completed: bool, at: i64) {

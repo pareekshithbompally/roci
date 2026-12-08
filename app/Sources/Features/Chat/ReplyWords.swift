@@ -24,6 +24,12 @@ enum ReplyWords {
         return waiting + MenuOption.factSeparator + elapsed
     }
 
+    /// Under a reply that spent its turn's tool calls.
+    static let callLimitReached = String(localized: "Stopped at the tool call limit.")
+    static let continueLabel = String(localized: "Continue")
+    /// What Continue sends: the next turn picks up where the capped one stopped, with a fresh limit.
+    static let continueRequest = String(localized: "Continue looking into this.")
+
     /// "45 tokens/s".
     static func speed(_ tokensPerSecond: Double) -> String {
         String(localized: "\(Int(tokensPerSecond.rounded())) tokens/s")

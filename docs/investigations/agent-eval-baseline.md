@@ -1,5 +1,21 @@
 # Agent eval baseline (2026-12-08)
 
+## After M1–M4 (2026-12-08)
+
+Same command, same set. Median of 3: **26 calls** (55), **3 follow-up calls** (4), **14 reads** (31), no turn at the
+cap (2), facts 20/20 in every run.
+
+| run | calls | follow-up calls | `read` calls | facts |
+|---|---|---|---|---|
+| 1 | 34 | 7 | 18 | 20/20 |
+| 2 | 26 | 3 | 14 | 20/20 |
+| 3 | 22 | 0 | 11 | 20/20 |
+
+What moved it: `find` returning the passages that hold the facts (M4) removed most `read`s; the prompt (M2) stopped
+the fan-out into memories, todos, documents and knowledge, and the double-check listing; the enforced limit (M3)
+removed the turns at the cap. The follow-up calls left are one question (`followup-hiring`) checking later meetings
+for updates.
+
 ## Baseline of record: median of 3 runs
 
 `roci-cli --data <scratch> eval --model gemini::gemini-4-hydrogen --runs 3`, web search off. Milestones in

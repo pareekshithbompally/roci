@@ -74,6 +74,9 @@ enum Command {
         /// Keep the provider's web search on (off by default: the questions are about meetings only).
         #[arg(long)]
         web_search: bool,
+        /// Ask only these questions (ids, comma-separated): a cheap check while changing the agent.
+        #[arg(long, value_delimiter = ',')]
+        only: Vec<String>,
         /// The folder with meetings.toml and questions.toml.
         #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/evals/agent"))]
         suite: PathBuf,
@@ -269,16 +272,25 @@ async fn run_dictate(backend: &Backend, seconds: u64) -> Result<(), ApiError> {
     }
 }
 
-/// Chooses the model, runs the set, and writes its JSON beside the data.
-async fn run_eval(
-    backend: &Backend,
-    data: PathBuf,
-    model: &str,
+/// What `eval` was asked to run.
+struct EvalRun {
+    model: String,
     base_url: Option<String>,
     runs: usize,
     web_search: bool,
-    suite: &std::path::Path,
-) -> Result<(), ApiError> {
+    only: Vec<String>,
+}
+
+/// Chooses the model, runs the set, and writes its JSON beside the data.
+async fn run_eval(backend: &Backend, data: PathBuf, run: EvalRun, suite: &std::path::Path) -> Result<(), ApiError> {
+    let EvalRun {
+        model,
+        base_url,
+        runs,
+        web_search,
+        only,
+    } = run;
+    let model = model.as_str();
     choose_chat_model(backend, model, base_url).await?;
     backend
         .update_default_models(DefaultModelsChange::SetChatTool {
@@ -286,7 +298,7 @@ async fn run_eval(
             on: web_search,
         })
         .await?;
-    let report = eval::run_eval(backend, &data, suite, model, runs.max(1)).await?;
+    let report = eval::run_eval(backend, &data, suite, model, runs.max(1), &only).await?;
     let path = eval::make_report_path(&data, model);
     std::fs::write(&path, report.to_string()).map_err(|e| ApiError::new("io", e.to_string()))?;
     println!("report: {}", path.display());
@@ -295,7 +307,10 @@ async fn run_eval(
 
 async fn run_command(cli: Cli) -> Result<(), ApiError> {
     if matches!(cli.command, Command::Eval { .. }) && cli.data.is_none() {
-        return Err(ApiError::new("invalid_input", "eval writes meetings and chats: give it a scratch --data folder"));
+        return Err(ApiError::new(
+            "invalid_input",
+            "eval writes meetings and chats: give it a scratch --data folder",
+        ));
     }
     let data = cli.data.clone();
     let config = build_config(cli.data)?;
@@ -318,8 +333,18 @@ async fn run_command(cli: Cli) -> Result<(), ApiError> {
             base_url,
             runs,
             web_search,
+            only,
             suite,
-        } => run_eval(&backend, data.unwrap_or_default(), &model, base_url, runs, web_search, &suite).await,
+        } => {
+            let run = EvalRun {
+                model,
+                base_url,
+                runs,
+                web_search,
+                only,
+            };
+            run_eval(&backend, data.unwrap_or_default(), run, &suite).await
+        }
     };
     backend.shutdown().await;
     result

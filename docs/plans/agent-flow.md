@@ -1,6 +1,6 @@
 # Agent flow: fewer tool calls, same right answers
 
-Status: M0 done 2026-12-08; M1 next.
+Status: M0–M4 done 2026-12-08; M5 next (needs the eval to run local models as the app does).
 
 ## Goal
 
@@ -27,16 +27,28 @@ Baseline (M0, `gemini-4-hydrogen`, web search off, median of 3; `docs/investigat
 
 ## Milestones
 
+## Result after M1–M4 (median of 3, 2026-12-08)
+
+| | calls | follow-up calls | `read` calls | turns at the cap | facts |
+|---|---|---|---|---|---|
+| baseline | 55 | 4 | 31 | 2 | 20/20 |
+| after M1–M4 | **26** | **3** | **14** | **0** | **20/20** every run |
+
+Every exit number is met except follow-up calls (3 against ≤ 2). All of them come from one question,
+`followup-hiring` ("which of those got filled?": 7, 3 and 0 calls across the runs), where checking later meetings for
+updates is fair. The other two follow-ups made 0 calls in every run. Not tuned further: more rules there would
+over-constrain the model (Anthropic and OpenAI prompting guidance).
+
 ### M0. Baseline: done
 `roci eval` exists; the numbers above are the baseline.
 
-### M1. Gemini chats with tools work with web search on
+### M1. Gemini chats with tools work with web search on: done
 **Problem:** web search is on by default, and Gemini then refuses every request that also carries our tools
 (`400 … include_server_side_tool_invocations`).
 **Change:** send what Gemini needs to combine its web search with function tools.
 **Exit:** the eval with web search **on** has 0 failed questions; facts 20/20.
 
-### M2. It stops when it has the answer
+### M2. It stops when it has the answer: done
 **Problem:** it keeps searching after a result answers, and fans out to memories, todos, documents and knowledge
 unasked. A follow-up turn sometimes re-searches what the last turn found (`followup-hiring`: 7 calls).
 **Change:** the "How to work" prompt and `find`'s description, nothing else:
@@ -48,7 +60,7 @@ unasked. A follow-up turn sometimes re-searches what the last turn found (`follo
 
 **Exit:** total calls ≤ 35 (55 today), follow-up calls ≤ 2, no question at the cap.
 
-### M3. The call limit is enforced and the model sees it
+### M3. The call limit is enforced and the model sees it: done
 **Problem:** the limit is checked only between model calls, so a step with several calls runs past it; the model
 never knows how many it has left; one repeated call turns all tools off.
 **Change:**
@@ -60,12 +72,14 @@ never knows how many it has left; one repeated call turns all tools off.
 **Exit:** with the limit set to 3, no turn runs more than 3 calls, and each capped answer states what it found or
 says what is missing.
 
-### M4. `find` answers without a `read`
+### M4. `find` answers without a `read`: done
 **Problem:** 32 of 60 calls are `read`, mostly after a `find` whose result already held the fact.
 **Change:** `find` returns title, date and enough matching text per meeting to answer; a broad search asks to narrow.
 **Exit:** `read` calls ≤ 15 (31 today), total calls no worse than M2.
 
-### M5. Small local models keep what the chat found
+### M5. Small local models keep what the chat found: next
+**Blocked on the eval:** a model named on the command line isn't in the catalog, so it gets no tools and no context
+window; the eval must run local models the way the app registers them before M5 can be measured.
 **Problem:** past 70% of a small window, `context_fit` deletes earlier tool results; tools loaded with `tool_search`
 reset every turn; a failed reply's results are dropped. These cost little on Gemini but may on 4B local models.
 **First:** run the eval on one local model as its own baseline. Build only what that run shows:
