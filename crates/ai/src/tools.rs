@@ -89,6 +89,9 @@ pub struct ToolResultMeta {
     /// Citation rows: the document passages a find or read drew on, each with its page.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub document_citations: Vec<DocumentCitation>,
+    /// The earlier chats a find or read drew on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chat_citations: Vec<ChatCitation>,
     /// An image the tool made, shown in the reply where the tool ran (generate_image).
     pub image: Option<GeneratedImage>,
     /// A chart, figures or table `show` drew, shown in the reply where the tool ran.
@@ -125,6 +128,16 @@ pub struct DocumentCitation {
     pub name: String,
     /// From 1; none for a text file.
     pub page: Option<i32>,
+    pub excerpt: String,
+    pub score: f64,
+}
+
+/// An earlier chat an answer drew on: the chat, its title, the words that matched.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ChatCitation {
+    pub chat_id: String,
+    pub chat_title: String,
     pub excerpt: String,
     pub score: f64,
 }
@@ -481,9 +494,12 @@ pub fn to_rig_tool(tool: Arc<dyn AgentTool>, context: ToolContext) -> Result<Dyn
 
 /// Tokens `tool` takes in each request, estimated: its name, description and argument schema, as the model is sent them.
 pub fn estimate_tool_tokens(tool: &dyn AgentTool) -> usize {
-    let chars = tool.name().chars().count()
-        + tool.description().chars().count()
-        + tool.parameters().to_string().chars().count();
+    estimate_schema_tokens(tool.name(), &tool.description(), &tool.parameters())
+}
+
+/// Tokens a tool's name, description and argument schema take, estimated.
+pub fn estimate_schema_tokens(name: &str, description: &str, parameters: &Value) -> usize {
+    let chars = name.chars().count() + description.chars().count() + parameters.to_string().chars().count();
     chars.div_ceil(crate::agent::context_fit::CHARS_PER_TOKEN)
 }
 

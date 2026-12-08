@@ -1,0 +1,76 @@
+import Client
+import Foundation
+
+/// How each kind of source shows: its symbol and its count ("2 meetings"). The one place a kind's look is decided.
+extension ReplySource.Kind {
+    var symbol: String {
+        switch self {
+        case .meeting: SessionSymbol.meeting
+        case .document: "doc.text"
+        case .chat: SessionSymbol.chat
+        case .web: "globe"
+        }
+    }
+
+    func count(_ count: Int) -> String {
+        switch self {
+        case .meeting: count == 1 ? String(localized: "1 meeting") : String(localized: "\(count) meetings")
+        case .document: count == 1 ? String(localized: "1 document") : String(localized: "\(count) documents")
+        case .chat: count == 1 ? String(localized: "1 chat") : String(localized: "\(count) chats")
+        case .web: count == 1 ? String(localized: "1 web source") : String(localized: "\(count) web sources")
+        }
+    }
+}
+
+/// How one source shows in the list, and where opening it goes.
+extension ReplySource {
+    /// Unique among a reply's sources (Rust lists each once).
+    var key: String {
+        switch self {
+        case .meeting(let id, _, _, _): "meeting:\(id)"
+        case .document(let path, _, _, _): "document:\(path)"
+        case .chat(let id, _, _): "chat:\(id)"
+        case .web(let url, _): "web:\(url)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .meeting(_, let title, _, _), .chat(_, let title, _): title
+        case .document(_, let name, _, _): name
+        case .web(let url, let title): title?.isEmpty == false ? title ?? url : URL(string: url)?.host() ?? url
+        }
+    }
+
+    /// When it happened, its page, or its site.
+    var detail: String? {
+        switch self {
+        case .meeting(_, _, let at, _): at.formatted(date: .abbreviated, time: .omitted)
+        case .document(_, _, let page, _): page.map { String(localized: "p. \($0)") }
+        case .chat: nil
+        case .web(let url, _): URL(string: url)?.host()
+        }
+    }
+
+    /// The words it was drawn on; none for a web page.
+    var excerpt: String? {
+        switch self {
+        case .meeting(_, _, _, let excerpt), .document(_, _, _, let excerpt), .chat(_, _, let excerpt):
+            excerpt.isEmpty ? nil : excerpt
+        case .web: nil
+        }
+    }
+
+    /// The screen it opens; none for a document (no reader yet) or a web page (it opens in the browser).
+    var destination: Destination? {
+        switch self {
+        case .meeting(let id, _, _, _): .meeting(id: id)
+        case .chat(let id, _, _): .chat(id: id)
+        case .document, .web: nil
+        }
+    }
+
+    var webURL: URL? {
+        if case .web(let url, _) = self { URL(string: url) } else { nil }
+    }
+}

@@ -296,8 +296,8 @@ pub enum DefaultModelsChange {
         tool: ChatTool,
         on: bool,
     },
-    SetMcpTool {
-        key: String,
+    SetMcpTools {
+        keys: Vec<String>,
         on: bool,
     },
 }
@@ -314,7 +314,7 @@ impl From<DefaultModelsChange> for default_models::DefaultModelsChange {
             DefaultModelsChange::SetChatTitles { on } => Self::SetChatTitles(on),
             DefaultModelsChange::SetFollowUps { on } => Self::SetFollowUps(on),
             DefaultModelsChange::SetChatTool { tool, on } => Self::SetChatTool { tool: tool.into(), on },
-            DefaultModelsChange::SetMcpTool { key, on } => Self::SetMcpTool { key, on },
+            DefaultModelsChange::SetMcpTools { keys, on } => Self::SetMcpTools { keys, on },
         }
     }
 }

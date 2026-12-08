@@ -19,7 +19,10 @@ pub use client::{McpClient, McpServerInfo, McpToolInfo, McpToolOutput};
 pub use config::McpSettings;
 pub use relay::run_mcp_relay;
 pub use server::{McpHost, McpServerIdentity};
-pub use tools::{McpApprovalRequest, McpApprover, McpDecision, load_mcp_tools, register_mcp_tools};
+pub use tools::{
+    McpApprovalRequest, McpApprover, McpDecision, estimate_mcp_tool_tokens, load_mcp_tools, make_mcp_tool_key,
+    register_mcp_tools,
+};
 
 /// The argument that turns the app binary into the stdio relay (`<app> mcp`).
 pub const RELAY_ARG: &str = "mcp";

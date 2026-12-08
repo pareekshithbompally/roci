@@ -41,6 +41,11 @@ pub struct ImportInput {
     pub created_at: Option<i64>,
 }
 
+/// The recordings an import takes: copied in as they are, so WAV only.
+pub(crate) const IMPORT_AUDIO_EXTENSIONS: [&str; 1] = ["wav"];
+/// The transcripts an import takes, kept as their text.
+pub(crate) const IMPORT_TRANSCRIPT_EXTENSIONS: [&str; 4] = ["txt", "md", "vtt", "srt"];
+
 impl Backend {
     /// Creates a meeting from an import and starts its pipeline in the background once the import queue gives it a
     /// turn: a recording is transcribed then summarized, a transcript summarized. Progress comes as the usual events.

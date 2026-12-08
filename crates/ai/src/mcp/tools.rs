@@ -105,32 +105,12 @@ impl AgentTool for McpAgentTool {
         &self.info.name
     }
 
-    /// Leads with its server, so `tool_search` finds a connected app's tools by the app's name.
     fn description(&self) -> String {
-        let tool = &self.info;
-        match tool.description.as_deref().filter(|d| !d.is_empty()) {
-            Some(description) => format!("{}: {description}", tool.server),
-            None => format!(
-                "{}: Tool \"{}\" from the {} MCP server.",
-                tool.server, tool.name, tool.server
-            ),
-        }
+        describe_mcp_tool(&self.info)
     }
 
-    /// Providers reject a tool schema without `type: object` + `properties`.
     fn parameters(&self) -> Value {
-        let mut schema = match &self.info.input_schema {
-            Value::Object(map) => map.clone(),
-            _ => Map::new(),
-        };
-        let properties = schema
-            .get("properties")
-            .filter(|p| !p.is_null())
-            .cloned()
-            .unwrap_or_else(|| Value::Object(Map::new()));
-        schema.insert("type".into(), Value::String("object".into()));
-        schema.insert("properties".into(), properties);
-        Value::Object(schema)
+        read_mcp_tool_parameters(&self.info)
     }
 
     fn execute<'a>(&'a self, args: Value, _context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
@@ -179,6 +159,38 @@ impl AgentTool for McpAgentTool {
     fn deferred(&self) -> bool {
         true
     }
+}
+
+/// A tool's description as the model reads it, led by its server so `tool_search` finds an app's tools by its name.
+fn describe_mcp_tool(tool: &McpToolInfo) -> String {
+    match tool.description.as_deref().filter(|d| !d.is_empty()) {
+        Some(description) => format!("{}: {description}", tool.server),
+        None => format!(
+            "{}: Tool \"{}\" from the {} MCP server.",
+            tool.server, tool.name, tool.server
+        ),
+    }
+}
+
+/// A tool's schema as sent: providers reject one without `type: object` and `properties`.
+fn read_mcp_tool_parameters(tool: &McpToolInfo) -> Value {
+    let mut schema = match &tool.input_schema {
+        Value::Object(map) => map.clone(),
+        _ => Map::new(),
+    };
+    let properties = schema
+        .get("properties")
+        .filter(|p| !p.is_null())
+        .cloned()
+        .unwrap_or_else(|| Value::Object(Map::new()));
+    schema.insert("type".into(), Value::String("object".into()));
+    schema.insert("properties".into(), properties);
+    Value::Object(schema)
+}
+
+/// What a tool costs each message it is sent with, in tokens, as the model is sent it.
+pub fn estimate_mcp_tool_tokens(tool: &McpToolInfo) -> usize {
+    crate::tools::estimate_schema_tokens(&tool.name, &describe_mcp_tool(tool), &read_mcp_tool_parameters(tool))
 }
 
 /// Connected MCP tools minus those switched off (`disabled_keys`, by [`make_mcp_tool_key`]) and those only a screen may

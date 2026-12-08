@@ -19,10 +19,10 @@ use roci_core::sessions::items::{Item, ItemFilter, ItemKind, list_items};
 use serde_json::{Value, json};
 
 use super::{
-    AgentTool, Args, DocumentCitation, MAX_CITATION_EXCERPT_CHARS, MAX_DOCUMENT_CITATIONS, MAX_SNIPPET_CHARS,
-    MAX_TODOS_FOR_LLM, MeetingCitation, MeetingRow, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error,
-    format_todo_line, format_tool_date, meeting_not_found, more_of, ok, ok_counted, rank_by_words, read_document,
-    start_of_day_ms, take_chars,
+    AgentTool, Args, ChatCitation, DocumentCitation, MAX_CITATION_EXCERPT_CHARS, MAX_DOCUMENT_CITATIONS,
+    MAX_SNIPPET_CHARS, MAX_TODOS_FOR_LLM, MeetingCitation, MeetingRow, ToolContext, ToolData, ToolResult,
+    ToolResultMeta, core_error, format_todo_line, format_tool_date, meeting_not_found, more_of, ok, ok_counted,
+    rank_by_words, read_document, start_of_day_ms, take_chars,
 };
 use crate::Result;
 
@@ -470,7 +470,25 @@ impl FindTool {
             lines.push(format!("   Chat ID: {}", r.chat_id));
             lines.push(String::new());
         }
-        Ok(ok_counted(lines.join("\n"), results.len()))
+        // Sources show only the truly relevant chats, as for meetings.
+        let chat_citations = results
+            .iter()
+            .filter(|r| r.score >= SCORE_HIGH)
+            .map(|r| ChatCitation {
+                chat_id: r.chat_id.clone(),
+                chat_title: r.chat_title.clone(),
+                excerpt: take_chars(&r.chunk_text, MAX_CITATION_EXCERPT_CHARS),
+                score: r.score,
+            })
+            .collect();
+        Ok(ok(
+            lines.join("\n"),
+            ToolResultMeta {
+                result_count: Some(results.len()),
+                chat_citations,
+                ..ToolResultMeta::default()
+            },
+        ))
     }
 
     async fn list_chats(&self, count: usize) -> Result<ToolResult> {

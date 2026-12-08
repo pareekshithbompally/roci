@@ -2,7 +2,7 @@
 //! A reply streaming, a reply just saved and a reply reloaded all go through it, so the app sees one shape for all
 //! three.
 
-use roci_ai::agent::{TokenUsage, WebSource};
+use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
 use roci_ai::tools::ToolResultMeta;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::sessions::chats::{ChatMessageRow, ChatSessionResult};
@@ -34,6 +34,111 @@ pub struct ChatMessageView {
     pub tokens_per_second: Option<f64>,
     /// The reply spent its turn's tool calls and answered without the rest: the chat offers to continue.
     pub call_limit_reached: bool,
+    /// What the reply drew on, one entry each, grouped by kind.
+    pub sources: Vec<ReplySource>,
+    /// What the window held after the reply's last model call, when it was measured.
+    pub context: Option<ContextTokens>,
+}
+
+/// A source a reply drew on (docs/adr/0028): a meeting, document or chat its tools cited, or a page searched.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ReplySource {
+    Meeting {
+        id: String,
+        title: String,
+        /// When it happened (Unix ms).
+        at: i64,
+        excerpt: String,
+    },
+    Document {
+        path: String,
+        name: String,
+        /// From 1; none for a text file.
+        page: Option<i32>,
+        excerpt: String,
+    },
+    Chat {
+        id: String,
+        title: String,
+        excerpt: String,
+    },
+    Web {
+        url: String,
+        title: Option<String>,
+    },
+}
+
+impl ReplySource {
+    /// Where it sits in the list: meetings, documents, chats, then the web.
+    fn rank(&self) -> u8 {
+        match self {
+            Self::Meeting { .. } => 0,
+            Self::Document { .. } => 1,
+            Self::Chat { .. } => 2,
+            Self::Web { .. } => 3,
+        }
+    }
+}
+
+/// A reply's sources from its parts: each once with its best-scored passage, grouped by kind in order first drawn on.
+fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
+    let mut found: Vec<(String, f64, ReplySource)> = Vec::new();
+    let mut add = |key: String, score: f64, source: ReplySource| match found.iter_mut().find(|(held, ..)| *held == key)
+    {
+        Some(held) if score > held.1 => {
+            held.1 = score;
+            held.2 = source;
+        }
+        Some(_) => {}
+        None => found.push((key, score, source)),
+    };
+    for part in parts {
+        match part {
+            MessagePart::Source { source } => add(
+                format!("web:{}", source.url),
+                0.0,
+                ReplySource::Web {
+                    url: source.url.clone(),
+                    title: source.title.clone(),
+                },
+            ),
+            MessagePart::Tool { call } => {
+                let Some(meta) = call.output.as_ref().and_then(|o| o.meta.as_ref()) else {
+                    continue;
+                };
+                for c in &meta.citations {
+                    let source = ReplySource::Meeting {
+                        id: c.meeting_id.clone(),
+                        title: c.meeting_title.clone(),
+                        at: c.meeting_at,
+                        excerpt: c.excerpt.clone(),
+                    };
+                    add(format!("meeting:{}", c.meeting_id), c.score, source);
+                }
+                for c in &meta.document_citations {
+                    let source = ReplySource::Document {
+                        path: c.path.clone(),
+                        name: c.name.clone(),
+                        page: c.page,
+                        excerpt: c.excerpt.clone(),
+                    };
+                    add(format!("document:{}", c.path), c.score, source);
+                }
+                for c in &meta.chat_citations {
+                    let source = ReplySource::Chat {
+                        id: c.chat_id.clone(),
+                        title: c.chat_title.clone(),
+                        excerpt: c.excerpt.clone(),
+                    };
+                    add(format!("chat:{}", c.chat_id), c.score, source);
+                }
+            }
+            _ => {}
+        }
+    }
+    found.sort_by_key(|(_, _, source)| source.rank());
+    found.into_iter().map(|(_, _, source)| source).collect()
 }
 
 /// One piece of a message, in order.
@@ -173,7 +278,6 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
         id: id.to_string(),
         role: role.to_string(),
         text: words(&shown),
-        parts: shown,
         provider: text_of("provider"),
         model: text_of("model"),
         created_at,
@@ -185,10 +289,15 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
             .unwrap_or_default(),
         usage: metadata.get("usage").and_then(Value::as_object).map(read_usage),
         tokens_per_second: metadata.get("tokensPerSecond").and_then(Value::as_f64),
+        context: metadata
+            .get("context")
+            .and_then(|c| serde_json::from_value(c.clone()).ok()),
         call_limit_reached: metadata
             .get("callLimitReached")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        sources: list_sources(&shown),
+        parts: shown,
     }
 }
 
@@ -301,6 +410,58 @@ fn read_usage(usage: &Map<String, Value>) -> TokenUsage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A reply's sources: each once, its best passage kept, grouped by kind whatever order the tools cited them in.
+    #[test]
+    fn a_replys_sources_are_each_cited_once_grouped_by_kind() {
+        let tool = |id: &str, meta: Value| {
+            json!({ "type": "tool-find", "toolCallId": id, "state": "output-available", "input": {},
+                    "output": { "content": "", "isError": false, "meta": meta } })
+        };
+        let meeting = |score: f64, excerpt: &str| json!({ "meeting_id": "m1", "meeting_title": "Pricing", "meeting_at": 5, "excerpt": excerpt, "score": score });
+        let parts = [
+            json!({ "type": "source-url", "sourceId": "s", "url": "https://example.com", "title": "Example" }),
+            tool(
+                "a",
+                json!({ "tool_name": "find", "execution_ms": 1,
+                "chat_citations": [{ "chat_id": "c1", "chat_title": "Offsite", "excerpt": "Goa", "score": 0.9 }],
+                "citations": [meeting(0.7, "weaker")] }),
+            ),
+            tool(
+                "b",
+                json!({ "tool_name": "read", "execution_ms": 1, "citations": [meeting(1.0, "the decision")],
+                "document_citations": [{ "path": "assets/h.md", "name": "Handbook", "page": null,
+                                         "excerpt": "12 minutes", "score": 0.8 }] }),
+            ),
+        ];
+        let message = read_message("r", "model", 0, &parts, &json!({}));
+        assert_eq!(
+            message.sources,
+            vec![
+                ReplySource::Meeting {
+                    id: "m1".into(),
+                    title: "Pricing".into(),
+                    at: 5,
+                    excerpt: "the decision".into()
+                },
+                ReplySource::Document {
+                    path: "assets/h.md".into(),
+                    name: "Handbook".into(),
+                    page: None,
+                    excerpt: "12 minutes".into()
+                },
+                ReplySource::Chat {
+                    id: "c1".into(),
+                    title: "Offsite".into(),
+                    excerpt: "Goa".into()
+                },
+                ReplySource::Web {
+                    url: "https://example.com".into(),
+                    title: Some("Example".into())
+                },
+            ]
+        );
+    }
 
     /// Every stored shape the chat reads: steps' boundaries skipped, a tool call in each of its states (legacy ones
     /// included), and an old failed reply whose only text is its failure.

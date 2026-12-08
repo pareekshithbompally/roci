@@ -10,6 +10,7 @@ public struct ChatView: View {
     private let showToolActivity: Bool
     private let recorder: RecorderState
     private let onRecord: () -> Void
+    private let openSettings: (SettingsPane) -> Void
     /// Dictation in the composer; nil hides the mic.
     private let voice: VoiceViewModel?
     /// Each change focuses the composer (⌘L).
@@ -28,8 +29,10 @@ public struct ChatView: View {
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
-        focusRequest: Int = 0, voice: VoiceViewModel? = nil, onRecord: @escaping () -> Void = {}
+        focusRequest: Int = 0, voice: VoiceViewModel? = nil,
+        openSettings: @escaping (SettingsPane) -> Void = { _ in }, onRecord: @escaping () -> Void = {}
     ) {
+        self.openSettings = openSettings
         self.model = model
         self.appName = appName
         self.showToolActivity = showToolActivity
@@ -86,7 +89,8 @@ public struct ChatView: View {
         VStack(spacing: Spacing.small) {
             approvals
             ChatComposer(
-                model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord, voice: voice)
+                model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
+                openSettings: openSettings, voice: voice)
         }
         .frame(maxWidth: Layout.chatColumn)
         .padding(.horizontal, Spacing.large)

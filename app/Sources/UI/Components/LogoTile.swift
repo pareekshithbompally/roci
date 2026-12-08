@@ -36,10 +36,7 @@ public struct LogoTile: View {
 
     /// The tile drawn into an image at `size`, for native menus (which draw images, not views).
     @MainActor public static func menuImage(_ name: String, size: CGFloat = IconSize.small) -> Image {
-        let renderer = ImageRenderer(content: LogoTile(name, size: size))
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
-        guard let image = renderer.nsImage else { return Art.logo(name) }
-        return Image(nsImage: image)
+        renderMenuImage(LogoTile(name, size: size)) ?? Art.logo(name)
     }
 }
 

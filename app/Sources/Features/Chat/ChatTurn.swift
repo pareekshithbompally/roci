@@ -16,6 +16,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var tokensPerSecond: Double?
     /// The reply spent its turn's tool calls: the chat offers to continue.
     public var callLimitReached = false
+    /// What the reply drew on, one entry each, grouped by kind (the saved message's; none while it streams).
+    public var sources: [ReplySource] = []
     public var createdAt: Date
     public var suggestions: [String] = []
     /// The failure a reply ended with; its parts are what it did before.
@@ -31,10 +33,6 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
 
     public var files: [AttachedFile] {
         parts.compactMap { if case .file(let file) = $0 { file } else { nil } }
-    }
-
-    public var sources: [WebSource] {
-        parts.compactMap { if case .source(let source) = $0 { source } else { nil } }
     }
 
     public var toolCalls: [ToolCall] {
@@ -67,6 +65,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         usage = message.usage
         tokensPerSecond = message.tokensPerSecond
         callLimitReached = message.callLimitReached
+        sources = message.sources
         createdAt = message.createdAt
         suggestions = message.suggestions
         error = message.error

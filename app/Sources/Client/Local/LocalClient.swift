@@ -640,6 +640,18 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func listMcpTools() async -> [McpTool] { await backend.listMcpTools().map(McpTool.init) }
 
+    @concurrent public func getChatTools(chatId: String?) async throws -> ChatToolsMenu {
+        try await ClientError.mapping { ChatToolsMenu(try await backend.getChatTools(chatId: chatId)) }
+    }
+
+    @concurrent public func getAttachOptions(chatId: String?) async throws -> AttachOptions {
+        try await ClientError.mapping { AttachOptions(try await backend.getAttachOptions(chatId: chatId)) }
+    }
+
+    @concurrent public func getChatUsage(chatId: String) async throws -> ChatUsage? {
+        try await ClientError.mapping { try await backend.getChatUsage(chatId: chatId).map(ChatUsage.init) }
+    }
+
     public func cancelMcpToolCall(cancellationToken: String) {
         detached { $0.cancelMcpToolCall(cancellationToken: cancellationToken) }
     }

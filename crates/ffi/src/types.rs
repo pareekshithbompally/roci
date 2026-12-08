@@ -3,6 +3,9 @@
 //! (`reply`).
 
 mod chat;
+mod chat_attachments;
+mod chat_tools;
+mod chat_usage;
 mod knowledge;
 mod library;
 mod mcp;
@@ -16,6 +19,9 @@ mod sessions;
 mod settings;
 
 pub use chat::*;
+pub use chat_attachments::*;
+pub use chat_tools::*;
+pub use chat_usage::*;
 pub use knowledge::*;
 pub use library::*;
 pub use mcp::*;

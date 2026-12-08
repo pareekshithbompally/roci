@@ -111,9 +111,13 @@ public final class MockClient: BackendClient {
         var parts: [ChatPart] = []
         for event in script { parts.apply(event) }
         let text = parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+        // As the backend reads a reply's sources from its parts: each page searched.
+        let sources = parts.compactMap { part -> ReplySource? in
+            if case .source(let page) = part { .web(url: page.url, title: page.title) } else { nil }
+        }
         return ChatMessage(
             id: id, role: "model", text: text, parts: parts, provider: model.provider, model: model.model,
-            createdAt: date)
+            createdAt: date, sources: sources)
     }
 
     // MARK: Lifecycle
@@ -1260,6 +1264,21 @@ public final class MockClient: BackendClient {
 
     public func listMcpTools() async -> [McpTool] { store.withLock { $0.mcpTools } }
 
+    public func getChatTools(chatId: String?) async throws -> ChatToolsMenu {
+        try enter()
+        return store.withLock { $0.chatTools }
+    }
+
+    public func getAttachOptions(chatId: String?) async throws -> AttachOptions {
+        try enter()
+        return store.withLock { $0.attachOptions }
+    }
+
+    public func getChatUsage(chatId: String) async throws -> ChatUsage? {
+        try enter()
+        return store.withLock { $0.chatUsage }
+    }
+
     public func cancelMcpToolCall(cancellationToken: String) { log() }
 
     public func answerMcpApproval(callId: String, decision: McpDecision) async throws { try enter() }
@@ -1368,7 +1387,7 @@ public final class MockClient: BackendClient {
             case .setFollowUps(let on):
                 state.defaultModels.followUps = on
                 return .followUps
-            case .setChatTool, .setMcpTool:
+            case .setChatTool, .setMcpTools:
                 return .chatTools
             }
         }

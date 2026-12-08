@@ -181,7 +181,8 @@ public struct ShellView: View {
     private func chat(_ chat: ChatViewModel) -> some View {
         ChatView(
             model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
-            recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice
+            recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice,
+            openSettings: model.openSettings
         ) {
             Task { await model.toggleRecording() }
         }

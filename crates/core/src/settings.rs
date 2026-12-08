@@ -356,8 +356,8 @@ mod tests {
                 &["chatTools.webSearch"],
             ),
             (
-                DefaultModelsChange::SetMcpTool {
-                    key: "srv::b".into(),
+                DefaultModelsChange::SetMcpTools {
+                    keys: vec!["srv::b".into()],
                     on: false,
                 },
                 &["chatTools.disabledMcpTools"],
@@ -473,8 +473,8 @@ mod tests {
             async move {
                 update_default_models(
                     &store,
-                    DefaultModelsChange::SetMcpTool {
-                        key: "srv::b".into(),
+                    DefaultModelsChange::SetMcpTools {
+                        keys: vec!["srv::b".into()],
                         on: false,
                     },
                 )
@@ -486,8 +486,8 @@ mod tests {
             async move {
                 update_default_models(
                     &store,
-                    DefaultModelsChange::SetMcpTool {
-                        key: "srv::c".into(),
+                    DefaultModelsChange::SetMcpTools {
+                        keys: vec!["srv::c".into()],
                         on: false,
                     },
                 )

@@ -47,6 +47,18 @@ public struct MockState: Sendable {
     public var mcpJsonOutcome = McpJsonOutcome.saved(McpUpdate())
     public var mcpServers: [McpServer] = []
     public var mcpTools: [McpTool] = []
+    /// What the + menu offers.
+    public var attachOptions = AttachOptions(
+        items: [.init(kind: .pdfs, extensions: ["pdf"]), .init(kind: .textFiles, extensions: ["txt", "md"])],
+        canLookUp: true, takesImages: false, maxFiles: 10)
+    /// What the context ring shows; nil hides it.
+    public var chatUsage: ChatUsage?
+    /// What the Tools menu shows.
+    public var chatTools = ChatToolsMenu(
+        model: "Mock", takesTools: true, webSearch: .init(on: true, available: false),
+        imageGeneration: .init(on: true, available: false), resultViews: .init(on: true, available: true),
+        meetings: .init(on: true, available: true, toolCount: 3), servers: [], askBeforeRunning: true, toolsOn: 4,
+        tokensEachMessage: 0)
     public var codingAgents: [CodingAgent] = []
     public var calendarEvents: [CalendarEvent] = []
     public var recorder: RecorderState = .idle

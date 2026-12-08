@@ -139,9 +139,9 @@ pub enum DefaultModelsChange {
         tool: ChatTool,
         on: bool,
     },
-    /// An MCP tool (by `make_mcp_tool_key`) switched on or off in the Tools picker.
-    SetMcpTool {
-        key: String,
+    /// MCP tools (by `make_mcp_tool_key`) switched on or off together in the Tools menu: one tool, or a whole server.
+    SetMcpTools {
+        keys: Vec<String>,
         on: bool,
     },
 }
@@ -167,11 +167,11 @@ impl DefaultModelsChange {
             DefaultModelsChange::SetChatTool { tool, on } => {
                 vec![Patch::set_at(SettingKey::ChatTools, &[tool.stored_field()], on)]
             }
-            DefaultModelsChange::SetMcpTool { key, on } => {
+            DefaultModelsChange::SetMcpTools { keys, on } => {
                 let mut disabled = current.chat_tools.disabled_mcp_tools.clone();
-                disabled.retain(|k| k != key);
+                disabled.retain(|k| !keys.contains(k));
                 if !on {
-                    disabled.push(key.clone());
+                    disabled.extend(keys.iter().cloned());
                 }
                 vec![Patch::set_at(SettingKey::ChatTools, &["disabledMcpTools"], disabled)]
             }

@@ -15,8 +15,24 @@ extension ChatMessage {
             suggestions: value.suggestions,
             usage: value.usage.map(TokenUsage.init),
             tokensPerSecond: value.tokensPerSecond,
-            callLimitReached: value.callLimitReached
+            callLimitReached: value.callLimitReached,
+            sources: value.sources.map(ReplySource.init)
         )
+    }
+}
+
+extension ReplySource {
+    init(_ value: Bindings.ReplySource) {
+        switch value {
+        case .meeting(let id, let title, let at, let excerpt):
+            self = .meeting(id: id, title: title, at: Date(unixMs: at), excerpt: excerpt)
+        case .document(let path, let name, let page, let excerpt):
+            self = .document(path: path, name: name, page: page.map(Int.init), excerpt: excerpt)
+        case .chat(let id, let title, let excerpt):
+            self = .chat(id: id, title: title, excerpt: excerpt)
+        case .web(let url, let title):
+            self = .web(url: url, title: title)
+        }
     }
 }
 

@@ -52,6 +52,57 @@ pub struct ChatMessageView {
     pub tokens_per_second: Option<f64>,
     /// The reply spent its turn's tool calls: the chat offers to continue.
     pub call_limit_reached: bool,
+    /// What the reply drew on, one entry each, grouped by kind.
+    pub sources: Vec<ReplySource>,
+}
+
+/// A source a reply drew on: a meeting, a document, an earlier chat or a web page.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum ReplySource {
+    Meeting {
+        id: String,
+        title: String,
+        /// When it happened (Unix ms).
+        at: i64,
+        excerpt: String,
+    },
+    Document {
+        path: String,
+        name: String,
+        page: Option<i32>,
+        excerpt: String,
+    },
+    Chat {
+        id: String,
+        title: String,
+        excerpt: String,
+    },
+    Web {
+        url: String,
+        title: Option<String>,
+    },
+}
+
+impl From<roci_api::chat_parts::ReplySource> for ReplySource {
+    fn from(source: roci_api::chat_parts::ReplySource) -> Self {
+        use roci_api::chat_parts::ReplySource as Api;
+        match source {
+            Api::Meeting { id, title, at, excerpt } => Self::Meeting { id, title, at, excerpt },
+            Api::Document {
+                path,
+                name,
+                page,
+                excerpt,
+            } => Self::Document {
+                path,
+                name,
+                page,
+                excerpt,
+            },
+            Api::Chat { id, title, excerpt } => Self::Chat { id, title, excerpt },
+            Api::Web { url, title } => Self::Web { url, title },
+        }
+    }
 }
 
 impl From<roci_api::ChatMessageView> for ChatMessageView {
@@ -69,6 +120,7 @@ impl From<roci_api::ChatMessageView> for ChatMessageView {
             usage: message.usage.map(Into::into),
             tokens_per_second: message.tokens_per_second,
             call_limit_reached: message.call_limit_reached,
+            sources: convert_all(message.sources),
         }
     }
 }

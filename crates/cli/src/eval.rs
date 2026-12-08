@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use roci_api::types::{ItemFilter, ItemKind};
+use roci_api::types::{ItemFilter, ItemKind, MemoryInput, NewAsset};
 use roci_api::{ApiError, Backend, ChatEvent, ChatInput, ImportInput};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -47,7 +47,32 @@ struct Turn {
     ask: String,
     #[serde(default)]
     must: Vec<String>,
+    /// Tools the turn must call; each counts as a fact found when it was called.
+    #[serde(default)]
+    must_call: Vec<String>,
     max_calls: usize,
+}
+
+#[derive(Deserialize, Default)]
+struct MemoryFile {
+    #[serde(default)]
+    memory: Vec<SeedMemory>,
+}
+
+#[derive(Deserialize)]
+struct SeedMemory {
+    text: String,
+}
+
+#[derive(Deserialize, Default)]
+struct ChatFile {
+    #[serde(default)]
+    chat: Vec<SeedChat>,
+}
+
+#[derive(Deserialize)]
+struct SeedChat {
+    ask: String,
 }
 
 /// One turn as it ran.
@@ -157,6 +182,124 @@ async fn import_meetings(backend: &Backend, meetings: &[Meeting]) -> Result<(), 
     }
 }
 
+/// A seed file of the suite, or none when the suite has no such file.
+fn read_seed<T: for<'de> Deserialize<'de> + Default>(suite: &Path, name: &str) -> Result<T, ApiError> {
+    let path = suite.join(name);
+    if path.exists() { read_toml(&path) } else { Ok(T::default()) }
+}
+
+/// Saves the suite's memories not already saved (by their text).
+async fn seed_memories(backend: &Backend, suite: &Path) -> Result<(), ApiError> {
+    let seeds: MemoryFile = read_seed(suite, "memories.toml")?;
+    let saved: HashSet<String> = backend
+        .get_memory_graph()
+        .await?
+        .memories
+        .into_iter()
+        .map(|m| m.text)
+        .collect();
+    for memory in seeds.memory.iter().filter(|m| !saved.contains(&m.text)) {
+        backend
+            .save_memory(MemoryInput {
+                id: None,
+                text: memory.text.clone(),
+                // Saved as the user would in Settings › Memory.
+                source: "you".into(),
+                about: None,
+                pinned: false,
+            })
+            .await?;
+        eprintln!("remembered: {}", memory.text);
+    }
+    Ok(())
+}
+
+/// Keeps the suite's documents (`documents/*.md`) in Knowledge, once each, and waits until search finds each one.
+async fn seed_documents(backend: &Backend, data: &Path, suite: &Path) -> Result<(), ApiError> {
+    let Ok(entries) = std::fs::read_dir(suite.join("documents")) else {
+        return Ok(());
+    };
+    let mut wanted = Vec::new();
+    for entry in entries.flatten() {
+        let source = entry.path();
+        let Some(name) = source.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
+            continue;
+        };
+        let path = format!("assets/eval-{name}");
+        if !backend.has_asset(path.clone()).await? {
+            let target = data.join(&path);
+            if let Some(folder) = target.parent() {
+                std::fs::create_dir_all(folder).map_err(|e| ApiError::new("io", e.to_string()))?;
+            }
+            std::fs::copy(&source, &target).map_err(|e| ApiError::new("io", e.to_string()))?;
+            backend
+                .create_asset(NewAsset {
+                    kind: "file".into(),
+                    path: path.clone(),
+                    preview_path: None,
+                    duration_seconds: None,
+                    meta: Some(json!({ "name": name, "mediaType": "text/markdown" }).to_string()),
+                    kept: true,
+                })
+                .await?;
+            eprintln!("kept in Knowledge: {name}");
+        }
+        let text = std::fs::read_to_string(&source).map_err(|e| ApiError::new("io", e.to_string()))?;
+        let probe = text.lines().find(|l| l.len() > 40).unwrap_or(&name).to_owned();
+        wanted.push((path, probe));
+    }
+    let started = Instant::now();
+    loop {
+        let mut missing = Vec::new();
+        for (path, probe) in &wanted {
+            let hits = backend.search_documents(probe.clone(), 5, None).await?;
+            if !hits.iter().any(|h| &h.path == path) {
+                missing.push(path.as_str());
+            }
+        }
+        if missing.is_empty() {
+            return Ok(());
+        }
+        if started.elapsed() > INDEX_TIMEOUT {
+            return Err(ApiError::new("timeout", format!("not searchable yet: {}", missing.join(", "))));
+        }
+        eprintln!("waiting for search: {}", missing.join(", "));
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
+/// Whether search finds a chat holding `ask`.
+async fn is_chat_found(backend: &Backend, ask: &str) -> Result<bool, ApiError> {
+    let hits = backend.search_chats(ask.to_owned(), 5).await?;
+    Ok(hits.iter().any(|h| h.chunk_text.contains(ask)))
+}
+
+/// Asks each of the suite's earlier chats once, as its own chat, unless search already finds it; then waits until it does.
+async fn seed_chats(backend: &Backend, suite: &Path) -> Result<(), ApiError> {
+    let seeds: ChatFile = read_seed(suite, "chats.toml")?;
+    for chat in &seeds.chat {
+        if is_chat_found(backend, &chat.ask).await? {
+            continue;
+        }
+        let turn = Turn {
+            ask: chat.ask.clone(),
+            must: Vec::new(),
+            must_call: Vec::new(),
+            max_calls: 0,
+        };
+        ask_turn(backend, None, &turn).await?;
+        eprintln!("asked earlier chat: {}", chat.ask);
+        let started = Instant::now();
+        while !is_chat_found(backend, &chat.ask).await? {
+            if started.elapsed() > INDEX_TIMEOUT {
+                return Err(ApiError::new("timeout", "the earlier chat isn't searchable yet"));
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    }
+    Ok(())
+}
+
 /// Whether the answer states the fact: any of its `|` spellings, case ignored.
 fn states_fact(answer: &str, fact: &str) -> bool {
     let answer = answer.to_lowercase();
@@ -187,7 +330,7 @@ async fn ask_turn(backend: &Backend, session: Option<String>, turn: &Turn) -> Re
         seconds: 0.0,
         tokens: 0,
         found: 0,
-        must: turn.must.len(),
+        must: turn.must.len() + turn.must_call.len(),
     };
     while let Some(event) = stream.next_event().await {
         match event {
@@ -208,7 +351,12 @@ async fn ask_turn(backend: &Backend, session: Option<String>, turn: &Turn) -> Re
             _ => {}
         }
     }
-    run.found = turn.must.iter().filter(|f| states_fact(&run.answer, f)).count();
+    run.found = turn.must.iter().filter(|f| states_fact(&run.answer, f)).count()
+        + turn
+            .must_call
+            .iter()
+            .filter(|tool| run.calls.iter().any(|(name, _)| name == *tool))
+            .count();
     Ok((session, run))
 }
 
@@ -244,6 +392,9 @@ pub async fn run_eval(
         }
     }
     import_meetings(backend, &meetings.meeting).await?;
+    seed_memories(backend, suite).await?;
+    seed_documents(backend, data, suite).await?;
+    seed_chats(backend, suite).await?;
 
     println!("model {model}, {runs} run(s)");
     println!(

@@ -20,6 +20,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var tokensPerSecond: Double?
     /// The reply spent its turn's tool calls and answered without the rest: the chat offers to continue.
     public var callLimitReached: Bool
+    /// What the reply drew on, one entry each, grouped by kind.
+    public var sources: [ReplySource]
 
     /// `parts` nil: the text alone.
     public init(
@@ -34,7 +36,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         suggestions: [String] = [],
         usage: TokenUsage? = nil,
         tokensPerSecond: Double? = nil,
-        callLimitReached: Bool = false
+        callLimitReached: Bool = false,
+        sources: [ReplySource] = []
     ) {
         self.id = id
         self.role = role
@@ -48,6 +51,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.usage = usage
         self.tokensPerSecond = tokensPerSecond
         self.callLimitReached = callLimitReached
+        self.sources = sources
     }
 
     /// Whether the user wrote it (the backend stores replies as `model`).

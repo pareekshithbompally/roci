@@ -125,7 +125,7 @@ extension DefaultModelsChange {
         case .setChatTitles(let on): .setChatTitles(on: on)
         case .setFollowUps(let on): .setFollowUps(on: on)
         case .setChatTool(let tool, let on): .setChatTool(tool: tool.bindings, on: on)
-        case .setMcpTool(let key, let on): .setMcpTool(key: key, on: on)
+        case .setMcpTools(let keys, let on): .setMcpTools(keys: keys, on: on)
         }
     }
 }

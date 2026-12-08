@@ -4,6 +4,8 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings.
     public static let chatColumn: CGFloat = 768
+    /// A facts popover's width (a reply's details, the context window).
+    public static let factsPanelWidth: CGFloat = 300
     /// A destination's column (`DestinationPage`): the chat's, so every screen reads at the same width; grids take the
     /// wide one. Groups sit the chat's turn gap apart.
     public static let pageColumn: CGFloat = chatColumn
@@ -53,6 +55,8 @@ public enum Layout {
     /// The composer's text: at least this tall, growing to `composerMaxLines`.
     public static let composerMinText: CGFloat = 36
     public static let composerMaxLines = 10
+    /// The "@" and "/" completions above the composer: six rows, then they scroll.
+    public static let completionListMaxHeight: CGFloat = Control.medium * 6
     public static let menuMinWidth: CGFloat = 240
     public static let menuMaxWidth: CGFloat = 340
     public static let menuMaxHeight: CGFloat = 420

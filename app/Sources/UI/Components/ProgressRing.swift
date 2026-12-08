@@ -4,10 +4,12 @@ import SwiftUI
 public struct ProgressRing: View {
     private let fraction: Double
     private let size: CGFloat
+    private let tint: Color
 
-    public init(_ fraction: Double, size: CGFloat = IconSize.small) {
+    public init(_ fraction: Double, size: CGFloat = IconSize.small, tint: Color = Palette.accent) {
         self.fraction = min(max(fraction, 0), 1)
         self.size = size
+        self.tint = tint
     }
 
     public var body: some View {
@@ -15,7 +17,7 @@ public struct ProgressRing: View {
             Circle().stroke(Palette.fill, lineWidth: Layout.ringLine)
             Circle()
                 .trim(from: 0, to: fraction)
-                .stroke(Palette.accent, style: StrokeStyle(lineWidth: Layout.ringLine, lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: Layout.ringLine, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: size, height: size)

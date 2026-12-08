@@ -1,6 +1,7 @@
 # Questions for `roci eval` over meetings.toml. Each question is one chat; `turns` are asked in order in that chat.
 # kind: none (no lookup needed), single (one meeting), multi (several meetings).
 # must: facts the turn's answer must state; "a|b" accepts either spelling. Matched case-insensitively.
+# must_call: tools the turn must call (a chart needs show; a new to-do needs suggest_todo); each counts as a fact.
 # max_calls: the turn's allowance, by one rule (it feeds "excess" only; total calls is the headline number):
 #   no lookup needed: 0
 #   one meeting: 2 (one find, whose snippet may already answer, then at most one read)
@@ -66,3 +67,40 @@ turns = [
   { ask = "What firmware bug did QA find on Atlas?", must = ["FW-212"], max_calls = 2 },
   { ask = "Was it fixed? In which version?", must = ["2.3.1"], max_calls = 2 },
 ]
+
+# ── Every source and tool besides meetings (docs/plans/tools-coverage.md) ──
+
+[[question]]
+id = "src-todos"
+kind = "single"
+turns = [{ ask = "What are my open to-dos?", must = ["FW-212", "Voltaro"], max_calls = 2 }]
+
+[[question]]
+id = "src-memory"
+kind = "none"
+turns = [{ ask = "How do I like my status updates written?", must = ["three|3", "owner"], max_calls = 1 }]
+
+[[question]]
+id = "src-document"
+kind = "single"
+turns = [{ ask = "What does the field service handbook say about how long a battery swap takes?", must = ["12 minutes"], max_calls = 2 }]
+
+[[question]]
+id = "src-knowledge"
+kind = "multi"
+turns = [{ ask = "Who is Priya, and which of our meetings was she in?", must = ["launch owner|launch"], max_calls = 3 }]
+
+[[question]]
+id = "src-chat"
+kind = "single"
+turns = [{ ask = "In an earlier chat I mentioned the team offsite. Where is it and who is organising it?", must = ["Goa", "Meera"], max_calls = 2 }]
+
+[[question]]
+id = "tool-chart"
+kind = "single"
+turns = [{ ask = "Draw a chart of the Atlas Base and Pro prices.", must_call = ["show"], max_calls = 3 }]
+
+[[question]]
+id = "tool-todo"
+kind = "none"
+turns = [{ ask = "Add a to-do for me: send Hana the fleet dashboard plan by Friday.", must_call = ["suggest_todo"], max_calls = 1 }]

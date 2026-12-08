@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Under a finished reply, after a hairline: on the left its follow-up suggestions' label and its web sources; on the
-/// right Copy, Read aloud and its details. The last reply's suggestions follow as rows that send.
+/// Under a finished reply: its sources and suggestions' label, then Copy, Read aloud and details; suggestions below.
 struct ReplyActionBar: View {
     let turn: ChatTurn
     let modelTitle: String
@@ -11,7 +10,7 @@ struct ReplyActionBar: View {
     let readAloud: ReadAloudState
     let onReadAloud: () -> Void
     let onSuggestion: (String) -> Void
-    @Environment(\.openURL) private var openURL
+    @State private var showsDetails = false
 
     enum ReadAloudState {
         case idle, preparing, speaking
@@ -24,12 +23,13 @@ struct ReplyActionBar: View {
                 if !suggestions.isEmpty {
                     Text("Suggestions").font(Typography.label).foregroundStyle(Palette.tertiaryText)
                 }
-                if !turn.sources.isEmpty { sources }
+                if !turn.sources.isEmpty { SourcesBar(sources: turn.sources) }
                 Spacer(minLength: 0)
                 HStack(spacing: Spacing.xSmall) {
                     CopyButton(turn.text, help: String(localized: "Copy message"))
                     readAloudButton
-                    IconMenu("ellipsis", help: String(localized: "Details")) { details }
+                    IconButton("ellipsis", help: String(localized: "Details")) { showsDetails.toggle() }
+                        .factsPopover(isPresented: $showsDetails, sections: details)
                 }
             }
             if !suggestions.isEmpty {
@@ -65,35 +65,15 @@ struct ReplyActionBar: View {
         }
     }
 
-    /// The web pages the reply drew on, in a menu that opens each in the browser.
-    private var sources: some View {
-        Menu {
-            ForEach(turn.sources, id: \.url) { source in
-                if let url = URL(string: source.url) {
-                    Button(source.title?.isEmpty == false ? source.title ?? "" : url.host() ?? source.url) {
-                        openURL(url)
-                    }
-                }
-            }
-        } label: {
-            Label(
-                turn.sources.count == 1
-                    ? String(localized: "1 web source") : String(localized: "\(turn.sources.count) web sources"),
-                systemImage: "globe")
-        }
-        .menuStyle(.button)
-        .buttonStyle(.chip)
-        .menuIndicator(.hidden)
-        .fixedSize()
-    }
-
     /// Who wrote it and when, the tokens it read and wrote, and how fast, when it recorded them.
-    @ViewBuilder private var details: some View {
-        if !modelTitle.isEmpty { Text(modelTitle) }
-        Text(turn.createdAt.formatted(date: .abbreviated, time: .shortened))
-        if let input = turn.usage?.inputTokens, let output = turn.usage?.outputTokens {
-            Text("Tokens: \(input.formatted()) in · \(output.formatted()) out")
+    private var details: [FactSection] {
+        var facts = [Fact(String(localized: "Sent"), turn.createdAt.formatted(date: .abbreviated, time: .shortened))]
+        if !modelTitle.isEmpty { facts.insert(Fact(String(localized: "Model"), modelTitle), at: 0) }
+        if let input = turn.usage?.inputTokens { facts.append(Fact(String(localized: "Tokens in"), input.formatted())) }
+        if let output = turn.usage?.outputTokens {
+            facts.append(Fact(String(localized: "Tokens out"), output.formatted()))
         }
-        if let speed = turn.tokensPerSecond { Text(ReplyWords.speed(speed)) }
+        if let speed = turn.tokensPerSecond { facts.append(Fact(String(localized: "Speed"), ReplyWords.speed(speed))) }
+        return [FactSection(facts: facts)]
     }
 }

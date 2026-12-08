@@ -45,50 +45,6 @@ public struct IconButton: View {
     }
 }
 
-/// A menu behind an icon button (a reply's ⋯ details): the same face as `IconButton`, a native menu on click.
-public struct IconMenu<Content: View>: View {
-    private let systemImage: String
-    private let help: String
-    private let content: Content
-    @State private var isHovered = false
-
-    public init(_ systemImage: String, help: String, @ViewBuilder content: () -> Content) {
-        self.systemImage = systemImage
-        self.help = help
-        self.content = content()
-    }
-
-    public var body: some View {
-        Menu {
-            content
-        } label: {
-            Image(systemName: systemImage)
-                .fontWeight(SymbolWeight.line)
-                .font(.system(size: IconSize.small))
-                .foregroundStyle(isHovered ? Palette.primaryText : Palette.secondaryText)
-                .frame(width: Control.small, height: Control.small)
-                .background(isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
-                .contentShape(.rect)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .onHover { isHovered = $0 }
-        .help(help)
-        .accessibilityLabel(help)
-    }
-}
-
-#Preview("Icon menu") {
-    IconMenu("ellipsis", help: "Details") {
-        Text("GPT-4.1 mini")
-        Text("Today at 10:42")
-    }
-    .padding(Spacing.large)
-    .background(Palette.page)
-}
-
 #Preview("Icon buttons") {
     HStack(spacing: Spacing.hairline) {
         IconButton("square.and.pencil", help: "New chat") {}

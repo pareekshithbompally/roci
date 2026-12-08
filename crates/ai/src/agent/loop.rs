@@ -139,8 +139,10 @@ fn str_field<'a>(part: &'a Value, key: &str) -> &'a str {
     part.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// What a model needs to read a file of this type and name: a PDF as a PDF and a text file (Markdown, CSV) as text even when
-/// the system named no type; media as itself; none for anything else.
+/// Extensions read as text when a file's media type doesn't say so (a `.md` sent as octet-stream).
+pub const TEXT_FILE_EXTENSIONS: [&str; 4] = ["txt", "md", "csv", "json"];
+
+/// What a model needs to read a file: a PDF as a PDF, a text file as text even untyped, media as itself; else none.
 fn attachment_input(media_type: &str, filename: &str) -> Option<Modality> {
     match media_type.split('/').next().unwrap_or_default() {
         "image" => return Some(Modality::Image),
@@ -153,7 +155,7 @@ fn attachment_input(media_type: &str, filename: &str) -> Option<Modality> {
         return Some(Modality::Pdf);
     }
     let text_type = media_type.starts_with("text/") || media_type == "application/json";
-    let text_name = [".txt", ".md", ".csv", ".json"].iter().any(|e| lower.ends_with(e));
+    let text_name = TEXT_FILE_EXTENSIONS.iter().any(|e| lower.ends_with(&format!(".{e}")));
     (text_type || text_name).then_some(Modality::Text)
 }
 
@@ -1023,6 +1025,19 @@ impl EventMapper {
     }
 }
 
+/// What a run's tools add to each request: those always sent, and `tool_search` when some wait to be found.
+pub fn estimate_sent_tool_tokens(tools: &ToolRegistry) -> usize {
+    let deferred = DeferredTools::from_registry(tools);
+    let search = (!deferred.is_empty()).then(|| estimate_tool_tokens(&ToolSearchTool::new(deferred)));
+    let always: usize = tools
+        .list_tools()
+        .iter()
+        .filter(|t| !t.deferred())
+        .map(|t| estimate_tool_tokens(t.as_ref()))
+        .sum();
+    always + search.unwrap_or(0)
+}
+
 /// The run, set up: the history converted, the tools bridged, our hook on.
 async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent>> {
     let ChatRequest {
@@ -1049,13 +1064,10 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         sent.push(Arc::new(ToolSearchTool::new(deferred.clone())));
     }
     let tool_names: BTreeSet<String> = sent.iter().map(|t| t.name().to_owned()).collect();
-    let tool_tokens: usize = tools
-        .list_tools()
-        .iter()
-        .filter(|t| !t.deferred())
-        .map(|t| estimate_tool_tokens(t.as_ref()))
-        .sum();
-    let room = compute_message_room(context_tokens, estimate_tokens(&system_prompt) + tool_tokens);
+    let room = compute_message_room(
+        context_tokens,
+        estimate_tokens(&system_prompt) + estimate_sent_tool_tokens(&tools),
+    );
 
     let mut history = to_model_messages(&messages, &tool_names, &input, &files).await;
     let prompt = history

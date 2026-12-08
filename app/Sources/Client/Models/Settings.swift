@@ -114,7 +114,8 @@ public enum DefaultModelsChange: Sendable, Hashable {
     case setChatTitles(Bool)
     case setFollowUps(Bool)
     case setChatTool(ChatTool, on: Bool)
-    case setMcpTool(key: String, on: Bool)
+    /// MCP tools switched on or off together: one tool, or a whole server.
+    case setMcpTools(keys: [String], on: Bool)
 }
 
 // MARK: Notifications

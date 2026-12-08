@@ -270,6 +270,21 @@ impl Backend {
         convert_all(self.inner.list_mcp_tools().await)
     }
 
+    /// The Tools menu for chat `chat_id`'s next reply (a new chat's when none).
+    pub async fn get_chat_tools(&self, chat_id: Option<String>) -> Result<ChatToolsMenu, ApiError> {
+        Ok(self.inner.get_chat_tools(chat_id).await?.into())
+    }
+
+    /// The + menu for chat `chat_id`'s next message (a new chat's when none).
+    pub async fn get_attach_options(&self, chat_id: Option<String>) -> Result<AttachOptions, ApiError> {
+        Ok(self.inner.get_attach_options(chat_id).await?.into())
+    }
+
+    /// The context ring for chat `chat_id`; none until a reply has measured the window.
+    pub async fn get_chat_usage(&self, chat_id: String) -> Result<Option<ChatUsage>, ApiError> {
+        Ok(self.inner.get_chat_usage(chat_id).await?.map(Into::into))
+    }
+
     /// Stops a running MCP tool call.
     pub fn cancel_mcp_tool_call(&self, cancellation_token: String) {
         let _runtime = self.runtime.enter();

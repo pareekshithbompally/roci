@@ -1,0 +1,89 @@
+import SwiftUI
+
+/// One figure: what it is and its value.
+public struct Fact: Hashable, Sendable {
+    public let label: String
+    public let value: String
+
+    public init(_ label: String, _ value: String) {
+        self.label = label
+        self.value = value
+    }
+}
+
+/// A group of figures under an optional title, led by an optional meter (a share of something, tinted by its state).
+public struct FactSection: Hashable {
+    public let title: String?
+    public let meter: Meter?
+    public let facts: [Fact]
+
+    /// A share of something, drawn as a bar in `tint`.
+    public struct Meter: Hashable {
+        public let fraction: Double
+        public let tint: Color
+
+        public init(_ fraction: Double, tint: Color) {
+            self.fraction = fraction
+            self.tint = tint
+        }
+    }
+
+    public init(_ title: String? = nil, meter: Meter? = nil, facts: [Fact]) {
+        self.title = title
+        self.meter = meter
+        self.facts = facts
+    }
+}
+
+extension View {
+    /// Read-only figures in a native popover (a reply's details, the context window): the design system's one popover,
+    /// as figures in a menu read as disabled commands.
+    public func factsPopover(isPresented: Binding<Bool>, sections: [FactSection]) -> some View {
+        popover(isPresented: isPresented, arrowEdge: .top) { FactsPanel(sections: sections) }
+    }
+}
+
+/// The figures, section by section: labels secondary, values in the text colour with even-width digits.
+struct FactsPanel: View {
+    let sections: [FactSection]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
+                if index > 0 { Divider() }
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    if let title = section.title {
+                        Text(title).font(Typography.section).foregroundStyle(Palette.primaryText)
+                    }
+                    if let meter = section.meter {
+                        ProgressView(value: meter.fraction).progressViewStyle(.linear).tint(meter.tint)
+                    }
+                    Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.xSmall) {
+                        ForEach(section.facts, id: \.self) { fact in
+                            GridRow {
+                                Text(fact.label).foregroundStyle(Palette.secondaryText)
+                                Text(fact.value)
+                                    .foregroundStyle(Palette.primaryText)
+                                    .monospacedDigit()
+                                    .gridColumnAlignment(.trailing)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .font(Typography.body)
+        .padding(Spacing.large)
+        .frame(width: Layout.factsPanelWidth)
+    }
+}
+
+#Preview("Facts popover") {
+    FactsPanel(sections: [
+        FactSection(
+            "Context", meter: .init(0.42, tint: Palette.secondaryText),
+            facts: [Fact("Used", "4,231 of 10,000 tokens")]),
+        FactSection(facts: [Fact("Conversation so far", "3,960 tokens"), Fact("Last reply", "271 tokens")]),
+    ])
+    .background(Palette.page)
+}

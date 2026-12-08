@@ -18,7 +18,21 @@ public final class ChatViewModel {
     /// The reply failed: shown under the conversation with its recovery.
     public private(set) var failure: ClientError?
 
-    public var draft = ""
+    public var draft = "" {
+        didSet {
+            guard draft != oldValue else { return }
+            completionTask?.cancel()
+            completionTask = Task { await refreshCompletions() }
+        }
+    }
+    /// What the line being typed asks for: meetings after "@", saved prompts after a leading "/".
+    public private(set) var completions: [Completion] = []
+    /// The completion Return takes.
+    public var completionIndex = 0
+    /// The search for the completions, replaced by each change to the draft so an older answer never lands last.
+    @ObservationIgnored private var completionTask: Task<Void, Never>?
+    /// The user's saved prompts, for "/".
+    private var savedPrompts: [SavedPrompt] = []
     public var mentions: [Meeting] = []
     /// Files to send with the next question.
     public var attachments: [ChatAttachment] = []
@@ -76,8 +90,12 @@ public final class ChatViewModel {
     /// The key of a work section's open state: its turn's identity on screen and the step.
     public static func thoughtKey(turn: String, step: String) -> String { "\(turn):\(step)" }
 
+    /// What the composer shows about this chat's next reply: the Tools menu and the context ring.
+    public let composer: ComposerViewModel
+
     public init(client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil) {
         self.client = client
+        composer = ComposerViewModel(client: client)
         self.sessionId = sessionId
         self.meetingId = meetingId
         // A saved chat is loading from its first frame: it never shows as the landing page.
@@ -111,6 +129,8 @@ public final class ChatViewModel {
         async let models: Void = loadModels()
         if let sessionId, !isStreaming { await load(sessionId) }
         await models
+        await composer.load(chatId: sessionId)
+        savedPrompts = (try? await client.getPersonalization())?.savedPrompts ?? []
     }
 
     public func stop() {
@@ -161,16 +181,144 @@ public final class ChatViewModel {
         }
     }
 
-    /// Adds files picked or dropped in the composer.
+    /// Adds files picked or dropped to the next message: the kinds and number Rust allows, saying what was left out.
     public func attach(_ urls: [URL]) {
-        for url in urls where !attachments.contains(where: { $0.path == url.path }) {
+        let options = composer.attach
+        let fresh = urls.filter { url in !attachments.contains { $0.path == url.path } }
+        let taken = fresh.filter { options?.accepts($0.lastPathComponent) ?? true }
+        let room = max((options?.maxFiles ?? .max) - attachments.count, 0)
+        for url in taken.prefix(room) {
             let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             attachments.append(ChatAttachment(path: url.path, mediaType: type, filename: url.lastPathComponent))
+        }
+        if taken.count < fresh.count {
+            failure = ClientError(
+                code: .invalidInput, detail: String(localized: "This model can’t read that kind of file."))
+        } else if taken.count > room {
+            failure = ClientError(
+                code: .invalidInput,
+                detail: String(localized: "A message takes at most \(options?.maxFiles ?? room) files."))
+        }
+    }
+
+    /// A screenshot to attach, or why it couldn't be taken.
+    func attachScreenshot(_ window: ScreenCapture.Window?) async {
+        do {
+            attach([try await ScreenCapture.capture(window)])
+        } catch {
+            failure = ClientError(
+                code: .unavailable,
+                detail: String(
+                    localized:
+                        "Couldn’t take the screenshot. Allow Roci in System Settings › Privacy & Security › Screen Recording."
+                ))
         }
     }
 
     public func removeAttachment(_ attachment: ChatAttachment) {
         attachments.removeAll { $0 == attachment }
+    }
+
+    public func removeMention(_ meeting: Meeting) {
+        mentions.removeAll { $0.id == meeting.id }
+    }
+
+    // MARK: Completions
+
+    /// A meeting to add to the message's context, or a saved prompt to write in.
+    public enum Completion: Hashable, Identifiable {
+        case meeting(Meeting)
+        case prompt(SavedPrompt)
+
+        public var id: String {
+            switch self {
+            case .meeting(let meeting): "meeting:" + meeting.id
+            case .prompt(let prompt): "prompt:" + prompt.id
+            }
+        }
+    }
+
+    /// The completion Return takes, while there are any.
+    public var selectedCompletion: Completion? {
+        completions.indices.contains(completionIndex) ? completions[completionIndex] : nil
+    }
+
+    /// The newest meetings an empty "@" offers.
+    static let mentionLimit = 20
+
+    /// Takes a completion: a meeting joins the message's context in place of its "@" words; a prompt becomes the draft.
+    public func choose(_ completion: Completion) {
+        switch completion {
+        case .meeting(let meeting):
+            if let at = Self.mentionStart(in: draft) { draft = String(draft[..<at]) }
+            if !mentions.contains(where: { $0.id == meeting.id }) { mentions.append(meeting) }
+        case .prompt(let prompt):
+            draft = prompt.prompt
+        }
+        completions = []
+    }
+
+    public func dismissCompletions() {
+        completions = []
+    }
+
+    public func moveCompletion(by step: Int) {
+        guard !completions.isEmpty else { return }
+        completionIndex = (completionIndex + step + completions.count) % completions.count
+    }
+
+    private func refreshCompletions() async {
+        let found: [Completion]
+        if let at = Self.mentionStart(in: draft) {
+            let query = String(draft[draft.index(after: at)...])
+            let filter = ItemFilter(kind: .meeting, words: query.isEmpty ? nil : [query])
+            let items = (try? await client.listItems(before: nil, limit: Self.mentionLimit, filter: filter)) ?? []
+            found = items.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
+        } else if draft.hasPrefix("/"), !draft.contains("\n") {
+            let query = draft.dropFirst().lowercased()
+            found =
+                savedPrompts
+                .filter {
+                    query.isEmpty || $0.name.lowercased().contains(query) || $0.prompt.lowercased().contains(query)
+                }
+                .map(Completion.prompt)
+        } else {
+            found = []
+        }
+        guard !Task.isCancelled else { return }
+        completions = found
+        completionIndex = 0
+    }
+
+    /// Where the "@" word being typed starts: at the line's start or after a space, the draft ending in that one word.
+    static func mentionStart(in text: String) -> String.Index? {
+        guard let at = text.lastIndex(of: "@"), !text[at...].contains(where: \.isWhitespace) else { return nil }
+        guard at == text.startIndex || text[text.index(before: at)].isWhitespace else { return nil }
+        return at
+    }
+
+    /// Whether a document goes to the model whole instead of being looked up as needed.
+    public func setSendWhole(_ attachment: ChatAttachment, _ whole: Bool) {
+        guard let index = attachments.firstIndex(of: attachment) else { return }
+        attachments[index].sendWhole = whole
+    }
+
+    /// Imports a recording or a transcript as a meeting, and adds it to the next message's context.
+    public func importMeeting(_ url: URL, transcript: Bool) async {
+        let title = url.deletingPathExtension().lastPathComponent
+        do {
+            let input =
+                transcript
+                ? ImportInput(title: title, transcript: try String(contentsOf: url, encoding: .utf8))
+                : ImportInput(title: title, audioPath: url.path)
+            let id = try await client.importMeeting(input)
+            let found = try await client.getItems(kind: .meeting, ids: [id])
+            mentions += found.compactMap { if case .meeting(let meeting) = $0 { meeting } else { nil } }
+        } catch let error as ClientError {
+            failure = error
+        } catch {
+            failure = ClientError(code: .invalidInput, detail: error.localizedDescription)
+        }
     }
 
     /// Adds dictated words to the draft, after a space unless it is empty or already ends in whitespace.
@@ -252,12 +400,13 @@ public final class ChatViewModel {
         turns[index].messageId = messageId
     }
 
-    /// The saved message takes the place of its turn, which keeps its identity on screen. Until the chat keeps a model,
-    /// it is read back from Rust, which decides it.
+    /// The saved message takes its turn's place; the chat's model (until known) and the composer are read back from Rust.
     private func settle(_ message: ChatMessage) async {
         if let index = turns.firstIndex(where: { $0.messageId == message.id }) { turns[index].apply(message) }
-        guard chatModel == nil, let sessionId, let chat = try? await client.getChat(id: sessionId) else { return }
-        chatModel = chat.model
+        if chatModel == nil, let sessionId, let chat = try? await client.getChat(id: sessionId) {
+            chatModel = chat.model
+        }
+        await composer.load(chatId: sessionId)
     }
 
     /// A reply that ended before it was saved keeps what it showed; one that showed nothing goes.
@@ -313,6 +462,7 @@ public final class ChatViewModel {
         guard !isModelLocked, model.ready else { return }
         defaultModel = model.value
         try? await client.updateDefaultModels(.setChatModel(model.value))
+        await composer.load(chatId: sessionId)
     }
 
     /// Picks the chat model by its value (a menu's selection).

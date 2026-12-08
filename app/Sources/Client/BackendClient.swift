@@ -194,6 +194,12 @@ public protocol BackendClient: AnyObject, Sendable {
     func saveMcpConfigJson(_ text: String) async throws -> McpJsonOutcome
     func listMcpServers() async -> [McpServer]
     func listMcpTools() async -> [McpTool]
+    /// The Tools menu for chat `chatId`'s next reply (a new chat's when nil).
+    func getChatTools(chatId: String?) async throws -> ChatToolsMenu
+    /// The + menu for chat `chatId`'s next message (a new chat's when nil).
+    func getAttachOptions(chatId: String?) async throws -> AttachOptions
+    /// The context ring for chat `chatId`; nil until a reply has measured the window.
+    func getChatUsage(chatId: String) async throws -> ChatUsage?
     func cancelMcpToolCall(cancellationToken: String)
     func answerMcpApproval(callId: String, decision: McpDecision) async throws
     func noteNetworkRestored() async

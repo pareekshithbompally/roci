@@ -1,0 +1,239 @@
+//! The Tools menu: which tools a chat's replies get, as the user switched them, and what each needs to run.
+
+use std::collections::BTreeSet;
+
+use roci_ai::agent::r#loop::estimate_sent_tool_tokens;
+use roci_ai::mcp::{McpToolInfo, estimate_mcp_tool_tokens, make_mcp_tool_key};
+use roci_ai::providers::get_web_search_tools;
+use roci_ai::tools::show::ShowTool;
+use roci_ai::tools::{AgentTool, build_builtin_registry, estimate_tool_tokens};
+use roci_core::models::registry::images::read_image_choice;
+use roci_core::models::registry::profile::ModelProfile;
+use roci_core::models::registry::sources::ResolvedModel;
+use roci_core::models::registry::sources::get_provider_title;
+use roci_core::models::registry::{ModelProvider, SettingValues};
+use roci_core::settings::default_models::read_default_models;
+
+use crate::chat::is_memory_on;
+use crate::{ApiResult, Backend, McpServerStatus};
+
+/// The Tools menu's switches (every tool on until turned off).
+pub(crate) struct ToolChoices {
+    pub(crate) meetings: bool,
+    pub(crate) image: bool,
+    pub(crate) views: bool,
+    pub(crate) web_search: bool,
+    /// MCP tools switched off, by `make_mcp_tool_key`.
+    pub(crate) disabled_mcp_tools: BTreeSet<String>,
+}
+
+pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
+    let saved = read_default_models(settings).chat_tools;
+    ToolChoices {
+        meetings: saved.meeting_tools,
+        image: saved.image_generation,
+        views: saved.result_views,
+        web_search: saved.web_search,
+        disabled_mcp_tools: saved.disabled_mcp_tools.into_iter().collect(),
+    }
+}
+
+/// A built-in tool, or the meeting tools as one group, as the menu shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuiltInTool {
+    pub on: bool,
+    /// The chat's model can use it now.
+    pub available: bool,
+    /// What runs it: the web search's provider, the image model.
+    pub source: Option<String>,
+    pub tool_count: u32,
+    /// What it adds to each message it is sent with.
+    pub tokens: u64,
+}
+
+/// One MCP tool's switch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpToolSwitch {
+    /// The key it is switched by (`DefaultModelsChange::SetMcpTools`).
+    pub key: String,
+    pub name: String,
+    pub description: Option<String>,
+    /// The server marked it as writing or deleting.
+    pub writes: bool,
+    pub on: bool,
+    pub tokens: u64,
+}
+
+/// An MCP server and its tools.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpServerTools {
+    pub name: String,
+    pub status: McpServerStatus,
+    pub icon: Option<String>,
+    pub icon_dark: Option<String>,
+    pub tools: Vec<McpToolSwitch>,
+}
+
+/// The Tools menu for a chat's next reply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatToolsMenu {
+    /// The model the reply runs on; none when no model is set up.
+    pub model: Option<String>,
+    /// The model can call tools at all.
+    pub takes_tools: bool,
+    pub web_search: BuiltInTool,
+    pub image_generation: BuiltInTool,
+    pub result_views: BuiltInTool,
+    pub meetings: BuiltInTool,
+    pub servers: Vec<McpServerTools>,
+    /// MCP tools ask before they run (Settings › MCP's "Run tools without asking" off).
+    pub ask_before_running: bool,
+    /// The tools the reply will be sent, and what they add to each message.
+    pub tools_on: u32,
+    pub tokens_each_message: u64,
+}
+
+/// What a chat's next reply runs with: settings, providers, and its model with what it can do (none when unset).
+pub(crate) struct NextReply {
+    pub(crate) settings: SettingValues,
+    pub(crate) providers: Vec<ModelProvider>,
+    pub(crate) model: Option<(ResolvedModel, ModelProfile)>,
+}
+
+impl NextReply {
+    pub(crate) fn takes_tools(&self) -> bool {
+        self.model.as_ref().is_some_and(|(_, profile)| profile.tools)
+    }
+}
+
+impl Backend {
+    /// What chat `chat_id`'s next reply runs with (a new chat's when none).
+    pub(crate) async fn read_next_reply(&self, chat_id: Option<String>) -> ApiResult<NextReply> {
+        let (settings, providers) = self.read_settings_and_providers().await?;
+        let locked = match chat_id {
+            Some(id) => self.get_chat(id).await?.model,
+            None => None,
+        };
+        let model = self.resolve_reply_model(locked.as_ref(), &settings, &providers).await?;
+        Ok(NextReply {
+            settings,
+            providers,
+            model,
+        })
+    }
+
+    /// The Tools menu for chat `chat_id`'s next reply (a new chat's when none).
+    pub async fn get_chat_tools(&self, chat_id: Option<String>) -> ApiResult<ChatToolsMenu> {
+        let next = self.read_next_reply(chat_id).await?;
+        let NextReply {
+            settings,
+            providers,
+            model,
+        } = &next;
+        let takes_tools = next.takes_tools();
+        let choices = read_tool_choices(settings);
+
+        let builtins = build_builtin_registry(&self.tool_data(false))?;
+        let meetings = BuiltInTool {
+            on: choices.meetings,
+            available: takes_tools,
+            source: None,
+            tool_count: u32::try_from(builtins.list_tools().len()).unwrap_or(0),
+            tokens: builtins
+                .list_tools()
+                .iter()
+                .map(|t| count(estimate_tool_tokens(t.as_ref())))
+                .sum(),
+        };
+        let image_model = read_image_choice(settings).map(|(_, model)| model.to_owned());
+        let image_generation = BuiltInTool {
+            on: choices.image,
+            available: takes_tools && image_model.is_some(),
+            source: image_model,
+            ..one_tool(&self.image_tool())
+        };
+        let result_views = BuiltInTool {
+            on: choices.views,
+            available: takes_tools,
+            ..one_tool(&ShowTool)
+        };
+        // The provider runs its own search: it adds no schema to the message.
+        let search_provider = model
+            .as_ref()
+            .filter(|(resolved, _)| get_web_search_tools(resolved).is_some())
+            .map(|(resolved, _)| get_provider_title(&resolved.provider, providers));
+        let web_search = BuiltInTool {
+            on: choices.web_search,
+            available: search_provider.is_some(),
+            source: search_provider,
+            tool_count: 1,
+            tokens: 0,
+        };
+
+        let mcp = self.get_mcp_settings().await?;
+        let listed = self.list_mcp_tools().await;
+        let servers: Vec<McpServerTools> = mcp
+            .servers
+            .into_iter()
+            .map(|server| McpServerTools {
+                tools: listed
+                    .iter()
+                    .filter(|tool| tool.server == server.row.name && !tool.app_only)
+                    .map(|tool| make_switch(tool, &choices.disabled_mcp_tools))
+                    .collect(),
+                name: server.row.name,
+                status: server.status,
+                icon: server.icon,
+                icon_dark: server.icon_dark,
+            })
+            .collect();
+
+        // The totals are the reply's own: the tools it would be sent, as `start_run` sends them.
+        let searches = web_search.on && web_search.available;
+        let (sent, _, _) = self
+            .build_chat_tools(takes_tools, searches, settings, is_memory_on(settings))
+            .await?;
+        let tools_on = sent.list_tools().len() + usize::from(searches);
+        Ok(ChatToolsMenu {
+            model: model
+                .as_ref()
+                .map(|(resolved, _)| resolved.model.display_name().to_owned()),
+            takes_tools,
+            ask_before_running: !self.inner.mcp.client.load_mcp_settings().await.allow_all_tools,
+            tools_on: u32::try_from(tools_on).unwrap_or(u32::MAX),
+            tokens_each_message: count(estimate_sent_tool_tokens(&sent)),
+            web_search,
+            image_generation,
+            result_views,
+            meetings,
+            servers,
+        })
+    }
+}
+
+/// A single tool's count and cost.
+fn one_tool(tool: &dyn AgentTool) -> BuiltInTool {
+    BuiltInTool {
+        on: false,
+        available: false,
+        source: None,
+        tool_count: 1,
+        tokens: count(estimate_tool_tokens(tool)),
+    }
+}
+
+fn make_switch(tool: &McpToolInfo, disabled: &BTreeSet<String>) -> McpToolSwitch {
+    let key = make_mcp_tool_key(&tool.server, &tool.name);
+    McpToolSwitch {
+        on: !disabled.contains(&key),
+        key,
+        name: tool.name.clone(),
+        description: tool.description.clone(),
+        writes: tool.destructive,
+        tokens: count(estimate_mcp_tool_tokens(tool)),
+    }
+}
+
+fn count(tokens: usize) -> u64 {
+    u64::try_from(tokens).unwrap_or(u64::MAX)
+}

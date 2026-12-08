@@ -34,9 +34,9 @@ use roci_core::memories::get_memory_graph;
 use roci_core::models::registry::SettingValues;
 use roci_core::models::registry::images::has_image_model;
 use roci_core::models::registry::keys::ModelRef;
-use roci_core::models::registry::profile::read_profile;
-use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
+use roci_core::models::registry::profile::{ModelProfile, read_profile};
 use roci_core::models::registry::sources::get_provider_title;
+use roci_core::models::registry::sources::{ON_DEVICE_PROVIDER, ResolvedModel};
 use roci_core::models::registry::spine::Modality;
 use roci_core::models::usage::{UsageCall, log_usage};
 use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput};
@@ -51,9 +51,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
+use crate::chat_attachments::MAX_ATTACHMENTS;
 use crate::chat_parts::{
     ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, fixes_model, read_message, read_tool, split_data,
 };
+use crate::chat_tools::read_tool_choices;
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::{ApiError, ApiResult, Backend};
 
@@ -381,31 +383,10 @@ impl Backend {
     }
 }
 
-fn is_memory_on(settings: &SettingValues) -> bool {
+pub(crate) fn is_memory_on(settings: &SettingValues) -> bool {
     roci_core::settings::personalization::read_personalization(settings)
         .memory
         .enabled
-}
-
-/// The Tools picker's switches (every tool on until turned off).
-struct ToolChoices {
-    meetings: bool,
-    image: bool,
-    views: bool,
-    web_search: bool,
-    /// MCP tools switched off in the Tools picker, by `make_mcp_tool_key`.
-    disabled_mcp_tools: std::collections::BTreeSet<String>,
-}
-
-fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
-    let saved = read_default_models(settings).chat_tools;
-    ToolChoices {
-        meetings: saved.meeting_tools,
-        image: saved.image_generation,
-        views: saved.result_views,
-        web_search: saved.web_search,
-        disabled_mcp_tools: saved.disabled_mcp_tools.into_iter().collect(),
-    }
 }
 
 /// The meeting being recorded now, for the tools and @-mentions: its transcript so far.
@@ -511,6 +492,12 @@ impl Backend {
         if text.is_empty() {
             return Err(ApiError::new("invalid_input", "a question needs text"));
         }
+        if input.attachments.len() > MAX_ATTACHMENTS {
+            return Err(ApiError::new(
+                "invalid_input",
+                format!("A message takes at most {MAX_ATTACHMENTS} files"),
+            ));
+        }
         let (settings, providers) = self.read_settings_and_providers().await?;
         let mut chat = self.load_chat(input, &text).await?;
         for message in &mut chat.messages {
@@ -608,7 +595,9 @@ impl Backend {
             None
         };
         let personalization = read_personalization(&settings, memories);
-        let (tools, toolset, mcp_settings) = self.build_chat_tools(&chosen, &settings, memory_on).await?;
+        let (tools, toolset, mcp_settings) = self
+            .build_chat_tools(chosen.takes_tools, chosen.web_search, &settings, memory_on)
+            .await?;
         let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
         let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
             tools: &toolset,
@@ -794,9 +783,8 @@ impl Backend {
                 web_search: false,
             });
         }
-        let local = self.inner.models.list_models().await?;
         let locked = chat.find_locked_model();
-        let Some(resolved) = resolve_chat_model(settings, providers, locked.as_ref(), &local) else {
+        let Some((resolved, profile)) = self.resolve_reply_model(locked.as_ref(), settings, providers).await? else {
             let message = match locked {
                 Some(locked) => format!(
                     "This chat runs on {}, which isn't available now. Start a new chat to use another model.",
@@ -806,9 +794,7 @@ impl Backend {
             };
             return Err(ApiError::new("setup_required", message));
         };
-        self.inner.models_dev.ensure_loaded().await;
         let catalog = self.inner.models_dev.get_catalog();
-        let profile = read_profile(&catalog, &resolved.provider, &resolved.model);
         let web_tools = if read_tool_choices(settings).web_search {
             get_web_search_tools(&resolved)
         } else {
@@ -849,40 +835,70 @@ impl Backend {
         })
     }
 
-    /// The tools the reply may call, as the Tools picker and Memory say, and what the prompt says about them.
-    async fn build_chat_tools(
+    /// The model a chat's next reply runs on, with what it can do: its locked model, else the chat model setting.
+    pub(crate) async fn resolve_reply_model(
         &self,
-        chosen: &ChatModel,
+        locked: Option<&ModelRef>,
         settings: &SettingValues,
-        memory_on: bool,
-    ) -> ApiResult<(ToolRegistry, ChatToolset, roci_ai::mcp::McpSettings)> {
-        let mut toolset = ChatToolset {
-            web_search: chosen.web_search,
-            ..ChatToolset::default()
+        providers: &[roci_core::models::registry::ModelProvider],
+    ) -> ApiResult<Option<(ResolvedModel, ModelProfile)>> {
+        let local = self.inner.models.list_models().await?;
+        let Some(resolved) = resolve_chat_model(settings, providers, locked, &local) else {
+            return Ok(None);
         };
-        let mut tools = ToolRegistry::new();
-        let mcp_settings = self.inner.mcp.client.load_mcp_settings().await;
-        if !chosen.takes_tools {
-            return Ok((tools, toolset, mcp_settings));
-        }
-        let choices = read_tool_choices(settings);
-        let data = ToolData {
+        self.inner.models_dev.ensure_loaded().await;
+        let profile = read_profile(
+            &self.inner.models_dev.get_catalog(),
+            &resolved.provider,
+            &resolved.model,
+        );
+        Ok(Some((resolved, profile)))
+    }
+
+    /// generate_image on the chosen image model.
+    pub(crate) fn image_tool(&self) -> GenerateImageTool {
+        GenerateImageTool::new(Arc::new(ImageBridge(CloudImageGenerator {
+            store: self.store().clone(),
+            models_dev: self.inner.models_dev.clone(),
+        })))
+    }
+
+    /// What the built-in tools read and write through.
+    pub(crate) fn tool_data(&self, memory_on: bool) -> ToolData {
+        ToolData {
             store: self.store().clone(),
             indexer: self.inner.indexer.clone(),
             live: Some(Arc::new(LiveTail(self.inner.meeting_live.clone()))),
             memory_on,
             app_name: self.inner.app_name.clone(),
+        }
+    }
+
+    /// The tools the reply may call, as the Tools menu and Memory say, and what the prompt says about them.
+    pub(crate) async fn build_chat_tools(
+        &self,
+        takes_tools: bool,
+        web_search: bool,
+        settings: &SettingValues,
+        memory_on: bool,
+    ) -> ApiResult<(ToolRegistry, ChatToolset, roci_ai::mcp::McpSettings)> {
+        let mut toolset = ChatToolset {
+            web_search,
+            ..ChatToolset::default()
         };
+        let mut tools = ToolRegistry::new();
+        let mcp_settings = self.inner.mcp.client.load_mcp_settings().await;
+        if !takes_tools {
+            return Ok((tools, toolset, mcp_settings));
+        }
+        let choices = read_tool_choices(settings);
+        let data = self.tool_data(memory_on);
         if choices.meetings {
             tools = build_builtin_registry(&data)?;
             toolset.meetings = true;
         }
         if choices.image && has_image_model(settings) {
-            let generator = ImageBridge(CloudImageGenerator {
-                store: self.store().clone(),
-                models_dev: self.inner.models_dev.clone(),
-            });
-            tools.register_tool(Arc::new(GenerateImageTool::new(Arc::new(generator))))?;
+            tools.register_tool(Arc::new(self.image_tool()))?;
             toolset.image = true;
         }
         if choices.views {
@@ -1250,14 +1266,6 @@ enum Ending {
 
 /// A chat call's usage row, priced from models.dev.
 async fn log_chat_usage(backend: &Backend, session_id: &str, provider: &str, model: &str, usage: &TokenUsage) {
-    let core_usage = roci_ai::providers::TokenUsage {
-        input_tokens: usage.input_tokens,
-        output_tokens: usage.output_tokens,
-        total_tokens: usage.total_tokens,
-        cache_read_tokens: usage.cache_read_tokens,
-        cache_write_tokens: usage.cache_write_tokens,
-        reasoning_tokens: usage.reasoning_tokens,
-    };
     log_usage(
         backend.store(),
         &backend.inner.models_dev,
@@ -1266,7 +1274,7 @@ async fn log_chat_usage(backend: &Backend, session_id: &str, provider: &str, mod
             session_id: Some(session_id.to_string()),
             provider: Some(provider.to_string()),
             model: Some(model.to_string()),
-            usage: Some(core_usage.to_core()),
+            usage: Some(usage.to_core()),
             reasoning_tokens: usage.reasoning_tokens.map(|n| i64::try_from(n).unwrap_or(i64::MAX)),
             audio_seconds: None,
         },

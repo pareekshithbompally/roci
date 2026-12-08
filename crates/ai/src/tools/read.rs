@@ -16,9 +16,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    AgentTool, Args, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS, MeetingCitation,
-    ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line, format_tool_date,
-    meeting_not_found, more_of, ok, ok_counted, read_document, take_chars,
+    AgentTool, Args, ChatCitation, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS,
+    MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line,
+    format_tool_date, meeting_not_found, more_of, ok, ok_counted, read_document, take_chars,
 };
 use crate::Result;
 
@@ -321,7 +321,27 @@ impl ReadTool {
             lines.push(format!("{who}: {said}"));
             lines.push(String::new());
         }
-        Ok(ok_counted(lines.join("\n"), 1))
+        // An explicit read: the chat is a source of the answer, cited by its first words.
+        let excerpt = shown
+            .iter()
+            .map(|m| m.text.trim())
+            .find(|text| !text.is_empty())
+            .map(|text| take_chars(text, MAX_CITATION_EXCERPT_CHARS))
+            .unwrap_or_default();
+        let citation = ChatCitation {
+            chat_id: session.id.0.clone(),
+            chat_title: session.title.clone(),
+            excerpt,
+            score: 1.0,
+        };
+        Ok(ok(
+            lines.join("\n"),
+            ToolResultMeta {
+                result_count: Some(1),
+                chat_citations: vec![citation],
+                ..ToolResultMeta::default()
+            },
+        ))
     }
 
     // ── Document ──

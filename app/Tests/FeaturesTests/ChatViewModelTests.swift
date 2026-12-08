@@ -47,7 +47,7 @@ import UI
         #expect(reply?.text == "Found it.")
         #expect(reply?.toolCalls.first?.output?.meta?.executionMs == 12)
         #expect(reply?.toolCalls.first?.input["q"] as? String == "x")
-        #expect(reply?.sources.map(\.url) == ["https://example.com"])
+        #expect(reply?.sources.compactMap(\.webURL?.absoluteString) == ["https://example.com"])
         #expect(reply?.parts.contains(.reasoning("Looking")) == true)
     }
 

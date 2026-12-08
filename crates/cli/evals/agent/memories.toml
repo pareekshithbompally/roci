@@ -1,0 +1,7 @@
+# Synthetic memories for `roci eval`, saved once into the eval folder (save_memory).
+
+[[memory]]
+text = "Wants status updates as three short bullet points, each with an owner."
+
+[[memory]]
+text = "Is based in Bengaluru and works India hours."

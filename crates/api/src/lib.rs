@@ -4,7 +4,10 @@
 
 mod approvals;
 pub mod chat;
+mod chat_attachments;
 pub mod chat_parts;
+mod chat_tools;
+mod chat_usage;
 mod chat_wait;
 mod engine;
 mod error;
@@ -63,7 +66,10 @@ use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
+pub use chat_attachments::{AttachItem, AttachOptions, AttachmentKind};
 pub use chat_parts::{ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
+pub use chat_tools::{BuiltInTool, ChatToolsMenu, McpServerTools, McpToolSwitch};
+pub use chat_usage::{ChatUsage, ContextLevel};
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, ApprovalRequest, EventStream};
 pub use hex::HexSyncState;
@@ -92,6 +98,8 @@ pub use usage::{
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {
     pub use roci_core::events::Event;
+    pub use roci_core::library::assets::NewAsset;
+    pub use roci_core::memories::MemoryInput;
     pub use roci_core::search::SearchHit;
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
     pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
