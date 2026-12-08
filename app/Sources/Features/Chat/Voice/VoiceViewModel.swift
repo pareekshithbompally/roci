@@ -4,7 +4,7 @@ import Observation
 import UI
 
 /// Dictation, one at a time (there is one microphone): in the chat composer, where Stop and Send put the words into the
-/// chat they were started from, or anywhere on the Mac, where the system-wide shortcut starts it, the orb shows it and
+/// chat they were started from, or anywhere on the Mac, where the system-wide shortcut starts it, the HUD shows it and
 /// the words are pasted into the app it started in (`TextInserter`). Its state comes from the backend's `dictation…`
 /// events; the question when the microphone is taken is `micSwitch`.
 @Observable @MainActor
@@ -17,9 +17,9 @@ public final class VoiceViewModel {
         let then: @MainActor () async -> Void
     }
 
-    /// Which surface shows the dictation: the composer's pill, or the orb over other apps.
+    /// Which surface shows the dictation: the composer's pill, or the HUD over other apps.
     public enum Surface: Sendable {
-        case composer, orb
+        case composer, hud
     }
 
     /// Where the words go.
@@ -80,11 +80,11 @@ public final class VoiceViewModel {
 
     /// The composer's pill is up (a dictation into the chat, or its ending holding).
     public var isPillUp: Bool { isActive && surface == .composer }
-    /// The orb is up over other apps.
-    public var isOrbUp: Bool { isActive && surface == .orb }
+    /// The HUD is up over other apps.
+    public var isHUDUp: Bool { isActive && surface == .hud }
 
     /// A dictation into another app is listening or transcribing: Esc cancels it from anywhere.
-    public var isCapturingAnywhere: Bool { isCapturing && surface == .orb }
+    public var isCapturingAnywhere: Bool { isCapturing && surface == .hud }
 
     /// How the pill leaves: lifted with a sent message, else settling down.
     public var exit: VoicePill.Exit { (ending ?? (intent == .send ? .send : .box)) == .send ? .lift : .settle }
@@ -108,7 +108,7 @@ public final class VoiceViewModel {
     /// Without the access pasting needs, it asks for that instead (macOS's own request, leading to System Settings).
     public func toggleAnywhere() async {
         if isCapturing {
-            if surface == .orb { stop(.box) }
+            if surface == .hud { stop(.box) }
             return
         }
         guard let inserter else { return }
@@ -125,7 +125,7 @@ public final class VoiceViewModel {
         listen()
         holding?.cancel()
         self.destination = destination
-        if case .chat = destination { surface = .composer } else { surface = .orb }
+        if case .chat = destination { surface = .composer } else { surface = .hud }
         id = nil
         intent = .box
         ending = nil
@@ -202,7 +202,7 @@ public final class VoiceViewModel {
     /// the start again); otherwise the failure with its way out.
     private func refused(_ error: ClientError, retry: @escaping @MainActor () async -> Void) async {
         // Started from another app: the question or the failure shows in the app's window.
-        if surface == .orb { showWindow() }
+        if surface == .hud { showWindow() }
         if askToSwitch(error, then: retry) { return }
         if error.code == .micDenied, await client.getPermissionState(.microphone) == .needsRequest {
             if await system.requestAccess(.microphone) == .allowed { await retry() }

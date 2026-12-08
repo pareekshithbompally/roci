@@ -3,24 +3,34 @@ import SwiftUI
 /// Horizon, the dictation voice indicator: a full-width line that opens into ribbons as you speak (the old app's
 /// `horizon.config.ts`, value for value). Tune it here, never in `HorizonField` or `HorizonView`.
 enum Horizon {
+    // MARK: Fit
+
+    /// The line's geometry where it's drawn: its row's height (ribbons stay `rimClearance` inside it), the space kept
+    /// clear at each end, the line length the ribbon shapes are tuned for (a longer line holds more waves), and how
+    /// fast the voice travels out from the centre.
+    struct Fit {
+        let height: CGFloat
+        let rimClearance: Double
+        let endInset: Double
+        let referenceSpan: Double
+        let historySpeed: Double
+    }
+
+    /// The composer's full-width row (the old app's values).
+    static let row = Fit(height: 44, rimClearance: 5, endInset: 6, referenceSpan: 600, historySpeed: 320)
+    /// The dictation HUD's pill: a 26 pt capsule whose ~90 pt line holds about one and a half of the main ribbon's
+    /// waves, the voice travelling at Hex's scope speed (`anomalyco/hex` `src/rune_hud/dot_scope.rs`).
+    static let pill = Fit(height: 26, rimClearance: 3, endInset: 10, referenceSpan: 140, historySpeed: 150)
+
     // MARK: Tuning
 
-    /// Height of the line's row, pt; ribbons stay `rimClearance` inside it.
-    static let height: CGFloat = 44
-    static let rimClearance = 5.0
-    /// Space kept clear at each end of the line, pt.
-    static let endInset = 6.0
-    /// Line length the ribbon shapes are tuned for, pt.
-    static let referenceSpan = 600.0
-    /// Voice history travel speed from the centre, pt/s.
-    static let historySpeed = 320.0
     static let gain = 1.0
     /// Amplitude spring frequency, Hz.
     static let response = 6.5
     static let release = 0.15
-    /// Enter, exit and morph duration, s, and the enter's bounce.
-    static let transition = 0.3
-    static let bounce = 0.15
+    /// Enter, exit and morph duration, s, and the enter's bounce: the HUD's spring.
+    static let transition = Motion.Voice.morphDuration
+    static let bounce = Motion.Voice.morphBounce
     static let autoRelease = 3.0
     /// dBFS below which input never lifts the line.
     static let noiseFloor = -60.0

@@ -129,3 +129,19 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 768; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.
+- **Destinations** (Dictations, To-dos, Upcoming, Knowledge, Gallery, a meeting): one frame, `DestinationPage`, inside
+  `Page`, so every sidebar screen has the same width, header and rhythm and a new screen supplies only its rows.
+  - **Column:** centred, capped at `Layout.pageColumn` (768, the chat's), `Layout.sectionGap` (24) around it.
+    Grids (Gallery, Knowledge) take `Layout.pageWideColumn` (1040). No screen sets its own width.
+  - **No third column.** The window is sidebar + one page. A list item opens in place (it expands in its row) or
+    drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.
+  - **Title, search, actions:** the title is the toolbar's (`Page`). Search is the toolbar's own field
+    (`.searchable`); a screen's actions are toolbar buttons. Nothing of this sits inside the page.
+  - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its
+    rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.
+  - **Rows:** `PageRow`: two lines of text with a trailing figure (a time, a count), hover and selected grounds,
+    `Radius.small`. A row that opens in place shows its full content, facts and actions under the preview.
+  - **States:** loading is `PlaceholderRows`, nothing yet is `EmptyState`, a failed action is `FailureNote` at the
+    top of the column; the same on every screen.
+  - **Keys:** ↑↓ move the selection, Return opens or closes it, ⌘C copies it, Delete deletes it after a confirm. The
+    same actions are in the row's context menu.

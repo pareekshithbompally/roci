@@ -4,6 +4,11 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings.
     public static let chatColumn: CGFloat = 768
+    /// A destination's column (`DestinationPage`): the chat's, so every screen reads at the same width; grids take the
+    /// wide one. Groups sit the chat's turn gap apart.
+    public static let pageColumn: CGFloat = chatColumn
+    public static let pageWideColumn: CGFloat = 1040
+    public static let pageGroupGap: CGFloat = 32
     /// Preview canvases (#Preview traits) for whole columns and panes.
     public static let previewTall: CGFloat = 640
     public static let previewShort: CGFloat = 200
@@ -63,11 +68,12 @@ public enum Layout {
     /// The landing glow's square and blur.
     public static let glowSize: CGFloat = 352
     public static let glowBlur: CGFloat = 56
-    /// Dictating into another app: the glass orb's diameter, the Horizon line's inset from its rim, and its gap below
-    /// the menu bar.
-    public static let dictationOrb: CGFloat = 64
-    public static let dictationOrbLineInset: CGFloat = 8
-    public static let dictationOrbTop: CGFloat = 12
+    /// The dictation HUD, a glass pill under the menu bar (Hex's, `anomalyco/hex` `src/rune_hud/dot_scope.rs`): its
+    /// width while listening and while the words are worked on, its height, and its gap below the menu bar.
+    public static let dictationHUDWidth: CGFloat = 112
+    public static let dictationHUDWorkingWidth: CGFloat = 76
+    public static let dictationHUDHeight: CGFloat = 26
+    public static let dictationHUDTop: CGFloat = 8
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
     /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.

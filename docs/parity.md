@@ -608,13 +608,13 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P430 | Dictations list, newest first, grouped under Today, Yesterday, then dates; each row shows the text and time of day | Features/Dictations | todo |
-| P431 | Search dictation text ("Search dictations"; "No dictations match") | Features/Dictations | todo |
-| P432 | Mac: list beside the selected dictation, with the newest selected by default. iPhone: tap opens the detail | Features/Dictations | todo |
-| P433 | Detail: time as the title, day · length, model badge and cost badge, then the full text (selectable) | Features/Dictations | todo |
-| P434 | Copy button copies as rich text and shows a "Copied" toast | Features/Dictations | todo |
-| P435 | Delete with confirm; on failure, rolls back with "Couldn’t delete the dictation" | Features/Dictations | todo |
-| P436 | Empty state: "Dictations you make appear here." (loads up to 500) | Features/Dictations | todo |
+| P430 | Dictations list, newest first, grouped under Today, Yesterday, then dates; each row shows the text and time of day | Features/Dictations | done |
+| P431 | Search dictation text ("Search dictations"; "No dictations match") | Features/Dictations | done |
+| P432 | Mac: list beside the selected dictation, with the newest selected by default. iPhone: tap opens the detail | Features/Dictations | done (changed 2026-12-08: opens in place, no list beside a detail; docs/design-system.md §7) |
+| P433 | Detail: time as the title, day · length, model badge and cost badge, then the full text (selectable) | Features/Dictations | partial (no cost badge: the cost isn't on the dictation row) |
+| P434 | Copy button copies as rich text and shows a "Copied" toast | Features/Dictations | partial (plain text; the button's check stands for the toast) |
+| P435 | Delete with confirm; on failure, rolls back with "Couldn’t delete the dictation" | Features/Dictations | done |
+| P436 | Empty state: "Dictations you make appear here." (loads up to 500) | Features/Dictations | done |
 
 ## Import
 

@@ -30,6 +30,7 @@ public final class ShellViewModel {
     public var linkFailure: String?
     /// Dictation in the chat composer, and the one microphone-switch question for it and recording.
     public let voice: VoiceViewModel
+    public let dictations: DictationsViewModel
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel?
@@ -53,6 +54,7 @@ public final class ShellViewModel {
         self.system = system
         capabilities = client.capabilities()
         voice = VoiceViewModel(client: client, system: system, inserter: inserter)
+        dictations = DictationsViewModel(client: client)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 
@@ -353,12 +355,15 @@ public final class ShellViewModel {
             if destination == .chat(id: id) { destination = .newChat }
             await reloadHistory()
         case .notificationAnswered(_, "open", let userInfo):
-            // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`).
+            // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`, `dictation:<id>`).
             let target = userInfo["open"]?.split(separator: ":", maxSplits: 1).map(String.init) ?? []
             if target.count == 2 {
                 switch target[0] {
                 case "meeting": open(.meeting(id: target[1]))
                 case "chat": open(.chat(id: target[1]))
+                case "dictation":
+                    dictations.reveal(target[1])
+                    open(.dictations)
                 default: break
                 }
             }

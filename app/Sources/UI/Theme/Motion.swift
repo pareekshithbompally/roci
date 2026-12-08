@@ -82,11 +82,15 @@ extension Motion {
         /// The pill and the composer it stands in for cross over on this, in and out: it starts at once and lands
         /// softly.
         public static let softIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.34)
-        public static let softOutDuration = 0.26
-        public static let softOut = Animation.timingCurve(0.32, 0.72, 0, 1, duration: softOutDuration)
+        public static let softOut = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.26)
         /// A beat at the line's end (clock and buttons, a message) appearing and leaving.
         public static let fadeIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.15)
         public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.12)
+        /// The dictation HUD's one spring (Hex's `MORPH`): it comes, changes width and goes on it, with a little bounce.
+        /// Horizon's line draws out and back on the same spring.
+        public static let morphDuration = 0.3
+        public static let morphBounce = 0.15
+        public static let morph = Animation.spring(duration: morphDuration, bounce: morphBounce)
         /// Reduce Motion: the one short fade, seconds.
         public static let reducedDuration = 0.16
         public static let reduced = Animation.easeInOut(duration: reducedDuration)
@@ -123,6 +127,8 @@ extension Motion {
         public static let pillCollapsed = Pose(opacity: 0, scale: 0.97, y: 10)
         public static let pillLifted = Pose(opacity: 0, y: -16)
         public static let faded = Pose(opacity: 0)
+        /// The HUD away: shrunk into its centre and clear.
+        public static let hudHidden = Pose(opacity: 0, scale: 0.6)
         /// A beat at the line's end: in from the right, out to the left.
         public static let beatEnterFrom = Pose(opacity: 0, x: 6)
         public static let beatLeaveTo = Pose(opacity: 0, x: -4)

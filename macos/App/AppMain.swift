@@ -9,6 +9,11 @@ enum AppMain {
         if CommandLine.arguments.dropFirst().first == "mcp" {
             exit(runRelay())
         }
+        #if DEBUG
+            if CommandLine.arguments.contains("--dictation-lab") {
+                MainActor.assumeIsolated { DictationLab.run() }
+            }
+        #endif
         MacApp.main()
     }
 

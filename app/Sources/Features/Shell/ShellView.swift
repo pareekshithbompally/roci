@@ -144,7 +144,7 @@ public struct ShellView: View {
         case .library:
             EmptyState("Gallery", systemImage: "photo.on.rectangle", message: "This screen comes next.")
         case .dictations:
-            EmptyState("Dictations", systemImage: "mic", message: "This screen comes next.")
+            DictationsView(model: model.dictations)
         }
     }
 

@@ -1,10 +1,10 @@
-# Plan: Dictate anywhere — glass orb, global shortcut, paste into the active app, Dictations
+# Plan: Dictate anywhere — glass HUD, global shortcut, paste into the active app, Dictations
 
 Status: draft 2026-12-08, awaiting approval. Builds on `docs/plans/dictation.md` (session, Horizon, voice pill: done).
 Parity: P430–P436 (Dictations), P628–P629 (Accessibility row). Out of scope: hold-to-talk, Paste last dictation, iOS.
 
 ## What the user gets
-Press the shortcut in any app. A round glass orb appears under the menu bar with the Horizon line moving to your voice.
+Press the shortcut in any app. A glass pill (the HUD) appears under the menu bar with the Horizon line moving to your voice.
 Press it again and the words are pasted where your cursor was. Esc cancels. If the words can't land, nothing is lost:
 they stay on the clipboard and in Dictations, and a notification opens that dictation.
 
@@ -37,7 +37,7 @@ they stay on the clipboard and in Dictations, and a notification opens that dict
     where Accessibility was split and posting moved to System & App Protection Override. Below 27.3 the row
     isn't shown. A fresh grant may read as refused until Roci restarts (Hex's finding), so the row says so.
   - Every paste checks both before touching the clipboard; a missing one goes straight to the fallback.
-- **No literals.** Timings live once in the inserter's constants (Hex's values as the starting point), the orb's size
+- **No literals.** Timings live once in the inserter's constants (Hex's values as the starting point), the HUD's size
   and motion in `UI/Theme`, the words in one copy table.
 
 ## How Hex does it (reference: `anomalyco/hex`, MIT)
@@ -55,7 +55,7 @@ they stay on the clipboard and in Dictations, and a notification opens that dict
 ## Ownership
 | Rust (core → api → ffi) | Swift UI kit | Swift Features | macOS (`macos/`) |
 |---|---|---|---|
-| Session as now; the "Couldn't paste" notice and its kind | `DictationOrb` | `AnywhereDictation`, `Dictations` screen, permission rows | Panel, shortcut, `TextInserter`, permission checks |
+| Session as now; the "Couldn't paste" notice and its kind | `DictationHUD` | `AnywhereDictation`, `Dictations` screen, permission rows | Panel, shortcut, `TextInserter`, permission checks |
 
 ## Contract
 - api `note_dictation_unpasted(id: String)`: the notice, its title, the words' excerpt (`make_excerpt`) as its body,
@@ -76,9 +76,16 @@ they stay on the clipboard and in Dictations, and a notification opens that dict
    Settings) wherever permissions show today. The first press of the shortcut without them opens that row instead
    of starting.
 3. **Notice** (Rust): `note_dictation_unpasted`, the kind and its Settings switch.
-4. **Orb** (`UI/Components/DictationOrb.swift`): Horizon in circular glass; stages starting, recording, transcribing,
-   failed; appear and leave on `Motion.Voice`; Reduce Motion fades only. `Layout.dictationOrb` in `UI/Theme`.
-   Previews per stage, light and dark, over text so the glass shows.
+4. **HUD** (`UI/Components/DictationHUD.swift`), revised 2026-12-08 after the round orb failed (a circle starved the
+   line of width, and five uncoordinated animations fought):
+   - Hex's pill: a capsule 112 × 26 while listening, narrowing to 76 while the words are worked on.
+   - Glass: the system's clear Liquid Glass plus Apple's 35% dimming layer (`Palette.glassDimming`); nothing custom.
+   - Line: `HorizonView(size: .pill)`, its own fit (`Horizon.pill`: 26 pt row, waves sized for the short line).
+   - Motion: one spring, `Motion.Voice.morph` (Hex's `MORPH`, 0.3 s, bounce 0.15, also Horizon's): the host animates
+     `isUp` with it and orders the panel out from the animation's completion; the width follows the phase on it.
+     Reduce Motion fades only.
+   - Verified in the lab before hand-off: `Roci --dictation-lab` (debug builds) plays speak, fail and cancel takes on
+     real glass with timed voice levels and prints the HUD's rectangle for `screencapture -R`.
 5. **Panel and flow**:
    - `macos/App/DictationPanel.swift`: an `NSPanel` (`.nonactivatingPanel`, all Spaces, full-screen auxiliary,
      ignores the mouse) on the screen with the pointer, under the menu bar and clear of the notch.
@@ -92,20 +99,27 @@ they stay on the clipboard and in Dictations, and a notification opens that dict
 - **Done:** builds and tests pass. Dictating into TextEdit, Safari, Chrome, Slack, Terminal and a password field
   gives a paste or the right fallback, and the old clipboard comes back every time.
 
-## Phase 2 — Dictations (P430–P436)
-- Sidebar destination Dictations (the one P010 item it needs) and `Features/Dictations/`:
-  - **List** (P430): newest first, under Today, Yesterday, then dates; each row the text and time of day. Up to 500
-    (`list_dictations`).
-  - **Search** (P431): filters the loaded text; "Search dictations", "No dictations match".
-  - **Layout** (P432): the list beside the selected dictation, newest selected by default.
-  - **Detail** (P433): time as the title, day and length, model badge and cost badge, the full text, selectable.
-  - **Copy** (P434): rich text, with a "Copied" toast.
-  - **Delete** (P435): confirm; on failure it rolls back with "Couldn't delete the dictation".
-  - **Empty** (P436): "Dictations you make appear here."
-- The `dictation:<id>` link (the notice's click) opens Dictations with that one selected.
-- Existing components only (`Row`, list, toast, confirm); the look matches the other destinations.
-- **Tests:** grouping by day as one table, delete rollback, the link selecting its dictation. Tick P430–P436 and
-  P628–P629 in `docs/parity.md`.
+## Phase 2 — the destination frame, then Dictations (P430–P436)
+Decided 2026-12-08: every sidebar screen shares one frame (`docs/design-system.md` §7, Destinations), and Dictations is
+the first built in it. The old screen's list pane beside a detail pane (P432) is dropped: with the sidebar it made three
+columns, and a 1100 pt window left the text about 500 pt. A dictation opens in place instead.
+
+1. **Frame** (`app/Sources/UI`): `DestinationPage` (the column, gutters, groups, scroll fade, loading and failure),
+   `PageSectionLabel`, `PageRow`; `Layout.pageColumn` (768, the chat's), `Layout.pageWideColumn` (1040),
+   `Layout.pageGroupGap` (32). Previews for each, light and dark.
+2. **Dictations** (`Features/Dictations/`):
+   - **List** (P430): newest first, under Today, Yesterday, then dates; each row two lines of text and the time of
+     day. Up to 500 (`list_dictations`); new dictations appear as they're made.
+   - **Search** (P431): the toolbar's field filters the loaded text; "Search dictations", "No dictations match".
+   - **Open in place** (P432, P433): a row expands to the full text (selectable), then day · length · model, Copy
+     and Delete. ↑↓ move, Return opens or closes, ⌘C copies, Delete asks first; the same in the context menu.
+     The cost badge waits for the cost to reach `Dictation` (it isn't stored on the row).
+   - **Copy** (P434): `CopyButton`, its check standing for the "Copied" toast.
+   - **Delete** (P435): confirm; on failure it comes back with "Couldn’t delete the dictation".
+   - **Empty** (P436): "Dictations you make appear here."
+3. **Link:** the notice's `dictation:<id>` opens Dictations with that dictation open.
+- **Tests:** grouping by day as one table; delete rolls back on failure; the link opens its dictation. Tick P430–P436
+  and P628–P629 in `docs/parity.md`.
 - **Done:** builds and tests pass. A failed paste's notice opens its dictation.
 
 ## Open

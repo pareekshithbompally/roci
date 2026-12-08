@@ -145,7 +145,7 @@ import Testing
         #expect(!shell.voice.isActive)
     }
 
-    // T9: the system-wide shortcut dictates into the app in front, on the orb, not the composer's pill. Words that
+    // T9: the system-wide shortcut dictates into the app in front, on the HUD, not the composer's pill. Words that
     // can't be pasted are said to be kept; pasted ones aren't.
     @Test func anywhereDictationPastesIntoItsAppOrSaysWhereTheWordsAreKept() async {
         for outcome in [InsertOutcome.pasted, .unpasted(.notRead)] {
@@ -155,7 +155,7 @@ import Testing
             let voice = VoiceViewModel(client: client, system: PreviewSystemServices(), inserter: inserter)
             await voice.toggleAnywhere()
             await until { voice.phase == .recording && !voice.committed.isEmpty }
-            #expect(voice.isOrbUp)
+            #expect(voice.isHUDUp)
             #expect(!voice.isPillUp)
             #expect(voice.isCapturingAnywhere)
             await voice.toggleAnywhere()
