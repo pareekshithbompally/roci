@@ -5,13 +5,16 @@ use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::{self, MeetingId};
 use roci_core::models::LANGUAGE;
 use roci_core::models::registry::read_setting_values;
+use roci_core::recording::permissions::{PermissionKind, PermissionRow, find_missing_permission};
 use roci_core::settings::general::read_general;
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
 use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status, request_apple_speech_access};
 use roci_core::transcription::catalog::{
     SpeechModelOption, SpeechSources, list_speech_model_options, read_spoken_language, require_speech_selection,
 };
-use roci_core::transcription::dictation_session::{DictationIntent, DictationLevels, DictationSnapshot};
+use roci_core::transcription::dictation_session::{
+    DictationIntent, DictationLevels, DictationSnapshot, DictationStart,
+};
 use roci_core::transcription::dictations::{self, DictationId, DictationRow, DictationsListResult};
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, transcribe_meeting};
 use roci_core::transcription::pipeline::CancelToken;
@@ -20,6 +23,7 @@ use roci_core::transcription::types::SpeechSelection;
 use tokio::sync::watch;
 
 use crate::error::describe_failure;
+use crate::recording::read_permission;
 use crate::{ApiResult, Backend};
 
 impl Backend {
@@ -71,15 +75,21 @@ impl Backend {
         Ok((selection, read_spoken_language(&settings, LANGUAGE)))
     }
 
-    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads.
-    /// Refused while a recording or another dictation has the microphone (`mic_busy_meeting`, `mic_busy_dictation`),
-    /// without microphone access (`mic_denied`), or with no speech model chosen (`setup_required`). What follows arrives
-    /// as `Dictation*` events; a model that doesn't load ends it `failed`.
-    pub async fn start_dictation(&self) -> ApiResult<String> {
+    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads. A
+    /// missing microphone permission is an outcome, checked before anything is claimed. Refused while a recording or
+    /// another dictation has the microphone (`mic_busy_meeting`, `mic_busy_dictation`), or with no speech model chosen
+    /// (`setup_required`). What follows arrives as `Dictation*` events; a model that doesn't load ends it `failed`.
+    pub async fn start_dictation(&self) -> ApiResult<DictationStart> {
+        if let Some(PermissionRow { kind, state }) =
+            find_missing_permission(&[PermissionKind::Microphone], read_permission)
+        {
+            return Ok(DictationStart::MissingPermission { kind, state });
+        }
         let (selection, language) = self.read_speech_choice().await?;
         let (engines, paths) = (self.inner.engines.clone(), self.store().paths().clone());
         let load = async move { prepare_speech_job(&engines, &paths, &selection, &language).await };
-        Ok(self.inner.dictation.start_dictation(load)?.0)
+        let id = self.inner.dictation.start_dictation(load)?;
+        Ok(DictationStart::Started { id: id.0 })
     }
 
     /// Stops dictation `id`'s recording: its words are finished, kept, and end it with `intent`. Nothing for another id.

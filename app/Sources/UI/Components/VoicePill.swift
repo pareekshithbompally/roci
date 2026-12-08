@@ -67,6 +67,13 @@ public struct VoicePill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The live words' full height, measured, so their scroll view is as tall as they are up to the cap.
     @State private var liveTextHeight = Typography.spokenLineHeight
+    /// Where the live words are scrolled; false `following` while the reader has scrolled back to reread.
+    @State private var livePosition = ScrollPosition(edge: .bottom)
+    @State private var following = true
+    @State private var resuming: Task<Void, Never>?
+    /// The beat on screen as of the last change: in the render where `beat` changes it is still the old one, so the new
+    /// beat knows to wait for it to fade out first.
+    @State private var lastBeat: Beat?
 
     /// `levels`: each voice band's newest loudness, read by the line as it draws; `committed` / `tentative`: the live words, firm and still settling;
     /// `liveLost`: the live words stopped and the recording will be transcribed instead; `elapsed`: seconds recorded;
@@ -107,7 +114,7 @@ public struct VoicePill: View {
                 ZStack {
                     if isCapturing {
                         RoundButton(systemImage: "xmark", role: .cancel, help: words.cancel, action: onCancel)
-                            .transition(beatTransition)
+                            .transition(beatTransition(afterSwap: false))
                     }
                 }
                 .frame(width: Control.small, height: Control.small)
@@ -116,10 +123,11 @@ public struct VoicePill: View {
                 // The composer's control height, so the row never jumps as its end swaps.
                 ZStack(alignment: .trailing) {
                     if let beat {
-                        end(beat).id(beat).transition(beatTransition)
+                        end(beat).id(beat).transition(beatTransition(afterSwap: lastBeat != nil))
                     }
                 }
                 .frame(height: Control.small)
+                .onChange(of: beat, initial: true) { _, shown in lastBeat = shown }
             }
         }
         .padding(.horizontal, Spacing.medium)
@@ -197,16 +205,46 @@ public struct VoicePill: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { liveTextHeight = $0 }
             // Its own measured height up to the cap, never the space it's offered (an overlay offers one line).
             ScrollView { content }
+                .scrollPosition($livePosition)
                 .scrollIndicators(.never)
                 .scrollDisabled(liveTextHeight <= liveTextCap)
                 .defaultScrollAnchor(.bottom)
-                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                // Following, new words keep the end in view; scrolled back, the words hold still.
+                .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
+                .onScrollPhaseChange { old, new, context in
+                    followNewest(after: old, new, context.geometry)
+                }
                 .scrollEdgeFade()
                 .frame(height: min(liveTextHeight, liveTextCap))
         }
     }
 
     private var liveTextCap: CGFloat { Typography.spokenLineHeight * CGFloat(Motion.Voice.liveTextLines) }
+
+    /// The reader scrolling the live words: scrolled back, they hold still; left still for `Motion.Voice.resume`, or
+    /// brought back within `Motion.Voice.slack` of the end, they follow the newest again.
+    private func followNewest(after old: ScrollPhase, _ new: ScrollPhase, _ geometry: ScrollGeometry) {
+        switch new {
+        case .interacting:
+            resuming?.cancel()
+            following = false
+        case .idle where old == .interacting || old == .decelerating:
+            guard geometry.contentSize.height - geometry.visibleRect.maxY > Motion.Voice.slack else {
+                following = true
+                return
+            }
+            resuming = Task {
+                try? await Task.sleep(for: .seconds(Motion.Voice.resume))
+                guard !Task.isCancelled else { return }
+                following = true
+                withAnimation(Motion.Voice.animation(Motion.Voice.softIn, reduceMotion: reduceMotion)) {
+                    livePosition.scrollTo(edge: .bottom)
+                }
+            }
+        default:
+            break
+        }
+    }
 
     /// The words so far, the settling ones faint until capture ends; the placeholder while none have come.
     private var spoken: some View {
@@ -225,15 +263,17 @@ public struct VoicePill: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
-    /// A beat swapping at the line's end: the old fades out to the left, then the new fades in from the right.
-    private var beatTransition: AnyTransition {
-        .asymmetric(
+    /// A beat swapping at the line's end: the old fades out to the left; once it has gone (`afterSwap`), the new fades
+    /// in from the right after `controlInBeat`.
+    private func beatTransition(afterSwap: Bool) -> AnyTransition {
+        let fadeOut = reduceMotion ? Motion.Voice.reducedDuration : Motion.Voice.fadeOutDuration
+        return .asymmetric(
             insertion: AnyTransition(
                 PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.beatEnterFrom)
             )
             .animation(
                 Motion.Voice.animation(Motion.Voice.fadeIn, reduceMotion: reduceMotion)
-                    .delay(Motion.Voice.controlInBeat)),
+                    .delay((afterSwap ? fadeOut : 0) + Motion.Voice.controlInBeat)),
             removal: AnyTransition(
                 PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.beatLeaveTo)
             )

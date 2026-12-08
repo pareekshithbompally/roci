@@ -53,11 +53,16 @@ impl From<CaptureSource> for core_recording::CaptureSource {
     }
 }
 
-/// How Record went: started, or a permission is missing.
+/// How Record went: started, or a permission is missing (not asked yet, or refused).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum RecordingStart {
-    Started { meeting_id: String },
-    MissingPermission { kind: PermissionKind },
+    Started {
+        meeting_id: String,
+    },
+    MissingPermission {
+        kind: PermissionKind,
+        state: PermissionState,
+    },
 }
 
 impl From<core_recording::RecordingStart> for RecordingStart {
@@ -66,7 +71,10 @@ impl From<core_recording::RecordingStart> for RecordingStart {
             core_recording::RecordingStart::Started { meeting_id } => Self::Started {
                 meeting_id: meeting_id.0,
             },
-            core_recording::RecordingStart::MissingPermission { kind } => Self::MissingPermission { kind: kind.into() },
+            core_recording::RecordingStart::MissingPermission { kind, state } => Self::MissingPermission {
+                kind: kind.into(),
+                state: state.into(),
+            },
         }
     }
 }
@@ -361,6 +369,51 @@ pub enum DictationEnding {
     Failed,
     /// Cancelled, or stopped before the microphone delivered.
     Cancelled,
+}
+
+/// Why a dictation ended `Failed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DictationFailure {
+    /// The microphone didn't open, or stopped before it delivered.
+    MicUnavailable,
+    /// The speech model didn't load.
+    ModelUnavailable,
+    /// The words couldn't be made from what was heard.
+    TranscriptionFailed,
+}
+
+impl From<dictation_session::DictationFailure> for DictationFailure {
+    fn from(failure: dictation_session::DictationFailure) -> Self {
+        match failure {
+            dictation_session::DictationFailure::MicUnavailable => Self::MicUnavailable,
+            dictation_session::DictationFailure::ModelUnavailable => Self::ModelUnavailable,
+            dictation_session::DictationFailure::TranscriptionFailed => Self::TranscriptionFailed,
+        }
+    }
+}
+
+/// How Dictate went: started, or the microphone permission is missing (not asked yet, or refused).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum DictationStart {
+    Started {
+        id: String,
+    },
+    MissingPermission {
+        kind: PermissionKind,
+        state: PermissionState,
+    },
+}
+
+impl From<dictation_session::DictationStart> for DictationStart {
+    fn from(start: dictation_session::DictationStart) -> Self {
+        match start {
+            dictation_session::DictationStart::Started { id } => Self::Started { id },
+            dictation_session::DictationStart::MissingPermission { kind, state } => Self::MissingPermission {
+                kind: kind.into(),
+                state: state.into(),
+            },
+        }
+    }
 }
 
 impl From<dictation_session::DictationEnding> for DictationEnding {

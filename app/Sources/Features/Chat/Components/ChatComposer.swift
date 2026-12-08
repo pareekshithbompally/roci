@@ -15,31 +15,45 @@ struct ChatComposer: View {
     var voice: VoiceViewModel?
     @State private var isPickingFiles = false
     @State private var isDropTarget = false
+    /// The pill as drawn: follows `voiceUp` inside the animation whose completion says the pill has gone.
+    @State private var pillShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The pill is up in this chat's composer (only the chat that started the dictation shows it).
     private var voiceUp: Bool { voice?.isShowing(in: model) == true }
 
     /// The box never unmounts: while dictating it fades flat and the pill rises over it, the two crossing over on
-    /// `Motion.Voice.soft…`. Hidden, it takes no keys: it loses the caret and can't get it back until the pill has gone,
-    /// then the caret comes back to it.
+    /// `Motion.Voice.soft…` (the pill in on `softIn` and out on `softOut`, the box out on `softOut` and in on `softIn`).
+    /// Hidden, it takes no keys: it loses the caret and can't get it back until the pill has gone. Once the pill's
+    /// removal completes, the caret comes back and a waiting Send goes out.
     var body: some View {
         box
-            .opacity(voiceUp ? Motion.Voice.faded.opacity : Motion.Voice.settled.opacity)
+            .animation(
+                Motion.Voice.animation(
+                    voiceUp ? Motion.Voice.softOut : Motion.Voice.softIn, reduceMotion: reduceMotion)
+            ) {
+                $0.opacity(voiceUp ? Motion.Voice.faded.opacity : Motion.Voice.settled.opacity)
+            }
             .allowsHitTesting(!voiceUp)
             .accessibilityHidden(voiceUp)
             .overlay(alignment: .bottom) {
-                if let voice, voiceUp {
+                if let voice, pillShown {
                     pill(voice).transition(VoicePill.transition(exit: voice.exit, reduceMotion: reduceMotion))
                 }
             }
-            .animation(
-                Motion.Voice.animation(
-                    voiceUp ? Motion.Voice.softIn : Motion.Voice.softOut, reduceMotion: reduceMotion),
-                value: voiceUp
-            )
-            .onChange(of: voiceUp) { _, up in
-                focused = !up
+            .onChange(of: voiceUp, initial: true) { was, up in
+                if up { focused = false }
+                withAnimation(
+                    Motion.Voice.animation(up ? Motion.Voice.softIn : Motion.Voice.softOut, reduceMotion: reduceMotion),
+                    completionCriteria: .removed
+                ) {
+                    pillShown = up
+                } completion: {
+                    // Only a removal that finished with the pill still gone (it can come back up mid-exit).
+                    guard was, !up, !pillShown else { return }
+                    focused = true
+                    voice?.pillGone()
+                }
             }
             .onChange(of: focused) { _, now in
                 if now, voiceUp { focused = false }
@@ -109,7 +123,8 @@ struct ChatComposer: View {
             VoicePill(
                 phase: voice.phase, levels: voice.levels, committed: voice.committed, tentative: voice.tentative,
                 liveLost: voice.liveLost, elapsed: voice.elapsed(at: context.date), label: voice.label,
-                words: VoiceCopy.words, onCancel: voice.cancel, onStop: { voice.stop(.box) },
+                words: VoiceCopy.words(failure: voice.failureReason), onCancel: voice.cancel,
+                onStop: { voice.stop(.box) },
                 onSend: model.isStreaming ? nil : { voice.stop(.send) })
         }
         .fixedSize(horizontal: false, vertical: true)

@@ -50,7 +50,7 @@ use crate::store::Store;
 use crate::{Error, Result};
 pub(crate) use capture::{POLL_INTERVAL, To16k};
 pub(crate) use mic_holder::{Mic, MicHold, shared_mic};
-use permissions::PermissionKind;
+use permissions::{PermissionKind, PermissionState};
 use recorder::{Recorder, Sources};
 use recovery::recover_recording;
 
@@ -76,7 +76,7 @@ pub enum CaptureSource {
 
 impl CaptureSource {
     /// The permissions this source records with.
-    fn list_needed_permissions(self) -> &'static [PermissionKind] {
+    pub fn list_needed_permissions(self) -> &'static [PermissionKind] {
         match self {
             CaptureSource::System => &[PermissionKind::SystemAudio],
             CaptureSource::Microphone => &[PermissionKind::Microphone],
@@ -115,12 +115,17 @@ pub struct RecordingOptions {
     pub live_streaming: bool,
 }
 
-/// How Record went: started, or a permission is missing (no error tone; the checklist opens).
+/// How Record went: started, or a permission is missing (not asked yet, or refused; no error tone).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum RecordingStart {
-    Started { meeting_id: MeetingId },
-    MissingPermission { kind: PermissionKind },
+    Started {
+        meeting_id: MeetingId,
+    },
+    MissingPermission {
+        kind: PermissionKind,
+        state: PermissionState,
+    },
 }
 
 /// The running recording and the meeting it belongs to.
@@ -210,25 +215,21 @@ fn create_meeting_id() -> MeetingId {
     ))
 }
 
-/// Starts recording a new meeting. A missing permission is an outcome, not an error. `live`, when given, receives each
-/// source's live chunks until the recording stops (then it closes).
+/// Starts recording a new meeting; its caller has checked the permissions its source needs. `live`, when given,
+/// receives each source's live chunks until the recording stops (then it closes).
 pub async fn start_recording(
     store: &Store,
     options: RecordingOptions,
     live: Option<LiveAudioSender>,
-) -> Result<RecordingStart> {
+) -> Result<MeetingId> {
     let mic = shared_mic().claim(MicHolder::Meeting)?;
     #[cfg(not(target_os = "macos"))]
     if options.source != CaptureSource::Microphone {
         return Err(Error::InvalidInput("this device records the microphone only".into()));
     }
-    if let Some(kind) = permissions::find_missing_permission(options.source.list_needed_permissions()) {
-        return Ok(RecordingStart::MissingPermission { kind });
-    }
     let store = store.clone();
     let runtime = Handle::current();
-    let meeting_id = tokio::task::spawn_blocking(move || start_capture(&store, &runtime, options, live, mic)).await??;
-    Ok(RecordingStart::Started { meeting_id })
+    tokio::task::spawn_blocking(move || start_capture(&store, &runtime, options, live, mic)).await?
 }
 
 /// Creates the meeting, then starts capture under the recorder lock; a refused capture removes the meeting.

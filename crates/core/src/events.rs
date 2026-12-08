@@ -119,10 +119,11 @@ pub enum Event {
     },
     /// A dictation's live text stopped; its recording will be transcribed whole at Stop.
     DictationLiveLost { id: String },
-    /// A dictation ended: how, and its text (empty unless it ended `Box` or `Send`).
+    /// A dictation ended: how, why when it `Failed` (only then), and its text (empty unless it ended `Box` or `Send`).
     DictationEnded {
         id: String,
         ending: crate::transcription::dictation_session::DictationEnding,
+        failure: Option<crate::transcription::dictation_session::DictationFailure>,
         text: String,
     },
 

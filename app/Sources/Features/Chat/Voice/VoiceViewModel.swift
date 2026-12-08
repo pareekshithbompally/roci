@@ -58,6 +58,10 @@ public final class VoiceViewModel {
     public private(set) var delivered: InsertOutcome?
     /// The microphone is taken: the window asks whether to switch.
     public private(set) var micSwitch: MicSwitch?
+    /// A dictation or recording refused for a permission macOS won't ask for again: the window offers System Settings.
+    public private(set) var permissionOffer: PermissionKind?
+    /// Why the last dictation failed; nil for every other ending.
+    public private(set) var failureReason: DictationFailure?
     /// A dictation that couldn't start: the window shows it with its way out.
     public var failure: ClientError?
 
@@ -65,6 +69,8 @@ public final class VoiceViewModel {
     private var id: String?
     /// The one before it, whose paste may still be settling.
     private var lastId: String?
+    /// A start runs again after macOS's prompt: still missing then, it's offered System Settings, not prompted again.
+    private var retryingAfterPrompt = false
     /// `startDictation` hasn't answered yet: events that come before its answer wait in `early` for the id.
     private var awaitingStart = false
     private var early: [AppEvent] = []
@@ -79,6 +85,8 @@ public final class VoiceViewModel {
     /// The chat the last dictation was started from: only its composer shows the pill, through the ending's hold.
     /// Nil for a dictation into another app, which belongs to no page.
     private weak var owner: ChatViewModel?
+    /// Send's words, held until the pill has left (`pillGone`), so the message never races it.
+    private var pendingSend: (chat: ChatViewModel, text: String)?
     private var listening: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var holding: Task<Void, Never>?
@@ -94,6 +102,10 @@ public final class VoiceViewModel {
 
     /// The composer's pill is up (a dictation into the chat, or its ending holding).
     public var isPillUp: Bool { isActive && surface == .composer }
+
+    /// `chat`'s dictation is capturing (no ending yet): the chrome around its composer steps away only for this, not
+    /// for the pill's hold.
+    public func isCapturing(in chat: ChatViewModel) -> Bool { isCapturing && surface == .composer && owner === chat }
 
     /// The pill is up in `chat`'s composer: it shows only in the chat the dictation was started from.
     public func isShowing(in chat: ChatViewModel) -> Bool { isPillUp && owner === chat }
@@ -117,7 +129,7 @@ public final class VoiceViewModel {
     public var exit: VoicePill.Exit { (ending ?? (intent == .send ? .send : .box)) == .send ? .lift : .settle }
 
     /// What the pill is doing, for VoiceOver.
-    public var label: String { VoiceCopy.label(phase, ending: ending) }
+    public var label: String { VoiceCopy.label(phase, ending: ending, failure: failureReason) }
 
     /// Seconds recorded at `date`.
     public func elapsed(at date: Date) -> TimeInterval {
@@ -149,6 +161,8 @@ public final class VoiceViewModel {
 
     private func start(_ destination: Destination) async {
         guard !isCapturing else { return }
+        // A Send still waiting for the last pill to leave goes out now, before this one takes the slot.
+        pillGone()
         listen()
         holding?.cancel()
         self.destination = destination
@@ -162,6 +176,7 @@ public final class VoiceViewModel {
         id = nil
         intent = .box
         ending = nil
+        failureReason = nil
         delivered = nil
         phase = .starting
         levels.bands = []
@@ -176,7 +191,18 @@ public final class VoiceViewModel {
         attempt += 1
         let mine = attempt
         do {
-            let started = try await client.startDictation()
+            let started: String
+            switch try await client.startDictation() {
+            case .started(let id): started = id
+            case .missingPermission(let kind, let state):
+                // Nothing was claimed.
+                guard mine == attempt else { return }
+                awaitingStart = false
+                finish(.cancelled, text: "")
+                if surface == .hud { showWindow() }
+                await askForPermission(kind, state) { [weak self] in await self?.start(destination) }
+                return
+            }
             // Cancelled before the answer (or another start since): this one goes at once.
             guard mine == attempt else {
                 client.cancelDictation(id: started)
@@ -224,6 +250,11 @@ public final class VoiceViewModel {
 
     /// `chat`'s page has gone: a dictation started from it is cancelled. Leaving any other chat changes nothing.
     public func leave(_ chat: ChatViewModel) {
+        // Its page went before the pill had left: a waiting Send stays in the draft, never lost or sent elsewhere.
+        if let pending = pendingSend, pending.chat === chat {
+            pendingSend = nil
+            chat.appendDictation(pending.text)
+        }
         guard owner === chat, isCapturing else { return }
         cancel()
     }
@@ -257,31 +288,63 @@ public final class VoiceViewModel {
         await request.then()
     }
 
+    /// The composer's pill has finished leaving (its removal's completion): a waiting Send goes out now.
+    public func pillGone() {
+        guard let pending = pendingSend else { return }
+        pendingSend = nil
+        pending.chat.appendDictation(pending.text)
+        pending.chat.send()
+    }
+
     /// Cancel: nothing changes.
     public func dismissSwitch() {
         micSwitch = nil
     }
 
+    /// A dictation or recording refused because `kind` is missing: never asked, macOS's prompt, then `retry` exactly
+    /// once; refused (or still missing on that retry), the System Settings offer (`permissionOffer`). Declined at the
+    /// prompt, nothing more.
+    public func askForPermission(
+        _ kind: PermissionKind, _ state: PermissionState, retry: @escaping @MainActor () async -> Void
+    ) async {
+        if state == .needsRequest, !retryingAfterPrompt, let permission = SystemPermission(kind) {
+            guard await system.requestAccess(permission) == .allowed else { return }
+            retryingAfterPrompt = true
+            await retry()
+            retryingAfterPrompt = false
+            return
+        }
+        permissionOffer = kind
+    }
+
+    /// Open System Settings: its pane for the missing permission.
+    public func openPermissionSettings() {
+        if let pane = permissionOffer.flatMap(SystemSettingsPane.init) { system.openSettings(pane) }
+        permissionOffer = nil
+    }
+
+    /// Cancel: nothing changes.
+    public func dismissPermissionOffer() {
+        permissionOffer = nil
+    }
+
     // MARK: Endings
 
-    /// A start refused: the switch question for a taken microphone; macOS's prompt when access was never asked (then
-    /// the start again); otherwise the failure with its way out.
+    /// A start refused: the switch question for a taken microphone; otherwise the failure with its way out. (A missing
+    /// permission isn't an error: `askForPermission`.)
     private func refused(_ error: ClientError, retry: @escaping @MainActor () async -> Void) async {
         // Started from another app: the question or the failure shows in the app's window.
         if surface == .hud { showWindow() }
         if askToSwitch(error, then: retry) { return }
-        if error.code == .micDenied, await client.getPermissionState(.microphone) == .needsRequest {
-            if await system.requestAccess(.microphone) == .allowed { await retry() }
-            return
-        }
         failure = error
     }
 
-    private func finish(_ ending: DictationEnding, text: String) {
+    private func finish(_ ending: DictationEnding, failure: DictationFailure? = nil, text: String) {
         let finished = id
         lastId = id ?? lastId
         id = nil
         self.ending = ending
+        failureReason = failure
         var awaitsPaste = false
         switch ending {
         case .box, .send:
@@ -289,7 +352,8 @@ public final class VoiceViewModel {
             phase = .done
         case .empty: phase = .empty
         case .failed: phase = .failed
-        case .cancelled: break
+        // The composer's line ends on the processing teal, as a finished one does; the HUD keeps its width as it leaves.
+        case .cancelled: if surface == .composer { phase = .done }
         }
         destination = nil
         // A paste into another app holds the HUD until it's settled, then shows where the words went (`delivered`).
@@ -302,8 +366,8 @@ public final class VoiceViewModel {
     private func deliver(_ text: String, dictation: String?, send: Bool) -> Bool {
         switch destination {
         case .chat(let chat):
-            chat.appendDictation(text)
-            if send { chat.send() }
+            // Sent words wait for the pill to leave (`pillGone`); words for the box land at once.
+            if send { pendingSend = (chat, text) } else { chat.appendDictation(text) }
             return false
         case .app(let target):
             guard let inserter else { return false }
@@ -395,8 +459,8 @@ public final class VoiceViewModel {
             self.tentative = tentative
         case .dictationLiveLost:
             liveLost = true
-        case .dictationEnded(_, let ending, let text):
-            finish(ending, text: text)
+        case .dictationEnded(_, let ending, let failure, let text):
+            finish(ending, failure: failure, text: text)
         default:
             break
         }
@@ -432,12 +496,32 @@ public final class VoiceViewModel {
     }
 }
 
+extension SystemPermission {
+    /// What macOS prompts for a backend permission; nil where the app has no prompt of its own (system audio).
+    fileprivate init?(_ kind: PermissionKind) {
+        switch kind {
+        case .microphone: self = .microphone
+        case .systemAudio: return nil
+        }
+    }
+}
+
+extension SystemSettingsPane {
+    /// Where System Settings turns a backend permission on; nil where the app has no link for it (system audio).
+    init?(_ kind: PermissionKind) {
+        switch kind {
+        case .microphone: self = .microphone
+        case .systemAudio: return nil
+        }
+    }
+}
+
 extension AppEvent {
     /// The dictation an event is about; nil for every other event.
     fileprivate var dictationId: String? {
         switch self {
         case .dictationStateChanged(let id, _, _), .dictationTextChanged(let id, _, _), .dictationLiveLost(let id),
-            .dictationEnded(let id, _, _):
+            .dictationEnded(let id, _, _, _):
             id
         default: nil
         }

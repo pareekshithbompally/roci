@@ -22,13 +22,12 @@ public final class ShellViewModel {
     public private(set) var isLoadingMoreHistory = false
     public private(set) var historyError: ClientError?
     public private(set) var recorder: RecorderState = .idle
-    /// macOS refused to start a recording for this permission: the window shows the permission checklist.
-    public var missingPermission: PermissionKind?
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
     /// A link the app couldn't follow (its meeting is gone), as the sentence to show.
     public var linkFailure: String?
-    /// Dictation in the chat composer, and the one microphone-switch question for it and recording.
+    /// Dictation in the chat composer, and for it and recording the one microphone-switch question and the one
+    /// permission handler.
     public let voice: VoiceViewModel
     public let dictations: DictationsViewModel
 
@@ -246,8 +245,11 @@ public final class ShellViewModel {
             case .started(let id):
                 recorder = (try? await client.getRecorderState()) ?? recorder
                 destination = .meeting(id: id)
-            case .missingPermission(let kind):
-                missingPermission = kind
+            case .missingPermission(let kind, let state):
+                // The one permission handler, shared with dictation.
+                await voice.askForPermission(kind, state) { [weak self] in
+                    await self?.startRecording(title: title, calendarEvent: calendarEvent)
+                }
             }
         } catch let error as ClientError {
             let asked = voice.askToSwitch(error) { [weak self] in

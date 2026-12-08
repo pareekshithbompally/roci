@@ -97,7 +97,8 @@ pub mod types {
     pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
     pub use roci_core::settings::providers::ProviderUpsertInput;
     pub use roci_core::transcription::dictation_session::{
-        DictationEnding, DictationIntent, DictationLevels, DictationSnapshot, DictationState,
+        DictationEnding, DictationFailure, DictationIntent, DictationLevels, DictationSnapshot, DictationStart,
+        DictationState,
     };
     pub use roci_core::{KeychainItem, Paths};
 }
@@ -488,9 +489,27 @@ fn follow_notification_setting(store: &Store, notifications: &Arc<Notifications>
 
 #[cfg(test)]
 pub(crate) mod testing {
+    use std::cell::Cell;
     use std::path::Path;
 
+    use roci_core::recording::permissions::{PermissionKind, PermissionState};
+
     use super::{Backend, BackendConfig};
+
+    thread_local! {
+        /// How every permission stands for this test's thread (the Mac's own answer can't be set from a test).
+        static PERMISSIONS: Cell<PermissionState> = const { Cell::new(PermissionState::Ready) };
+    }
+
+    /// Every permission reads `state` on this test's thread.
+    pub(crate) fn set_permissions(state: PermissionState) {
+        PERMISSIONS.set(state);
+    }
+
+    /// The permission read Record and Dictate use in tests.
+    pub(crate) fn read_permission(_kind: PermissionKind) -> PermissionState {
+        PERMISSIONS.get()
+    }
 
     /// Waits for a follower to apply a change (it runs on its own task).
     pub(crate) async fn eventually(check: impl Fn() -> bool) -> bool {

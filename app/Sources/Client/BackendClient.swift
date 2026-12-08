@@ -73,10 +73,10 @@ public protocol BackendClient: AnyObject, Sendable {
     // MARK: Transcription
 
     func transcribeMeeting(id: String) async throws -> StepOutcome
-    /// Starts a dictation; its id, once it is `starting` and before its model loads. Throws `micBusyMeeting`,
-    /// `micBusyDictation`, `micDenied` or `setupRequired`; what follows arrives as `dictation…` events (a model that
-    /// doesn't load ends it `failed`).
-    func startDictation() async throws -> String
+    /// Starts a dictation: its id, once it is `starting` and before its model loads, or the missing microphone
+    /// permission. Throws `micBusyMeeting`, `micBusyDictation` or `setupRequired`; what follows arrives as `dictation…`
+    /// events (a model that doesn't load ends it `failed`).
+    func startDictation() async throws -> DictationStart
     /// Stops dictation `id`'s recording: its words are finished, kept, and end it with `intent`. Nothing for another id.
     func stopDictation(id: String, intent: DictationIntent)
     /// Ends dictation `id` at once; nothing is kept. Nothing for another id.

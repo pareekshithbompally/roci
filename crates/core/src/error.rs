@@ -59,9 +59,6 @@ pub enum Error {
     /// The microphone is taken: a recording and a dictation never run together. Its code names the holder.
     #[error("microphone busy: {0:?}")]
     MicBusy(MicHolder),
-    /// The app may not use the microphone (not asked yet, or refused).
-    #[error("microphone access not granted")]
-    MicDenied,
     #[error("cancelled")]
     Cancelled,
     #[error("{0}")]
@@ -89,7 +86,6 @@ impl Error {
             Error::SetupRequired { .. } => "setup_required",
             Error::MicBusy(MicHolder::Meeting) => "mic_busy_meeting",
             Error::MicBusy(MicHolder::Dictation) => "mic_busy_dictation",
-            Error::MicDenied => "mic_denied",
             Error::Cancelled => "cancelled",
             Error::Internal(_) => "internal",
         }

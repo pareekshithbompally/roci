@@ -11,8 +11,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use roci_api::types::{
-    ChatTool, DefaultModelsChange, DictationEnding, DictationIntent, Event, ItemFilter, ItemKind, KeychainItem, Paths,
-    ProviderUpsertInput,
+    ChatTool, DefaultModelsChange, DictationEnding, DictationIntent, DictationStart, Event, ItemFilter, ItemKind,
+    KeychainItem, Paths, ProviderUpsertInput,
 };
 use roci_api::{AddServerOutcome, ApiError, ApiEvent, Backend, BackendConfig, ChatEvent, ChatInput, ToolState};
 
@@ -247,15 +247,20 @@ async fn list_meetings(backend: &Backend, limit: u32) -> Result<(), ApiError> {
 /// Dictates for `seconds`, then stops for the box; prints each dictation event until it ends, then its text.
 async fn run_dictate(backend: &Backend, seconds: u64) -> Result<(), ApiError> {
     let mut events = backend.subscribe_events();
-    let id = backend.start_dictation().await?;
+    let id = match backend.start_dictation().await? {
+        DictationStart::Started { id } => id,
+        DictationStart::MissingPermission { kind, state } => {
+            return Err(ApiError::new("unavailable", format!("{kind:?} permission: {state:?}")));
+        }
+    };
     let stop = tokio::time::sleep(std::time::Duration::from_secs(seconds));
     tokio::pin!(stop);
     loop {
         tokio::select! {
             () = &mut stop, if !stop.is_elapsed() => backend.stop_dictation(id.clone(), DictationIntent::Box),
             event = events.next_event() => match event {
-                Some(ApiEvent::Core { event: Event::DictationEnded { ending, text, .. } }) => {
-                    eprintln!("ended: {ending:?}");
+                Some(ApiEvent::Core { event: Event::DictationEnded { ending, failure, text, .. } }) => {
+                    eprintln!("ended: {ending:?} {failure:?}");
                     if matches!(ending, DictationEnding::Failed) {
                         return Err(ApiError::new("internal", "the dictation failed"));
                     }

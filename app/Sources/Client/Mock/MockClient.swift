@@ -525,10 +525,9 @@ public final class MockClient: BackendClient {
         if store.withLock({ $0.dictationId != nil && $0.dictationState != .transcribing }) {
             throw ClientError(code: .micBusyDictation, detail: "a dictation has the microphone")
         }
-        let refused = store.withLock { state -> PermissionKind? in
-            PermissionKind.allCases.first { state.permissions[$0] != .ready }
+        if let (kind, state) = store.withLock({ $0.missingPermission(PermissionKind.allCases) }) {
+            return .missingPermission(kind: kind, state: state)
         }
-        if let refused { return .missingPermission(refused) }
         let id = UUID().uuidString
         let now = Date()
         store.withLock { state in
@@ -609,19 +608,20 @@ public final class MockClient: BackendClient {
 
     /// A scripted dictation, in the real backend's order: `starting` (then the answer, held while
     /// `dictationHoldsStart`), `recording`, the script's band frames on `dictationLevels()`, its words; Stop and Cancel
-    /// name it and end it. Knobs: `dictationStaysStarting`, `dictationLosesLive`, `dictationFails`,
+    /// name it and end it. Knobs: `permissions`, `dictationStaysStarting`, `dictationLosesLive`, `dictationFails`,
     /// `dictationWaitsInTranscribing`.
-    public func startDictation() async throws -> String {
+    public func startDictation() async throws -> DictationStart {
         try enter()
+        // The permission is checked before anything is claimed, as the backend does.
+        if let (kind, state) = store.withLock({ $0.missingPermission([.microphone]) }) {
+            return .missingPermission(kind: kind, state: state)
+        }
         let started = store.withLock { state -> Result<(id: String, holds: Bool), ClientError> in
             if state.recorder.meetingId != nil {
                 return .failure(ClientError(code: .micBusyMeeting, detail: "a recording has the microphone"))
             }
             if state.dictationId != nil {
                 return .failure(ClientError(code: .micBusyDictation, detail: "a dictation has the microphone"))
-            }
-            if state.permissions[.microphone] != .ready {
-                return .failure(ClientError(code: .micDenied, detail: "microphone access not granted"))
             }
             let id = UUID().uuidString
             state.dictationId = id
@@ -638,7 +638,7 @@ public final class MockClient: BackendClient {
             state.dictationChangedAt = Date()
             return (state.dictationBands, state.dictationText, state.dictationLosesLive)
         }
-        guard let script else { return id }
+        guard let script else { return .started(id: id) }
         send(.dictationStateChanged(id: id, state: .recording, changedAt: Date()))
         for frame in script.bands where frame.count == 3 {
             sendLevels(DictationLevels(id: id, low: frame[0], middle: frame[1], high: frame[2]))
@@ -648,7 +648,7 @@ public final class MockClient: BackendClient {
         } else if !script.text.isEmpty {
             send(.dictationTextChanged(id: id, committed: script.text, tentative: ""))
         }
-        return id
+        return .started(id: id)
     }
 
     /// Lets a held `startDictation` answer (`dictationHoldsStart`); a release before it waits lets it through.
@@ -665,7 +665,7 @@ public final class MockClient: BackendClient {
 
     public func stopDictation(id: String, intent: DictationIntent) {
         log()
-        enum Stop { case cancelled, transcribing(ends: DictationEnding?, text: String) }
+        enum Stop { case cancelled, transcribing(ends: DictationEnding?, failure: DictationFailure?, text: String) }
         let stopped = store.withLock { state -> Stop? in
             guard state.dictationId == id, state.dictationState != .transcribing else { return nil }
             // Stopped before the microphone delivered: it's cancelled.
@@ -675,22 +675,22 @@ public final class MockClient: BackendClient {
             }
             state.dictationState = .transcribing
             state.dictationChangedAt = Date()
-            if state.dictationWaitsInTranscribing { return .transcribing(ends: nil, text: "") }
+            if state.dictationWaitsInTranscribing { return .transcribing(ends: nil, failure: nil, text: "") }
             state.dictationId = nil
-            if state.dictationFails { return .transcribing(ends: .failed, text: "") }
+            if let failure = state.dictationFails { return .transcribing(ends: .failed, failure: failure, text: "") }
             let text = state.dictationText
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return .transcribing(ends: .empty, text: "")
+                return .transcribing(ends: .empty, failure: nil, text: "")
             }
             state.dictations[id] = Dictation(id: id, text: text, createdAt: Date())
-            return .transcribing(ends: intent == .box ? .box : .send, text: text)
+            return .transcribing(ends: intent == .box ? .box : .send, failure: nil, text: text)
         }
         switch stopped {
         case nil: return
-        case .cancelled: send(.dictationEnded(id: id, ending: .cancelled, text: ""))
-        case .transcribing(let ending, let text):
+        case .cancelled: send(.dictationEnded(id: id, ending: .cancelled, failure: nil, text: ""))
+        case .transcribing(let ending, let failure, let text):
             send(.dictationStateChanged(id: id, state: .transcribing, changedAt: Date()))
-            if let ending { send(.dictationEnded(id: id, ending: ending, text: text)) }
+            if let ending { send(.dictationEnded(id: id, ending: ending, failure: failure, text: text)) }
         }
     }
 
@@ -701,7 +701,7 @@ public final class MockClient: BackendClient {
             state.dictationId = nil
             return true
         }
-        if cancelled { send(.dictationEnded(id: id, ending: .cancelled, text: "")) }
+        if cancelled { send(.dictationEnded(id: id, ending: .cancelled, failure: nil, text: "")) }
     }
 
     public func getDictationState() async -> DictationSnapshot? {

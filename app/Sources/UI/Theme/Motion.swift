@@ -87,7 +87,8 @@ extension Motion {
         public static let softOut = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.26)
         /// A beat at the line's end (clock and buttons, a message) appearing and leaving.
         public static let fadeIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.15)
-        public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.12)
+        public static let fadeOutDuration = 0.12
+        public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: fadeOutDuration)
         /// The dictation HUD's one spring (Hex's `MORPH`): it comes, changes width and goes on it, with a little bounce.
         /// Horizon's line draws out and back on the same spring.
         public static let morphDuration = 0.3
@@ -156,5 +157,9 @@ extension Motion {
 
         /// The live words show at most this many lines, the oldest fading out at the top.
         public static let liveTextLines = 6
+        /// Scrolled back to reread, the live words hold still; left still this long (seconds), or brought back within
+        /// `slack` (points) of the end, they follow the newest words again.
+        public static let resume: TimeInterval = 2
+        public static let slack: CGFloat = 8
     }
 }

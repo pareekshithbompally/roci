@@ -106,17 +106,25 @@ public struct ShellView: View {
             Text(request.reason)
         }
         .alert(
+            VoiceCopy.permissionTitle,
+            isPresented: Binding(
+                get: { model.voice.permissionOffer != nil }, set: { if !$0 { model.voice.dismissPermissionOffer() } }),
+            presenting: model.voice.permissionOffer
+        ) { kind in
+            if SystemSettingsPane(kind) != nil {
+                Button(VoiceCopy.openSystemSettings) { model.voice.openPermissionSettings() }
+            }
+            Button("Cancel", role: .cancel) { model.voice.dismissPermissionOffer() }
+        } message: { kind in
+            Text(VoiceCopy.permissionMessage(kind))
+        }
+        .alert(
             VoiceCopy.startFailed,
             isPresented: Binding(get: { model.voice.failure != nil }, set: { if !$0 { model.voice.failure = nil } }),
             presenting: model.voice.failure
         ) { failure in
-            switch failure.recovery {
-            case .openSettings(let pane):
+            if case .openSettings(let pane) = failure.recovery {
                 Button(VoiceCopy.openSettings) { model.openSettings(pane) }
-            default:
-                if failure.code == .micDenied {
-                    Button(VoiceCopy.openSystemSettings) { model.system.openSettings(.microphone) }
-                }
             }
             Button("OK", role: .cancel) {}
         } message: { failure in

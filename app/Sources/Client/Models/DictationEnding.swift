@@ -6,7 +6,8 @@ public enum DictationEnding: String, Sendable, Hashable, CaseIterable {
     case send
     /// Nothing was said.
     case empty
-    /// The microphone never delivered, or transcription failed.
+    /// The model didn't load, the microphone never delivered, or transcription failed (its `DictationFailure` says
+    /// which).
     case failed
     /// Cancelled, or stopped before the microphone delivered.
     case cancelled

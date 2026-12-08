@@ -1,5 +1,5 @@
 public enum RecordingStart: Sendable, Hashable {
     case started(meetingId: String)
-    /// macOS refused: the app shows the permission checklist for `kind`.
-    case missingPermission(PermissionKind)
+    /// A permission the recording needs is missing: not asked yet, or refused.
+    case missingPermission(kind: PermissionKind, state: PermissionState)
 }

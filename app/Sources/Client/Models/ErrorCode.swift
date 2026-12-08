@@ -25,8 +25,6 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case micBusyMeeting = "mic_busy_meeting"
     /// A dictation has the microphone.
     case micBusyDictation = "mic_busy_dictation"
-    /// The app may not use the microphone.
-    case micDenied = "mic_denied"
     /// A code this app doesn't know yet: treated as `internal`.
     case unknown
 }

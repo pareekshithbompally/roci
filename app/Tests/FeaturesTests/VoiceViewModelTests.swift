@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Testing
+import UI
 
 @testable import Features
 
@@ -31,14 +32,18 @@ import Testing
         #expect(voice.committed == "Dictated text")
     }
 
-    // T2
-    @Test func sendSendsTheDraftWithTheWords() async {
+    // T2 (F9): Send sends the draft with the words only once the pill reports it has gone, so the message never
+    // races the pill.
+    @Test func sendWaitsForThePillToLeave() async {
         let (voice, chat) = await recording(MockClient())
         voice.stop(.send)
         #expect(voice.exit == .lift)
         await until { voice.ending != nil }
         #expect(voice.ending == .send)
         #expect(!voice.isActive)
+        #expect(chat.turns.isEmpty, "nothing is sent while the pill is leaving")
+        #expect(chat.draft == "Hi")
+        voice.pillGone()
         #expect(chat.turns.first?.text == "Hi Dictated text")
         #expect(chat.draft.isEmpty)
     }
@@ -58,7 +63,9 @@ import Testing
             await until { voice.phase == .recording }
             let id = client.state.dictationId
             voice.stop(.send)
-            if ending == .failed, let id { client.send(.dictationEnded(id: id, ending: .failed, text: "")) }
+            if ending == .failed, let id {
+                client.send(.dictationEnded(id: id, ending: .failed, failure: .transcriptionFailed, text: ""))
+            }
             await until { voice.ending != nil }
             #expect(voice.ending == ending)
             #expect(voice.phase == (ending == .empty ? .empty : .failed))
@@ -68,14 +75,15 @@ import Testing
         }
     }
 
-    // T4
-    @Test func cancelLeavesTheDraftUntouched() async {
+    // T4 (F10): a cancel leaves the draft untouched and ends the line on the processing stage.
+    @Test func cancelLeavesTheDraftUntouchedAndEndsOnProcessing() async {
         let client = MockClient()
         let (voice, chat) = await recording(client)
         voice.cancel()
         await until { client.state.dictationId == nil }
         #expect(!voice.isActive)
         #expect(voice.ending == .cancelled)
+        #expect(HorizonView.Stage(voice.phase) == .processing)
         #expect(chat.draft == "Hi")
     }
 
@@ -100,7 +108,7 @@ import Testing
         client.update { $0.dictationHoldsStart = false }
         let (other, _) = await recording(client)
         client.send(.dictationTextChanged(id: "foreign", committed: "Not mine", tentative: ""))
-        client.send(.dictationEnded(id: "foreign", ending: .box, text: "Not mine"))
+        client.send(.dictationEnded(id: "foreign", ending: .box, failure: nil, text: "Not mine"))
         await until { false }
         #expect(other.committed == "Dictated text")
         #expect(other.ending == nil)
@@ -116,7 +124,7 @@ import Testing
         voice.stop(.box)
         await until { voice.phase == .transcribing }
         voice.cancel()
-        if let id { client.send(.dictationEnded(id: id, ending: .box, text: "late")) }
+        if let id { client.send(.dictationEnded(id: id, ending: .box, failure: nil, text: "late")) }
         await until { false }
         #expect(!voice.isActive)
         #expect(voice.ending == .cancelled)
@@ -157,7 +165,7 @@ import Testing
         await until { false }
         #expect(!shell.voice.isActive)
         #expect(client.state.recorder.meetingId == nil, "no start before the dictation's Ended")
-        if let id { client.send(.dictationEnded(id: id, ending: .cancelled, text: "")) }
+        if let id { client.send(.dictationEnded(id: id, ending: .cancelled, failure: nil, text: "")) }
         await switching.value
         #expect(client.state.recorder.meetingId != nil)
     }
@@ -262,5 +270,54 @@ import Testing
         await until { voice.ending != nil }
         #expect(voice.ending == .failed)
         #expect(voice.phase == .failed)
+    }
+
+    // T15 (F7): a failed ending says why, in the pill and in its label (the HUD's).
+    @Test func aFailedEndingShowsItsReason() async {
+        let client = MockClient()
+        client.update { $0.dictationFails = .micUnavailable }
+        let (voice, _) = await recording(client)
+        voice.stop(.box)
+        await until { voice.ending != nil }
+        #expect(voice.ending == .failed)
+        #expect(voice.failureReason == .micUnavailable)
+        #expect(VoiceCopy.words(failure: voice.failureReason).failed == VoiceCopy.failed(.micUnavailable))
+        #expect(voice.label == VoiceCopy.failed(.micUnavailable))
+        #expect(VoiceCopy.failed(.micUnavailable) != VoiceCopy.failed(.transcriptionFailed))
+    }
+
+    // T16 (F8): dictation and recording refused for a permission reach the one handler. Never asked: macOS's prompt,
+    // then exactly one retry (still missing, the offer, no second prompt). Refused: no prompt, the System Settings
+    // offer, which opens the microphone pane.
+    @Test func aMissingPermissionPromptsOnceThenOffersSystemSettings() async {
+        let client = MockClient()
+        let system = PreviewSystemServices()
+        let shell = ShellViewModel(client: client, appName: "App", system: system)
+        let chat = ChatViewModel(client: client)
+        func calls(_ name: String) -> Int { client.state.calls.filter { $0 == name }.count }
+
+        client.update { $0.permissions[.microphone] = .needsRequest }
+        for (start, name) in [
+            ({ await shell.voice.start(into: chat) }, "startDictation"),
+            ({ await shell.toggleRecording() }, "startRecording"),
+        ] as [(() async -> Void, String)] {
+            system.permissions[.microphone] = .askable
+            await start()
+            #expect(system.permissions[.microphone] == .allowed, "macOS's prompt was shown for \(name)")
+            #expect(calls(name) == 2, "exactly one retry of \(name)")
+            #expect(shell.voice.permissionOffer == .microphone)
+            shell.voice.dismissPermissionOffer()
+        }
+
+        client.update { $0.permissions[.microphone] = .needsSettings }
+        system.permissions[.microphone] = .askable
+        await shell.voice.start(into: chat)
+        await shell.toggleRecording()
+        #expect(system.permissions[.microphone] == .askable, "no prompt once refused")
+        #expect(calls("startDictation") == 3 && calls("startRecording") == 3)
+        #expect(shell.voice.permissionOffer == .microphone)
+        shell.voice.openPermissionSettings()
+        #expect(system.opened == [.microphone])
+        #expect(shell.voice.permissionOffer == nil)
     }
 }

@@ -66,8 +66,9 @@ public struct MockState: Sendable {
     public var dictationStaysStarting = false
     /// The live text is lost once it records (`dictationLiveLost`).
     public var dictationLosesLive = false
-    /// Its words fail to come back: Stop ends it `failed`.
-    public var dictationFails = false
+    /// Why its words fail to come back: Stop ends it `failed` with this reason; nil, they come back.
+    public var dictationFails: DictationFailure?
+    /// How each permission stands: one that isn't `ready` makes Record and Dictate answer `missingPermission`.
     public var permissions: [PermissionKind: PermissionState] = [.microphone: .ready, .systemAudio: .ready]
     public var notificationStatus: NotificationStatus = .authorized
     public var liveDraft = LiveDraft(meetingId: nil, entries: [], live: false, reason: "", partial: [])
@@ -87,6 +88,11 @@ public struct MockState: Sendable {
 }
 
 extension MockState {
+    /// The first of `kinds` that isn't ready, and how it stands.
+    func missingPermission(_ kinds: [PermissionKind]) -> (PermissionKind, PermissionState)? {
+        kinds.lazy.map { ($0, permissions[$0] ?? .needsRequest) }.first { $0.1 != .ready }
+    }
+
     /// Changes a stored provider row (cloud or server), keeping the rest of it; a provider not listed gets a row.
     mutating func editProvider(_ provider: String, _ edit: (inout ProviderSetting) -> Void) {
         if let i = providerSettings.providers.firstIndex(where: { $0.provider == provider }) {

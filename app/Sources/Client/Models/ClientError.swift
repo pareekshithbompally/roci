@@ -54,8 +54,6 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .cancelled: String(localized: "Stopped.")
         case .micBusyMeeting: String(localized: "A recording is using the microphone.")
         case .micBusyDictation: String(localized: "A dictation is using the microphone.")
-        case .micDenied:
-            String(localized: "Allow microphone access in System Settings › Privacy & Security › Microphone.")
         case .conflict, .constraint, .invalidInput, .database, .io, .internal, .unknown:
             String(localized: "Something went wrong.")
         }
@@ -81,7 +79,7 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .keychain: return .allowKeychain
         case .contextTooLong, .toolFailed, .unavailable, .invalidAddress, .needsHttps, .notFound, .conflict,
             .constraint, .invalidInput, .database,
-            .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation, .micDenied:
+            .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation:
             return .none
         }
     }

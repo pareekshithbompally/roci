@@ -52,8 +52,9 @@ extension AppEvent {
         case .dictationTextChanged(let id, let committed, let tentative):
             self = .dictationTextChanged(id: id, committed: committed, tentative: tentative)
         case .dictationLiveLost(let id): self = .dictationLiveLost(id: id)
-        case .dictationEnded(let id, let ending, let text):
-            self = .dictationEnded(id: id, ending: DictationEnding(ending), text: text)
+        case .dictationEnded(let id, let ending, let failure, let text):
+            self = .dictationEnded(
+                id: id, ending: DictationEnding(ending), failure: failure.map(DictationFailure.init), text: text)
         case .speechChunkStarted(let requestId, let index, let text):
             self = .speechChunkStarted(requestId: requestId, index: Int(index), text: text)
         case .speechFinished(let requestId): self = .speechFinished(requestId: requestId)

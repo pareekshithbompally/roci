@@ -87,7 +87,10 @@
             await voice.toggleAnywhere()
             try? await Task.sleep(for: .seconds(working))
             client.update { $0.dictationId = nil }
-            client.send(.dictationEnded(id: id, ending: ending, text: ending == .box ? "Dictated text" : ""))
+            client.send(
+                .dictationEnded(
+                    id: id, ending: ending, failure: ending == .failed ? .transcriptionFailed : nil,
+                    text: ending == .box ? "Dictated text" : ""))
         }
 
         /// A voice's loudness at `time` s, dBFS: phrases of syllables and pauses (Hex's `DotScopeSimulation.demoLoudness`).

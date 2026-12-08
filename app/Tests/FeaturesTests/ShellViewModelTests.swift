@@ -26,15 +26,6 @@ import Testing
         #expect(client.state.calls.contains("stopRecording"))
     }
 
-    @Test func refusedRecordingAsksForThePermission() async {
-        let client = MockClient()
-        client.update { $0.permissions[.microphone] = .needsRequest }
-        let model = ShellViewModel(client: client, appName: "App")
-        await model.toggleRecording()
-        #expect(model.missingPermission == .microphone)
-        #expect(model.destination == .newChat)
-    }
-
     @Test func deletingTheOpenMeetingLeavesIt() async {
         let client = MockClient.demo()
         let model = ShellViewModel(client: client, appName: "App")

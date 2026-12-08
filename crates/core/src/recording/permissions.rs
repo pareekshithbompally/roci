@@ -54,12 +54,20 @@ pub fn get_permission_state(kind: PermissionKind) -> PermissionState {
     system::get_permission_state(kind)
 }
 
-/// The first of `needs` a recording lacks now, in checklist order.
-pub fn find_missing_permission(needs: &[PermissionKind]) -> Option<PermissionKind> {
+/// The first of `needs` that isn't ready as `read` tells it (`get_permission_state`, or a test's), in checklist order,
+/// and how it stands.
+pub fn find_missing_permission(
+    needs: &[PermissionKind],
+    read: impl Fn(PermissionKind) -> PermissionState,
+) -> Option<PermissionRow> {
     PermissionKind::ALL
         .into_iter()
         .filter(|kind| needs.contains(kind))
-        .find(|kind| get_permission_state(*kind) != PermissionState::Ready)
+        .map(|kind| PermissionRow {
+            kind,
+            state: read(kind),
+        })
+        .find(|row| row.state != PermissionState::Ready)
 }
 
 /// Whether system audio uses the display-independent process tap (System Audio Recording granted, or unknowable).

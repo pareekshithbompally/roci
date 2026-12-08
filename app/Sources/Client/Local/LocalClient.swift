@@ -267,8 +267,8 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { StepOutcome(try await backend.transcribeMeeting(id: id)) }
     }
 
-    @concurrent public func startDictation() async throws -> String {
-        try await ClientError.mapping { try await backend.startDictation() }
+    @concurrent public func startDictation() async throws -> DictationStart {
+        try await ClientError.mapping { DictationStart(try await backend.startDictation()) }
     }
 
     /// Called in place (it only signals the dictation), so a Stop and a Cancel arrive in the order they were made.

@@ -9,23 +9,45 @@ enum VoiceCopy {
     static let switchMic = String(localized: "Switch")
     static let openSettings = String(localized: "Open Settings")
     static let openSystemSettings = String(localized: "Open System Settings")
+    static let permissionTitle = String(localized: "Allow Access in System Settings")
     /// The HUD's note when words dictated into another app couldn't be pasted.
     static let kept = String(localized: "Copied · in Dictations")
 
-    static let words = VoicePill.Words(
-        placeholder: String(localized: "Listening…"), transcribing: String(localized: "Transcribing…"),
-        failed: String(localized: "Couldn’t transcribe"), empty: String(localized: "Didn’t catch anything"),
-        liveLost: String(localized: "Live text stopped — the recording will be transcribed"),
-        cancel: String(localized: "Cancel voice input"), stop: String(localized: "Stop and put the words in the box"),
-        send: String(localized: "Send"))
+    /// The pill's words; a failure says its reason.
+    static func words(failure: DictationFailure?) -> VoicePill.Words {
+        VoicePill.Words(
+            placeholder: String(localized: "Listening…"), transcribing: String(localized: "Transcribing…"),
+            failed: failed(failure), empty: String(localized: "Didn’t catch anything"),
+            liveLost: String(localized: "Live text stopped — the recording will be transcribed"),
+            cancel: String(localized: "Cancel voice input"),
+            stop: String(localized: "Stop and put the words in the box"), send: String(localized: "Send"))
+    }
+
+    /// Why a dictation failed, in one sentence. Nil: an ending the app missed (a lagged event stream).
+    static func failed(_ failure: DictationFailure?) -> String {
+        switch failure {
+        case .micUnavailable: String(localized: "Couldn’t open the microphone")
+        case .modelUnavailable: String(localized: "Couldn’t load the speech model")
+        case .transcriptionFailed, nil: String(localized: "Couldn’t transcribe")
+        }
+    }
+
+    /// Why a dictation or recording can't start, and where to turn it on.
+    static func permissionMessage(_ kind: PermissionKind) -> String {
+        switch kind {
+        case .microphone: String(localized: "Turn on Microphone access for this app in Privacy & Security.")
+        case .systemAudio:
+            String(localized: "Turn on System Audio Recording access for this app in Privacy & Security.")
+        }
+    }
 
     /// What the pill is doing, for VoiceOver: by phase while capturing, then by how it ended.
-    static func label(_ phase: VoicePill.Phase, ending: DictationEnding?) -> String {
+    static func label(_ phase: VoicePill.Phase, ending: DictationEnding?, failure: DictationFailure?) -> String {
         switch ending {
         case .box: return String(localized: "Transcribed")
         case .send: return String(localized: "Sent")
         case .empty: return String(localized: "Nothing heard")
-        case .failed: return String(localized: "Transcription failed")
+        case .failed: return failed(failure)
         case .cancelled: return String(localized: "Cancelled")
         case nil: break
         }

@@ -7,7 +7,9 @@ use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::calendar_meta::make_calendar_meta;
 use roci_core::meetings::steps::Step;
-use roci_core::recording::permissions::{PermissionKind, PermissionState, get_permission_state};
+use roci_core::recording::permissions::{
+    PermissionKind, PermissionRow, PermissionState, find_missing_permission, get_permission_state,
+};
 use roci_core::recording::{self, CaptureSource, MeetingSource, RecorderState, RecordingOptions, RecordingStart};
 use roci_core::settings::general::{Transcribe, read_general};
 use roci_core::settings::read_settings;
@@ -16,6 +18,12 @@ use roci_core::transcription::meeting_live::{ChunkTranscriber, JobTranscriber, L
 use serde::Deserialize;
 
 use crate::{ApiResult, Backend};
+
+#[cfg(test)]
+pub(crate) use crate::testing::read_permission;
+/// How a permission stands now, as Record and Dictate check it: the system's answer (a test's, in tests).
+#[cfg(not(test))]
+pub(crate) use roci_core::recording::permissions::get_permission_state as read_permission;
 
 /// What Record needs.
 #[derive(Debug, Clone, Deserialize)]
@@ -57,9 +65,14 @@ impl Backend {
 
     /// Starts recording a new meeting (capturing `input.source`, else Settings › General's). While Transcribe is Live
     /// and a speech model can run, its live audio is transcribed as it is recorded (frames for a model that streams,
-    /// chunks otherwise). A missing permission is an outcome, not an error.
+    /// chunks otherwise). A missing permission is an outcome, not an error, checked before anything is claimed.
     pub async fn start_recording(&self, input: RecordInput) -> ApiResult<RecordingStart> {
         let plan = self.read_recording_plan(input.source).await?;
+        if let Some(PermissionRow { kind, state }) =
+            find_missing_permission(plan.source.list_needed_permissions(), read_permission)
+        {
+            return Ok(RecordingStart::MissingPermission { kind, state });
+        }
         let live = &self.inner.meeting_live;
         let transcriber: Option<Arc<dyn ChunkTranscriber>> = if plan.transcribe.is_live() {
             match self.prepare_speech_job().await {
@@ -101,12 +114,12 @@ impl Backend {
         };
         let started = recording::start_recording(self.store(), options, sender).await;
         match (&started, transcriber, receiver) {
-            (Ok(RecordingStart::Started { meeting_id }), Some(transcriber), Some(receiver)) => {
+            (Ok(meeting_id), Some(transcriber), Some(receiver)) => {
                 live.start_live_transcript(meeting_id.as_str(), transcriber, receiver, streaming);
             }
             _ => live.release_live_streams(),
         }
-        Ok(started?)
+        Ok(RecordingStart::Started { meeting_id: started? })
     }
 
     /// Stops the recording; returns its meeting's id (None when none was running). Then, as before: with an in-call
@@ -186,5 +199,44 @@ impl Backend {
 
     pub fn get_permission_state(&self, kind: PermissionKind) -> PermissionState {
         get_permission_state(kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use roci_core::recording::is_recording;
+    use roci_core::transcription::dictation_session::DictationStart;
+
+    use super::*;
+    use crate::testing::{set_permissions, start_test_backend};
+
+    // T1 (B10): a microphone not asked for yet or refused comes back from Dictate and Record as the same missing
+    // permission with how it stands, before anything is claimed or any id made (the app couldn't tell asking from
+    // System Settings, and a refused dictation still took the microphone).
+    #[tokio::test]
+    async fn a_missing_microphone_permission_starts_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_test_backend(dir.path()).await;
+        for state in [PermissionState::NeedsRequest, PermissionState::NeedsSettings] {
+            set_permissions(state);
+            let kind = PermissionKind::Microphone;
+            assert_eq!(
+                backend.start_dictation().await.unwrap(),
+                DictationStart::MissingPermission { kind, state }
+            );
+            let input = RecordInput {
+                source: Some(CaptureSource::Microphone),
+                title: "Standup".into(),
+                calendar_event: None,
+            };
+            assert_eq!(
+                backend.start_recording(input).await.unwrap(),
+                RecordingStart::MissingPermission { kind, state }
+            );
+            assert_eq!(backend.get_dictation_state(), None);
+            assert_eq!(backend.get_recorder_state().await.unwrap(), RecorderState::Idle);
+            assert!(!is_recording());
+        }
+        backend.shutdown().await;
     }
 }

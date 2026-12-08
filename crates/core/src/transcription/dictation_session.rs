@@ -19,14 +19,14 @@ use tokio::task::JoinHandle;
 use super::LiveText;
 use super::adapters::SpeechJob;
 use super::audio::SAMPLE_RATE;
-use super::bands::{WINDOW_SAMPLES, measure_bands};
+use super::bands::{BandMeter, WINDOW_SAMPLES};
 use super::capture::{DictationCapture, TranscribeClip, transcribe_dictation_clip};
 use super::dictations::{DictationId, DictationRow, create_dictation};
 use super::streaming::{LiveStream, open_live_stream, runs_live};
 use crate::events::Event;
 use crate::models::registry::keys::{ModelRef, make_model_key};
 use crate::recording::microphone::{AudioInput, AudioInputEvent, Opened, open_meeting_input};
-use crate::recording::permissions::{PermissionKind, find_missing_permission};
+use crate::recording::permissions::{PermissionKind, PermissionState};
 use crate::recording::{Mic, MicHold, MicHolder, POLL_INTERVAL, To16k, shared_mic};
 use crate::store::Store;
 use crate::{Error, Result, now_ms};
@@ -81,6 +81,34 @@ pub enum DictationEnding {
     Failed,
     /// Cancelled, or stopped before the microphone delivered.
     Cancelled,
+}
+
+/// Why a dictation ended `Failed`: every `Failed` ending carries one, and no other ending does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationFailure {
+    /// The microphone didn't open, or stopped before it delivered.
+    MicUnavailable,
+    /// The speech model didn't load.
+    ModelUnavailable,
+    /// The words couldn't be made from what was heard.
+    TranscriptionFailed,
+}
+
+/// How a dictation ends: an ending other than `Failed`, or why it failed.
+type Outcome = std::result::Result<DictationEnding, DictationFailure>;
+
+/// How Dictate went: started, or the microphone permission is missing (not asked yet, or refused).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum DictationStart {
+    Started {
+        id: String,
+    },
+    MissingPermission {
+        kind: PermissionKind,
+        state: PermissionState,
+    },
 }
 
 impl From<DictationIntent> for DictationEnding {
@@ -183,7 +211,7 @@ struct Pumped {
 enum AfterAudio {
     /// The dictation is no longer current (cancelled while it stopped).
     Gone,
-    End(DictationEnding),
+    End(Outcome),
     Transcribe(DictationIntent),
 }
 
@@ -216,10 +244,10 @@ impl DictationSession {
         }
     }
 
-    /// Starts a dictation with the speech model `load` readies. Refused while the microphone is taken or another
-    /// dictation is still finishing its words (`MicBusy`), or not allowed (`MicDenied`). Answers with its id once it is
-    /// `Starting`, before the model loads; the rest arrives as events, and a model that doesn't load ends it `Failed`.
-    /// Call from the async runtime.
+    /// Starts a dictation with the speech model `load` readies; its caller has checked the microphone permission.
+    /// Refused while the microphone is taken or another dictation is still finishing its words (`MicBusy`). Answers
+    /// with its id once it is `Starting`, before the model loads; the rest arrives as events, and a model that doesn't
+    /// load ends it `Failed`. Call from the async runtime.
     pub fn start_dictation(
         &self,
         load: impl Future<Output = Result<SpeechJob>> + Send + 'static,
@@ -228,9 +256,6 @@ impl DictationSession {
             return Err(Error::MicBusy(MicHolder::Dictation));
         }
         let hold = self.inner.mic.claim(MicHolder::Dictation)?;
-        if find_missing_permission(&[PermissionKind::Microphone]).is_some() {
-            return Err(Error::MicDenied);
-        }
         let id = DictationId::new_random();
         let load: Load = {
             let (this, id) = (self.clone(), id.clone());
@@ -278,7 +303,7 @@ impl DictationSession {
         // Transcribing, its microphone is already closed: it ends now, and its driver drops the late result.
         if running.state == DictationState::Transcribing {
             drop(current.take());
-            self.send_ended(id, DictationEnding::Cancelled, String::new());
+            self.send_ended(id, Ok(DictationEnding::Cancelled), String::new());
         }
     }
 
@@ -382,14 +407,14 @@ impl DictationSession {
         };
         let prepared = tokio::select! {
             biased;
-            () = signals.told.notified() => return self.end_if_current(&id, DictationEnding::Cancelled),
+            () = signals.told.notified() => return self.end_if_current(&id, Ok(DictationEnding::Cancelled)),
             prepared = loading => prepared,
         };
         let Prepared { capture, open, model } = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
                 tracing::warn!(%error, "the dictation's speech model didn't load");
-                return self.end_if_current(&id, DictationEnding::Failed);
+                return self.end_if_current(&id, Err(DictationFailure::ModelUnavailable));
             }
         };
         let pumped = {
@@ -417,6 +442,7 @@ impl DictationSession {
                 return pumped;
             }
         };
+        let mut meter = BandMeter::new();
         let mut window = Vec::with_capacity(WINDOW_SAMPLES * 2);
         let mut levels_sent = Instant::now();
         let mut tail = StopTail::default();
@@ -448,7 +474,7 @@ impl DictationSession {
             window.drain(..window.len().saturating_sub(WINDOW_SAMPLES));
             if levels_sent.elapsed() >= BANDS_INTERVAL {
                 levels_sent = Instant::now();
-                let bands = measure_bands(&window);
+                let bands = meter.measure_bands(&window);
                 tail.hear(bands);
                 self.send_levels(id, bands);
             }
@@ -470,7 +496,7 @@ impl DictationSession {
             Ok(pumped) => pumped,
             Err(error) => {
                 tracing::error!(%error, "dictation audio thread failed");
-                return self.end_if_current(&id, DictationEnding::Failed);
+                return self.end_if_current(&id, Err(DictationFailure::MicUnavailable));
             }
         };
         if let Some(error) = &failure {
@@ -478,9 +504,9 @@ impl DictationSession {
         }
         let intent = match self.stop_audio(&id, heard_samples > 0, failure.is_some()) {
             AfterAudio::Gone => return capture.cancel().await,
-            AfterAudio::End(ending) => {
+            AfterAudio::End(outcome) => {
                 capture.cancel().await;
-                return self.end_if_current(&id, ending);
+                return self.end_if_current(&id, outcome);
             }
             AfterAudio::Transcribe(intent) => intent,
         };
@@ -490,18 +516,18 @@ impl DictationSession {
             return;
         };
         drop(current);
-        let (ending, text) = match finished {
-            Ok(text) if text.trim().is_empty() => (DictationEnding::Empty, String::new()),
+        let (outcome, text) = match finished {
+            Ok(text) if text.trim().is_empty() => (Ok(DictationEnding::Empty), String::new()),
             Ok(text) => {
                 self.keep_dictation(&id, &text, heard_samples, model).await;
-                (intent.into(), text)
+                (Ok(intent.into()), text)
             }
             Err(error) => {
                 tracing::error!(%error, "dictation transcription failed");
-                (DictationEnding::Failed, String::new())
+                (Err(DictationFailure::TranscriptionFailed), String::new())
             }
         };
-        self.send_ended(&id, ending, text);
+        self.send_ended(&id, outcome, text);
     }
 
     /// The audio has stopped: the microphone is let go now, before the words are finished, so a recording can start
@@ -513,15 +539,15 @@ impl DictationSession {
         };
         running.hold = None;
         if running.signals.cancel.load(Ordering::SeqCst) {
-            return AfterAudio::End(DictationEnding::Cancelled);
+            return AfterAudio::End(Ok(DictationEnding::Cancelled));
         }
         if !heard {
-            let ending = if failed {
-                DictationEnding::Failed
+            let outcome = if failed {
+                Err(DictationFailure::MicUnavailable)
             } else {
-                DictationEnding::Cancelled
+                Ok(DictationEnding::Cancelled)
             };
-            return AfterAudio::End(ending);
+            return AfterAudio::End(outcome);
         }
         running.state = DictationState::Transcribing;
         running.changed_at = now_ms();
@@ -530,12 +556,12 @@ impl DictationSession {
         AfterAudio::Transcribe(running.intent.unwrap_or(DictationIntent::Box))
     }
 
-    /// Ends `id` with `ending` while it is current: its microphone is let go first, then `DictationEnded` goes out.
-    fn end_if_current(&self, id: &DictationId, ending: DictationEnding) {
+    /// Ends `id` with `outcome` while it is current: its microphone is let go first, then `DictationEnded` goes out.
+    fn end_if_current(&self, id: &DictationId, outcome: Outcome) {
         let mut current = self.inner.current.lock();
         if let Some(ended) = current.take_if(|running| &running.id == id) {
             drop(ended);
-            self.send_ended(id, ending, String::new());
+            self.send_ended(id, outcome, String::new());
         }
     }
 
@@ -595,10 +621,16 @@ impl DictationSession {
         }));
     }
 
-    fn send_ended(&self, id: &DictationId, ending: DictationEnding, text: String) {
+    /// Sends how `id` ended; a failure goes out as `Failed` with its reason.
+    fn send_ended(&self, id: &DictationId, outcome: Outcome, text: String) {
+        let (ending, failure) = match outcome {
+            Ok(ending) => (ending, None),
+            Err(failure) => (DictationEnding::Failed, Some(failure)),
+        };
         self.inner.store.events().send_event(Event::DictationEnded {
             id: id.to_string(),
             ending,
+            failure,
             text,
         });
     }
@@ -613,7 +645,8 @@ struct EndsWithDriver {
 
 impl Drop for EndsWithDriver {
     fn drop(&mut self) {
-        self.session.end_if_current(&self.id, DictationEnding::Failed);
+        self.session
+            .end_if_current(&self.id, Err(DictationFailure::TranscriptionFailed));
     }
 }
 
@@ -785,7 +818,17 @@ mod tests {
         Event::DictationEnded {
             id: id.to_string(),
             ending,
+            failure: None,
             text: text.into(),
+        }
+    }
+
+    fn failed(id: &DictationId, failure: DictationFailure) -> Event {
+        Event::DictationEnded {
+            id: id.to_string(),
+            ending: DictationEnding::Failed,
+            failure: Some(failure),
+            text: String::new(),
         }
     }
 
@@ -992,8 +1035,8 @@ mod tests {
         assert_eq!(stream.cancelled.load(Ordering::SeqCst), 1);
     }
 
-    // T7 (B5): an audio thread or a driver that panics ends the dictation `Failed` and lets the microphone go (it
-    // stayed taken until the app quit).
+    // T7 (B5): an audio thread or a driver that panics ends the dictation `Failed`, with a reason, and lets the
+    // microphone go (it stayed taken until the app quit).
     #[tokio::test]
     async fn a_panic_ends_the_dictation_and_frees_the_microphone() {
         let store = open_test_store();
@@ -1003,7 +1046,7 @@ mod tests {
         let (id, driver) = start(&session, &mic, recorded("never said", crashes));
         assert_eq!(
             wait_for(&mut events, is_ended).await,
-            ended(&id, DictationEnding::Failed, "")
+            failed(&id, DictationFailure::MicUnavailable)
         );
         driver.await.unwrap();
         assert!(mic.claim(MicHolder::Meeting).is_ok());
@@ -1013,7 +1056,7 @@ mod tests {
         let driver = session.begin(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
         assert_eq!(
             wait_for(&mut events, is_ended).await,
-            ended(&id, DictationEnding::Failed, "")
+            failed(&id, DictationFailure::TranscriptionFailed)
         );
         assert!(driver.await.is_err());
         assert!(mic.claim(MicHolder::Meeting).is_ok());
@@ -1085,5 +1128,45 @@ mod tests {
         );
         driver.await.unwrap();
         assert_eq!(session.get_dictation_state(), None);
+    }
+
+    // T10 (B9): each way a dictation fails ends it `Failed` with its reason (the pill could only say it failed): a
+    // microphone that doesn't open, a model that doesn't load, words that don't come back.
+    #[tokio::test]
+    async fn a_failed_dictation_says_why() {
+        let store = open_test_store();
+        let (session, mic) = open_session(&store);
+        let mut events = store.events().subscribe_events();
+
+        let unopened: OpenSource = Box::new(|| Err(Error::Internal("the microphone did not open".into())));
+        let (id, driver) = start(&session, &mic, recorded("never said", unopened));
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            failed(&id, DictationFailure::MicUnavailable)
+        );
+        driver.await.unwrap();
+
+        let id = DictationId::new_random();
+        let load: Load = Box::new(|_| Box::pin(async { Err(Error::Unavailable("no speech model".into())) }));
+        let driver = session.begin(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            failed(&id, DictationFailure::ModelUnavailable)
+        );
+        driver.await.unwrap();
+
+        let unheard: TranscribeClip = Arc::new(|_clip| Box::pin(async { Err(Error::Network("offline".into())) }));
+        let (id, driver) = start(&session, &mic, move |_, cancelled| Prepared {
+            capture: DictationCapture::record(unheard, cancelled),
+            open: hears(3),
+            model: None,
+        });
+        wait_for(&mut events, is_state(DictationState::Recording)).await;
+        session.stop_dictation(&id, DictationIntent::Box);
+        assert_eq!(
+            wait_for(&mut events, is_ended).await,
+            failed(&id, DictationFailure::TranscriptionFailed)
+        );
+        driver.await.unwrap();
     }
 }

@@ -993,11 +993,11 @@ impl Backend {
         Ok(self.inner.transcribe_meeting(id).await?.into())
     }
 
-    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads.
-    /// Refused with `mic_busy_meeting`, `mic_busy_dictation`, `mic_denied` or `setup_required`. What follows arrives as
-    /// `Dictation*` events; a model that doesn't load ends it `Failed`.
-    pub async fn start_dictation(&self) -> Result<String, ApiError> {
-        Ok(self.inner.start_dictation().await?)
+    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads. A
+    /// missing microphone permission is an outcome, not an error. Refused with `mic_busy_meeting`, `mic_busy_dictation`
+    /// or `setup_required`. What follows arrives as `Dictation*` events; a model that doesn't load ends it `Failed`.
+    pub async fn start_dictation(&self) -> Result<DictationStart, ApiError> {
+        Ok(self.inner.start_dictation().await?.into())
     }
 
     /// Stops dictation `id`'s recording: its words are finished, kept, and end it with `intent`. Nothing for another id.

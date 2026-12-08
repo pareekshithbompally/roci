@@ -1,80 +1,109 @@
-//! The voice band meter: how loud the low, middle and high voice bands are in a slice of 16 kHz mono audio, in dBFS
-//! (a full-scale sine reads 0). The dictation sends it about 60 times a second; the app's field draws from it.
+//! The voice band meter: how loud the low, middle and high voice bands are in 16 kHz mono audio, on the old app's
+//! analyser scale (a Web Audio `AnalyserNode`: Blackman window, spectrum scaled by 1/N, the band's bin powers summed,
+//! then the loudness of their square root). A full-scale sine reads about −11.2 dB in its band. The dictation sends it
+//! about 60 times a second; the app's field draws from it, and its noise floor is the app's.
 
-use realfft::RealFftPlanner;
+use std::ops::RangeInclusive;
+use std::sync::Arc;
+
+use realfft::num_complex::Complex;
+use realfft::{RealFftPlanner, RealToComplex};
 
 use super::audio::SAMPLE_RATE;
 
-/// The voice bands, Hz, low edge included: the voice's body, its vowels, and its consonants.
+/// The voice bands, Hz: the voice's body, its vowels, and its consonants (the old app's ribbons).
 const BAND_EDGES: [(f32, f32); 3] = [(80.0, 350.0), (350.0, 2200.0), (2200.0, 7500.0)];
-/// A band never reads quieter than this (silence reads here).
-const NOISE_FLOOR_DBFS: f32 = -60.0;
-/// The most recent samples one reading looks at (64 ms at 16 kHz).
-pub(crate) const WINDOW_SAMPLES: usize = 1024;
+/// The most recent samples one reading looks at: the old analyser's `fftSize`.
+pub(crate) const WINDOW_SAMPLES: usize = 2048;
+/// What silence reads (the log of nothing): the old app's own minimum, not a noise floor.
+const SILENCE_DB: f32 = -120.0;
+/// The Blackman window's terms (Web Audio's, alpha 0.16).
+const BLACKMAN: [f32; 3] = [0.42, 0.5, 0.08];
 
-/// Each band's loudness in `samples` (16 kHz mono), in dBFS, never below the noise floor.
-pub(crate) fn measure_bands(samples: &[f32]) -> [f32; 3] {
-    let len = samples.len();
-    if len == 0 {
-        return [NOISE_FLOOR_DBFS; 3];
+/// The meter, built once per dictation: its FFT plan, window and buffers, so a reading allocates nothing.
+pub(crate) struct BandMeter {
+    fft: Arc<dyn RealToComplex<f32>>,
+    window: Vec<f32>,
+    input: Vec<f32>,
+    spectrum: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
+    /// Each band's bins, both ends included, as the old analyser picked them.
+    bins: [RangeInclusive<usize>; 3],
+}
+
+impl BandMeter {
+    pub(crate) fn new() -> Self {
+        let fft = RealFftPlanner::<f32>::new().plan_fft_forward(WINDOW_SAMPLES);
+        let window = (0..WINDOW_SAMPLES)
+            .map(|n| {
+                let phase = std::f32::consts::TAU * n as f32 / WINDOW_SAMPLES as f32;
+                BLACKMAN[0] - BLACKMAN[1] * phase.cos() + BLACKMAN[2] * (2.0 * phase).cos()
+            })
+            .collect();
+        let bin_hz = SAMPLE_RATE as f32 / WINDOW_SAMPLES as f32;
+        let last_bin = WINDOW_SAMPLES / 2 - 1;
+        let bins = BAND_EDGES.map(|(low, high)| {
+            ((low / bin_hz).floor() as usize).max(1)..=((high / bin_hz).ceil() as usize).min(last_bin)
+        });
+        Self {
+            input: fft.make_input_vec(),
+            spectrum: fft.make_output_vec(),
+            scratch: fft.make_scratch_vec(),
+            fft,
+            window,
+            bins,
+        }
     }
-    // A Hann window, so a tone's energy stays in its own band.
-    let window: Vec<f32> = (0..len)
-        .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / len as f32).cos())
-        .collect();
-    let window_energy: f32 = window.iter().map(|w| w * w).sum();
-    let mut input: Vec<f32> = samples.iter().zip(&window).map(|(s, w)| s * w).collect();
-    let fft = RealFftPlanner::<f32>::new().plan_fft_forward(len);
-    let mut spectrum = fft.make_output_vec();
-    if fft.process(&mut input, &mut spectrum).is_err() {
-        return [NOISE_FLOOR_DBFS; 3];
+
+    /// Each band's loudness in the newest `WINDOW_SAMPLES` of `samples` (16 kHz mono; fewer are preceded by silence),
+    /// in dB on the old analyser's scale.
+    pub(crate) fn measure_bands(&mut self, samples: &[f32]) -> [f32; 3] {
+        let newest = &samples[samples.len().saturating_sub(WINDOW_SAMPLES)..];
+        let silent = WINDOW_SAMPLES - newest.len();
+        self.input[..silent].fill(0.0);
+        for ((input, sample), weight) in self.input[silent..].iter_mut().zip(newest).zip(&self.window[silent..]) {
+            *input = sample * weight;
+        }
+        if self
+            .fft
+            .process_with_scratch(&mut self.input, &mut self.spectrum, &mut self.scratch)
+            .is_err()
+        {
+            return [SILENCE_DB; 3];
+        }
+        let scale = (WINDOW_SAMPLES * WINDOW_SAMPLES) as f32;
+        self.bins.clone().map(|bins| {
+            let power: f32 = self.spectrum[bins].iter().map(|bin| bin.norm_sqr()).sum::<f32>() / scale;
+            (10.0 * power.log10()).max(SILENCE_DB)
+        })
     }
-    let bin_hz = SAMPLE_RATE as f32 / len as f32;
-    BAND_EDGES.map(|(low, high)| {
-        let energy: f32 = spectrum
-            .iter()
-            .enumerate()
-            .filter(|(bin, _)| (low..high).contains(&(*bin as f32 * bin_hz)))
-            .map(|(_, value)| value.norm_sqr())
-            .sum();
-        // Parseval: the band's mean square, one-sided spectrum, the window's energy taken out.
-        let mean_square = 2.0 * energy / (len as f32 * window_energy);
-        // A sine's mean square is half its peak's square: a full-scale sine reads 0 dBFS.
-        (10.0 * (2.0 * mean_square).log10()).max(NOISE_FLOOR_DBFS)
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sine(hz: f32, amplitude: f32) -> Vec<f32> {
-        (0..WINDOW_SAMPLES)
-            .map(|n| amplitude * (std::f32::consts::TAU * hz * n as f32 / SAMPLE_RATE as f32).sin())
-            .collect()
-    }
+    /// The Horizon's noise floor (Swift `Horizon.noiseFloor`): a band below it draws as silence.
+    const HORIZON_NOISE_FLOOR_DB: f32 = -60.0;
+    /// A full-scale sine in its band on the old analyser's scale: 10·log10(¼ · mean square of the Blackman window).
+    const FULL_SCALE_SINE_DB: f32 = -11.2;
 
-    // T1: a tone lights its own band at its level and leaves the others at the floor (a voice drawn in the wrong
-    // ribbon, or a meter off by a scale).
+    // T1 (B8): a full-scale 1 kHz tone reads the old analyser's level in its own band and stays below the Horizon's
+    // floor in the others (a meter on another scale makes the copied Horizon thresholds wrong); silence reads the
+    // minimum, not minus infinity.
     #[test]
-    fn a_tone_reads_its_level_in_its_own_band_only() {
-        let cases = [
-            (sine(200.0, 1.0), 0, 0.0),
-            (sine(1_000.0, 0.1), 1, -20.0),
-            (sine(4_000.0, 0.03), 2, -30.5),
-        ];
-        for (samples, band, level) in cases {
-            let bands = measure_bands(&samples);
-            assert!((bands[band] - level).abs() < 0.5, "band {band}: {bands:?}");
-            for (other, reading) in bands.iter().enumerate().filter(|(other, _)| *other != band) {
-                assert!(
-                    *reading <= (level - 30.0).max(NOISE_FLOOR_DBFS),
-                    "band {other} leaked: {bands:?}"
-                );
-            }
-        }
-        assert_eq!(measure_bands(&[0.0; WINDOW_SAMPLES]), [NOISE_FLOOR_DBFS; 3]);
-        assert_eq!(measure_bands(&sine(1_000.0, 1e-5))[1], NOISE_FLOOR_DBFS);
-        assert_eq!(measure_bands(&[]), [NOISE_FLOOR_DBFS; 3]);
+    fn a_full_scale_tone_reads_the_old_analysers_level_in_its_band_only() {
+        let mut meter = BandMeter::new();
+        let tone: Vec<f32> = (0..WINDOW_SAMPLES)
+            .map(|n| (std::f32::consts::TAU * 1_000.0 * n as f32 / SAMPLE_RATE as f32).sin())
+            .collect();
+        let [low, middle, high] = meter.measure_bands(&tone);
+        assert!((middle - FULL_SCALE_SINE_DB).abs() <= 0.5, "middle {middle}");
+        assert!(
+            low < HORIZON_NOISE_FLOOR_DB && high < HORIZON_NOISE_FLOOR_DB,
+            "{low} {high}"
+        );
+        assert_eq!(meter.measure_bands(&[0.0; WINDOW_SAMPLES]), [SILENCE_DB; 3]);
+        assert_eq!(meter.measure_bands(&[]), [SILENCE_DB; 3]);
     }
 }

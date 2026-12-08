@@ -173,3 +173,64 @@ Tests that the new contract makes pointless are deleted, not kept (docs/testing.
 - When every item is done or blocked, **stop** and report. No extra polishing, no unlisted refactors.
 - A build or test failure caused by someone else's in-flight work: report it, don't fix it, don't retry it.
 - No git commands, except read-only `git status` and `git diff`.
+
+## Tranche 2 — finish the contract, then match the old app (planned 2026-12-08)
+
+Tranche 1 settled who owns what. Tranche 2 finishes the contract (why a dictation failed, what the mic permission
+is) and closes the visible gaps to the old app. Nothing here adds a layer or a new kind of thing. Every value lands in
+the place that already owns its kind.
+
+### Where each change lives
+| Change | Rust (facts) | Swift (look and words) |
+|---|---|---|
+| Why it failed | `DictationEnded.failure: Option<DictationFailure>`, a closed enum: `MicUnavailable`, `ModelUnavailable`, `TranscriptionFailed` | One sentence per case in `VoiceCopy` (an exhaustive switch) |
+| Mic permission | One shape for recording and dictation. `start_dictation` returns `DictationStart { Started { id } \| MissingPermission { kind, state } }`, like `RecordingStart`. Both now carry `state` (the existing `PermissionState`: not asked or denied). `Error::MicDenied` and `mic_denied` are removed | One permission handler, used by both: not asked → the macOS prompt, then one retry; denied → offer System Settings. Swift never queries the permission state itself |
+| Meter scale | `bands.rs` matches the old analyser's scale (Blackman, 1/N, summed bin power), built once per dictation (plan, window, buffers) | Nothing: the Horizon thresholds copied from the old app stay valid. The noise floor lives only in `Horizon` (Rust keeps only a representational minimum for silence) |
+| Timing and motion | — | `Motion.Voice` values only (new: `resume`, `slack`; the box's own in/out) |
+
+### Decisions
+- **Row 24:** a mic that fails to open ends `Failed` with `MicUnavailable` (not "aborted"), so the user is told why.
+- **Row 21 (blurred backdrop) is dropped.** The solid floating surface (745f702a) is the chosen design.
+- **Rows 14 and 15 were done in Tranche 1.**
+
+### Items
+| Row | Item | Layer |
+|---|---|---|
+| 11 | Meter on the old analyser's scale, built once; one noise floor | Rust (+ remove the duplicate floor) |
+| 12 | Failure reason on Ended; words in VoiceCopy | Rust + Swift |
+| 13 | One permission shape for recording and dictation (`MissingPermission { kind, state }`), checked before anything is claimed; one Swift handler for both | Rust + Swift |
+| 16 | Send after the pill has left (removal completion), not as it starts leaving | Swift |
+| 17 | The box fades on its own timing: out on `softOut`, in on `softIn` | Swift |
+| 18 | The landing chrome follows "capturing", not the pill's hold | Swift |
+| 19 | The end beat waits for the old beat's fade out, then `controlInBeat` | Swift |
+| 20 | Live words hold still while you scroll back to reread; they follow again after `resume` or within `slack` of the end | Swift (+ two `Motion.Voice` values) |
+| 22 | Cancel ends on the teal (processing) stage | Swift |
+| 23 | The caret returns when the pill has gone, not as it starts leaving | Swift |
+| 24 | Mic open failure → `Failed(MicUnavailable)` | Rust |
+
+### Success metrics, as numbered tests
+| Test | Layer | Proves |
+|---|---|---|
+| B8 | Rust core | A full-scale 1 kHz sine reads −11.2 ± 0.5 dB in its own band and stays below the floor in the others (the old analyser's scale) |
+| B9 | Rust core | Every `Failed` ending carries a reason, and no other ending does. A source that can't open gives `MicUnavailable` |
+| B10 | Rust api | Mic not asked or denied → `MissingPermission { kind, state }` from both `start_dictation` and `start_recording`, with nothing claimed and no id |
+| F7 | Swift VM | A failed ending shows its reason's words |
+| F8 | Swift VM | Not asked: prompt, then exactly one retry. Denied: the System Settings offer. Dictation and recording reach the same handler, and Swift never queries the permission state |
+| F9 | Swift VM | Send is called only after the pill reports it has gone |
+| F10 | Swift VM | Cancel ends on the processing stage |
+| M2 | Manual | Rows 17–20 and 23 side by side with the old values in `Motion.Voice`: box timing, chrome return, beat swap, scroll-back hold, caret |
+
+### Who does what
+- **Agent R2:** rows 11, 12 (Rust half), 13 (Rust half) and 24; the contract through ffi and the Client layer, mock
+  included; B8–B10.
+- **Agent S2, phase A** (alongside R2): rows 16–20, 22 and 23; F9, F10, and M2's steps.
+- **Agent S2, phase B** (after R2): the Swift halves of rows 12 and 13; F7, F8.
+- The stop rules are Tranche 1's, unchanged.
+
+### Tranche 3 (nits, after this)
+- Horizon per-frame allocations and per-theme colour cache.
+- Naming (`begin`/`drive`/`end`).
+- Dead API (`create_dictation`, public `capture`, `chromeBelow`).
+- Palette and curve duplication; `clockTick` into `Motion`.
+- Copy gaps (Cancel/OK) and the double space when adding words.
+- The empty-state preview, the flaky T9 hold, and `docs/handoff/phase-2.md`.

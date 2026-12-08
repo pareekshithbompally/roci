@@ -52,7 +52,7 @@ public final class DictationsViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 // A dictation that ended with words was kept: it joins the list.
-                if case .dictationEnded(_, let ending, _) = event, ending == .box || ending == .send {
+                if case .dictationEnded(_, let ending, _, _) = event, ending == .box || ending == .send {
                     await self?.reload()
                 }
             }

@@ -123,7 +123,6 @@ mod tests {
                 Core::MicBusy(roci_core::recording::MicHolder::Dictation).into(),
                 "mic_busy_dictation",
             ),
-            (Core::MicDenied.into(), "mic_denied"),
             (Core::Cancelled.into(), "cancelled"),
             (core().into(), "internal"),
             (
@@ -182,7 +181,6 @@ mod tests {
             | Core::InvalidAddress(_)
             | Core::SetupRequired { .. }
             | Core::MicBusy(_)
-            | Core::MicDenied
             | Core::Cancelled
             | Core::Internal(_) => {}
         };

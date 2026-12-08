@@ -92,10 +92,10 @@ public struct ChatView: View {
         .padding(.horizontal, Spacing.large)
     }
 
-    /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while the voice
-    /// pill is up, and trail back in once it has handed the composer back.
+    /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while dictation
+    /// captures, and trail back in once capture has ended (not after the pill's hold).
     private var landing: some View {
-        let voiceUp = voice?.isShowing(in: model) == true
+        let voiceUp = voice?.isCapturing(in: model) == true
         let pose = voiceUp ? (reduceMotion ? Motion.Voice.faded : Motion.Voice.chromeAbove) : Motion.Voice.settled
         return VStack(spacing: Spacing.medium) {
             AppMark(size: IconSize.xLarge)

@@ -449,10 +449,11 @@ pub enum Event {
     DictationLiveLost {
         id: String,
     },
-    /// A dictation ended: how, and its text (empty unless it ended `Box` or `Send`).
+    /// A dictation ended: how, why when it `Failed` (only then), and its text (empty unless it ended `Box` or `Send`).
     DictationEnded {
         id: String,
         ending: super::DictationEnding,
+        failure: Option<super::DictationFailure>,
         text: String,
     },
 
@@ -589,9 +590,15 @@ impl From<core_events::Event> for Event {
                 tentative,
             },
             Core::DictationLiveLost { id } => Self::DictationLiveLost { id },
-            Core::DictationEnded { id, ending, text } => Self::DictationEnded {
+            Core::DictationEnded {
+                id,
+                ending,
+                failure,
+                text,
+            } => Self::DictationEnded {
                 id,
                 ending: ending.into(),
+                failure: failure.map(Into::into),
                 text,
             },
             Core::SpeechChunkStarted {
