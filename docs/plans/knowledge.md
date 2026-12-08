@@ -27,7 +27,7 @@ question searches, and every answer shows where it came from. The loop: **add �
 | Part | Design |
 |---|---|
 | Frame | `DestinationPage(width: .reading)` |
-| Toolbar | Title "Knowledge"; `.searchable` (names now, contents later); a scope control: All · Documents · Notes · Meetings · Chats; **Add** (+) opens the file picker |
+| Toolbar | Title "Knowledge"; `.searchable` (names now, contents later); a scope control: All · Documents · Notes (meetings and chats keep their own screens); **Add** (+) opens the file picker |
 | Groups | By time added: Today, This week, Earlier (`PageGroup`) |
 | Row (`PageRow`) | Glyph by kind or file type; name; second line "PDF · 12 pages · added 3 Dec"; trailing `StatusBadge`: Indexing / Ready / Couldn't read (with why, on hover) |
 | Add | Toolbar +, or drop files anywhere on the page |
@@ -59,7 +59,7 @@ question searches, and every answer shows where it came from. The loop: **add �
 ### 5. Save
 | Part | Design |
 |---|---|
-| Answer | The action bar's ⋯ menu gets **Save to Knowledge**: the answer becomes a note document, indexed |
+| Answer | The action bar gets a **Save to Knowledge** button (⋯ is the details panel, not a menu): the answer becomes a note document, indexed |
 | Notes | A note is a Markdown document in Knowledge (scope Notes), written in the reader's editor; it indexes like any text file |
 
 ## Shared components (UI or Features/Shared)
