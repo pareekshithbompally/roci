@@ -9,12 +9,16 @@ import UI
 /// comes and out once it has gone. Esc cancels from any app while the dictation listens.
 @MainActor
 final class DictationPanel {
-    /// Room around the pill for its spring's overshoot and the glass's own edge.
+    /// Room for the pill and its live words under it, with margin for the spring's overshoot and the glass's own edge.
     static let size = CGSize(
-        width: Layout.dictationHUDWidth + 2 * Spacing.large, height: Layout.dictationHUDHeight + 2 * Spacing.large)
+        width: Layout.dictationHUDTextWidth + 2 * Spacing.large,
+        // The words' capsule is about the pill's height.
+        height: Layout.dictationHUDHeight + Layout.dictationHUDTextGap + Layout.dictationHUDHeight + 2 * Spacing.large)
 
     private let voice: VoiceViewModel
     private let panel: NSPanel
+    /// The HUD's phase as last heard, for its tones.
+    private var heard: VoicePill.Phase?
 
     init(voice: VoiceViewModel) {
         self.voice = voice
@@ -33,16 +37,25 @@ final class DictationPanel {
             rootView: DictationHUDHost(
                 voice: voice, onShow: { [weak self] in self?.show() }, onGone: { [weak self] in self?.hide() }))
         GlobalHotKeys.registerDictationCancel { [weak voice] in voice?.cancel() }
-        followEsc()
+        follow()
     }
 
-    /// Holds Esc system-wide only while the dictation listens.
-    private func followEsc() {
+    /// Holds Esc system-wide only while the dictation listens, and sounds its tones.
+    private func follow() {
         withObservationTracking {
             GlobalHotKeys.setDictationCancel(active: voice.isCapturingAnywhere)
+            sound(voice.isHUDUp ? voice.phase : nil)
         } onChange: { [weak self] in
-            Task { @MainActor in self?.followEsc() }
+            Task { @MainActor in self?.follow() }
         }
+    }
+
+    /// The start tone once the microphone is live, the stop tone once it has closed after listening.
+    private func sound(_ phase: VoicePill.Phase?) {
+        defer { heard = phase }
+        guard phase != heard else { return }
+        if phase == .recording { DictationSounds.playStart() }
+        if phase == .transcribing, heard == .recording { DictationSounds.playStop() }
     }
 
     /// Where the panel sits on screen (the lab records it).
@@ -66,9 +79,9 @@ final class DictationPanel {
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main
         else { return }
-        let top = screen.visibleFrame.maxY - Layout.dictationHUDTop
-        panel.setFrameOrigin(
-            NSPoint(x: screen.frame.midX - Self.size.width / 2, y: top - Self.size.height + Spacing.large))
+        // The pill sits `Spacing.large` inside the panel's top edge (`DictationHUDHost`).
+        let top = screen.visibleFrame.maxY - Layout.dictationHUDTop + Spacing.large
+        panel.setFrameOrigin(NSPoint(x: screen.frame.midX - Self.size.width / 2, y: top - Self.size.height))
     }
 }
 
@@ -85,9 +98,11 @@ private struct DictationHUDHost: View {
 
     var body: some View {
         DictationHUD(
-            isUp: isUp, phase: voice.phase, bands: voice.bands, label: voice.label, outcome: voice.hudOutcome
+            isUp: isUp, phase: voice.phase, bands: voice.bands, label: voice.label, outcome: voice.hudOutcome,
+            committed: voice.committed, tentative: voice.tentative
         )
-        .frame(width: DictationPanel.size.width, height: DictationPanel.size.height)
+        .padding(.top, Spacing.large)
+        .frame(width: DictationPanel.size.width, height: DictationPanel.size.height, alignment: .top)
         .preferredColorScheme(appearance.colorScheme)
         .onChange(of: voice.isHUDUp) { _, up in
             if up { onShow() }

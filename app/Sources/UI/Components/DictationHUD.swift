@@ -4,7 +4,8 @@ import SwiftUI
 /// composer's own Horizon line in miniature: drawn at its own size with its own physics, then scaled across and up
 /// (`Layout.dictationHUDLineScale`) so the waves keep their height. It narrows while the words are worked on.
 ///
-/// Until the microphone is live the line rests, dim, so speaking waits for it to wake. A dictation pasted elsewhere ends
+/// While a streaming model hears the words, they show in a small glass capsule under the pill. Until the microphone is
+/// live the line rests, dim, so speaking waits for it to wake. A dictation pasted elsewhere ends
 /// with where its words went (`Outcome`): a check, or where they're kept.
 ///
 /// The glass is the system's own, nothing on it: it and the line follow the app's appearance together, so the line is
@@ -24,16 +25,29 @@ public struct DictationHUD: View {
     private let bands: [Float]
     private let label: String
     private let outcome: Outcome?
+    private let committed: String
+    private let tentative: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// `bands`: each voice band's loudness, dBFS; `label`: what it's doing, for VoiceOver; `outcome`: how it ended, once
-    /// known.
-    public init(isUp: Bool, phase: VoicePill.Phase, bands: [Float], label: String, outcome: Outcome? = nil) {
+    /// known; `committed` / `tentative`: the live words, firm and still settling (empty when the model doesn't stream).
+    public init(
+        isUp: Bool, phase: VoicePill.Phase, bands: [Float], label: String, outcome: Outcome? = nil,
+        committed: String = "", tentative: String = ""
+    ) {
         self.isUp = isUp
         self.phase = phase
         self.bands = bands
         self.label = label
         self.outcome = outcome
+        self.committed = committed
+        self.tentative = tentative
+    }
+
+    /// The live words show while the voice is heard and worked on, never over the ending.
+    private var showsWords: Bool {
+        outcome == nil && (phase == .recording || phase == .transcribing)
+            && !(committed.isEmpty && tentative.isEmpty)
     }
 
     /// Listening it's full width; transcribing, done or failed it narrows to the working width.
@@ -48,6 +62,16 @@ public struct DictationHUD: View {
     private var morph: Animation { Motion.Voice.animation(Motion.Voice.morph, reduceMotion: reduceMotion) }
 
     public var body: some View {
+        VStack(spacing: Layout.dictationHUDTextGap) {
+            pill
+            if isUp, showsWords {
+                words.transition(.opacity)
+            }
+        }
+        .animation(morph, value: showsWords)
+    }
+
+    private var pill: some View {
         ZStack {
             if isUp {
                 ZStack {
@@ -65,6 +89,21 @@ public struct DictationHUD: View {
                 .transition(PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.hudHidden))
             }
         }
+    }
+
+    /// The newest live words on one line, the oldest cut at the front; words still settling are dimmer.
+    private var words: some View {
+        Text(
+            "\(Text(committed).foregroundStyle(Palette.primaryText))\(Text(committed.isEmpty || tentative.isEmpty ? "" : " "))\(Text(tentative).foregroundStyle(Palette.secondaryText))"
+        )
+        .font(Typography.callout)
+        .lineLimit(1)
+        .truncationMode(.head)
+        .padding(.horizontal, Spacing.medium)
+        .padding(.vertical, Spacing.xSmall)
+        .glassEffect(.regular, in: .capsule)
+        .frame(maxWidth: Layout.dictationHUDTextWidth)
+        .accessibilityHidden(true)
     }
 
     /// The composer's line at its own size, scaled into the pill; until the microphone is live it rests, dim.
@@ -101,6 +140,7 @@ public struct DictationHUD: View {
 struct DictationHUDPreview: View {
     let phase: VoicePill.Phase
     var outcome: DictationHUD.Outcome?
+    var words = ""
 
     var body: some View {
         ZStack {
@@ -108,7 +148,9 @@ struct DictationHUDPreview: View {
                 .font(Typography.body)
                 .foregroundStyle(Palette.primaryText)
                 .frame(width: Layout.dictationHUDWidth + 2 * Spacing.xxLarge)
-            DictationHUD(isUp: true, phase: phase, bands: [-16, -22, -30], label: "Recording", outcome: outcome)
+            DictationHUD(
+                isUp: true, phase: phase, bands: [-16, -22, -30], label: "Recording", outcome: outcome,
+                committed: words)
         }
         .padding(Spacing.large)
         .background(Palette.page)
@@ -119,7 +161,7 @@ struct DictationHUDPreview: View {
 #Preview("Dictation HUD") {
     VStack(spacing: Spacing.large) {
         DictationHUDPreview(phase: .starting)
-        DictationHUDPreview(phase: .recording)
+        DictationHUDPreview(phase: .recording, words: "Ask Priya whether the meter shipment can move to Thursday")
         DictationHUDPreview(phase: .transcribing)
         DictationHUDPreview(phase: .failed)
         DictationHUDPreview(phase: .done, outcome: .pasted)

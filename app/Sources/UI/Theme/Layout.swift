@@ -76,6 +76,9 @@ public enum Layout {
     public static let dictationHUDHeight: CGFloat = 32
     public static let dictationHUDTop: CGFloat = 8
     public static let dictationHUDLineScale = CGSize(width: 0.28, height: 0.6)
+    /// The HUD's live words under the pill: at most this wide, this far below it.
+    public static let dictationHUDTextWidth: CGFloat = 320
+    public static let dictationHUDTextGap: CGFloat = 6
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
     /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.

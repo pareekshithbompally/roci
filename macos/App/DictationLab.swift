@@ -14,6 +14,10 @@
         /// How often the lab sends voice levels, s (the backend's band rate), and how long the microphone takes to wake.
         private static let frame = 1.0 / 60
         private static let wake = 0.8
+        /// The words the lab's voice says, one every `wordEvery` s.
+        private static let sentence = "Ask Priya whether the meter shipment can move to Thursday and what it takes"
+            .split(separator: " ").map(String.init)
+        private static let wordEvery = 0.3
 
         static func run() -> Never {
             // Each line out as it's printed, so a recorder reading it gets the HUD's rectangle at once.
@@ -66,8 +70,14 @@
             client.send(.dictationStateChanged(id: id, state: .recording, startedAt: Date()))
             let start = Date()
             while Date().timeIntervalSince(start) < speaking {
-                let level = speech(at: Date().timeIntervalSince(start))
+                let elapsed = Date().timeIntervalSince(start)
+                let level = speech(at: elapsed)
                 client.send(.dictationBandsMeasured(id: id, bands: [level, level - 4, level - 12]))
+                // A streaming model's words: firm behind, the newest still settling.
+                let said = sentence.prefix(Int(elapsed / wordEvery) + 1)
+                client.send(
+                    .dictationTextChanged(
+                        id: id, committed: said.dropLast().joined(separator: " "), tentative: said.last ?? ""))
                 try? await Task.sleep(for: .seconds(frame))
             }
             if ending == .cancelled {

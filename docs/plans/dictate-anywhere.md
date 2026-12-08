@@ -137,9 +137,12 @@ Dictate anywhere stops here; anything past it is new work, not a fix.
 6. The HUD: native glass, the composer's line in miniature, one spring, clean in light and dark.
 7. The HUD says when to speak: the line rests dim until the microphone is live.
 8. The HUD says what happened: a check once pasted; "Copied · in Dictations" when kept.
+9. Tones: macOS's own Tink once the microphone is live, Pop once it has closed after Stop's tail (`NSSound(named:)`,
+   played from the system, never copied into the app), so neither is recorded.
+10. Live words: with a streaming model, the newest words show in a glass capsule under the pill, settling words dimmer.
 
-Parked, not planned: start and stop sounds, the notch island, re-homing the HUD across Spaces, pre-roll (needs the
-microphone always open), live text in the HUD, hover controls, Chromium's dropped ⌘V.
+Parked, not planned: the notch island, re-homing the HUD across Spaces, pre-roll (needs the microphone always open),
+hover controls, Chromium's dropped ⌘V.
 
 Owner's one-time check: TextEdit, Chrome, Slack, Terminal, a password field, two dictations back to back, AirPods,
 light and dark, and a Space switch mid-dictation (the HUD should follow).
