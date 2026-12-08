@@ -93,7 +93,7 @@ pub mod types {
     pub use roci_core::events::Event;
     pub use roci_core::search::SearchHit;
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
-    pub use roci_core::settings::default_models::DefaultModelsChange;
+    pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
     pub use roci_core::settings::providers::ProviderUpsertInput;
     pub use roci_core::transcription::dictation_session::{DictationEnding, DictationIntent};
     pub use roci_core::{KeychainItem, Paths};

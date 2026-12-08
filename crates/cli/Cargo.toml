@@ -15,7 +15,10 @@ workspace = true
 roci-api.workspace = true
 tokio.workspace = true
 clap.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
+jiff.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

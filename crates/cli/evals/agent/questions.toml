@@ -1,0 +1,68 @@
+# Questions for `roci eval` over meetings.toml. Each question is one chat; `turns` are asked in order in that chat.
+# kind: none (no lookup needed), single (one meeting), multi (several meetings).
+# must: facts the turn's answer must state; "a|b" accepts either spelling. Matched case-insensitively.
+# max_calls: the turn's allowance, by one rule (it feeds "excess" only; total calls is the headline number):
+#   no lookup needed: 0
+#   one meeting: 2 (one find, whose snippet may already answer, then at most one read)
+#   several meetings: 1 find + 1 read per meeting that holds a needed fact (meetings.toml says which)
+#   follow-up whose answer is already in the chat: 0
+#   follow-up that needs a meeting the chat hasn't read: 2
+
+[[question]]
+id = "none-decline"
+kind = "none"
+turns = [{ ask = "How do I politely decline a meeting invite? One short example.", max_calls = 0 }]
+
+[[question]]
+id = "single-pro-price"
+kind = "single"
+turns = [{ ask = "What price did we set for the Atlas Pro?", must = ["1,499|1499"], max_calls = 2 }]
+
+[[question]]
+id = "single-ivo-start"
+kind = "single"
+turns = [{ ask = "When does Ivo start?", must = ["December 15|Dec 15|15 December"], max_calls = 2 }]
+
+[[question]]
+id = "single-ce-owner"
+kind = "single"
+turns = [{ ask = "Who owns the EU certification work?", must = ["Sara"], max_calls = 2 }]
+
+[[question]]
+id = "multi-launch-date"
+kind = "multi"
+turns = [{ ask = "How did the Atlas launch date change over our meetings, and why?", must = ["January 20|Jan 20", "February 10|Feb 10", "battery|Voltaro"], max_calls = 3 }]
+
+[[question]]
+id = "multi-blockers"
+kind = "multi"
+turns = [{ ask = "List every blocker raised for Atlas and whether each was resolved.", must = ["battery|Voltaro", "FW-212", "CE|certification"], max_calls = 4 }]
+
+[[question]]
+id = "multi-brightline"
+kind = "multi"
+turns = [{ ask = "What does Brightline Logistics want, and what does that mean for our launch plan?", must = ["50", "dashboard", "March"], max_calls = 2 }]
+
+[[question]]
+id = "followup-pricing"
+kind = "single"
+turns = [
+  { ask = "What was decided in the Atlas pricing review?", must = ["no launch discount|no discount"], max_calls = 2 },
+  { ask = "Who disagreed with that, and what did they want instead?", must = ["Dana", "ten percent|10%|10 percent"], max_calls = 0 },
+]
+
+[[question]]
+id = "followup-hiring"
+kind = "single"
+turns = [
+  { ask = "What roles were open in the hiring sync?", must = ["firmware", "support lead"], max_calls = 2 },
+  { ask = "Which of those got filled, and by whom?", must = ["Ivo"], max_calls = 0 },
+]
+
+[[question]]
+id = "followup-firmware"
+kind = "multi"
+turns = [
+  { ask = "What firmware bug did QA find on Atlas?", must = ["FW-212"], max_calls = 2 },
+  { ask = "Was it fixed? In which version?", must = ["2.3.1"], max_calls = 2 },
+]

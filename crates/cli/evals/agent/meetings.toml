@@ -1,0 +1,70 @@
+# Synthetic meetings for `roci eval` (docs/plans/agent-flow.md, phase 0). Larkspur Robotics, its people and customers
+# are made up. Each fact the questions check appears in exactly the meetings that questions.toml expects.
+
+[[meeting]]
+title = "Atlas launch kickoff"
+date = "2026-11-02"
+transcript = """
+[00:00] Priya: Thanks for joining. This is the kickoff for the Atlas delivery robot launch.
+[00:20] Priya: Target launch date is January 20. I'm the launch owner, and the launch budget is 40,000 dollars.
+[01:05] Marco: Marketing can start the press outreach in early January if the date holds.
+[01:40] Sara: One risk: our battery supplier, Voltaro, says their cells may ship late.
+[02:10] Priya: Let's log the Voltaro battery delay as the first blocker. Sara, keep chasing them.
+[02:45] Dana: Pricing isn't settled yet; we'll do a separate pricing review.
+"""
+
+[[meeting]]
+title = "Atlas weekly sync"
+date = "2026-11-09"
+transcript = """
+[00:00] Priya: Quick sync. Sara, battery news?
+[00:15] Sara: Voltaro confirmed a three-week delay on the battery cells.
+[00:40] Priya: Then January 20 is gone. We move the Atlas launch to February 10.
+[01:10] Marco: I'll draft the press kit against February 10.
+[01:35] Ken: QA found a firmware bug, ticket FW-212: the motor controller overheats on long climbs.
+[02:00] Priya: FW-212 is now a launch blocker. Ken owns the fix.
+"""
+
+[[meeting]]
+title = "Atlas pricing review"
+date = "2026-11-16"
+transcript = """
+[00:00] Dana: Proposal: Atlas Base at 1,299 dollars and Atlas Pro at 1,499 dollars.
+[00:40] Priya: Agreed on both prices.
+[01:00] Marco: Should we offer a launch discount?
+[01:20] Priya: Decision: no launch discount. We hold list price.
+[01:45] Dana: For the record, I disagree. A ten percent launch discount would help early fleet deals.
+[02:10] Priya: Noted, Dana. The decision stands: no discount at launch.
+"""
+
+[[meeting]]
+title = "Hiring sync"
+date = "2026-11-23"
+transcript = """
+[00:00] Lena: Open roles: two firmware engineers and one support lead.
+[00:30] Lena: For firmware, Ivo accepted our offer. He starts on December 15.
+[01:00] Lena: The second firmware role and the support lead are still open.
+[01:30] Ken: Ivo will pick up motor-controller work first.
+"""
+
+[[meeting]]
+title = "Atlas weekly sync"
+date = "2026-11-30"
+transcript = """
+[00:00] Priya: Status check before the holidays.
+[00:20] Ken: FW-212 is fixed in firmware version 2.3.1, verified on the long-climb test.
+[00:50] Sara: Voltaro cells arrived. The battery blocker is closed.
+[01:15] Priya: So the launch date is confirmed: February 10.
+[01:40] Sara: New blocker: the EU CE certification is still pending. I own it; the lab expects results in January.
+"""
+
+[[meeting]]
+title = "Brightline Logistics call"
+date = "2026-12-03"
+transcript = """
+[00:00] Hana: Thanks for the demo. Brightline Logistics wants 50 Atlas units for our city fleet.
+[00:40] Hana: We need a fleet dashboard to track every robot before we can roll out.
+[01:10] Priya: The dashboard isn't in the launch scope today. We'd have to add it.
+[01:40] Hana: We'd like a pilot in March with ten units, then the rest.
+[02:10] Priya: Understood. Hana, I'll come back with a dashboard plan next week.
+"""
