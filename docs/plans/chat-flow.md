@@ -99,6 +99,9 @@ Reduce Motion: no fade. The demo (`--mock`) streams at about 220 characters a se
 
 ## Tranche 4: no silent waits
 
+Done 2026-12-08 (f7122530 Rust, 479a7505 Swift). Also: a run with a stopped call says Stopped instead of the finished
+calls' time (the "1ms" on the stopped Gemini reply was `tool_search`'s real time).
+
 Found (2026-12-08):
 - `AgentCallbacks` has no implementer, and `RawChunkReader` was never set.
 - The llama-server chunk readers can't work: rig 0.47 decodes llama-server's chunks as ordinary chat chunks and drops
@@ -121,7 +124,7 @@ local load ──► api LoadWatch (from the resolved model; the one on-device b
                InProcess: engine ModelLoadStarted/Changed    ─► Progress{LoadingWeights, None} … resumed
 
 api reply loop: select! { agent event | load progress | answer limit | cancel }
-               answer limit (FIRST_ANSWER_LIMIT, 60 s): silence while waiting on the provider; any item resets
+               silence limit (SILENCE_LIMIT, 60 s): silence while waiting on the provider; any item resets
                it; paused while a tool runs or the in-process engine loads ─► Error::Silent{provider, seconds}
                ─► ChatEvent::Progress / ToolCallPreparing (live only, never saved)
                ─► reply metadata.tokensPerSecond (saved) ─► ChatMessageView.tokens_per_second
