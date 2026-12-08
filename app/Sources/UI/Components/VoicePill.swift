@@ -65,6 +65,8 @@ public struct VoicePill: View {
     private let onStop: () -> Void
     private let onSend: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The live words' full height, measured, so their scroll view is as tall as they are up to the cap.
+    @State private var liveTextHeight = Typography.spokenLineHeight
 
     /// `bands`: each voice band's loudness, dBFS; `committed` / `tentative`: the live words, firm and still settling;
     /// `liveLost`: the live words stopped and the recording will be transcribed instead; `elapsed`: seconds recorded;
@@ -104,7 +106,7 @@ public struct VoicePill: View {
                 // A fixed slot, so the line never moves as ✕ comes and goes.
                 ZStack {
                     if isCapturing {
-                        IconButton("xmark", help: words.cancel, tone: .destructive, action: onCancel)
+                        RoundButton(systemImage: "xmark", role: .cancel, help: words.cancel, action: onCancel)
                             .transition(beatTransition)
                     }
                 }
@@ -121,7 +123,7 @@ public struct VoicePill: View {
             }
         }
         .padding(.horizontal, Spacing.medium)
-        .padding(.bottom, Spacing.xSmall)
+        .padding(.vertical, Spacing.small)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -166,8 +168,8 @@ public struct VoicePill: View {
                 Text(Duration.seconds(elapsed).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2))))
                     .font(Typography.figure)
                     .foregroundStyle(Palette.secondaryText)
-                RoundButton(systemImage: "stop.fill", tint: Palette.primaryText, help: words.stop, action: onStop)
-                RoundButton(systemImage: "arrow.up", tint: Palette.copper, filled: true, help: words.send) {
+                RoundButton(systemImage: "stop.fill", role: .secondary, help: words.stop, action: onStop)
+                RoundButton(systemImage: "arrow.up", role: .primary, help: words.send) {
                     onSend?()
                 }
                 .disabled(onSend == nil)
@@ -198,17 +200,19 @@ public struct VoicePill: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Spacing.xSmall)
-            ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
-                    .scrollIndicators(.never)
-                    .defaultScrollAnchor(.bottom)
-                    .defaultScrollAnchor(.bottom, for: .sizeChanges)
-                    .scrollEdgeFade()
-            }
-            .frame(maxHeight: Typography.spokenLineHeight * CGFloat(Motion.Voice.liveTextLines))
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { liveTextHeight = $0 }
+            // Its own measured height up to the cap, never the space it's offered (an overlay offers one line).
+            ScrollView { content }
+                .scrollIndicators(.never)
+                .scrollDisabled(liveTextHeight <= liveTextCap)
+                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                .scrollEdgeFade()
+                .frame(height: min(liveTextHeight, liveTextCap))
         }
     }
+
+    private var liveTextCap: CGFloat { Typography.spokenLineHeight * CGFloat(Motion.Voice.liveTextLines) }
 
     /// The words so far, the settling ones faint until capture ends; the placeholder while none have come.
     private var spoken: some View {
@@ -281,7 +285,8 @@ struct VoicePillPreview: View {
                     liveLost: liveLost, elapsed: 83, label: label, words: previewWords, onCancel: {}, onStop: {},
                     onSend: {}
                 )
-                .padding(.vertical, Spacing.medium)
+                .floatingSurface(cornerRadius: Radius.composer)
+                .padding(Spacing.medium)
                 .background(Palette.page)
                 .environment(\.colorScheme, scheme)
             }
@@ -294,6 +299,15 @@ struct VoicePillPreview: View {
 #Preview("Voice pill recording") {
     VoicePillPreview(
         phase: .recording, committed: "Remind me to send the Q3 numbers to Priya ", tentative: "before Friday's review")
+}
+
+#Preview("Voice pill overflowing") {
+    VoicePillPreview(
+        phase: .recording,
+        committed: String(
+            repeating: "Remind me to send the Q3 numbers to Priya before Friday's review, and book the room. ",
+            count: 8),
+        tentative: "and ask Sam for the deck")
 }
 
 #Preview("Voice pill starting") {

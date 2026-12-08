@@ -1,18 +1,29 @@
 import SwiftUI
 
-/// A 28 round button: the composer's end button (Send, copper and filled; Stop; Record), the conversation's jump to
-/// its end (docs/design-system.md §5).
+/// A 28 round button: the composer's end button (Send ⇄ Stop ⇄ Record), the voice pill's ✕, Stop and Send, the
+/// conversation's jump to its end (docs/design-system.md §5). Its role sets its look; callers never colour it.
 public struct RoundButton: View {
+    public enum Role: Sendable {
+        /// The one forward action: filled copper (Send).
+        case primary
+        /// Ends what is running, keeping its work: outlined (Stop).
+        case secondary
+        /// Throws the work away: a quiet red ground (the voice pill's ✕).
+        case cancel
+        /// Starts a meeting recording: the red dot, bare.
+        case record
+        /// Over content: filled in the text colour (jump to the end).
+        case overlay
+    }
+
     private let systemImage: String
-    private let tint: Color
-    private let filled: Bool
+    private let role: Role
     private let help: String
     private let action: () -> Void
 
-    public init(systemImage: String, tint: Color, filled: Bool = false, help: String, action: @escaping () -> Void) {
+    public init(systemImage: String, role: Role, help: String, action: @escaping () -> Void) {
         self.systemImage = systemImage
-        self.tint = tint
-        self.filled = filled
+        self.role = role
         self.help = help
         self.action = action
     }
@@ -21,10 +32,13 @@ public struct RoundButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: IconSize.xSmall, weight: .semibold))
-                .foregroundStyle(filled ? Palette.page : tint)
+                .foregroundStyle(glyph)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: Control.small, height: Control.small)
-                .background(filled ? tint : .clear, in: .circle)
+                .background(ground, in: .circle)
+                .overlay {
+                    if role == .secondary { Circle().strokeBorder(Palette.strongHairline) }
+                }
                 .contentShape(.circle)
         }
         // One button changing what it does in place (Send ⇄ Stop ⇄ Record): the glyph swaps, the fill blends.
@@ -33,14 +47,33 @@ public struct RoundButton: View {
         .help(help)
         .accessibilityLabel(help)
     }
+
+    private var glyph: Color {
+        switch role {
+        case .primary, .overlay: Palette.page
+        case .secondary: Palette.primaryText
+        case .cancel, .record: Palette.failure
+        }
+    }
+
+    private var ground: Color {
+        switch role {
+        case .primary: Palette.copper
+        case .overlay: Palette.primaryText
+        case .cancel: Palette.failureTint
+        case .secondary, .record: .clear
+        }
+    }
 }
 
 #Preview("Round buttons") {
     HStack(spacing: Spacing.small) {
-        RoundButton(systemImage: "arrow.up", tint: Palette.copper, filled: true, help: "Send") {}
-        RoundButton(systemImage: "stop.fill", tint: Palette.primaryText, help: "Stop") {}
-        RoundButton(systemImage: "circle.fill", tint: Palette.recording, help: "Record") {}
+        RoundButton(systemImage: "xmark", role: .cancel, help: "Cancel") {}
+        RoundButton(systemImage: "stop.fill", role: .secondary, help: "Stop") {}
+        RoundButton(systemImage: "arrow.up", role: .primary, help: "Send") {}
+        RoundButton(systemImage: "circle.fill", role: .record, help: "Record") {}
+        RoundButton(systemImage: "arrow.down", role: .overlay, help: "Scroll to bottom") {}
     }
     .padding(Spacing.large)
-    .background(Palette.raised)
+    .background(Palette.page)
 }

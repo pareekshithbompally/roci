@@ -12,8 +12,9 @@ public enum Palette {
     public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
     public static let raised = role(light: Grey.g100, dark: Grey.g1000)
-    /// The composer and floating bars: translucent over the page.
-    public static let bar = role(light: Overlay.black(0.06), dark: Grey.g1000.withAlphaComponent(0.82))
+    /// The composer and the voice pill (`floatingSurface`): solid, so nothing behind them (the landing glow, the
+    /// conversation) shows through; set off the page by its ring and shadow.
+    public static let bar = role(light: Grey.g50, dark: Grey.g1000)
     /// Chips, key caps and bubbles on a raised ground.
     public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
     public static let window = page
@@ -48,6 +49,8 @@ public enum Palette {
     /// The bar shadow: a faint ring and a soft drop.
     public static let shadow = Color(nsColor: Overlay.black(0.25))
     public static let shadowRing = role(light: Overlay.black(0.08), dark: Overlay.white(0.12))
+    /// A floating surface's soft drop (`floatingSurface`): lighter than a panel's, the ring does the edge.
+    public static let floatShadow = role(light: Overlay.black(0.08), dark: Overlay.black(0.4))
 
     /// The text colour for something drawn outside SwiftUI (formulas), in one appearance.
     public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g100 : Grey.g1100 }
@@ -81,8 +84,11 @@ public enum Palette {
 
     // MARK: Status
 
-    public static let recording = role(light: hex(0xF1484F), dark: hex(0xF17471))
+    public static let recording = role(light: Red.r600, dark: Red.r400)
     public static let failure = recording
+    /// A quiet red ground for a cancel that throws work away (the voice pill's ✕), its glyph in `failure`.
+    public static let failureTint = role(
+        light: Red.r600.withAlphaComponent(Red.tintAlpha), dark: Red.r400.withAlphaComponent(Red.tintAlpha))
     public static let success = role(light: hex(0x198B43), dark: hex(0x6BD586))
     public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
     public static let info = role(light: hex(0x24796F), dark: hex(0x5CC2B4))
@@ -151,6 +157,9 @@ public enum Palette {
 
     private enum Red {
         static let r600 = hex(0xF1484F)
+        static let r400 = hex(0xF17471)
+        /// A red tint's strength over a ground.
+        static let tintAlpha: CGFloat = 0.12
     }
 
     private enum Overlay {

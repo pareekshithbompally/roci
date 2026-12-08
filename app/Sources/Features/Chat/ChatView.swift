@@ -126,7 +126,7 @@ public struct ChatView: View {
         .overlay(alignment: .bottom) {
             if !isAtEnd {
                 RoundButton(
-                    systemImage: "arrow.down", tint: Palette.primaryText, filled: true,
+                    systemImage: "arrow.down", role: .overlay,
                     help: String(localized: "Scroll to bottom"), action: scrollToEnd
                 )
                 .padding(.bottom, Spacing.medium)

@@ -83,13 +83,7 @@ struct ChatComposer: View {
             .padding(.horizontal, Spacing.small)
             .padding(.bottom, Spacing.small)
         }
-        .background(Palette.bar, in: .rect(cornerRadius: Radius.composer))
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: Radius.composer))
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.composer)
-                .strokeBorder(isDropTarget ? Palette.copper : Palette.shadowRing)
-        )
-        .shadow(color: Palette.shadow, radius: Spacing.snug, y: Spacing.hairline)
+        .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
         .contentShape(.rect)
         .onTapGesture { focused = true }
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) {
@@ -103,7 +97,7 @@ struct ChatComposer: View {
         }
     }
 
-    /// The pill, on the page's ground so a conversation behind it never shows through its words; Esc cancels.
+    /// The pill, on the composer's own floating surface so dictating reads as the box changing; Esc cancels.
     private func pill(_ voice: VoiceViewModel) -> some View {
         TimelineView(.periodic(from: voice.startedAt ?? .now, by: VoiceViewModel.clockTick)) { context in
             VoicePill(
@@ -112,7 +106,8 @@ struct ChatComposer: View {
                 words: VoiceCopy.words, onCancel: voice.cancel, onStop: { voice.stop(.box) },
                 onSend: model.isStreaming ? nil : { voice.stop(.send) })
         }
-        .background(Palette.page)
+        .fixedSize(horizontal: false, vertical: true)
+        .floatingSurface(cornerRadius: Radius.composer)
         .background {
             Button(action: voice.cancel) { EmptyView() }
                 .buttonStyle(.plain)
@@ -138,23 +133,25 @@ struct ChatComposer: View {
     /// (or stop recording) when there isn't.
     private var trailing: some View {
         let end = endAction
-        return RoundButton(
-            systemImage: end.symbol, tint: end.tint, filled: end.filled, help: end.help, action: end.action
-        )
-        .keyboardShortcut(model.isStreaming ? KeyboardShortcut(".", modifiers: .command) : nil)
-        .accessibilityIdentifier(end.id)
+        return RoundButton(systemImage: end.symbol, role: end.role, help: end.help, action: end.action)
+            .keyboardShortcut(model.isStreaming ? KeyboardShortcut(".", modifiers: .command) : nil)
+            .accessibilityIdentifier(end.id)
     }
 
-    private var endAction: (symbol: String, tint: Color, filled: Bool, help: String, id: String, action: () -> Void) {
+    private var endAction:
+        (
+            symbol: String, role: RoundButton.Role, help: String, id: String, action: () -> Void
+        )
+    {
         if model.isStreaming {
-            return ("stop.fill", Palette.primaryText, false, String(localized: "Stop"), "chat.stop", model.stopReply)
+            return ("stop.fill", .secondary, String(localized: "Stop"), "chat.stop", model.stopReply)
         }
         if model.canSend {
-            return ("arrow.up", Palette.copper, true, String(localized: "Send"), "chat.send", model.send)
+            return ("arrow.up", .primary, String(localized: "Send"), "chat.send", model.send)
         }
         let recording = recorder.meetingId != nil
         return (
-            recording ? "stop.fill" : "circle.fill", Palette.recording, false,
+            recording ? "stop.fill" : "circle.fill", .record,
             recording ? String(localized: "Stop recording") : String(localized: "Record a meeting"), "chat.record",
             onRecord
         )

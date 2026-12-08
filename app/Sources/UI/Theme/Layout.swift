@@ -85,6 +85,9 @@ public enum Layout {
     public static let chartHeight: CGFloat = 220
     /// How far content fades at a scroll view's edges: inside a view (sidebar), and at a page's edge (chat).
     public static let scrollFade: CGFloat = 16
+    /// A floating surface's shadow (`floatingSurface`): its blur and its drop.
+    public static let floatShadowRadius: CGFloat = 12
+    public static let floatShadowY: CGFloat = 4
     public static let pageScrollFade: CGFloat = 40
     /// Space between chat turns.
     public static let turnGap: CGFloat = 16
