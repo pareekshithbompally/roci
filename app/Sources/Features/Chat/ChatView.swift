@@ -19,6 +19,9 @@ public struct ChatView: View {
     /// Where the conversation is scrolled; it opens at its end.
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var isAtEnd = true
+    /// The conversation's visible height, and each turn's height: the room after the newest exchange is made from them.
+    @State private var viewportHeight: CGFloat = 0
+    @State private var turnHeights: [String: CGFloat] = [:]
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
@@ -100,19 +103,27 @@ public struct ChatView: View {
         .transition(.opacity)
     }
 
-    /// The messages. Opening a chat lands at its end, and a new message (the question, then its reply) glides there
-    /// once; after that the reader scrolls freely: a streaming reply is never followed, and a button jumps back to the
-    /// end whenever the view is above it.
+    /// The messages. Opening a chat lands at its end. Sending puts the new question at the top of the view, its reply
+    /// writing into the room below, as chat apps do: the newest exchange always has a view's height to grow into
+    /// (`tailRoom`), and the reply is never followed, so the reader scrolls freely; a button jumps back to the end.
     private var conversation: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
                 ForEach(model.turns) { turn in
                     MessageView(
                         turn: turn, isLast: turn.id == model.turns.last?.id, model: model,
-                        showToolActivity: showToolActivity)
+                        showToolActivity: showToolActivity
+                    )
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        turnHeights[turn.id] = $0
+                    }
                 }
                 if let failure = model.failure { failureView(failure) }
+                Color.clear.frame(height: tailRoom)
             }
+            .scrollTargetLayout()
             .frame(maxWidth: Layout.chatColumn)
             .padding(.horizontal, Spacing.large)
             .padding(.vertical, Spacing.large)
@@ -122,15 +133,22 @@ public struct ChatView: View {
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom)
         .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
+        .onScrollGeometryChange(for: CGFloat.self) {
+            $0.containerSize.height
+        } action: { _, height in
+            viewportHeight = height
+        }
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.visibleRect.maxY >= geometry.contentSize.height - Layout.atBottomTolerance
         } action: { _, atEnd in
             isAtEnd = atEnd
         }
         .onChange(of: model.turns.count) { before, _ in
-            // A chat that just loaded is already at its end; a message added to it glides there.
-            guard before > 0 else { return }
-            scrollToEnd()
+            // A chat that just loaded is already at its end; a question just sent goes to the top.
+            guard before > 0, let question = newestQuestion else { return }
+            withAnimation(Motion.animation(Motion.standard, reduceMotion: reduceMotion)) {
+                position.scrollTo(id: question.id, anchor: .top)
+            }
         }
         .overlay(alignment: .bottom) {
             if !isAtEnd {
@@ -143,6 +161,23 @@ public struct ChatView: View {
             }
         }
         .motion(Motion.quick, value: isAtEnd)
+    }
+
+    /// The newest question: the newest exchange starts at it.
+    private var newestQuestion: ChatTurn? {
+        model.turns.last { $0.isUser }
+    }
+
+    /// The room after the newest exchange, so its question can sit at the top of the view however short its reply
+    /// still is: the view's height, less the exchange and the column's padding. None once the exchange fills the view.
+    /// A turn not measured yet counts as nothing, so a question just sent always has room to go to the top.
+    private var tailRoom: CGFloat {
+        guard let question = newestQuestion, let start = model.turns.firstIndex(where: { $0.id == question.id })
+        else { return 0 }
+        let exchange = model.turns[start...]
+        let height = exchange.reduce(0) { $0 + (turnHeights[$1.id] ?? 0) }
+        let gaps = Layout.turnGap * CGFloat(exchange.count)
+        return max(viewportHeight - height - gaps - Spacing.large * 2, 0)
     }
 
     private func scrollToEnd() {
