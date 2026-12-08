@@ -12,6 +12,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var provider: String?
     public var model: String?
     public var usage: TokenUsage?
+    /// How fast the model wrote it, output tokens a second.
+    public var tokensPerSecond: Double?
     public var createdAt: Date
     public var suggestions: [String] = []
     /// The failure a reply ended with; its parts are what it did before.
@@ -61,6 +63,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         provider = message.provider
         model = message.model
         usage = message.usage
+        tokensPerSecond = message.tokensPerSecond
         createdAt = message.createdAt
         suggestions = message.suggestions
         error = message.error

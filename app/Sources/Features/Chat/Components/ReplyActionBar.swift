@@ -87,12 +87,13 @@ struct ReplyActionBar: View {
         .fixedSize()
     }
 
-    /// Who wrote it and when, and the tokens it read and wrote when it recorded them.
+    /// Who wrote it and when, the tokens it read and wrote, and how fast, when it recorded them.
     @ViewBuilder private var details: some View {
         if !modelTitle.isEmpty { Text(modelTitle) }
         Text(turn.createdAt.formatted(date: .abbreviated, time: .shortened))
         if let input = turn.usage?.inputTokens, let output = turn.usage?.outputTokens {
             Text("Tokens: \(input.formatted()) in · \(output.formatted()) out")
         }
+        if let speed = turn.tokensPerSecond { Text(ReplyWords.speed(speed)) }
     }
 }

@@ -99,7 +99,7 @@ struct ChatComposer: View {
 
     /// The pill, on the page's ground so a conversation behind it never shows through its words; Esc cancels.
     private func pill(_ voice: VoiceViewModel) -> some View {
-        TimelineView(.periodic(from: voice.startedAt ?? .now, by: VoiceViewModel.clockTick)) { context in
+        TimelineView(.periodic(from: voice.startedAt ?? .now, by: Motion.clockTick)) { context in
             VoicePill(
                 phase: voice.phase, bands: voice.bands, committed: voice.committed, tentative: voice.tentative,
                 liveLost: voice.liveLost, elapsed: voice.elapsed(at: context.date), label: voice.label,

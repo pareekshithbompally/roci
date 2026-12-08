@@ -81,7 +81,7 @@ public struct ChatView: View {
     /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while the voice
     /// pill is up, and trail back in once it has handed the composer back.
     private var landing: some View {
-        let voiceUp = voice?.isActive == true
+        let voiceUp = voice?.isPillUp == true
         let pose = voiceUp ? (reduceMotion ? Motion.Voice.faded : Motion.Voice.chromeAbove) : Motion.Voice.settled
         return VStack(spacing: Spacing.medium) {
             AppMark(size: IconSize.xLarge)
@@ -139,7 +139,6 @@ public struct ChatView: View {
     private func reply(_ turn: ChatTurn) -> some View {
         ReplyView(
             turn: turn, live: turn.isStreaming ? model.live : nil, model: model.replyModel(of: turn),
-            isLoadingModel: model.loadingModel,
             suggestions: turn.id == model.turns.last?.id ? model.suggestions : [],
             readAloud: readAloud(of: turn), showToolActivity: showToolActivity,
             isOpen: { step in openBinding(turn: turn, step: step) },

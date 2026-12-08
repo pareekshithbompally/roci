@@ -41,6 +41,12 @@ enum ToolCallTitle {
         "find": "in", "suggest_todo": "action", "suggest_memory": "action", "show": "kind",
     ]
 
+    /// A call the model has begun, before its arguments are in: what it is about to do, from its tool alone.
+    static func preparing(_ name: String) -> (title: String, symbol: String) {
+        let call = ToolCall(id: "", name: name, inputJson: "{}", state: .running)
+        return (title(of: call), symbol(of: call))
+    }
+
     /// The MCP server that ran it; nil for a built-in tool.
     static func server(of call: ToolCall) -> String? {
         call.name.contains("/") ? String(call.name.prefix { $0 != "/" }) : nil

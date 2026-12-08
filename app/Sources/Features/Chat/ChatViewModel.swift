@@ -32,8 +32,6 @@ public final class ChatViewModel {
     public private(set) var approvals: [ApprovalRequest] = []
     /// MCP tool calls waiting for permission, oldest first.
     public private(set) var mcpApprovals: [McpApprovalRequest] = []
-    /// A local model loading before the reply can start.
-    public private(set) var loadingModel = false
 
     /// The work sections the user opened (thinking, tool calls, runs), by `thoughtKey(turn:step:)`.
     public var openThoughts: Set<String> = []
@@ -242,7 +240,6 @@ public final class ChatViewModel {
         live = nil
         activeReply = nil
         isStreaming = false
-        loadingModel = false
         mcpApprovals.removeAll()
     }
 
@@ -344,7 +341,7 @@ public final class ChatViewModel {
     /// when they match. A reply still streaming is the selected model's.
     public func replyModel(of turn: ChatTurn) -> ModelIdentity {
         guard let provider = turn.provider, let model = turn.model else {
-            return selectedIdentity ?? ModelIdentity(logo: BrandLogo.generic, title: "")
+            return selectedIdentity ?? ModelIdentity(logo: BrandLogo.generic, title: "", provider: "")
         }
         return identity(provider: provider, model: model)
     }
@@ -355,14 +352,15 @@ public final class ChatViewModel {
         return choice.map(identity(of:))
             ?? ModelIdentity(
                 logo: BrandLogo.provider(provider),
-                title: [provider, model].joined(separator: MenuOption.factSeparator))
+                title: [provider, model].joined(separator: MenuOption.factSeparator), provider: provider)
     }
 
     private func identity(of choice: ModelChoice) -> ModelIdentity {
         let providerTitle = modelChoices.groups.first { $0.provider == choice.provider }?.title ?? choice.provider
         let title =
             providerTitle == choice.label ? choice.label : providerTitle + MenuOption.factSeparator + choice.label
-        return ModelIdentity(logo: BrandLogo.model(logo: choice.logo, maker: choice.maker), title: title)
+        return ModelIdentity(
+            logo: BrandLogo.model(logo: choice.logo, maker: choice.maker), title: title, provider: providerTitle)
     }
 
     // MARK: Read aloud
@@ -428,10 +426,6 @@ public final class ChatViewModel {
             approvals.append(request)
         case .mcpApprovalRequested(let request) where isStreaming:
             mcpApprovals.append(request)
-        case .modelLoadStarted where isStreaming:
-            loadingModel = true
-        case .modelLoadChanged:
-            loadingModel = false
         case .speechChunkStarted(let request, _, _) where request == speechRequest:
             preparingSpeech = false
         case .speechFinished(let request) where request == speechRequest:
@@ -444,8 +438,9 @@ public final class ChatViewModel {
     }
 }
 
-/// The model that wrote a reply, as the chat names it: its logo tile and "Provider · Model".
+/// The model that wrote a reply, as the chat names it: its logo tile, "Provider · Model", and its provider's name.
 public struct ModelIdentity: Hashable, Sendable {
     public let logo: String
     public let title: String
+    public let provider: String
 }

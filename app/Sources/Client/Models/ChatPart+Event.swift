@@ -12,7 +12,8 @@ extension Array where Element == ChatPart {
                 append(.tool(call))
             }
         case .sourcesFound(let sources): append(contentsOf: sources.map(ChatPart.source))
-        case .finished, .suggestions, .stopped, .failed: break
+        // Live only: what the reply waits on is never one of its parts.
+        case .progress, .toolCallPreparing, .finished, .suggestions, .stopped, .failed: break
         }
     }
 

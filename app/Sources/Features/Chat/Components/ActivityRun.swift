@@ -54,12 +54,15 @@ struct ActivityRun: View {
         }
     }
 
-    /// How many calls failed, else the tools' total time; nothing when none was recorded.
+    /// How many calls failed, or that one was stopped, else the tools' total time (only a run whose calls all finished
+    /// has one); nothing when none was recorded.
     @ViewBuilder private var meta: some View {
         let failed = tools.filter { $0.state == .failed }.count
         let total = tools.reduce(0) { $0 + ($1.output?.meta?.executionMs ?? 0) }
         if failed > 0 {
             StatusBadge(String(localized: "\(failed) failed"), tone: .failure)
+        } else if tools.contains(where: { $0.state == .stopped }) {
+            StatusBadge(String(localized: "Stopped"), tone: .neutral)
         } else if total > 0 {
             Text(ToolCallTitle.duration(total))
         }
@@ -92,6 +95,8 @@ struct ActivityStepView: View {
                 ) {
                     if call.state == .failed {
                         StatusBadge(String(localized: "Failed"), tone: .failure)
+                    } else if call.state == .stopped {
+                        StatusBadge(String(localized: "Stopped"), tone: .neutral)
                     } else if let ms = call.output?.meta?.executionMs, ms > 0 {
                         Text(ToolCallTitle.duration(ms))
                     }

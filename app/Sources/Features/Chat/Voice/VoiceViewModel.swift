@@ -39,9 +39,6 @@ public final class VoiceViewModel {
     /// A dictation that couldn't start: the window shows it with its way out.
     public var failure: ClientError?
 
-    /// The pill's clock ticks this often, seconds.
-    static let clockTick: TimeInterval = 1
-
     /// The dictation on screen, once its id is known.
     private var id: String?
     /// The one before it, whose late events are never taken for the next one's.

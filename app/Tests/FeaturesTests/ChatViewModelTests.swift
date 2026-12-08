@@ -78,6 +78,24 @@ import UI
         #expect(model.failure == nil)
     }
 
+    /// What the reply waits on shows at once: a model loading until the reply moves on, a tool being prepared until
+    /// its call shows. The speed it was written at comes back with the saved reply.
+    @Test func whatAReplyWaitsOnShowsUntilItMovesOn() {
+        let live = LiveReply(keepsTime: false)
+        live.receive(.progress(StreamProgress(stage: .weights, percent: 40)))
+        #expect(live.progress?.percent == 40)
+        live.receive(.toolCallPreparing("web_search"))
+        #expect(live.progress == nil)
+        #expect(live.preparing == ["web_search"])
+        live.receive(.toolCall(ToolCall(id: "c1", name: "web_search", inputJson: "{}")))
+        live.advance(to: Date())
+        #expect(live.preparing.isEmpty)
+
+        var turn = ChatTurn(id: "t", isUser: false, parts: [])
+        turn.apply(ChatMessage(id: "r", role: "model", text: "Hi", createdAt: Date(), tokensPerSecond: 45))
+        #expect(turn.tokensPerSecond == 45)
+    }
+
     /// As a fast model streams, what has arrived shows in chunks on an even beat, never mid-word, each chunk starting to
     /// fade in; once the model is done the rest shows on the next beat and the clock stops after its fade.
     @Test func streamedTextShowsInChunksOnAnEvenBeat() {

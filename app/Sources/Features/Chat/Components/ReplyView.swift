@@ -10,8 +10,6 @@ struct ReplyView: View {
     /// The reply as it streams in; nil once it is saved.
     let live: LiveReply?
     let model: ModelIdentity
-    /// A local model is loading before the reply's first word.
-    let isLoadingModel: Bool
     /// Its follow-ups: the chat's last reply's, none on earlier ones.
     let suggestions: [String]
     let readAloud: ReplyActionBar.ReadAloudState
@@ -27,7 +25,7 @@ struct ReplyView: View {
         let segments = shown.segments(showingTools: showToolActivity)
         let liveIndex = shown.liveIndex(in: segments)
         return VStack(alignment: .leading, spacing: Spacing.small) {
-            header(waiting: turn.isStreaming && segments.isEmpty)
+            header(waiting: turn.isStreaming && segments.isEmpty && live?.preparing.isEmpty != false)
             ForEach(segments) { segment in
                 switch segment {
                 case .activity(let steps):
@@ -37,6 +35,11 @@ struct ReplyView: View {
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 }
+            }
+            // A call the model has begun shows at once, before its arguments are in.
+            ForEach(Array((live?.preparing ?? []).enumerated()), id: \.offset) { _, name in
+                let preparing = ToolCallTitle.preparing(name)
+                ActivityLabel(preparing.title, glyph: .symbol(preparing.symbol), running: true)
             }
             // A failed reply shows what it did, then why it stopped: the same live and reloaded.
             if let error = turn.error { FailureNote(error) }
@@ -49,20 +52,32 @@ struct ReplyView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The model's logo (a light running round it while it works) and its name; before the first word, what it's doing.
+    /// The model's logo (a light running round it while it works) and its name; before anything of the reply shows,
+    /// what it waits on.
     private func header(waiting: Bool) -> some View {
         HStack(spacing: Spacing.small) {
             LogoTile(model.logo, size: IconSize.small, working: turn.isStreaming)
                 .frame(width: IconSize.rowGlyph)
-            Text(waiting ? status : model.title)
-                .foregroundStyle(Palette.secondaryText)
-                .lineLimit(1)
+            if waiting {
+                status
+            } else {
+                Text(model.title).lineLimit(1)
+            }
         }
         .font(Typography.callout)
+        .foregroundStyle(Palette.secondaryText)
     }
 
-    private var status: String {
-        isLoadingModel ? String(localized: "Loading the model…") : String(localized: "Working…")
+    /// A local model loading, with its share when the runtime gives one; else the wait on the provider, counted.
+    @ViewBuilder private var status: some View {
+        if let progress = live?.progress {
+            Text(ReplyWords.loading(progress.stage)).lineLimit(1)
+            if let percent = progress.percent { ProgressRing(Double(percent) / 100) }
+        } else {
+            TimelineView(.periodic(from: turn.createdAt, by: Motion.clockTick)) { context in
+                Text(ReplyWords.waiting(for: model.provider, since: turn.createdAt, at: context.date)).lineLimit(1)
+            }
+        }
     }
 }
 

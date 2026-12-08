@@ -16,6 +16,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     /// Follow-up questions offered under the last reply.
     public var suggestions: [String]
     public var usage: TokenUsage?
+    /// How fast the model wrote the reply, output tokens a second; nil when it streamed too briefly to tell.
+    public var tokensPerSecond: Double?
 
     /// `parts` nil: the text alone.
     public init(
@@ -28,7 +30,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         createdAt: Date,
         error: String? = nil,
         suggestions: [String] = [],
-        usage: TokenUsage? = nil
+        usage: TokenUsage? = nil,
+        tokensPerSecond: Double? = nil
     ) {
         self.id = id
         self.role = role
@@ -40,6 +43,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.error = error
         self.suggestions = suggestions
         self.usage = usage
+        self.tokensPerSecond = tokensPerSecond
     }
 
     /// Whether the user wrote it (the backend stores replies as `model`).

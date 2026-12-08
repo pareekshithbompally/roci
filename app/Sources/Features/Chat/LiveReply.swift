@@ -16,6 +16,10 @@ final class LiveReply {
     private(set) var documents: [Int: MarkdownDocument] = [:]
     /// Whether anything waits to show or is still fading in: the fade's drawing clock runs only then.
     private(set) var isMoving = false
+    /// The local model's load, until anything else of the reply arrives.
+    private(set) var progress: StreamProgress?
+    /// The tools the model has begun calling, by name, each until its call shows.
+    private(set) var preparing: [String] = []
 
     /// Arrived and not shown yet, in order.
     @ObservationIgnored private var waiting: [ChatEvent] = []
@@ -36,6 +40,18 @@ final class LiveReply {
     }
 
     func receive(_ event: ChatEvent) {
+        switch event {
+        // What the reply waits on shows at once: it is status, not words to pace.
+        case .progress(let progress):
+            self.progress = progress
+            return
+        case .toolCallPreparing(let name):
+            progress = nil
+            preparing.append(name)
+            return
+        default:
+            progress = nil
+        }
         waiting.append(event)
         isMoving = true
         keepTime()
@@ -53,6 +69,7 @@ final class LiveReply {
         beat = nil
         steps = [:]
         reveal(budget: .infinity, finishing: true, at: nil)
+        preparing = []
         isMoving = false
     }
 
@@ -119,9 +136,12 @@ final class LiveReply {
                     waiting[0] = isReasoning ? .reasoningDelta(rest) : .textDelta(rest)
                 }
                 continue
-            case .toolCall, .sourcesFound:
+            case .toolCall(let call):
+                if let index = preparing.firstIndex(of: call.name) { preparing.remove(at: index) }
                 parts.apply(event)
-            case .finished, .suggestions, .stopped, .failed:
+            case .sourcesFound:
+                parts.apply(event)
+            case .progress, .toolCallPreparing, .finished, .suggestions, .stopped, .failed:
                 break
             }
             waiting.removeFirst()

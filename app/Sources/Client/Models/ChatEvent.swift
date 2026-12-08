@@ -6,6 +6,10 @@ public enum ChatEvent: Sendable, Hashable {
     /// A tool call started, or its result came: the call as the chat shows it.
     case toolCall(ToolCall)
     case sourcesFound([WebSource])
+    /// The local model is loading before the reply can start. Live only: never saved.
+    case progress(StreamProgress)
+    /// The model began calling this tool; its arguments are still coming. Live only: the call follows as `toolCall`.
+    case toolCallPreparing(String)
     case finished(ChatMessage)
     /// A finished reply's follow-up questions, saved with it.
     case suggestions(messageId: String, [String])
