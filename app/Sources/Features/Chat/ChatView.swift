@@ -57,10 +57,10 @@ public struct ChatView: View {
     }
 
     /// The composer centred in the page, horizontally and vertically; the mark and greeting sit above it without moving
-    /// it.
+    /// it, drawn behind it so their glow never lies over the composer.
     private var landingPage: some View {
         composerColumn
-            .overlay(alignment: .top) {
+            .background(alignment: .top) {
                 landing
                     .alignmentGuide(.top) { $0[.bottom] + Layout.sectionGap }
                     .fixedSize()
