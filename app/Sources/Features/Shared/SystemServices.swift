@@ -39,6 +39,11 @@ public enum SystemPermission: Sendable, CaseIterable {
     case notesAutomation
     /// Dictation and recording.
     case microphone
+    /// Dictating into other apps: reading which app is in front and posting ⌘V (posting too, before macOS 27.3).
+    case accessibility
+    /// Posting ⌘V into other apps on macOS 27.3 and later, where it moved out of Accessibility into System & App
+    /// Protection Override. Not offered (`.unknown`) on earlier versions.
+    case postEvents
 
     /// The System Settings pane where it is turned back on.
     public var settingsPane: SystemSettingsPane {
@@ -47,6 +52,7 @@ public enum SystemPermission: Sendable, CaseIterable {
         case .reminders: .reminders
         case .notesAutomation: .automation
         case .microphone: .microphone
+        case .accessibility, .postEvents: .accessibility
         }
     }
 }
@@ -57,6 +63,8 @@ public enum SystemSettingsPane: Sendable {
     case reminders
     case automation
     case microphone
+    /// Accessibility; on macOS 27.3 and later the same link opens System & App Protection Override.
+    case accessibility
     case notifications
     case speechRecognition
     /// Apple Intelligence & Siri.

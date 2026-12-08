@@ -14,8 +14,8 @@ use roci_core::models::catalog;
 use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::store::Store;
 
-/// A reply's or summary's first words, as a notice's body shows them.
-const BODY_CHARS: usize = 140;
+/// A notice's body is one line: about what macOS shows on a notification's first line.
+const BODY_CHARS: usize = 40;
 
 /// A notice of `kind`, opening `link` (`meeting:<id>`, `chat:<id>`) when clicked.
 pub(crate) fn make_notice(
@@ -55,14 +55,30 @@ pub(crate) fn make_hex_imported_notice(count: u32, app_name: &str) -> Notice {
     )
 }
 
-/// `text`'s first words, on one line.
+/// A dictation made outside the app whose words couldn't be pasted: they're kept in Dictations, which its click opens.
+/// Shown even while the app is in front, since nothing else on screen says where the words went.
+pub(crate) fn make_unpasted_dictation_notice(id: &str, text: &str) -> Notice {
+    Notice {
+        quiet_in_front: false,
+        ..make_notice(
+            NotificationKind::Dictations,
+            format!("dictation-unpasted:{id}"),
+            "Couldn’t paste your dictation".into(),
+            make_excerpt(text),
+            Some(format!("dictation:{id}")),
+        )
+    }
+}
+
+/// `text`'s first words as plain text on one line: its Markdown read as words (`to_speakable_text`), cut at a word.
 pub(crate) fn make_excerpt(text: &str) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = roci_core::speech::text::to_speakable_text(text);
     if line.chars().count() <= BODY_CHARS {
         return line;
     }
     let cut: String = line.chars().take(BODY_CHARS).collect();
-    format!("{}…", cut.trim_end())
+    let whole_words = cut.rsplit_once(' ').map_or(cut.as_str(), |(words, _)| words);
+    format!("{}…", whole_words.trim_end())
 }
 
 /// Posts the notices that follow the backend's own events: models downloaded.
@@ -142,5 +158,13 @@ mod tests {
         assert_eq!(imported.title, "2 meetings imported from Hex");
         assert!(make_event_notice(&Event::IndexRebuilt).is_none());
         assert_eq!(make_excerpt("a  b\nc"), "a b c");
+        // A dictation that couldn't be pasted opens its row in Dictations, under its own switch.
+        let unpasted = make_unpasted_dictation_notice("d1", "Hello there");
+        assert_eq!(unpasted.kind.as_deref(), Some("dictations"));
+        assert_eq!(unpasted.user_info.get("open").map(String::as_str), Some("dictation:d1"));
+        assert_eq!(
+            make_excerpt("**FFI (Foreign Function Interface)** is a mechanism that lets code call"),
+            "FFI (Foreign Function Interface) is a…"
+        );
     }
 }

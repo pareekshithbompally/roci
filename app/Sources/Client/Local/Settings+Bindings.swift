@@ -142,6 +142,7 @@ extension NotificationKind {
         case .modelDownloads: self = .modelDownloads
         case .chatReplies: self = .chatReplies
         case .todoReminders: self = .todoReminders
+        case .dictations: self = .dictations
         }
     }
 
@@ -154,6 +155,7 @@ extension NotificationKind {
         case .modelDownloads: .modelDownloads
         case .chatReplies: .chatReplies
         case .todoReminders: .todoReminders
+        case .dictations: .dictations
         }
     }
 }
@@ -167,7 +169,7 @@ extension NotificationSettings {
                     .meetingReminders: p.meetingReminders, .detectedCalls: p.detectedCalls,
                     .recordingReady: p.recordingReady, .hexImports: p.hexImports,
                     .modelDownloads: p.modelDownloads, .chatReplies: p.chatReplies,
-                    .todoReminders: p.todoReminders,
+                    .todoReminders: p.todoReminders, .dictations: p.dictations,
                 ],
                 meetingLeadMinutes: Int(p.meetingLeadMinutes)
             ),

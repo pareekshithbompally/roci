@@ -276,6 +276,8 @@ public final class LocalClient: BackendClient {
 
     public func cancelDictation() { backend.cancelDictation() }
 
+    public func noteDictationUnpasted(id: String, text: String) { backend.noteDictationUnpasted(id: id, text: text) }
+
     @concurrent public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
         try await ClientError.mapping {
             DictationPage(

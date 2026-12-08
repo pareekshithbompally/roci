@@ -28,6 +28,9 @@ final class MacSystemServices: SystemServices {
         case .reminders: state(eventKit.access(to: .reminder))
         case .notesAutomation: state(await NotesAutomation.access(ask: false))
         case .microphone: state(AVCaptureDevice.authorizationStatus(for: .audio))
+        // macOS doesn't say whether these were refused or never asked: either way, Allow shows its request.
+        case .accessibility: InsertionAccess.accessibility ? .allowed : .askable
+        case .postEvents: InsertionAccess.postingIsSeparate ? (InsertionAccess.posting ? .allowed : .askable) : .unknown
         }
     }
 
@@ -37,6 +40,8 @@ final class MacSystemServices: SystemServices {
         case .reminders: _ = try? await eventKit.requestAccess(to: .reminder)
         case .notesAutomation: _ = await NotesAutomation.access(ask: true)
         case .microphone: _ = await AVCaptureDevice.requestAccess(for: .audio)
+        case .accessibility: InsertionAccess.requestAccessibility()
+        case .postEvents: InsertionAccess.requestPosting()
         }
         return await access(permission)
     }
@@ -119,6 +124,7 @@ final class MacSystemServices: SystemServices {
         .reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
         .automation: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
         .microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+        .accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
         .notifications: "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
         .speechRecognition: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition",
     ]

@@ -18,7 +18,12 @@ public struct AppShortcut: Identifiable, Sendable {
         case openSettings
         case leaveSettings
         case toggleRecording
+        /// Dictate into the app in front; again to stop and paste.
+        case dictateAnywhere
         case showWindow
+
+        /// It runs in the background: the app's window stays where it is.
+        public var staysInBackground: Bool { self == .toggleRecording || self == .dictateAnywhere }
     }
 
     public let command: Command
@@ -38,6 +43,7 @@ public struct AppShortcut: Identifiable, Sendable {
         case .openSettings: String(localized: "Open settings")
         case .leaveSettings: String(localized: "Back to the app from settings")
         case .toggleRecording: String(localized: "Start or stop recording")
+        case .dictateAnywhere: String(localized: "Dictate into any app")
         case .showWindow: String(localized: "Show \(appName)")
         }
     }
@@ -76,6 +82,9 @@ public struct AppShortcut: Identifiable, Sendable {
     public static let toggleRecording = AppShortcut(
         command: .toggleRecording, scope: .anywhere, key: "r", modifiers: [.option, .shift], symbol: "mic")
 
+    public static let dictateAnywhere = AppShortcut(
+        command: .dictateAnywhere, scope: .anywhere, key: "d", modifiers: [.option, .shift], symbol: "waveform")
+
     public static let showWindow = AppShortcut(
         command: .showWindow, scope: .anywhere, key: "a", modifiers: [.option, .shift], symbol: "macwindow")
 
@@ -87,7 +96,7 @@ public struct AppShortcut: Identifiable, Sendable {
 
     /// The shortcuts in Settings › Shortcuts' order.
     public static let all: [AppShortcut] = [
-        search, focusComposer, newChat, openSettings, leaveSettings, toggleRecording, showWindow, newChatAnywhere,
-        openSettingsAnywhere,
+        search, focusComposer, newChat, openSettings, leaveSettings, toggleRecording, dictateAnywhere, showWindow,
+        newChatAnywhere, openSettingsAnywhere,
     ]
 }

@@ -657,6 +657,10 @@ public final class MockClient: BackendClient {
         if let id { send(.dictationEnded(id: id, ending: .cancelled, text: "")) }
     }
 
+    public func noteDictationUnpasted(id: String, text: String) {
+        log()
+    }
+
     public func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage {
         try enter()
         let all = store.withLock { $0.dictations.values.sorted { $0.createdAt > $1.createdAt } }

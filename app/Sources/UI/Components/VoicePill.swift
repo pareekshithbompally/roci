@@ -146,13 +146,7 @@ public struct VoicePill: View {
         }
     }
 
-    private var stage: HorizonView.Stage {
-        switch phase {
-        case .starting, .recording: .recording
-        case .transcribing, .done, .empty: .processing
-        case .failed: .failed
-        }
-    }
+    private var stage: HorizonView.Stage { HorizonView.Stage(phase) }
 
     private var isListening: Bool { phase == .starting || phase == .recording }
     /// ✕ shows from the mic press until the words are in.
@@ -249,7 +243,7 @@ public struct VoicePill: View {
 
 /// Moves a view from `pose` to where it stands on insertion, or to `pose` on removal. While it isn't in place, a
 /// Horizon inside it draws back into its centre.
-private struct PoseTransition: Transition {
+struct PoseTransition: Transition {
     let pose: Motion.Voice.Pose
 
     func body(content: Content, phase: TransitionPhase) -> some View {
@@ -259,6 +253,17 @@ private struct PoseTransition: Transition {
             .scaleEffect(pose.scale)
             .offset(x: pose.x, y: pose.y)
             .environment(\.horizonPresent, phase.isIdentity)
+    }
+}
+
+extension HorizonView.Stage {
+    /// The line for a dictation's phase: listening until the words are in, then working, red when it failed.
+    public init(_ phase: VoicePill.Phase) {
+        switch phase {
+        case .starting, .recording: self = .recording
+        case .transcribing, .done, .empty: self = .processing
+        case .failed: self = .failed
+        }
     }
 }
 

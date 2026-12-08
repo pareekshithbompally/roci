@@ -12,6 +12,9 @@ final class HorizonField {
         /// Loudness per ribbon band, dBFS.
         var bands: [Float]
         var reduceMotion: Bool
+        /// Every wave fits the line however short it is (the dictation orb); otherwise waves keep their size and a
+        /// longer line holds more of them.
+        var fitsWaves = false
     }
 
     /// The line's pose and the field's global terms, for the painter.
@@ -47,6 +50,7 @@ final class HorizonField {
     private var pending = 0.0
     private var lastDate: Date?
     private var reduceMotion = false
+    private var fitsWaves = false
     private var live = 0.0
     private var glow = 0.0
     private var bands = Horizon.ribbons.indices.map { Band(phase: Double($0) * Horizon.Field.phaseSpacing) }
@@ -104,8 +108,8 @@ final class HorizonField {
         let d = abs(xn)
         let window = pow(max(1 - xn * xn, 0), Horizon.Field.windowPower)
         let level = band.past(d * half / Horizon.historySpeed)
-        // Waves keep their size on any line: a longer line holds more of them.
-        let span = 2 * half / Horizon.referenceSpan
+        // Waves keep their size on any line, a longer line holding more of them, unless they're fitted to it.
+        let span = fitsWaves ? 1 : 2 * half / Horizon.referenceSpan
         let direction: Double = i % 2 == 1 ? -1 : 1
         let voice = level * ribbon.height * sin(ribbon.cycles * span * .pi * xn + band.phase * direction)
         let waves =
@@ -131,6 +135,7 @@ final class HorizonField {
     /// Advances by `dt` seconds in fixed 240 Hz steps (a held still frame steps its whole span at once).
     func advance(by dt: Double, _ input: Input) {
         reduceMotion = input.reduceMotion
+        fitsWaves = input.fitsWaves
         if input.stage != stage { enter(input.stage) }
         pending += max(dt, 0)
         while pending >= Horizon.Field.step {

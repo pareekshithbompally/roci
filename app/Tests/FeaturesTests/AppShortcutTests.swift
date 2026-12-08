@@ -13,7 +13,7 @@ import Testing
     @Test func everyShortcutIsListedOncePerScope() {
         let ids = AppShortcut.all.map(\.id)
         #expect(Set(ids).count == ids.count)
-        #expect(AppShortcut.all.filter { $0.scope == .anywhere }.count == 4)
+        #expect(AppShortcut.all.filter { $0.scope == .anywhere }.count == 5)
     }
 
     @Test func focusingTheComposerLeavesSettingsForAChat() async {

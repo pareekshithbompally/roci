@@ -3,9 +3,10 @@ import Foundation
 import Observation
 import UI
 
-/// Dictation in the chat composer, one per window (there is one microphone): the pill's state from the backend's
-/// `dictation…` events, Stop and Send putting the words into the chat they were started from, and the question when
-/// the microphone is taken (`micSwitch`).
+/// Dictation, one at a time (there is one microphone): in the chat composer, where Stop and Send put the words into the
+/// chat they were started from, or anywhere on the Mac, where the system-wide shortcut starts it, the orb shows it and
+/// the words are pasted into the app it started in (`TextInserter`). Its state comes from the backend's `dictation…`
+/// events; the question when the microphone is taken is `micSwitch`.
 @Observable @MainActor
 public final class VoiceViewModel {
     /// A start refused because the microphone is taken: Switch stops `holder`, then runs the start again.
@@ -16,13 +17,29 @@ public final class VoiceViewModel {
         let then: @MainActor () async -> Void
     }
 
+    /// Which surface shows the dictation: the composer's pill, or the orb over other apps.
+    public enum Surface: Sendable {
+        case composer, orb
+    }
+
+    /// Where the words go.
+    private enum Destination {
+        case chat(ChatViewModel)
+        case app(InsertTarget)
+    }
+
     public let client: any BackendClient
     private let system: any SystemServices
+    /// Pastes into other apps; nil where there are none (previews, tests of the composer).
+    private let inserter: (any TextInserter)?
+    /// Brings the app's window forward, for what a dictation started elsewhere must ask there (`micSwitch`, `failure`).
+    public var showWindow: @MainActor () -> Void = {}
     /// Stops the meeting recording the way the window does, when a dictation takes the microphone from it.
     var stopRecording: @MainActor () async -> Void = {}
 
     /// The pill owns the composer's slot: from the mic press until its ending's hold is over.
     public private(set) var isActive = false
+    public private(set) var surface: Surface = .composer
     public private(set) var phase: VoicePill.Phase = .starting
     /// Each voice band's loudness, dBFS.
     public private(set) var bands: [Float] = []
@@ -48,18 +65,26 @@ public final class VoiceViewModel {
     /// Cancelled before `startDictation` answered: the dictation it starts is cancelled at once.
     private var cancelledEarly = false
     private var intent: DictationIntent = .box
-    /// The chat the words go into.
-    private var target: ChatViewModel?
+    private var destination: Destination?
     private var listening: Task<Void, Never>?
     private var holding: Task<Void, Never>?
 
-    public init(client: any BackendClient, system: any SystemServices) {
+    public init(client: any BackendClient, system: any SystemServices, inserter: (any TextInserter)? = nil) {
         self.client = client
         self.system = system
+        self.inserter = inserter
     }
 
     /// Capture is under way (the pill isn't just holding its ending).
     private var isCapturing: Bool { isActive && ending == nil }
+
+    /// The composer's pill is up (a dictation into the chat, or its ending holding).
+    public var isPillUp: Bool { isActive && surface == .composer }
+    /// The orb is up over other apps.
+    public var isOrbUp: Bool { isActive && surface == .orb }
+
+    /// A dictation into another app is listening or transcribing: Esc cancels it from anywhere.
+    public var isCapturingAnywhere: Bool { isCapturing && surface == .orb }
 
     /// How the pill leaves: lifted with a sent message, else settling down.
     public var exit: VoicePill.Exit { (ending ?? (intent == .send ? .send : .box)) == .send ? .lift : .settle }
@@ -76,10 +101,31 @@ public final class VoiceViewModel {
 
     /// Starts dictating into `chat`. The pill comes up at once; the microphone warms up under it.
     public func start(into chat: ChatViewModel) async {
+        await start(.chat(chat))
+    }
+
+    /// The system-wide shortcut: starts dictating into the app in front, or stops and pastes the dictation it started.
+    /// Without the access pasting needs, it asks for that instead (macOS's own request, leading to System Settings).
+    public func toggleAnywhere() async {
+        if isCapturing {
+            if surface == .orb { stop(.box) }
+            return
+        }
+        guard let inserter else { return }
+        for permission in [SystemPermission.accessibility, .postEvents] {
+            guard await system.access(permission) == .askable else { continue }
+            _ = await system.requestAccess(permission)
+            return
+        }
+        await start(.app(inserter.captureTarget()))
+    }
+
+    private func start(_ destination: Destination) async {
         guard !isCapturing else { return }
         listen()
         holding?.cancel()
-        target = chat
+        self.destination = destination
+        if case .chat = destination { surface = .composer } else { surface = .orb }
         id = nil
         intent = .box
         ending = nil
@@ -105,7 +151,7 @@ public final class VoiceViewModel {
             awaitingStart = false
             guard !cancelledEarly else { return }
             finish(.cancelled, text: "")
-            await refused(error) { [weak self] in await self?.start(into: chat) }
+            await refused(error) { [weak self] in await self?.start(destination) }
         } catch {
             awaitingStart = false
             finish(.cancelled, text: "")
@@ -155,6 +201,8 @@ public final class VoiceViewModel {
     /// A start refused: the switch question for a taken microphone; macOS's prompt when access was never asked (then
     /// the start again); otherwise the failure with its way out.
     private func refused(_ error: ClientError, retry: @escaping @MainActor () async -> Void) async {
+        // Started from another app: the question or the failure shows in the app's window.
+        if surface == .orb { showWindow() }
         if askToSwitch(error, then: retry) { return }
         if error.code == .micDenied, await client.getPermissionState(.microphone) == .needsRequest {
             if await system.requestAccess(.microphone) == .allowed { await retry() }
@@ -164,23 +212,39 @@ public final class VoiceViewModel {
     }
 
     private func finish(_ ending: DictationEnding, text: String) {
+        let finished = id
         lastId = id ?? lastId
         id = nil
         self.ending = ending
         switch ending {
-        case .box:
-            target?.appendDictation(text)
-            phase = .done
-        case .send:
-            target?.appendDictation(text)
-            target?.send()
+        case .box, .send:
+            deliver(text, dictation: finished, send: ending == .send)
             phase = .done
         case .empty: phase = .empty
         case .failed: phase = .failed
         case .cancelled: break
         }
-        target = nil
+        destination = nil
         hold(Self.hold(ending))
+    }
+
+    /// The words go where the dictation was started: into its chat (sent, for Send), or pasted into its app. Words
+    /// that can't be pasted are kept (the clipboard, Dictations) and the backend's notice says where.
+    private func deliver(_ text: String, dictation: String?, send: Bool) {
+        switch destination {
+        case .chat(let chat):
+            chat.appendDictation(text)
+            if send { chat.send() }
+        case .app(let target):
+            guard let inserter else { return }
+            Task {
+                if case .unpasted = await inserter.insert(text, into: target), let dictation {
+                    client.noteDictationUnpasted(id: dictation, text: text)
+                }
+            }
+        case nil:
+            break
+        }
     }
 
     /// Keeps the pill up for `seconds` so its ending can be read, then lets it go.

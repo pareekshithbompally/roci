@@ -80,6 +80,9 @@ public protocol BackendClient: AnyObject, Sendable {
     func stopDictation(intent: DictationIntent)
     /// Ends the dictation at once; nothing is kept.
     func cancelDictation()
+    /// A dictation made outside the app couldn't be pasted where it was spoken: the backend says so in a notice that
+    /// opens it in Dictations.
+    func noteDictationUnpasted(id: String, text: String)
     func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage
     func createDictation(_ dictation: Dictation) async throws
     func deleteDictation(id: String) async throws

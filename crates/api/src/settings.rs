@@ -89,7 +89,8 @@ fn is_kind_available(kind: NotificationKind, capabilities: &Capabilities) -> boo
         NotificationKind::RecordingReady
         | NotificationKind::HexImports
         | NotificationKind::ChatReplies
-        | NotificationKind::TodoReminders => true,
+        | NotificationKind::TodoReminders
+        | NotificationKind::Dictations => true,
     }
 }
 
@@ -487,7 +488,7 @@ mod tests {
         assert_eq!(offered[0], (NotificationKind::MeetingReminders, false));
         assert_eq!(offered[1], (NotificationKind::DetectedCalls, false));
         assert_eq!(offered[2], (NotificationKind::RecordingReady, true));
-        assert_eq!(offered.len(), 7);
+        assert_eq!(offered.len(), NotificationKind::ALL.len());
     }
 
     // T4: a chosen model folder isn't saved or isn't announced.

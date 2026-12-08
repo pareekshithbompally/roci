@@ -24,6 +24,7 @@ final class AppSession {
     private var calendarObservers: [any NSObjectProtocol] = []
     private(set) var integrations: Integrations?
     private var network: NetworkMonitor?
+    private var dictationPanel: DictationPanel?
 
     init(identity: AppIdentity) {
         self.identity = identity
@@ -45,9 +46,10 @@ final class AppSession {
 
     var client: (any BackendClient)? { shell?.client }
 
-    /// Runs a shortcut's command from the menu or a system-wide hot key. All but recording bring Roci's window up.
+    /// Runs a shortcut's command from the menu or a system-wide hot key. All but recording and dictating bring Roci's
+    /// window up.
     func run(_ command: AppShortcut.Command) {
-        if command != .toggleRecording { showWindow() }
+        if !command.staysInBackground { showWindow() }
         guard let shell else { return }
         Task { await shell.perform(command) }
     }
@@ -119,7 +121,12 @@ final class AppSession {
             let system = MacSystemServices(
                 dataFolder: URL(filePath: setup.appData, directoryHint: .isDirectory), identity: identity,
                 eventKit: eventKit, reminders: { [weak self] in self?.integrations?.reminders })
-            state = .ready(ShellViewModel(client: client, appName: identity.displayName, system: system))
+            let shell = ShellViewModel(
+                client: client, appName: identity.displayName, system: system, inserter: MacTextInserter())
+            // Dictating into other apps: the orb's panel, and the app's window for what it must ask there.
+            shell.voice.showWindow = { [weak self] in self?.showWindow() }
+            dictationPanel = DictationPanel(voice: shell.voice)
+            state = .ready(shell)
         } catch let error as ClientError {
             state = .failed(error)
         } catch {

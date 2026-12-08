@@ -80,6 +80,12 @@ impl Backend {
         self.inner.dictation.cancel_dictation();
     }
 
+    /// A dictation made outside the app couldn't be pasted where it was spoken: says so, and where its words are kept.
+    pub fn note_dictation_unpasted(&self, id: String, text: String) {
+        let notice = crate::notices::make_unpasted_dictation_notice(&id, &text);
+        self.inner.notifications.post_notice(&notice);
+    }
+
     pub async fn list_dictations(&self, limit: Option<u32>, offset: Option<u32>) -> ApiResult<DictationsListResult> {
         Ok(self
             .store()

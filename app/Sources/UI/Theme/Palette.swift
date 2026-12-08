@@ -68,6 +68,11 @@ public enum Palette {
     public static let glowCompanion = Color(nsColor: Copper.c400)
     public static let glowWash = Color(nsColor: Copper.c600)
 
+    // MARK: Glass
+
+    /// The dark dimming layer Apple asks for under clear Liquid Glass over bright content (`Glass.clear`), 35%.
+    public static let glassDimming = Color(nsColor: Overlay.black(0.35))
+
     // MARK: Horizon (dictation's voice line, tokens.css `--horizon-*`)
 
     /// Copper ribbons for your voice: low, mid and the hiss of "s" and "sh".

@@ -349,6 +349,7 @@ pub enum NotificationKind {
     ModelDownloads,
     ChatReplies,
     TodoReminders,
+    Dictations,
 }
 
 impl From<notification_prefs::NotificationKind> for NotificationKind {
@@ -362,6 +363,7 @@ impl From<notification_prefs::NotificationKind> for NotificationKind {
             Core::ModelDownloads => Self::ModelDownloads,
             Core::ChatReplies => Self::ChatReplies,
             Core::TodoReminders => Self::TodoReminders,
+            Core::Dictations => Self::Dictations,
         }
     }
 }
@@ -376,6 +378,7 @@ impl From<NotificationKind> for notification_prefs::NotificationKind {
             NotificationKind::ModelDownloads => Self::ModelDownloads,
             NotificationKind::ChatReplies => Self::ChatReplies,
             NotificationKind::TodoReminders => Self::TodoReminders,
+            NotificationKind::Dictations => Self::Dictations,
         }
     }
 }
@@ -390,6 +393,7 @@ pub struct NotificationPrefs {
     pub model_downloads: bool,
     pub chat_replies: bool,
     pub todo_reminders: bool,
+    pub dictations: bool,
     pub meeting_lead_minutes: u32,
 }
 
@@ -403,6 +407,7 @@ impl From<notification_prefs::NotificationPrefs> for NotificationPrefs {
             model_downloads: prefs.model_downloads,
             chat_replies: prefs.chat_replies,
             todo_reminders: prefs.todo_reminders,
+            dictations: prefs.dictations,
             meeting_lead_minutes: prefs.meeting_lead_minutes,
         }
     }

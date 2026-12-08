@@ -82,7 +82,8 @@ extension Motion {
         /// The pill and the composer it stands in for cross over on this, in and out: it starts at once and lands
         /// softly.
         public static let softIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.34)
-        public static let softOut = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.26)
+        public static let softOutDuration = 0.26
+        public static let softOut = Animation.timingCurve(0.32, 0.72, 0, 1, duration: softOutDuration)
         /// A beat at the line's end (clock and buttons, a message) appearing and leaving.
         public static let fadeIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.15)
         public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.12)

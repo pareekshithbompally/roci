@@ -12,24 +12,27 @@ public struct HorizonView: View {
     private let stage: Stage
     private let bands: [Float]
     private let label: String
+    private let fitsWaves: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
     @Environment(\.horizonPresent) private var present
     /// Stepped inside the canvas each frame; a reference, so a frame sets no SwiftUI state.
     @State private var field = HorizonField()
 
-    /// `bands`: the loudness of each voice band, dBFS (low, mid, high); `label`: what it shows, for VoiceOver.
-    public init(stage: Stage, bands: [Float], label: String) {
+    /// `bands`: the loudness of each voice band, dBFS (low, mid, high); `label`: what it shows, for VoiceOver;
+    /// `fitsWaves`: every wave fits the line however short (the dictation orb), instead of keeping its size.
+    public init(stage: Stage, bands: [Float], label: String, fitsWaves: Bool = false) {
         self.stage = stage
         self.bands = bands
         self.label = label
+        self.fitsWaves = fitsWaves
     }
 
     public var body: some View {
         TimelineView(.animation(paused: motionHeld)) { timeline in
             Canvas { context, size in
                 let input = HorizonField.Input(
-                    stage: stage, visible: present, bands: bands, reduceMotion: reduceMotion)
+                    stage: stage, visible: present, bands: bands, reduceMotion: reduceMotion, fitsWaves: fitsWaves)
                 if motionHeld {
                     let still = HorizonField()
                     still.advance(by: Horizon.stillFrame, input)

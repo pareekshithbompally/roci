@@ -17,6 +17,24 @@ enum GlobalHotKeys {
         }
     }
 
+    /// Esc, held system-wide only while a dictation into another app listens (`setDictationCancel`), so it cancels that
+    /// dictation from any app and is the other apps' own Esc the rest of the time.
+    private static let dictationCancel = KeyboardShortcuts.Name(
+        "dictationCancel", initial: KeyboardShortcuts.Shortcut(.escape))
+
+    static func registerDictationCancel(_ cancel: @escaping @MainActor () -> Void) {
+        KeyboardShortcuts.onKeyDown(for: dictationCancel) { cancel() }
+        KeyboardShortcuts.disable(dictationCancel)
+    }
+
+    static func setDictationCancel(active: Bool) {
+        if active {
+            KeyboardShortcuts.enable(dictationCancel)
+        } else {
+            KeyboardShortcuts.disable(dictationCancel)
+        }
+    }
+
     private static func key(for key: KeyEquivalent) -> KeyboardShortcuts.Key? {
         keyCodes[key.character].map { KeyboardShortcuts.Key(rawValue: $0) }
     }

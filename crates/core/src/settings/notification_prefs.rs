@@ -23,10 +23,12 @@ pub enum NotificationKind {
     ModelDownloads,
     ChatReplies,
     TodoReminders,
+    /// A dictation made outside the app that couldn't be pasted.
+    Dictations,
 }
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 7] = [
+    pub const ALL: [NotificationKind; 8] = [
         NotificationKind::MeetingReminders,
         NotificationKind::DetectedCalls,
         NotificationKind::RecordingReady,
@@ -34,6 +36,7 @@ impl NotificationKind {
         NotificationKind::ModelDownloads,
         NotificationKind::ChatReplies,
         NotificationKind::TodoReminders,
+        NotificationKind::Dictations,
     ];
 
     /// Its field in `notifications`, and the kind a notice carries (`Notice::kind`).
@@ -46,6 +49,7 @@ impl NotificationKind {
             NotificationKind::ModelDownloads => "modelDownloads",
             NotificationKind::ChatReplies => "chatReplies",
             NotificationKind::TodoReminders => "todoReminders",
+            NotificationKind::Dictations => "dictations",
         }
     }
 }
@@ -61,6 +65,7 @@ pub struct NotificationPrefs {
     pub model_downloads: bool,
     pub chat_replies: bool,
     pub todo_reminders: bool,
+    pub dictations: bool,
     pub meeting_lead_minutes: u32,
 }
 
@@ -74,6 +79,7 @@ impl Default for NotificationPrefs {
             model_downloads: true,
             chat_replies: true,
             todo_reminders: true,
+            dictations: true,
             meeting_lead_minutes: DEFAULT_MEETING_LEAD_MINUTES,
         }
     }
@@ -89,6 +95,7 @@ impl NotificationPrefs {
             NotificationKind::ModelDownloads => self.model_downloads,
             NotificationKind::ChatReplies => self.chat_replies,
             NotificationKind::TodoReminders => self.todo_reminders,
+            NotificationKind::Dictations => self.dictations,
         }
     }
 

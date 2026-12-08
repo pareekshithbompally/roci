@@ -1009,6 +1009,11 @@ impl Backend {
         self.inner.cancel_dictation();
     }
 
+    /// A dictation made outside the app couldn't be pasted where it was spoken: says so, and where its words are kept.
+    pub fn note_dictation_unpasted(&self, id: String, text: String) {
+        self.inner.note_dictation_unpasted(id, text);
+    }
+
     pub async fn list_dictations(
         &self,
         limit: Option<u32>,

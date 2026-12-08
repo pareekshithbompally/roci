@@ -20,13 +20,13 @@ struct ChatComposer: View {
     /// The box never unmounts: while dictating it fades flat and the pill rises over it, the two crossing over on
     /// `Motion.Voice.soft…`. The caret comes back to the box once the pill has gone.
     var body: some View {
-        let voiceUp = voice?.isActive == true
+        let voiceUp = voice?.isPillUp == true
         box
             .opacity(voiceUp ? Motion.Voice.faded.opacity : Motion.Voice.settled.opacity)
             .allowsHitTesting(!voiceUp)
             .accessibilityHidden(voiceUp)
             .overlay(alignment: .bottom) {
-                if let voice, voice.isActive {
+                if let voice, voice.isPillUp {
                     pill(voice).transition(VoicePill.transition(exit: voice.exit, reduceMotion: reduceMotion))
                 }
             }

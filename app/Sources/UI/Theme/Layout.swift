@@ -63,6 +63,11 @@ public enum Layout {
     /// The landing glow's square and blur.
     public static let glowSize: CGFloat = 352
     public static let glowBlur: CGFloat = 56
+    /// Dictating into another app: the glass orb's diameter, the Horizon line's inset from its rim, and its gap below
+    /// the menu bar.
+    public static let dictationOrb: CGFloat = 64
+    public static let dictationOrbLineInset: CGFloat = 8
+    public static let dictationOrbTop: CGFloat = 12
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
     /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.

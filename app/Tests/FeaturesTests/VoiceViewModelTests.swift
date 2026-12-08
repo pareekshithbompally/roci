@@ -144,4 +144,38 @@ import Testing
         #expect(client.state.recorder.meetingId != nil)
         #expect(!shell.voice.isActive)
     }
+
+    // T9: the system-wide shortcut dictates into the app in front, on the orb, not the composer's pill. Words that
+    // can't be pasted are said to be kept; pasted ones aren't.
+    @Test func anywhereDictationPastesIntoItsAppOrSaysWhereTheWordsAreKept() async {
+        for outcome in [InsertOutcome.pasted, .unpasted(.notRead)] {
+            let client = MockClient()
+            let inserter = PreviewTextInserter()
+            inserter.outcome = outcome
+            let voice = VoiceViewModel(client: client, system: PreviewSystemServices(), inserter: inserter)
+            await voice.toggleAnywhere()
+            await until { voice.phase == .recording && !voice.committed.isEmpty }
+            #expect(voice.isOrbUp)
+            #expect(!voice.isPillUp)
+            #expect(voice.isCapturingAnywhere)
+            await voice.toggleAnywhere()
+            await until { !inserter.inserted.isEmpty && voice.ending != nil }
+            await until { client.state.calls.contains("noteDictationUnpasted") }
+            #expect(inserter.inserted == ["Dictated text"])
+            #expect(client.state.calls.contains("noteDictationUnpasted") == (outcome != .pasted))
+        }
+    }
+
+    // T10: without Accessibility the shortcut asks for it and starts nothing.
+    @Test func anywhereWithoutAccessibilityAsksInsteadOfStarting() async {
+        let client = MockClient()
+        let system = PreviewSystemServices()
+        system.permissions[.accessibility] = .askable
+        let inserter = PreviewTextInserter()
+        let voice = VoiceViewModel(client: client, system: system, inserter: inserter)
+        await voice.toggleAnywhere()
+        #expect(!voice.isActive)
+        #expect(client.state.dictationId == nil)
+        #expect(system.permissions[.accessibility] == .allowed, "macOS's request was shown")
+    }
 }

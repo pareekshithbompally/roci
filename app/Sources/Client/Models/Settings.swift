@@ -121,6 +121,7 @@ public enum DefaultModelsChange: Sendable, Hashable {
 
 public enum NotificationKind: Sendable, Hashable, CaseIterable {
     case meetingReminders, detectedCalls, recordingReady, hexImports, modelDownloads, chatReplies, todoReminders
+    case dictations
 }
 
 public struct NotificationPrefs: Sendable, Hashable {

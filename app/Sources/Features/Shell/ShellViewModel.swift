@@ -43,12 +43,16 @@ public final class ShellViewModel {
     private var chats: [String: ChatViewModel] = [:]
     private var draftChat: ChatViewModel?
 
-    public init(client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices()) {
+    /// `inserter`: pastes dictations into other apps; nil leaves the system-wide dictation shortcut doing nothing.
+    public init(
+        client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
+        inserter: (any TextInserter)? = nil
+    ) {
         self.client = client
         self.appName = appName
         self.system = system
         capabilities = client.capabilities()
-        voice = VoiceViewModel(client: client, system: system)
+        voice = VoiceViewModel(client: client, system: system, inserter: inserter)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 
@@ -117,6 +121,7 @@ public final class ShellViewModel {
         case .openSettings: openSettings()
         case .leaveSettings: closeSettings()
         case .toggleRecording: await toggleRecording()
+        case .dictateAnywhere: await voice.toggleAnywhere()
         case .showWindow: break
         }
     }
