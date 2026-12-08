@@ -131,16 +131,13 @@ An audit of this session's chat work fixed the bugs and duplication in one pass 
 text after a web source shown live, reloads keeping unsaved turns, the demo's Stop, one event-to-parts fold, one
 clipboard helper, coloured code cached). Left, each structural, none a bug users hit today:
 
-- **Reveal clock in `LiveReply`.** It releases on the view's frame clock, with a watchdog for a reply off screen; a task
-  of its own ticking every `chunkInterval` would remove the watchdog and its heuristics. The view would only draw the
-  fade.
+- **Done 2026-12-08:** `LiveReply` keeps its own beat; healing lives in `MarkdownDocument`; `QuestionView` and
+  `ReplyView` take values; `CappedScroll` is a kit component; only the paragraph being written redraws per frame, and
+  the working light and shimmer are endless SwiftUI animations (the flicker).
 - **Fade by glyph, not source character.** Ages count markdown source characters (`**`, link targets), so the fade lands
   a few letters off near them. Mark new text with a custom `TextAttribute` and read it in `RevealFade`.
-- **Healing in the kit.** `LiveReply.healingOpenMarks` is markdown-streaming logic; it belongs in `MarkdownDocument`
-  beside the fence scan it repeats.
-- **`MessageView` takes values.** It takes the whole view model; pass the reply's model name, suggestions, read-aloud
-  state and actions. Live thinking re-parses its markdown each frame; give it a `MarkdownDocument` in `LiveReply`.
-- **`CappedScroll` in the kit**, beside `ViewThatFits` uses like the voice pill's.
+- **Snapshots follow the system appearance.** The suite renders in whatever mode the Mac is in, so its references only
+  match in the mode they were recorded in; previews should set their appearance.
 - **One server-app lookup.** "Ollama ignores schemas" is decided by `ollama::serves` and the registry's flag; routing,
   dialect and schema handling should read one `server_app(of:)`.
 - **Tool rules to Rust** (T6): titles, MCP server names and pretty output come from Rust, not parsed in Swift.
