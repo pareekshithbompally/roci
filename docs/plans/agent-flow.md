@@ -1,6 +1,6 @@
 # Agent flow: fewer tool calls, same right answers
 
-Status: M0–M4 done 2026-12-08; M5 next (needs the eval to run local models as the app does).
+Status: M0–M4 done 2026-12-08; M5 measured, nothing to build yet (see M5).
 
 ## Goal
 
@@ -77,9 +77,13 @@ says what is missing.
 **Change:** `find` returns title, date and enough matching text per meeting to answer; a broad search asks to narrow.
 **Exit:** `read` calls ≤ 15 (31 today), total calls no worse than M2.
 
-### M5. Small local models keep what the chat found: next
-**Blocked on the eval:** a model named on the command line isn't in the catalog, so it gets no tools and no context
-window; the eval must run local models the way the app registers them before M5 can be measured.
+### M5. Small local models keep what the chat found: measured, nothing to build yet
+The eval now runs a local server as the app does: `--server localhost:9931` adds it through Add Server and Test
+Connection, so the server reports each model's tools and context window. llama-server reports a model's tools only
+once it is loaded.
+
+Local baseline, Nemotron 3.5 Bolt E4B (32k context), 1 run: **12 calls, 0 follow-up calls, 3 reads, facts 20/20**.
+Nothing below shows up on these short chats, so none of it is built (build only what a run shows):
 **Problem:** past 70% of a small window, `context_fit` deletes earlier tool results; tools loaded with `tool_search`
 reset every turn; a failed reply's results are dropped. These cost little on Gemini but may on 4B local models.
 **First:** run the eval on one local model as its own baseline. Build only what that run shows:

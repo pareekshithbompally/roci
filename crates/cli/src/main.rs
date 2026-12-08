@@ -14,7 +14,7 @@ use roci_api::types::{
     ChatTool, DefaultModelsChange, DictationEnding, DictationIntent, Event, ItemFilter, ItemKind, KeychainItem, Paths,
     ProviderUpsertInput,
 };
-use roci_api::{ApiError, ApiEvent, Backend, BackendConfig, ChatEvent, ChatInput, ToolState};
+use roci_api::{AddServerOutcome, ApiError, ApiEvent, Backend, BackendConfig, ChatEvent, ChatInput, ToolState};
 
 const BUNDLE_ID: &str = env!("IDENTITY_BUNDLE_ID");
 const DISPLAY_NAME: &str = env!("IDENTITY_DISPLAY_NAME");
@@ -62,12 +62,16 @@ enum Command {
     },
     /// Measure the chat agent on the synthetic question set (needs `--data` on a scratch folder).
     Eval {
-        /// The chat model as `provider::model`; its key comes from `<PROVIDER>_API_KEY`.
+        /// The chat model as `provider::model` (its key from `<PROVIDER>_API_KEY`); with `--server`, the server's model id.
         #[arg(long)]
         model: String,
         /// The provider's base URL, for an OpenAI-compatible server.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "server")]
         base_url: Option<String>,
+        /// A model server's address (e.g. `localhost:9931`), added as Settings › Add Server does: the server reports
+        /// its models' tools and context window, as in the app.
+        #[arg(long)]
+        server: Option<String>,
         /// How many times each question is asked.
         #[arg(long, default_value_t = 1)]
         runs: usize,
@@ -276,9 +280,38 @@ async fn run_dictate(backend: &Backend, seconds: u64) -> Result<(), ApiError> {
 struct EvalRun {
     model: String,
     base_url: Option<String>,
+    server: Option<String>,
     runs: usize,
     web_search: bool,
     only: Vec<String>,
+}
+
+/// Adds the server at `address` as the app's Add Server and Test Connection do, and makes its model `model_id` the chat
+/// model; returns the chat model's key (`local:<host:port>::<model>`).
+async fn choose_server_model(backend: &Backend, address: &str, model_id: &str) -> Result<String, ApiError> {
+    let provider = match backend.add_local_server(address.to_string(), true).await? {
+        AddServerOutcome::Saved { provider } => provider,
+        AddServerOutcome::NoAnswer { base_url } => {
+            return Err(ApiError::new(
+                "unavailable",
+                format!("no model server answered at {base_url}"),
+            ));
+        }
+        AddServerOutcome::Invalid | AddServerOutcome::NeedsHttps => {
+            return Err(ApiError::new(
+                "invalid_input",
+                format!("not a server address: {address}"),
+            ));
+        }
+    };
+    // Test Connection, as in the app: it records what each model reports, tools among them. llama-server reports a
+    // model's tools only once it is loaded, so a model not loaded yet runs without tools until a later eval.
+    backend.test_provider(provider.clone()).await?;
+    let model = format!("{provider}::{model_id}");
+    backend
+        .update_default_models(DefaultModelsChange::SetChatModel(model.clone()))
+        .await?;
+    Ok(model)
 }
 
 /// Chooses the model, runs the set, and writes its JSON beside the data.
@@ -286,12 +319,19 @@ async fn run_eval(backend: &Backend, data: PathBuf, run: EvalRun, suite: &std::p
     let EvalRun {
         model,
         base_url,
+        server,
         runs,
         web_search,
         only,
     } = run;
+    let model = match server {
+        Some(address) => choose_server_model(backend, &address, &model).await?,
+        None => {
+            choose_chat_model(backend, &model, base_url).await?;
+            model
+        }
+    };
     let model = model.as_str();
-    choose_chat_model(backend, model, base_url).await?;
     backend
         .update_default_models(DefaultModelsChange::SetChatTool {
             tool: ChatTool::WebSearch,
@@ -331,6 +371,7 @@ async fn run_command(cli: Cli) -> Result<(), ApiError> {
         Command::Eval {
             model,
             base_url,
+            server,
             runs,
             web_search,
             only,
@@ -339,6 +380,7 @@ async fn run_command(cli: Cli) -> Result<(), ApiError> {
             let run = EvalRun {
                 model,
                 base_url,
+                server,
                 runs,
                 web_search,
                 only,
