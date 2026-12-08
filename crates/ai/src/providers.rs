@@ -553,6 +553,13 @@ pub fn get_web_search_tools(resolved: &ResolvedModel) -> Option<Vec<Value>> {
     }
 }
 
+/// The request's `toolConfig` a provider needs to run its web search beside our function tools; None when it needs none.
+/// Gemini refuses the pair without `includeServerSideToolInvocations` (ai.google.dev, "tool combination").
+pub fn get_web_search_tool_config(resolved: &ResolvedModel) -> Option<Value> {
+    (get_provider_type(&resolved.provider) == ProviderType::Gemini)
+        .then(|| json!({ "includeServerSideToolInvocations": true }))
+}
+
 // ── Images (the tools call these without knowing providers) ────
 
 /// The shapes an image can take.

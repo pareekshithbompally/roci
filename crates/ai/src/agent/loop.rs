@@ -523,6 +523,9 @@ impl ChatRequest {
     }
 }
 
+/// The request body field some providers configure function calling with (Gemini's `toolConfig`).
+const TOOL_CONFIG_PARAM: &str = "toolConfig";
+
 /// What the hook and the stream share during one run.
 #[derive(Default)]
 struct RunState {
@@ -567,7 +570,7 @@ impl ChatRules {
             guard_step(&steps, max, fitted.clone().unwrap_or_else(|| history.to_vec()))
         });
         if let Some((_, guard)) = guarded {
-            patch = guard;
+            patch = self.make_tools_off(guard);
             self.state.lock().final_turns.insert(turn);
         } else if let Some(fitted) = fitted {
             patch = patch.history(fitted);
@@ -578,6 +581,19 @@ impl ChatRules {
             patch = patch.active_tools(active);
         }
         Ok((!patch.is_empty()).then_some(patch))
+    }
+
+    /// The guard's tools-off patch as this request can take it: a request whose settings carry their own `toolConfig`
+    /// (Gemini with web search) can't also set a tool choice, so tools go off inside that config instead.
+    fn make_tools_off(&self, mut guard: RequestPatch) -> RequestPatch {
+        let Some(Value::Object(config)) = self.settings.params.get(TOOL_CONFIG_PARAM) else {
+            return guard;
+        };
+        let mut config = config.clone();
+        config.insert("functionCallingConfig".into(), json!({ "mode": "NONE" }));
+        guard.tool_choice = None;
+        guard.additional_params = Some(json!({ TOOL_CONFIG_PARAM: config }));
+        guard
     }
 }
 
@@ -984,6 +1000,8 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
             .collect::<Vec<_>>()
     });
 
+    // A provider config that sets its own toolConfig takes no separate tool choice (Rig refuses both).
+    let own_tool_config = settings.params.contains_key(TOOL_CONFIG_PARAM);
     let state = Arc::new(Mutex::new(RunState::default()));
     let rules = ChatRules {
         run_start: history.len(),
@@ -1001,9 +1019,10 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
             .into_iter()
             .map(|tool| to_rig_tool(tool, tool_context.clone()))
             .collect::<Result<Vec<_>>>()?;
-        builder = builder
-            .dynamic_tools(rig_tools)
-            .tool_choice(rig_core::message::ToolChoice::Auto);
+        builder = builder.dynamic_tools(rig_tools);
+        if !own_tool_config {
+            builder = builder.tool_choice(rig_core::message::ToolChoice::Auto);
+        }
     }
     if !provider_tools.is_empty() {
         builder = builder.provider_tools(provider_tools);

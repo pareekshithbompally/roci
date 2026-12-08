@@ -19,8 +19,8 @@ use roci_ai::prompts::{
 };
 use roci_ai::providers::{
     CallSettings, CloudImageGenerator, ImageGenerator as _, ImageRequest, ModelLoad, ModelOptions, ProviderModel,
-    ProviderType, ReasoningEffort, create_model, get_provider_type, get_web_search_tools, make_chat_settings,
-    resolve_chat_model,
+    ProviderType, ReasoningEffort, create_model, get_provider_type, get_web_search_tool_config, get_web_search_tools,
+    make_chat_settings, resolve_chat_model,
 };
 use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
@@ -830,6 +830,9 @@ impl Backend {
             .merge(&make_chat_settings(&resolved, effort, &catalog));
         if let Some(tools) = web_tools.clone() {
             settings = settings.with_raw_tools(tools);
+            if let Some(config) = get_web_search_tool_config(&resolved) {
+                settings.params.insert("toolConfig".into(), config);
+            }
         }
         model.settings = settings;
         Ok(ChatModel {

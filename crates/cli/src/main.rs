@@ -71,6 +71,9 @@ enum Command {
         /// How many times each question is asked.
         #[arg(long, default_value_t = 1)]
         runs: usize,
+        /// Keep the provider's web search on (off by default: the questions are about meetings only).
+        #[arg(long)]
+        web_search: bool,
         /// The folder with meetings.toml and questions.toml.
         #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/evals/agent"))]
         suite: PathBuf,
@@ -273,14 +276,14 @@ async fn run_eval(
     model: &str,
     base_url: Option<String>,
     runs: usize,
+    web_search: bool,
     suite: &std::path::Path,
 ) -> Result<(), ApiError> {
     choose_chat_model(backend, model, base_url).await?;
-    // The questions are about meetings only; web search stays off so every model gets the same tools.
     backend
         .update_default_models(DefaultModelsChange::SetChatTool {
             tool: ChatTool::WebSearch,
-            on: false,
+            on: web_search,
         })
         .await?;
     let report = eval::run_eval(backend, &data, suite, model, runs.max(1)).await?;
@@ -314,8 +317,9 @@ async fn run_command(cli: Cli) -> Result<(), ApiError> {
             model,
             base_url,
             runs,
+            web_search,
             suite,
-        } => run_eval(&backend, data.unwrap_or_default(), &model, base_url, runs, &suite).await,
+        } => run_eval(&backend, data.unwrap_or_default(), &model, base_url, runs, web_search, &suite).await,
     };
     backend.shutdown().await;
     result
