@@ -19,7 +19,7 @@ use tokio::task::JoinHandle;
 use super::LiveText;
 use super::adapters::SpeechJob;
 use super::audio::SAMPLE_RATE;
-use super::bands::{BandMeter, WINDOW_SAMPLES};
+use super::bands::{BandMeter, SILENCE_DB, WINDOW_SAMPLES};
 use super::capture::{DictationCapture, TranscribeClip, transcribe_dictation_clip};
 use super::dictations::{DictationId, DictationRow, create_dictation};
 use super::streaming::{LiveStream, open_live_stream, runs_live};
@@ -271,7 +271,7 @@ impl DictationSession {
                 })
             })
         };
-        self.begin(id.clone(), hold, load);
+        self.spawn_dictation(id.clone(), hold, load);
         Ok(id)
     }
 
@@ -380,7 +380,7 @@ impl DictationSession {
 
     /// Makes `id` the current dictation, `Starting`, and runs it: its model loads in its driver, then audio on its own
     /// thread. The driver's handle, for tests to wait on.
-    fn begin(&self, id: DictationId, hold: MicHold, load: Load) -> JoinHandle<()> {
+    fn spawn_dictation(&self, id: DictationId, hold: MicHold, load: Load) -> JoinHandle<()> {
         let signals = Arc::new(Signals::default());
         {
             let mut current = self.inner.current.lock();
@@ -395,12 +395,17 @@ impl DictationSession {
             self.send_state(running);
         }
         let loading = load(Arc::clone(&signals.cancel));
-        tokio::spawn(self.clone().drive(id, loading, signals))
+        tokio::spawn(self.clone().drive_dictation(id, loading, signals))
     }
 
     /// Loads the model (Stop or Cancel meanwhile cancels it), runs the audio until it stops, then ends the dictation.
     /// However the driver ends, even by a panic, its dictation ends with it.
-    async fn drive(self, id: DictationId, loading: BoxFuture<'static, Result<Prepared>>, signals: Arc<Signals>) {
+    async fn drive_dictation(
+        self,
+        id: DictationId,
+        loading: BoxFuture<'static, Result<Prepared>>,
+        signals: Arc<Signals>,
+    ) {
         let _ends = EndsWithDriver {
             session: self.clone(),
             id: id.clone(),
@@ -421,7 +426,7 @@ impl DictationSession {
             let (this, id) = (self.clone(), id.clone());
             tokio::task::spawn_blocking(move || this.pump_audio(&id, capture, open, &signals)).await
         };
-        self.end(id, pumped, model).await;
+        self.end_dictation(id, pumped, model).await;
     }
 
     /// Feeds the capture until it's cancelled, its tail after Stop is in (`StopTail`), or the source stops: `Recording`
@@ -482,7 +487,7 @@ impl DictationSession {
         pumped
     }
 
-    async fn end(
+    async fn end_dictation(
         self,
         id: DictationId,
         pumped: std::result::Result<Pumped, tokio::task::JoinError>,
@@ -694,10 +699,12 @@ impl Default for StopTail {
 }
 
 impl StopTail {
-    /// One band reading: the room's floor is the quietest loudest-band heard; the voice goes on well above it.
+    /// One reading: the room's floor is the quietest loudest-band above digital silence; the voice goes well above it.
     fn hear(&mut self, bands: [f32; 3]) {
         let loudest = bands.into_iter().fold(f32::NEG_INFINITY, f32::max);
-        self.floor = self.floor.min(loudest);
+        if loudest > SILENCE_DB {
+            self.floor = self.floor.min(loudest);
+        }
         self.speaking = loudest >= self.floor + SPEECH_ABOVE_FLOOR_DB;
     }
 
@@ -779,7 +786,7 @@ mod tests {
             })
         };
         let hold = mic.claim(MicHolder::Dictation).unwrap();
-        (id.clone(), session.begin(id, hold, load))
+        (id.clone(), session.spawn_dictation(id, hold, load))
     }
 
     /// Records the clip, which says `text`, from `open`.
@@ -938,6 +945,12 @@ mod tests {
         assert!(tail.speaking);
         tail.hear([-52.0, -58.0, -60.0]);
         assert!(!tail.speaking);
+        // T3b: a headset's silent start doesn't set the floor, so the room after it isn't taken for speech.
+        let mut tail = StopTail::default();
+        tail.hear([SILENCE_DB; 3]);
+        tail.hear([-55.0, -58.0, -60.0]);
+        tail.hear([-52.0, -58.0, -60.0]);
+        assert!(!tail.speaking);
     }
 
     // T4: the microphone counts as live only once it hears more than near-digital silence (a Bluetooth headset's
@@ -985,7 +998,7 @@ mod tests {
             })
         };
         let id = DictationId::new_random();
-        let driver = session.begin(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
+        let driver = session.spawn_dictation(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
 
         wait_for(&mut events, is_state(DictationState::Starting)).await;
         session.cancel_dictation(&id);
@@ -1053,7 +1066,7 @@ mod tests {
 
         let id = DictationId::new_random();
         let load: Load = Box::new(|_| Box::pin(async { panic!("the model crashed") }));
-        let driver = session.begin(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
+        let driver = session.spawn_dictation(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
         assert_eq!(
             wait_for(&mut events, is_ended).await,
             failed(&id, DictationFailure::TranscriptionFailed)
@@ -1148,7 +1161,7 @@ mod tests {
 
         let id = DictationId::new_random();
         let load: Load = Box::new(|_| Box::pin(async { Err(Error::Unavailable("no speech model".into())) }));
-        let driver = session.begin(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
+        let driver = session.spawn_dictation(id.clone(), mic.claim(MicHolder::Dictation).unwrap(), load);
         assert_eq!(
             wait_for(&mut events, is_ended).await,
             failed(&id, DictationFailure::ModelUnavailable)

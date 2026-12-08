@@ -1033,10 +1033,6 @@ impl Backend {
         Ok(self.inner.list_dictations(limit, offset).await?.into())
     }
 
-    pub async fn create_dictation(&self, dictation: DictationRow) -> Result<(), ApiError> {
-        Ok(self.inner.create_dictation(dictation.into()).await?)
-    }
-
     pub async fn delete_dictation(&self, id: String) -> Result<(), ApiError> {
         Ok(self.inner.delete_dictation(id).await?)
     }

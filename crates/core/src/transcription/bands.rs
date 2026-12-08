@@ -16,7 +16,7 @@ const BAND_EDGES: [(f32, f32); 3] = [(80.0, 350.0), (350.0, 2200.0), (2200.0, 75
 /// The most recent samples one reading looks at: the old analyser's `fftSize`.
 pub(crate) const WINDOW_SAMPLES: usize = 2048;
 /// What silence reads (the log of nothing): the old app's own minimum, not a noise floor.
-const SILENCE_DB: f32 = -120.0;
+pub(crate) const SILENCE_DB: f32 = -120.0;
 /// The Blackman window's terms (Web Audio's, alpha 0.16).
 const BLACKMAN: [f32; 3] = [0.42, 0.5, 0.08];
 

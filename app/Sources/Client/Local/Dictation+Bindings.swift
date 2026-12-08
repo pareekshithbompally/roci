@@ -11,14 +11,4 @@ extension Dictation {
             model: value.model
         )
     }
-
-    var bindings: Bindings.DictationRow {
-        Bindings.DictationRow(
-            id: id,
-            text: text,
-            createdAt: createdAt.unixMs,
-            durationMs: durationMs.map { Int64($0) },
-            model: model
-        )
-    }
 }

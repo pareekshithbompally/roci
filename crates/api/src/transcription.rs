@@ -15,7 +15,7 @@ use roci_core::transcription::catalog::{
 use roci_core::transcription::dictation_session::{
     DictationIntent, DictationLevels, DictationSnapshot, DictationStart,
 };
-use roci_core::transcription::dictations::{self, DictationId, DictationRow, DictationsListResult};
+use roci_core::transcription::dictations::{self, DictationId, DictationsListResult};
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, transcribe_meeting};
 use roci_core::transcription::pipeline::CancelToken;
 use roci_core::transcription::types::SpeechSelection;
@@ -124,13 +124,6 @@ impl Backend {
         Ok(self
             .store()
             .run_blocking(move |conn| dictations::list_dictations(conn, limit, offset))
-            .await?)
-    }
-
-    pub async fn create_dictation(&self, dictation: DictationRow) -> ApiResult<()> {
-        Ok(self
-            .store()
-            .run_blocking(move |conn| dictations::create_dictation(conn, &dictation))
             .await?)
     }
 

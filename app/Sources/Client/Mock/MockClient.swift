@@ -734,11 +734,6 @@ public final class MockClient: BackendClient {
         return DictationPage(items: Array(all[start..<end]), total: all.count)
     }
 
-    public func createDictation(_ dictation: Dictation) async throws {
-        try enter()
-        store.withLock { $0.dictations[dictation.id] = dictation }
-    }
-
     public func deleteDictation(id: String) async throws {
         try enter()
         _ = store.withLock { $0.dictations.removeValue(forKey: id) }

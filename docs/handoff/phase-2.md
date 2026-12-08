@@ -48,7 +48,7 @@ exported; this is the map.
 | Sessions | `listItems`, `getItems`, `countItems`, `searchSessions`, `getChat`, `saveChat`, `renameChat`, `deleteChat` |
 | Meetings | `getMeeting`, `listExistingMeetings`, `saveMeeting`, `renameMeeting`, `deleteMeeting`, `listCategories`, `listNotes`, `saveNote`, `deleteNote`, `listTodos`, `listMeetingTodos`, `getTodos`, `saveTodo`, `setTodoCompleted`, `deleteTodo`, `saveReminder`, `setReminderStatus`, `listDueReminders`, `runMeeting`, `summarizeMeeting`, `cancelMeeting` |
 | Recording | `startRecording`, `stopRecording`, `pauseRecording`, `resumeRecording`, `getRecorderState`, `getLiveDraft`, `recoverMeetings`, `getPermissionState` |
-| Transcription | `transcribeMeeting`, `transcribeDictation`, `listDictations`, `createDictation`, `deleteDictation`, `listSpeechModels`, `getAppleSpeechStatus`, `requestAppleSpeechAccess` |
+| Transcription | `transcribeMeeting`, `startDictation`, `stopDictation`, `cancelDictation`, `listDictations`, `deleteDictation`, `listSpeechModels`, `getAppleSpeechStatus`, `requestAppleSpeechAccess` |
 | Search | `searchMeetings`, `searchChats`, `searchDocuments`, `listRelatedSources`, `getIndexStats`, `listIndexStates`, `rebuildIndex` |
 | Knowledge, memories | `findEntities`, `getEntity`, `getKnowledgeGraph`; `getMemoryGraph`, `saveMemory`, `deleteMemory`, `deleteAllMemories` |
 | Library | `listAssets`, `countAssets`, `hasAsset`, `createAsset`, `keepAsset`, `deleteAsset`, `getDocumentPages` |
@@ -138,7 +138,7 @@ From `docs/migration.md` (sources in `legacy/swift/`, kept for reference):
 Also the app's:
 - **Permission prompts:** microphone, System Audio Recording, Screen Recording, calendar, speech, notifications. Core
   only reads permission state (`getPermissionState`).
-- **Audio formats:** convert imported audio that isn't WAV to WAV before `transcribeDictation` / import; core decodes WAV
+- **Audio formats:** convert imported audio that isn't WAV to WAV before import; core decodes WAV
   only.
 - **MCP tool approval:** a prompt on `mcpApprovalRequested`, answered with allow, allow always or deny.
 - **Coding agents:** a Settings pane calling `registerCodingAgent` / `unregisterCodingAgent` only when the user asks.

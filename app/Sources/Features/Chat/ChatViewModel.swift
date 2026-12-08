@@ -173,9 +173,10 @@ public final class ChatViewModel {
         attachments.removeAll { $0 == attachment }
     }
 
-    /// Adds dictated words to the draft, after a space when it has text already.
+    /// Adds dictated words to the draft, after a space unless it is empty or already ends in whitespace.
     public func appendDictation(_ text: String) {
-        draft = draft.isEmpty ? text : "\(draft) \(text)"
+        let joined = draft.isEmpty || draft.last?.isWhitespace == true
+        draft = joined ? draft + text : "\(draft) \(text)"
     }
 
     /// Stops the reply; what was written is kept, and the saved reply still arrives (`stopped`).

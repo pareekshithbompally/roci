@@ -308,10 +308,6 @@ public final class LocalClient: BackendClient {
         }
     }
 
-    @concurrent public func createDictation(_ dictation: Dictation) async throws {
-        try await ClientError.mapping { try await backend.createDictation(dictation: dictation.bindings) }
-    }
-
     @concurrent public func deleteDictation(id: String) async throws {
         try await ClientError.mapping { try await backend.deleteDictation(id: id) }
     }

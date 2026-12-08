@@ -6,7 +6,7 @@ pub mod adapters;
 pub mod apple;
 pub mod audio;
 mod bands;
-pub mod capture;
+pub(crate) mod capture;
 pub mod catalog;
 pub mod dictation_session;
 pub mod dictations;

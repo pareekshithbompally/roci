@@ -89,7 +89,6 @@ public protocol BackendClient: AnyObject, Sendable {
     /// opens it in Dictations.
     func noteDictationUnpasted(id: String, text: String)
     func listDictations(limit: Int?, offset: Int?) async throws -> DictationPage
-    func createDictation(_ dictation: Dictation) async throws
     func deleteDictation(id: String) async throws
     func listSpeechModels() async throws -> [SpeechModelOption]
     func getAppleSpeechStatus() async throws -> AppleSpeechStatus

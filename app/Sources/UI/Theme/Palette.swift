@@ -91,7 +91,7 @@ public enum Palette {
         light: Red.r600.withAlphaComponent(Red.tintAlpha), dark: Red.r400.withAlphaComponent(Red.tintAlpha))
     public static let success = role(light: hex(0x198B43), dark: hex(0x6BD586))
     public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
-    public static let info = role(light: hex(0x24796F), dark: hex(0x5CC2B4))
+    public static let info = role(light: Teal.t600, dark: Teal.t500)
 
     // MARK: Code
 

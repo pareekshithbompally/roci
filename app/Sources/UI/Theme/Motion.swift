@@ -81,12 +81,15 @@ extension Motion {
     /// poses, the beats of what waits for what, and how long it holds after capture ends. Under Reduce Motion every
     /// voice motion is one short fade (`reduced`), with no travel.
     public enum Voice {
+        /// The iOS-style curve the voice motions share: it starts at once and lands softly.
+        public static let softCurve = UnitCurve.bezier(
+            startControlPoint: UnitPoint(x: 0.32, y: 0.72), endControlPoint: UnitPoint(x: 0, y: 1))
         /// The pill and the composer it stands in for cross over on this, in and out: it starts at once and lands
         /// softly.
-        public static let softIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.34)
-        public static let softOut = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.26)
+        public static let softIn = Animation.timingCurve(softCurve, duration: 0.34)
+        public static let softOut = Animation.timingCurve(softCurve, duration: 0.26)
         /// A beat at the line's end (clock and buttons, a message) appearing and leaving.
-        public static let fadeIn = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.15)
+        public static let fadeIn = Animation.timingCurve(softCurve, duration: 0.15)
         public static let fadeOutDuration = 0.12
         public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: fadeOutDuration)
         /// The dictation HUD's one spring (Hex's `MORPH`): it comes, changes width and goes on it, with a little bounce.
@@ -139,7 +142,6 @@ extension Motion {
         public static let beatLeaveTo = Pose(opacity: 0, x: -4)
         /// Chrome around the composer (the greeting, the empty-chat note) steps away from it while the pill is up.
         public static let chromeAbove = Pose(opacity: 0, y: -8)
-        public static let chromeBelow = Pose(opacity: 0, y: 8)
 
         /// How long the pill stays after capture ends, by how it ended, seconds: a short beat into the box, none for a
         /// send (it leaves with the message) or a cancel, long enough to read a message otherwise.

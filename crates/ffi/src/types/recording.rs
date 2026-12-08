@@ -256,18 +256,6 @@ impl From<dictations::DictationRow> for DictationRow {
     }
 }
 
-impl From<DictationRow> for dictations::DictationRow {
-    fn from(row: DictationRow) -> Self {
-        Self {
-            id: row.id.into(),
-            text: row.text,
-            created_at: row.created_at,
-            duration_ms: row.duration_ms,
-            model: row.model,
-        }
-    }
-}
-
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct DictationsListResult {
     pub items: Vec<DictationRow>,
