@@ -13,6 +13,14 @@ public enum Layout {
     public static let pageColumn: CGFloat = chatColumn
     public static let pageWideColumn: CGFloat = 1040
     public static let pageGroupGap: CGFloat = 32
+    /// A week grid (`WeekGrid`): an hour, the hour labels' gutter, the all-day row, an event's least height and edge.
+    public static let weekHour: CGFloat = 48
+    public static let weekGutter: CGFloat = 56
+    public static let weekAllDayRow: CGFloat = 22
+    public static let weekEventMinHeight: CGFloat = 18
+    public static let weekEventEdge: CGFloat = 3
+    /// A week grid's event popover width.
+    public static let eventPopoverWidth: CGFloat = 320
     /// A grid's tiles (`TileGrid`): as many of at least this width as fit; a compact width shows three a row.
     public static let tileMinWidth: CGFloat = 150
     public static let tileCompactColumns = 3

@@ -26,6 +26,8 @@ pub enum ApiEvent {
         event: Box<roci_core::integrations::calendar::CalendarEvent>,
         join: bool,
     },
+    /// A detected call's Record was pressed and no calendar meeting matches it: the app records it under `title`.
+    CallRecordRequested { title: String },
     /// The Hex row's state changed (the watcher, a catch-up): read `get_hex_sync` again.
     HexSyncChanged,
 }

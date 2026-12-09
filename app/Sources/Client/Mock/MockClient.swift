@@ -1563,12 +1563,12 @@ public final class MockClient: BackendClient {
         send(.notificationAnswered(noticeId: response.id, action: response.action, userInfo: response.userInfo))
     }
 
-    public func listCalendarEvents(start: Date, end: Date) async throws -> [CalendarEvent] {
+    public func listUpcoming(start: Date, end: Date) async throws -> UpcomingWeek {
         try enter()
         return store.withLock { state in
-            state.calendarEvents.filter {
-                $0.endMs >= start.timeIntervalSince1970 * 1000 && $0.startMs <= end.timeIntervalSince1970 * 1000
-            }
+            let (from, to) = (start.timeIntervalSince1970 * 1000, end.timeIntervalSince1970 * 1000)
+            let events = state.upcoming.filter { $0.event.endMs >= from && $0.event.startMs <= to }
+            return UpcomingWeek(enabled: state.integrations[.calendar]?.enabled == true, events: events)
         }
     }
 

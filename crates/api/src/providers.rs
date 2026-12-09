@@ -12,7 +12,9 @@ use roci_core::models::Catalog;
 use roci_core::models::pricing::keep_cache_rates;
 use roci_core::models::registry::get_setting_text;
 use roci_core::models::registry::profile::{ShownFeature, list_features, read_profile};
-use roci_core::models::registry::records::{list_job_choices, list_pending_choices, make_record_key};
+use roci_core::models::registry::records::{
+    list_job_choices, list_pending_choices, list_voice_choices, make_record_key,
+};
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
     ProviderEntry, ProviderKind, SERVER_APPS, check_server_address, find_local_server, find_provider_entry,
@@ -410,7 +412,11 @@ impl Backend {
         let local = self.inner.models.list_models().await?;
         let sources: Vec<ModelProvider> = list_model_sources(&providers, &settings, &local);
         let catalog = self.inner.models_dev.get_catalog();
-        let mut choices = list_job_choices(&catalog, &sources, job, make_record_key);
+        // Read Aloud speaks with the system voices or a downloaded voice model only: those are its choices.
+        let mut choices = match job {
+            ModelJob::Speak => list_voice_choices(&local),
+            _ => list_job_choices(&catalog, &sources, job, make_record_key),
+        };
         if job == ModelJob::Chat {
             let saved = [SettingKey::ChatModel, SettingKey::AnalyzeModel]
                 .map(|key| get_setting_text(&settings, key).unwrap_or_default());

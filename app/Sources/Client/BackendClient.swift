@@ -258,7 +258,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func getNotificationStatus() async -> NotificationStatus
     func requestNotificationPermission() async throws -> NotificationStatus
     func answerNotification(_ response: NotificationResponse)
-    func listCalendarEvents(start: Date, end: Date) async throws -> [CalendarEvent]
+    /// Upcoming's events in `start..<end`, with what each offers now and the meeting recorded from it.
+    func listUpcoming(start: Date, end: Date) async throws -> UpcomingWeek
     func reportCalendarChanged()
     func snoozeCalendarCall(keys: [String], until: Date)
     func setCallDetectionMuted(_ muted: Bool)

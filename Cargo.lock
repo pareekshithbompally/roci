@@ -2620,6 +2620,7 @@ dependencies = [
  "parking_lot",
  "pulldown-cmark",
  "realfft",
+ "regex",
  "reqwest",
  "rubato",
  "rusqlite",

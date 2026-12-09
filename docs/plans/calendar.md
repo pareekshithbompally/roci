@@ -1,6 +1,6 @@
 # Plan: Calendar integration, finished (the Upcoming screen and what feeds it)
 
-Status: draft for approval, 2026-12-10. Mock: `docs/plans/calendar-mock.html`. Parity rows: P010, P401–P429, P620–P621.
+Status: approved and built, 2026-12-10 (see Built, at the end). Mock: `docs/plans/calendar-mock.html`. Parity rows: P010, P401–P429, P620–P621.
 
 ## What already exists (works today)
 - **Mac, EventKit** (`macos/Platform/Calendar`):
@@ -111,3 +111,35 @@ Status: draft for approval, 2026-12-10. Mock: `docs/plans/calendar-mock.html`. P
 3. Kit: `WeekGrid`, `EventBlock`, the popover layout, each with its previews.
 4. Feature: `CalendarView` and its view model; shell wiring; P404's day roll-over.
 5. One build, the tests, snapshots light and dark, regular and compact.
+
+## Built (2026-12-10)
+- **Rust core** (`integrations::calendar`): `occurrence_key` (one definition; reminders use it too),
+  `read_record_action`, `find_next_change_at`, `list_invitees`, `clean_event_notes` (one regex, the house
+  `LazyLock<Option<Regex>>` pattern) and `find_recorded_meetings`. Each has a table test.
+- **Rust API**: `list_upcoming` (`api::calendar`) applies every rule. The bridge's raw `list_calendar_events` call is
+  replaced by it; nothing else used it.
+- **Detected calls** (the Hex feature): core's Core Audio detection already sent `CallDetected`, but nothing showed it.
+  - `api::call_offers` now posts the notification (Record, Not now) through the native `UserNotifications` bridge,
+    and withdraws it on `CallOfferWithdrawn`.
+  - Record records the calendar meeting the call belongs to, through the reminders worker's
+    `find_event_for_call` (with its attendees), else a plain recording titled as the offer.
+  - Settings › Notifications › Detected calls mutes it.
+- **Events, no polling**:
+  - EventKit's change, new day, clock and wake notifications → `reportCalendarChanged` → `CalendarChanged`;
+  - recording started and stopped, and meeting deleted;
+  - the Calendar switch and the notification settings.
+  Rust's `next_change_at` gives one scheduled wake for the moment an offer opens or closes; the now line is
+  `TimelineView(.everyMinute)`.
+- **Kit**:
+  - `WeekGrid` with `EventBlock`, built on Foundation's `Calendar` (week number, first weekday) and
+    `Date.FormatStyle` (locale hours and days);
+  - `EmptyState` gains an optional action (the system's `ContentUnavailableView` actions slot);
+  - tokens `Palette.today` (`NSColor.systemRed`), `Palette.calendar(_:)`, the event fill strengths, and
+    `Layout.week*`.
+- **Feature**: `CalendarView`, `CalendarViewModel`, `EventPopover`.
+  - Toolbar: ‹ Today › control group, a graphical `DatePicker` in a popover, and a Calendars menu of native toggles.
+  - The sidebar shows Upcoming only while the Calendar integration is on.
+- **Changes from the plan**:
+  - The date picker opens from a toolbar button: a window subtitle isn't clickable on macOS.
+  - A recording that fails to start uses the shell's one failure notice, not a popover note.
+  - The Calendars menu lists the calendars with events in the span shown.

@@ -982,9 +982,9 @@ impl Backend {
 
     // ── Calendar and call detection ──
 
-    /// Calendar events between two Unix-ms times, each with its video-call link filled in.
-    pub async fn list_calendar_events(&self, start_at: i64, end_at: i64) -> Result<Vec<CalendarEvent>, ApiError> {
-        Ok(convert_all(self.inner.list_calendar_events(start_at, end_at).await?))
+    /// Upcoming's events between two Unix-ms times, with what each offers now and the meeting recorded from it.
+    pub async fn list_upcoming(&self, start_at: i64, end_at: i64) -> Result<UpcomingWeek, ApiError> {
+        Ok(self.inner.list_upcoming(start_at, end_at).await?.into())
     }
 
     /// The calendar's events changed: `CalendarChanged` goes out.

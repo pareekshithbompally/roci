@@ -15,7 +15,8 @@ use roci_core::integrations::calendar::{CalendarEvent, CalendarSource};
 use roci_core::integrations::notifications::{Action, Category, Notice, Notifications, Response};
 use roci_core::meetings::call_detection;
 use roci_core::meetings::reminder_schedule::{
-    CalendarMeeting, LATE_GRACE_MS, ReminderScheduler, ReminderUpdate, list_calendar_meetings, minutes_until,
+    CalendarMeeting, LATE_GRACE_MS, ReminderScheduler, ReminderUpdate, find_meeting_for_call, list_calendar_meetings,
+    minutes_until,
 };
 use roci_core::settings::integrations::{IntegrationKind, is_integration_on};
 use roci_core::settings::notification_prefs::read_notification_prefs;
@@ -204,6 +205,13 @@ impl MeetingReminders {
             .clone();
         let (keys, until_ms) = call_snooze(&meeting);
         call_detection::snooze_calendar_call(keys, until_ms);
+        state.events.get(&meeting.id).cloned()
+    }
+
+    /// The calendar meeting a detected call in `bundle_id` belongs to: its link names the call's service, and it's on.
+    pub(crate) fn find_event_for_call(&self, bundle_id: &str) -> Option<CalendarEvent> {
+        let state = self.state.lock();
+        let meeting = find_meeting_for_call(&state.meetings, &[bundle_id], now_ms(), state.lead_ms)?;
         state.events.get(&meeting.id).cloned()
     }
 

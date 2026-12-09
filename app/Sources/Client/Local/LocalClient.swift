@@ -800,9 +800,9 @@ public final class LocalClient: BackendClient {
         detached { $0.answerNotification(response: response) }
     }
 
-    @concurrent public func listCalendarEvents(start: Date, end: Date) async throws -> [CalendarEvent] {
+    @concurrent public func listUpcoming(start: Date, end: Date) async throws -> UpcomingWeek {
         try await ClientError.mapping {
-            try await backend.listCalendarEvents(startAt: start.unixMs, endAt: end.unixMs).map(CalendarEvent.init)
+            UpcomingWeek(try await backend.listUpcoming(startAt: start.unixMs, endAt: end.unixMs))
         }
     }
 

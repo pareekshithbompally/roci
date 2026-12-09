@@ -40,6 +40,7 @@ public final class ShellViewModel {
     public let dictations: DictationsViewModel
     public let knowledge: KnowledgeViewModel
     public let gallery: GalleryViewModel
+    public let upcoming: CalendarViewModel
     public let todos: TodosViewModel
     /// The meeting page shown, if any.
     private var meeting: MeetingViewModel?
@@ -51,6 +52,8 @@ public final class ShellViewModel {
 
     /// Tool calls show in replies (General › Tool Activity).
     public private(set) var showToolActivity = true
+    /// Upcoming is offered: this Mac reads calendars and the Calendar integration is on (it follows the switch).
+    public private(set) var showsUpcoming = false
 
     private static let pageSize = 50
     private var listening: Task<Void, Never>?
@@ -77,6 +80,7 @@ public final class ShellViewModel {
         dictations = DictationsViewModel(client: client)
         knowledge = KnowledgeViewModel(client: client)
         gallery = GalleryViewModel(client: client)
+        upcoming = CalendarViewModel(client: client, system: system)
         todos = TodosViewModel(client: client)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
@@ -88,6 +92,7 @@ public final class ShellViewModel {
         // Meetings a quit or crash stopped mid-step carry on (Rust resumes them).
         _ = try? await client.recoverMeetings()
         showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
+        await readCalendarSwitch()
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
@@ -276,7 +281,7 @@ public final class ShellViewModel {
                 action: .openSettings),
         ]
         var destinations: [(Destination, String, String)] = [(.todos, String(localized: "To-dos"), "checklist")]
-        if capabilities.calendar { destinations.append((.calendar, String(localized: "Upcoming"), "calendar")) }
+        if showsUpcoming { destinations.append((.calendar, String(localized: "Upcoming"), "calendar")) }
         destinations += [
             (.knowledge, String(localized: "Knowledge"), "books.vertical"),
             (.library, String(localized: "Gallery"), "photo.on.rectangle"),
@@ -423,6 +428,13 @@ public final class ShellViewModel {
         } catch {}
     }
 
+    /// Whether Upcoming is offered, from the Calendar switch; leaving it shows a new chat when the switch goes off.
+    private func readCalendarSwitch() async {
+        let on = (try? await client.getIntegration(.calendar))?.enabled == true
+        showsUpcoming = capabilities.calendar && on
+        if !showsUpcoming, destination == .calendar { destination = .newChat }
+    }
+
     // MARK: Events
 
     private func receive(_ event: AppEvent) async {
@@ -450,10 +462,14 @@ public final class ShellViewModel {
                 default: break
                 }
             }
+        case .settingChanged(.calendarIntegration):
+            await readCalendarSwitch()
         case .settingChanged(.hideToolCalls):
             showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
         case .meetingRecordRequested(let event, let join):
             await record(event, join: join)
+        case .callRecordRequested(let title):
+            if recorder.meetingId == nil { await startRecording(title: title) }
         case .recordingStarted, .recordingStopped, .recordingPauseChanged:
             recorder = (try? await client.getRecorderState()) ?? recorder
         default:

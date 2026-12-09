@@ -174,6 +174,28 @@ pub fn list_pending_choices(local: &[crate::models::status::ModelStatus], saved:
         .collect()
 }
 
+/// Read Aloud's voice models (downloadable, ready once here), each valued as the catalog id `core::speech` speaks with.
+pub fn list_voice_choices(local: &[crate::models::status::ModelStatus]) -> Vec<ModelChoice> {
+    local
+        .iter()
+        .filter(|m| m.kind == crate::models::catalog::Kind::Voice)
+        .map(|m| ModelChoice {
+            value: m.id.into(),
+            provider: ON_DEVICE_PROVIDER.into(),
+            model_id: m.id.into(),
+            label: m.name.into(),
+            ready: m.installed,
+            step: (!m.installed).then(|| SetupStep::Download {
+                model: m.id.into(),
+                bytes: m.bytes,
+            }),
+            maker: Some(m.maker.into()),
+            logo: super::sources::get_provider_logo(ON_DEVICE_PROVIDER, &[]),
+            profile: None,
+        })
+        .collect()
+}
+
 /// A model fits a job when it takes the job's input and gives its output (chat: text in, text out).
 pub fn fits_job(input: &[Modality], output: &[Modality], job: ModelJob) -> bool {
     let (takes, gives) = job.shape();
@@ -203,6 +225,39 @@ pub(crate) mod tests {
     }
 
     // T1: a job's picker lists models the user never added.
+    // A downloaded voice model missing from Read Aloud's menu, or saved under a value speech can't find.
+    #[test]
+    fn voice_models_are_read_alouds_choices_valued_by_their_engine_id() {
+        let voice = |id: &'static str, installed: bool| crate::models::status::ModelStatus {
+            id,
+            name: "Voice",
+            repository: "org/voice",
+            page_url: String::new(),
+            maker: "maker",
+            kind: crate::models::catalog::Kind::Voice,
+            streams: false,
+            languages: &[],
+            detects_language: false,
+            bytes: 7,
+            installed,
+            downloading: false,
+            partial: false,
+            context_tokens: None,
+            tools: None,
+            vision: None,
+            quant: None,
+            drafts: false,
+        };
+        let mut chat = voice("chat", true);
+        chat.kind = crate::models::catalog::Kind::Chat;
+        let choices = list_voice_choices(&[voice("soprano", true), voice("kokoro", false), chat]);
+        let shown: Vec<_> = choices
+            .iter()
+            .map(|c| (c.value.as_str(), c.ready, c.step.is_some()))
+            .collect();
+        assert_eq!(shown, [("soprano", true, false), ("kokoro", false, true)]);
+    }
+
     #[test]
     fn a_job_lists_nothing_the_user_did_not_add() {
         let empty = Catalog::empty();

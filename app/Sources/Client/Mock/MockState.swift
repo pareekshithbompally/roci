@@ -62,7 +62,8 @@ public struct MockState: Sendable {
         meetings: .init(on: true, available: true, toolCount: 3), servers: [], askBeforeRunning: true, toolsOn: 4,
         tokensEachMessage: 0)
     public var codingAgents: [CodingAgent] = []
-    public var calendarEvents: [CalendarEvent] = []
+    /// Upcoming's occurrences, as Rust would hand them over.
+    public var upcoming: [UpcomingEvent] = []
     public var recorder: RecorderState = .idle
     /// The dictation running now, until it ends, where it is and since when.
     public var dictationId: String?

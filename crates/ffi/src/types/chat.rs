@@ -383,6 +383,8 @@ pub enum ApiEvent {
         event: crate::types::platform::CalendarEvent,
         join: bool,
     },
+    /// A detected call's Record was pressed and no calendar meeting matches it: record it under `title`.
+    CallRecordRequested { title: String },
     /// The Hex row's state changed: read `get_hex_sync` again.
     HexSyncChanged,
 }
@@ -394,6 +396,7 @@ impl From<roci_api::ApiEvent> for ApiEvent {
             Api::Core { event } => Self::Core { event: event.into() },
             Api::Lagged { missed } => Self::Lagged { missed },
             Api::CalendarChanged => Self::CalendarChanged,
+            Api::CallRecordRequested { title } => Self::CallRecordRequested { title },
             Api::MeetingRecordRequested { event, join } => Self::MeetingRecordRequested {
                 event: (*event).into(),
                 join,

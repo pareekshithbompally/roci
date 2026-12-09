@@ -61,6 +61,8 @@ extension MockClient {
             id: "speech-1", kind: .audio, path: "assets/speech-1.wav", durationSeconds: 42,
             createdAt: now.addingTimeInterval(-hour), deletable: true,
             text: "The docs are still open; the beta ships Friday.")
+        state.integrations[.calendar] = IntegrationSetting(enabled: true)
+        state.upcoming = demoWeek(now: now)
         state.providerSettings.providers = [
             ProviderSetting(provider: "openai", title: "OpenAI", saved: true, active: true, status: .on),
             ProviderSetting(provider: "anthropic", title: "Anthropic", saved: true, active: true, status: .on),
@@ -74,6 +76,40 @@ extension MockClient {
     }
 
     /// A chat menu with what a real one has: two providers, models that see, use tools and think, one that needs setup.
+    /// This week's demo meetings, as Rust hands them to Upcoming: a recorded standup, a call to join, an all-day offsite.
+    static func demoWeek(now: Date) -> [UpcomingEvent] {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: now)
+        let hour: TimeInterval = 3600
+        func occurrence(
+            _ id: String, _ title: String, dayOffset: Int, start: Double, end: Double, color: String,
+            allDay: Bool = false, url: String? = nil, meetingId: String? = nil, action: RecordAction? = nil
+        ) -> UpcomingEvent {
+            let base = calendar.date(byAdding: .day, value: dayOffset, to: day) ?? day
+            let from = base.addingTimeInterval(start * hour)
+            let to = base.addingTimeInterval(end * hour)
+            let event = CalendarEvent(
+                eventId: id, title: title, startDate: from.formatted(.iso8601), endDate: to.formatted(.iso8601),
+                startMs: from.timeIntervalSince1970 * 1000, endMs: to.timeIntervalSince1970 * 1000, attendees: [],
+                calendarName: color == "#3e63dd" ? "Work" : "Personal", calendarColor: color, isAllDay: allDay,
+                isCancelled: false, isFree: false,
+                meetingUrl: url, meetingProvider: url == nil ? nil : "Zoom")
+            return UpcomingEvent(
+                event: event, occurrenceKey: "\(id)@\(Int64(event.startMs))", meetingId: meetingId,
+                invitees: ["Asha Rao", "Ben Ortiz"], moreInvitees: url == nil ? 0 : 2,
+                notes: url == nil ? nil : "Walkthrough of the metering API and the pricing tiers.", action: action)
+        }
+        return [
+            occurrence(
+                "standup", "Standup", dayOffset: 0, start: 9, end: 9.5, color: "#3e63dd", meetingId: "meeting-standup"),
+            occurrence(
+                "demo", "Vendor demo", dayOffset: 0, start: 11, end: 12, color: "#3e63dd", url: "https://zoom.us/j/1",
+                action: .joinAndRecord),
+            occurrence("crit", "Design crit", dayOffset: 0, start: 11.5, end: 12.5, color: "#e5484d"),
+            occurrence("offsite", "Offsite", dayOffset: 1, start: 0, end: 48, color: "#30a46c", allDay: true),
+        ]
+    }
+
     static var demoChatChoices: ModelChoices {
         let catalog = FactSources(
             input: .catalog, output: .catalog, tools: .catalog, reasoning: .catalog, contextTokens: .catalog)

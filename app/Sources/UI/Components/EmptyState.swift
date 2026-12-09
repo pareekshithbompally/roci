@@ -6,11 +6,14 @@ public struct EmptyState: View {
     private let title: String
     private let systemImage: String
     private let message: String?
+    private let action: PageAction?
 
-    public init(_ title: String, systemImage: String, message: String? = nil) {
+    /// `action`: the one way out it offers (Open Settings, Try Again), as the system's actions slot shows it.
+    public init(_ title: String, systemImage: String, message: String? = nil, action: PageAction? = nil) {
         self.title = title
         self.systemImage = systemImage
         self.message = message
+        self.action = action
     }
 
     public var body: some View {
@@ -22,9 +25,20 @@ public struct EmptyState: View {
             }
         } description: {
             if let message { Text(message).font(Typography.body) }
+        } actions: {
+            if let action { Button(action.title, action: action.action) }
         }
         .foregroundStyle(Palette.secondaryText)
     }
+}
+
+#Preview("Empty state with an action") {
+    EmptyState(
+        "Calendar access is off", systemImage: "calendar", message: "Allow access in System Settings.",
+        action: PageAction("Open System Settings", systemImage: "gear") {}
+    )
+    .frame(width: Layout.paletteWidth, height: Layout.menuMaxHeight)
+    .background(Palette.page)
 }
 
 #Preview("Empty state") {

@@ -3,6 +3,8 @@
 //! numbers, lists, enums) so `crates/ffi` can export them unchanged.
 
 mod approvals;
+mod calendar;
+mod call_offers;
 pub mod chat;
 mod chat_attachments;
 pub mod chat_parts;
@@ -66,6 +68,7 @@ use roci_core::{KeychainItem, Paths};
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 
+pub use calendar::{UpcomingEvent, UpcomingWeek};
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use chat_attachments::{AttachItem, AttachOptions, AttachmentKind};
 pub use chat_parts::{ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
@@ -76,6 +79,7 @@ pub use error::{ApiError, ApiResult};
 pub use approvals::{ApprovalRequest, ProposalAction, ProposalKind, ProposalView};
 pub use events::{ApiEvent, EventStream};
 pub use hex::HexSyncState;
+pub use library::GalleryEntry;
 pub use logging::start_logging;
 pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
 pub use mcp_settings::{McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
@@ -92,7 +96,6 @@ pub use recording::RecordInput;
 pub use sessions::SessionItem;
 pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
-pub use library::GalleryEntry;
 pub use transcription::{DictationItem, DictationLevelsStream, DictationPage};
 pub use usage::{
     PriceRow, PriceSource, UsageMeasure, UsageModelName, UsagePart, UsagePartPage, UsagePeriod, UsageReport,
@@ -102,6 +105,7 @@ pub use usage::{
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {
     pub use roci_core::events::Event;
+    pub use roci_core::integrations::calendar::RecordAction;
     pub use roci_core::library::assets::NewAsset;
     pub use roci_core::library::gallery::{GalleryItem, GalleryKind, ImageFacts};
     pub use roci_core::memories::MemoryInput;
@@ -305,6 +309,9 @@ impl Backend {
         let own_events = OwnEvents::new();
         let meeting_reminders =
             meeting_reminders::MeetingReminders::start(&store, calendar.clone(), &notifications, &own_events);
+        if call_detection {
+            call_offers::follow_call_offers(&store, &notifications, &own_events, meeting_reminders.clone(), &app_name);
+        }
         let todo_reminders = Arc::new(meetings::TodoReminders {
             store: store.clone(),
             notifications: notifications.clone(),

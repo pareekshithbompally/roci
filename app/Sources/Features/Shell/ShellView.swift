@@ -181,7 +181,9 @@ public struct ShellView: View {
         case .todos:
             TodosView(model: model.todos)
         case .calendar:
-            EmptyState("Upcoming", systemImage: "calendar", message: "This screen comes next.")
+            CalendarView(
+                model: model.upcoming, record: { event, join in Task { await model.record(event, join: join) } },
+                openSettings: { model.openSettings(.integrations) })
         case .knowledge:
             KnowledgeView(model: model.knowledge)
         case .document:

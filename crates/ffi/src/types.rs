@@ -2,6 +2,7 @@
 //! their strings; open-ended JSON (MCP config entries, tool schemas and arguments) as JSON text; a chat's stored messages cross typed
 //! (`reply`).
 
+mod calendar;
 mod chat;
 mod chat_attachments;
 mod chat_tools;
@@ -18,6 +19,7 @@ mod reply;
 mod sessions;
 mod settings;
 
+pub use calendar::*;
 pub use chat::*;
 pub use chat_attachments::*;
 pub use chat_tools::*;

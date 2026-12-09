@@ -8,6 +8,8 @@ public enum AppEvent: Sendable, Hashable {
     /// A meeting reminder's Record or Join & record was pressed: record this event, opening its call link first when
     /// `join`.
     case meetingRecordRequested(event: CalendarEvent, join: Bool)
+    /// A detected call's Record was pressed and no calendar meeting matches it: record it under `title`.
+    case callRecordRequested(title: String)
     /// The Hex row's state changed: read `getHexSync` again.
     case hexSyncChanged
 

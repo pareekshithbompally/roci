@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::integrations::calendar::CalendarEvent;
+use crate::integrations::calendar::{CalendarEvent, occurrence_key};
 use crate::meetings::call_links::{CallLink, find_call_link, key_matches};
 
 /// How late a reminder may still show, for a meeting added (or a recording stopped) after it started.
@@ -30,7 +30,7 @@ pub struct CalendarMeeting {
 impl CalendarMeeting {
     /// One occurrence: a moved meeting is a new one to remind about.
     pub fn occurrence(&self) -> String {
-        format!("{}@{}", self.id, self.start_at)
+        occurrence_key(&self.id, self.start_at)
     }
 
     /// The title, or a stand-in for an untitled event.

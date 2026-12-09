@@ -119,6 +119,22 @@ public enum Palette {
     public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
     public static let info = role(light: Teal.t600, dark: Teal.t500)
 
+    // MARK: Calendar (`WeekGrid`)
+
+    /// Today's date and the current-time line, in the system's red as Calendar draws them.
+    public static let today = Color(nsColor: .systemRed)
+    /// An event's ground: its calendar's colour at this strength, stronger while its popover is open.
+    public static let eventFill: Double = 0.18
+    public static let eventFillSelected: Double = 0.34
+    /// The current-time line across the days that aren't today.
+    public static let nowAcrossWeek: Double = 0.35
+
+    /// A calendar's colour from EventKit (`#rrggbb`, sRGB); the accent when it has none.
+    public static func calendar(_ hex: String?) -> Color {
+        guard let hex, hex.hasPrefix("#"), let value = Int(hex.dropFirst(), radix: 16) else { return accent }
+        return Color(nsColor: self.hex(value))
+    }
+
     // MARK: File types (tokens.css `--file-*`, `FileTypeIcon`): a page is paper in both appearances
 
     public static let fileSheet = Color(nsColor: Grey.g100)
@@ -151,6 +167,9 @@ public enum Palette {
         }
     }
 
+    /// A colour the code highlighter drew, for SwiftUI text.
+    static func syntax(_ drawn: NSColor) -> Color { Color(nsColor: drawn) }
+
     /// Chart and graph series, in fixed order.
     public static let categories: [Color] = [
         0x3987E5, 0xD95926, 0x199E70, 0xC98500, 0xD55181, 0x0CA30C, 0x9085E9, 0xE66767,
@@ -167,9 +186,6 @@ public enum Palette {
         static let g400 = hex(0xDBDBDB)
         static let g500 = hex(0xAEAEAE)
         static let g600 = hex(0x808080)
-    /// A colour the code highlighter drew, for SwiftUI text.
-    static func syntax(_ drawn: NSColor) -> Color { Color(nsColor: drawn) }
-
         static let g700 = hex(0x5C5C5C)
         static let g900 = hex(0x2E2E2E)
         static let g1000 = hex(0x242424)
