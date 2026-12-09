@@ -1011,7 +1011,10 @@ impl EventMapper {
         // One look at the run's state: its lock is held once.
         let (call_limit_reached, length_limit_reached) = {
             let state = self.state.lock();
-            (!state.final_turns.is_empty(), state.finish_reason == Some(FinishReason::Length))
+            (
+                !state.final_turns.is_empty(),
+                state.finish_reason == Some(FinishReason::Length),
+            )
         };
         Some(AgentEvent::Finished {
             text: std::mem::take(&mut self.answer),

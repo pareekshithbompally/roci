@@ -24,3 +24,12 @@ public struct ListNote: View {
         }
     }
 }
+
+#Preview("List notes", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
+    VStack(spacing: Spacing.large) {
+        ListNote("Nothing here yet", systemImage: "tray", message: "What you keep shows here.")
+        ListNote("No recordings or chats yet")
+    }
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

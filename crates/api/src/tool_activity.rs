@@ -81,13 +81,23 @@ pub(crate) fn read_activity(
     }
     if name == READ_TOOL {
         let (key, subject) = if input.get("chat_id").is_some() {
-            ("read.chat", meta.and_then(|m| m.chat_citations.first()).map(|c| c.chat_title.clone()))
+            (
+                "read.chat",
+                meta.and_then(|m| m.chat_citations.first())
+                    .map(|c| c.chat_title.clone()),
+            )
         } else if input.get("entity_id").is_some() {
             ("read.entity", None)
         } else if input.get("document_id").is_some() {
-            ("read.document", meta.and_then(|m| m.document_citations.first()).map(|c| c.name.clone()))
+            (
+                "read.document",
+                meta.and_then(|m| m.document_citations.first()).map(|c| c.name.clone()),
+            )
         } else {
-            ("read.meeting", meta.and_then(|m| m.citations.first()).map(|c| c.meeting_title.clone()))
+            (
+                "read.meeting",
+                meta.and_then(|m| m.citations.first()).map(|c| c.meeting_title.clone()),
+            )
         };
         return ToolActivity {
             key: key.into(),
@@ -181,7 +191,10 @@ mod tests {
         assert_eq!(find.key, "find.meetings");
         assert_eq!(find.subject.as_deref(), Some("budget"));
         let listing = read_activity("find", &json!({"in": "chats", "limit": 5}), None, None);
-        assert_eq!((listing.key.as_str(), listing.subject.as_deref()), ("find.chats.list", Some("5")));
+        assert_eq!(
+            (listing.key.as_str(), listing.subject.as_deref()),
+            ("find.chats.list", Some("5"))
+        );
         let mcp = read_activity("create_issue", &json!({"title": "x"}), None, Some("linear"));
         assert_eq!((mcp.key.as_str(), mcp.subject.as_deref()), ("mcp", Some("linear")));
     }

@@ -121,7 +121,9 @@ pub struct ModelCredit {
 /// ids and its provider's name. None when `key` names no model.
 pub fn credit_speech_model(key: &str, options: &[SpeechModelOption]) -> Option<ModelCredit> {
     let selection = SpeechSelection::from_key(key)?;
-    let offered = options.iter().find(|option| option.key() == (selection.provider.as_str(), selection.model.as_str()));
+    let offered = options
+        .iter()
+        .find(|option| option.key() == (selection.provider.as_str(), selection.model.as_str()));
     Some(match offered {
         Some(option) => ModelCredit {
             provider: option.provider.clone(),
@@ -630,8 +632,14 @@ mod tests {
             ..Default::default()
         });
         let offered = credit_speech_model("on-device::parakeet-unified-en", &options).expect("a credit");
-        assert_eq!((offered.label.as_str(), offered.provider_title.as_str()), ("Parakeet", "On this device"));
-        assert_eq!((offered.logo.as_deref(), offered.maker.as_deref()), (Some("device-mac"), Some("nvidia")));
+        assert_eq!(
+            (offered.label.as_str(), offered.provider_title.as_str()),
+            ("Parakeet", "On this device")
+        );
+        assert_eq!(
+            (offered.logo.as_deref(), offered.maker.as_deref()),
+            (Some("device-mac"), Some("nvidia"))
+        );
         let gone = credit_speech_model("on-device::whisper-large-v3", &options).expect("a credit");
         assert_eq!((gone.label.as_str(), gone.logo), ("whisper-large-v3", None));
         assert_eq!(credit_speech_model("parakeet", &options), None);

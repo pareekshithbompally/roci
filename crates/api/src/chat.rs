@@ -53,13 +53,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
+use crate::approvals::{ApprovalRequest, ReplyApproval};
 use crate::chat_attachments::MAX_ATTACHMENTS;
 use crate::chat_parts::{
     ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, fixes_model, read_message, read_tool, split_data,
 };
 use crate::chat_tools::read_tool_choices;
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
-use crate::approvals::{ApprovalRequest, ReplyApproval};
 use crate::mcp::ReplyApprover;
 use crate::tool_activity::{ToolActivity, read_preparing};
 use crate::{ApiError, ApiResult, Backend};
@@ -640,7 +640,13 @@ impl Backend {
         };
         let personalization = read_personalization(&settings, memories);
         let (tools, toolset, mcp_settings) = self
-            .build_chat_tools(chosen.takes_tools, chosen.web_search, &settings, memory_on, sender.clone())
+            .build_chat_tools(
+                chosen.takes_tools,
+                chosen.web_search,
+                &settings,
+                memory_on,
+                sender.clone(),
+            )
             .await?;
         let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
         let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
@@ -733,8 +739,11 @@ impl Backend {
                 attachment.path.clone()
             } else {
                 let kept = !attachment.media_type.starts_with("image/");
-                let (source, name, media_type) =
-                    (attachment.path.clone(), attachment.filename.clone(), attachment.media_type.clone());
+                let (source, name, media_type) = (
+                    attachment.path.clone(),
+                    attachment.filename.clone(),
+                    attachment.media_type.clone(),
+                );
                 self.copy_file(source, name, media_type, kept).await?
             };
             let mut part = json!({

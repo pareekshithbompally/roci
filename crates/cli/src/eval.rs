@@ -185,7 +185,11 @@ async fn import_meetings(backend: &Backend, meetings: &[Meeting]) -> Result<(), 
 /// A seed file of the suite, or none when the suite has no such file.
 fn read_seed<T: for<'de> Deserialize<'de> + Default>(suite: &Path, name: &str) -> Result<T, ApiError> {
     let path = suite.join(name);
-    if path.exists() { read_toml(&path) } else { Ok(T::default()) }
+    if path.exists() {
+        read_toml(&path)
+    } else {
+        Ok(T::default())
+    }
 }
 
 /// Saves the suite's memories not already saved (by their text).
@@ -261,7 +265,10 @@ pub(crate) async fn seed_documents(backend: &Backend, data: &Path, suite: &Path)
             return Ok(());
         }
         if started.elapsed() > INDEX_TIMEOUT {
-            return Err(ApiError::new("timeout", format!("not searchable yet: {}", missing.join(", "))));
+            return Err(ApiError::new(
+                "timeout",
+                format!("not searchable yet: {}", missing.join(", ")),
+            ));
         }
         eprintln!("waiting for search: {}", missing.join(", "));
         tokio::time::sleep(Duration::from_secs(5)).await;

@@ -95,3 +95,9 @@ private struct QuickLookReader: NSViewRepresentable {
         if (view.previewItem as? URL) != url { view.previewItem = url as NSURL }
     }
 }
+
+#Preview("Document view", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
+    DocumentView(
+        url: URL(filePath: "/System/Library/CoreServices/SystemVersion.plist"), mediaType: "application/xml",
+        isText: true)
+}

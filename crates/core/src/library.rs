@@ -42,7 +42,9 @@ pub async fn find_kept_copy(store: &Store, source: PathBuf) -> Result<(String, O
         .await
         .map_err(|e| crate::Error::Io(std::io::Error::other(e)))??;
     let key = hash.clone();
-    let kept = store.run_blocking(move |conn| assets::find_kept_by_hash(conn, &key)).await?;
+    let kept = store
+        .run_blocking(move |conn| assets::find_kept_by_hash(conn, &key))
+        .await?;
     Ok((hash, kept))
 }
 

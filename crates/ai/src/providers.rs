@@ -1336,7 +1336,14 @@ mod tests {
         let groups: Vec<(&str, &str, Vec<String>, Vec<String>)> = grouped
             .groups
             .iter()
-            .map(|g| (g.provider.as_str(), g.title.as_str(), ids(&g.choices), ids(&g.needs_setup)))
+            .map(|g| {
+                (
+                    g.provider.as_str(),
+                    g.title.as_str(),
+                    ids(&g.choices),
+                    ids(&g.needs_setup),
+                )
+            })
             .collect();
         assert_eq!(
             groups,

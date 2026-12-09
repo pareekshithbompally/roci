@@ -98,7 +98,7 @@ pub fn read_record_action(
     recorded: bool,
 ) -> Option<RecordAction> {
     let open = now >= event.start_ms as i64 - lead_ms && now < event.end_ms as i64;
-    (open && !recording && !recorded && !event.is_all_day).then(|| match event.meeting_url {
+    (open && !recording && !recorded && !event.is_all_day).then_some(match event.meeting_url {
         Some(_) => RecordAction::JoinAndRecord,
         None => RecordAction::Record,
     })
@@ -249,7 +249,10 @@ mod tests {
                 "at {now}"
             );
         }
-        assert_eq!(find_next_change_at(&[plain.clone()], 0, lead), Some(1_000_000 - lead));
+        assert_eq!(
+            find_next_change_at(std::slice::from_ref(&plain), 0, lead),
+            Some(1_000_000 - lead)
+        );
         assert_eq!(find_next_change_at(&[plain], 1_500_000, lead), Some(2_000_000));
     }
 

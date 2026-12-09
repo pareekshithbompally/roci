@@ -104,7 +104,7 @@ fn answer(
     if !response.id.starts_with(ID_PREFIX) {
         return;
     }
-    notifications.remove_notices(&[response.id.clone()]);
+    notifications.remove_notices(std::slice::from_ref(&response.id));
     let info = |key: &str| response.user_info.get(key).cloned().unwrap_or_default();
     match decide_call_answer(&response.action, is_recording()) {
         Some(CallAnswer::Record) => own_events.send_event(

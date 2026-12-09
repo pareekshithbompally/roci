@@ -32,9 +32,9 @@ use crate::settings::values::{SettingValues, get_setting_text, read_setting_valu
 use crate::{Paths, Result};
 
 pub use embedder::LocalEmbedder;
-pub use reranker::LocalReranker;
 pub use engine::LocalEngine;
 pub use facts::{Catalog, ModelsDev};
+pub use reranker::LocalReranker;
 
 crate::define_id!(
     /// A curated model's catalog id (`gemma-4-e4b`).

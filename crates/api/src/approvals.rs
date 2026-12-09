@@ -270,7 +270,10 @@ mod tests {
             meeting_title: None,
         };
         let session = SessionId("c1".into());
-        let request = backend.inner.approvals.register(&Proposal::Todo(change), Some(&session));
+        let request = backend
+            .inner
+            .approvals
+            .register(&Proposal::Todo(change), Some(&session));
         assert_eq!(backend.inner.approvals.list_waiting("c1"), vec![request.clone()]);
         backend.answer_approval(request.approval_id, true, None).await.unwrap();
         let (todos, _) = backend
