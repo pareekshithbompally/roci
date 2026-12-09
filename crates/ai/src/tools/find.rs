@@ -14,7 +14,7 @@ use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::find_meeting;
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos, list_todos};
 use roci_core::memories::get_memory_graph;
-use roci_core::search::{FileHit, SCORE_HIGH, SCORE_MEDIUM, SearchHit};
+use roci_core::search::{FileHit, MatchReport, MatchStrength, SCORE_HIGH, SCORE_MEDIUM, SearchHit, assess_match};
 use roci_core::sessions::items::{Item, ItemFilter, ItemKind, list_items};
 use serde_json::{Value, json};
 
@@ -45,6 +45,25 @@ const PASSAGE_CHARS: usize = 600;
 const PASSAGE_LEAD_CHARS: usize = 120;
 /// Passages fetched per passage shown: a meeting's matches crowd the ranking, so fetch more to fill every meeting.
 const PASSAGE_OVERFETCH: usize = 2;
+
+/// How well the passages match, for the model: strong names the terms they hold; partial what they lack, to be checked;
+/// weak says to search again or say it isn't there, never to guess.
+fn describe_match(report: &MatchReport) -> String {
+    let quoted = |terms: &[String]| terms.iter().map(|t| format!("\"{t}\"")).collect::<Vec<_>>().join(", ");
+    match report.strength {
+        MatchStrength::Strong => format!("Match: strong (they hold {}).", quoted(&report.matched)),
+        MatchStrength::Partial if report.missing.is_empty() => {
+            "Match: partial: check that a passage states the answer before using it.".to_owned()
+        }
+        MatchStrength::Partial => format!(
+            "Match: partial: no passage holds {}; check that one states the answer before using it.",
+            quoted(&report.missing)
+        ),
+        MatchStrength::Weak => "Match: weak: these passages are only loosely related. Search with other words, or, if \
+             none states the answer, say it isn't in the user's documents rather than guess."
+            .to_owned(),
+    }
+}
 
 /// The part of `text` a search result shows: `PASSAGE_CHARS` around the first word of `query` it contains (the start
 /// when none), with "…" where it was cut.
@@ -552,7 +571,11 @@ impl FindTool {
                 )),
             };
         }
-        let mut lines = vec![format!("Found {} passage(s):\n", results.len())];
+        let mut lines = vec![format!(
+            "Found {} passage(s). {}\n",
+            results.len(),
+            describe_match(&assess_match(query, &results))
+        )];
         for (i, r) in results.iter().enumerate() {
             lines.push(format!("{}. \"{}\"{}", i + 1, r.name, on_page(r.page)));
             lines.push(format!("   \"{}\"", one_line(&r.chunk_text)));

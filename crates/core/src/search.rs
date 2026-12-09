@@ -6,6 +6,7 @@ pub mod index;
 pub mod indexer;
 pub mod pieces;
 pub mod sources;
+pub mod strength;
 pub mod text_search;
 
 use std::sync::Arc;
@@ -20,6 +21,7 @@ pub use sources::{
     IndexState, KnowledgeFile, RelatedSource, SourceState, SourceStatus, list_index_states, list_knowledge,
     list_related_sources,
 };
+pub use strength::{MatchReport, MatchStrength, assess_match};
 pub use text_search::{SearchKind, SearchPage, SearchParams, TextHit, TextRange, search_text};
 
 use crate::Result;

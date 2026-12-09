@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use roci_api::types::{ItemKind, SourceState};
+use roci_api::types::{ItemKind, MatchReport, SourceState, assess_match};
 use roci_api::{ApiError, Backend};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -66,6 +66,8 @@ struct Scored {
     millis: f64,
     /// The reranker's score for the best passage, when one ordered them.
     top_score: Option<f64>,
+    /// How well the passages match, as the agent is told.
+    report: MatchReport,
 }
 
 /// Text compared as words: lower case, whitespace and Markdown table bars collapsed.
@@ -174,6 +176,7 @@ async fn score(backend: &Backend, query: &Query, text: &str, reranker: Option<&s
             .collect();
     }
     hits.truncate(DEPTH as usize);
+    let report = assess_match(text, &hits);
     let millis = started.elapsed().as_secs_f64() * 1000.0;
     let passages: Vec<String> = hits.iter().map(|h| normalize(&h.chunk_text)).collect();
     let spans: Vec<(String, String)> = query
@@ -202,6 +205,7 @@ async fn score(backend: &Backend, query: &Query, text: &str, reranker: Option<&s
         found_any: !hits.is_empty(),
         millis,
         top_score,
+        report,
     })
 }
 
@@ -370,9 +374,29 @@ fn report_form(queries: &[Query], scored: &[Scored]) -> Value {
             json!({ "below": at, "absent_kept_out": share_below(&absent), "answered_lost": share_below(&answered) })
         })
         .collect();
+    // The match labels absent and answered queries get, and each query's signals, to set the labels' thresholds on.
+    let labels = |answered: bool| {
+        let mut counts = serde_json::Map::new();
+        for s in scored.iter().filter(|s| (s.kind != "absent") == answered) {
+            let key = serde_json::to_value(s.report.strength).unwrap_or_default();
+            let count = counts.entry(key.as_str().unwrap_or_default()).or_insert(json!(0));
+            *count = json!(count.as_u64().unwrap_or(0) + 1);
+        }
+        Value::Object(counts)
+    };
+    let signals: Vec<Value> = queries
+        .iter()
+        .zip(scored)
+        .map(|(q, s)| {
+            let found = s.ranks.iter().any(|r| r.is_some_and(|r| r <= FIND_DEFAULT));
+            json!({ "id": q.id, "kind": q.kind, "found": found, "coverage": round(s.report.coverage),
+                    "similarity": s.report.similarity.map(round), "strength": s.report.strength })
+        })
+        .collect();
     json!({
         "overall": summarize(&all),
         "by_kind": by_kind,
+        "match": { "answered": labels(true), "absent": labels(false), "signals": signals },
         "abstain": abstain,
         "absent": { "queries": absent.len(), "returned_passages": leaks },
         "latency_ms": { "p50": round(percentile(&mut millis, 0.5)), "p95": round(percentile(&mut millis, 0.95)) },

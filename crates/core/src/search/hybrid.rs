@@ -73,6 +73,8 @@ pub struct ChunkHit {
     pub score: f64,
     /// The page it is on (a document's), when it has one.
     pub page: Option<i32>,
+    /// How close in meaning it is to the query (cosine, 0–1), when the query has a vector and the piece one.
+    pub similarity: Option<f64>,
 }
 
 /// RRF's smoothing constant (60 is the standard).
@@ -127,8 +129,9 @@ fn build_vector_leg(q: &SearchQuery) -> String {
     )
 }
 
-/// The fused query: the legs given, each piece scored Σ 1 / (RRF_K + rank), best first.
-fn build_fused_query(legs: &[String]) -> String {
+/// The fused query: the legs given, each piece scored Σ 1 / (RRF_K + rank), best first, with its closeness in meaning
+/// when the query has a vector.
+fn build_fused_query(legs: &[String], with_vector: bool) -> String {
     let ctes: Vec<String> = legs
         .iter()
         .enumerate()
@@ -139,25 +142,38 @@ fn build_fused_query(legs: &[String]) -> String {
         .collect();
     format!(
         "WITH {}
-         SELECT c.owner_id, c.chunk_text, c.chunk_type, s.score, c.page
+         SELECT c.owner_id, c.chunk_text, c.chunk_type, s.score, c.page, {similarity}
          FROM (SELECT chunk_id, SUM(1.0 / (:rrf_k + rank)) AS score FROM ({}) GROUP BY chunk_id) s
          JOIN chunks c ON c.id = s.chunk_id
          ORDER BY s.score DESC",
         ctes.join(",\n"),
-        union.join(" UNION ALL ")
+        union.join(" UNION ALL "),
+        similarity = if with_vector {
+            "(SELECT 1.0 - vec_distance_cosine(v.embedding, :vector) FROM vec_chunks v WHERE v.chunk_id = c.id)"
+        } else {
+            "NULL"
+        },
     )
 }
 
-/// Each term worth matching quoted for FTS5 (operators stripped, in-word apostrophes and hyphens kept, filler words
-/// left out), any of them matching: BM25 ranks a piece by how many of them it holds and how rare they are.
-fn build_fts_words(query: &str) -> String {
+/// A query's terms worth matching, lower case: punctuation stripped (in-word apostrophes and hyphens kept), filler
+/// words left out. What the keyword leg searches for and what a match is judged by (`strength`).
+pub(crate) fn read_query_terms(query: &str) -> Vec<String> {
     let cleaned: String = query
         .chars()
         .filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'' || *c == '-')
         .collect();
     cleaned
         .split_whitespace()
-        .filter(|w| !FILLER_WORDS.contains(&w.to_lowercase().as_str()))
+        .map(str::to_lowercase)
+        .filter(|w| !FILLER_WORDS.contains(&w.as_str()))
+        .collect()
+}
+
+/// Each term quoted for FTS5, any of them matching: BM25 ranks a piece by how many of them it holds and how rare.
+fn build_fts_words(query: &str) -> String {
+    read_query_terms(query)
+        .iter()
         .map(|w| format!("\"{w}\""))
         .collect::<Vec<_>>()
         .join(" OR ")
@@ -190,7 +206,7 @@ pub fn hybrid_search(conn: &Connection, q: &SearchQuery) -> Result<Vec<ChunkHit>
     if legs.is_empty() {
         return Ok(vec![]);
     }
-    let sql = build_fused_query(&legs);
+    let sql = build_fused_query(&legs, q.embedding.is_some());
     let within = q.within.map(serde_json::to_string).transpose()?;
     let vector = q.embedding.map(encode_vector);
     let fetch = (q.limit.clamp(1, MAX_LIMIT) * OVERFETCH).max(MIN_POOL) as i64;
@@ -214,6 +230,7 @@ pub fn hybrid_search(conn: &Connection, q: &SearchQuery) -> Result<Vec<ChunkHit>
             chunk_type: row.get(2)?,
             score: row.get(3)?,
             page: row.get(4)?,
+            similarity: row.get(5)?,
         })
     })?;
     let ranked = rows.collect::<rusqlite::Result<Vec<_>>>()?;

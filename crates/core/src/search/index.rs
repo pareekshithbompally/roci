@@ -73,6 +73,8 @@ pub struct FileHit {
     pub chunk_text: String,
     pub page: Option<i32>,
     pub score: f64,
+    /// How close in meaning it is to the query (cosine, 0–1); none for a search by words only.
+    pub similarity: Option<f64>,
 }
 
 /// Statuses whose transcript isn't in yet.
@@ -425,6 +427,7 @@ pub fn search_files(
                 chunk_text: hit.chunk_text,
                 page: hit.page,
                 score: hit.score,
+                similarity: hit.similarity,
             });
         }
     }

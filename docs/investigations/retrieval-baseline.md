@@ -88,3 +88,13 @@ Search's top 30 reordered by the reranker, on the structure-and-header index.
   (300 ms) tenfold in this setup (llama-server, 30 passages, untuned).
 - Neither can say "nothing fits": Qwen3 scores the least-bad passage of a near-miss question high (0–5% of absent
   questions fall below any threshold from 0.01 to 0.5). Abstention needs another signal.
+
+## Match strength (the "nothing fits" signal), calibrated on the eval
+`search/strength.rs` judges the first 3 passages: the share of the query's terms they hold, their closeness in meaning,
+and whether an exact term (an ID, a number) is missing. The find tool prints it above the passages.
+
+- Near-miss questions (on topic, fact absent) share most of the question's words: coverage median 0.67 against 0.80
+  for answered ones, and similarity overlaps. No cheap signal says "not there" for them, as the literature warns.
+- What separates: **strong** (coverage ≥ 0.85, similarity ≥ 0.60) is never given to a question without an answer
+  (0/20, both forms) and to 34–38% of answered ones. Partial means "check that a passage states it". Weak (coverage
+  < 0.5 and similarity < 0.5) never fires on a search that found its answer.
