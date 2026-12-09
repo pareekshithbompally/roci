@@ -41,7 +41,7 @@ pub struct ImageFacts {
 #[serde(default)]
 pub struct AudioFacts {
     pub text: Option<String>,
-    /// The voice it was spoken in ("Soprano 1.1 · Lily"), as `speech::describe_voice` names it.
+    /// The voice it was spoken in ("Soprano 1.1 · Lily"), as `Speech::describe_voice` names it.
     pub voice: Option<String>,
 }
 

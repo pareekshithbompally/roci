@@ -6,6 +6,8 @@ use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::{self, MeetingId};
 use roci_core::models::LANGUAGE;
 use roci_core::models::registry::read_setting_values;
+use roci_core::models::registry::records::list_media_records;
+use roci_core::models::registry::spine::ModelJob;
 use roci_core::recording::permissions::{PermissionKind, PermissionRow, find_missing_permission};
 use roci_core::settings::general::read_general;
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
@@ -145,8 +147,8 @@ impl Backend {
         Ok(())
     }
 
-    /// The speech models the picker offers: Apple speech (when the Mac app gave it), the curated local models, and
-    /// Hex's, each ready or with its next step.
+    /// The speech models the picker offers: Apple speech (when the Mac app gave it), the curated local models, Hex's and
+    /// the providers' the user added, each ready or with its next step.
     pub async fn list_speech_models(&self) -> ApiResult<Vec<SpeechModelOption>> {
         let on_device = self.inner.models.list_models().await?;
         let hex = get_hex_status(&self.inner.hex_data_dir)
@@ -157,11 +159,13 @@ impl Backend {
             Some(_) => Some(self.get_apple_speech_status().await.ok()),
             None => None,
         };
-        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
+        let (settings, providers) = self.read_settings_and_providers().await?;
+        let cloud = list_media_records(&self.inner.models_dev.get_catalog(), &providers, ModelJob::Transcribe);
         let mut options = list_speech_model_options(&SpeechSources {
             on_device: Some(on_device),
             hex: Some(hex),
             apple_speech,
+            cloud,
         });
         if !read_general(&settings).show_model_avatars {
             options.iter_mut().for_each(|option| option.maker = None);

@@ -61,7 +61,8 @@ events, error
 
 ## crates/ai modules
 providers (one file each: openai, anthropic, gemini, mistral, groq,
-openai_compatible, llama_server, llama_local, apple_on_device),
+openai_compatible, llama_server, llama_local, apple_on_device; beside them
+listing, media and audio),
 agent (loop, step_guard, context_fit, citations, extras),
 tools (one file each), mcp, structured, prompts
 

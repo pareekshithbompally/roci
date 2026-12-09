@@ -1,10 +1,12 @@
-//! One adapter per on-device engine, each taking one 16 kHz mono WAV part and returning its text and segments: the
-//! on-device transcribe.cpp engine, Hex, and Apple speech through `AppleSpeech`. Each failure reads as what the user can
-//! do about it, since it is what a failed meeting shows.
+//! One adapter per engine, each taking one 16 kHz mono WAV part and returning its text and segments: the on-device
+//! transcribe.cpp engine, Hex, Apple speech through `AppleSpeech`, and a provider's model through `CloudTranscriber`.
+//! Each failure reads as what the user can do about it, since it is what a failed meeting shows.
 
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use futures::future::BoxFuture;
 
 use super::Transcription;
 use super::apple::{AppleSpeech, transcribe_with_apple_speech};
@@ -14,7 +16,7 @@ use super::hex::{describe_hex_error, find_default_hex_model};
 use super::types::{SpeechSelection, TranscriptResult};
 use super::vad::SpeechSpan;
 use crate::integrations::hex::transcribe_with_hex;
-use crate::models::registry::sources::get_provider_title;
+use crate::models::registry::keys::ModelRef;
 use crate::models::usage::{UsageCall, log_usage};
 use crate::models::{ModelId, ModelsDev};
 use crate::store::Store;
@@ -24,6 +26,14 @@ use crate::{Error, Paths, Result};
 const DEVICE_NAME: &str = if cfg!(target_os = "macos") { "Mac" } else { "device" };
 /// Where Apple speech is set up (Settings › Providers › On this device).
 const APPLE_SPEECH_SETTINGS: &str = "Settings › Providers › On this device";
+/// Why a provider's model can't transcribe in a build without one (the CLI, tests).
+const NO_CLOUD_TRANSCRIPTION: &str = "Providers' speech models aren't available here";
+
+/// A provider's speech-to-text model; ai implements it over Rig (docs/adr/0009).
+pub trait CloudTranscriber: Send + Sync {
+    /// One WAV part's text, spoken in `language` (ISO 639-1, as providers take it).
+    fn transcribe<'a>(&'a self, model: &'a ModelRef, wav: Vec<u8>, language: &'a str) -> BoxFuture<'a, Result<String>>;
+}
 
 /// The engines transcription can run on. Cheap to clone.
 #[derive(Clone)]
@@ -35,6 +45,8 @@ pub struct SpeechEngines {
     pub hex_data_dir: PathBuf,
     /// Prices usage rows.
     pub models_dev: ModelsDev,
+    /// Providers' models; None where there are none (the CLI, tests).
+    pub cloud: Option<Arc<dyn CloudTranscriber>>,
 }
 
 impl std::fmt::Debug for SpeechEngines {
@@ -42,6 +54,7 @@ impl std::fmt::Debug for SpeechEngines {
         f.debug_struct("SpeechEngines")
             .field("apple_speech", &self.apple_speech.is_some())
             .field("hex_data_dir", &self.hex_data_dir)
+            .field("cloud", &self.cloud.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -78,24 +91,15 @@ pub struct SpeechJob {
     pub(super) language: String,
 }
 
-/// The engine and model for `selection`, spoken in `language`: `SetupRequired` when nothing here runs it or no model is
-/// chosen (a cloud model a saved choice still names can't run, docs/adr/0016).
+/// The engine and model for `selection`, spoken in `language`: `SetupRequired` when no model is chosen.
 pub async fn prepare_speech_job(
     engines: &SpeechEngines,
     paths: &Paths,
     selection: &SpeechSelection,
     language: &str,
 ) -> Result<SpeechJob> {
-    let adapter = find_speech_adapter(selection).ok_or_else(|| {
-        Error::setup_required(
-            CHOOSE_TRANSCRIPTION,
-            format!(
-                "{} \"{}\" can't transcribe audio. Choose a speech model in Settings › Default Models.",
-                get_provider_title(&selection.provider, &[]),
-                selection.model
-            ),
-        )
-    })?;
+    let adapter = find_speech_adapter(selection)
+        .ok_or_else(|| Error::setup_required(CHOOSE_TRANSCRIPTION, CHOOSE_SPEECH_MODEL))?;
     let model = if selection.model.is_empty() && selection.provider == HEX_PROVIDER {
         find_default_hex_model(&engines.hex_data_dir).await?
     } else {
@@ -121,6 +125,11 @@ impl SpeechJob {
 
     pub fn language(&self) -> &str {
         &self.language
+    }
+
+    /// The language without its region (`en-IN` → `en`), as Hex and the providers take it.
+    fn base_language(&self) -> &str {
+        self.language.split('-').next().unwrap_or_default()
     }
 }
 
@@ -148,8 +157,7 @@ impl SpeechRunner for SpeechJob {
                 .map(TranscriptResult::from_timed)
                 .map_err(|error| describe_on_device_error(error, &self.model)),
             SpeechAdapter::Hex => {
-                let language = self.language.split('-').next().unwrap_or_default();
-                transcribe_with_hex(&self.engines.hex_data_dir, &wav, &self.model, Some(language))
+                transcribe_with_hex(&self.engines.hex_data_dir, &wav, &self.model, Some(self.base_language()))
                     .await
                     .map(|text| TranscriptResult::from_text(&text))
                     .map_err(|error| describe_hex_error(error, &self.model))
@@ -159,6 +167,18 @@ impl SpeechRunner for SpeechJob {
                     .await
                     .map(TranscriptResult::from_timed)
                     .map_err(describe_apple_speech_error)
+            }
+            SpeechAdapter::Cloud => {
+                let cloud = self
+                    .engines
+                    .cloud
+                    .as_ref()
+                    .ok_or_else(|| Error::Unavailable(NO_CLOUD_TRANSCRIPTION.into()))?;
+                let model = ModelRef::new(&self.selection.provider, &self.model);
+                cloud
+                    .transcribe(&model, wav, self.base_language())
+                    .await
+                    .map(|text| TranscriptResult::from_text(&text))
             }
         }
     }
@@ -254,20 +274,18 @@ mod tests {
         assert!(error.to_string().contains("The Apple speech model isn't downloaded."));
     }
 
+    // T3: a provider's speech model is refused, or an empty choice runs instead of naming the setup step.
     #[tokio::test]
-    async fn a_cloud_choice_cannot_run_here() {
-        let error = prepare_speech_job(
+    async fn a_providers_model_runs_on_the_cloud_adapter_and_no_model_is_a_setup_step() {
+        let job = prepare_speech_job(
             &test_engines(),
             &test_paths(),
             &SpeechSelection::new("openai", "whisper-1"),
-            "en",
+            "en-IN",
         )
         .await
-        .unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "setup required: OpenAI \"whisper-1\" can't transcribe audio. Choose a speech model in Settings › Default Models."
-        );
+        .unwrap();
+        assert_eq!((job.adapter(), job.base_language()), (SpeechAdapter::Cloud, "en"));
         let error = prepare_speech_job(
             &test_engines(),
             &test_paths(),
@@ -298,6 +316,7 @@ mod tests {
             apple_speech: None,
             hex_data_dir: std::env::temp_dir().join("no-hex-here"),
             models_dev: ModelsDev::new(&test_paths(), events),
+            cloud: None,
         }
     }
 }

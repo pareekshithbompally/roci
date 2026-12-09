@@ -1,7 +1,7 @@
 //! A reply's markdown as plain sentences, packed into chunks so playback starts after the first.
 
 /// Longest text synthesized in one pass.
-const MAX_CHUNK_CHARS: usize = 240;
+pub(super) const MAX_CHUNK_CHARS: usize = 240;
 
 /// A reply's markdown as the plain text every engine reads.
 pub fn to_speakable_text(markdown: &str) -> String {

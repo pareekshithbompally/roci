@@ -13,3 +13,10 @@ Core can't depend on ai. One core pipeline needs an LLM: analysing a meeting int
 
 ## Consequences
 Core has no model-provider code; ai has no SQL.
+
+## Amendment, 2026-12-10: cloud audio
+- `core::speech::CloudVoice` (Read Aloud) and `core::transcription::CloudTranscriber` (one WAV part's text) are two more
+  seams. ai implements both in `providers::audio::CloudAudio` on each provider's own Rig client (Gemini's, else the OpenAI wire in Rig's dialect for it, `make_wire_client`), as images do; api passes it
+  to `Speech` and `SpeechEngines`. Core still has no provider code.
+- `ai::providers` keeps one file per provider; model lists (`listing`), image generation and tool files (`media`) and
+  cloud audio (`audio`) sit beside them, so no file in it passes 1,000 lines.

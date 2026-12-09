@@ -26,6 +26,19 @@ pub enum ModelChoiceJob {
     ReadAloud,
 }
 
+impl ModelChoiceJob {
+    /// What the user reads when no model runs the job.
+    pub const fn choose_text(self) -> &'static str {
+        match self {
+            ModelChoiceJob::Chat => "Choose a chat model in Settings › Default Models.",
+            ModelChoiceJob::Summary => "Choose a summary model in Settings › Default Models.",
+            ModelChoiceJob::Transcription => "Choose a transcription model in Settings › Default Models.",
+            ModelChoiceJob::Image => "Choose an image model in Settings › Default Models.",
+            ModelChoiceJob::ReadAloud => "Choose a voice in Settings › Default Models.",
+        }
+    }
+}
+
 /// What reads replies aloud: the system's voices, or a downloaded voice model (its id, as saved).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum ReadAloudEngine {

@@ -62,6 +62,18 @@ pub enum Error {
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
+/// An ai failure as core reads it, for core's seams that ai implements (docs/adr/0009); core's own kept as it was.
+impl From<Error> for roci_core::Error {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Core(error) => error,
+            Error::Cancelled => roci_core::Error::Cancelled,
+            Error::InvalidInput(message) => roci_core::Error::InvalidInput(message),
+            other => roci_core::Error::Internal(other.to_string()),
+        }
+    }
+}
+
 impl Error {
     /// The stable code the apps key their messages on.
     pub fn code(&self) -> &'static str {

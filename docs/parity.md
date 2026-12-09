@@ -813,7 +813,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P572 | Settings Speech engine picker: system voices (built in), downloadable voice models, cloud voices (OpenAI, Gemini) | Features/Chat + Features/Settings | todo |
 | P573 | Voice picker, with notes such as Premium or Enhanced; the list refreshes when the app regains focus | Features/Chat + Features/Settings | todo |
 | P574 | Play/Stop sample button for the chosen voice ("Hi! This is how your replies will sound…") | Features/Chat + Features/Settings | todo |
-| P575 | Cloud voices: OpenAI's alloy…shimmer, Gemini's Kore…Zephyr; long replies read in chunks of 2000 characters | Features/Chat + Features/Settings | todo |
+| P575 | Cloud voices: OpenAI's alloy…shimmer, Gemini's Kore…Zephyr; long replies read in chunks of 2000 characters | Features/Chat + Features/Settings | done |
 
 ## Models (on-device)
 

@@ -1,6 +1,6 @@
 # 0016. Transcription is local only
 
-Status: accepted, 2026-12-02
+Status: accepted, 2026-12-02; amended 2026-12-10 (providers' models when chosen)
 
 ## Context
 The old app transcribed meetings and dictation with on-device engines (transcribe.cpp: Parakeet, Nemotron ASR, Whisper, Indic), Hex, Apple speech, and also with cloud engines: OpenAI-compatible speech-to-text endpoints (OpenAI, Groq, local servers), OpenAI's real-time stream, and a "multimodal" adapter that sent audio to a chat model. Deepgram and ElevenLabs were already removed by the Phase 1 brief.
@@ -17,3 +17,13 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
 - No meeting audio leaves the device for transcription.
 - `core::transcription` needs nothing from `ai`; the `PartTranscriber` seam in ADR 0009 is not needed.
 - A user whose saved transcription choice was a cloud model is moved to the default local engine at first start, with the old choice logged.
+
+## Amendment, 2026-12-10: a provider's model runs when the user picks it
+- The transcription picker also lists every model the user added on a provider whose modalities take audio and give
+  text (`ModelJob::Transcribe`), ready once the provider has a key. No provider list: Rig decides what runs.
+- Picked, it runs as `SpeechAdapter::Cloud`: each part of the existing pipeline (VAD, parts of at most 600 s, under
+  OpenAI's 25 MB upload) goes to `core::transcription::CloudTranscriber`, which ai implements on the provider's own Rig
+  client (Gemini's, else the OpenAI wire in Rig's dialect for it). It doesn't stream, like Hex: meetings and dictation
+  transcribe it part by part.
+- On-device stays the default, and that part's audio leaves the Mac only for a model the user chose.
+- The start-up step that moved a saved cloud choice to the local engine is removed.

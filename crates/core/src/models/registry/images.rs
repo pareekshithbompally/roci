@@ -2,9 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::credentials::find_credentials_error;
-use super::records::list_job_records;
-use super::sources::{ResolvedModel, get_provider_title, resolve_provider_model};
+use super::credentials::resolve_media_model;
+use super::keys::ModelRef;
+use super::records::list_media_records;
+use super::sources::{ResolvedModel, get_provider_title};
 use super::spine::ModelJob;
 use super::{ModelProvider, SettingValues, get_setting_text};
 use crate::models::facts::Catalog;
@@ -13,10 +14,7 @@ use crate::settings::default_models::ModelChoiceJob;
 use crate::transcription::catalog::ModelCredit;
 use crate::{Error, Recovery, Result};
 
-/// Providers the app makes images with; their models are the ones the user added.
-const IMAGE_ENGINES: &[&str] = &["openai", "gemini"];
-
-const CHOOSE_IMAGE_MODEL: &str = "Choose an image model in Settings › Default Models.";
+const CHOOSE_IMAGE_MODEL: &str = ModelChoiceJob::Image.choose_text();
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -32,9 +30,8 @@ pub struct ImageModelOption {
 
 /// The image models the user added, on providers the app can make images with.
 pub fn list_image_model_options(catalog: &Catalog, providers: &[ModelProvider]) -> Vec<ImageModelOption> {
-    list_job_records(catalog, providers, ModelJob::Image)
+    list_media_records(catalog, providers, ModelJob::Image)
         .into_iter()
-        .filter(|r| IMAGE_ENGINES.contains(&r.provider.as_str()))
         .map(|r| ImageModelOption {
             provider: r.provider,
             model: r.id,
@@ -78,24 +75,10 @@ pub fn has_image_model(settings: &SettingValues) -> bool {
 
 /// The chosen image model with its key; `Error::SetupRequired` with the user-facing reason when it can't run.
 pub fn resolve_image_model(settings: &SettingValues, providers: &[ModelProvider]) -> Result<ResolvedModel> {
-    let choose = || {
-        Error::setup_required(
-            Recovery::ChooseModel {
-                job: ModelChoiceJob::Image,
-            },
-            CHOOSE_IMAGE_MODEL,
-        )
-    };
-    let (provider, model) = read_image_choice(settings).ok_or_else(choose)?;
-    if let Some(error) = find_credentials_error(provider, providers) {
-        return Err(Error::setup_required(
-            Recovery::AddApiKey {
-                provider: provider.to_string(),
-            },
-            error,
-        ));
-    }
-    resolve_provider_model(provider, model, providers).ok_or_else(choose)
+    let job = ModelChoiceJob::Image;
+    let (provider, model) = read_image_choice(settings)
+        .ok_or_else(|| Error::setup_required(Recovery::ChooseModel { job }, CHOOSE_IMAGE_MODEL))?;
+    resolve_media_model(&ModelRef::new(provider, model), providers, job)
 }
 
 #[cfg(test)]
@@ -105,9 +88,9 @@ mod tests {
     use crate::models::registry::sources::tests::settings;
     use serde_json::json;
 
-    // T1: image models are offered from providers that can't make images, or a keyless one shows ready.
+    // T1: an image model on any provider is left out, a chat model is offered, or a keyless one shows ready.
     #[test]
-    fn offers_image_models_on_providers_that_make_images_only() {
+    fn offers_every_providers_image_models_and_a_keyless_ones_key_step() {
         let providers = [
             keyed("openai", &["gpt-image-2", "gpt-6"], "k"),
             keyed("openrouter", &["some-image-model"], "k"),
@@ -116,10 +99,10 @@ mod tests {
         let options = list_image_model_options(&Catalog::empty(), &providers);
         assert_eq!(
             options.iter().map(|o| (o.model.as_str(), o.ready)).collect::<Vec<_>>(),
-            vec![("gpt-image-2", true), ("imagen-4", false)]
+            vec![("gpt-image-2", true), ("some-image-model", true), ("imagen-4", false)]
         );
         assert_eq!(
-            options[1].step,
+            options[2].step,
             Some(super::super::records::SetupStep::AddApiKey {
                 provider: "gemini".into(),
                 title: "Gemini".into()

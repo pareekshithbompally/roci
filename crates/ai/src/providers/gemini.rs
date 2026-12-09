@@ -1,5 +1,5 @@
 //! Gemini through Rig's own client: chat (a thinking model is asked to include its thoughts), its model list (a context
-//! window per model; its methods say embedding or image models), images by aspect ratio, and speech (Read aloud).
+//! window per model; its methods say embedding or image models), images by aspect ratio, speech and transcription.
 
 use rig_core::audio_generation::AudioGenerationRequestBuilder;
 use rig_core::completion::ProviderOptions;
@@ -14,8 +14,9 @@ use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::spine::Modality;
 use serde_json::Value;
 
+use super::audio::make_transcription_request;
 use super::{
-    ImageAspectRatio, ImageBytes, ImageRequest, ListConnection, OPENAI_MODELS_PATH, SpokenAudio, as_array,
+    ImageAspectRatio, ImageBytes, ImageRequest, ListConnection, OPENAI_MODELS_PATH, as_array,
     extract_token_usage, get_json, to_ai_error, trimmed,
 };
 use crate::{Error, Result};
@@ -133,18 +134,25 @@ pub(crate) async fn generate_image(resolved: &ResolvedModel, request: &ImageRequ
     })
 }
 
-/// `text` spoken by the model in `voice` (None: Gemini's default voice); the API answers WAV.
-pub(crate) async fn generate_speech(resolved: &ResolvedModel, text: &str, voice: Option<&str>) -> Result<SpokenAudio> {
-    let speech = AudioGenerationRequestBuilder::new(text, voice.unwrap_or(VOICES[0])).build();
+/// `text` spoken by the model in `voice`; the API answers WAV.
+pub(crate) async fn generate_speech(resolved: &ResolvedModel, text: &str, voice: &str) -> Result<Vec<u8>> {
+    let speech = AudioGenerationRequestBuilder::new(text, voice).build();
     let reply = client(resolved, None)
         .audio_generation(resolved.model_id.clone())
         .call(speech)
         .await
         .map_err(to_ai_error)?;
-    Ok(SpokenAudio {
-        audio: reply.audio,
-        media_type: "audio/wav".into(),
-    })
+    Ok(reply.audio)
+}
+
+/// One WAV part's text, spoken in `language`.
+pub(crate) async fn transcribe_audio(resolved: &ResolvedModel, wav: Vec<u8>, language: &str) -> Result<String> {
+    let reply = client(resolved, None)
+        .transcription(resolved.model_id.clone())
+        .call(make_transcription_request(wav, language))
+        .await
+        .map_err(to_ai_error)?;
+    Ok(reply.text)
 }
 
 #[cfg(test)]

@@ -40,7 +40,7 @@ fn count_concurrent_streams(adapter: SpeechAdapter) -> Option<usize> {
         SpeechAdapter::OnDevice => Some(1),
         // Each stream is its own analyzer under its own id.
         SpeechAdapter::AppleSpeech => Some(2),
-        SpeechAdapter::Hex => None,
+        SpeechAdapter::Hex | SpeechAdapter::Cloud => None,
     }
 }
 
@@ -227,7 +227,9 @@ pub async fn open_live_stream(
     let inner: Box<dyn LiveStream> = match job.adapter {
         SpeechAdapter::OnDevice => Box::new(OnDeviceStream::open(job).await?),
         SpeechAdapter::AppleSpeech => Box::new(AppleStream::open(job).await?),
-        SpeechAdapter::Hex => return Err(Error::InvalidInput(format!("{} doesn't stream.", job.model))),
+        SpeechAdapter::Hex | SpeechAdapter::Cloud => {
+            return Err(Error::InvalidInput(format!("{} doesn't stream.", job.model)));
+        }
     };
     Ok(Arc::new(TrackedStream {
         inner,

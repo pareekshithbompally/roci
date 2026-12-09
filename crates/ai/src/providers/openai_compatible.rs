@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use reqwest::Url;
-use rig_core::providers::openai::OpenAIConfig;
+use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use rig_core::providers::openai::wire::{Auth, Dialect, LLAMACPP, OPENROUTER, Quirks};
 use roci_core::models::registry::report::{ListedModel, ModelReport, is_empty_report, merge_reports, to_modalities};
 use roci_core::models::registry::sources::{
@@ -64,13 +64,17 @@ fn dialect_for(resolved: &ResolvedModel) -> &'static Dialect {
     }
 }
 
+/// Rig's client on the server, in its dialect.
+pub(crate) fn client(resolved: &ResolvedModel) -> OpenAI {
+    OpenAIConfig::with_key(dialect_for(resolved), resolved.api_key.clone())
+        .with_base_url(resolved.base_url.clone())
+        .client()
+}
+
 /// The resolved model on its server; with `options.llama_server` every request also carries llama-server's progress and
 /// thinking-budget fields.
 pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> ProviderModel {
-    let model = OpenAIConfig::with_key(dialect_for(resolved), resolved.api_key.clone())
-        .with_base_url(resolved.base_url.clone())
-        .client()
-        .chat(resolved.model_id.clone());
+    let model = client(resolved).chat(resolved.model_id.clone());
     let settings = options
         .llama_server
         .map_or_else(CallSettings::default, |effort| CallSettings {

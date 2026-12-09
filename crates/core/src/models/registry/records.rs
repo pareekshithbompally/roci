@@ -100,6 +100,14 @@ pub fn list_job_records(catalog: &Catalog, sources: &[ModelProvider], job: Model
     filter_models_for(list_model_records(catalog, sources), job)
 }
 
+/// A media job's models on the user's providers (this device's engines list their own).
+pub fn list_media_records(catalog: &Catalog, sources: &[ModelProvider], job: ModelJob) -> Vec<ModelRecord> {
+    list_job_records(catalog, sources, job)
+        .into_iter()
+        .filter(|r| matches!(r.source, ModelSource::Cloud | ModelSource::YourServer))
+        .collect()
+}
+
 /// One entry in a model picker (Settings › Default Models): any job, any source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -132,7 +140,16 @@ pub fn list_job_choices(
     job: ModelJob,
     value_of: impl Fn(&ModelRecord) -> String,
 ) -> Vec<ModelChoice> {
-    list_job_records(catalog, sources, job)
+    make_choices(list_job_records(catalog, sources, job), sources, value_of)
+}
+
+/// Records as picker choices, each valued by `value_of`.
+pub fn make_choices(
+    records: Vec<ModelRecord>,
+    sources: &[ModelProvider],
+    value_of: impl Fn(&ModelRecord) -> String,
+) -> Vec<ModelChoice> {
+    records
         .into_iter()
         .map(|r| ModelChoice {
             value: value_of(&r),

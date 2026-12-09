@@ -1,7 +1,8 @@
-//! Cloud voice (read aloud) and image credentials from the saved providers, with the reason the user reads when a provider
-//! can't run. Transcription is local only (docs/adr/0016) and needs none.
+//! Media model credentials (images, voices, transcription) from the saved providers, with the reason the user reads when
+//! a provider can't run.
 
 use super::ModelProvider;
+use super::keys::ModelRef;
 use super::sources::{ResolvedModel, get_provider_title, read_provider_credentials, resolve_provider_model};
 use crate::settings::default_models::ModelChoiceJob;
 use crate::{Error, Recovery, Result};
@@ -21,26 +22,18 @@ pub fn find_credentials_error(provider_id: &str, providers: &[ModelProvider]) ->
     None
 }
 
-/// The cloud voice provider and model to call, with its key and base URL (the old app's wording, shared with the
-/// transcription it once served); `Error::SetupRequired` with the user-facing reason when it
-/// can't run.
-pub fn resolve_speech_model(provider_id: &str, model_id: &str, providers: &[ModelProvider]) -> Result<ResolvedModel> {
-    if let Some(error) = find_credentials_error(provider_id, providers) {
+/// A chosen media model with its key and base URL, or `SetupRequired` saying what to do.
+pub fn resolve_media_model(model: &ModelRef, providers: &[ModelProvider], job: ModelChoiceJob) -> Result<ResolvedModel> {
+    if let Some(error) = find_credentials_error(&model.provider, providers) {
         return Err(Error::setup_required(
             Recovery::AddApiKey {
-                provider: provider_id.to_string(),
+                provider: model.provider.clone(),
             },
             error,
         ));
     }
-    resolve_provider_model(provider_id, model_id, providers).ok_or_else(|| {
-        Error::setup_required(
-            Recovery::ChooseModel {
-                job: ModelChoiceJob::ReadAloud,
-            },
-            "Choose a transcription model in Settings › Default Models.",
-        )
-    })
+    resolve_provider_model(&model.provider, &model.model, providers)
+        .ok_or_else(|| Error::setup_required(Recovery::ChooseModel { job }, job.choose_text()))
 }
 
 #[cfg(test)]
@@ -69,11 +62,12 @@ mod tests {
     fn a_keyed_provider_resolves_any_model_with_its_default_base_url() {
         let mut provider = make_provider("groq", true, &[]);
         provider.base_url = None;
-        let resolved = resolve_speech_model("groq", "whisper-large-v3", &[provider.clone()]).unwrap();
+        let job = ModelChoiceJob::Transcription;
+        let resolved = resolve_media_model(&ModelRef::new("groq", "whisper-large-v3"), &[provider.clone()], job).unwrap();
         assert_eq!(resolved.base_url, "https://api.groq.com/openai/v1");
         assert_eq!(resolved.api_key, "settings-key");
         assert_eq!(
-            resolve_speech_model("groq", "", &[provider]).unwrap_err().to_string(),
+            resolve_media_model(&ModelRef::new("groq", ""), &[provider], job).unwrap_err().to_string(),
             "setup required: Choose a transcription model in Settings › Default Models."
         );
     }

@@ -185,7 +185,7 @@ impl Backend {
 impl Backend {
     /// The voices `engine` speaks in, its default first.
     pub fn list_voices(&self, engine: String) -> ApiResult<Vec<VoiceInfo>> {
-        Ok(speech::list_voices(&engine)?.into_iter().map(VoiceInfo::from).collect())
+        Ok(self.inner.speech.list_voices(&engine)?.into_iter().map(VoiceInfo::from).collect())
     }
 
     /// Speaks a reply's markdown in Settings › Default Models' read-aloud engine and voice; `SpeechChunkStarted` and
@@ -216,7 +216,7 @@ impl Backend {
     /// Text spoken in the read-aloud engine and voice, without playing it, with the voice's name.
     pub(crate) async fn render_read_aloud(&self, text: &str) -> ApiResult<RenderedSpeech> {
         let ReadAloud { engine, voice } = self.read_read_aloud().await?;
-        let named = speech::describe_voice(engine.as_stored(), voice.as_deref());
+        let named = self.inner.speech.describe_voice(engine.as_stored(), voice.as_deref());
         let wav = self.inner.speech.render_speech(text, engine.as_stored(), voice).await?;
         Ok(RenderedSpeech { wav, voice: named })
     }

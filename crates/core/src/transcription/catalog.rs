@@ -1,7 +1,6 @@
-//! The speech model catalog: what can be picked, whether it can run now, and which engine runs it. Every engine runs on
-//! on-device (docs/adr/0016): transcribe.cpp models (`on-device`), Hex, and Apple speech.
+//! The speech model catalog: what can be picked, whether it can run now, and which engine runs it (docs/adr/0016).
 
-use crate::models::registry::records::SetupStep;
+use crate::models::registry::records::{ModelRecord, SetupStep};
 use crate::models::registry::sources::get_provider_logo;
 use serde::Serialize;
 
@@ -10,19 +9,15 @@ use super::hex::list_installed_hex_models;
 use super::types::SpeechSelection;
 use crate::integrations::hex::HexStatus;
 use crate::models::catalog::Kind;
-use crate::models::registry::defaults::{OnDeviceSet, get_on_device_set, make_speech_settings};
-use crate::models::registry::keys::ModelRef;
 use crate::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, get_provider_title, is_apple_intelligence_enabled,
 };
 use crate::models::registry::{SettingValues, get_setting_text};
 use crate::models::status::ModelStatus;
 use crate::settings::default_models::ModelChoiceJob;
-use crate::settings::default_models::list_patches;
 use crate::settings::integrations::{IntegrationKind, is_integration_on};
 use crate::settings::personalization::read_personalization;
-use crate::settings::{SettingKey, read_settings, update_settings};
-use crate::store::Store;
+use crate::settings::SettingKey;
 use crate::{Error, Recovery, Result};
 
 /// The running Hex app (no key; its models come from Hex).
@@ -39,7 +34,7 @@ const HAS_HEX: bool = cfg!(target_os = "macos");
 const INTEGRATIONS_PATH: &str = "Settings › Integrations";
 const APPLE_INTELLIGENCE_PATH: &str = "Settings › Providers › On this device";
 /// No speech model chosen.
-pub(crate) const CHOOSE_SPEECH_MODEL: &str = "Choose a transcription model in Settings › Default Models.";
+pub(crate) const CHOOSE_SPEECH_MODEL: &str = ModelChoiceJob::Transcription.choose_text();
 /// Its recovery.
 pub(crate) const CHOOSE_TRANSCRIPTION: Recovery = Recovery::ChooseModel {
     job: ModelChoiceJob::Transcription,
@@ -52,30 +47,34 @@ pub enum SpeechAdapter {
     Hex,
     AppleSpeech,
     OnDevice,
+    /// A provider's model, through `CloudTranscriber`.
+    Cloud,
 }
 
+/// Longest local part in seconds (32 kB/s): Hex takes up to 64 MiB; the on-device engines take the same.
+const LOCAL_PART_SECONDS: usize = 900;
+/// Longest cloud part in seconds: 19 MB, under OpenAI's 25 MB upload limit.
+const CLOUD_PART_SECONDS: usize = 600;
+
 impl SpeechAdapter {
-    /// Longest part in seconds (32 kB/s): Hex takes up to 64 MiB; the on-device engines take the same.
+    /// Longest part in seconds.
     pub fn part_seconds(self) -> usize {
         match self {
-            SpeechAdapter::Hex | SpeechAdapter::AppleSpeech | SpeechAdapter::OnDevice => 900,
+            SpeechAdapter::Hex | SpeechAdapter::AppleSpeech | SpeechAdapter::OnDevice => LOCAL_PART_SECONDS,
+            SpeechAdapter::Cloud => CLOUD_PART_SECONDS,
         }
     }
 }
 
-/// The engine that runs `selection`; None for a model nothing here runs (a cloud model a saved choice may still name).
+/// The engine that runs `selection`; None when no provider is chosen.
 pub fn find_speech_adapter(selection: &SpeechSelection) -> Option<SpeechAdapter> {
     match selection.provider.as_str() {
+        "" => None,
         HEX_PROVIDER => Some(SpeechAdapter::Hex),
         APPLE_SPEECH_PROVIDER => Some(SpeechAdapter::AppleSpeech),
         ON_DEVICE_PROVIDER => Some(SpeechAdapter::OnDevice),
-        _ => None,
+        _ => Some(SpeechAdapter::Cloud),
     }
-}
-
-/// Whether `provider` is an on-device speech engine.
-pub fn is_local_speech_provider(provider: &str) -> bool {
-    [HEX_PROVIDER, APPLE_SPEECH_PROVIDER, ON_DEVICE_PROVIDER].contains(&provider)
 }
 
 /// One entry in the speech model picker.
@@ -151,6 +150,8 @@ pub struct SpeechSources {
     pub on_device: Option<Vec<ModelStatus>>,
     pub hex: Option<Option<HexStatus>>,
     pub apple_speech: Option<Option<AppleSpeechStatus>>,
+    /// The providers' speech-to-text models the user added (`list_media_records`).
+    pub cloud: Vec<ModelRecord>,
 }
 
 /// Ready to transcribe: available, allowed, and the language model downloaded.
@@ -252,6 +253,24 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
     }]
 }
 
+/// The providers' models: ready once the provider has a key; they don't stream.
+fn list_cloud_options(records: &[ModelRecord]) -> Vec<SpeechModelOption> {
+    records
+        .iter()
+        .map(|r| SpeechModelOption {
+            provider: r.provider.clone(),
+            model: r.id.clone(),
+            label: r.label.clone(),
+            ready: r.ready,
+            live: false,
+            step: r.step.clone(),
+            maker: None,
+            provider_title: get_provider_title(&r.provider, &[]),
+            logo: get_provider_logo(&r.provider, &[]),
+        })
+        .collect()
+}
+
 fn make_apple_speech_option(status: Option<&AppleSpeechStatus>) -> SpeechModelOption {
     SpeechModelOption {
         provider: APPLE_SPEECH_PROVIDER.into(),
@@ -266,7 +285,7 @@ fn make_apple_speech_option(status: Option<&AppleSpeechStatus>) -> SpeechModelOp
     }
 }
 
-/// Every speech model in picker order (Apple speech, this device's, Hex); the first entry per selection wins.
+/// Every speech model in picker order (Apple speech, this device's, Hex, the providers'); the first per selection wins.
 pub fn list_speech_model_options(sources: &SpeechSources) -> Vec<SpeechModelOption> {
     let options = sources
         .apple_speech
@@ -286,7 +305,8 @@ pub fn list_speech_model_options(sources: &SpeechSources) -> Vec<SpeechModelOpti
                 .as_ref()
                 .map(|status| list_hex_options(status.as_ref()))
                 .unwrap_or_default(),
-        );
+        )
+        .chain(list_cloud_options(&sources.cloud));
     let mut unique: Vec<SpeechModelOption> = Vec::new();
     for option in options {
         if !unique.iter().any(|o| o.key() == option.key()) {
@@ -315,13 +335,11 @@ pub fn is_speech_selection_ready(selection: Option<&SpeechSelection>, sources: &
             .on_device
             .as_ref()
             .is_some_and(|models| models.iter().any(|m| m.id == selection.model && m.installed)),
+        Some(SpeechAdapter::Cloud) => sources
+            .cloud
+            .iter()
+            .any(|r| r.provider == selection.provider && r.id == selection.model && r.ready),
     }
-}
-
-/// The local engine a choice falls back to: this device's Western set's speech model.
-pub fn get_default_speech_selection() -> SpeechSelection {
-    let set = get_on_device_set(OnDeviceSet::Western);
-    SpeechSelection::new(ON_DEVICE_PROVIDER, set.transcription.unwrap_or_default())
 }
 
 /// The saved selection, or None when none was chosen.
@@ -365,34 +383,10 @@ pub fn require_speech_selection(settings: &SettingValues) -> Result<SpeechSelect
     Ok(selection)
 }
 
-/// At start: a saved transcription choice that names a model nothing on-device runs (a cloud speech model, removed by
-/// docs/adr/0016) is replaced by the default local engine, the old choice logged. Once replaced it is local, so this
-/// acts once. The new choice, when it replaced one.
-pub async fn replace_cloud_speech_choice(store: &Store) -> Result<Option<SpeechSelection>> {
-    let saved = read_settings(store).await?;
-    let Some(saved) = read_speech_selection(&saved) else {
-        return Ok(None);
-    };
-    if is_local_speech_provider(&saved.provider) {
-        return Ok(None);
-    }
-    let local = get_default_speech_selection();
-    let model = ModelRef::new(&local.provider, &local.model);
-    update_settings(store, move |_| list_patches(make_speech_settings(Some(&model)))).await?;
-    tracing::warn!(
-        old = %saved.key(),
-        new = %local.key(),
-        "transcription is on-device only now: the saved cloud speech model was replaced"
-    );
-    Ok(Some(local))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::integrations::hex::HexModel;
-    use crate::models::registry::read_setting_values;
-    use crate::settings::values::{SettingsSetInput, set_setting};
     use serde_json::json;
 
     fn speech_model(id: &'static str, name: &'static str, streams: bool, bytes_installed: bool) -> ModelStatus {
@@ -440,7 +434,11 @@ mod tests {
             find_speech_adapter(&SpeechSelection::new("on-device", "whisper-large-v3-turbo")),
             Some(SpeechAdapter::OnDevice)
         );
-        assert_eq!(find_speech_adapter(&SpeechSelection::new("openai", "whisper-1")), None);
+        assert_eq!(
+            find_speech_adapter(&SpeechSelection::new("openai", "whisper-1")),
+            Some(SpeechAdapter::Cloud)
+        );
+        assert_eq!(find_speech_adapter(&SpeechSelection::new("", "")), None);
     }
 
     #[test]
@@ -588,34 +586,6 @@ mod tests {
             require_speech_selection(&local).unwrap(),
             SpeechSelection::new("on-device", "whisper-small")
         );
-    }
-
-    #[tokio::test]
-    async fn a_saved_cloud_choice_is_replaced_by_the_default_local_engine_once() {
-        let store = crate::search::testing::open_test_store();
-        let save = |key: &str, value: &str| {
-            store
-                .run_now(|conn| {
-                    set_setting(
-                        conn,
-                        &SettingsSetInput {
-                            key: key.into(),
-                            value: value.into(),
-                        },
-                    )
-                })
-                .unwrap()
-        };
-        save("transcriptionProvider", "\"openai\"");
-        save("transcriptionModel", "\"whisper-1\"");
-        let replaced = replace_cloud_speech_choice(&store).await.unwrap();
-        assert_eq!(replaced, Some(SpeechSelection::new("on-device", "whisper-small")));
-        let settings = store.run_now(|conn| read_setting_values(conn)).unwrap();
-        assert_eq!(
-            read_speech_selection(&settings),
-            Some(SpeechSelection::new("on-device", "whisper-small"))
-        );
-        assert_eq!(replace_cloud_speech_choice(&store).await.unwrap(), None);
     }
 
     #[test]

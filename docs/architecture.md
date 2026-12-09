@@ -37,15 +37,15 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. |
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
 | `recording` | Microphone and system audio (Core Audio tap, ScreenCaptureKit fallback), tracks, mixdown, recovery, pause and echo, the wake lock, permission reads (ADR 0003). |
-| `transcription` | Local engines only (ADR 0016): transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait. Silero VAD, vocabulary, chunked pipeline with speaker labels, live streams, live meeting transcription, dictations. |
-| `speech` | Read aloud: system voices and on-device voice models. |
+| `transcription` | transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait, and a provider's model through the `CloudTranscriber` trait (ADR 0016). Silero VAD, vocabulary, chunked pipeline with speaker labels, live streams, live meeting transcription, dictations. |
+| `speech` | Read aloud: system voices, on-device voice models, and a provider's model through the `CloudVoice` trait. |
 | `integrations` | Hex, and the `CalendarSource` and `Notifier` traits. |
 
 ## ai
 
 | Module | Holds |
 |---|---|
-| `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Model listing, image generation, cloud voices. |
+| `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
 | `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
 | `tools` | find, read, suggest_todo, suggest_memory, show, generate_image, tool_search; each calls core directly. Writes go through the `Approval` trait. |
 | `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |

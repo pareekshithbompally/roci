@@ -5,21 +5,23 @@
 
 pub mod anthropic;
 pub mod apple_on_device;
+pub mod audio;
 pub mod gemini;
 pub mod groq;
 pub mod llama_local;
+pub mod listing;
 pub mod llama_server;
+pub mod media;
 pub mod mistral;
 pub mod ollama;
 pub mod openai;
 pub mod openai_compatible;
+#[cfg(test)]
+pub(crate) mod test_server;
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
-use futures::future::BoxFuture;
-use parking_lot::Mutex;
 use regex::Regex;
 use rig_core::DynModel;
 use rig_core::completion::{
@@ -27,16 +29,13 @@ use rig_core::completion::{
 };
 use rig_core::error::ProviderError;
 use rig_core::operation::Completion;
-use roci_core::library::gallery::ImageFacts;
 use roci_core::models::LocalEngine;
 use roci_core::models::llama_server::ModelOptions as ModelTuning;
 use roci_core::models::registry::keys::{ModelRef, make_model_key, parse_model_key};
 use roci_core::models::registry::records::ModelChoice;
-use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
-    APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, REMOTE_OLLAMA_PROVIDER, ResolvedModel, find_local_server,
-    find_server_app, is_local_provider, list_model_sources, needs_api_key, read_provider_credentials, resolve_model,
-    resolve_provider_model,
+    APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, ResolvedModel, find_server_app, list_model_sources,
+    read_provider_credentials, resolve_model, resolve_provider_model,
 };
 use roci_core::models::registry::{ModelProvider, SettingValues, get_setting_text};
 use roci_core::models::status::ModelStatus;
@@ -46,9 +45,12 @@ use roci_core::settings::default_models::ModelChoiceJob;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::tools::{MediaKind, ToolMedia};
 use crate::{Error, Result};
 use apple_on_device::AppleOnDeviceModel;
+pub use media::{CloudImageGenerator, GeneratedImage, ImageAspectRatio, ImageGenerator, ImageRequest};
+pub(crate) use media::{ImageBytes, NewMedia, save_image_media, save_media_asset};
+pub use listing::{ListConnection, ListStyle, fetch_provider_models, find_list_style, list_models};
+pub(crate) use listing::{OPENAI_MODELS_PATH, answers, as_array, get_json, root_of, trimmed};
 
 // ── Provider types (modelResolver) ──────────────────────────────
 
@@ -572,108 +574,16 @@ pub fn get_web_search_tool_config(resolved: &ResolvedModel) -> Option<Value> {
         .then(|| json!({ "includeServerSideToolInvocations": true }))
 }
 
-// ── Images (the tools call these without knowing providers) ────
+// ── Settings and clients ──
 
-/// The shapes an image can take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum ImageAspectRatio {
-    #[default]
-    #[serde(rename = "1:1")]
-    Square,
-    #[serde(rename = "16:9")]
-    Wide,
-    #[serde(rename = "9:16")]
-    Tall,
-    #[serde(rename = "4:3")]
-    Landscape,
-    #[serde(rename = "3:4")]
-    Portrait,
-}
-
-impl ImageAspectRatio {
-    /// Its name as providers and the image's meta take it (`16:9`).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ImageAspectRatio::Square => "1:1",
-            ImageAspectRatio::Wide => "16:9",
-            ImageAspectRatio::Tall => "9:16",
-            ImageAspectRatio::Landscape => "4:3",
-            ImageAspectRatio::Portrait => "3:4",
-        }
+/// The provider's Rig client on the OpenAI wire, in Rig's dialect for it: what its images, speech and transcription call.
+pub(crate) fn make_wire_client(resolved: &ResolvedModel) -> rig_core::providers::openai::OpenAI {
+    match get_provider_type(&resolved.provider) {
+        ProviderType::Mistral => mistral::client(resolved),
+        ProviderType::Groq => groq::client(resolved),
+        ProviderType::OpenaiCompatible => openai_compatible::client(resolved),
+        _ => openai::client(resolved, None),
     }
-}
-
-/// One image to make.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct ImageRequest {
-    pub prompt: String,
-    pub aspect_ratio: ImageAspectRatio,
-    /// The chat the image is for: its usage counts toward that chat.
-    pub session_id: Option<String>,
-}
-
-/// A made image, saved under app data as the reply shows it, with the model that made it (for the tool's reply).
-#[derive(Debug, Clone, PartialEq)]
-pub struct GeneratedImage {
-    pub media: ToolMedia,
-    pub model: String,
-}
-
-/// Makes one image with the chosen image model; the tools call it without knowing providers.
-pub trait ImageGenerator: Send + Sync {
-    /// One image, saved under app data, its usage recorded; `Error::Core(SetupRequired)` when no image model can run.
-    fn generate_image(&self, request: ImageRequest) -> BoxFuture<'_, Result<GeneratedImage>>;
-}
-
-/// The image generator over the saved settings and providers: OpenAI and Gemini image models.
-#[derive(Clone)]
-pub struct CloudImageGenerator {
-    pub store: roci_core::store::Store,
-    pub models_dev: roci_core::models::ModelsDev,
-}
-
-impl ImageGenerator for CloudImageGenerator {
-    fn generate_image(&self, request: ImageRequest) -> BoxFuture<'_, Result<GeneratedImage>> {
-        Box::pin(async move {
-            let (settings, providers) = read_settings_and_providers(&self.store).await?;
-            let resolved = roci_core::models::registry::images::resolve_image_model(&settings, &providers)?;
-            let image = match get_provider_type(&resolved.provider) {
-                ProviderType::Openai => openai::generate_image(&resolved, &request).await?,
-                ProviderType::Gemini => gemini::generate_image(&resolved, &request).await?,
-                _ => {
-                    return Err(Error::InvalidInput(format!(
-                        "{} has no image models.",
-                        resolved.provider
-                    )));
-                }
-            };
-            roci_core::models::usage::log_usage(
-                &self.store,
-                &self.models_dev,
-                roci_core::models::usage::UsageCall {
-                    category: "image".into(),
-                    session_id: request.session_id.clone(),
-                    provider: Some(resolved.provider.clone()),
-                    model: Some(resolved.model_id.clone()),
-                    usage: Some(image.usage.to_core()),
-                    reasoning_tokens: image
-                        .usage
-                        .reasoning_tokens
-                        .map(|n| i64::try_from(n).unwrap_or(i64::MAX)),
-                    audio_seconds: None,
-                },
-            )
-            .await;
-            save_image(&self.store, &image.bytes, &request, &resolved).await
-        })
-    }
-}
-
-/// An image a provider returned, before it is saved.
-pub(crate) struct ImageBytes {
-    pub bytes: Vec<u8>,
-    pub usage: TokenUsage,
 }
 
 /// The saved settings and providers, as the registry reads them.
@@ -689,559 +599,6 @@ pub(crate) async fn read_settings_and_providers(
         .map(ModelProvider::from_row)
         .collect();
     Ok((settings, providers))
-}
-
-/// The image's type from its first bytes (PNG, JPEG, WebP), as the AI SDK read it; PNG when unknown.
-pub(crate) fn sniff_image_type(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        "image/jpeg"
-    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        "image/webp"
-    } else {
-        "image/png"
-    }
-}
-
-/// A file a tool made, to be saved with its row: its kind, bytes, type, length and stored facts (`meta`).
-pub(crate) struct NewMedia<'a> {
-    pub kind: MediaKind,
-    pub bytes: &'a [u8],
-    pub media_type: &'a str,
-    pub duration_seconds: Option<f64>,
-    /// The kind's one stored shape (`ImageFacts`, `AudioFacts`) as JSON.
-    pub meta: String,
-}
-
-/// Saves a tool's file with its row (unkept: its chat claims it); returns it as the reply shows it, with `alt`.
-pub(crate) async fn save_media_asset(
-    store: &roci_core::store::Store,
-    media: NewMedia<'_>,
-    alt: String,
-) -> Result<ToolMedia> {
-    let file = roci_core::library::NewFile {
-        kind: media.kind.asset_kind(),
-        bytes: media.bytes,
-        media_type: media.media_type,
-        duration_seconds: media.duration_seconds,
-        meta: media.meta,
-        kept: false,
-    };
-    let path = roci_core::library::save_file(store, file).await?;
-    Ok(ToolMedia {
-        kind: media.kind,
-        path,
-        media_type: media.media_type.into(),
-        alt,
-        duration_seconds: media.duration_seconds,
-        removed: false,
-    })
-}
-
-/// An image a tool made (any provider's, any MCP server's), saved with its facts.
-pub(crate) async fn save_image_media(
-    store: &roci_core::store::Store,
-    bytes: &[u8],
-    facts: &ImageFacts,
-    alt: String,
-) -> Result<ToolMedia> {
-    let media = NewMedia {
-        kind: MediaKind::Image,
-        bytes,
-        media_type: sniff_image_type(bytes),
-        duration_seconds: None,
-        meta: serde_json::to_string(facts)?,
-    };
-    save_media_asset(store, media, alt).await
-}
-
-/// A drawn image saved with its prompt, provider, model and aspect ratio.
-async fn save_image(
-    store: &roci_core::store::Store,
-    bytes: &[u8],
-    request: &ImageRequest,
-    resolved: &ResolvedModel,
-) -> Result<GeneratedImage> {
-    let facts = ImageFacts {
-        prompt: request.prompt.clone(),
-        provider: resolved.provider.clone(),
-        model: resolved.model_id.clone(),
-        aspect_ratio: request.aspect_ratio.as_str().into(),
-    };
-    let media = save_image_media(store, bytes, &facts, request.prompt.clone()).await?;
-    Ok(GeneratedImage {
-        media,
-        model: resolved.model_id.clone(),
-    })
-}
-
-/// The speech a cloud voice spoke, with how long it is.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SpokenAudio {
-    pub audio: Vec<u8>,
-    pub media_type: String,
-}
-
-/// `text` spoken by the cloud voice `engine` (OpenAI or Gemini) in `voice` (None: the provider's default voice); the
-/// audio's length is recorded as usage. `Error::Core(SetupRequired)` when its provider can't run.
-pub async fn generate_speech(
-    store: &roci_core::store::Store,
-    models_dev: &roci_core::models::ModelsDev,
-    text: &str,
-    engine: &ModelRef,
-    voice: Option<&str>,
-) -> Result<SpokenAudio> {
-    let (_, providers) = read_settings_and_providers(store).await?;
-    let resolved =
-        roci_core::models::registry::credentials::resolve_speech_model(&engine.provider, &engine.model, &providers)?;
-    let spoken = match get_provider_type(&resolved.provider) {
-        ProviderType::Openai => openai::generate_speech(&resolved, text, voice).await?,
-        ProviderType::Gemini => gemini::generate_speech(&resolved, text, voice).await?,
-        _ => {
-            return Err(Error::InvalidInput(format!(
-                "{} has no voice models.",
-                resolved.provider
-            )));
-        }
-    };
-    record_spoken(store, models_dev, &spoken.audio, engine).await;
-    Ok(spoken)
-}
-
-/// Records the length of the audio a voice spoke; audio that can't be measured is logged, the read goes on.
-async fn record_spoken(
-    store: &roci_core::store::Store,
-    models_dev: &roci_core::models::ModelsDev,
-    audio: &[u8],
-    engine: &ModelRef,
-) {
-    let seconds = match roci_core::speech::samples_of(audio) {
-        Ok((samples, rate)) if rate > 0 => samples.len() as f64 / f64::from(rate),
-        Ok(_) => return tracing::error!("speech usage not recorded: no sample rate"),
-        Err(error) => return tracing::error!("speech usage not recorded: {error}"),
-    };
-    roci_core::models::usage::log_usage(
-        store,
-        models_dev,
-        roci_core::models::usage::UsageCall {
-            category: "readAloud".into(),
-            provider: Some(engine.provider.clone()),
-            model: Some(engine.model.clone()),
-            audio_seconds: Some(seconds),
-            ..Default::default()
-        },
-    )
-    .await;
-}
-
-// ── Model lists (providers/listers, default.ts) ─────────────────
-
-/// A model-list format; each is read by one lister shared by every provider that speaks it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ListStyle {
-    Openai,
-    Gemini,
-    Ollama,
-    Lmstudio,
-    LlamaServer,
-}
-
-/// Providers whose list isn't OpenAI-style (Gemini, Ollama here or remote, LM Studio on its port); any other provider,
-/// and any server not recognised, lists OpenAI-style.
-fn find_named_style(provider: &str) -> Option<ListStyle> {
-    if provider == "gemini" {
-        return Some(ListStyle::Gemini);
-    }
-    if provider == REMOTE_OLLAMA_PROVIDER {
-        return Some(ListStyle::Ollama);
-    }
-    match find_local_server(provider)?.server_app {
-        "ollama" => Some(ListStyle::Ollama),
-        "lmstudio" => Some(ListStyle::Lmstudio),
-        _ => None,
-    }
-}
-
-/// Formats a server the app doesn't know by name is checked for (all at once; the first here that answers wins).
-const DETECTABLE: [ListStyle; 3] = [ListStyle::Ollama, ListStyle::Lmstudio, ListStyle::LlamaServer];
-
-/// Paths from the server root, or (OpenAI-style, Gemini) from the API base URL.
-pub(crate) const OPENAI_MODELS_PATH: &str = "/models";
-
-/// Where and how to ask for a model list.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ListConnection {
-    /// The API base URL as saved (`https://api.openai.com/v1`, `http://127.0.0.1:1234/v1`).
-    pub base_url: String,
-    pub api_key: Option<String>,
-    pub headers: Vec<(String, String)>,
-    /// Ends the request early (a probe gives up on a server that doesn't answer).
-    pub timeout: Option<Duration>,
-}
-
-impl ListConnection {
-    /// The same connection, given up after `timeout`.
-    pub(crate) fn within(&self, timeout: Duration) -> ListConnection {
-        ListConnection {
-            timeout: Some(timeout),
-            ..self.clone()
-        }
-    }
-}
-
-/// One shared HTTP client for every model list and probe.
-static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
-
-/// The one request every lister makes: GET a JSON list, failing with the status when the server refuses (401 bad key,
-/// 404 no such endpoint) and as a network failure when nothing answers.
-pub(crate) async fn get_json(url: &str, connection: &ListConnection) -> Result<Value> {
-    let mut request = HTTP.get(url);
-    for (name, value) in &connection.headers {
-        request = request.header(name, value);
-    }
-    if let Some(timeout) = connection.timeout {
-        request = request.timeout(timeout);
-    }
-    let response = request.send().await.map_err(|e| Error::Network(e.to_string()))?;
-    let status = response.status();
-    if !status.is_success() {
-        let reason = format!("{} {}", status.as_u16(), status.canonical_reason().unwrap_or_default());
-        return Err(Error::Refused {
-            provider: String::new(),
-            status: status.as_u16(),
-            message: reason,
-        });
-    }
-    response.json().await.map_err(|e| Error::InvalidOutput(e.to_string()))
-}
-
-/// True when the server answers the path at all (a format's own endpoint); a refusal or no answer is false.
-pub(crate) async fn answers(url: &str, connection: &ListConnection) -> bool {
-    get_json(url, connection).await.is_ok()
-}
-
-/// The server root: the API base URL without its `/v1`.
-pub(crate) fn root_of(base_url: &str) -> &str {
-    let base = base_url.strip_suffix('/').unwrap_or(base_url);
-    let base = base.strip_suffix("/v1").unwrap_or(base);
-    base.strip_suffix('/').unwrap_or(base)
-}
-
-/// The base URL without a trailing slash.
-pub(crate) fn trimmed(base_url: &str) -> &str {
-    base_url.strip_suffix('/').unwrap_or(base_url)
-}
-
-/// `value` as a list of entries; anything else is none.
-pub(crate) fn as_array(value: Option<&Value>) -> &[Value] {
-    value.and_then(Value::as_array).map_or(&[], Vec::as_slice)
-}
-
-/// Lists `connection`'s models in `style`.
-async fn list_in_style(style: ListStyle, connection: &ListConnection) -> Result<Vec<ListedModel>> {
-    match style {
-        ListStyle::Openai => openai_compatible::list_models(connection).await,
-        ListStyle::Gemini => gemini::list_models(connection).await,
-        ListStyle::Ollama => openai_compatible::list_ollama_models(connection).await,
-        ListStyle::Lmstudio => openai_compatible::list_lm_studio_models(connection).await,
-        ListStyle::LlamaServer => llama_server::list_models(connection).await,
-    }
-}
-
-/// Whether the server at `connection` speaks `style` (only formats a server can be recognised by).
-async fn recognises(style: ListStyle, connection: &ListConnection) -> bool {
-    match style {
-        ListStyle::Ollama => openai_compatible::recognises_ollama(connection).await,
-        ListStyle::Lmstudio => openai_compatible::recognises_lm_studio(connection).await,
-        ListStyle::LlamaServer => llama_server::is_llama_server(&connection.base_url).await,
-        ListStyle::Openai | ListStyle::Gemini => false,
-    }
-}
-
-/// Formats detected per server address, so each unknown server is checked once while the app runs.
-static DETECTED: LazyLock<Mutex<HashMap<String, ListStyle>>> = LazyLock::new(Mutex::default);
-
-/// The first detectable format the server answers to, else OpenAI-style.
-async fn detect_style(connection: &ListConnection) -> ListStyle {
-    let answers = futures::future::join_all(DETECTABLE.iter().map(|style| recognises(*style, connection))).await;
-    answers
-        .iter()
-        .position(|yes| *yes)
-        .map_or(ListStyle::Openai, |at| DETECTABLE[at])
-}
-
-/// The provider's list format: named, else (a local server) as its last successful list found it, else checked now.
-pub async fn find_list_style(provider: &str, connection: &ListConnection) -> ListStyle {
-    if let Some(named) = find_named_style(provider) {
-        return named;
-    }
-    if !is_local_provider(provider) {
-        return ListStyle::Openai;
-    }
-    let known = DETECTED.lock().get(&connection.base_url).copied();
-    match known {
-        Some(style) => style,
-        None => detect_style(&connection.within(openai_compatible::probe_timeout(&connection.base_url))).await,
-    }
-}
-
-/// A local server the app doesn't know by name: its OpenAI-style list must answer first (a stopped server costs one
-/// request), then its format is detected once; a failed list forgets it, since another server may take the address.
-async fn list_unnamed_server(connection: &ListConnection) -> Result<Vec<ListedModel>> {
-    let known = DETECTED.lock().get(&connection.base_url).copied();
-    let Some(known) = known else {
-        let openai_list = openai_compatible::list_models(connection).await?;
-        // The server answered, so its format checks get their own window and the result is kept.
-        let window = openai_compatible::probe_timeout(&connection.base_url);
-        let style = detect_style(&connection.within(window)).await;
-        DETECTED.lock().insert(connection.base_url.clone(), style);
-        return match style {
-            ListStyle::Openai => Ok(openai_list),
-            style => list_in_style(style, &connection.within(window)).await,
-        };
-    };
-    let listed = list_in_style(known, connection).await;
-    if listed.is_err() {
-        DETECTED.lock().remove(&connection.base_url);
-    }
-    listed
-}
-
-/// Every model the provider lists, each with what its list says about it.
-pub async fn list_models(provider: &str, connection: &ListConnection) -> Result<Vec<ListedModel>> {
-    if let Some(named) = find_named_style(provider) {
-        return list_in_style(named, connection).await;
-    }
-    if is_local_provider(provider) {
-        list_unnamed_server(connection).await
-    } else {
-        openai_compatible::list_models(connection).await
-    }
-}
-
-/// A saved provider's models from its list (Test, Add): its key in both Authorization and x-api-key for compatibility.
-/// A refusal is `Refused` (with its status) naming the provider; an unreachable server is `Network`.
-pub async fn fetch_provider_models(provider: &ModelProvider) -> Result<Vec<ListedModel>> {
-    let id = provider.provider.as_str();
-    let (api_key, base_url) = read_provider_credentials(provider);
-    let needs_key = needs_api_key(id);
-    if needs_key && api_key.is_empty() {
-        return Err(Error::Unauthorized {
-            provider: id.to_string(),
-            message: format!("API key required for {id} model listing"),
-        });
-    }
-    if base_url.is_empty() {
-        return Err(Error::InvalidInput(format!(
-            "{id} requires a base URL to be configured"
-        )));
-    }
-    let mut headers = vec![("Content-Type".to_string(), "application/json".to_string())];
-    if !api_key.is_empty() {
-        headers.push(("Authorization".to_string(), format!("Bearer {api_key}")));
-        headers.push(("x-api-key".to_string(), api_key.clone()));
-    }
-    let connection = ListConnection {
-        base_url,
-        api_key: (!api_key.is_empty()).then_some(api_key),
-        headers,
-        timeout: None,
-    };
-    list_models(id, &connection)
-        .await
-        .map_err(|error| error.for_provider(id))
-        .inspect_err(|error| tracing::error!("fetching models failed for {id}: {error}"))
-}
-
-/// A local HTTP server for tests: it answers each request with the next scripted reply (or the reply for its path) and
-/// keeps what it was sent. No test reaches the network.
-#[cfg(test)]
-pub(crate) mod test_server {
-    use std::collections::VecDeque;
-    use std::sync::Arc;
-
-    use parking_lot::Mutex;
-    use serde_json::Value;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
-
-    /// One scripted reply.
-    #[derive(Clone)]
-    pub struct Reply {
-        status: u16,
-        content_type: &'static str,
-        body: String,
-    }
-
-    impl Reply {
-        pub fn json(status: u16, value: Value) -> Self {
-            Reply {
-                status,
-                content_type: "application/json",
-                body: value.to_string(),
-            }
-        }
-
-        /// A server-sent event stream: one `data:` line per event, then `[DONE]`.
-        pub fn sse(events: &[Value]) -> Self {
-            let mut body: String = events.iter().map(|e| format!("data: {e}\n\n")).collect();
-            body.push_str("data: [DONE]\n\n");
-            Reply {
-                status: 200,
-                content_type: "text/event-stream",
-                body,
-            }
-        }
-
-        /// A stream of `data:` lines with no `[DONE]` (llama-server's model events).
-        pub fn events(events: &[Value]) -> Self {
-            Reply {
-                status: 200,
-                content_type: "text/event-stream",
-                body: events.iter().map(|e| format!("data: {e}\n")).collect(),
-            }
-        }
-    }
-
-    /// One request the server was sent.
-    #[derive(Debug, Clone)]
-    pub struct Captured {
-        /// The request line (`POST /v1/chat/completions HTTP/1.1`).
-        pub head: String,
-        pub headers: Vec<(String, String)>,
-        pub body: String,
-    }
-
-    impl Captured {
-        pub fn header(&self, name: &str) -> Option<&str> {
-            self.headers
-                .iter()
-                .find(|(n, _)| n.eq_ignore_ascii_case(name))
-                .map(|(_, v)| v.as_str())
-        }
-
-        pub fn json(&self) -> Value {
-            serde_json::from_str(&self.body).unwrap_or(Value::Null)
-        }
-
-        pub fn path(&self) -> &str {
-            self.head.split(' ').nth(1).unwrap_or_default()
-        }
-    }
-
-    enum Script {
-        InOrder(VecDeque<Reply>),
-        ByPath(Vec<(String, Reply)>),
-    }
-
-    pub struct TestServer {
-        address: std::net::SocketAddr,
-        requests: Arc<Mutex<Vec<Captured>>>,
-    }
-
-    impl TestServer {
-        /// `http://127.0.0.1:<port>/v1`.
-        pub fn base_url(&self) -> String {
-            format!("http://{}/v1", self.address)
-        }
-
-        pub fn root(&self) -> String {
-            format!("http://{}", self.address)
-        }
-
-        pub fn requests(&self) -> Vec<Captured> {
-            self.requests.lock().clone()
-        }
-    }
-
-    /// Answers requests with `replies` in order; past the last, 404.
-    pub async fn serve(replies: Vec<Reply>) -> TestServer {
-        start(Script::InOrder(replies.into())).await
-    }
-
-    /// Answers each request with the reply for its path (query left out); any other path, 404.
-    pub async fn serve_paths(routes: Vec<(&str, Reply)>) -> TestServer {
-        start(Script::ByPath(
-            routes.into_iter().map(|(p, r)| (p.to_string(), r)).collect(),
-        ))
-        .await
-    }
-
-    async fn start(script: Script) -> TestServer {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let address = listener.local_addr().expect("address");
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let script = Arc::new(Mutex::new(script));
-        let seen = Arc::clone(&requests);
-        tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let seen = Arc::clone(&seen);
-                let script = Arc::clone(&script);
-                tokio::spawn(async move {
-                    let Some(captured) = read_request(&mut socket).await else {
-                        return;
-                    };
-                    let path = captured.path().split('?').next().unwrap_or_default().to_string();
-                    seen.lock().push(captured);
-                    let reply = match &mut *script.lock() {
-                        Script::InOrder(replies) => replies.pop_front(),
-                        Script::ByPath(routes) => routes.iter().find(|(p, _)| *p == path).map(|(_, r)| r.clone()),
-                    }
-                    .unwrap_or_else(|| Reply::json(404, serde_json::json!({ "error": "not found" })));
-                    let head = format!(
-                        "HTTP/1.1 {} X\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                        reply.status,
-                        reply.content_type,
-                        reply.body.len()
-                    );
-                    let _ = socket.write_all(head.as_bytes()).await;
-                    let _ = socket.write_all(reply.body.as_bytes()).await;
-                    let _ = socket.shutdown().await;
-                });
-            }
-        });
-        TestServer { address, requests }
-    }
-
-    async fn read_request(socket: &mut tokio::net::TcpStream) -> Option<Captured> {
-        let mut data = Vec::new();
-        let mut buffer = [0u8; 8192];
-        let end = loop {
-            let read = socket.read(&mut buffer).await.ok()?;
-            if read == 0 {
-                return None;
-            }
-            data.extend_from_slice(&buffer[..read]);
-            if let Some(at) = data.windows(4).position(|w| w == b"\r\n\r\n") {
-                break at;
-            }
-        };
-        let head = String::from_utf8_lossy(&data[..end]).to_string();
-        let mut lines = head.split("\r\n");
-        let request_line = lines.next().unwrap_or_default().to_string();
-        let headers: Vec<(String, String)> = lines
-            .filter_map(|line| line.split_once(':'))
-            .map(|(n, v)| (n.trim().to_string(), v.trim().to_string()))
-            .collect();
-        let length = headers
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case("content-length"))
-            .and_then(|(_, v)| v.parse::<usize>().ok())
-            .unwrap_or(0);
-        let mut body = data[end + 4..].to_vec();
-        while body.len() < length {
-            let read = socket.read(&mut buffer).await.ok()?;
-            if read == 0 {
-                break;
-            }
-            body.extend_from_slice(&buffer[..read]);
-        }
-        Some(Captured {
-            head: request_line,
-            headers,
-            body: String::from_utf8_lossy(&body).to_string(),
-        })
-    }
 }
 
 #[cfg(test)]
@@ -1459,13 +816,6 @@ mod tests {
             Some(vec![json!({ "type": "web_search_20250305", "name": "web_search" })])
         );
         assert_eq!(get_web_search_tools(&resolved("mistral")), None);
-    }
-
-    #[test]
-    fn image_types_come_from_their_first_bytes() {
-        assert_eq!(sniff_image_type(&[0xFF, 0xD8, 0xFF, 0xE0]), "image/jpeg");
-        assert_eq!(sniff_image_type(b"RIFF\0\0\0\0WEBPVP8 "), "image/webp");
-        assert_eq!(sniff_image_type(b"\x89PNG\r\n"), "image/png");
     }
 
     #[test]

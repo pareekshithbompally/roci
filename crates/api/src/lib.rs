@@ -59,6 +59,7 @@ use roci_core::settings::SettingKey;
 use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::speech::{Speech, VoiceRunner};
 use roci_core::store::Store;
+use roci_ai::providers::audio::CloudAudio;
 use roci_core::transcription::adapters::SpeechEngines;
 use roci_core::transcription::dictation_session::DictationSession;
 use roci_core::transcription::meeting_live::MeetingLive;
@@ -270,17 +271,18 @@ impl Backend {
         } else {
             VoiceRunner::InProcess(models.engine().clone())
         };
-        let speech = Speech::new(Arc::new(paths.clone()), events.clone(), voices);
+        let cloud_audio = Arc::new(CloudAudio {
+            store: store.clone(),
+            models_dev: models_dev.clone(),
+        });
+        let speech = Speech::new(Arc::new(paths.clone()), events.clone(), voices, Some(cloud_audio.clone()));
         let engines = SpeechEngines {
             transcription: transcription.clone(),
             apple_speech: apple_speech.clone(),
             hex_data_dir: hex_data_dir.clone(),
             models_dev: models_dev.clone(),
+            cloud: Some(cloud_audio),
         };
-        // A saved cloud transcription choice moves to the default local engine (docs/adr/0016).
-        if let Err(error) = roci_core::transcription::catalog::replace_cloud_speech_choice(&store).await {
-            tracing::error!("the saved transcription choice couldn't be checked: {error}");
-        }
         models.watch_memory_pressure({
             let transcription = transcription.clone();
             move || transcription.release_idle_model()

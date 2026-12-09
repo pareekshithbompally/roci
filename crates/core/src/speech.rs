@@ -1,10 +1,11 @@
-//! Read aloud: markdown becomes sentence chunks spoken by macOS voices or a downloaded voice model, one reply at a time.
+//! Read aloud: markdown as sentence chunks spoken by system voices, a voice model or a cloud model, one reply at a time.
 
 mod playback;
 #[cfg(target_os = "macos")]
 mod system;
 pub mod text;
 pub mod voice_model;
+mod voices;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,14 +14,22 @@ use parking_lot::Mutex;
 use serde::Serialize;
 
 use crate::events::{Event, Events};
-use crate::models::catalog::{self, Kind, LocalModel};
+use crate::models::catalog::{Kind, LocalModel};
+use crate::models::registry::keys::ModelRef;
 use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
 use crate::{Error, Paths, Result};
 
 pub use voice_model::samples_of;
+pub use voices::CloudVoice;
+use voices::VoiceEngine;
 
-/// The system voices' engine (its id predates iPhone support); every other engine id is a downloaded voice model.
+/// The system voices' engine (its id predates iPhone support).
 pub const SYSTEM_VOICES: &str = "macos";
+/// Why a cloud voice can't speak in a build without cloud voices (the CLI, tests).
+const NO_CLOUD_VOICES: &str = "Cloud voices aren't available here";
+
+/// Makes one chunk's sound: mono samples and their rate.
+type Synthesize = Box<dyn FnMut(&str) -> Result<(Vec<f32>, u32)>>;
 
 /// A voice an engine can speak in: `id` is passed back to speak with it.
 #[derive(Debug, Clone, Serialize)]
@@ -119,6 +128,7 @@ struct Inner {
     paths: Arc<Paths>,
     events: Events,
     runner: VoiceRunner,
+    cloud: Option<Arc<dyn CloudVoice>>,
     /// The reply speaking now.
     current: Mutex<Option<Arc<Halt>>>,
 }
@@ -130,12 +140,13 @@ impl std::fmt::Debug for Speech {
 }
 
 impl Speech {
-    pub fn new(paths: Arc<Paths>, events: Events, runner: VoiceRunner) -> Self {
+    pub fn new(paths: Arc<Paths>, events: Events, runner: VoiceRunner, cloud: Option<Arc<dyn CloudVoice>>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 paths,
                 events,
                 runner,
+                cloud,
                 current: Mutex::new(None),
             }),
         }
@@ -173,7 +184,6 @@ impl Speech {
         if speakable.is_empty() {
             return Ok(());
         }
-        let chunks = text::split_into_chunks(&speakable);
         let stop = self.begin_reply();
         let events = self.inner.events.clone();
         let on_chunk = move |index: usize, text: &str| {
@@ -187,11 +197,11 @@ impl Speech {
         let this = self.clone();
         let runtime = tokio::runtime::Handle::current();
         let spoken = tokio::task::spawn_blocking(move || {
-            if engine == SYSTEM_VOICES {
-                return speak_with_system_voice(&chunks, voice.as_deref(), &stop, on_chunk);
+            let (chunks, synthesizer) = this.prepare_voice(runtime, &engine, &speakable, voice.clone())?;
+            match synthesizer {
+                None => speak_with_system_voice(&chunks, voice.as_deref(), &stop, on_chunk),
+                Some(synthesize) => voice_model::speak_chunks(chunks, stop, on_chunk, synthesize),
             }
-            let synthesize = this.build_model_voice(runtime, &engine, voice)?;
-            voice_model::speak_chunks(chunks, stop, on_chunk, synthesize)
         })
         .await
         .map_err(Error::from)
@@ -204,22 +214,21 @@ impl Speech {
     /// A reply's markdown spoken by `engine` in `voice` into a WAV file's bytes, without playing it (Save in Read
     /// Aloud).
     pub async fn render_speech(&self, text: &str, engine: &str, voice: Option<String>) -> Result<Vec<u8>> {
-        let chunks = text::split_into_chunks(&text::to_speakable_text(text));
-        if chunks.is_empty() {
+        let speakable = text::to_speakable_text(text);
+        if speakable.is_empty() {
             return Err(Error::InvalidInput("There's nothing to read in this reply".into()));
         }
         let engine = engine.to_string();
         let this = self.clone();
         let runtime = tokio::runtime::Handle::current();
         let wav = tokio::task::spawn_blocking(move || {
-            let parts = if engine == SYSTEM_VOICES {
-                render_with_system_voice(&chunks, voice.as_deref())?
-            } else {
-                let mut synthesize = this.build_model_voice(runtime, &engine, voice)?;
-                chunks
+            let (chunks, synthesizer) = this.prepare_voice(runtime, &engine, &speakable, voice.clone())?;
+            let parts = match synthesizer {
+                None => render_with_system_voice(&chunks, voice.as_deref())?,
+                Some(mut synthesize) => chunks
                     .iter()
                     .map(|chunk| synthesize(chunk))
-                    .collect::<Result<Vec<_>>>()?
+                    .collect::<Result<Vec<_>>>()?,
             };
             build_wav(parts)
         })
@@ -230,6 +239,46 @@ impl Speech {
         wav
     }
 
+    /// The voices `engine` speaks in, its default first (a model's are listed before it's downloaded).
+    pub fn list_voices(&self, engine: &str) -> Result<Vec<VoiceOption>> {
+        self.list_engine_voices(&VoiceEngine::find(engine)?)
+    }
+
+    /// The voice `engine` speaks in, as a person names it ("Soprano 1.1 · Lily", a macOS voice); None when unknown.
+    pub fn describe_voice(&self, engine: &str, voice: Option<&str>) -> Option<String> {
+        let engine = VoiceEngine::find(engine).ok()?;
+        let voices = self.list_engine_voices(&engine).ok().unwrap_or_default();
+        let spoken = voice
+            .and_then(|id| voices.iter().find(|v| v.id == id))
+            .or_else(|| voices.first())
+            .map(|v| v.name.clone());
+        match engine.model_name() {
+            None => spoken,
+            Some(model) => Some(spoken.map_or_else(|| model.to_string(), |name| format!("{model} · {name}"))),
+        }
+    }
+
+    fn list_engine_voices(&self, engine: &VoiceEngine) -> Result<Vec<VoiceOption>> {
+        Ok(match engine {
+            VoiceEngine::System => list_system_voices(LANGUAGE)?,
+            VoiceEngine::Local(model) => model
+                .voices
+                .iter()
+                .map(|v| VoiceOption {
+                    id: v.id.to_string(),
+                    name: v.name.to_string(),
+                    detail: None,
+                })
+                .collect(),
+            VoiceEngine::Cloud(model) => self
+                .inner
+                .cloud
+                .as_ref()
+                .map(|cloud| cloud.list_voices(model))
+                .unwrap_or_default(),
+        })
+    }
+
     /// The in-process engine keeps its voice loaded until it idles from now.
     fn touch_voice_model(&self) {
         if let VoiceRunner::InProcess(engine) = &self.inner.runner {
@@ -237,16 +286,52 @@ impl Speech {
         }
     }
 
-    /// The downloaded voice model `engine` as a maker of one chunk's sound (mono samples and their rate) in `voice`:
-    /// llama-server's speech endpoint, or llama.cpp in-process. Runs on a blocking thread (`runtime` runs the server's
-    /// request).
-    fn build_model_voice(
+    /// `speakable` in the engine's chunks, and its maker of their sound in `voice` (None: the system's voices).
+    fn prepare_voice(
         &self,
         runtime: tokio::runtime::Handle,
         engine: &str,
+        speakable: &str,
+        voice: Option<String>,
+    ) -> Result<(Vec<String>, Option<Synthesize>)> {
+        let engine = VoiceEngine::find(engine)?;
+        let chunks = text::split_into_chunks_of(speakable, engine.chunk_chars());
+        Ok((chunks, self.build_synthesizer(runtime, engine, voice)?))
+    }
+
+    /// The engine as a maker of each chunk's sound in `voice`; None for the system's voices, which speak on their own.
+    fn build_synthesizer(
+        &self,
+        runtime: tokio::runtime::Handle,
+        engine: VoiceEngine,
+        voice: Option<String>,
+    ) -> Result<Option<Synthesize>> {
+        Ok(match engine {
+            VoiceEngine::System => None,
+            VoiceEngine::Local(model) => Some(Box::new(self.build_model_voice(runtime, model, voice)?)),
+            VoiceEngine::Cloud(model) => Some(Box::new(self.build_cloud_voice(runtime, model, voice)?)),
+        })
+    }
+
+    /// A cloud model's chunks, each one request through `CloudVoice`. Runs on a blocking thread (`runtime` runs it).
+    fn build_cloud_voice(
+        &self,
+        runtime: tokio::runtime::Handle,
+        model: ModelRef,
         voice: Option<String>,
     ) -> Result<impl FnMut(&str) -> Result<(Vec<f32>, u32)> + use<>> {
-        let model: &'static LocalModel = catalog::find_model_of_kind(engine, Kind::Voice)?;
+        let cloud = self.inner.cloud.clone().ok_or_else(|| Error::Unavailable(NO_CLOUD_VOICES.into()))?;
+        Ok(move |chunk: &str| samples_of(&runtime.block_on(cloud.speak(&model, chunk, voice.as_deref()))?))
+    }
+
+    /// A downloaded voice model's chunks: llama-server's speech endpoint, or llama.cpp in-process. Runs on a blocking
+    /// thread (`runtime` runs the server's request).
+    fn build_model_voice(
+        &self,
+        runtime: tokio::runtime::Handle,
+        model: &'static LocalModel,
+        voice: Option<String>,
+    ) -> Result<impl FnMut(&str) -> Result<(Vec<f32>, u32)> + use<>> {
         let paths = Arc::clone(&self.inner.paths);
         let main = storage::get_installed_path(&paths, model, model.main_file())?;
         let in_process = match &self.inner.runner {
@@ -269,42 +354,6 @@ impl Speech {
             samples_of(&wav)
         })
     }
-}
-
-/// The voices `engine` can speak in, its default first (a model's are listed before it's downloaded).
-/// The voice `engine` speaks in, as a person names it ("Soprano 1.1 · Lily", a macOS voice); None when unknown.
-pub fn describe_voice(engine: &str, voice: Option<&str>) -> Option<String> {
-    let voices = list_voices(engine).ok().unwrap_or_default();
-    let spoken = voice
-        .and_then(|id| voices.iter().find(|v| v.id == id))
-        .or_else(|| voices.first())
-        .map(|v| v.name.clone());
-    if engine == SYSTEM_VOICES {
-        return spoken;
-    }
-    let model = catalog::find_model_of_kind(engine, Kind::Voice).ok()?.name;
-    Some(spoken.map_or_else(|| model.to_string(), |name| format!("{model} · {name}")))
-}
-
-pub fn list_voices(engine: &str) -> Result<Vec<VoiceOption>> {
-    if engine == SYSTEM_VOICES {
-        return list_system_voices(LANGUAGE);
-    }
-    let model = catalog::find_model_of_kind(engine, Kind::Voice)?;
-    Ok(model
-        .voices
-        .iter()
-        .map(|v| VoiceOption {
-            id: v.id.to_string(),
-            name: v.name.to_string(),
-            detail: None,
-        })
-        .collect())
-}
-
-/// A reply's markdown as the plain speech every engine reads, in chunks of at most `max_chars` (cloud voices).
-pub fn chunk_speech_text(text: &str, max_chars: usize) -> Vec<String> {
-    text::split_into_chunks_of(&text::to_speakable_text(text), max_chars)
 }
 
 #[cfg(target_os = "macos")]
