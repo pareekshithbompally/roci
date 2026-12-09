@@ -37,7 +37,7 @@ async fn speak_on_wire(resolved: &ResolvedModel, text: &str, voice: &str) -> Res
     let request = AudioGenerationRequestBuilder::new(text, voice)
         .additional_params(json!({ "response_format": "wav" }))
         .build();
-    let reply = make_wire_client(resolved)
+    let reply = make_wire_client(resolved)?
         .audio_generation(resolved.model_id.clone())
         .call(request)
         .await
@@ -47,7 +47,7 @@ async fn speak_on_wire(resolved: &ResolvedModel, text: &str, voice: &str) -> Res
 
 /// One WAV part's text through the provider's OpenAI-wire client.
 async fn transcribe_on_wire(resolved: &ResolvedModel, wav: Vec<u8>, language: &str) -> Result<String> {
-    let reply = make_wire_client(resolved)
+    let reply = make_wire_client(resolved)?
         .transcription(resolved.model_id.clone())
         .call(make_transcription_request(wav, language))
         .await

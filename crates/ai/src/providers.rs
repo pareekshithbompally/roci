@@ -576,14 +576,20 @@ pub fn get_web_search_tool_config(resolved: &ResolvedModel) -> Option<Value> {
 
 // ── Settings and clients ──
 
-/// The provider's Rig client on the OpenAI wire, in Rig's dialect for it: what its images, speech and transcription call.
-pub(crate) fn make_wire_client(resolved: &ResolvedModel) -> rig_core::providers::openai::OpenAI {
-    match get_provider_type(&resolved.provider) {
+/// The provider's Rig client on the OpenAI wire for images, speech and transcription (Gemini has its own client).
+pub(crate) fn make_wire_client(resolved: &ResolvedModel) -> Result<rig_core::providers::openai::OpenAI> {
+    Ok(match get_provider_type(&resolved.provider) {
+        ProviderType::Openai => openai::client(resolved, None),
         ProviderType::Mistral => mistral::client(resolved),
         ProviderType::Groq => groq::client(resolved),
         ProviderType::OpenaiCompatible => openai_compatible::client(resolved),
-        _ => openai::client(resolved, None),
-    }
+        ProviderType::Gemini | ProviderType::Anthropic | ProviderType::AppleIntelligence | ProviderType::OnDevice => {
+            return Err(Error::InvalidInput(format!(
+                "{} has no image or audio API here.",
+                resolved.provider
+            )));
+        }
+    })
 }
 
 /// The saved settings and providers, as the registry reads them.

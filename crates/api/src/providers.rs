@@ -412,13 +412,11 @@ impl Backend {
         let local = self.inner.models.list_models().await?;
         let sources: Vec<ModelProvider> = list_model_sources(&providers, &settings, &local);
         let catalog = self.inner.models_dev.get_catalog();
-        // Read Aloud's downloaded voice models come from this device's catalog; providers' voices by their key.
+        // Media jobs offer the providers' models that fit; Read Aloud's downloaded voices come from this device.
+        let media = || make_choices(list_media_records(&catalog, &sources, job), &sources, make_record_key);
         let mut choices = match job {
-            ModelJob::Speak => [
-                list_voice_choices(&local),
-                make_choices(list_media_records(&catalog, &sources, job), &sources, make_record_key),
-            ]
-            .concat(),
+            ModelJob::Speak => [list_voice_choices(&local), media()].concat(),
+            ModelJob::Image => media(),
             _ => list_job_choices(&catalog, &sources, job, make_record_key),
         };
         if job == ModelJob::Chat {

@@ -57,7 +57,7 @@ pub fn get_image_size(aspect: ImageAspectRatio) -> (u32, u32) {
 
 /// One image (`n: 1`) at the size closest to the request's shape, on the provider's own client.
 pub(crate) async fn generate_image(resolved: &ResolvedModel, request: &ImageRequest) -> Result<ImageBytes> {
-    make_image(&make_wire_client(resolved), resolved, request).await
+    make_image(&make_wire_client(resolved)?, resolved, request).await
 }
 
 pub(crate) async fn make_image(client: &OpenAI, resolved: &ResolvedModel, request: &ImageRequest) -> Result<ImageBytes> {

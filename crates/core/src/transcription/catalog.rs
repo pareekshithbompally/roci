@@ -53,8 +53,8 @@ pub enum SpeechAdapter {
 
 /// Longest local part in seconds (32 kB/s): Hex takes up to 64 MiB; the on-device engines take the same.
 const LOCAL_PART_SECONDS: usize = 900;
-/// Longest cloud part in seconds: 19 MB, under OpenAI's 25 MB upload limit.
-const CLOUD_PART_SECONDS: usize = 600;
+/// Longest cloud part in seconds: 9.6 MB, 12.8 MB as base64, under Gemini's 20 MB inline and OpenAI's 25 MB uploads.
+const CLOUD_PART_SECONDS: usize = 300;
 
 impl SpeechAdapter {
     /// Longest part in seconds.

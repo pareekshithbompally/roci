@@ -21,8 +21,8 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
 ## Amendment, 2026-12-10: a provider's model runs when the user picks it
 - The transcription picker also lists every model the user added on a provider whose modalities take audio and give
   text (`ModelJob::Transcribe`), ready once the provider has a key. No provider list: Rig decides what runs.
-- Picked, it runs as `SpeechAdapter::Cloud`: each part of the existing pipeline (VAD, parts of at most 600 s, under
-  OpenAI's 25 MB upload) goes to `core::transcription::CloudTranscriber`, which ai implements on the provider's own Rig
+- Picked, it runs as `SpeechAdapter::Cloud`: each part of the existing pipeline (VAD, parts of at most 300 s, under
+  Gemini's 20 MB inline and OpenAI's 25 MB uploads) goes to `core::transcription::CloudTranscriber`, which ai implements on the provider's own Rig
   client (Gemini's, else the OpenAI wire in Rig's dialect for it). It doesn't stream, like Hex: meetings and dictation
   transcribe it part by part.
 - On-device stays the default, and that part's audio leaves the Mac only for a model the user chose.
