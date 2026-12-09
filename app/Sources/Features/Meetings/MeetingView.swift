@@ -164,9 +164,7 @@ public struct MeetingView<Ask: View>: View {
                 ColumnList(
                     columns: TodoList.columns(showsOwner: true), phase: model.todos.phase,
                     empty: TodoList.empty(meeting: true), noMatch: TodoList.noMatch, failure: model.todos.failure,
-                    paging: model.todos.phase.paging(hasMore: model.todos.hasMore) {
-                        Task { await model.todos.loadMore() }
-                    }
+                    paging: model.todos.paging
                 ) {
                     TodoList(model: model.todos)
                 }

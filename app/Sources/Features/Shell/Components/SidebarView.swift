@@ -71,9 +71,7 @@ struct SidebarView: View {
     }
 
     /// Recents load page by page as they scroll.
-    private var paging: Paging {
-        model.historyPhase.paging(hasMore: model.hasMoreHistory) { Task { await model.loadMoreHistory() } }
-    }
+    private var paging: Paging { model.historyPaging }
 
     private func destination(_ destination: Destination, _ title: String, _ icon: String) -> some View {
         button(Row(title, systemImage: icon, isSelected: model.destination?.section == destination)) {

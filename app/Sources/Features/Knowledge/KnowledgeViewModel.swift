@@ -6,122 +6,147 @@ import UI
 /// Knowledge's kept files, each with its index state, by scope and search (docs/plans/knowledge.md).
 @Observable @MainActor
 public final class KnowledgeViewModel {
-    public enum Scope: Hashable, CaseIterable, Sendable {
-        case all, documents, notes
-    }
-
-    /// The most the screen loads.
-    static let limit = 500
+    typealias Files = PagedList<KnowledgeFile, ItemCursor, Int>
+    typealias Hits = PagedList<KnowledgeHit, String, Void>
 
     private let client: any BackendClient
-    public private(set) var all: [KnowledgeFile] = []
+    /// The kept files `show` picks, newest first, a page at a time; kept while searching.
+    private let listed: Files
+    /// The shown query's hits, best first, a page at a time.
+    private let found: Hits
     public var query = "" {
         didSet { if query != oldValue { scheduleSearch() } }
     }
-    public var scope: Scope = .all
-    /// The search's hits by file id, in the order Rust ranks them; nil while there is no query.
-    private var hits: [String: TextHit]?
-    private var hitOrder: [String] = []
+    /// Which files show (the toolbar's Show menu); Rust picks them.
+    public var show: KnowledgeShow = .all {
+        didSet { if show != oldValue { Task { await reopen() } } }
+    }
+    /// The query whose hits `found` holds; empty: the files show.
+    private var searched = ""
     private var searching: Task<Void, Never>?
     /// The row the keys act on.
     public private(set) var selectedId: String?
-    public private(set) var isLoading = true
     /// The last failed action, over the list.
     public var failure: String?
     /// Asked before it's deleted.
     public var deleting: KnowledgeFile?
     private var listening: Task<Void, Never>?
-    /// Files opened that the loaded list doesn't hold (older than its limit), by path.
-    private var found: [String: KnowledgeFile] = [:]
-    /// Files deleted here: a reload that read the list before the delete leaves them out.
-    private var deletingIds: Set<String> = []
+    /// Files opened that the loaded list doesn't hold (on a later page), by path.
+    private var opened: [String: KnowledgeFile] = [:]
 
     public init(client: any BackendClient) {
         self.client = client
+        listed = Files(failure: KnowledgeCopy.loadFailed, fetch: Self.files(client, show: .all))
+        found = Hits(failure: KnowledgeCopy.loadFailed)
     }
 
-    public var hasAny: Bool { !all.isEmpty }
+    /// Pages of the files `show` picks; the first brings how many there are.
+    private static func files(_ client: any BackendClient, show: KnowledgeShow) -> Files.Fetch {
+        { after, limit in
+            let files = try await client.listKnowledge(show: show, before: after, limit: limit)
+            let total = after == nil ? try await client.countKnowledge(show: show) : nil
+            return .resuming(files, limit: limit, summary: total, cursor: \.cursor)
+        }
+    }
+
+    /// Pages of the files matching `text` that `show` picks.
+    private static func hits(_ client: any BackendClient, _ text: String, show: KnowledgeShow) -> Hits.Fetch {
+        { after, limit in
+            let page = try await client.searchKnowledge(query: text, show: show, cursor: after, limit: limit)
+            return .init(items: page.hits, next: page.next)
+        }
+    }
+
+    private var isSearching: Bool { !searched.isEmpty }
+
+    /// The files shown: the shown query's hits in Rust's order, else every file `show` picks.
+    public var shown: [KnowledgeFile] { isSearching ? found.items.map(\.file) : listed.items }
+
+    /// How many files the list holds: the hits read so far while searching, else every file `show` picks.
+    public var count: Int { isSearching ? found.items.count : listed.summary ?? 0 }
+
+    /// The count is the hits read so far, more still to come.
+    public var countIsPartial: Bool { isSearching && found.hasMore }
 
     /// Where the list stands: loading, nothing kept yet, nothing matching, or its rows.
-    public var phase: ListPhase {
-        if isLoading && !hasAny { return .firstLoad }
-        if !hasAny { return .empty }
-        return days.isEmpty ? .noMatch : .loaded
-    }
-
-    /// The files in scope: all of them, or while searching, the ones Rust found, in its order.
-    public var shown: [KnowledgeFile] {
-        let inScope = { (item: KnowledgeFile) -> Bool in
-            switch self.scope {
-            case .all: true
-            case .documents: !item.isNote
-            case .notes: item.isNote
-            }
-        }
-        guard hits != nil else { return all.filter(inScope) }
-        let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return hitOrder.compactMap { byId[$0] }.filter(inScope)
-    }
+    public var phase: ListPhase { isSearching ? found.phase(matching: true) : listed.phase(matching: show != .all) }
+    public var paging: Paging { isSearching ? found.paging(matching: true) : listed.paging(matching: show != .all) }
 
     /// A file's matched words in its name, while searching.
     public func nameRanges(_ item: KnowledgeFile) -> [Range<Int>] {
-        hits?[item.id]?.titleRanges.map { $0.start..<$0.end } ?? []
+        guard isSearching else { return [] }
+        return found.items.first { $0.id == item.id }?.nameRanges.map { $0.start..<$0.end } ?? []
     }
 
-    /// Searches the files through Rust once typing settles; an empty query shows every file again.
+    /// Searches the files through Rust once typing settles; an empty query shows the files again at once.
     private func scheduleSearch() {
         searching?.cancel()
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            hits = nil
-            hitOrder = []
+            searched = ""
             return
         }
         searching = Task { [weak self] in
             try? await Task.sleep(for: Motion.searchDebounce)
             guard !Task.isCancelled, let self else { return }
-            guard let page = try? await client.search(query: text, kinds: [.file], cursor: nil, limit: Self.limit),
-                !Task.isCancelled
-            else { return }
-            hitOrder = page.hits.map(\.id)
-            hits = Dictionary(page.hits.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            searched = text
+            await found.load(Self.hits(client, text, show: show))
         }
+    }
+
+    /// The list for the Show menu as it is now: the files, and the search's hits when one is on.
+    private func reopen() async {
+        await listed.load(Self.files(client, show: show))
+        if isSearching { await found.load(Self.hits(client, searched, show: show)) }
     }
 
     public var days: [DayGroup<KnowledgeFile>] { DayGroup.group(shown, by: \.addedAt) }
 
-    public func item(path: String) -> KnowledgeFile? { all.first { $0.path == path } ?? found[path] }
+    public func item(path: String) -> KnowledgeFile? {
+        listed.items.first { $0.path == path } ?? found.items.first { $0.file.path == path }?.file ?? opened[path]
+    }
 
-    /// Looks up the kept file at `path` when the list doesn't hold it (a file opened from a chat).
+    /// Looks up the kept file at `path` when the list doesn't hold it (a file opened from a chat, or further down).
     public func find(path: String) async {
         guard item(path: path) == nil, let file = try? await client.getKnowledgeFile(path: path) else { return }
-        found[path] = file
+        opened[path] = file
     }
 
     public func fileURL(_ path: String) -> URL { client.fileURL(path: path) }
 
-    /// Loads the files, then follows the index: a file added, or read (or not), reloads them.
+    /// Loads the first page, then follows the index: a file added reads the first page again; a file read (or not)
+    /// reads that row again in place.
     public func load() async {
         await reload()
-        isLoading = false
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .fileAdded, .sourceIndexed(ownerKind: "file", _, _), .indexRebuilt: await self?.reload()
+                case .fileAdded, .indexRebuilt: await self?.reload()
+                case .sourceIndexed(ownerKind: "file", let id, _): await self?.reread(id)
                 default: break
                 }
             }
         }
     }
 
+    /// The first page again for what is shown, the rows after it kept.
     private func reload() async {
-        do {
-            all = try await client.listKnowledge(limit: Self.limit).filter { !deletingIds.contains($0.id) }
-        } catch {
-            failure = KnowledgeCopy.loadFailed
-        }
+        await listed.refresh()
+        if isSearching { await found.refresh() }
+    }
+
+    /// One file's row read again (its index state changed), wherever it is shown.
+    private func reread(_ id: String) async {
+        guard let path = item(id: id)?.path, let file = try? await client.getKnowledgeFile(path: path) else { return }
+        listed.update(id) { $0 = file }
+        found.update(id) { $0.file = file }
+        if opened[path] != nil { opened[path] = file }
+    }
+
+    private func item(id: String) -> KnowledgeFile? {
+        shown.first { $0.id == id } ?? listed.items.first { $0.id == id }
     }
 
     /// Adds files from disk: a recording comes in as a meeting (transcribed, then searched), anything else copied in.
@@ -160,22 +185,21 @@ public final class KnowledgeViewModel {
         selectedId = next ?? ids.first
     }
 
-    public var selected: KnowledgeFile? { all.first { $0.id == selectedId } }
+    public var selected: KnowledgeFile? { selectedId.flatMap(item(id:)) }
 
-    /// Deletes the file asked about; it comes back, with a note, when that fails.
+    /// Deletes the file asked about at once; a failure brings the list back, with a note.
     public func confirmDelete() async {
         guard let item = deleting else { return }
         deleting = nil
-        deletingIds.insert(item.id)
-        all.removeAll { $0.id == item.id }
-        found[item.path] = nil
+        listed.remove { $0.id == item.id }
+        found.remove { $0.id == item.id }
+        opened[item.path] = nil
         if selectedId == item.id { selectedId = nil }
         do {
             try await client.deleteAsset(id: item.id)
         } catch {
-            deletingIds.remove(item.id)
-            all.append(item)
             failure = KnowledgeCopy.deleteFailed
+            await reload()
         }
     }
 }

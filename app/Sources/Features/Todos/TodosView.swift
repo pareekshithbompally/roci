@@ -20,7 +20,7 @@ public struct TodosView: View {
             ],
             columns: TodoList.columns(showsOwner: false), phase: model.phase, empty: TodoList.empty(meeting: false),
             noMatch: TodoList.noMatch, failure: model.failure,
-            paging: model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } }
+            paging: model.paging
         ) {
             TodoList(model: model)
         }

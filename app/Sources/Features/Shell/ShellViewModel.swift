@@ -16,19 +16,13 @@ public final class ShellViewModel {
     public var destination: Destination? = .newChat
     /// The ⌘K palette, while it is open.
     public private(set) var search: SearchViewModel?
-    public private(set) var history: [SessionItem] = []
-    public private(set) var hasMoreHistory = true
-    public private(set) var isLoadingHistory = false
-    /// The next page of history is loading (the sidebar shows placeholder rows under the list).
-    public private(set) var isLoadingMoreHistory = false
-    public private(set) var historyError: ClientError?
-
+    /// Recents: meetings and chats, newest first, a page at a time.
+    private let recents: PagedList<SessionItem, ItemCursor, Void>
+    public var history: [SessionItem] { recents.items }
     /// Where Recents stand, for the sidebar's `PhasedList`.
-    public var historyPhase: ListPhase {
-        if isLoadingMoreHistory { return .loadingMore }
-        if history.isEmpty { return isLoadingHistory ? .firstLoad : .empty }
-        return .loaded
-    }
+    public var historyPhase: ListPhase { recents.phase() }
+    /// Recents page in as the sidebar scrolls.
+    public var historyPaging: Paging { recents.paging() }
     public private(set) var recorder: RecorderState = .idle
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
@@ -55,7 +49,6 @@ public final class ShellViewModel {
     /// Upcoming is offered: this Mac reads calendars and the Calendar integration is on (it follows the switch).
     public private(set) var showsUpcoming = false
 
-    private static let pageSize = 50
     private var listening: Task<Void, Never>?
     /// Chats kept while the window runs, so leaving and coming back keeps a streaming reply.
     private var chats: [String: ChatViewModel] = [:]
@@ -76,6 +69,10 @@ public final class ShellViewModel {
         self.appName = appName
         self.system = system
         capabilities = client.capabilities()
+        recents = PagedList(failure: String(localized: "Recents couldn't load")) { after, limit in
+            let items = try await client.listItems(before: after, limit: limit, filter: ItemFilter())
+            return .resuming(items, limit: limit, cursor: \.cursor)
+        }
         voice = VoiceViewModel(client: client, system: system, inserter: inserter)
         dictations = DictationsViewModel(client: client)
         knowledge = KnowledgeViewModel(client: client)
@@ -370,13 +367,6 @@ public final class ShellViewModel {
 
     // MARK: History
 
-    public func loadMoreHistory() async {
-        guard hasMoreHistory, !isLoadingHistory else { return }
-        isLoadingMoreHistory = true
-        defer { isLoadingMoreHistory = false }
-        await loadHistory(after: history.last?.cursor, replacing: false)
-    }
-
     public func rename(_ item: SessionItem, to title: String) async {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
@@ -385,7 +375,7 @@ public final class ShellViewModel {
             case .meeting(let meeting): try await client.renameMeeting(id: meeting.id, title: title)
             case .chat(let chat): try await client.renameChat(id: chat.id, title: title)
             }
-            await reloadHistory()
+            recents.update(item.id) { $0 = $0.renamed(title) }
         } catch let error as ClientError {
             notice = error
         } catch {}
@@ -395,7 +385,7 @@ public final class ShellViewModel {
     /// it is open.
     public func delete(_ item: SessionItem) async {
         if isOpen(item) { destination = .newChat }
-        history.removeAll { $0.id == item.id }
+        recents.remove { $0.id == item.id }
         do {
             switch item {
             case .meeting(let meeting): try await client.deleteMeeting(id: meeting.id)
@@ -415,22 +405,9 @@ public final class ShellViewModel {
         }
     }
 
+    /// Recents' first page again, the rows after it kept.
     func reloadHistory() async {
-        await loadHistory(after: nil, replacing: true)
-    }
-
-    private func loadHistory(after cursor: ItemCursor?, replacing: Bool) async {
-        isLoadingHistory = true
-        defer { isLoadingHistory = false }
-        let limit = replacing ? max(Self.pageSize, history.count) : Self.pageSize
-        do {
-            let page = try await client.listItems(before: cursor, limit: limit, filter: ItemFilter())
-            history = replacing ? page : history + page
-            hasMoreHistory = page.count == limit
-            historyError = nil
-        } catch let error as ClientError {
-            historyError = error
-        } catch {}
+        await recents.refresh()
     }
 
     /// Whether Upcoming is offered, from the Calendar switch; leaving it shows a new chat when the switch goes off.
@@ -448,12 +425,12 @@ public final class ShellViewModel {
             await reloadHistory()
         case .meetingDeleted(let id):
             if destination == .meeting(id: id) { destination = .newChat }
-            await reloadHistory()
+            recents.remove { $0.id == SessionItem.meetingId(id) }
         case .chatDeleted(let id):
             chats[id] = nil
             documentChats = documentChats.filter { $0.value.sessionId != id }
             if destination == .chat(id: id) { destination = .newChat }
-            await reloadHistory()
+            recents.remove { $0.id == SessionItem.chatId(id) }
         case .notificationAnswered(_, "open", let userInfo):
             // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`, `dictation:<id>`).
             let target = userInfo["open"]?.split(separator: ":", maxSplits: 1).map(String.init) ?? []

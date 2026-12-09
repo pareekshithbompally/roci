@@ -41,15 +41,16 @@ public struct KnowledgeView: View {
 
     @ViewBuilder private var content: some View {
         ListPage(
-            count: KnowledgeCopy.count(model.shown.count),
+            count: KnowledgeCopy.count(model.count, more: model.countIsPartial),
             filters: [
                 ListFilter(
-                    KnowledgeCopy.scopeLabel, selection: $model.scope,
-                    options: KnowledgeViewModel.Scope.allCases.map { ($0, KnowledgeCopy.scope($0)) })
+                    KnowledgeCopy.scopeLabel, selection: $model.show,
+                    options: KnowledgeShow.allCases.map { ($0, KnowledgeCopy.show($0)) })
             ],
             columns: Self.columns, phase: model.phase,
             empty: ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty),
-            noMatch: ListNote(KnowledgeCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure
+            noMatch: ListNote(KnowledgeCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
+            paging: model.paging
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {

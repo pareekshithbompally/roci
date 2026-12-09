@@ -405,8 +405,27 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.getGalleryItem(path: path).map(GalleryItem.init) }
     }
 
-    @concurrent public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {
-        try await ClientError.mapping { try await backend.listKnowledge(limit: UInt32(limit)).map(KnowledgeFile.init) }
+    @concurrent public func listKnowledge(show: KnowledgeShow, before: ItemCursor?, limit: Int) async throws
+        -> [KnowledgeFile]
+    {
+        try await ClientError.mapping {
+            try await backend.listKnowledge(show: show.bindings, before: before?.bindings, limit: UInt32(limit))
+                .map(KnowledgeFile.init)
+        }
+    }
+
+    @concurrent public func countKnowledge(show: KnowledgeShow) async throws -> Int {
+        try await ClientError.mapping { Int(try await backend.countKnowledge(show: show.bindings)) }
+    }
+
+    @concurrent public func searchKnowledge(query: String, show: KnowledgeShow, cursor: String?, limit: Int)
+        async throws -> KnowledgePage
+    {
+        try await ClientError.mapping {
+            KnowledgePage(
+                try await backend.searchKnowledge(
+                    query: query, show: show.bindings, cursor: cursor, limit: UInt32(limit)))
+        }
     }
 
     @concurrent public func getKnowledgeFile(path: String) async throws -> KnowledgeFile? {

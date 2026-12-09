@@ -8,38 +8,27 @@ import UI
 public final class GalleryViewModel {
     public typealias Day = DayGroup<GalleryItem>
 
-    /// How many items one page asks for.
-    static let pageSize = 60
+    typealias Items = PagedList<GalleryItem, ItemCursor, Int>
 
     private let client: any BackendClient
-    /// The folder shown; changing it loads that folder.
+    /// The folder shown; changing it shows that folder, its first page read again.
     public var kind: GalleryKind = .image {
         didSet {
             guard kind != oldValue else { return }
             selection.clear()
-            items = []
             Task { await load(nil) }
-            hasLoaded = false
-            Task { await reload() }
+            Task { await shown.refresh() }
         }
     }
-    public private(set) var items: [GalleryItem] = []
-    /// How many the folder holds.
-    public private(set) var total = 0
+    /// Each folder's items, newest first, a page at a time; each keeps its rows while the other shows.
+    private let images: Items
+    private let audio: Items
     /// The item the keys act on, and the recording whose details show.
     public private(set) var selection = ListSelection()
-    public private(set) var hasMore = false
-    private var hasLoaded = false
-    private var isLoading = false
-    private var isLoadingMore = false
-    /// Why the last page couldn't load.
-    private var loadFailure: String?
     /// The last failed action, over the folder.
     public var failure: String?
     /// Asked before it's deleted.
     public var deleting: GalleryItem?
-    /// Bumped by every reload, so a page that answers late for an older one is dropped.
-    private var generation = 0
     private var listening: Task<Void, Never>?
     /// Items opened that the loaded folder doesn't hold, by path.
     private var found: [String: GalleryItem] = [:]
@@ -49,17 +38,32 @@ public final class GalleryViewModel {
 
     public init(client: any BackendClient) {
         self.client = client
+        images = Self.folder(.image, client: client)
+        audio = Self.folder(.audio, client: client)
     }
 
+    /// A folder's pages, newest first; the first brings how many it holds.
+    private static func folder(_ kind: GalleryKind, client: any BackendClient) -> Items {
+        Items(failure: GalleryCopy.loadFailed) { after, limit in
+            let items = try await client.listGallery(kind: kind, before: after, limit: limit)
+            let total = after == nil ? try await client.countGallery(kind: kind) : nil
+            return .resuming(items, limit: limit, summary: total, cursor: \.cursor)
+        }
+    }
+
+    private var shown: Items {
+        switch kind {
+        case .image: images
+        case .audio: audio
+        }
+    }
+
+    public var items: [GalleryItem] { shown.items }
+    /// How many the folder holds.
+    public var total: Int { shown.summary ?? 0 }
     public var days: [Day] { Day.group(items, by: \.createdAt) }
-
-    public var phase: ListPhase {
-        if let loadFailure { return .failed(loadFailure) }
-        if !hasLoaded { return .firstLoad }
-        if isLoadingMore { return .loadingMore }
-        if items.isEmpty { return .empty }
-        return isLoading ? .refreshing : .loaded
-    }
+    public var phase: ListPhase { shown.phase() }
+    public var paging: Paging { shown.paging() }
 
     public func item(id: String) -> GalleryItem? { items.first { $0.id == id } }
 
@@ -82,7 +86,7 @@ public final class GalleryViewModel {
     /// The tile's picture: the preview written beside the image when there is one, else the image.
     public func tileURL(_ item: GalleryItem) -> URL { client.fileURL(path: item.previewPath ?? item.path) }
 
-    /// Loads the first page, then reloads when a kept file is added or deleted, or a chat goes with its images.
+    /// Loads the first page, then follows kept files added or deleted, and chats deleted with their files.
     public func load() async {
         await reload()
         guard listening == nil else { return }
@@ -90,46 +94,24 @@ public final class GalleryViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .assetsChanged, .chatDeleted: await self?.reload()
+                case .assetsChanged: await self?.reload()
+                case .chatDeleted(let id): await self?.dropChat(id)
                 default: break
                 }
             }
         }
     }
 
-    /// The first pages again, as many items as are shown.
+    /// The shown folder's first page again, the rows after it kept.
     func reload() async {
-        await fetch(after: nil)
+        await shown.refresh()
     }
 
-    /// The next page, while there is one and none is loading.
-    public func loadMore() async {
-        guard hasMore, !isLoading, let last = items.last else { return }
-        await fetch(after: last.cursor)
-    }
-
-    private func fetch(after cursor: ItemCursor?) async {
-        generation += 1
-        let current = generation
-        let kind = kind
-        let limit = cursor == nil ? max(Self.pageSize, items.count) : Self.pageSize
-        isLoading = true
-        isLoadingMore = cursor != nil
-        do {
-            let page = try await client.listGallery(kind: kind, before: cursor, limit: limit)
-            let count = cursor == nil ? try await client.countGallery(kind: kind) : total
-            guard current == generation else { return }
-            items = cursor == nil ? page : items + page
-            total = count
-            hasMore = page.count == limit
-            loadFailure = nil
-        } catch {
-            guard current == generation else { return }
-            loadFailure = GalleryCopy.loadFailed
-        }
-        hasLoaded = true
-        isLoading = false
-        isLoadingMore = false
+    /// A chat gone with its files: out of both folders at once, then the count read again.
+    private func dropChat(_ id: String) async {
+        images.remove { $0.chatId == id }
+        audio.remove { $0.chatId == id }
+        await reload()
     }
 
     public func select(_ id: String) { selection.select(id) }
@@ -183,8 +165,7 @@ public final class GalleryViewModel {
     public func confirmDelete() async {
         guard let item = deleting else { return }
         deleting = nil
-        items.removeAll { $0.id == item.id }
-        total = max(total - 1, 0)
+        shown.remove { $0.id == item.id }
         selection.forget(item.id)
         if loadedId == item.id { await load(nil) }
         do {

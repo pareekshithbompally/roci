@@ -68,18 +68,17 @@ use roci_core::{KeychainItem, Paths};
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 
+pub use approvals::{ApprovalRequest, ProposalAction, ProposalKind, ProposalView};
 pub use calendar::{UpcomingEvent, UpcomingWeek};
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use chat_attachments::{AttachItem, AttachOptions, AttachmentKind};
 pub use chat_parts::{ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
-pub use tool_activity::{ToolActivity, ToolArgument};
 pub use chat_tools::{BuiltInTool, ChatToolsMenu, McpServerTools, McpToolSwitch};
 pub use chat_usage::{ChatUsage, ContextLevel};
 pub use error::{ApiError, ApiResult};
-pub use approvals::{ApprovalRequest, ProposalAction, ProposalKind, ProposalView};
 pub use events::{ApiEvent, EventStream};
 pub use hex::HexSyncState;
-pub use library::GalleryEntry;
+pub use library::{GalleryEntry, KnowledgeHit, KnowledgePage};
 pub use logging::start_logging;
 pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
 pub use mcp_settings::{McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
@@ -96,6 +95,7 @@ pub use recording::RecordInput;
 pub use sessions::SessionItem;
 pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
+pub use tool_activity::{ToolActivity, ToolArgument};
 pub use transcription::{DictationItem, DictationLevelsStream, DictationPage};
 pub use usage::{
     PriceRow, PriceSource, UsageMeasure, UsageModelName, UsagePart, UsagePartPage, UsagePeriod, UsageReport,
@@ -109,7 +109,7 @@ pub mod types {
     pub use roci_core::library::assets::NewAsset;
     pub use roci_core::library::gallery::{GalleryItem, GalleryKind, ImageFacts};
     pub use roci_core::memories::MemoryInput;
-    pub use roci_core::search::{MatchReport, MatchStrength, SearchHit, SourceState, assess_match};
+    pub use roci_core::search::{KnowledgeShow, MatchReport, MatchStrength, SearchHit, SourceState, assess_match};
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
     pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
     pub use roci_core::settings::general::GeneralChange;
@@ -310,7 +310,13 @@ impl Backend {
         let meeting_reminders =
             meeting_reminders::MeetingReminders::start(&store, calendar.clone(), &notifications, &own_events);
         if call_detection {
-            call_offers::follow_call_offers(&store, &notifications, &own_events, meeting_reminders.clone(), &app_name);
+            call_offers::follow_call_offers(
+                &store,
+                &notifications,
+                &own_events,
+                meeting_reminders.clone(),
+                &app_name,
+            );
         }
         let todo_reminders = Arc::new(meetings::TodoReminders {
             store: store.clone(),

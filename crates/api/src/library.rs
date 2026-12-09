@@ -1,17 +1,35 @@
 //! The library: files the user gave the app (attached to chats or kept in Knowledge), images tools made, saved speech.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use roci_core::library::assets::{self, FILE_KIND, NewAsset, make_asset_path};
 use roci_core::library::gallery::{self, GalleryItem, GalleryKind};
 use roci_core::library::{self, AssetId};
 use roci_core::models::registry::images::{credit_image_model, list_image_model_options};
-use roci_core::search::{DocumentPages, KnowledgeFile, list_knowledge};
+use roci_core::search::{
+    DocumentPages, KnowledgeFile, KnowledgeShow, SearchKind, SearchParams, TextRange, count_knowledge,
+    get_knowledge_file, list_knowledge, list_knowledge_files, search_text,
+};
 use roci_core::sessions::items::ItemCursor;
 use roci_core::transcription::catalog::ModelCredit;
 use serde_json::{Value, json};
 
 use crate::{ApiError, ApiResult, Backend};
+
+/// A kept file a Knowledge search found, with the matched words in its name.
+#[derive(Debug, Clone)]
+pub struct KnowledgeHit {
+    pub file: KnowledgeFile,
+    pub name_ranges: Vec<TextRange>,
+}
+
+/// One page of a Knowledge search, and the cursor of the next (none at the end).
+#[derive(Debug, Clone, Default)]
+pub struct KnowledgePage {
+    pub hits: Vec<KnowledgeHit>,
+    pub next: Option<String>,
+}
 
 /// A Gallery item as the Gallery shows it: its stored item and, for an image, the credit for the model that made it.
 #[derive(Debug)]
@@ -87,21 +105,66 @@ impl Backend {
             .await?)
     }
 
-    /// The files kept in Knowledge with their index state, newest first, at most `limit`.
-    pub async fn list_knowledge(&self, limit: u32) -> ApiResult<Vec<KnowledgeFile>> {
+    /// One page of the files kept in Knowledge that `show` picks, with their index state, newest first, after `before`.
+    pub async fn list_knowledge(
+        &self,
+        show: KnowledgeShow,
+        before: Option<ItemCursor>,
+        limit: u32,
+    ) -> ApiResult<Vec<KnowledgeFile>> {
         Ok(self
             .store()
-            .run_blocking(move |conn| list_knowledge(conn, None, limit))
+            .run_blocking(move |conn| list_knowledge(conn, show, before.as_ref(), limit))
+            .await?)
+    }
+
+    /// How many files `show` picks.
+    pub async fn count_knowledge(&self, show: KnowledgeShow) -> ApiResult<i64> {
+        Ok(self
+            .store()
+            .run_blocking(move |conn| count_knowledge(conn, show))
+            .await?)
+    }
+
+    /// One page of the kept files matching `query` that `show` picks, best first, as rows with their matched words.
+    pub async fn search_knowledge(
+        &self,
+        query: String,
+        show: KnowledgeShow,
+        cursor: Option<String>,
+        limit: u32,
+    ) -> ApiResult<KnowledgePage> {
+        let params = SearchParams {
+            query,
+            kinds: vec![SearchKind::File],
+            cursor,
+            limit,
+        };
+        Ok(self
+            .store()
+            .run_blocking(move |conn| {
+                let page = search_text(conn, &params)?;
+                let ids: Vec<String> = page.hits.iter().map(|hit| hit.id.clone()).collect();
+                let mut ranges: HashMap<String, Vec<TextRange>> =
+                    page.hits.into_iter().map(|hit| (hit.id, hit.title_ranges)).collect();
+                let hits = list_knowledge_files(conn, show, &ids)?
+                    .into_iter()
+                    .map(|file| KnowledgeHit {
+                        name_ranges: ranges.remove(&file.id).unwrap_or_default(),
+                        file,
+                    })
+                    .collect();
+                Ok(KnowledgePage { hits, next: page.next })
+            })
             .await?)
     }
 
     /// The file kept in Knowledge at `path`, however old; `None` when it isn't kept.
     pub async fn get_knowledge_file(&self, path: String) -> ApiResult<Option<KnowledgeFile>> {
-        let mut found = self
+        Ok(self
             .store()
-            .run_blocking(move |conn| list_knowledge(conn, Some(&path), 1))
-            .await?;
-        Ok(found.pop())
+            .run_blocking(move |conn| get_knowledge_file(conn, &path))
+            .await?)
     }
 
     /// Whether a file is still kept; a chat shows "removed" where it isn't.

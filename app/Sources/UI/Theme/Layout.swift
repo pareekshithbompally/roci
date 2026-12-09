@@ -150,4 +150,6 @@ public enum Layout {
     public static let loadMoreDistance: CGFloat = 200
     /// Placeholder rows shown while a list's next page loads (the old app's three).
     public static let placeholderRows = 3
+    /// Tiles standing in for a grid's loading page (`PlaceholderTiles`): two rows of the widest grid.
+    public static let placeholderTiles = 12
 }

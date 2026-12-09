@@ -175,9 +175,38 @@ impl Backend {
         Ok(self.inner.count_gallery(kind.into()).await?)
     }
 
-    /// The files kept in Knowledge with their index state, newest first, at most `limit`.
-    pub async fn list_knowledge(&self, limit: u32) -> Result<Vec<KnowledgeFile>, ApiError> {
-        Ok(convert_all(self.inner.list_knowledge(limit).await?))
+    /// One page of the files kept in Knowledge that `show` picks, newest first, after `before`.
+    pub async fn list_knowledge(
+        &self,
+        show: KnowledgeShow,
+        before: Option<ItemCursor>,
+        limit: u32,
+    ) -> Result<Vec<KnowledgeFile>, ApiError> {
+        Ok(convert_all(
+            self.inner
+                .list_knowledge(show.into(), before.map(Into::into), limit)
+                .await?,
+        ))
+    }
+
+    /// How many files `show` picks.
+    pub async fn count_knowledge(&self, show: KnowledgeShow) -> Result<i64, ApiError> {
+        Ok(self.inner.count_knowledge(show.into()).await?)
+    }
+
+    /// One page of the kept files matching `query` that `show` picks, best first, with their matched words.
+    pub async fn search_knowledge(
+        &self,
+        query: String,
+        show: KnowledgeShow,
+        cursor: Option<String>,
+        limit: u32,
+    ) -> Result<KnowledgePage, ApiError> {
+        Ok(self
+            .inner
+            .search_knowledge(query, show.into(), cursor, limit)
+            .await?
+            .into())
     }
 
     /// The file kept in Knowledge at `path`; none when it isn't kept.

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Rows standing in for content that is loading (a list's next page): Apple's placeholder redaction of a `Row`, still
-/// grey bars, no animation (docs/design-system.md §5).
+/// Rows standing in for a loading page: Apple's placeholder redaction of a `Row`, the kit's shimmer crossing the bars.
 public struct PlaceholderRows: View {
     private let count: Int
 
@@ -14,6 +13,7 @@ public struct PlaceholderRows: View {
             Row(Self.sample, systemImage: Self.sampleSymbol)
         }
         .redacted(reason: .placeholder)
+        .shimmering()
         .accessibilityLabel(Text("Loading"))
     }
 

@@ -125,7 +125,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
 | State | When | What shows | Motion |
 |---|---|---|---|
-| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; content in its real layout as Apple's placeholder redaction, control values hidden (`SettingsRow`), lists as `SettingsPlaceholderRows` / `PlaceholderRows`; not interactive | None (placeholders hold still; no spinner under a second) |
+| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; content in its real layout as Apple's placeholder redaction, control values hidden (`SettingsRow`), lists as `SettingsPlaceholderRows` / `PlaceholderRows` (grids `PlaceholderTiles`); not interactive | The kit's shimmer crosses the placeholders (`shimmering()`, still under Reduce Motion); no spinner |
 | 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One crossfade, placeholders → content (standard). The two are separate layers, so no control animates from a default to its value |
 | 2: reload | The screen shows again, a refresh or an event, same session | The content stays | None: values change in place |
 | User change | A switch, menu, add or remove | The control's own system animation | System's |

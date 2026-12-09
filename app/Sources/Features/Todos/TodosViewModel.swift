@@ -13,30 +13,31 @@ public final class TodosViewModel {
         public var id: TodoSection { section }
     }
 
-    /// How many to-dos one page asks for.
-    static let pageSize = 100
+    /// How many to-dos the search and filter find (`total`), and how many are open and done whatever they are.
+    public struct Counts: Sendable {
+        public let total: Int
+        public let open: Int
+        public let done: Int
+    }
+
+    typealias Rows = PagedList<TodoItem, Int, Counts>
+
     /// Meetings the form's picker offers, newest first.
     static let meetingChoices = 30
 
     private let client: any BackendClient
     /// The one meeting this list shows (a meeting page's To-dos); nil shows every to-do.
     let meetingId: String?
-    public private(set) var items: [TodoItem] = []
-    public private(set) var total = 0
-    public private(set) var openCount = 0
-    public private(set) var doneCount = 0
+    /// The to-dos the search and filter find, in Rust's order, a page at a time.
+    private let list: Rows
     public var query = "" {
         didSet { if query != oldValue { scheduleReload() } }
     }
     public var show = TodoShow.all {
-        didSet { if show != oldValue { Task { await reload() } } }
+        didSet { if show != oldValue { Task { await reopen() } } }
     }
     /// The row the keys act on, and the one whose details show.
     public private(set) var selection = ListSelection()
-    private var hasLoaded = false
-    private var isLoading = true
-    private var isLoadingMore = false
-    private var loadFailure: String?
     /// The last failed action, over the list.
     public var failure: String?
     /// Asked before it's deleted.
@@ -49,36 +50,47 @@ public final class TodosViewModel {
     public var onFormOpen: (() -> Void)?
     /// The meetings the form can file a to-do under (id, title).
     public private(set) var meetings: [(id: String, title: String)] = []
-    private var generation = 0
     private var pending: Task<Void, Never>?
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient, meetingId: String? = nil) {
         self.client = client
         self.meetingId = meetingId
+        list = Rows(
+            failure: TodosCopy.loadFailed, fetch: Self.pages(client, query: "", show: .all, meetingId: meetingId))
     }
 
-    public var groups: [Group] {
-        var groups: [Group] = []
-        for item in items {
-            if let last = groups.last, last.section == item.section {
-                groups[groups.count - 1] = Group(section: last.section, items: last.items + [item])
-            } else {
-                groups.append(Group(section: item.section, items: [item]))
-            }
+    /// Pages of the to-dos matching `query` and `show`, by offset; each brings the open and done counts.
+    private static func pages(_ client: any BackendClient, query: String, show: TodoShow, meetingId: String?)
+        -> Rows.Fetch
+    {
+        { after, limit in
+            let offset = after ?? 0
+            let page = try await client.listTodos(
+                query: query, show: show, meetingId: meetingId, limit: limit, offset: offset)
+            let end = offset + page.items.count
+            return .init(
+                items: page.items, next: end < page.total ? end : nil,
+                summary: Counts(total: page.total, open: page.open, done: page.done))
         }
-        return groups
     }
 
-    public var phase: ListPhase {
-        if let loadFailure { return .failed(loadFailure) }
-        if !hasLoaded { return .firstLoad }
-        if isLoadingMore { return .loadingMore }
-        if items.isEmpty { return openCount + doneCount == 0 && query.isEmpty ? .empty : .noMatch }
-        return isLoading ? .refreshing : .loaded
+    public var items: [TodoItem] { list.items }
+    public var total: Int { list.summary?.total ?? 0 }
+    public var openCount: Int { list.summary?.open ?? 0 }
+    public var doneCount: Int { list.summary?.done ?? 0 }
+
+    /// The rows under their sections, in Rust's section order.
+    public var groups: [Group] {
+        let bySection = Dictionary(grouping: items, by: \.section)
+        return TodoSection.allCases.compactMap { section in
+            bySection[section].map { Group(section: section, items: $0) }
+        }
     }
 
-    public var hasMore: Bool { items.count < total }
+    /// Finding nothing reads as no match once a to-do exists or a search is on.
+    public var phase: ListPhase { list.phase(matching: openCount + doneCount > 0 || !query.isEmpty) }
+    public var paging: Paging { list.paging(matching: openCount + doneCount > 0 || !query.isEmpty) }
 
     /// The ＋ panel is open (a binding for `floatingPanel`); opening it from the button starts a new to-do.
     public var isFormOpen: Bool {
@@ -96,44 +108,37 @@ public final class TodosViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .todosChanged, .lagged: await self?.reload()
+                case .todosChanged(let ids): await self?.changed(ids)
+                case .lagged: await self?.reload()
                 default: break
                 }
             }
         }
     }
 
-    /// The first pages again, as many rows as are shown.
+    /// The first page again, the rows after it kept.
     func reload() async {
-        await fetch(offset: 0, limit: max(Self.pageSize, items.count))
+        await list.refresh()
     }
 
     public func loadMore() async {
-        guard hasMore, !isLoading else { return }
-        await fetch(offset: items.count, limit: Self.pageSize)
+        await list.loadMore()
     }
 
-    private func fetch(offset: Int, limit: Int) async {
-        generation += 1
-        let current = generation
-        isLoading = true
-        isLoadingMore = offset > 0
-        do {
-            let page = try await client.listTodos(
-                query: query, show: show, meetingId: meetingId, limit: limit, offset: offset)
-            guard current == generation else { return }
-            items = offset == 0 ? page.items : items + page.items
-            total = page.total
-            openCount = page.open
-            doneCount = page.done
-            loadFailure = nil
-        } catch {
-            guard current == generation else { return }
-            loadFailure = TodosCopy.loadFailed
-        }
-        hasLoaded = true
-        isLoading = false
-        isLoadingMore = false
+    /// The list for the search and filter as they are now.
+    private func reopen() async {
+        await list.load(Self.pages(client, query: query, show: show, meetingId: meetingId))
+    }
+
+    /// To-dos changed: the first page again, and the changed rows further down read in place (gone ones dropped).
+    private func changed(_ ids: [String]) async {
+        await reload()
+        let first = Set(items.prefix(Paging.pageSize).map(\.id))
+        let later = ids.filter { id in !first.contains(id) && items.contains { $0.id == id } }
+        guard !later.isEmpty, let read = try? await client.getTodos(ids: later) else { return }
+        let fresh = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        list.remove { later.contains($0.id) && fresh[$0.id] == nil }
+        for item in read { list.update(item.id) { $0 = item } }
     }
 
     private func scheduleReload() {
@@ -141,7 +146,7 @@ public final class TodosViewModel {
         pending = Task { [weak self] in
             try? await Task.sleep(for: Motion.searchDebounce)
             guard !Task.isCancelled else { return }
-            await self?.reload()
+            await self?.reopen()
         }
     }
 
@@ -161,7 +166,7 @@ public final class TodosViewModel {
 
     /// Ticks a to-do done or open again at once; Rust's reload puts it in its section, a failure puts it back.
     public func setDone(_ item: TodoItem, _ done: Bool) async {
-        replace(item.id) {
+        list.update(item.id) {
             $0.completed = done
             if done { $0.reminder = nil }
         }
@@ -209,7 +214,7 @@ public final class TodosViewModel {
     public func confirmDelete() async {
         guard let item = deleting else { return }
         deleting = nil
-        items.removeAll { $0.id == item.id }
+        list.remove { $0.id == item.id }
         selection.forget(item.id)
         do {
             try await client.deleteTodo(id: item.id)
@@ -217,11 +222,6 @@ public final class TodosViewModel {
             failure = TodosCopy.deleteFailed
             await reload()
         }
-    }
-
-    private func replace(_ id: String, _ change: (inout TodoItem) -> Void) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        change(&items[index])
     }
 
     // MARK: The form

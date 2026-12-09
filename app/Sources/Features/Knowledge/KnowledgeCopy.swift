@@ -41,7 +41,9 @@ enum KnowledgeCopy {
     /// A fact the file doesn't have (a spreadsheet's pages).
     static let none = "—"
 
-    static func count(_ count: Int) -> String { String(localized: "\(count) files") }
+    static func count(_ count: Int, more: Bool) -> String {
+        more ? String(localized: "\(count)+ files") : String(localized: "\(count) files")
+    }
 
     /// What a file is: "Note", or its type as the Mac names it ("PDF document").
     static func kind(_ file: KnowledgeFile) -> String {
@@ -60,8 +62,8 @@ enum KnowledgeCopy {
         UTType(mimeType: mediaType)?.localizedDescription ?? String(localized: "File")
     }
 
-    static func scope(_ scope: KnowledgeViewModel.Scope) -> String {
-        switch scope {
+    static func show(_ show: KnowledgeShow) -> String {
+        switch show {
         case .all: String(localized: "All")
         case .documents: String(localized: "Documents")
         case .notes: String(localized: "Notes")

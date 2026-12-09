@@ -3,7 +3,7 @@
 use roci_core::library::{assets, gallery};
 use roci_core::search as core_search;
 
-use super::ModelCredit;
+use super::{ModelCredit, TextRange, convert_all};
 
 /// One Gallery folder.
 #[derive(Debug, Clone, Copy, uniffi::Enum)]
@@ -275,6 +275,56 @@ impl From<core_search::KnowledgeFile> for KnowledgeFile {
             added_at: file.added_at,
             state: file.state.map(Into::into),
             error: file.error,
+        }
+    }
+}
+
+/// Which kept files Knowledge shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum KnowledgeShow {
+    All,
+    Documents,
+    Notes,
+}
+
+impl From<KnowledgeShow> for core_search::KnowledgeShow {
+    fn from(show: KnowledgeShow) -> Self {
+        match show {
+            KnowledgeShow::All => Self::All,
+            KnowledgeShow::Documents => Self::Documents,
+            KnowledgeShow::Notes => Self::Notes,
+        }
+    }
+}
+
+/// A kept file a Knowledge search found, with the matched words in its name.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct KnowledgeHit {
+    pub file: KnowledgeFile,
+    pub name_ranges: Vec<TextRange>,
+}
+
+impl From<roci_api::KnowledgeHit> for KnowledgeHit {
+    fn from(hit: roci_api::KnowledgeHit) -> Self {
+        Self {
+            file: hit.file.into(),
+            name_ranges: convert_all(hit.name_ranges),
+        }
+    }
+}
+
+/// One page of a Knowledge search, and the cursor of the next (none at the end).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct KnowledgePage {
+    pub hits: Vec<KnowledgeHit>,
+    pub next: Option<String>,
+}
+
+impl From<roci_api::KnowledgePage> for KnowledgePage {
+    fn from(page: roci_api::KnowledgePage) -> Self {
+        Self {
+            hits: convert_all(page.hits),
+            next: page.next,
         }
     }
 }

@@ -32,4 +32,7 @@ public struct KnowledgeFile: Sendable, Hashable, Identifiable {
         self.state = state
         self.error = error
     }
+
+    /// Where the list resumes after this file.
+    public var cursor: ItemCursor { ItemCursor(at: addedAt, id: id) }
 }

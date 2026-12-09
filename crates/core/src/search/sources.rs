@@ -11,6 +11,7 @@ use serde::Serialize;
 use super::hybrid::encode_vector;
 use crate::Result;
 use crate::library::assets::{DOCUMENT, FILE_NAME, is_plain_text};
+use crate::sessions::items::ItemCursor;
 use crate::sessions::items::ItemKind;
 
 /// Where indexing a source stands.
@@ -217,34 +218,109 @@ pub struct KnowledgeFile {
     pub error: Option<String>,
 }
 
-/// The files kept in Knowledge, newest first, at most `limit`; only the one at `path` when given.
-pub fn list_knowledge(conn: &Connection, path: Option<&str>, limit: u32) -> Result<Vec<KnowledgeFile>> {
-    let sql = format!(
-        "SELECT a.id, a.path, {FILE_NAME}, COALESCE(json_extract(a.meta, '$.mediaType'), ''),
-                COALESCE(json_extract(a.meta, '$.note'), 0), a.created_at, s.state, s.error,
-                (SELECT MAX(c.page) FROM chunks c WHERE c.owner_kind = 'file' AND c.owner_id = a.id)
-         FROM assets a LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id
-         WHERE a.kind = 'file' AND a.kept = 1 AND (?1 IS NULL OR a.path = ?1)
-         ORDER BY a.created_at DESC, a.id DESC LIMIT ?2"
-    );
+/// Which kept files Knowledge shows: all of them, the documents you added, or the answers saved as notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KnowledgeShow {
+    #[default]
+    All,
+    Documents,
+    Notes,
+}
+
+impl KnowledgeShow {
+    /// The note flag its files have; None: any.
+    fn note(self) -> Option<bool> {
+        match self {
+            KnowledgeShow::All => None,
+            KnowledgeShow::Documents => Some(false),
+            KnowledgeShow::Notes => Some(true),
+        }
+    }
+}
+
+/// A kept file's row as Knowledge reads it (`a`: the asset, `s`: its index state).
+const KNOWLEDGE_ROW: &str = "SELECT a.id, a.path, a.name, a.media_type, a.note, a.created_at, s.state, s.error,
+        (SELECT MAX(c.page) FROM chunks c WHERE c.owner_kind = 'file' AND c.owner_id = a.id)
+     FROM knowledge a LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id";
+/// `query` over the kept files (`knowledge`), their name, type and note flag read out of `meta`.
+fn knowledge_sql(query: &str) -> String {
+    format!(
+        "WITH knowledge AS (
+            SELECT id, path, created_at, {FILE_NAME} AS name, COALESCE(json_extract(meta, '$.mediaType'), '') AS media_type,
+                   COALESCE(json_extract(meta, '$.note'), 0) AS note
+            FROM assets WHERE kind = 'file' AND kept = 1)
+         {query}"
+    )
+}
+
+fn read_knowledge_file(row: &rusqlite::Row) -> rusqlite::Result<KnowledgeFile> {
+    let media_type: String = row.get(3)?;
+    Ok(KnowledgeFile {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        name: row.get(2)?,
+        is_text: is_plain_text(&media_type),
+        media_type,
+        is_note: row.get(4)?,
+        added_at: row.get(5)?,
+        state: row.get::<_, Option<String>>(6)?.map(|s| SourceState::from_stored(&s)),
+        error: row.get(7)?,
+        pages: row.get(8)?,
+    })
+}
+
+/// One page of the files kept in Knowledge that `show` picks, newest first, after `before` (the last of the page before).
+pub fn list_knowledge(
+    conn: &Connection,
+    show: KnowledgeShow,
+    before: Option<&ItemCursor>,
+    limit: u32,
+) -> Result<Vec<KnowledgeFile>> {
+    let (at, id) = before.map_or((i64::MAX, String::new()), |c| (c.at, c.id.clone()));
+    let sql = knowledge_sql(&format!(
+        "{KNOWLEDGE_ROW} WHERE (?1 IS NULL OR a.note = ?1) AND (a.created_at < ?2 OR (a.created_at = ?2 AND a.id < ?3))
+         ORDER BY a.created_at DESC, a.id DESC LIMIT ?4"
+    ));
     Ok(conn
         .prepare(&sql)?
-        .query_map(rusqlite::params![path, limit], |row| {
-            let media_type: String = row.get(3)?;
-            Ok(KnowledgeFile {
-                id: row.get(0)?,
-                path: row.get(1)?,
-                name: row.get(2)?,
-                is_text: is_plain_text(&media_type),
-                media_type,
-                is_note: row.get(4)?,
-                added_at: row.get(5)?,
-                state: row.get::<_, Option<String>>(6)?.map(|s| SourceState::from_stored(&s)),
-                error: row.get(7)?,
-                pages: row.get(8)?,
-            })
-        })?
+        .query_map(rusqlite::params![show.note(), at, id, limit], read_knowledge_file)?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// How many files `show` picks (Knowledge's "24 files").
+pub fn count_knowledge(conn: &Connection, show: KnowledgeShow) -> Result<i64> {
+    Ok(conn.query_row(
+        &knowledge_sql("SELECT COUNT(*) FROM knowledge WHERE ?1 IS NULL OR note = ?1"),
+        [show.note()],
+        |row| row.get(0),
+    )?)
+}
+
+/// The kept file at `path`, however old; None when it isn't kept.
+pub fn get_knowledge_file(conn: &Connection, path: &str) -> Result<Option<KnowledgeFile>> {
+    Ok(conn
+        .query_row(
+            &knowledge_sql(&format!("{KNOWLEDGE_ROW} WHERE a.path = ?1")),
+            [path],
+            read_knowledge_file,
+        )
+        .optional()?)
+}
+
+/// The kept files with these ids that `show` picks, in `ids`' order (a search's hits as rows).
+pub fn list_knowledge_files(conn: &Connection, show: KnowledgeShow, ids: &[String]) -> Result<Vec<KnowledgeFile>> {
+    let sql = knowledge_sql(&format!(
+        "{KNOWLEDGE_ROW} WHERE a.id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR a.note = ?2)"
+    ));
+    let mut found: HashMap<String, KnowledgeFile> = conn
+        .prepare(&sql)?
+        .query_map(
+            rusqlite::params![serde_json::to_string(ids)?, show.note()],
+            read_knowledge_file,
+        )?
+        .map(|file| file.map(|file| (file.id.clone(), file)))
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids.iter().filter_map(|id| found.remove(id)).collect())
 }
 
 /// The mean of the source's piece vectors, made unit length; none when it has no vectors yet.
@@ -459,6 +535,51 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    /// Knowledge pages through Rust: Show picks documents or notes, a page resumes after its cursor, the count follows
+    /// Show, a file is found by path, and a search's hits come back as rows in the search's order.
+    #[test]
+    fn knowledge_pages_by_show_and_cursor() {
+        let conn = crate::meetings::open_test_db();
+        conn.execute_batch(
+            r#"INSERT INTO assets (id, kind, path, meta, created_at, kept) VALUES
+                 ('d1', 'file', 'assets/a.pdf', '{"name":"a.pdf","mediaType":"application/pdf"}', 3, 1),
+                 ('n1', 'file', 'assets/n.md', '{"name":"n.md","mediaType":"text/markdown","note":true}', 2, 1),
+                 ('d2', 'file', 'assets/b.pdf', '{"name":"b.pdf","mediaType":"application/pdf"}', 1, 1),
+                 ('x', 'file', 'assets/x.png', '{}', 4, 0);"#,
+        )
+        .unwrap();
+        let ids = |files: Vec<KnowledgeFile>| files.into_iter().map(|f| f.id).collect::<Vec<_>>();
+
+        assert_eq!(
+            ids(list_knowledge(&conn, KnowledgeShow::All, None, 10).unwrap()),
+            ["d1", "n1", "d2"]
+        );
+        assert_eq!(
+            ids(list_knowledge(&conn, KnowledgeShow::Notes, None, 10).unwrap()),
+            ["n1"]
+        );
+        let first = list_knowledge(&conn, KnowledgeShow::Documents, None, 1).unwrap();
+        let cursor = ItemCursor {
+            at: first[0].added_at,
+            id: first[0].id.clone(),
+        };
+        assert_eq!(
+            ids(list_knowledge(&conn, KnowledgeShow::Documents, Some(&cursor), 10).unwrap()),
+            ["d2"]
+        );
+        assert_eq!(count_knowledge(&conn, KnowledgeShow::Documents).unwrap(), 2);
+        assert_eq!(
+            get_knowledge_file(&conn, "assets/n.md").unwrap().map(|f| f.name),
+            Some("n.md".into())
+        );
+        let hits = ["d2".to_string(), "x".into(), "d1".into()];
+        assert_eq!(
+            ids(list_knowledge_files(&conn, KnowledgeShow::All, &hits).unwrap()),
+            ["d2", "d1"],
+            "kept only, in order"
+        );
     }
 
     #[test]

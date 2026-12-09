@@ -124,8 +124,12 @@ public protocol BackendClient: AnyObject, Sendable {
     func countGallery(kind: GalleryKind) async throws -> Int
     /// The Gallery item at app path `path` (an image a chat shows), however old; nil when it isn't one.
     func getGalleryItem(path: String) async throws -> GalleryItem?
-    /// The files kept in Knowledge with their index state, newest first, at most `limit`.
-    func listKnowledge(limit: Int) async throws -> [KnowledgeFile]
+    /// One page of the files kept in Knowledge that `show` picks, with their index state, newest first after `before`.
+    func listKnowledge(show: KnowledgeShow, before: ItemCursor?, limit: Int) async throws -> [KnowledgeFile]
+    /// How many kept files `show` picks.
+    func countKnowledge(show: KnowledgeShow) async throws -> Int
+    /// One page of the kept files matching `query` that `show` picks, best first, their names' matched words marked.
+    func searchKnowledge(query: String, show: KnowledgeShow, cursor: String?, limit: Int) async throws -> KnowledgePage
     /// The file kept in Knowledge at `path`; nil when it isn't kept.
     func getKnowledgeFile(path: String) async throws -> KnowledgeFile?
     func hasAsset(path: String) async throws -> Bool

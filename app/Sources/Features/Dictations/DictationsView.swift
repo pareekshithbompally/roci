@@ -34,7 +34,7 @@ public struct DictationsView: View {
             phase: model.phase,
             empty: ListNote(DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty),
             noMatch: ListNote(DictationsCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
-            paging: paging
+            paging: model.paging
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {
@@ -59,11 +59,6 @@ public struct DictationsView: View {
             return .handled
         }
         .onCopyCommand { model.selected?.dictation.map { [NSItemProvider(object: $0.text as NSString)] } ?? [] }
-    }
-
-    /// Dictations page in as the list scrolls.
-    private var paging: Paging {
-        model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } }
     }
 
     /// Words, then length, model and time.

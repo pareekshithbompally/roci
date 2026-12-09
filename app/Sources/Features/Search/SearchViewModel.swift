@@ -17,12 +17,10 @@ public final class SearchViewModel {
     public var query = "" {
         didSet { scheduleSearch() }
     }
-    public private(set) var hits: [TextHit] = []
-    public private(set) var isSearching = false
-    /// The next page of hits is loading.
-    public private(set) var isLoadingMore = false
-    private var next: String?
-    public private(set) var failure: ClientError?
+    /// The typed query's hits, a page at a time.
+    private let found: PagedList<TextHit, String, Void>
+    /// What is typed waits out the debounce; the rows shown are the last query's.
+    private var isWaiting = false
     /// The highlighted row, moved with ↑ and ↓.
     public var selection: PaletteItem.ID?
 
@@ -32,8 +30,6 @@ public final class SearchViewModel {
     private var pending: Task<Void, Never>?
 
     static let recentCount = 5
-    /// How many hits one page asks for.
-    static let pageSize = 20
     /// What the palette searches: everything with a place to open it.
     static let kinds: [SearchKind] = [.meeting, .chat, .dictation]
 
@@ -41,6 +37,7 @@ public final class SearchViewModel {
         self.client = client
         self.recents = recents
         self.commands = commands
+        found = PagedList(failure: String(localized: "Search couldn't run"))
         selection = groups.first?.items.first?.id
     }
 
@@ -58,22 +55,27 @@ public final class SearchViewModel {
         let matching = commands.filter { $0.title.lowercased().contains(text) }
         return [
             Group(title: String(localized: "Commands"), items: matching),
-            Group(title: String(localized: "Results"), items: hits.map(Self.item)),
+            Group(title: String(localized: "Results"), items: found.items.map(Self.item)),
         ].filter { !$0.items.isEmpty }
     }
 
     public var items: [PaletteItem] { groups.flatMap(\.items) }
 
-    /// Where the rows stand, for the palette's `PhasedList`.
+    private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Where the rows stand, for the palette's `PhasedList`: commands that match count as rows while hits load.
     public var phase: ListPhase {
-        if let failure { return .failed(failure.text) }
-        if isLoadingMore { return .loadingMore }
-        if isSearching { return .refreshing }
-        if items.isEmpty { return query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .empty : .noMatch }
-        return .loaded
+        guard !typed.isEmpty else { return items.isEmpty ? .empty : .loaded }
+        if isWaiting { return .refreshing }
+        let hits = found.phase(matching: true)
+        return hits == .noMatch && !items.isEmpty ? .loaded : hits
     }
 
-    public var hasMore: Bool { next != nil }
+    /// Hits are being read for what is typed (the field's spinner).
+    public var isSearching: Bool { phase == .refreshing }
+
+    /// Hits page in as the palette scrolls.
+    public var paging: Paging { found.paging(matching: true) }
 
     public var selected: PaletteItem? { items.first { $0.id == selection } ?? items.first }
 
@@ -87,16 +89,13 @@ public final class SearchViewModel {
 
     private func scheduleSearch() {
         pending?.cancel()
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        next = nil
+        let text = typed
         guard !text.isEmpty else {
-            hits = []
-            failure = nil
-            isSearching = false
+            isWaiting = false
             selection = items.first?.id
             return
         }
-        isSearching = true
+        isWaiting = true
         pending = Task { [weak self] in
             try? await Task.sleep(for: Motion.searchDebounce)
             guard !Task.isCancelled else { return }
@@ -105,33 +104,12 @@ public final class SearchViewModel {
     }
 
     func search(_ text: String) async {
-        defer { isSearching = false }
-        do {
-            let page = try await client.search(query: text, kinds: Self.kinds, cursor: nil, limit: Self.pageSize)
-            guard text == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-            hits = page.hits
-            next = page.next
-            failure = nil
-        } catch let error as ClientError {
-            failure = error
-        } catch {}
+        isWaiting = false
+        await found.load { [client] after, limit in
+            let page = try await client.search(query: text, kinds: Self.kinds, cursor: after, limit: limit)
+            return .init(items: page.hits, next: page.next)
+        }
         selection = items.first?.id
-    }
-
-    /// The next page of hits, while there is one and none is loading.
-    public func loadMore() async {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let cursor = next, !isSearching, !isLoadingMore else { return }
-        isLoadingMore = true
-        defer { isLoadingMore = false }
-        do {
-            let page = try await client.search(query: text, kinds: Self.kinds, cursor: cursor, limit: Self.pageSize)
-            guard text == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-            hits += page.hits
-            next = page.next
-        } catch let error as ClientError {
-            failure = error
-        } catch {}
     }
 
     private static func item(_ session: SessionItem) -> PaletteItem {

@@ -915,12 +915,38 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.gallery.values.first { $0.path == path } }
     }
 
-    public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {
+    public func listKnowledge(show: KnowledgeShow, before: ItemCursor?, limit: Int) async throws -> [KnowledgeFile] {
         try enter()
         return store.withLock { state in
-            state.assets.values.filter { $0.kind == "file" }.sorted { $0.createdAt > $1.createdAt }
-                .prefix(limit).map(Self.knowledgeFile)
+            Self.knowledgeFiles(state, show: show)
+                .filter { file in before.map { (file.addedAt, file.id) < ($0.at, $0.id) } ?? true }
+                .prefix(limit).map { $0 }
         }
+    }
+
+    public func countKnowledge(show: KnowledgeShow) async throws -> Int {
+        try enter()
+        return store.withLock { Self.knowledgeFiles($0, show: show).count }
+    }
+
+    public func searchKnowledge(query: String, show: KnowledgeShow, cursor: String?, limit: Int) async throws
+        -> KnowledgePage
+    {
+        try enter()
+        let files = store.withLock { Self.knowledgeFiles($0, show: show) }
+        let sources = files.map { MockSearch.Source(kind: .file, id: $0.id, title: $0.name, text: "", at: $0.addedAt) }
+        let page = MockSearch.search(sources, query: query, kinds: [.file], cursor: cursor, limit: limit)
+        let byId = Dictionary(files.map { ($0.id, $0) }) { first, _ in first }
+        return KnowledgePage(
+            hits: page.hits.compactMap { hit in byId[hit.id].map { KnowledgeHit(file: $0, nameRanges: hit.titleRanges) }
+            },
+            next: page.next)
+    }
+
+    /// The kept files `show` picks, newest first.
+    private static func knowledgeFiles(_ state: MockState, show: KnowledgeShow) -> [KnowledgeFile] {
+        state.assets.values.filter { $0.kind == "file" }.map(knowledgeFile).filter(show.picks)
+            .sorted { ($0.addedAt, $0.id) > ($1.addedAt, $1.id) }
     }
 
     public func getKnowledgeFile(path: String) async throws -> KnowledgeFile? {

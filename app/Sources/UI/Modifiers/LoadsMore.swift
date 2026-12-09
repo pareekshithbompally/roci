@@ -2,6 +2,9 @@ import SwiftUI
 
 /// A list that loads in pages: whether there is more, whether a page is loading, and how to ask for the next one.
 public struct Paging {
+    /// How many rows one page reads, on every paged list.
+    public static let pageSize = 30
+
     public let hasMore: Bool
     public let isLoading: Bool
     public let loadMore: () -> Void

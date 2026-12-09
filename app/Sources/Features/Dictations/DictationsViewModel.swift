@@ -21,70 +21,47 @@ public final class DictationsViewModel {
 
     /// A day's rows, newest first.
     public typealias Day = DayGroup<Entry>
-
-    /// How many dictations or hits one page asks for.
-    static let pageSize = 50
+    typealias Rows = PagedList<Entry, String, Void>
 
     private let client: any BackendClient
-    public private(set) var dictations: [Dictation] = []
-    public private(set) var hits: [TextHit] = []
+    /// Every dictation, newest first, a page at a time; kept while searching so clearing the search shows it at once.
+    let listed: Rows
+    /// The shown query's hits, a page at a time.
+    let found: Rows
     public var query = "" {
         didSet { if query != oldValue { scheduleSearch() } }
     }
     /// The row the keys act on, and the one whose details show.
     public private(set) var selection = ListSelection()
-    /// A page is loading (the first one until `load` ends).
-    public private(set) var isLoading = true
-    /// The first page has answered once; until then the list shows placeholders.
-    private var hasLoaded = false
-    /// The next page is loading (placeholder rows under the rows).
-    private var isLoadingMore = false
-    /// The query whose rows are shown: kept until a new query's first page replaces them.
-    private var shownText = ""
-    /// Why the last page couldn't load.
-    public private(set) var loadFailure: String?
+    /// The query whose hits `found` holds; empty: the dictations show.
+    private var searched = ""
     /// The last failed action, over the list.
     public var failure: String?
     /// Asked before it's deleted.
     public var deleting: Entry?
-    private var listNext: String?
-    private var searchNext: String?
-    /// Bumped by every reload, so a page that answers late for an older one is dropped.
-    private var generation = 0
     /// The search waiting out the debounce.
     private(set) var pending: Task<Void, Never>?
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient) {
         self.client = client
+        listed = Rows(failure: DictationsCopy.loadFailed) { after, limit in
+            let page = try await client.listDictations(cursor: after, limit: limit)
+            return .init(items: page.items.map(Entry.init(listed:)), next: page.next)
+        }
+        found = Rows(failure: DictationsCopy.loadFailed)
     }
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isSearching: Bool { !shownText.isEmpty }
+    private var isSearching: Bool { !searched.isEmpty }
+    private var shown: Rows { isSearching ? found : listed }
 
     /// The rows shown: the shown query's hits, else the dictations.
-    public var entries: [Entry] {
-        guard isSearching else {
-            return dictations.map { Entry(id: $0.id, text: $0.text, ranges: [], at: $0.createdAt, dictation: $0) }
-        }
-        return hits.map { hit in
-            Entry(
-                id: hit.id, text: hit.excerpt, ranges: hit.ranges.map { $0.start..<$0.end }, at: hit.at,
-                dictation: dictations.first { $0.id == hit.id })
-        }
-    }
-
+    public var entries: [Entry] { shown.items }
     public var days: [Day] { Day.group(entries, by: \.at) }
-
-    public var phase: ListPhase {
-        if let loadFailure { return .failed(loadFailure) }
-        if !hasLoaded { return .firstLoad }
-        if isLoadingMore { return .loadingMore }
-        if entries.isEmpty { return isSearching ? .noMatch : .empty }
-        return isLoading ? .refreshing : .loaded
-    }
-
-    public var hasMore: Bool { (isSearching ? searchNext : listNext) != nil }
+    public var phase: ListPhase { shown.phase(matching: isSearching) }
+    public var paging: Paging { shown.paging(matching: isSearching) }
+    public var hasMore: Bool { shown.hasMore }
 
     /// Loads the first page, then follows the dictations kept and deleted after.
     public func load() async {
@@ -94,72 +71,47 @@ public final class DictationsViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .dictationSaved, .dictationDeleted: await self?.reload()
+                case .dictationSaved: await self?.reload()
+                case .dictationDeleted(let id): self?.drop(id)
                 default: break
                 }
             }
         }
     }
 
-    /// The first pages again, as many rows as are shown, for the query as it is now.
+    /// The first page again for what is shown, the rows after it kept.
     func reload() async {
-        await fetch(after: nil)
+        await shown.refresh()
     }
 
     /// The next page, while there is one and none is loading.
     public func loadMore() async {
-        guard hasMore, !isLoading else { return }
-        await fetch(after: isSearching ? searchNext : listNext)
+        await shown.loadMore()
     }
 
-    private func fetch(after cursor: String?) async {
-        generation += 1
-        let current = generation
-        let text = searchText
-        let shown = text == shownText ? (text.isEmpty ? dictations.count : hits.count) : 0
-        let limit = cursor == nil ? max(Self.pageSize, shown) : Self.pageSize
-        isLoading = true
-        isLoadingMore = cursor != nil
-        do {
-            if text.isEmpty {
-                let page = try await client.listDictations(cursor: cursor, limit: limit)
-                guard current == generation else { return }
-                dictations = cursor == nil ? page.items : dictations + page.items
-                listNext = page.next
-            } else {
-                let page = try await client.search(query: text, kinds: [.dictation], cursor: cursor, limit: limit)
-                guard current == generation else { return }
-                hits = cursor == nil ? page.hits : hits + page.hits
-                searchNext = page.next
-            }
-            if cursor == nil { shownText = text }
-            loadFailure = nil
-        } catch {
-            guard current == generation else { return }
-            loadFailure = DictationsCopy.loadFailed
+    /// A search's hits, each with its dictation when that has been listed.
+    private func hits(for text: String) -> Rows.Fetch {
+        { [client, listed] after, limit in
+            let page = try await client.search(query: text, kinds: [.dictation], cursor: after, limit: limit)
+            let known = Dictionary(
+                listed.items.compactMap { entry in entry.dictation.map { (entry.id, $0) } },
+                uniquingKeysWith: { a, _ in a })
+            return .init(items: page.hits.map { Entry(hit: $0, dictation: known[$0.id]) }, next: page.next)
         }
-        hasLoaded = true
-        isLoading = false
-        isLoadingMore = false
     }
 
     private func scheduleSearch() {
         pending?.cancel()
-        guard !searchText.isEmpty else {
-            shownText = ""
-            hits = []
-            searchNext = nil
-            // The dictations are kept while searching, so clearing the search shows them at once.
-            generation += 1
-            isLoading = false
-            loadFailure = nil
+        let text = searchText
+        guard !text.isEmpty else {
+            searched = ""
             return
         }
-        isLoading = true
         pending = Task { [weak self] in
             try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled else { return }
-            await self?.reload()
+            guard !Task.isCancelled, let self else { return }
+            searched = text
+            await found.load(hits(for: text))
         }
     }
 
@@ -185,14 +137,31 @@ public final class DictationsViewModel {
     public func confirmDelete() async {
         guard let entry = deleting else { return }
         deleting = nil
-        dictations.removeAll { $0.id == entry.id }
-        hits.removeAll { $0.id == entry.id }
-        selection.forget(entry.id)
+        drop(entry.id)
         do {
             try await client.deleteDictation(id: entry.id)
         } catch {
             failure = DictationsCopy.deleteFailed
             await reload()
         }
+    }
+
+    /// A dictation gone: out of both lists and the selection, without a read.
+    private func drop(_ id: String) {
+        listed.remove { $0.id == id }
+        found.remove { $0.id == id }
+        selection.forget(id)
+    }
+}
+
+extension DictationsViewModel.Entry {
+    init(listed dictation: Dictation) {
+        self.init(id: dictation.id, text: dictation.text, ranges: [], at: dictation.createdAt, dictation: dictation)
+    }
+
+    init(hit: TextHit, dictation: Dictation?) {
+        self.init(
+            id: hit.id, text: hit.excerpt, ranges: hit.ranges.map { $0.start..<$0.end }, at: hit.at,
+            dictation: dictation)
     }
 }

@@ -50,17 +50,12 @@ public struct GalleryView: View {
         return ListNote(note.title, systemImage: "photo.on.rectangle", message: note.message)
     }
 
-    /// Items page in as the folder scrolls.
-    private var paging: Paging {
-        model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } }
-    }
-
     // MARK: Images
 
     private var images: some View {
         GridPage(
             count: GalleryCopy.count(model.total, kind: .image), phase: model.phase, empty: empty,
-            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: paging
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {
@@ -110,7 +105,7 @@ public struct GalleryView: View {
     private var recordings: some View {
         ListPage(
             count: GalleryCopy.count(model.total, kind: .audio), columns: nil, phase: model.phase, empty: empty,
-            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: paging
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {

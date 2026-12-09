@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Testing
+import UI
 
 @testable import Features
 
@@ -83,7 +84,7 @@ import Testing
     @Test func scrollingLoadsTheNextPageOnce() async {
         let client = MockClient()
         let now = Date()
-        let count = DictationsViewModel.pageSize + 1
+        let count = Paging.pageSize + 1
         client.update { state in
             for index in 0..<count {
                 let item = dictation("d\(index)", now.addingTimeInterval(-Double(index)))

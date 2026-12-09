@@ -100,7 +100,7 @@ public struct SearchView: View {
         }
         .frame(maxHeight: Layout.paletteHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .loadsMore(model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } })
+        .loadsMore(model.paging)
         .scrollEdgeFade()
     }
 
