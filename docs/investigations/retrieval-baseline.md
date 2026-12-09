@@ -56,3 +56,20 @@ They hit meetings and chats as well as documents.
 - Latency p95 33–45 ms. Core, AI and API tests pass (614).
 - Open, for phase 3: every no-answer query now returns passages, and the agent reads about 2,000 tokens per search.
   The reranker's top 3 and its no-answer check address both.
+
+## Phases 1–2 result: structure cuts (S) and contextual headers (C 2a)
+A new measure, Recall within a token budget, compares variants fairly when passage sizes change.
+
+| Search | Form | Recall@1 | Recall@5 | MRR | @500 tokens | @1,000 | @2,000 | Tokens for top 5 |
+|---|---|---|---|---|---|---|---|---|
+| A + B (committed before) | question | 0.54 | 0.93 | 0.75 | 0.54 | 0.79 | 0.90 | 2,018 |
+| + S: cut at headings | question | 0.46 | 0.83 | 0.65 | 0.80 | 0.90 | 0.92 | 481 |
+| + S + C: each piece headed "Document › Section" (kept) | question | **0.67** | 0.92 | **0.81** | **0.89** | **0.95** | 0.96 | **530** |
+| + S + C (kept) | keywords | 0.65 | 0.91 | 0.78 | 0.87 | 0.95 | 0.95 | 531 |
+
+- S alone loses paraphrases (small sections lose context) but finds far more per token; the header restores the
+  context: pronoun questions 0.85 → 1.00, paraphrase 0.83 → 0.70 (the one weak kind left, the reranker's target).
+- C 2b (a model-written line per piece) skipped: the on-device model isn't available to the CLI, and 2a already clears
+  its gate.
+- Limits: headings come from Markdown and text; a PDF or Word document arrives without heading marks, so its pieces are
+  headed by the document's name only.

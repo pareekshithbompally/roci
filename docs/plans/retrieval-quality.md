@@ -45,6 +45,9 @@ document.)
 Result: Recall@5 0.52 → 0.93 on questions, 0.50 → 0.90 on keywords (A: OR keyword leg, B: no floor; C, a per-document
 cap, dropped at -5 points). Every no-answer query now returns passages: phase 3 handles it.
 
+Phases 1–2 result: structure cuts and "Document › Section" headers kept: Recall@1 0.54 → 0.67, Recall within 1,000
+tokens 0.79 → 0.95, tokens for the top 5 2,018 → 530. Model-written headers (2b) skipped. Next: the reranker.
+
 ## Phase 1–3: each variant, run against the same queries on its own fresh data folder
 Gates, set before any work:
 | Variant | Kept only if |

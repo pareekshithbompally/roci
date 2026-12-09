@@ -40,7 +40,7 @@ const EMBED_BATCH: usize = 8;
 const QUERY_INSTRUCTION: &str =
     "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:";
 /// The indexer's version: raise it when how sources are read or split changes, and every library file is indexed again.
-const INDEXER_VERSION: i64 = 2;
+const INDEXER_VERSION: i64 = 3;
 /// A file read as PDF pages (the apps save every PDF with this type).
 const PDF_MEDIA_TYPE: &str = "application/pdf";
 /// Why a file with no text (a scan, an empty file) isn't ready.
@@ -309,6 +309,8 @@ enum Source {
 
 /// A library file's text: a PDF's pages, or any other document whole as one page.
 struct DocumentText {
+    /// Its name, which heads each of its pieces.
+    name: String,
     pages: Vec<String>,
     /// Its pieces' type: `page` for a PDF's, `text` for any other document's.
     kind: &'static str,
@@ -321,6 +323,7 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
         let bytes = std::fs::read(&path)
             .map_err(|e| Error::Io(std::io::Error::new(e.kind(), format!("{}: {e}", file.name))))?;
         return Ok(DocumentText {
+            name: file.name.clone(),
             pages: vec![String::from_utf8_lossy(&bytes).into_owned()],
             kind: "text",
         });
@@ -330,11 +333,13 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
     };
     Ok(if file.media_type == PDF_MEDIA_TYPE {
         DocumentText {
+            name: file.name.clone(),
             pages: reader.read_pdf_pages(&path)?,
             kind: "page",
         }
     } else {
         DocumentText {
+            name: file.name.clone(),
             pages: vec![reader.read_text(&path)?],
             kind: "text",
         }
@@ -349,7 +354,7 @@ fn split_source(source: Source) -> Result<Option<Vec<ChunkData>>> {
         Source::Chat(Some(lines)) => Some(split_chat(&lines)),
         Source::Dictation(Some(text)) => Some(split_dictation(&text)),
         Source::File(Some(text)) => {
-            let pieces = split_document(&text.pages, text.kind);
+            let pieces = split_document(&text.name, &text.pages, text.kind);
             if pieces.is_empty() {
                 return Err(Error::InvalidInput(NO_TEXT.into()));
             }
@@ -612,6 +617,7 @@ mod tests {
     #[test]
     fn a_file_with_no_text_is_not_ready_and_says_why() {
         let scan = DocumentText {
+            name: "scan.pdf".into(),
             pages: vec![String::new(), "  ".into()],
             kind: "page",
         };

@@ -18,6 +18,8 @@ use crate::eval::{check_embedder, seed_documents};
 const DEPTH: u32 = 10;
 /// The cuts Recall is reported at.
 const CUTS: [usize; 4] = [1, 3, 5, 10];
+/// The token budgets Recall is reported at: what the agent may read, however the passages are cut.
+const BUDGETS: [usize; 3] = [500, 1000, 2000];
 /// What the `find` tool returns by default: the cut whose tokens the agent would read.
 const FIND_DEFAULT: usize = 5;
 /// A rough token count from characters, the same for every variant.
@@ -162,6 +164,25 @@ fn summarize(scored: &[&Scored]) -> Value {
             .sum::<f64>()
             / n
     };
+    // Within a budget: the passages, best first, that fit in `budget` tokens (always the first).
+    let recall_within = |budget: usize| {
+        answered
+            .iter()
+            .map(|s| {
+                let mut spent = 0;
+                let fit = s
+                    .tokens
+                    .iter()
+                    .take_while(|t| {
+                        spent += **t;
+                        spent <= budget || spent == **t
+                    })
+                    .count();
+                s.ranks.iter().filter(|r| r.is_some_and(|r| r <= fit)).count() as f64 / s.ranks.len() as f64
+            })
+            .sum::<f64>()
+            / n
+    };
     let mrr = answered
         .iter()
         .map(|s| s.ranks.iter().flatten().min().map_or(0.0, |r| 1.0 / *r as f64))
@@ -194,6 +215,9 @@ fn summarize(scored: &[&Scored]) -> Value {
     let mut cuts = serde_json::Map::new();
     for k in CUTS {
         cuts.insert(format!("recall@{k}"), json!(round(recall(k))));
+    }
+    for budget in BUDGETS {
+        cuts.insert(format!("recall@{budget}_tokens"), json!(round(recall_within(budget))));
     }
     json!({
         "queries": answered.len(),

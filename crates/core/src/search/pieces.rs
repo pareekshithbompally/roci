@@ -1,6 +1,7 @@
 //! How meetings, chats, documents and dictations are split into search pieces: sentence pieces with overlap for long text, a
 //! meeting's title and summary as one piece and its notes and to-dos as another, a chat's turns (a long answer split like a
-//! transcript), a document page by page (each piece keeps its page), and a dictation like long text.
+//! transcript), a document page by page and section by section at its headings (each piece headed by where it sits and
+//! kept with its page), and a dictation like long text.
 
 use super::index::{ChatLine, ChunkData, MeetingText};
 
@@ -147,15 +148,78 @@ fn make_piece(index: usize, text: String, kind: &str, span: Option<&Span>) -> Ch
     }
 }
 
-/// A document's pieces: each page split like long text, every piece with its page (from 1) and where it sits on it. A
-/// file without pages (text, Markdown) is one page; pages with no text add nothing.
-pub fn split_document(pages: &[String], kind: &str) -> Vec<ChunkData> {
+/// A stretch of a page under one heading (the heading line and the text up to the next), where it starts on the page in
+/// characters, and the headings it sits under, outermost first, each with its level.
+struct Section<'a> {
+    text: &'a str,
+    start: usize,
+    headings: Vec<(usize, String)>,
+}
+
+/// A Markdown heading line's level and title (`## Pricing` is 2, "Pricing"); none for any other line.
+fn read_heading(line: &str) -> Option<(usize, String)> {
+    let line = line.trim();
+    let level = line.bytes().take_while(|b| *b == b'#').count();
+    let title = line[level..].strip_prefix(' ')?.trim();
+    ((1..=6).contains(&level) && !title.is_empty()).then(|| (level, title.to_owned()))
+}
+
+/// A page cut before each Markdown heading that follows text; a heading with nothing under it stays with the next
+/// section, and a page without headings is one section.
+fn split_sections(page: &str) -> Vec<Section<'_>> {
+    let mut sections = Vec::new();
+    let mut open: Vec<(usize, String)> = Vec::new();
+    let (mut from, mut at, mut has_text) = (0, 0, false);
+    let close = |from: usize, to: usize, open: &[(usize, String)]| Section {
+        text: &page[from..to],
+        start: count_chars(&page[..from]),
+        headings: open.to_vec(),
+    };
+    for line in page.split_inclusive('\n') {
+        if let Some((level, title)) = read_heading(line) {
+            if has_text {
+                sections.push(close(from, at, &open));
+                (from, has_text) = (at, false);
+            }
+            open.retain(|(outer, _)| *outer < level);
+            open.push((level, title));
+        } else if !line.trim().is_empty() {
+            has_text = true;
+        }
+        at += line.len();
+    }
+    sections.push(close(from, page.len(), &open));
+    sections
+}
+
+/// A piece's first line, naming where it is: the document (its `#` title, else its file's name) and the headings it sits
+/// under ("Travel policy › Hotels"), so a passage that says "it" still says what of.
+fn make_header(name: &str, headings: &[(usize, String)]) -> String {
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let titled = headings.first().is_some_and(|(level, _)| *level == 1);
+    let mut parts: Vec<&str> = if titled { Vec::new() } else { vec![stem] };
+    parts.extend(headings.iter().map(|(_, title)| title.as_str()));
+    parts.join(" › ")
+}
+
+/// A document's pieces: each page cut at its headings, each section split like long text, every piece headed by where
+/// it sits and kept with its page (from 1) and its place on it. A file without pages (text, Markdown) is one page; pages
+/// with no text add nothing.
+pub fn split_document(name: &str, pages: &[String], kind: &str) -> Vec<ChunkData> {
     let mut pieces = Vec::new();
-    for (number, text) in (1..).zip(pages) {
-        for span in split_long(text) {
-            let mut p = make_piece(pieces.len(), span.text.clone(), kind, Some(&span));
-            p.page = Some(number);
-            pieces.push(p);
+    for (number, page) in (1..).zip(pages) {
+        for section in split_sections(page) {
+            let header = make_header(name, &section.headings);
+            for span in split_long(section.text) {
+                let span = Span {
+                    text: format!("{header}\n{}", span.text),
+                    start: span.start + section.start,
+                    end: span.end + section.start,
+                };
+                let mut piece = make_piece(pieces.len(), span.text.clone(), kind, Some(&span));
+                piece.page = Some(number);
+                pieces.push(piece);
+            }
         }
     }
     pieces
@@ -322,7 +386,7 @@ mod tests {
     #[test]
     fn a_documents_pieces_keep_their_pages_and_a_blank_page_adds_nothing() {
         let long = "A sentence on the second page of the proposal. ".repeat(60);
-        let pieces = split_document(&["Pricing for Q3.".into(), String::new(), long], "page");
+        let pieces = split_document("Proposal.pdf", &["Pricing for Q3.".into(), String::new(), long], "page");
         assert_eq!(pieces[0].page, Some(1));
         assert!(
             pieces.len() > 2 && pieces[1..].iter().all(|p| p.page == Some(3)),
@@ -332,6 +396,28 @@ mod tests {
             pieces.iter().map(|p| p.chunk_index).collect::<Vec<_>>(),
             (0..pieces.len() as i32).collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn a_document_is_cut_at_its_headings_and_each_piece_says_where_it_sits() {
+        let page = "# Travel policy\n\n## Flights\nEconomy under six hours.\n\n## Hotels\nUp to 180 a night.\n";
+        let pieces = split_document("travel.md", &[page.into()], "text");
+        let texts: Vec<&str> = pieces.iter().map(|p| p.chunk_text.as_str()).collect();
+        assert_eq!(
+            texts,
+            vec![
+                "Travel policy › Flights\n# Travel policy\n\n## Flights\nEconomy under six hours.",
+                "Travel policy › Hotels\n## Hotels\nUp to 180 a night."
+            ],
+            "a bare heading joins the next section; the title isn't repeated as the file's name"
+        );
+        let start = pieces[1].start_pos.unwrap() as usize;
+        assert!(
+            page.chars().skip(start).collect::<String>().starts_with("## Hotels"),
+            "its place on the page"
+        );
+        let plain = split_document("notes.txt", &["No headings here.".into()], "text");
+        assert_eq!(plain[0].chunk_text, "notes\nNo headings here.");
     }
 
     #[test]
