@@ -102,6 +102,7 @@ pub use usage::{
 pub mod types {
     pub use roci_core::events::Event;
     pub use roci_core::library::assets::NewAsset;
+    pub use roci_core::library::gallery::{GalleryItem, GalleryKind, ImageFacts};
     pub use roci_core::memories::MemoryInput;
     pub use roci_core::search::{MatchReport, MatchStrength, SearchHit, SourceState, assess_match};
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};

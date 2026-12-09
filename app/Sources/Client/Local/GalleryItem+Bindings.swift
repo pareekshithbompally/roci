@@ -1,0 +1,36 @@
+import Bindings
+import Foundation
+
+extension GalleryKind {
+    init(_ value: Bindings.GalleryKind) {
+        switch value {
+        case .image: self = .image
+        case .speech: self = .speech
+        }
+    }
+
+    var bindings: Bindings.GalleryKind {
+        switch self {
+        case .image: .image
+        case .speech: .speech
+        }
+    }
+}
+
+extension GalleryItem {
+    init(_ value: Bindings.GalleryItem) {
+        self.init(
+            id: value.id,
+            kind: GalleryKind(value.kind),
+            path: value.path,
+            previewPath: value.previewPath,
+            chatId: value.chatId,
+            durationSeconds: value.durationSeconds,
+            createdAt: Date(unixMs: value.createdAt),
+            image: value.image.map {
+                ImageFacts(prompt: $0.prompt, provider: $0.provider, model: $0.model, aspectRatio: $0.aspectRatio)
+            },
+            text: value.text
+        )
+    }
+}

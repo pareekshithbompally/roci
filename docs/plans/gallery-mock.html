@@ -1,0 +1,129 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Gallery mock v1</title><style>
+:root{--page:#FFFFFF;--sidebar:#F6F6F6;--raised:#FAFAFA;--layer2:#F2F2F2;--text1:#161616;--text2:#5C5C5C;--text3:#808080;
+--hair:rgba(0,0,0,.10);--hover:rgba(0,0,0,.04);--pressed:rgba(0,0,0,.08);--copper:#B4532A;--fail:#F1484F;}
+@media (prefers-color-scheme: dark){:root{--page:#161616;--sidebar:#080808;--raised:#242424;--layer2:#2E2E2E;--text1:#FAFAFA;
+--text2:#AEAEAE;--text3:#808080;--hair:rgba(255,255,255,.10);--hover:rgba(255,255,255,.06);--pressed:rgba(255,255,255,.10);--copper:#E39B4A;--fail:#F17471;}}
+*{box-sizing:border-box}
+body{margin:0;padding:32px;font:13px/16px -apple-system,"SF Pro Text",sans-serif;color:var(--text1);background:var(--sidebar);
+display:flex;flex-direction:column;gap:40px;align-items:center}
+h1.cap{font-size:12px;color:var(--text3);font-weight:500;margin:0 0 8px;letter-spacing:.02em;text-transform:uppercase}
+.win{width:1180px;height:680px;border-radius:12px;overflow:hidden;display:flex;background:var(--page);
+box-shadow:0 0 0 .5px var(--hair),0 20px 50px rgba(0,0,0,.18);position:relative}
+.win.narrow{width:700px}
+.side{width:220px;flex:none;background:var(--sidebar);border-right:.5px solid var(--hair);padding:44px 10px 10px}
+.side .lbl{font-size:11px;color:var(--text3);padding:12px 8px 4px}
+.side .it{padding:6px 8px;border-radius:6px;display:flex;gap:8px;align-items:center}
+.side .it.on{background:var(--pressed)} .side .it.f{color:var(--text2)}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+.tb{height:52px;display:flex;align-items:center;padding:0 16px;gap:10px;flex:none}
+.tt{flex:1;min-width:0} .tt .t{font-size:15px;font-weight:600;line-height:18px} .tt .sub{font-size:11px;color:var(--text2)}
+.tbb{height:28px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:4px;color:var(--text2)}
+.tbb:hover,.tbb.on{background:var(--pressed)}
+.scroll{flex:1;overflow:hidden;display:flex;justify-content:center;padding:0 24px}
+.col{width:100%;max-width:1040px}
+.grp{font-size:13px;font-weight:600;padding:16px 0 8px;color:var(--text2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tl{aspect-ratio:1;border-radius:8px;box-shadow:inset 0 0 0 .5px var(--hair)}
+.tl.sel{outline:3px solid var(--copper);outline-offset:2px}
+.menu{position:absolute;right:16px;top:46px;background:var(--raised);border-radius:8px;padding:5px;width:180px;z-index:2;
+box-shadow:0 0 0 .5px var(--hair),0 8px 24px rgba(0,0,0,.2)}
+.menu .h{font-size:11px;color:var(--text3);padding:4px 8px} .menu .o{padding:4px 8px 4px 22px;border-radius:4px;position:relative}
+.menu .o.on::before{content:"✓";position:absolute;left:7px} .menu .o.hi{background:var(--copper);color:#fff}
+.menu .sep{height:.5px;background:var(--hair);margin:4px 6px}
+.cm{position:absolute;left:470px;top:250px;background:var(--raised);border-radius:8px;padding:5px;width:190px;z-index:2;
+box-shadow:0 0 0 .5px var(--hair),0 8px 24px rgba(0,0,0,.2)} .cm div{padding:4px 8px;border-radius:4px}
+.cm div:first-child{background:var(--copper);color:#fff} .cm .sep{height:.5px;background:var(--hair);margin:4px 6px;padding:0}
+.note{width:1180px;color:var(--text2);font-size:12px;line-height:18px} .note b{color:var(--text1)}
+.back{font-size:18px;color:var(--text2);padding:0 6px}
+.hero{border-radius:10px;height:380px;background:linear-gradient(135deg,#c97b4a,#3b2a5a);margin-top:8px}
+.card{margin:16px auto 0;max-width:768px;background:var(--raised);border-radius:10px;padding:14px 16px;box-shadow:0 0 0 .5px var(--hair)}
+.card p{margin:0 0 10px;font-size:14px;line-height:21px}
+.facts{display:flex;align-items:center;gap:10px;color:var(--text2);font-size:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;border:.5px solid var(--hair);border-radius:6px;padding:2px 8px;color:var(--text1)}
+.dot{width:12px;height:12px;border-radius:3px;background:#4285F4}
+.rcol{max-width:768px;margin:0 auto}
+.row{display:grid;grid-template-columns:1fr 70px 70px;gap:12px;padding:8px 10px;border-radius:6px;align-items:center}
+.row:hover{background:var(--hover)} .row.open{background:var(--pressed);display:block}
+.row .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .row .r{text-align:right;color:var(--text2);font-size:12px}
+.player{display:flex;align-items:center;gap:10px;margin:10px 0 8px;padding:8px 10px;border-radius:8px;background:var(--page);box-shadow:0 0 0 .5px var(--hair)}
+.pb{width:26px;height:26px;border-radius:50%;background:var(--copper);color:#fff;display:grid;place-items:center;font-size:11px}
+.bar{flex:1;height:4px;border-radius:2px;background:var(--layer2);position:relative} .bar::after{content:"";position:absolute;left:0;top:0;bottom:0;width:38%;background:var(--copper);border-radius:2px}
+.chips{display:flex;gap:8px} .chip{border:.5px solid var(--hair);border-radius:6px;padding:3px 8px;background:var(--page);font-size:12px}
+.chip.red{color:var(--fail)}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--text2)}
+.empty .i{font-size:34px;opacity:.6} .empty b{color:var(--text1);font-size:15px}
+.ph{background:var(--layer2);box-shadow:none}
+</style></head><body>
+
+<div><h1 class="cap">1 · Images: day groups, square tiles in the wide column (1040), one selected; the Kind menu open</h1>
+<div class="win"><div class="side"><div class="it">✎ New Chat</div><div class="lbl">Workspace</div>
+<div class="it">☑︎ To-dos</div><div class="it">📚 Knowledge</div><div class="it on">🖼 Gallery</div><div class="it">🎙 Dictations</div>
+<div class="lbl">Recents</div><div class="it f">Launch plan review</div><div class="it f">Poster ideas</div><div class="it f">Weekly sync</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Gallery</div><div class="sub">128 images</div></div>
+<div class="tbb on" title="Kind">⏷ Kind</div></div>
+<div class="menu"><div class="h">Kind</div><div class="o on">Images</div><div class="o">Audio</div></div>
+<div class="scroll"><div class="col">
+<div class="grp">Today</div><div class="grid"><div class="tl" style="background:linear-gradient(77deg,#e07a7a,#4a1f2a)"></div><div class="tl" style="background:linear-gradient(333deg,#6bc1b8,#1f3f3d)"></div><div class="tl sel" style="background:linear-gradient(37deg,#c97b4a,#3b2a5a)"></div><div class="tl" style="background:linear-gradient(48deg,#e3a05a,#5a2f1a)"></div><div class="tl" style="background:linear-gradient(298deg,#e07a7a,#4a1f2a)"></div><div class="tl" style="background:linear-gradient(259deg,#c97b4a,#3b2a5a)"></div><div class="tl" style="background:linear-gradient(19deg,#d9b35a,#6b3d1f)"></div><div class="tl" style="background:linear-gradient(222deg,#5a8fb0,#1d3346)"></div><div class="tl" style="background:linear-gradient(35deg,#6bc1b8,#1f3f3d)"></div></div>
+<div class="grp">Yesterday</div><div class="grid"><div class="tl" style="background:linear-gradient(46deg,#d9b35a,#6b3d1f)"></div><div class="tl" style="background:linear-gradient(217deg,#e3a05a,#5a2f1a)"></div><div class="tl" style="background:linear-gradient(289deg,#c97b4a,#3b2a5a)"></div><div class="tl" style="background:linear-gradient(114deg,#5a8fb0,#1d3346)"></div><div class="tl" style="background:linear-gradient(31deg,#7a9ad9,#24305a)"></div><div class="tl" style="background:linear-gradient(299deg,#7a9ad9,#24305a)"></div></div>
+<div class="grp">Mon 7 Dec</div><div class="grid"><div class="tl" style="background:linear-gradient(25deg,#6bc1b8,#1f3f3d)"></div><div class="tl" style="background:linear-gradient(23deg,#d9b35a,#6b3d1f)"></div><div class="tl" style="background:linear-gradient(68deg,#e3a05a,#5a2f1a)"></div><div class="tl" style="background:linear-gradient(214deg,#a77bc9,#2b1f45)"></div><div class="tl" style="background:linear-gradient(276deg,#8fb36b,#2f4a2a)"></div><div class="tl" style="background:linear-gradient(292deg,#5a8fb0,#1d3346)"></div></div>
+</div></div></div></div></div>
+<p class="note"><b>Toolbar:</b> the title, the count as subtitle, the Kind filter menu. No search, no ＋ (nothing to create here). <b>Keys:</b> arrows move the selection, Return or double-click opens, Space opens Quick Look on the original, ⌘C copies the image. Drag a tile out to get the file.</p>
+
+<div><h1 class="cap">2 · Right-click a tile: the same actions the image page has. No Delete: an image goes with its chat</h1>
+<div class="win"><div class="side"><div class="it">✎ New Chat</div><div class="lbl">Workspace</div>
+<div class="it">☑︎ To-dos</div><div class="it">📚 Knowledge</div><div class="it on">🖼 Gallery</div><div class="it">🎙 Dictations</div>
+<div class="lbl">Recents</div><div class="it f">Launch plan review</div><div class="it f">Poster ideas</div><div class="it f">Weekly sync</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Gallery</div><div class="sub">128 images</div></div>
+<div class="tbb" title="Kind">⏷ Kind</div></div>
+<div class="cm"><div>Open Chat</div><div>Quick Look</div><div class="sep"></div><div>Copy</div><div>Share…</div><div>Show in Finder</div></div>
+<div class="scroll"><div class="col">
+<div class="grp">Today</div><div class="grid"><div class="tl" style="background:linear-gradient(286deg,#a77bc9,#2b1f45)"></div><div class="tl" style="background:linear-gradient(52deg,#8fb36b,#2f4a2a)"></div><div class="tl" style="background:linear-gradient(292deg,#7a9ad9,#24305a)"></div><div class="tl sel" style="background:linear-gradient(190deg,#d9b35a,#6b3d1f)"></div><div class="tl" style="background:linear-gradient(280deg,#5a8fb0,#1d3346)"></div><div class="tl" style="background:linear-gradient(288deg,#5a8fb0,#1d3346)"></div><div class="tl" style="background:linear-gradient(316deg,#c97b4a,#3b2a5a)"></div><div class="tl" style="background:linear-gradient(254deg,#d9b35a,#6b3d1f)"></div><div class="tl" style="background:linear-gradient(218deg,#e3a05a,#5a2f1a)"></div></div>
+<div class="grp">Yesterday</div><div class="grid"><div class="tl" style="background:linear-gradient(238deg,#e07a7a,#4a1f2a)"></div><div class="tl" style="background:linear-gradient(232deg,#7a9ad9,#24305a)"></div><div class="tl" style="background:linear-gradient(153deg,#e07a7a,#4a1f2a)"></div><div class="tl" style="background:linear-gradient(92deg,#d9b35a,#6b3d1f)"></div><div class="tl" style="background:linear-gradient(41deg,#d9b35a,#6b3d1f)"></div><div class="tl" style="background:linear-gradient(153deg,#7a9ad9,#24305a)"></div></div>
+</div></div></div></div></div>
+
+<div><h1 class="cap">3 · Image page: drilled in (Back returns). The image fitted, then the prompt, model and facts in one card</h1>
+<div class="win"><div class="side"><div class="it">✎ New Chat</div><div class="lbl">Workspace</div>
+<div class="it">☑︎ To-dos</div><div class="it">📚 Knowledge</div><div class="it on">🖼 Gallery</div><div class="it">🎙 Dictations</div>
+<div class="lbl">Recents</div><div class="it f">Launch plan review</div><div class="it f">Poster ideas</div><div class="it f">Weekly sync</div></div><div class="main">
+<div class="tb"><span class="back">‹</span><div class="tt"><div class="t">A lighthouse at dusk, copper light…</div><div class="sub">Today, 14:02</div></div>
+<div class="tbb">💬 Open Chat</div><div class="tbb">⇪</div><div class="tbb">⋯</div></div>
+<div class="scroll"><div class="col">
+<div class="hero"></div>
+<div class="card"><p>A lighthouse at dusk, copper light on the water, wide angle, soft film grain, the keeper's window lit.</p>
+<div class="facts"><span class="badge"><span class="dot"></span>Gemini · imagen-4</span><span>16:9 · Wed 9 Dec, 14:02</span></div></div>
+</div></div></div></div></div>
+<p class="note"><b>⋯</b> holds Copy, Save As… and Show in Finder. ←→ step to the next or previous loaded image. Space opens Quick Look full screen.</p>
+
+<div><h1 class="cap">4 · Audio: replies saved from Read Aloud, as rows in day groups; one opened in place (as Dictations)</h1>
+<div class="win"><div class="side"><div class="it">✎ New Chat</div><div class="lbl">Workspace</div>
+<div class="it">☑︎ To-dos</div><div class="it">📚 Knowledge</div><div class="it on">🖼 Gallery</div><div class="it">🎙 Dictations</div>
+<div class="lbl">Recents</div><div class="it f">Launch plan review</div><div class="it f">Poster ideas</div><div class="it f">Weekly sync</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Gallery</div><div class="sub">3 recordings</div></div>
+<div class="tbb" title="Kind">⏷ Kind</div></div>
+<div class="scroll"><div class="col"><div class="rcol">
+<div class="grp">Today</div>
+<div class="row open"><div class="n">The three things to decide before Friday are the venue, the speaker list and the budget split…</div>
+<div class="player"><div class="pb">▶</div><div class="bar"></div><span class="r">0:42 / 1:51</span></div>
+<div class="chips"><span class="chip">Copy text</span><span class="chip red">Delete…</span></div></div>
+<div class="row"><div class="n">Here is a short summary of the article you shared about sleep and memory…</div><div class="r">2:14</div><div class="r">11:20</div></div>
+<div class="grp">Mon 7 Dec</div>
+<div class="row"><div class="n">Sure. A haiku about autumn rain on a tin roof…</div><div class="r">0:12</div><div class="r">18:05</div></div>
+</div></div></div></div></div></div>
+
+<div style="display:flex;gap:40px"><div><h1 class="cap">5 · Narrow window: same grid, 3 a row</h1>
+<div class="win narrow"><div class="side"><div class="it">✎ New Chat</div><div class="lbl">Workspace</div>
+<div class="it">☑︎ To-dos</div><div class="it">📚 Knowledge</div><div class="it on">🖼 Gallery</div><div class="it">🎙 Dictations</div>
+<div class="lbl">Recents</div><div class="it f">Launch plan review</div><div class="it f">Poster ideas</div><div class="it f">Weekly sync</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Gallery</div><div class="sub">128 images</div></div>
+<div class="tbb" title="Kind">⏷ Kind</div></div>
+<div class="scroll"><div class="col"><div class="grp">Today</div><div class="grid" style="grid-template-columns:repeat(3,1fr)"><div class="tl" style="background:linear-gradient(253deg,#e3a05a,#5a2f1a)"></div><div class="tl" style="background:linear-gradient(229deg,#e07a7a,#4a1f2a)"></div><div class="tl" style="background:linear-gradient(311deg,#a77bc9,#2b1f45)"></div><div class="tl" style="background:linear-gradient(60deg,#5a8fb0,#1d3346)"></div><div class="tl" style="background:linear-gradient(214deg,#e3a05a,#5a2f1a)"></div><div class="tl" style="background:linear-gradient(175deg,#8fb36b,#2f4a2a)"></div><div class="tl" style="background:linear-gradient(250deg,#8fb36b,#2f4a2a)"></div><div class="tl" style="background:linear-gradient(20deg,#6bc1b8,#1f3f3d)"></div><div class="tl" style="background:linear-gradient(285deg,#5a8fb0,#1d3346)"></div></div></div></div></div></div></div></div>
+
+<div style="display:flex;gap:40px">
+<div><h1 class="cap">6 · Empty (Images)</h1><div class="win narrow"><div class="side"><div class="it">✎ New Chat</div><div class="lbl">Workspace</div>
+<div class="it">☑︎ To-dos</div><div class="it">📚 Knowledge</div><div class="it on">🖼 Gallery</div><div class="it">🎙 Dictations</div>
+<div class="lbl">Recents</div><div class="it f">Launch plan review</div><div class="it f">Poster ideas</div><div class="it f">Weekly sync</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Gallery</div><div class="sub"></div></div>
+<div class="tbb" title="Kind">⏷ Kind</div></div>
+<div class="empty"><div class="i">🖼</div><b>No images yet</b><span>Images you make in chat appear here.</span></div></div></div></div>
+</div>
+<div><h1 class="cap">7 · Loading: placeholder tiles, never a spinner</h1><div class="win narrow"><div class="side"><div class="it">✎ New Chat</div><div class="lbl">Workspace</div>
+<div class="it">☑︎ To-dos</div><div class="it">📚 Knowledge</div><div class="it on">🖼 Gallery</div><div class="it">🎙 Dictations</div>
+<div class="lbl">Recents</div><div class="it f">Launch plan review</div><div class="it f">Poster ideas</div><div class="it f">Weekly sync</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Gallery</div><div class="sub"></div></div>
+<div class="tbb" title="Kind">⏷ Kind</div></div>
+<div class="scroll"><div class="col"><div class="grp">&nbsp;</div><div class="grid" style="grid-template-columns:repeat(3,1fr)"><div class="tl ph"></div><div class="tl ph"></div><div class="tl ph"></div><div class="tl ph"></div><div class="tl ph"></div><div class="tl ph"></div><div class="tl ph"></div><div class="tl ph"></div><div class="tl ph"></div></div></div></div></div></div></div>
+</body></html>

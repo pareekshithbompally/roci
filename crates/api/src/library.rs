@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use roci_core::library::assets::{self, AssetRow, FILE_KIND, NewAsset, make_asset_path};
+use roci_core::library::gallery::{self, GalleryItem, GalleryKind};
 use roci_core::library::{self, AssetId};
 use roci_core::search::{DocumentPages, KnowledgeFile, list_knowledge};
 use roci_core::sessions::items::ItemCursor;
@@ -48,6 +49,27 @@ impl Backend {
         Ok(self
             .store()
             .run_blocking(move |conn| assets::count_assets(conn, &kind, kept))
+            .await?)
+    }
+
+    /// One page of a Gallery folder, newest first, `limit` after `before`.
+    pub async fn list_gallery(
+        &self,
+        kind: GalleryKind,
+        before: Option<ItemCursor>,
+        limit: u32,
+    ) -> ApiResult<Vec<GalleryItem>> {
+        Ok(self
+            .store()
+            .run_blocking(move |conn| gallery::list_gallery(conn, kind, before.as_ref(), limit))
+            .await?)
+    }
+
+    /// How many items a Gallery folder holds.
+    pub async fn count_gallery(&self, kind: GalleryKind) -> ApiResult<i64> {
+        Ok(self
+            .store()
+            .run_blocking(move |conn| gallery::count_gallery(conn, kind))
             .await?)
     }
 

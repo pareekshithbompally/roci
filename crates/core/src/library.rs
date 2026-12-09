@@ -8,6 +8,7 @@
 //! files after their commit.
 
 pub mod assets;
+pub mod gallery;
 
 use std::path::{Path, PathBuf};
 

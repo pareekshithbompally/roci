@@ -1,6 +1,6 @@
 //! The library's files, and search over meetings, chats and documents.
 
-use roci_core::library::assets;
+use roci_core::library::{assets, gallery};
 use roci_core::search as core_search;
 
 /// A kept file. `meta` is JSON text the kind defines.
@@ -29,6 +29,81 @@ impl From<assets::AssetRow> for AssetRow {
             duration_seconds: row.duration_seconds,
             meta: row.meta,
             created_at: row.created_at,
+        }
+    }
+}
+
+/// One Gallery folder.
+#[derive(Debug, Clone, Copy, uniffi::Enum)]
+pub enum GalleryKind {
+    Image,
+    Speech,
+}
+
+impl From<GalleryKind> for gallery::GalleryKind {
+    fn from(kind: GalleryKind) -> Self {
+        match kind {
+            GalleryKind::Image => Self::Image,
+            GalleryKind::Speech => Self::Speech,
+        }
+    }
+}
+
+impl From<gallery::GalleryKind> for GalleryKind {
+    fn from(kind: gallery::GalleryKind) -> Self {
+        match kind {
+            gallery::GalleryKind::Image => Self::Image,
+            gallery::GalleryKind::Speech => Self::Speech,
+        }
+    }
+}
+
+/// How an image was made.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ImageFacts {
+    pub prompt: String,
+    pub provider: String,
+    pub model: String,
+    pub aspect_ratio: String,
+}
+
+impl From<gallery::ImageFacts> for ImageFacts {
+    fn from(facts: gallery::ImageFacts) -> Self {
+        Self {
+            prompt: facts.prompt,
+            provider: facts.provider,
+            model: facts.model,
+            aspect_ratio: facts.aspect_ratio,
+        }
+    }
+}
+
+/// One Gallery item: an image with its facts, or kept speech with its words.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GalleryItem {
+    pub id: String,
+    pub kind: GalleryKind,
+    pub path: String,
+    pub preview_path: Option<String>,
+    pub chat_id: Option<String>,
+    pub duration_seconds: Option<f64>,
+    pub created_at: i64,
+    pub image: Option<ImageFacts>,
+    pub text: Option<String>,
+}
+
+impl From<gallery::GalleryItem> for GalleryItem {
+    fn from(item: gallery::GalleryItem) -> Self {
+        Self {
+            id: item.id.0,
+            kind: item.kind.into(),
+            path: item.path,
+            preview_path: item.preview_path,
+            chat_id: item.chat_id.map(|id| id.0),
+            duration_seconds: item.duration_seconds,
+            created_at: item.created_at,
+            image: item.image.map(Into::into),
+            text: item.text,
         }
     }
 }
