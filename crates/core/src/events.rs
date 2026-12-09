@@ -43,6 +43,8 @@ pub enum Event {
     // library
     /// A file was added to the library or to a chat.
     FileAdded { asset_id: String },
+    /// A kept file of `kind` (image, speech, file …) was added or deleted: the Gallery reloads that folder.
+    AssetsChanged { kind: String },
 
     // search
     /// The indexer moved on: `done` of `total` sources indexed.

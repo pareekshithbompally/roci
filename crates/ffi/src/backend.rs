@@ -151,23 +151,23 @@ impl Backend {
 
     // ── Library ──
 
-    /// Files of `kind`, or only the kept ones, newest first, `limit` after `before`.
-    pub async fn list_assets(
+    /// One page of a Gallery folder, newest first, `limit` after `before`.
+    pub async fn list_gallery(
         &self,
-        kind: String,
-        kept: bool,
+        kind: GalleryKind,
         before: Option<ItemCursor>,
         limit: u32,
-    ) -> Result<Vec<AssetRow>, ApiError> {
+    ) -> Result<Vec<GalleryItem>, ApiError> {
         Ok(convert_all(
             self.inner
-                .list_assets(kind, kept, before.map(Into::into), limit)
+                .list_gallery(kind.into(), before.map(Into::into), limit)
                 .await?,
         ))
     }
 
-    pub async fn count_assets(&self, kind: String, kept: bool) -> Result<i64, ApiError> {
-        Ok(self.inner.count_assets(kind, kept).await?)
+    /// How many items a Gallery folder holds.
+    pub async fn count_gallery(&self, kind: GalleryKind) -> Result<i64, ApiError> {
+        Ok(self.inner.count_gallery(kind.into()).await?)
     }
 
     /// The files kept in Knowledge with their index state, newest first, at most `limit`.

@@ -3,35 +3,7 @@
 use roci_core::library::{assets, gallery};
 use roci_core::search as core_search;
 
-/// A kept file. `meta` is JSON text the kind defines.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct AssetRow {
-    pub id: String,
-    pub kind: String,
-    pub path: String,
-    pub preview_path: Option<String>,
-    pub meeting_id: Option<String>,
-    pub chat_id: Option<String>,
-    pub duration_seconds: Option<f64>,
-    pub meta: Option<String>,
-    pub created_at: i64,
-}
-
-impl From<assets::AssetRow> for AssetRow {
-    fn from(row: assets::AssetRow) -> Self {
-        Self {
-            id: row.id.0,
-            kind: row.kind,
-            path: row.path,
-            preview_path: row.preview_path,
-            meeting_id: row.meeting_id.map(|id| id.0),
-            chat_id: row.chat_id.map(|id| id.0),
-            duration_seconds: row.duration_seconds,
-            meta: row.meta,
-            created_at: row.created_at,
-        }
-    }
-}
+use super::ModelCredit;
 
 /// One Gallery folder.
 #[derive(Debug, Clone, Copy, uniffi::Enum)]
@@ -89,11 +61,14 @@ pub struct GalleryItem {
     pub duration_seconds: Option<f64>,
     pub created_at: i64,
     pub image: Option<ImageFacts>,
+    /// The model that made an image.
+    pub model: Option<ModelCredit>,
     pub text: Option<String>,
 }
 
-impl From<gallery::GalleryItem> for GalleryItem {
-    fn from(item: gallery::GalleryItem) -> Self {
+impl From<roci_api::GalleryEntry> for GalleryItem {
+    fn from(entry: roci_api::GalleryEntry) -> Self {
+        let item = entry.item;
         Self {
             id: item.id.0,
             kind: item.kind.into(),
@@ -103,6 +78,7 @@ impl From<gallery::GalleryItem> for GalleryItem {
             duration_seconds: item.duration_seconds,
             created_at: item.created_at,
             image: item.image.map(Into::into),
+            model: entry.model.map(Into::into),
             text: item.text,
         }
     }

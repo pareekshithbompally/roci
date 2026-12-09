@@ -4,12 +4,13 @@ use serde::{Deserialize, Serialize};
 
 use super::credentials::find_credentials_error;
 use super::records::list_job_records;
-use super::sources::{ResolvedModel, resolve_provider_model};
+use super::sources::{ResolvedModel, get_provider_title, resolve_provider_model};
 use super::spine::ModelJob;
 use super::{ModelProvider, SettingValues, get_setting_text};
 use crate::models::facts::Catalog;
 use crate::settings::SettingKey;
 use crate::settings::default_models::ModelChoiceJob;
+use crate::transcription::catalog::ModelCredit;
 use crate::{Error, Recovery, Result};
 
 /// Providers the app makes images with; their models are the ones the user added.
@@ -42,6 +43,26 @@ pub fn list_image_model_options(catalog: &Catalog, providers: &[ModelProvider]) 
             step: r.step,
         })
         .collect()
+}
+
+/// The credit for the model that made an image, named as Default Models names it; one no longer offered keeps its id.
+pub fn credit_image_model(
+    provider: &str,
+    model: &str,
+    options: &[ImageModelOption],
+    providers: &[ModelProvider],
+) -> ModelCredit {
+    let offered = options
+        .iter()
+        .find(|option| option.provider == provider && option.model == model);
+    ModelCredit {
+        provider: provider.into(),
+        provider_title: get_provider_title(provider, providers),
+        model: model.into(),
+        label: offered.map_or_else(|| model.into(), |option| option.label.clone()),
+        logo: None,
+        maker: None,
+    }
 }
 
 /// The chosen image model's provider and model, when both are set.

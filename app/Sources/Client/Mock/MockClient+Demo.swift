@@ -46,6 +46,20 @@ extension MockClient {
         state.memories["memory-role"] = Memory(
             id: "memory-role", text: "Leads the launch team.", source: "user", pinned: true, createdAt: now,
             updatedAt: now)
+        let prompts = ["A lighthouse at dusk, copper light on the water", "A fox in fresh snow", "A city map in ink"]
+        for index in 0..<12 {
+            let id = "image-\(index)"
+            state.gallery[id] = GalleryItem(
+                id: id, kind: .image, path: "assets/\(id).png", chatId: "chat-launch",
+                createdAt: now.addingTimeInterval(-Double(index * 5) * hour),
+                image: ImageFacts(
+                    prompt: prompts[index % prompts.count], provider: "gemini", model: "imagen-4", aspectRatio: "16:9"),
+                model: ModelCredit(
+                    provider: "gemini", providerTitle: "Gemini", model: "imagen-4", label: "Imagen 4"))
+        }
+        state.gallery["speech-1"] = GalleryItem(
+            id: "speech-1", kind: .speech, path: "assets/speech-1.wav", durationSeconds: 42,
+            createdAt: now.addingTimeInterval(-hour), text: "The docs are still open; the beta ships Friday.")
         state.providerSettings.providers = [
             ProviderSetting(provider: "openai", title: "OpenAI", saved: true, active: true, status: .on),
             ProviderSetting(provider: "anthropic", title: "Anthropic", saved: true, active: true, status: .on),

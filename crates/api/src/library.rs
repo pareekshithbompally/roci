@@ -2,14 +2,23 @@
 
 use std::path::PathBuf;
 
-use roci_core::library::assets::{self, AssetRow, FILE_KIND, NewAsset, make_asset_path};
+use roci_core::library::assets::{self, FILE_KIND, NewAsset, make_asset_path};
 use roci_core::library::gallery::{self, GalleryItem, GalleryKind};
 use roci_core::library::{self, AssetId};
+use roci_core::models::registry::images::{credit_image_model, list_image_model_options};
 use roci_core::search::{DocumentPages, KnowledgeFile, list_knowledge};
 use roci_core::sessions::items::ItemCursor;
+use roci_core::transcription::catalog::ModelCredit;
 use serde_json::{Value, json};
 
 use crate::{ApiError, ApiResult, Backend};
+
+/// A Gallery item as the Gallery shows it: its stored item and, for an image, the credit for the model that made it.
+#[derive(Debug)]
+pub struct GalleryEntry {
+    pub item: GalleryItem,
+    pub model: Option<ModelCredit>,
+}
 
 /// A note's file type: Markdown, indexed like any text file.
 const NOTE_MEDIA_TYPE: &str = "text/markdown";
@@ -31,38 +40,29 @@ async fn write_file(
 }
 
 impl Backend {
-    /// Files of `kind` (`file`, `image`, `speech` …), or only the kept ones, newest first, `limit` after `before`.
-    pub async fn list_assets(
-        &self,
-        kind: String,
-        kept: bool,
-        before: Option<ItemCursor>,
-        limit: u32,
-    ) -> ApiResult<Vec<AssetRow>> {
-        Ok(self
-            .store()
-            .run_blocking(move |conn| assets::list_assets(conn, &kind, kept, before.as_ref(), limit))
-            .await?)
-    }
-
-    pub async fn count_assets(&self, kind: String, kept: bool) -> ApiResult<i64> {
-        Ok(self
-            .store()
-            .run_blocking(move |conn| assets::count_assets(conn, &kind, kept))
-            .await?)
-    }
-
-    /// One page of a Gallery folder, newest first, `limit` after `before`.
+    /// One page of a Gallery folder, newest first, `limit` after `before`; each image credits its model.
     pub async fn list_gallery(
         &self,
         kind: GalleryKind,
         before: Option<ItemCursor>,
         limit: u32,
-    ) -> ApiResult<Vec<GalleryItem>> {
-        Ok(self
+    ) -> ApiResult<Vec<GalleryEntry>> {
+        let items = self
             .store()
             .run_blocking(move |conn| gallery::list_gallery(conn, kind, before.as_ref(), limit))
-            .await?)
+            .await?;
+        let (_, providers) = self.read_settings_and_providers().await?;
+        let options = list_image_model_options(&self.inner.models_dev.get_catalog(), &providers);
+        Ok(items
+            .into_iter()
+            .map(|item| GalleryEntry {
+                model: item
+                    .image
+                    .as_ref()
+                    .map(|facts| credit_image_model(&facts.provider, &facts.model, &options, &providers)),
+                item,
+            })
+            .collect())
     }
 
     /// How many items a Gallery folder holds.

@@ -49,7 +49,7 @@ pub async fn find_kept_copy(store: &Store, source: PathBuf) -> Result<(String, O
 /// Saves a file a feature just wrote (unclaimed until a chat save that references it claims it); returns its id. A file
 /// you gave (kind `file`) is announced, for the index.
 pub async fn create_asset(store: &Store, asset: NewAsset) -> Result<AssetId> {
-    let file = asset.kind == FILE_KIND;
+    let kind = asset.kind.clone();
     let id = store
         .run_blocking(move |conn| {
             let id = AssetId::new_random();
@@ -57,11 +57,12 @@ pub async fn create_asset(store: &Store, asset: NewAsset) -> Result<AssetId> {
             Ok(id)
         })
         .await?;
-    if file {
+    if kind == FILE_KIND {
         store.events().send_event(Event::FileAdded {
             asset_id: id.to_string(),
         });
     }
+    store.events().send_event(Event::AssetsChanged { kind });
     Ok(id)
 }
 
@@ -78,12 +79,17 @@ pub async fn keep_asset(store: &Store, path: String) -> Result<()> {
 /// their parent.
 pub async fn delete_asset(store: &Store, id: AssetId) -> Result<()> {
     let root = store.paths().app_data.clone();
-    store
+    let deleted = store
         .run_blocking(move |conn| {
-            if assets::delete_kept_asset(conn, &id)? {
+            let kind = assets::delete_kept_asset(conn, &id)?;
+            if kind.is_some() {
                 assets::remove_queued_files(conn, &root);
             }
-            Ok(())
+            Ok(kind)
         })
-        .await
+        .await?;
+    if let Some(kind) = deleted {
+        store.events().send_event(Event::AssetsChanged { kind });
+    }
+    Ok(())
 }

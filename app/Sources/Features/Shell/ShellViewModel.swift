@@ -39,6 +39,7 @@ public final class ShellViewModel {
     public let voice: VoiceViewModel
     public let dictations: DictationsViewModel
     public let knowledge: KnowledgeViewModel
+    public let gallery: GalleryViewModel
     public let todos: TodosViewModel
     /// The meeting page shown, if any.
     private var meeting: MeetingViewModel?
@@ -75,6 +76,7 @@ public final class ShellViewModel {
         voice = VoiceViewModel(client: client, system: system, inserter: inserter)
         dictations = DictationsViewModel(client: client)
         knowledge = KnowledgeViewModel(client: client)
+        gallery = GalleryViewModel(client: client)
         todos = TodosViewModel(client: client)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }

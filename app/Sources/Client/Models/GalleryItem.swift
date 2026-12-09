@@ -31,6 +31,8 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
     public var durationSeconds: Double?
     public var createdAt: Date
     public var image: ImageFacts?
+    /// The model that made an image, named as Default Models names it.
+    public var model: ModelCredit?
     public var text: String?
 
     public init(
@@ -42,6 +44,7 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         durationSeconds: Double? = nil,
         createdAt: Date,
         image: ImageFacts? = nil,
+        model: ModelCredit? = nil,
         text: String? = nil
     ) {
         self.id = id
@@ -52,6 +55,7 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         self.durationSeconds = durationSeconds
         self.createdAt = createdAt
         self.image = image
+        self.model = model
         self.text = text
     }
 

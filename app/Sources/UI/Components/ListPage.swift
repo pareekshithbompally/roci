@@ -18,8 +18,14 @@ public struct ListPage<Rows: View>: View {
     }
 
     public var body: some View {
-        list
-            .navigationSubtitle(count)
+        list.listChrome(count: count, filters: filters)
+    }
+}
+
+extension View {
+    /// A list or grid screen's chrome: its count as the window's subtitle, its filters as the toolbar's filter menu.
+    public func listChrome(count: String, filters: [ListFilter]) -> some View {
+        navigationSubtitle(count)
             .toolbar {
                 if !filters.isEmpty {
                     ToolbarItem { ListFilterMenu(filters) }

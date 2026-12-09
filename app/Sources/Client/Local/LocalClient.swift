@@ -388,17 +388,17 @@ public final class LocalClient: BackendClient {
 
     // MARK: Library
 
-    @concurrent public func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws
-        -> [Asset]
+    @concurrent public func listGallery(kind: GalleryKind, before: ItemCursor?, limit: Int) async throws
+        -> [GalleryItem]
     {
         try await ClientError.mapping {
-            try await backend.listAssets(kind: kind, kept: kept, before: before?.bindings, limit: UInt32(limit))
-                .map(Asset.init)
+            try await backend.listGallery(kind: kind.bindings, before: before?.bindings, limit: UInt32(limit))
+                .map(GalleryItem.init)
         }
     }
 
-    @concurrent public func countAssets(kind: String, kept: Bool) async throws -> Int {
-        try await ClientError.mapping { Int(try await backend.countAssets(kind: kind, kept: kept)) }
+    @concurrent public func countGallery(kind: GalleryKind) async throws -> Int {
+        try await ClientError.mapping { Int(try await backend.countGallery(kind: kind.bindings)) }
     }
 
     @concurrent public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {

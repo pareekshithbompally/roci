@@ -185,8 +185,6 @@ pub fn list_assets(
     Ok(rows)
 }
 
-
-
 /// The kept file whose content hash (meta `sha256`) is `hash`: Knowledge keeps one copy of the same file.
 pub fn find_kept_by_hash(conn: &Connection, hash: &str) -> Result<Option<String>> {
     Ok(conn
@@ -213,9 +211,15 @@ pub fn has_asset(conn: &Connection, path: &str) -> Result<bool> {
 }
 
 /// Deletes a file kept in the library: its row goes, and the triggers queue the file and take its passages and index
-/// state. A file a meeting or chat owns goes only with its parent, so it is left alone here. Returns whether one went.
-pub fn delete_kept_asset(conn: &Connection, id: &AssetId) -> Result<bool> {
-    Ok(conn.execute("DELETE FROM assets WHERE id = ?1 AND kept = 1", [id])? > 0)
+/// state. A file a meeting or chat owns goes only with its parent, so it is left alone here. Returns the kind that went.
+pub fn delete_kept_asset(conn: &Connection, id: &AssetId) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "DELETE FROM assets WHERE id = ?1 AND kept = 1 RETURNING kind",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// Keeps a chat's attached file in the Knowledge library: no chat owns it any more, so it outlives the chat; the chats that
@@ -747,10 +751,10 @@ mod tests {
         assert_eq!(listed, vec![AssetId::from("k")]);
 
         assert!(
-            !delete_kept_asset(&conn, &"a".into()).unwrap(),
+            delete_kept_asset(&conn, &"a".into()).unwrap().is_none(),
             "a chat's file goes only with its chat"
         );
-        assert!(delete_kept_asset(&conn, &"k".into()).unwrap());
+        assert!(delete_kept_asset(&conn, &"k".into()).unwrap().is_some());
         drain_files(&conn, root).unwrap();
 
         let left = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();

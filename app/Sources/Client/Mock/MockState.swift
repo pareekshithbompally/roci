@@ -14,6 +14,8 @@ public struct MockState: Sendable {
     public var entities: [String: EntityDetail] = [:]
     public var dictations: [String: Dictation] = [:]
     public var assets: [String: Asset] = [:]
+    /// The Gallery's images and kept speech, by id.
+    public var gallery: [String: GalleryItem] = [:]
     public var general = GeneralSettings()
     public var defaultModels = DefaultModels()
     public var notifications = NotificationSettings(

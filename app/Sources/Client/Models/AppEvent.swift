@@ -24,6 +24,8 @@ public enum AppEvent: Sendable, Hashable {
     case dictationSaved(id: String)
     case dictationDeleted(id: String)
     case fileAdded(assetId: String)
+    /// A kept file of `kind` (image, speech, file …) was added or deleted.
+    case assetsChanged(kind: String)
     case indexProgressed(done: Int, total: Int)
     case sourceIndexed(ownerKind: String, ownerId: String, state: String)
     case indexRebuilt

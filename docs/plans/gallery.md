@@ -1,6 +1,6 @@
 # Plan: Gallery screen (Swift)
 
-Status: approved 2026-12-09; Rust layer done, Swift handed off (see the end). Mock: `docs/plans/gallery-mock.html`.
+Status: approved 2026-12-09; built end to end, awaiting the first build (see the end). Mock: `docs/plans/gallery-mock.html`.
 
 ## What the old app did (legacy/web/src/features/gallery)
 - A folder switch: Images / Audio / Video. The header showed "12 images".
@@ -96,30 +96,16 @@ Status: approved 2026-12-09; Rust layer done, Swift handed off (see the end). Mo
 4. Feature: Gallery (Images, Audio), image page, keys, context menu; shell wiring.
 5. One build, snapshots light and dark, regular and compact.
 
-## Hand-off (2026-12-09)
-The meetings session had uncommitted edits in every shared file Gallery hooks into. So this session committed only
-what builds on its own, and did not build.
-
-Done and committed:
-- `core::library::gallery`: `GalleryKind`, `ImageFacts`, `GalleryItem`, `list_gallery`, `count_gallery`, and one
-  test (the paging rule, kept-only speech, typed facts, unreadable meta).
-- `api`: `Backend::list_gallery` and `count_gallery`; the types are exported in `api::types`.
-- `ffi/types/library.rs`: the `GalleryKind`, `ImageFacts` and `GalleryItem` records.
-- Swift `Client/Models/GalleryItem.swift` and `Client/Local/GalleryItem+Bindings.swift`. These compile once the
-  build regenerates `Bindings.swift`, which `build-macos.sh` does.
-
-Left for the session that builds, in shared files, in this order:
-1. `ffi/src/backend.rs`: `list_gallery(kind, before, limit)` and `count_gallery(kind)` in place of `list_assets` and
-   `count_assets`. Then remove the API's `list_assets` and `count_assets`, which nothing else uses (`find.rs` calls
-   core directly).
-2. `core/src/events.rs`: `AssetsChanged { kind }`, sent by `library::create_asset` and `delete_asset`. Add it to
-   `AppEvent` and its bindings too.
-3. `BackendClient`, `LocalClient`, `MockClient`: `listGallery` and `countGallery` in place of `listAssets` and
-   `countAssets`. The mock gets about 40 images over 4 days and 3 speech rows.
-4. `UI/Theme/Layout.swift`: `tileMinWidth` (150) and `tileCompactColumns` (3). Then the kit pieces above, each with a
-   `#Preview` and approved snapshots; `ListPage` moves onto `listChrome`.
-5. `Features/Gallery`: `GalleryCopy`, `GalleryViewModel` (Dictations' paging pattern: 60 a page, a generation
-   counter, reload on `AssetsChanged` and `ChatDeleted`), `GalleryView`, `ImagePage`.
-6. Shell: `Destination.image(id:)`, pushed like `.document`, with Back returning to Gallery; `.library` shows
-   `GalleryView`; `ShellViewModel` owns the `GalleryViewModel`.
-7. One build, then `cargo test -p roci-core gallery` and the design audit.
+## Status (2026-12-09)
+All written and committed, not yet built:
+- Rust: Gallery list and count, each image crediting its model as Default Models names it, the `AssetsChanged`
+  event, and the bridge calls. The old generic listing is gone.
+- Swift:
+  - client, local client and mock (with demo images and a recording);
+  - kit: `GridPage`, `TileGrid`, `ImageTile`, `Thumbnails`, `listChrome`, `Clipboard.copy(file:)`;
+  - Gallery screen and image page;
+  - shell: `Destination.image(id:)` pushed like a document.
+- Still to do:
+  - one build;
+  - `cargo test -p roci-core gallery`;
+  - the design audit, including snapshots for the new kit previews.

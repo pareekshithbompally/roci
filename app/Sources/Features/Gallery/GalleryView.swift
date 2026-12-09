@@ -1,0 +1,198 @@
+import AppKit
+import Client
+import QuickLook
+import SwiftUI
+import UI
+
+/// The Gallery (docs/plans/gallery.md): images as tiles under their days, recordings as rows; the Kind menu switches.
+public struct GalleryView: View {
+    @Bindable var model: GalleryViewModel
+    @Environment(\.openDestination) private var openDestination
+    @State private var quickLook: URL?
+
+    public init(model: GalleryViewModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        content
+            .task { await model.load() }
+            .quickLookPreview($quickLook)
+            .confirmationDialog(
+                GalleryCopy.deleteQuestion,
+                isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }),
+                presenting: model.deleting
+            ) { _ in
+                Button(GalleryCopy.delete, role: .destructive) { Task { await model.confirmDelete() } }
+            } message: { _ in
+                Text(GalleryCopy.deleteMessage)
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.kind {
+        case .image: images
+        case .speech: recordings
+        }
+    }
+
+    private var filters: [ListFilter] {
+        [
+            ListFilter(
+                GalleryCopy.kindLabel, selection: $model.kind,
+                options: GalleryKind.allCases.map { ($0, GalleryCopy.kind($0)) })
+        ]
+    }
+
+    private var empty: ListNote {
+        let note = GalleryCopy.empty(model.kind)
+        return ListNote(note.title, systemImage: "photo.on.rectangle", message: note.message)
+    }
+
+    /// Items page in as the folder scrolls.
+    private var paging: Paging {
+        model.phase.paging(hasMore: model.hasMore) { Task { await model.loadMore() } }
+    }
+
+    // MARK: Images
+
+    private var images: some View {
+        GridPage(
+            count: GalleryCopy.count(model.total, kind: .image), filters: filters, phase: model.phase, empty: empty,
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: paging
+        ) {
+            ForEach(model.days) { day in
+                PageGroup(day.title) {
+                    TileGrid {
+                        ForEach(day.items) { tile($0) }
+                    }
+                }
+            }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.leftArrow) {
+            model.move(-1); return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            model.move(1); return .handled
+        }
+        .onKeyPress(.return) {
+            guard let selected = model.selected else { return .ignored }
+            open(selected)
+            return .handled
+        }
+        .onKeyPress(.space) {
+            guard let selected = model.selected else { return .ignored }
+            quickLook = model.fileURL(selected)
+            return .handled
+        }
+        .onCopyCommand { model.selected.flatMap { NSItemProvider(contentsOf: model.fileURL($0)) }.map { [$0] } ?? [] }
+    }
+
+    private func tile(_ item: GalleryItem) -> some View {
+        ImageTile(url: model.tileURL(item), label: GalleryCopy.name(item), isSelected: model.selectedId == item.id)
+            .onTapGesture(count: 2) { open(item) }
+            .onTapGesture { model.select(item.id) }
+            .draggable(model.fileURL(item))
+            .contextMenu { ImageActions(item: item, url: model.fileURL(item), quickLook: $quickLook) }
+    }
+
+    private func open(_ item: GalleryItem) {
+        openDestination(.image(id: item.id))
+    }
+
+    // MARK: Recordings
+
+    private var recordings: some View {
+        ListPage(
+            count: GalleryCopy.count(model.total, kind: .speech), filters: filters, columns: Self.columns,
+            phase: model.phase, empty: empty, noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure,
+            paging: paging
+        ) {
+            ForEach(model.days) { day in
+                PageGroup(day.title) {
+                    ForEach(day.items) { row($0) }
+                }
+            }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) {
+            model.move(-1); return .handled
+        }
+        .onKeyPress(.downArrow) {
+            model.move(1); return .handled
+        }
+        .onKeyPress(.return) {
+            model.toggleSelected(); return .handled
+        }
+        .onKeyPress(.delete) {
+            guard let selected = model.selected else { return .ignored }
+            model.deleting = selected
+            return .handled
+        }
+        .onCopyCommand { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
+    }
+
+    /// Words, then length and time.
+    private static let columns = ListColumns(
+        name: GalleryCopy.wordsColumn,
+        columns: [
+            .init(GalleryCopy.lengthColumn, width: Layout.listColumnNarrow, alignment: .trailing),
+            .init(GalleryCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
+        ])
+
+    /// A recording's row; open, it plays in place, with Copy Text and Delete under it.
+    private func row(_ item: GalleryItem) -> some View {
+        let isOpen = model.openId == item.id
+        return ColumnRow(
+            item.text ?? GalleryCopy.kind(.speech), columns: Self.columns, isSelected: model.selectedId == item.id,
+            isExpanded: isOpen
+        ) {
+            Text(GalleryCopy.length(item))
+            Text(item.createdAt.formatted(date: .omitted, time: .shortened))
+        } expanded: {
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                AudioPlayerBar(model.playback)
+                HStack(spacing: Spacing.medium) {
+                    if let text = item.text { CopyButton(text, help: GalleryCopy.copyText) }
+                    IconButton("trash", help: GalleryCopy.delete, tone: .destructive) { model.deleting = item }
+                }
+            }
+        }
+        .onTapGesture { model.toggle(item.id) }
+        .contextMenu {
+            if let text = item.text {
+                Button(GalleryCopy.copyText) { Clipboard.copy(text) }
+            }
+            Button(GalleryCopy.delete, role: .destructive) { model.deleting = item }
+        }
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// An image's actions, the same in a tile's context menu and on its page's ⋯ menu.
+struct ImageActions: View {
+    let item: GalleryItem
+    let url: URL
+    @Binding var quickLook: URL?
+    @Environment(\.openDestination) private var openDestination
+
+    var body: some View {
+        if let chatId = item.chatId {
+            Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
+        }
+        Button(GalleryCopy.quickLook) { quickLook = url }
+        Divider()
+        Button(GalleryCopy.copy) { Clipboard.copy(file: url) }
+        ShareLink(item: url) { Text(GalleryCopy.share) }
+        Button(GalleryCopy.showInFinder) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
+}
+
+#Preview("Gallery", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
+    Page(title: "Gallery") {
+        GalleryView(model: GalleryViewModel(client: MockClient.demo()))
+    }
+}

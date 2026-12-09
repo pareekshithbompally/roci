@@ -12,11 +12,17 @@ public enum Destination: Hashable, Sendable {
     case calendar
     case knowledge
     case library
+    /// An image in the Gallery, by its id: pushed over the Gallery, Back returns to it.
+    case image(id: String)
     case dictations
 
-    /// The sidebar row it is under: a document is Knowledge's.
+    /// The sidebar row it is under: a document is Knowledge's, an image the Gallery's.
     public var section: Destination {
-        if case .document = self { .knowledge } else { self }
+        switch self {
+        case .document: .knowledge
+        case .image: .library
+        default: self
+        }
     }
 }
 

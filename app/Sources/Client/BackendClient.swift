@@ -118,8 +118,10 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Library
 
-    func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws -> [Asset]
-    func countAssets(kind: String, kept: Bool) async throws -> Int
+    /// One page of a Gallery folder, newest first, `limit` after `before`.
+    func listGallery(kind: GalleryKind, before: ItemCursor?, limit: Int) async throws -> [GalleryItem]
+    /// How many items a Gallery folder holds.
+    func countGallery(kind: GalleryKind) async throws -> Int
     /// The files kept in Knowledge with their index state, newest first, at most `limit`.
     func listKnowledge(limit: Int) async throws -> [KnowledgeFile]
     /// The file kept in Knowledge at `path`; nil when it isn't kept.

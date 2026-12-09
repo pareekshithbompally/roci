@@ -13,6 +13,9 @@ public enum Layout {
     public static let pageColumn: CGFloat = chatColumn
     public static let pageWideColumn: CGFloat = 1040
     public static let pageGroupGap: CGFloat = 32
+    /// A grid's tiles (`TileGrid`): as many of at least this width as fit; a compact width shows three a row.
+    public static let tileMinWidth: CGFloat = 150
+    public static let tileCompactColumns = 3
     /// How far a note's list item text sits in from its marker.
     public static let noteListIndent: CGFloat = 22
     /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.

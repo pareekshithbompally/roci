@@ -30,6 +30,7 @@ extension GalleryItem {
             image: value.image.map {
                 ImageFacts(prompt: $0.prompt, provider: $0.provider, model: $0.model, aspectRatio: $0.aspectRatio)
             },
+            model: value.model.map(ModelCredit.init),
             text: value.text
         )
     }

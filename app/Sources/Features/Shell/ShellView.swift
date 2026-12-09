@@ -46,6 +46,7 @@ public struct ShellView: View {
                     }
                 }
                 .navigationDestination(for: DocumentRoute.self) { document($0) }
+                .navigationDestination(for: ImageRoute.self) { image($0) }
             }
             .id(model.settings?.pane)
         }
@@ -142,6 +143,7 @@ public struct ShellView: View {
     @ViewBuilder private var detail: some View {
         switch model.destination {
         case .document: screen(model.documentReturn)
+        case .image: screen(.library)
         default: screen(model.destination)
         }
     }
@@ -172,26 +174,32 @@ public struct ShellView: View {
         case .document:
             EmptyView()
         case .library:
-            EmptyState("Gallery", systemImage: "photo.on.rectangle", message: "This screen comes next.")
+            GalleryView(model: model.gallery)
+        case .image:
+            EmptyView()
         case .dictations:
             DictationsView(model: model.dictations)
         }
     }
 
-    /// The detail's pushed pages: Settings' drill-ins, or an open document. Popping a document (the native Back) returns
-    /// to the screen it was opened from.
+    /// The detail's pushed pages: Settings' drill-ins, an open document or image; Back returns to where it was opened.
     private var settingsPath: Binding<NavigationPath> {
         Binding(
             get: {
                 if let settings = model.settings { return settings.path }
-                guard case .document(let path, let page) = model.destination else { return NavigationPath() }
-                return NavigationPath([DocumentRoute(path: path, page: page)])
+                switch model.destination {
+                case .document(let path, let page): return NavigationPath([DocumentRoute(path: path, page: page)])
+                case .image(let id): return NavigationPath([ImageRoute(id: id)])
+                default: return NavigationPath()
+                }
             },
             set: { path in
                 if let settings = model.settings {
                     settings.path = path
                 } else if path.isEmpty, case .document = model.destination {
                     model.closeDocument()
+                } else if path.isEmpty, case .image = model.destination {
+                    model.open(.library)
                 }
             })
     }
@@ -208,6 +216,15 @@ public struct ShellView: View {
         }
     }
 
+    /// An open image, as a page pushed on the detail's stack.
+    @ViewBuilder private func image(_ route: ImageRoute) -> some View {
+        if let item = model.gallery.item(id: route.id) {
+            Page(title: GalleryCopy.name(item)) {
+                ImagePage(model: model.gallery, item: item)
+            }
+        }
+    }
+
     /// The detail's title: the settings pane, the chat's name (none on the landing), else the screen's name.
     private var pageTitle: String {
         if let settings = model.settings { return settings.pane.title }
@@ -219,7 +236,7 @@ public struct ShellView: View {
         case .calendar: return String(localized: "Upcoming")
         case .knowledge: return KnowledgeCopy.title
         case .document: return KnowledgeCopy.title
-        case .library: return String(localized: "Gallery")
+        case .library, .image: return GalleryCopy.title
         case .dictations: return String(localized: "Dictations")
         }
     }
@@ -284,4 +301,9 @@ public struct ShellView: View {
 private struct DocumentRoute: Hashable {
     let path: String
     let page: Int?
+}
+
+/// A Gallery image opened on the detail's stack.
+private struct ImageRoute: Hashable {
+    let id: String
 }

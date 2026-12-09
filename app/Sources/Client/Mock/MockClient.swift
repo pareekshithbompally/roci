@@ -895,19 +895,19 @@ public final class MockClient: BackendClient {
 
     // MARK: Library
 
-    public func listAssets(kind: String, kept: Bool, before: ItemCursor?, limit: Int) async throws -> [Asset] {
+    public func listGallery(kind: GalleryKind, before: ItemCursor?, limit: Int) async throws -> [GalleryItem] {
         try enter()
         return store.withLock { state in
-            state.assets.values.filter { $0.kind == kind }
+            state.gallery.values.filter { $0.kind == kind }
                 .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
-                .filter { asset in before.map { (asset.createdAt, asset.id) < ($0.at, $0.id) } ?? true }
+                .filter { item in before.map { (item.createdAt, item.id) < ($0.at, $0.id) } ?? true }
                 .prefix(limit).map { $0 }
         }
     }
 
-    public func countAssets(kind: String, kept: Bool) async throws -> Int {
+    public func countGallery(kind: GalleryKind) async throws -> Int {
         try enter()
-        return store.withLock { $0.assets.values.filter { $0.kind == kind }.count }
+        return store.withLock { $0.gallery.values.filter { $0.kind == kind }.count }
     }
 
     public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {
@@ -971,7 +971,11 @@ public final class MockClient: BackendClient {
 
     public func deleteAsset(id: String) async throws {
         try enter()
-        _ = store.withLock { $0.assets.removeValue(forKey: id) }
+        let gone = store.withLock { state in
+            state.assets.removeValue(forKey: id)
+            return state.gallery.removeValue(forKey: id)
+        }
+        if gone?.kind == .speech { send(.assetsChanged(kind: "speech")) }
     }
 
     public func getDocumentPages(path: String) async throws -> DocumentPages {
