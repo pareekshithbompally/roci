@@ -170,9 +170,9 @@ public struct MeetingView<Ask: View>: View {
     private var panels: [FloatingItem<MeetingViewModel.Panel>] {
         [
             FloatingItem(
-                .ask, title: MeetingCopy.ask, systemImage: "sparkles", barTitle: MeetingCopy.askTitle(model.title)),
+                .ask, title: MeetingCopy.ask, glyph: .mark, barTitle: MeetingCopy.askTitle(model.title)),
             FloatingItem(
-                .newTodo, title: MeetingCopy.newTodo, systemImage: "checklist",
+                .newTodo, title: MeetingCopy.newTodo, glyph: .symbol("checklist"),
                 barTitle: model.todos.draft.isNew ? MeetingCopy.newTodo : MeetingCopy.editTodo),
         ]
     }

@@ -1,10 +1,12 @@
+import AppKit
 import SwiftUI
 
-/// A page's floating action (design-system §7): a white glyph on a copper circle; one action, or several as a menu.
+/// A page's floating action (design-system §7): a white glyph on a copper circle; one action, or a menu opening above.
 public struct FloatingAction: View {
     private let title: String
     private let glyph: Glyph
     private let actions: [PageAction]
+    @State private var anchor: NSView?
 
     public init(_ title: String, glyph: Glyph, actions: [PageAction]) {
         self.title = title
@@ -19,16 +21,13 @@ public struct FloatingAction: View {
                 .help(title)
                 .accessibilityLabel(Text(title))
         } else {
-            Menu {
-                ForEach(actions) { action in
-                    Button(action: action.action) { action.label }
-                }
+            Button {
+                if let anchor { UpwardMenu.open(actions, above: anchor) }
             } label: {
                 circle
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
             .buttonStyle(.plain)
+            .background(ViewAnchor { anchor = $0 })
             .help(title)
             .accessibilityLabel(Text(title))
         }
@@ -79,7 +78,7 @@ private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
                     FloatingAction(
                         title, glyph: glyph,
                         actions: items.map { item in
-                            PageAction(item.title, systemImage: item.systemImage) { open = item.id }
+                            PageAction(item.title, glyph: item.glyph) { open = item.id }
                         }
                     )
                     .transition(.opacity)
@@ -126,7 +125,7 @@ extension View {
         return modifier(
             FloatingPanels(
                 title: title, glyph: glyph,
-                items: [FloatingItem(true, title: title, systemImage: "", barTitle: barTitle)],
+                items: [FloatingItem(true, title: title, glyph: glyph, barTitle: barTitle)],
                 open: Binding(
                     get: { isPresented.wrappedValue ? true : nil }, set: { isPresented.wrappedValue = $0 != nil }),
                 closeLabel: closeLabel, panel: { _ in content }))

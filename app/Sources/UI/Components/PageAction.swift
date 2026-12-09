@@ -1,22 +1,22 @@
 import SwiftUI
 
-/// A screen's action, for its list header (`ListPage`) or its floating button (`FloatingAction`): its words, an
-/// optional SF Symbol, and what it does.
+/// A screen's action, for its floating button (`FloatingAction`) or a notice: its words, an optional glyph (an SF Symbol
+/// or the app's mark, for Ask), and what it does.
 public struct PageAction: Identifiable {
     public let title: String
-    public let systemImage: String?
+    public let glyph: Glyph?
     public let action: () -> Void
 
-    public init(_ title: String, systemImage: String? = nil, action: @escaping () -> Void) {
+    public init(_ title: String, glyph: Glyph? = nil, action: @escaping () -> Void) {
         self.title = title
-        self.systemImage = systemImage
+        self.glyph = glyph
         self.action = action
     }
 
-    public var id: String { title }
-
-    /// The action as a native button's label.
-    @ViewBuilder var label: some View {
-        if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
+    /// An action led by an SF Symbol.
+    public init(_ title: String, systemImage: String, action: @escaping () -> Void) {
+        self.init(title, glyph: .symbol(systemImage), action: action)
     }
+
+    public var id: String { title }
 }

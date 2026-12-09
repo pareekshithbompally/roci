@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// What leads a row or a menu item: an SF Symbol, a brand's logo, a piece of art (a pane's icon) or the app's mark. It
@@ -45,6 +46,20 @@ public enum Glyph {
             AppMark(size: size)
         case (.art(let image), _):
             image.resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: size, height: size)
+        }
+    }
+
+    /// The glyph as a native menu item's image: a template the menu draws in its own text colour (the mark in one colour).
+    @MainActor var menuImage: NSImage? {
+        switch self {
+        case .symbol(let name): return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        case .mark:
+            let renderer = ImageRenderer(content: AppMark(size: IconSize.small, tint: Palette.primaryText))
+            renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+            let image = renderer.nsImage
+            image?.isTemplate = true
+            return image
+        case .logo, .art: return nil
         }
     }
 }
