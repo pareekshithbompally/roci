@@ -14,7 +14,7 @@ struct ReplyView: View {
     let suggestions: [String]
     let readAloud: ReplyActionBar.ReadAloudState
     let showToolActivity: Bool
-    /// An app path (a tool's image) as the file on disk.
+    /// An app path (a file a tool made) as the file on disk.
     let fileURL: (String) -> URL
     /// A work section's open state, by its key in the reply.
     let isOpen: (String) -> Binding<Bool>
@@ -40,8 +40,8 @@ struct ReplyView: View {
                     if let live { LiveText(live: live, run: run) } else { MarkdownView(text) }
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
-                case .image(let image, _):
-                    ReplyImage(image: image, url: fileURL(image.path))
+                case .media(let files, _):
+                    ForEach(files, id: \.path) { ReplyMedia(media: $0, url: fileURL($0.path)) }
                 }
             }
             // A failed reply shows what it did, then why it stopped: the same live and reloaded.

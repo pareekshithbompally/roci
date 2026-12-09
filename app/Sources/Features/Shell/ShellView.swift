@@ -152,11 +152,10 @@ public struct ShellView: View {
         }
     }
 
-    /// The stack's root: the destination, or for a document the screen it was opened from (the document is pushed).
+    /// The stack's root: the destination, or for a pushed page (a document, an image) the screen it was opened from.
     @ViewBuilder private var detail: some View {
         switch model.destination {
-        case .document: screen(model.documentReturn)
-        case .image: screen(.library)
+        case let pushed? where pushed.isPushed: screen(model.pageReturn)
         default: screen(model.destination)
         }
     }
@@ -202,17 +201,15 @@ public struct ShellView: View {
                 if let settings = model.settings { return settings.path }
                 switch model.destination {
                 case .document(let path, let page): return NavigationPath([DocumentRoute(path: path, page: page)])
-                case .image(let id): return NavigationPath([ImageRoute(id: id)])
+                case .image(let path): return NavigationPath([ImageRoute(path: path)])
                 default: return NavigationPath()
                 }
             },
             set: { path in
                 if let settings = model.settings {
                     settings.path = path
-                } else if path.isEmpty, case .document = model.destination {
-                    model.closeDocument()
-                } else if path.isEmpty, case .image = model.destination {
-                    model.open(.library)
+                } else if path.isEmpty, model.destination?.isPushed == true {
+                    model.closePage()
                 }
             })
     }
@@ -221,7 +218,7 @@ public struct ShellView: View {
     @ViewBuilder private func document(_ route: DocumentRoute) -> some View {
         Page(title: model.knowledge.item(path: route.path)?.name ?? KnowledgeCopy.title) {
             DocumentPage(
-                model: model.knowledge, path: route.path, page: route.page, onBack: model.closeDocument,
+                model: model.knowledge, path: route.path, page: route.page, onBack: model.closePage,
                 onAsk: { model.startAsk(about: route.path) }
             ) {
                 if let ask = model.askModel(about: route.path) { chat(ask) }
@@ -231,10 +228,8 @@ public struct ShellView: View {
 
     /// An open image, as a page pushed on the detail's stack.
     @ViewBuilder private func image(_ route: ImageRoute) -> some View {
-        if let item = model.gallery.item(id: route.id) {
-            Page(title: GalleryCopy.name(item)) {
-                ImagePage(model: model.gallery, item: item)
-            }
+        Page(title: model.gallery.item(path: route.path).map(GalleryCopy.name) ?? GalleryCopy.title) {
+            ImagePage(model: model.gallery, path: route.path)
         }
     }
 
@@ -316,7 +311,7 @@ private struct DocumentRoute: Hashable {
     let page: Int?
 }
 
-/// A Gallery image opened on the detail's stack.
+/// An image opened on the detail's stack, by its app path.
 private struct ImageRoute: Hashable {
-    let id: String
+    let path: String
 }

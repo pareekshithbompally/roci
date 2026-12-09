@@ -27,6 +27,7 @@ use tokio::time::{sleep, timeout};
 
 use super::config::{self, McpSettings, Transport};
 use super::stdio::{self, Processes};
+use crate::tools::MediaKind;
 use crate::{Error, Result};
 
 /// A server that exits within this window after `initialize` failed to start.
@@ -64,8 +65,16 @@ pub struct McpToolInfo {
 pub struct McpToolOutput {
     pub text: String,
     pub is_error: bool,
-    /// The images it returned, decoded; the text names each one in their place.
-    pub images: Vec<Vec<u8>>,
+    /// The images and audio it returned, decoded; the text names each one in its place.
+    pub media: Vec<McpMedia>,
+}
+
+/// An image or audio a tool returned, decoded, with its type.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct McpMedia {
+    pub kind: MediaKind,
+    pub bytes: Vec<u8>,
+    pub mime_type: String,
 }
 
 /// What a connected server reports in `initialize` (`serverInfo`): title, version, icon, website.
@@ -805,18 +814,27 @@ fn flatten_result(result: &CallToolResult, max_chars: u64) -> McpToolOutput {
     {
         text = structured.to_string();
     }
-    let images = result
+    let decode = |kind, data: &str, mime_type: &str| {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+        Some(McpMedia {
+            kind,
+            bytes,
+            mime_type: mime_type.to_string(),
+        })
+    };
+    let media = result
         .content
         .iter()
         .filter_map(|block| match block {
-            ContentBlock::Image(image) => base64::engine::general_purpose::STANDARD.decode(&image.data).ok(),
+            ContentBlock::Image(image) => decode(MediaKind::Image, &image.data, &image.mime_type),
+            ContentBlock::Audio(audio) => decode(MediaKind::Audio, &audio.data, &audio.mime_type),
             _ => None,
         })
         .collect();
     McpToolOutput {
         text: cap_chars(text, max_chars),
         is_error: result.is_error.unwrap_or(false),
-        images,
+        media,
     }
 }
 
@@ -917,7 +935,15 @@ mod tests {
     async fn build_registry(client: &McpClient, settings: &McpSettings) -> ToolRegistry {
         let mut registry = ToolRegistry::new();
         let store = crate::tools::testing::open_test_data().store;
-        register_mcp_tools(&mut registry, client, settings, &BTreeSet::new(), Arc::new(Refuse), &store).await;
+        register_mcp_tools(
+            &mut registry,
+            client,
+            settings,
+            &BTreeSet::new(),
+            Arc::new(Refuse),
+            &store,
+        )
+        .await;
         registry
     }
 

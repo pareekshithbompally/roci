@@ -9,14 +9,14 @@ use super::ModelCredit;
 #[derive(Debug, Clone, Copy, uniffi::Enum)]
 pub enum GalleryKind {
     Image,
-    Speech,
+    Audio,
 }
 
 impl From<GalleryKind> for gallery::GalleryKind {
     fn from(kind: GalleryKind) -> Self {
         match kind {
             GalleryKind::Image => Self::Image,
-            GalleryKind::Speech => Self::Speech,
+            GalleryKind::Audio => Self::Audio,
         }
     }
 }
@@ -25,7 +25,7 @@ impl From<gallery::GalleryKind> for GalleryKind {
     fn from(kind: gallery::GalleryKind) -> Self {
         match kind {
             gallery::GalleryKind::Image => Self::Image,
-            gallery::GalleryKind::Speech => Self::Speech,
+            gallery::GalleryKind::Audio => Self::Audio,
         }
     }
 }
@@ -50,7 +50,7 @@ impl From<gallery::ImageFacts> for ImageFacts {
     }
 }
 
-/// One Gallery item: an image with its facts, or kept speech with its words.
+/// One Gallery item: an image with its facts, or audio with its words.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GalleryItem {
     pub id: String,
@@ -60,6 +60,8 @@ pub struct GalleryItem {
     pub chat_id: Option<String>,
     pub duration_seconds: Option<f64>,
     pub created_at: i64,
+    /// Kept, so it can be deleted on its own; a chat's goes with its chat.
+    pub deletable: bool,
     pub image: Option<ImageFacts>,
     /// The model that made an image.
     pub model: Option<ModelCredit>,
@@ -77,6 +79,7 @@ impl From<roci_api::GalleryEntry> for GalleryItem {
             chat_id: item.chat_id.map(|id| id.0),
             duration_seconds: item.duration_seconds,
             created_at: item.created_at,
+            deletable: item.deletable,
             image: item.image.map(Into::into),
             model: entry.model.map(Into::into),
             text: item.text,

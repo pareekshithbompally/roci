@@ -910,6 +910,11 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.gallery.values.filter { $0.kind == kind }.count }
     }
 
+    public func getGalleryItem(path: String) async throws -> GalleryItem? {
+        try enter()
+        return store.withLock { $0.gallery.values.first { $0.path == path } }
+    }
+
     public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {
         try enter()
         return store.withLock { state in
@@ -975,7 +980,7 @@ public final class MockClient: BackendClient {
             state.assets.removeValue(forKey: id)
             return state.gallery.removeValue(forKey: id)
         }
-        if gone?.kind == .speech { send(.assetsChanged(kind: "speech")) }
+        if gone != nil { send(.assetsChanged(kind: "audio")) }
     }
 
     public func getDocumentPages(path: String) async throws -> DocumentPages {

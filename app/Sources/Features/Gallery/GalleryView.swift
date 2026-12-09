@@ -32,7 +32,7 @@ public struct GalleryView: View {
     @ViewBuilder private var content: some View {
         switch model.kind {
         case .image: images
-        case .speech: recordings
+        case .audio: recordings
         }
     }
 
@@ -95,18 +95,18 @@ public struct GalleryView: View {
             .onTapGesture(count: 2) { open(item) }
             .onTapGesture { model.select(item.id) }
             .draggable(model.fileURL(item))
-            .contextMenu { ImageActions(item: item, url: model.fileURL(item), quickLook: $quickLook) }
+            .contextMenu { ImageActions(chatId: item.chatId, url: model.fileURL(item), quickLook: $quickLook) }
     }
 
     private func open(_ item: GalleryItem) {
-        openDestination(.image(id: item.id))
+        openDestination(.image(path: item.path))
     }
 
     // MARK: Recordings
 
     private var recordings: some View {
         ListPage(
-            count: GalleryCopy.count(model.total, kind: .speech), filters: filters, columns: Self.columns,
+            count: GalleryCopy.count(model.total, kind: .audio), filters: filters, columns: Self.columns,
             phase: model.phase, empty: empty, noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure,
             paging: paging
         ) {
@@ -128,7 +128,7 @@ public struct GalleryView: View {
             model.toggleSelected(); return .handled
         }
         .onKeyPress(.delete) {
-            guard let selected = model.selected else { return .ignored }
+            guard let selected = model.selected, selected.deletable else { return .ignored }
             model.deleting = selected
             return .handled
         }
@@ -147,17 +147,19 @@ public struct GalleryView: View {
     private func row(_ item: GalleryItem) -> some View {
         let isOpen = model.openId == item.id
         return ColumnRow(
-            item.text ?? GalleryCopy.kind(.speech), columns: Self.columns, isSelected: model.selectedId == item.id,
+            item.text ?? GalleryCopy.kind(.audio), columns: Self.columns, isSelected: model.selectedId == item.id,
             isExpanded: isOpen
         ) {
             Text(GalleryCopy.length(item))
             Text(item.createdAt.formatted(date: .omitted, time: .shortened))
         } expanded: {
             VStack(alignment: .leading, spacing: Spacing.medium) {
-                AudioPlayerBar(model.playback)
+                AudioClipPlayer(model.playback).frame(maxWidth: Layout.pageColumn)
                 HStack(spacing: Spacing.medium) {
                     if let text = item.text { CopyButton(text, help: GalleryCopy.copyText) }
-                    IconButton("trash", help: GalleryCopy.delete, tone: .destructive) { model.deleting = item }
+                    if item.deletable {
+                        IconButton("trash", help: GalleryCopy.delete, tone: .destructive) { model.deleting = item }
+                    }
                 }
             }
         }
@@ -166,7 +168,12 @@ public struct GalleryView: View {
             if let text = item.text {
                 Button(GalleryCopy.copyText) { Clipboard.copy(text) }
             }
-            Button(GalleryCopy.delete, role: .destructive) { model.deleting = item }
+            if let chatId = item.chatId {
+                Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
+            }
+            if item.deletable {
+                Button(GalleryCopy.delete, role: .destructive) { model.deleting = item }
+            }
         }
         .accessibilityAddTraits(.isButton)
     }
@@ -174,13 +181,14 @@ public struct GalleryView: View {
 
 /// A Gallery image's actions, the same in a tile's context menu and on its page's ⋯ menu: its chat, then the file's.
 struct ImageActions: View {
-    let item: GalleryItem
+    /// The chat it came from, if any.
+    let chatId: String?
     let url: URL
     @Binding var quickLook: URL?
     @Environment(\.openDestination) private var openDestination
 
     var body: some View {
-        if let chatId = item.chatId {
+        if let chatId {
             Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
         }
         FileMenuItems(url: url, quickLook: $quickLook)

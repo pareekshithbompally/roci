@@ -73,6 +73,13 @@ impl Halt {
     }
 }
 
+/// How long a WAV file plays, in seconds (a rendered reply's length, for its row); None when it isn't one.
+pub fn measure_wav_seconds(wav: &[u8]) -> Option<f64> {
+    let reader = hound::WavReader::new(std::io::Cursor::new(wav)).ok()?;
+    let rate = reader.spec().sample_rate;
+    (rate > 0).then(|| f64::from(reader.duration()) / f64::from(rate))
+}
+
 /// Rendered chunks (each mono samples at its rate) as one 16-bit mono WAV file, at the first chunk's rate.
 fn build_wav(parts: Vec<(Vec<f32>, u32)>) -> Result<Vec<u8>> {
     let rate = parts
@@ -340,6 +347,8 @@ mod tests {
             reader.duration()
         );
         assert!(build_wav(Vec::new()).is_err());
+        let seconds = measure_wav_seconds(&build_wav(vec![second(16_000)]).unwrap()).unwrap();
+        assert!((seconds - 1.0).abs() < 0.01, "one second: {seconds}");
     }
 
     /// The system voice renders a sentence to sound without playing it. AVFAudio hands the buffers over on the main queue,

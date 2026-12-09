@@ -21,6 +21,7 @@ use crate::{ApiResult, Backend, McpServerStatus};
 pub(crate) struct ToolChoices {
     pub(crate) meetings: bool,
     pub(crate) image: bool,
+    pub(crate) audio: bool,
     pub(crate) views: bool,
     pub(crate) web_search: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
@@ -32,6 +33,7 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
     ToolChoices {
         meetings: saved.meeting_tools,
         image: saved.image_generation,
+        audio: saved.audio_generation,
         views: saved.result_views,
         web_search: saved.web_search,
         disabled_mcp_tools: saved.disabled_mcp_tools.into_iter().collect(),
@@ -83,6 +85,7 @@ pub struct ChatToolsMenu {
     pub takes_tools: bool,
     pub web_search: BuiltInTool,
     pub image_generation: BuiltInTool,
+    pub audio_generation: BuiltInTool,
     pub result_views: BuiltInTool,
     pub meetings: BuiltInTool,
     pub servers: Vec<McpServerTools>,
@@ -152,6 +155,12 @@ impl Backend {
             source: image_model,
             ..one_tool(&self.image_tool())
         };
+        let audio_generation = BuiltInTool {
+            on: choices.audio,
+            available: takes_tools,
+            source: self.read_read_aloud().await?.voice,
+            ..one_tool(&self.audio_tool())
+        };
         let result_views = BuiltInTool {
             on: choices.views,
             available: takes_tools,
@@ -206,6 +215,7 @@ impl Backend {
             tokens_each_message: count(estimate_sent_tool_tokens(&sent)),
             web_search,
             image_generation,
+            audio_generation,
             result_views,
             meetings,
             servers,

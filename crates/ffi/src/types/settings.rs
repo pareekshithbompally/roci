@@ -202,6 +202,7 @@ impl From<default_models::ReadAloud> for ReadAloud {
 pub struct ChatTools {
     pub meeting_tools: bool,
     pub image_generation: bool,
+    pub audio_generation: bool,
     pub result_views: bool,
     pub web_search: bool,
     /// MCP tools switched off, by their tool key.
@@ -213,6 +214,7 @@ impl From<default_models::ChatTools> for ChatTools {
         Self {
             meeting_tools: tools.meeting_tools,
             image_generation: tools.image_generation,
+            audio_generation: tools.audio_generation,
             result_views: tools.result_views,
             web_search: tools.web_search,
             disabled_mcp_tools: tools.disabled_mcp_tools,
@@ -225,6 +227,7 @@ impl From<default_models::ChatTools> for ChatTools {
 pub enum ChatTool {
     MeetingTools,
     ImageGeneration,
+    AudioGeneration,
     ResultViews,
     WebSearch,
 }
@@ -234,6 +237,7 @@ impl From<ChatTool> for default_models::ChatTool {
         match tool {
             ChatTool::MeetingTools => Self::MeetingTools,
             ChatTool::ImageGeneration => Self::ImageGeneration,
+            ChatTool::AudioGeneration => Self::AudioGeneration,
             ChatTool::ResultViews => Self::ResultViews,
             ChatTool::WebSearch => Self::WebSearch,
         }

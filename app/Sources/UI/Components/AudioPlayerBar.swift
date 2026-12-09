@@ -10,12 +10,13 @@ public struct AudioPlayerBar: View {
 
     public var body: some View {
         HStack(spacing: Spacing.medium) {
-            control("gobackward.15", String(localized: "Back 15 Seconds")) { playback.skip(by: -AudioPlayback.skip) }
-            control(
-                playback.isPlaying ? "pause.fill" : "play.fill",
-                playback.isPlaying ? String(localized: "Pause") : String(localized: "Play"), action: playback.toggle
-            )
-            control("goforward.15", String(localized: "Forward 15 Seconds")) { playback.skip(by: AudioPlayback.skip) }
+            PlayerButton("gobackward.15", String(localized: "Back 15 Seconds")) {
+                playback.skip(by: -AudioPlayback.skip)
+            }
+            PlayerButton.playPause(playback)
+            PlayerButton("goforward.15", String(localized: "Forward 15 Seconds")) {
+                playback.skip(by: AudioPlayback.skip)
+            }
             Text(ClockText.format(playback.position)).modifier(TimeLabel())
             Slider(
                 value: Binding(get: { playback.position }, set: { playback.seek(to: $0) }),
@@ -43,7 +44,28 @@ public struct AudioPlayerBar: View {
         .overlay(alignment: .top) { Divider() }
     }
 
-    private func control(_ systemImage: String, _ label: String, action: @escaping () -> Void) -> some View {
+}
+
+/// A player's button (skip, play or pause): a symbol in the row glyph's width, borderless, named for VoiceOver.
+struct PlayerButton: View {
+    private let systemImage: String
+    private let label: String
+    private let action: () -> Void
+
+    init(_ systemImage: String, _ label: String, action: @escaping () -> Void) {
+        self.systemImage = systemImage
+        self.label = label
+        self.action = action
+    }
+
+    /// Play, or Pause while it plays.
+    static func playPause(_ playback: AudioPlayback) -> PlayerButton {
+        PlayerButton(
+            playback.isPlaying ? "pause.fill" : "play.fill",
+            playback.isPlaying ? String(localized: "Pause") : String(localized: "Play"), action: playback.toggle)
+    }
+
+    var body: some View {
         Button(action: action) {
             Image(systemName: systemImage).font(Typography.prose).frame(width: IconSize.rowGlyph)
         }
@@ -54,7 +76,7 @@ public struct AudioPlayerBar: View {
 }
 
 /// An elapsed or remaining time beside the scrubber: figures that don't jump, secondary.
-private struct TimeLabel: ViewModifier {
+struct TimeLabel: ViewModifier {
     func body(content: Content) -> some View {
         content.font(Typography.figure).foregroundStyle(Palette.secondaryText)
     }

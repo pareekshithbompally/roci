@@ -30,14 +30,15 @@ enum ReplySegment: Hashable, Identifiable {
     case activity([IndexedStep])
     case text(String, key: Int)
     case view(ToolCall, key: Int)
-    case image(ToolResultMeta.GeneratedImage, key: Int)
+    /// The files a tool made (an image, audio).
+    case media([ToolResultMeta.Media], key: Int)
 
     var id: String {
         switch self {
         case .activity(let steps): "run-\(steps.first?.key ?? "")"
         case .text(_, let key): "text-\(key)"
         case .view(_, let key): "view-\(key)"
-        case .image(_, let key): "image-\(key)"
+        case .media(_, let key): "media-\(key)"
         }
     }
 }
@@ -54,7 +55,7 @@ extension ChatTurn {
             case .tool(let call):
                 Self.addStep(IndexedStep(step: .tool(call), index: index, key: call.id), to: &segments)
                 if call.output?.meta?.view != nil { segments.append(.view(call, key: index)) }
-                if let image = call.output?.meta?.image { segments.append(.image(image, key: index)) }
+                if let media = call.output?.meta?.media, !media.isEmpty { segments.append(.media(media, key: index)) }
             case .source, .mentions, .file: break
             }
         }
@@ -77,7 +78,7 @@ extension ChatTurn {
         switch last {
         case .activity(let steps): return steps.last?.index
         case .text(_, let key): return key
-        case .view, .image: return nil
+        case .view, .media: return nil
         }
     }
 

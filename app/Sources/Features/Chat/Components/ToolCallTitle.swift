@@ -29,6 +29,7 @@ enum ToolCallTitle {
         "show.stats": ("Laying out figures", "Showed figures"),
         "show.table": ("Building table", "Showed table"),
         "generate_image": ("Making image", "Made image"),
+        "generate_audio": ("Making audio", "Made audio"),
         "tool_search": ("Finding tools", "Found tools"),
         "web_search": ("Searching the web", "Searched the web"),
         "web_search.site": ("Opening page", "Opened page"),
@@ -60,6 +61,7 @@ enum ToolCallTitle {
         "suggest_memory": String(localized: "Drafting a memory…"),
         "show": String(localized: "Preparing a view…"),
         "generate_image": String(localized: "Making an image…"),
+        "generate_audio": String(localized: "Making audio…"),
         "tool_search": String(localized: "Finding tools…"),
         "web_search": String(localized: "Searching the web…"),
     ]
@@ -106,7 +108,7 @@ enum ToolCallTitle {
 
     private static let symbols = [
         "find": "magnifyingglass", "read": "doc.text", "suggest_todo": "checklist", "suggest_memory": "brain",
-        "show": "chart.bar", "generate_image": "photo",
+        "show": "chart.bar", "generate_image": "photo", "generate_audio": "waveform",
     ]
 
     /// "850ms" or "1.2s".

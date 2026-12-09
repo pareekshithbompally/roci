@@ -67,6 +67,7 @@ pub struct ReadAloud {
 pub struct ChatTools {
     pub meeting_tools: bool,
     pub image_generation: bool,
+    pub audio_generation: bool,
     pub result_views: bool,
     pub web_search: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
@@ -78,6 +79,7 @@ impl Default for ChatTools {
         ChatTools {
             meeting_tools: true,
             image_generation: true,
+            audio_generation: true,
             result_views: true,
             web_search: true,
             disabled_mcp_tools: Vec::new(),
@@ -90,6 +92,7 @@ impl Default for ChatTools {
 pub enum ChatTool {
     MeetingTools,
     ImageGeneration,
+    AudioGeneration,
     ResultViews,
     WebSearch,
 }
@@ -100,6 +103,7 @@ impl ChatTool {
         match self {
             ChatTool::MeetingTools => "meetingTools",
             ChatTool::ImageGeneration => "imageGeneration",
+            ChatTool::AudioGeneration => "audioGeneration",
             ChatTool::ResultViews => "resultViews",
             ChatTool::WebSearch => "webSearch",
         }

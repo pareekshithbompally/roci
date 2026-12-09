@@ -10,15 +10,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::BoxFuture;
-use roci_core::library::gallery::ImageFacts;
+use roci_core::library::gallery::{AudioFacts, ImageFacts};
 use roci_core::store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::client::{McpClient, McpToolInfo};
+use super::client::{McpClient, McpMedia, McpToolInfo};
 use super::config::McpSettings;
-use crate::providers::save_image_asset;
-use crate::tools::{AgentTool, GeneratedImage, ToolContext, ToolRegistry, ToolResult, ToolResultMeta, fail, ok};
+use crate::providers::{NewMedia, save_image_media, save_media_asset};
+use crate::tools::{AgentTool, MediaKind, ToolContext, ToolMedia, ToolRegistry, ToolResult, ToolResultMeta, fail, ok};
 use crate::{Error, Result};
 
 /// Characters of tool arguments shown in the approval prompt.
@@ -109,25 +109,36 @@ struct McpAgentTool {
 }
 
 impl McpAgentTool {
-    /// Saves an image the tool returned, to be shown where it ran; one that can't be saved is left out.
-    async fn save_image(&self, bytes: &[u8]) -> Option<GeneratedImage> {
-        // The image's one stored shape: the server made it, with its tool, as a provider and model would.
-        let facts = ImageFacts {
-            provider: self.info.server.clone(),
-            model: self.info.name.clone(),
-            ..ImageFacts::default()
-        };
-        match save_image_asset(&self.store, bytes, &facts).await {
-            Ok(saved) => Some(GeneratedImage {
-                media_type: saved.media_type.into(),
-                path: saved.app_path,
-                alt: format!("{} · {}", self.info.server, self.info.name),
-            }),
-            Err(error) => {
-                tracing::warn!("{} returned an image that wasn't saved: {error}", self.info.name);
-                None
+    /// Saves an image or audio the tool returned, to be shown where it ran; one that can't be saved is left out.
+    async fn save_media(&self, returned: &McpMedia) -> Option<ToolMedia> {
+        let alt = format!("{} · {}", self.info.server, self.info.name);
+        let saved = match returned.kind {
+            // The image's one stored shape: the server made it, with its tool, as a provider and model would.
+            MediaKind::Image => {
+                let facts = ImageFacts {
+                    provider: self.info.server.clone(),
+                    model: self.info.name.clone(),
+                    ..ImageFacts::default()
+                };
+                save_image_media(&self.store, &returned.bytes, &facts, alt).await
             }
-        }
+            MediaKind::Audio => match serde_json::to_string(&AudioFacts::default()) {
+                Ok(meta) => {
+                    let media = NewMedia {
+                        kind: MediaKind::Audio,
+                        bytes: &returned.bytes,
+                        media_type: &returned.mime_type,
+                        duration_seconds: None,
+                        meta,
+                    };
+                    save_media_asset(&self.store, media, alt).await
+                }
+                Err(error) => Err(error.into()),
+            },
+        };
+        saved
+            .inspect_err(|error| tracing::warn!("{} returned a file that wasn't saved: {error}", self.info.name))
+            .ok()
     }
 }
 
@@ -172,14 +183,14 @@ impl AgentTool for McpAgentTool {
             if output.is_error {
                 return Ok(fail(output.text));
             }
-            let image = match output.images.first() {
-                Some(bytes) => self.save_image(bytes).await,
-                None => None,
-            };
+            let mut media = Vec::new();
+            for returned in &output.media {
+                media.extend(self.save_media(returned).await);
+            }
             Ok(ok(
                 output.text,
                 ToolResultMeta {
-                    image,
+                    media,
                     ..ToolResultMeta::default()
                 },
             ))

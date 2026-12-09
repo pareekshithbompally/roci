@@ -24,6 +24,8 @@ pub struct ChatToolset {
     pub web_search: bool,
     /// generate_image, with the image model chosen in Settings.
     pub image: bool,
+    /// generate_audio, with the Read Aloud voice chosen in Settings.
+    pub audio: bool,
     /// show: charts, headline figures and tables drawn in the chat.
     pub views: bool,
     /// Connected apps (MCP servers) whose tools are sent, by name (loaded on demand).
@@ -36,6 +38,7 @@ pub const NO_TOOLS: ChatToolset = ChatToolset {
     meetings: false,
     web_search: false,
     image: false,
+    audio: false,
     views: false,
     apps: Vec::new(),
     memory: false,
@@ -102,6 +105,7 @@ fn has_tools(tools: &ChatToolset) -> bool {
     tools.meetings
         || tools.web_search
         || tools.image
+        || tools.audio
         || tools.views
         || tools.memory
         || !list_deferred_tools(tools).is_empty()
@@ -116,6 +120,7 @@ fn make_identity(app_name: &str, meeting_count: usize, modalities: &ChatModaliti
     for word in list_words(&modalities.output)
         .into_iter()
         .chain(tools.image.then_some("images"))
+        .chain(tools.audio.then_some("audio"))
     {
         if !writes.contains(&word) {
             writes.push(word);

@@ -42,6 +42,8 @@ public final class GalleryViewModel {
     /// Bumped by every reload, so a page that answers late for an older one is dropped.
     private var generation = 0
     private var listening: Task<Void, Never>?
+    /// Items opened that the loaded folder doesn't hold, by path.
+    private var found: [String: GalleryItem] = [:]
     /// The recording open in place plays here.
     public let playback = AudioPlayback()
 
@@ -61,9 +63,21 @@ public final class GalleryViewModel {
 
     public func item(id: String) -> GalleryItem? { items.first { $0.id == id } }
 
+    /// The item at app path `path`: a loaded one, or one looked up for a page (an image a chat shows).
+    public func item(path: String) -> GalleryItem? { items.first { $0.path == path } ?? found[path] }
+
+    /// Looks up the item at `path` when the folder hasn't loaded it (an image opened from a chat, or on a later page).
+    public func find(path: String) async {
+        guard item(path: path) == nil, let item = try? await client.getGalleryItem(path: path) else { return }
+        found[path] = item
+    }
+
     public var selected: GalleryItem? { selectedId.flatMap(item(id:)) }
 
-    public func fileURL(_ item: GalleryItem) -> URL { client.fileURL(path: item.path) }
+    public func fileURL(_ item: GalleryItem) -> URL { fileURL(path: item.path) }
+
+    /// An app path as the file on disk.
+    public func fileURL(path: String) -> URL { client.fileURL(path: path) }
 
     /// The tile's picture: the preview written beside the image when there is one, else the image.
     public func tileURL(_ item: GalleryItem) -> URL { client.fileURL(path: item.previewPath ?? item.path) }
@@ -149,9 +163,9 @@ public final class GalleryViewModel {
         if openId != nil, openId != selectedId { setOpen(selectedId) }
     }
 
-    /// The image `step` away from `id` among those loaded (the image page's ←→); nil at either end.
-    public func neighbor(of id: String, step: Int) -> GalleryItem? {
-        guard let index = items.firstIndex(where: { $0.id == id }), items.indices.contains(index + step) else {
+    /// The image `step` away from the one at `path` among those loaded (the image page's ←→); nil at either end.
+    public func neighbor(of path: String, step: Int) -> GalleryItem? {
+        guard let index = items.firstIndex(where: { $0.path == path }), items.indices.contains(index + step) else {
             return nil
         }
         return items[index + step]

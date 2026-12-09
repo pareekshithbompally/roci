@@ -51,6 +51,20 @@ impl Backend {
             .store()
             .run_blocking(move |conn| gallery::list_gallery(conn, kind, before.as_ref(), limit))
             .await?;
+        self.credit_gallery(items).await
+    }
+
+    /// The Gallery item at app path `path` (an image a chat shows), however old; None when it isn't one.
+    pub async fn get_gallery_item(&self, path: String) -> ApiResult<Option<GalleryEntry>> {
+        let item = self
+            .store()
+            .run_blocking(move |conn| gallery::get_gallery_item(conn, &path))
+            .await?;
+        Ok(self.credit_gallery(item.into_iter().collect()).await?.pop())
+    }
+
+    /// Each image with the credit for the model that made it, named as Default Models names it.
+    async fn credit_gallery(&self, items: Vec<GalleryItem>) -> ApiResult<Vec<GalleryEntry>> {
         let (_, providers) = self.read_settings_and_providers().await?;
         let options = list_image_model_options(&self.inner.models_dev.get_catalog(), &providers);
         Ok(items

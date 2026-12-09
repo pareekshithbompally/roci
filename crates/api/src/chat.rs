@@ -24,11 +24,12 @@ use roci_ai::providers::{
     get_web_search_tools, make_chat_settings, resolve_chat_model,
 };
 use roci_ai::structured::find_context_tokens;
+use roci_ai::tools::generate_audio::{AudioGenerator, GENERATE_AUDIO_TOOL, GenerateAudioTool};
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
 use roci_ai::tools::show::ShowTool;
 use roci_ai::tools::suggest_memory::{SuggestMemoryTool, list_memory_lines};
 use roci_ai::tools::{
-    Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, build_builtin_registry,
+    Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_builtin_registry,
 };
 use roci_core::meetings::MeetingId;
 use roci_core::memories::get_memory_graph;
@@ -293,17 +294,24 @@ impl Chat {
         })
     }
 
-    /// Every kept file the messages show (attached files, images tools made): the chat owns exactly these.
+    /// Every kept file the messages show (attached files, what tools made): the chat owns exactly these.
     fn list_asset_paths(&self) -> Vec<String> {
         let is_asset = |path: &str| path.starts_with("assets/");
         self.messages
             .iter()
             .flat_map(|m| m.parts.iter())
-            .filter_map(|part| {
+            .flat_map(|part| {
                 if part["type"] == "file" {
-                    return part["url"].as_str().filter(|u| is_asset(u)).map(str::to_string);
+                    return part["url"]
+                        .as_str()
+                        .filter(|u| is_asset(u))
+                        .map(str::to_string)
+                        .into_iter()
+                        .collect();
                 }
-                part["output"]["meta"]["image"]["path"].as_str().map(str::to_string)
+                ToolResultMeta::read_stored(&part["output"]["meta"])
+                    .map(|meta| meta.media.into_iter().map(|media| media.path).collect::<Vec<_>>())
+                    .unwrap_or_default()
             })
             .collect()
     }
@@ -381,6 +389,7 @@ impl Backend {
             meetings: choices.meetings,
             web_search: false,
             image: choices.image && has_image_model(&settings),
+            audio: choices.audio,
             views: choices.views,
             apps: self.inner.mcp.client.list_connected_servers().await,
             memory: memory_on,
@@ -434,9 +443,25 @@ impl ImageGenerator for ImageBridge {
             let image = self.0.generate_image(request).await?;
             Ok(DrawnImage {
                 model: image.model,
-                media_type: image.media_type,
-                path: image.app_path,
+                media: image.media,
             })
+        })
+    }
+}
+
+/// generate_audio's generator: the Read Aloud engine and voice, rendered without playing.
+struct AudioBridge(Backend);
+
+impl AudioGenerator for AudioBridge {
+    fn generate_audio<'a>(&'a self, text: &'a str) -> futures::future::BoxFuture<'a, roci_ai::Result<Vec<u8>>> {
+        Box::pin(async move {
+            self.0
+                .render_speech(text.to_string())
+                .await
+                .map_err(|error| roci_ai::Error::Tool {
+                    tool: GENERATE_AUDIO_TOOL.into(),
+                    message: error.message,
+                })
         })
     }
 }
@@ -864,6 +889,11 @@ impl Backend {
         })))
     }
 
+    /// generate_audio for a chat: the Read Aloud engine and voice chosen in Settings, saved as the chat's file.
+    pub(crate) fn audio_tool(&self) -> GenerateAudioTool {
+        GenerateAudioTool::new(Arc::new(AudioBridge(self.clone())), self.store().clone())
+    }
+
     /// What the built-in tools read and write through.
     pub(crate) fn tool_data(&self, memory_on: bool) -> ToolData {
         ToolData {
@@ -902,6 +932,10 @@ impl Backend {
         if choices.image && has_image_model(settings) {
             tools.register_tool(Arc::new(self.image_tool()))?;
             toolset.image = true;
+        }
+        if choices.audio {
+            tools.register_tool(Arc::new(self.audio_tool()))?;
+            toolset.audio = true;
         }
         if choices.views {
             tools.register_tool(Arc::new(ShowTool))?;

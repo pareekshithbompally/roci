@@ -69,6 +69,7 @@ public struct ChatToolsMenu: Sendable, Hashable {
     public var takesTools: Bool
     public var webSearch: BuiltIn
     public var imageGeneration: BuiltIn
+    public var audioGeneration: BuiltIn
     public var resultViews: BuiltIn
     public var meetings: BuiltIn
     public var servers: [Server]
@@ -77,13 +78,15 @@ public struct ChatToolsMenu: Sendable, Hashable {
     public var tokensEachMessage: Int
 
     public init(
-        model: String?, takesTools: Bool, webSearch: BuiltIn, imageGeneration: BuiltIn, resultViews: BuiltIn,
-        meetings: BuiltIn, servers: [Server], askBeforeRunning: Bool, toolsOn: Int, tokensEachMessage: Int
+        model: String?, takesTools: Bool, webSearch: BuiltIn, imageGeneration: BuiltIn, audioGeneration: BuiltIn,
+        resultViews: BuiltIn, meetings: BuiltIn, servers: [Server], askBeforeRunning: Bool, toolsOn: Int,
+        tokensEachMessage: Int
     ) {
         self.model = model
         self.takesTools = takesTools
         self.webSearch = webSearch
         self.imageGeneration = imageGeneration
+        self.audioGeneration = audioGeneration
         self.resultViews = resultViews
         self.meetings = meetings
         self.servers = servers

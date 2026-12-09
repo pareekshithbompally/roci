@@ -59,10 +59,10 @@ public final class ShellViewModel {
     private var draftChat: ChatViewModel?
     /// Each document's Ask chat, by its app path: the same one each time its page shows.
     private var documentChats: [String: ChatViewModel] = [:]
-    /// The screen a document was opened from, where its Back goes.
-    private var documentReturnTo: Destination?
-    /// The screen under an open document: where it was opened from, else Knowledge.
-    public var documentReturn: Destination { documentReturnTo ?? .knowledge }
+    /// The screen a pushed page (a document, an image) was opened from, where its Back goes.
+    private var pushedFrom: Destination?
+    /// The screen under a pushed page: where it was opened from, else its sidebar row's screen.
+    public var pageReturn: Destination { pushedFrom ?? destination?.section ?? .knowledge }
 
     /// `inserter`: pastes dictations into other apps; nil leaves the system-wide dictation shortcut doing nothing.
     public init(
@@ -174,16 +174,16 @@ public final class ShellViewModel {
     public func open(_ destination: Destination) {
         settings = nil
         switch (destination, self.destination) {
-        case (.document, .document?): break
-        case (.document, let from): documentReturnTo = from
+        case (let to, let from?) where to.isPushed && from.isPushed: break
+        case (let to, let from) where to.isPushed: pushedFrom = from
         default: break
         }
         self.destination = destination
     }
 
-    /// Leaves a document for the screen it was opened from (a chat's source, Knowledge).
-    public func closeDocument() {
-        open(documentReturn)
+    /// Leaves a pushed page (a document, an image) for the screen it was opened from.
+    public func closePage() {
+        open(pageReturn)
     }
 
     /// Asks the chat on screen to focus its composer; the chat view watches it.

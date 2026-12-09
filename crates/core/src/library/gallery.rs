@@ -1,36 +1,32 @@
-//! The Gallery: what the app made, by kind (images; speech you kept), newest first, with typed facts.
+//! The Gallery: what the app made, by folder (images; audio), newest first, with typed facts and who may delete it.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
 use crate::library::AssetId;
-use crate::library::assets::{self, AssetRow};
+use crate::library::assets::{AUDIO_KIND, IMAGE_KIND, SPEECH_KIND};
 use crate::sessions::SessionId;
 use crate::sessions::items::ItemCursor;
 
-/// One Gallery folder: an asset kind.
+/// One Gallery folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GalleryKind {
     Image,
-    Speech,
+    Audio,
 }
 
 impl GalleryKind {
-    fn asset_kind(self) -> &'static str {
+    /// The asset kinds it lists: audio a tool made and replies saved from Read Aloud share one folder.
+    fn asset_kinds(self) -> &'static [&'static str] {
         match self {
-            Self::Image => "image",
-            Self::Speech => "speech",
+            Self::Image => &[IMAGE_KIND],
+            Self::Audio => &[AUDIO_KIND, SPEECH_KIND],
         }
-    }
-
-    /// Images are all listed; speech only when kept (a reply read aloud and not saved is no one's).
-    fn kept_only(self) -> bool {
-        self == Self::Speech
     }
 }
 
-/// How an image was made: an image asset's stored `meta` (its one shape; `generate_image` writes it).
+/// How an image was made: an image asset's stored `meta` (its one shape; `generate_image` and MCP tools write it).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ImageFacts {
@@ -40,13 +36,14 @@ pub struct ImageFacts {
     pub aspect_ratio: String,
 }
 
-/// Saved speech's `meta`: the words read aloud.
-#[derive(Deserialize)]
-struct SpeechMeta {
-    text: Option<String>,
+/// What audio says: an audio or speech asset's stored `meta` (its one shape; `generate_audio` writes it).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioFacts {
+    pub text: Option<String>,
 }
 
-/// One Gallery item: its file, its preview (when written), the chat it came from, and its kind's facts.
+/// One Gallery item: its file, preview, chat and facts; `deletable` when kept (a chat's goes with its chat).
 #[derive(Debug, Clone)]
 pub struct GalleryItem {
     pub id: AssetId,
@@ -56,36 +53,47 @@ pub struct GalleryItem {
     pub chat_id: Option<SessionId>,
     pub duration_seconds: Option<f64>,
     pub created_at: i64,
-    /// An image's prompt, model and aspect ratio; None for speech, or an image whose meta can't be read.
+    pub deletable: bool,
+    /// An image's prompt, model and aspect ratio; None for audio, or an image whose meta can't be read.
     pub image: Option<ImageFacts>,
-    /// Speech's words.
+    /// Audio's words.
     pub text: Option<String>,
 }
 
 impl GalleryItem {
-    fn from_row(kind: GalleryKind, row: AssetRow) -> Self {
-        let meta = row.meta.as_deref();
+    fn read(row: &Row) -> rusqlite::Result<Self> {
+        let asset_kind: String = row.get(1)?;
+        let meta: Option<String> = row.get(7)?;
+        let meta = meta.as_deref();
+        let kind = if asset_kind == IMAGE_KIND {
+            GalleryKind::Image
+        } else {
+            GalleryKind::Audio
+        };
         let (image, text) = match kind {
             GalleryKind::Image => (meta.and_then(|m| serde_json::from_str(m).ok()), None),
-            GalleryKind::Speech => (
+            GalleryKind::Audio => (
                 None,
-                meta.and_then(|m| serde_json::from_str::<SpeechMeta>(m).ok())
-                    .and_then(|m| m.text),
+                meta.and_then(|m| serde_json::from_str::<AudioFacts>(m).ok())
+                    .and_then(|facts| facts.text),
             ),
         };
-        Self {
-            id: row.id,
+        Ok(Self {
+            id: row.get(0)?,
             kind,
-            path: row.path,
-            preview_path: row.preview_path,
-            chat_id: row.chat_id,
-            duration_seconds: row.duration_seconds,
-            created_at: row.created_at,
+            path: row.get(2)?,
+            preview_path: row.get(3)?,
+            chat_id: row.get(4)?,
+            duration_seconds: row.get(5)?,
+            created_at: row.get(6)?,
+            deletable: row.get(8)?,
             image,
             text,
-        }
+        })
     }
 }
+
+const COLUMNS: &str = "id, kind, path, preview_path, chat_id, duration_seconds, created_at, meta, kept";
 
 /// One page of a folder, newest first, after `before` (the last item of the page before).
 pub fn list_gallery(
@@ -94,13 +102,38 @@ pub fn list_gallery(
     before: Option<&ItemCursor>,
     limit: u32,
 ) -> Result<Vec<GalleryItem>> {
-    let rows = assets::list_assets(conn, kind.asset_kind(), kind.kept_only(), before, limit)?;
-    Ok(rows.into_iter().map(|row| GalleryItem::from_row(kind, row)).collect())
+    let (at, id) = before.map_or((i64::MAX, String::new()), |c| (c.at, c.id.clone()));
+    let kinds = serde_json::to_string(kind.asset_kinds())?;
+    let rows = conn
+        .prepare(&format!(
+            "SELECT {COLUMNS} FROM assets WHERE kind IN (SELECT value FROM json_each(?1))
+             AND (created_at < ?2 OR (created_at = ?2 AND id < ?3)) ORDER BY created_at DESC, id DESC LIMIT ?4"
+        ))?
+        .query_map(rusqlite::params![kinds, at, id, limit], GalleryItem::read)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
 }
 
 /// How many items a folder holds ("128 images").
 pub fn count_gallery(conn: &Connection, kind: GalleryKind) -> Result<i64> {
-    assets::count_assets(conn, kind.asset_kind(), kind.kept_only())
+    let kinds = serde_json::to_string(kind.asset_kinds())?;
+    Ok(conn.query_row(
+        "SELECT COUNT(*) FROM assets WHERE kind IN (SELECT value FROM json_each(?1))",
+        [kinds],
+        |row| row.get(0),
+    )?)
+}
+
+/// The Gallery item at app path `path` (an image a chat shows), whichever page it is on; None when it isn't one.
+pub fn get_gallery_item(conn: &Connection, path: &str) -> Result<Option<GalleryItem>> {
+    let kinds = serde_json::to_string(&[IMAGE_KIND, AUDIO_KIND, SPEECH_KIND])?;
+    Ok(conn
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM assets WHERE path = ?1 AND kind IN (SELECT value FROM json_each(?2))"),
+            rusqlite::params![path, kinds],
+            GalleryItem::read,
+        )
+        .optional()?)
 }
 
 #[cfg(test)]
@@ -108,16 +141,17 @@ mod tests {
     use super::*;
     use crate::meetings::open_test_db;
 
+    /// Old-app rows load: typed facts, unreadable meta as none, both audio kinds in one folder, paging after a cursor.
     #[test]
-    fn folders_list_their_rule_with_typed_facts() {
+    fn folders_list_their_kinds_with_typed_facts() {
         let conn = open_test_db();
         conn.execute_batch(
             r#"INSERT INTO assets (id, kind, path, meta, created_at) VALUES
                  ('i1', 'image', 'assets/i1.png', '{"prompt":"a lighthouse","provider":"gemini","model":"imagen-4","aspectRatio":"16:9"}', 2),
-                 ('i2', 'image', 'assets/i2.png', 'not json', 1);
+                 ('i2', 'image', 'assets/i2.png', 'not json', 1),
+                 ('a1', 'audio', 'assets/a1.wav', '{"text":"made"}', 4);
                INSERT INTO assets (id, kind, path, meta, created_at, kept) VALUES
-                 ('s1', 'speech', 'assets/s1.wav', '{"text":"hello"}', 3, 1),
-                 ('s2', 'speech', 'assets/s2.wav', NULL, 4, 0);"#,
+                 ('s1', 'speech', 'assets/s1.wav', '{"text":"hello"}', 3, 1);"#,
         )
         .unwrap();
 
@@ -130,11 +164,16 @@ mod tests {
         );
         assert!(images[1].image.is_none(), "unreadable meta is no facts, not an error");
 
-        let speech = list_gallery(&conn, GalleryKind::Speech, None, 10).unwrap();
-        assert_eq!(speech.len(), 1, "only kept speech");
-        assert_eq!(speech[0].text.as_deref(), Some("hello"));
-        assert_eq!(count_gallery(&conn, GalleryKind::Speech).unwrap(), 1);
-        assert_eq!(count_gallery(&conn, GalleryKind::Image).unwrap(), 2);
+        let audio = list_gallery(&conn, GalleryKind::Audio, None, 10).unwrap();
+        assert_eq!(
+            audio
+                .iter()
+                .map(|i| (i.text.as_deref(), i.deletable))
+                .collect::<Vec<_>>(),
+            [(Some("made"), false), (Some("hello"), true)],
+            "a chat's audio goes with its chat; saved speech is deletable"
+        );
+        assert_eq!(count_gallery(&conn, GalleryKind::Audio).unwrap(), 2);
 
         let cursor = ItemCursor {
             at: images[0].created_at,
@@ -142,5 +181,9 @@ mod tests {
         };
         let next = list_gallery(&conn, GalleryKind::Image, Some(&cursor), 10).unwrap();
         assert_eq!(next.len(), 1, "the page after the cursor");
+        assert_eq!(
+            get_gallery_item(&conn, "assets/i1.png").unwrap().map(|i| i.id.0),
+            Some("i1".into())
+        );
     }
 }

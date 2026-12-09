@@ -87,7 +87,11 @@ extension ToolResultMeta {
                 DocumentCitation(
                     path: $0.path, name: $0.name, page: $0.page.map { Int($0) }, excerpt: $0.excerpt, score: $0.score)
             },
-            image: value.image.map { GeneratedImage(mediaType: $0.mediaType, path: $0.path, alt: $0.alt) },
+            media: value.media.map {
+                Media(
+                    kind: $0.kind == .image ? .image : .audio, path: $0.path, mediaType: $0.mediaType, alt: $0.alt,
+                    durationSeconds: $0.durationSeconds)
+            },
             view: value.view.map(ResultView.init),
             meetings: value.meetings.map {
                 FoundMeeting(id: $0.id, title: $0.title, date: $0.date, snippet: $0.snippet)

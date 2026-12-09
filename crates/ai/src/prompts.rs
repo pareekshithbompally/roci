@@ -134,6 +134,7 @@ mod tests {
             meetings: true,
             web_search: true,
             image: true,
+            audio: false,
             views: true,
             apps: vec!["Linear".into(), "Exa".into()],
             memory: true,

@@ -291,7 +291,9 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
     let error = message.map(|message| ApiError {
         code: text_of("errorCode").unwrap_or_else(|| "provider".into()),
         message,
-        recovery: metadata.get("recovery").and_then(|r| serde_json::from_value(r.clone()).ok()),
+        recovery: metadata
+            .get("recovery")
+            .and_then(|r| serde_json::from_value(r.clone()).ok()),
     });
     ChatMessageView {
         id: id.to_string(),
@@ -345,9 +347,7 @@ pub fn read_tool(part: &Value) -> Option<ToolCallPart> {
                         .and_then(Value::as_str)
                         .unwrap_or_default(),
                 ),
-                meta: output
-                    .and_then(|o| o.get("meta"))
-                    .and_then(|meta| serde_json::from_value(meta.clone()).ok()),
+                meta: output.and_then(|o| o.get("meta")).and_then(ToolResultMeta::read_stored),
             };
             (if failed { ToolState::Failed } else { ToolState::Done }, Some(shown))
         }

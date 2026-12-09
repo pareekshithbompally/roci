@@ -1,12 +1,14 @@
+import AppKit
 import Client
 import QuickLook
 import SwiftUI
 import UI
 
-/// One Gallery image on its own page: the picture and its prompt, model and facts, fitted to the window together.
+/// An image on its own page (from the Gallery or a chat): the picture, its prompt, model and facts, fitted to the window.
 struct ImagePage: View {
     let model: GalleryViewModel
-    let item: GalleryItem
+    /// Its app path, its asset's key.
+    let path: String
     @Environment(\.openDestination) private var openDestination
     @State private var widthClass = WidthClass.regular
     @State private var picture: NSImage?
@@ -15,14 +17,15 @@ struct ImagePage: View {
     var body: some View {
         VStack(spacing: Spacing.large) {
             image
-            caption
+            if let item = model.item(path: path) { caption(item) }
         }
         .padding(widthClass.gutter)
         .frame(maxWidth: Layout.pageWideColumn, maxHeight: .infinity)
         .frame(maxWidth: .infinity)
         .measuresWidthClass($widthClass)
-        .task(id: item.id) {
-            picture = await Thumbnails.shared.image(of: model.fileURL(item), side: Layout.imagePageSide)
+        .task(id: path) {
+            await model.find(path: path)
+            picture = await Thumbnails.shared.image(of: url, side: Layout.imagePageSide)
         }
         .quickLookPreview($quickLook)
         .focusable()
@@ -30,18 +33,18 @@ struct ImagePage: View {
         .onKeyPress(.leftArrow) { step(-1) }
         .onKeyPress(.rightArrow) { step(1) }
         .onKeyPress(.space) {
-            quickLook = model.fileURL(item)
+            quickLook = url
             return .handled
         }
         .toolbar {
             ToolbarItemGroup {
-                if let chatId = item.chatId {
+                if let chatId = model.item(path: path)?.chatId {
                     IconButton("bubble.left", help: GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
                 }
-                ShareLink(item: model.fileURL(item)) { Label(GalleryCopy.share, systemImage: "square.and.arrow.up") }
+                ShareLink(item: url) { Label(GalleryCopy.share, systemImage: "square.and.arrow.up") }
                     .help(GalleryCopy.share)
                 Menu {
-                    ImageActions(item: item, url: model.fileURL(item), quickLook: $quickLook)
+                    ImageActions(chatId: model.item(path: path)?.chatId, url: url, quickLook: $quickLook)
                 } label: {
                     Label(GalleryCopy.more, systemImage: "ellipsis")
                 }
@@ -58,15 +61,18 @@ struct ImagePage: View {
                 .scaledToFit()
                 .clipShape(.rect(cornerRadius: Radius.medium))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel(GalleryCopy.name(item))
-                .onTapGesture(count: 2) { quickLook = model.fileURL(item) }
+                .accessibilityLabel(model.item(path: path).map(GalleryCopy.name) ?? GalleryCopy.title)
+                .onTapGesture(count: 2) { quickLook = url }
         } else {
             Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
+    /// The file on disk.
+    private var url: URL { model.fileURL(path: path) }
+
     /// The prompt (a few lines; all of it can be selected), then the model and when it was made.
-    private var caption: some View {
+    private func caption(_ item: GalleryItem) -> some View {
         ContentCard {
             VStack(alignment: .leading, spacing: Spacing.medium) {
                 if let prompt = item.image?.prompt, !prompt.isEmpty {
@@ -91,8 +97,8 @@ struct ImagePage: View {
 
     /// ←→: the next or previous loaded image, in place of this one.
     private func step(_ offset: Int) -> KeyPress.Result {
-        guard let next = model.neighbor(of: item.id, step: offset) else { return .ignored }
-        openDestination(.image(id: next.id))
+        guard let next = model.neighbor(of: path, step: offset) else { return .ignored }
+        openDestination(.image(path: next.path))
         return .handled
     }
 }

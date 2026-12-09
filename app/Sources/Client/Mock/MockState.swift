@@ -57,7 +57,8 @@ public struct MockState: Sendable {
     /// What the Tools menu shows.
     public var chatTools = ChatToolsMenu(
         model: "Mock", takesTools: true, webSearch: .init(on: true, available: false),
-        imageGeneration: .init(on: true, available: false), resultViews: .init(on: true, available: true),
+        imageGeneration: .init(on: true, available: false), audioGeneration: .init(on: true, available: true),
+        resultViews: .init(on: true, available: true),
         meetings: .init(on: true, available: true, toolCount: 3), servers: [], askBeforeRunning: true, toolsOn: 4,
         tokensEachMessage: 0)
     public var codingAgents: [CodingAgent] = []

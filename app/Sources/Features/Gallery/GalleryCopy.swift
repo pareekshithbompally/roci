@@ -25,7 +25,7 @@ enum GalleryCopy {
     static func kind(_ kind: GalleryKind) -> String {
         switch kind {
         case .image: String(localized: "Images")
-        case .speech: String(localized: "Audio")
+        case .audio: String(localized: "Audio")
         }
     }
 
@@ -33,8 +33,11 @@ enum GalleryCopy {
     static func empty(_ kind: GalleryKind) -> (title: String, message: String) {
         switch kind {
         case .image: (String(localized: "No images yet"), String(localized: "Images you make in chat appear here."))
-        case .speech:
-            (String(localized: "No recordings yet"), String(localized: "Replies you save from Read Aloud appear here."))
+        case .audio:
+            (
+                String(localized: "No recordings yet"),
+                String(localized: "Audio made in chat and replies saved from Read Aloud appear here.")
+            )
         }
     }
 
@@ -43,7 +46,7 @@ enum GalleryCopy {
         guard count > 0 else { return "" }
         return switch kind {
         case .image: String(localized: "\(count) images")
-        case .speech: String(localized: "\(count) recordings")
+        case .audio: String(localized: "\(count) recordings")
         }
     }
 

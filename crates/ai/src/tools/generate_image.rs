@@ -7,7 +7,7 @@ use futures::future::BoxFuture;
 use roci_core::sessions::SessionId;
 use serde_json::{Value, json};
 
-use super::{AgentTool, Args, GeneratedImage, ToolContext, ToolResult, ToolResultMeta, ok};
+use super::{AgentTool, Args, ToolContext, ToolMedia, ToolResult, ToolResultMeta, ok};
 use crate::Result;
 
 pub const GENERATE_IMAGE_TOOL: &str = "generate_image";
@@ -25,9 +25,8 @@ const DESCRIPTION: &str = "Create images from a text description, only when the 
 pub struct DrawnImage {
     /// The image model's name, as the model is told it.
     pub model: String,
-    pub media_type: String,
-    /// Its app path (`assets/…`), kept for the chat's message.
-    pub path: String,
+    /// The saved image, as the reply shows it.
+    pub media: ToolMedia,
 }
 
 /// Draws one image with the image model chosen in Settings and saves it. The providers implement it; api passes it in.
@@ -98,11 +97,7 @@ impl AgentTool for GenerateImageTool {
                     image.model
                 ),
                 ToolResultMeta {
-                    image: Some(GeneratedImage {
-                        media_type: image.media_type,
-                        path: image.path,
-                        alt: prompt,
-                    }),
+                    media: vec![image.media],
                     ..ToolResultMeta::default()
                 },
             ))
@@ -119,6 +114,16 @@ mod tests {
 
     struct Painter(Mutex<Vec<(String, String, Option<String>)>>);
 
+    fn picture() -> ToolMedia {
+        ToolMedia {
+            kind: crate::tools::MediaKind::Image,
+            path: "assets/i.png".into(),
+            media_type: "image/png".into(),
+            alt: "A red fox at dawn".into(),
+            duration_seconds: None,
+        }
+    }
+
     impl ImageGenerator for Painter {
         fn generate_image<'a>(
             &'a self,
@@ -132,8 +137,7 @@ mod tests {
             Box::pin(async {
                 Ok(DrawnImage {
                     model: "GPT Image".into(),
-                    media_type: "image/png".into(),
-                    path: "assets/i.png".into(),
+                    media: picture(),
                 })
             })
         }
@@ -148,14 +152,7 @@ mod tests {
             out.content,
             "Created a 1:1 image with GPT Image. It is already shown to the user in this reply, so don't link, embed or describe where it is saved."
         );
-        assert_eq!(
-            out.meta.image,
-            Some(GeneratedImage {
-                media_type: "image/png".into(),
-                path: "assets/i.png".into(),
-                alt: "A red fox at dawn".into()
-            })
-        );
+        assert_eq!(out.meta.media, [picture()]);
         assert_eq!(
             painter.0.lock()[0],
             ("A red fox at dawn".to_owned(), "1:1".to_owned(), Some("c1".to_owned()))

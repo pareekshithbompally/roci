@@ -286,7 +286,8 @@ pub struct ToolResultMeta {
     pub result_count: Option<u64>,
     pub citations: Vec<MeetingCitation>,
     pub document_citations: Vec<DocumentCitation>,
-    pub image: Option<GeneratedImage>,
+    /// The files it made (an image, audio), shown where it ran.
+    pub media: Vec<ToolMedia>,
     pub view: Option<ResultView>,
     pub meetings: Vec<FoundMeeting>,
     pub revealed_tools: Vec<String>,
@@ -302,7 +303,7 @@ impl From<ai_tools::ToolResultMeta> for ToolResultMeta {
             result_count: meta.result_count.map(|count| count as u64),
             citations: convert_all(meta.citations),
             document_citations: convert_all(meta.document_citations),
-            image: meta.image.map(Into::into),
+            media: convert_all(meta.media),
             view: meta.view.map(Into::into),
             meetings: convert_all(meta.meetings),
             revealed_tools: meta.revealed_tools,
@@ -356,21 +357,41 @@ impl From<ai_tools::DocumentCitation> for DocumentCitation {
     }
 }
 
-/// An image a tool made.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct GeneratedImage {
-    pub media_type: String,
-    /// Its app path (`assets/…`).
-    pub path: String,
-    pub alt: String,
+/// What kind of file a tool made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MediaKind {
+    Image,
+    Audio,
 }
 
-impl From<ai_tools::GeneratedImage> for GeneratedImage {
-    fn from(image: ai_tools::GeneratedImage) -> Self {
+impl From<ai_tools::MediaKind> for MediaKind {
+    fn from(kind: ai_tools::MediaKind) -> Self {
+        match kind {
+            ai_tools::MediaKind::Image => Self::Image,
+            ai_tools::MediaKind::Audio => Self::Audio,
+        }
+    }
+}
+
+/// A file a tool made, kept in the app's files (its app path is its asset's key).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ToolMedia {
+    pub kind: MediaKind,
+    /// Its app path (`assets/…`).
+    pub path: String,
+    pub media_type: String,
+    pub alt: String,
+    pub duration_seconds: Option<f64>,
+}
+
+impl From<ai_tools::ToolMedia> for ToolMedia {
+    fn from(media: ai_tools::ToolMedia) -> Self {
         Self {
-            media_type: image.media_type,
-            path: image.path,
-            alt: image.alt,
+            kind: media.kind.into(),
+            path: media.path,
+            media_type: media.media_type,
+            alt: media.alt,
+            duration_seconds: media.duration_seconds,
         }
     }
 }

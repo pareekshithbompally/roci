@@ -91,6 +91,7 @@ extension ChatTool {
         switch self {
         case .meetingTools: .meetingTools
         case .imageGeneration: .imageGeneration
+        case .audioGeneration: .audioGeneration
         case .resultViews: .resultViews
         case .webSearch: .webSearch
         }
@@ -109,6 +110,7 @@ extension DefaultModels {
         followUps = value.followUps
         chatTools.meetingTools = value.chatTools.meetingTools
         chatTools.imageGeneration = value.chatTools.imageGeneration
+        chatTools.audioGeneration = value.chatTools.audioGeneration
         chatTools.resultViews = value.chatTools.resultViews
         chatTools.webSearch = value.chatTools.webSearch
         chatTools.disabledMcpTools = value.chatTools.disabledMcpTools

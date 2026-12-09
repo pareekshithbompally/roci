@@ -79,12 +79,13 @@ public struct ReadAloud: Sendable, Hashable {
 }
 
 public enum ChatTool: Sendable, Hashable {
-    case meetingTools, imageGeneration, resultViews, webSearch
+    case meetingTools, imageGeneration, audioGeneration, resultViews, webSearch
 }
 
 public struct ChatTools: Sendable, Hashable {
     public var meetingTools = true
     public var imageGeneration = true
+    public var audioGeneration = true
     public var resultViews = true
     public var webSearch = true
     public var disabledMcpTools: [String] = []

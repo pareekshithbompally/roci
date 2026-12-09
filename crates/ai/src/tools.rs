@@ -9,6 +9,7 @@
 //! ([`AgentTool::deferred`]) with their own source, limits and approval.
 
 pub mod find;
+pub mod generate_audio;
 pub mod generate_image;
 pub mod read;
 pub mod show;
@@ -26,6 +27,7 @@ use jiff::tz::TimeZone;
 use rig_core::message::ToolName;
 use rig_core::tool::{ContextValue, DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput};
 use roci_core::Error as CoreError;
+use roci_core::library::assets::{AUDIO_KIND, IMAGE_KIND};
 use roci_core::meetings::todos::TodoWithReminder;
 use roci_core::search::Indexer;
 use roci_core::sessions::SessionId;
@@ -92,8 +94,9 @@ pub struct ToolResultMeta {
     /// The earlier chats a find or read drew on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chat_citations: Vec<ChatCitation>,
-    /// An image the tool made, shown in the reply where the tool ran (generate_image).
-    pub image: Option<GeneratedImage>,
+    /// The files the tool made (an image, audio), shown in the reply where it ran.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<ToolMedia>,
     /// A chart, figures or table `show` drew, shown in the reply where the tool ran.
     pub view: Option<show::ResultView>,
     /// The meetings a meeting find returned, listed in its row.
@@ -154,14 +157,56 @@ pub struct MeetingRow {
     pub snippet: Option<String>,
 }
 
-/// An image a tool made, kept in the app's files.
+/// What kind of file a tool made: an image or audio, each kept as an asset of its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    Image,
+    Audio,
+}
+
+impl MediaKind {
+    /// Its asset kind, the row's `kind`.
+    pub fn asset_kind(self) -> &'static str {
+        match self {
+            MediaKind::Image => IMAGE_KIND,
+            MediaKind::Audio => AUDIO_KIND,
+        }
+    }
+}
+
+/// A file a tool made, kept in the app's files (its app path is its asset's key) and shown where the tool ran.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub struct GeneratedImage {
-    pub media_type: String,
+pub struct ToolMedia {
+    pub kind: MediaKind,
     /// Its app path (`assets/…`).
     pub path: String,
+    pub media_type: String,
+    /// What it shows or says, for VoiceOver and its tooltip.
     pub alt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_seconds: Option<f64>,
+}
+
+impl ToolResultMeta {
+    /// A stored result's meta; one saved before `media` carried its one `image` gets it as its media.
+    pub fn read_stored(meta: &Value) -> Option<Self> {
+        let mut read: Self = serde_json::from_value(meta.clone()).ok()?;
+        if read.media.is_empty()
+            && let Some(image) = meta.get("image").filter(|image| image.is_object())
+        {
+            let text = |key: &str| image.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+            read.media.push(ToolMedia {
+                kind: MediaKind::Image,
+                path: text("path"),
+                media_type: text("media_type"),
+                alt: text("alt"),
+                duration_seconds: None,
+            });
+        }
+        Some(read)
+    }
 }
 
 /// A successful result; the bridge fills in the call id, the tool's name and timing.

@@ -46,6 +46,7 @@ use roci_core::settings::default_models::ModelChoiceJob;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::tools::{MediaKind, ToolMedia};
 use crate::{Error, Result};
 use apple_on_device::AppleOnDeviceModel;
 
@@ -612,16 +613,10 @@ pub struct ImageRequest {
     pub session_id: Option<String>,
 }
 
-/// A made image, saved under app data.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// A made image, saved under app data as the reply shows it, with the model that made it (for the tool's reply).
+#[derive(Debug, Clone, PartialEq)]
 pub struct GeneratedImage {
-    /// Inside app data (`assets/….png`): what a chat keeps.
-    pub app_path: String,
-    /// On this device now.
-    pub path: String,
-    pub media_type: String,
-    /// The model that made it, for the tool's reply.
+    pub media: ToolMedia,
     pub model: String,
 }
 
@@ -707,56 +702,84 @@ pub(crate) fn sniff_image_type(bytes: &[u8]) -> &'static str {
     }
 }
 
-/// The file extension of an image's media type.
-fn image_extension(media_type: &str) -> &'static str {
+/// The file extension a tool's file of `media_type` is saved with.
+fn media_extension(media_type: &str) -> &'static str {
     match media_type {
+        "image/png" => "png",
         "image/jpeg" => "jpg",
         "image/webp" => "webp",
-        _ => "png",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+        "audio/mpeg" | "audio/mp3" => "mp3",
+        "audio/ogg" => "ogg",
+        "audio/aac" => "aac",
+        "audio/flac" => "flac",
+        "audio/mp4" => "m4a",
+        _ => "bin",
     }
 }
 
-/// An image written to app data's assets folder with its asset row.
-pub(crate) struct SavedImage {
-    /// Its app path (`assets/…`).
-    pub app_path: String,
-    pub path: std::path::PathBuf,
-    pub media_type: &'static str,
+/// A file a tool made, to be saved with its row: its kind, bytes, type, length and stored facts (`meta`).
+pub(crate) struct NewMedia<'a> {
+    pub kind: MediaKind,
+    pub bytes: &'a [u8],
+    pub media_type: &'a str,
+    pub duration_seconds: Option<f64>,
+    /// The kind's one stored shape (`ImageFacts`, `AudioFacts`) as JSON.
+    pub meta: String,
 }
 
-/// Writes an image into the assets folder and records its row (kind `image`, with `meta`); a file whose row failed goes.
-pub(crate) async fn save_image_asset(
+/// Writes a tool's file and its row (a file whose row failed goes); returns it as the reply shows it, with `alt`.
+pub(crate) async fn save_media_asset(
     store: &roci_core::store::Store,
-    bytes: &[u8],
-    facts: &ImageFacts,
-) -> Result<SavedImage> {
-    let meta = serde_json::to_string(facts)?;
-    let media_type = sniff_image_type(bytes);
-    let name = format!("{}.{}", uuid::Uuid::new_v4(), image_extension(media_type));
+    media: NewMedia<'_>,
+    alt: String,
+) -> Result<ToolMedia> {
+    let name = format!("{}.{}", uuid::Uuid::new_v4(), media_extension(media.media_type));
     let folder = store.paths().app_data.join(roci_core::library::ASSETS_DIR);
     tokio::fs::create_dir_all(&folder)
         .await
         .map_err(roci_core::Error::from)?;
     let path = folder.join(&name);
-    tokio::fs::write(&path, bytes).await.map_err(roci_core::Error::from)?;
+    tokio::fs::write(&path, media.bytes)
+        .await
+        .map_err(roci_core::Error::from)?;
     let app_path = format!("{}/{name}", roci_core::library::ASSETS_DIR);
     let asset = roci_core::library::assets::NewAsset {
-        kind: "image".into(),
+        kind: media.kind.asset_kind().into(),
         path: app_path.clone(),
         preview_path: None,
-        duration_seconds: None,
-        meta: Some(meta),
+        duration_seconds: media.duration_seconds,
+        meta: Some(media.meta),
         kept: false,
     };
     if let Err(error) = roci_core::library::create_asset(store, asset).await {
         let _ = tokio::fs::remove_file(&path).await;
         return Err(error.into());
     }
-    Ok(SavedImage {
-        app_path,
-        path,
-        media_type,
+    Ok(ToolMedia {
+        kind: media.kind,
+        path: app_path,
+        media_type: media.media_type.into(),
+        alt,
+        duration_seconds: media.duration_seconds,
     })
+}
+
+/// An image a tool made (any provider's, any MCP server's), saved with its facts.
+pub(crate) async fn save_image_media(
+    store: &roci_core::store::Store,
+    bytes: &[u8],
+    facts: &ImageFacts,
+    alt: String,
+) -> Result<ToolMedia> {
+    let media = NewMedia {
+        kind: MediaKind::Image,
+        bytes,
+        media_type: sniff_image_type(bytes),
+        duration_seconds: None,
+        meta: serde_json::to_string(facts)?,
+    };
+    save_media_asset(store, media, alt).await
 }
 
 /// A drawn image saved with its prompt, provider, model and aspect ratio.
@@ -772,11 +795,9 @@ async fn save_image(
         model: resolved.model_id.clone(),
         aspect_ratio: request.aspect_ratio.as_str().into(),
     };
-    let saved = save_image_asset(store, bytes, &facts).await?;
+    let media = save_image_media(store, bytes, &facts, request.prompt.clone()).await?;
     Ok(GeneratedImage {
-        app_path: saved.app_path,
-        path: saved.path.display().to_string(),
-        media_type: saved.media_type.into(),
+        media,
         model: resolved.model_id.clone(),
     })
 }

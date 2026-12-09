@@ -401,6 +401,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { Int(try await backend.countGallery(kind: kind.bindings)) }
     }
 
+    @concurrent public func getGalleryItem(path: String) async throws -> GalleryItem? {
+        try await ClientError.mapping { try await backend.getGalleryItem(path: path).map(GalleryItem.init) }
+    }
+
     @concurrent public func listKnowledge(limit: Int) async throws -> [KnowledgeFile] {
         try await ClientError.mapping { try await backend.listKnowledge(limit: UInt32(limit)).map(KnowledgeFile.init) }
     }

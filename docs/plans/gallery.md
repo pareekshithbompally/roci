@@ -96,8 +96,25 @@ Status: approved 2026-12-09; built end to end, awaiting the first build (see the
 4. Feature: Gallery (Images, Audio), image page, keys, context menu; shell wiring.
 5. One build, snapshots light and dark, regular and compact.
 
+## Media model (2026-12-09, after the structural audit)
+One path from storage to screen for everything a tool makes, images and audio alike:
+
+| Layer | What |
+|---|---|
+| Storage | One `assets` row per file. Kinds: `image`, `audio` (a tool's), `speech` (Read Aloud saves); constants in `core::library::assets`. The app path is the key a chat stores and claims. |
+| Facts | One stored shape per kind: `ImageFacts` (prompt, provider, model, aspect ratio) and `AudioFacts` (text), in `core::library::gallery`. |
+| Writer | `ai::providers::save_media_asset` (and `save_image_media` on it): writes the file and the row, removes the file if the row fails. `generate_image`, `generate_audio` and MCP tools all use it. |
+| Reply | `ToolResultMeta.media: [ToolMedia]` (kind, path, type, alt, length). Old chats' single `image` is read as media by `ToolResultMeta::read_stored`, the one reader of stored meta; a chat claims its files through it too. |
+| MCP | `McpToolOutput.media` keeps images and audio (it used to keep images only). |
+| Audio tool | `generate_audio` speaks with the Read Aloud engine and voice (`render_speech`), so system voices, voice models and cloud voices all work. It is a Tools menu switch (`audioGeneration`, on by default). |
+| Gallery | Images: `image`. Audio: `audio` and `speech`. Rust says whether each item can be deleted (kept ones can; a chat's go with its chat). `get_gallery_item(path)` opens any image's page. |
+| Screen | `ReplyMedia`: an image is the kit's `ImageTile` (natural shape, 320 pt) and opens the image page; audio is the kit's `AudioClipPlayer`. The image page is a pushed page like a document: Back returns to where it was opened. |
+| Deletion | A chat's files go with the chat (cascade, purge queue, drain). Kept speech is deleted from the Gallery. |
+
+Not covered yet: Read Aloud's Save audio (parity P571) still has no writer in the new app. Use `SPEECH_KIND` and `AudioFacts` when it is ported.
+
 ## Status (2026-12-09)
-All written and committed, not yet built:
+Written and committed, not yet built:
 - Rust: Gallery list and count, each image crediting its model as Default Models names it, the `AssetsChanged`
   event, and the bridge calls. The old generic listing is gone.
 - Swift:

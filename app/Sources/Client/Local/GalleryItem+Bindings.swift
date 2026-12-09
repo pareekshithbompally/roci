@@ -5,14 +5,14 @@ extension GalleryKind {
     init(_ value: Bindings.GalleryKind) {
         switch value {
         case .image: self = .image
-        case .speech: self = .speech
+        case .audio: self = .audio
         }
     }
 
     var bindings: Bindings.GalleryKind {
         switch self {
         case .image: .image
-        case .speech: .speech
+        case .audio: .audio
         }
     }
 }
@@ -27,6 +27,7 @@ extension GalleryItem {
             chatId: value.chatId,
             durationSeconds: value.durationSeconds,
             createdAt: Date(unixMs: value.createdAt),
+            deletable: value.deletable,
             image: value.image.map {
                 ImageFacts(prompt: $0.prompt, provider: $0.provider, model: $0.model, aspectRatio: $0.aspectRatio)
             },

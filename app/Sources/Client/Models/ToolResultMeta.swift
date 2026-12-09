@@ -48,16 +48,27 @@ public struct ToolResultMeta: Sendable, Hashable {
         }
     }
 
-    public struct GeneratedImage: Sendable, Hashable {
-        public var mediaType: String
+    /// What kind of file a tool made.
+    public enum MediaKind: Sendable, Hashable {
+        case image, audio
+    }
+
+    /// A file a tool made, kept in the app's files (its app path is its asset's key).
+    public struct Media: Sendable, Hashable {
+        public var kind: MediaKind
         /// Its app path (`assets/…`).
         public var path: String
+        public var mediaType: String
+        /// What it shows or says.
         public var alt: String
+        public var durationSeconds: Double?
 
-        public init(mediaType: String, path: String, alt: String) {
-            self.mediaType = mediaType
+        public init(kind: MediaKind, path: String, mediaType: String, alt: String, durationSeconds: Double? = nil) {
+            self.kind = kind
             self.path = path
+            self.mediaType = mediaType
             self.alt = alt
+            self.durationSeconds = durationSeconds
         }
     }
 
@@ -66,7 +77,8 @@ public struct ToolResultMeta: Sendable, Hashable {
     public var resultCount: Int?
     public var citations: [MeetingCitation]
     public var documentCitations: [DocumentCitation]
-    public var image: GeneratedImage?
+    /// The files it made (an image, audio), shown where it ran.
+    public var media: [Media]
     public var view: ResultView?
     public var meetings: [FoundMeeting]
     public var revealedTools: [String]
@@ -75,7 +87,7 @@ public struct ToolResultMeta: Sendable, Hashable {
 
     public init(
         toolName: String, executionMs: Int = 0, resultCount: Int? = nil, citations: [MeetingCitation] = [],
-        documentCitations: [DocumentCitation] = [], image: GeneratedImage? = nil, view: ResultView? = nil,
+        documentCitations: [DocumentCitation] = [], media: [Media] = [], view: ResultView? = nil,
         meetings: [FoundMeeting] = [], revealedTools: [String] = [], skipped: Bool = false
     ) {
         self.toolName = toolName
@@ -83,7 +95,7 @@ public struct ToolResultMeta: Sendable, Hashable {
         self.resultCount = resultCount
         self.citations = citations
         self.documentCitations = documentCitations
-        self.image = image
+        self.media = media
         self.view = view
         self.meetings = meetings
         self.revealedTools = revealedTools

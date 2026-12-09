@@ -165,6 +165,11 @@ impl Backend {
         ))
     }
 
+    /// The Gallery item at app path `path` (an image a chat shows), however old; None when it isn't one.
+    pub async fn get_gallery_item(&self, path: String) -> Result<Option<GalleryItem>, ApiError> {
+        Ok(self.inner.get_gallery_item(path).await?.map(Into::into))
+    }
+
     /// How many items a Gallery folder holds.
     pub async fn count_gallery(&self, kind: GalleryKind) -> Result<i64, ApiError> {
         Ok(self.inner.count_gallery(kind.into()).await?)

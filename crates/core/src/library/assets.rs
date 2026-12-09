@@ -16,6 +16,12 @@ use crate::{Error, Result, new_id, now_ms};
 
 /// The kind of a file you gave (an attachment, or a document in the library).
 pub const FILE_KIND: &str = "file";
+/// An image a tool made (or the old app's chat drew).
+pub const IMAGE_KIND: &str = "image";
+/// Audio a tool made.
+pub const AUDIO_KIND: &str = "audio";
+/// A reply read aloud and saved (the old app's Save in Read Aloud).
+pub const SPEECH_KIND: &str = "speech";
 /// A `file` row the index reads: PDF, text, JSON, Word, RTF, ODT or an image (OCR); `is_plain_text` splits them.
 pub(crate) const DOCUMENT: &str = "(json_extract(meta, '$.mediaType') IN ('application/pdf', 'application/json',
     'application/rtf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

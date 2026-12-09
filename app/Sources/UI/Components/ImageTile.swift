@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// An image as a rounded tile: square and cropped to fill (a grid), or in its own shape (a reply); hover and selection.

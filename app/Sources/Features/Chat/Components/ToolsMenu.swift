@@ -60,6 +60,9 @@ struct ToolsMenu: View {
                 unusable: menu.imageGeneration.source == nil ? String(localized: "Choose an image model") : nil,
                 fix: .defaultModels),
             ToolSet(
+                id: "audio", name: String(localized: "Audio Generation"), symbol: "waveform",
+                kind: .builtIn(.audioGeneration), tool: menu.audioGeneration),
+            ToolSet(
                 id: "views", name: String(localized: "Charts & Tables"), symbol: "chart.bar",
                 kind: .builtIn(.resultViews),
                 tool: menu.resultViews),

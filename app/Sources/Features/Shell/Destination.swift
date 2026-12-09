@@ -12,9 +12,17 @@ public enum Destination: Hashable, Sendable {
     case calendar
     case knowledge
     case library
-    /// An image in the Gallery, by its id: pushed over the Gallery, Back returns to it.
-    case image(id: String)
+    /// An image, by its app path (its asset's key): pushed over where it was opened (the Gallery, a chat).
+    case image(path: String)
     case dictations
+
+    /// A page pushed over the screen it was opened from (Back returns there): a document, an image.
+    public var isPushed: Bool {
+        switch self {
+        case .document, .image: true
+        default: false
+        }
+    }
 
     /// The sidebar row it is under: a document is Knowledge's, an image the Gallery's.
     public var section: Destination {

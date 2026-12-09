@@ -5,7 +5,8 @@ extension ChatToolsMenu {
     init(_ value: Bindings.ChatToolsMenu) {
         self.init(
             model: value.model, takesTools: value.takesTools, webSearch: BuiltIn(value.webSearch),
-            imageGeneration: BuiltIn(value.imageGeneration), resultViews: BuiltIn(value.resultViews),
+            imageGeneration: BuiltIn(value.imageGeneration), audioGeneration: BuiltIn(value.audioGeneration),
+            resultViews: BuiltIn(value.resultViews),
             meetings: BuiltIn(value.meetings), servers: value.servers.map(Server.init),
             askBeforeRunning: value.askBeforeRunning, toolsOn: Int(value.toolsOn),
             tokensEachMessage: Int(value.tokensEachMessage))
