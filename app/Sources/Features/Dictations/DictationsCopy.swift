@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import UI
 
 /// Every word the Dictations screen shows.
 enum DictationsCopy {
@@ -19,10 +20,19 @@ enum DictationsCopy {
     static let lengthColumn = String(localized: "Length")
     static let modelColumn = String(localized: "Model")
     static let timeColumn = String(localized: "Time")
+    static let when = String(localized: "When")
 
     /// How many dictations are listed; "50+ dictations" while more pages wait.
     static func count(_ count: Int, more: Bool) -> String {
         more ? String(localized: "\(count)+ dictations") : String(localized: "\(count) dictations")
+    }
+
+    /// A dictation's details: when, how long, and the model that wrote it.
+    static func facts(_ entry: DictationsViewModel.Entry) -> [Fact] {
+        let when = Fact(Self.when, entry.at.formatted(date: .abbreviated, time: .shortened))
+        let length = length(entry).isEmpty ? nil : Fact(lengthColumn, length(entry))
+        let model = entry.dictation?.model.map { Fact(modelColumn, $0.label) }
+        return [when, length, model].compactMap(\.self)
     }
 
     /// A dictation's length ("0:42"); empty when it has none.

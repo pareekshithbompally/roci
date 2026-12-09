@@ -208,10 +208,9 @@ public struct WeekGrid<Detail: View>: View {
             EventBlock(item: item, compact: compact, isOpen: isOpen)
         }
         .buttonStyle(.plain)
-        .popover(
+        .detailsPopover(
             isPresented: Binding(
-                get: { selection == item.id }, set: { if !$0, selection == item.id { selection = nil } }),
-            arrowEdge: .trailing
+                get: { selection == item.id }, set: { if !$0, selection == item.id { selection = nil } })
         ) {
             detail(item)
         }

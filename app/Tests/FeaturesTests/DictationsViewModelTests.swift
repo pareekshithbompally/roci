@@ -56,8 +56,8 @@ import Testing
         client.send(.notificationAnswered(noticeId: "n", action: "open", userInfo: ["open": "dictation:d1"]))
         await until { shell.destination == .dictations }
         #expect(shell.destination == .dictations)
-        #expect(shell.dictations.openId == "d1")
-        #expect(shell.dictations.selectedId == "d1")
+        #expect(shell.dictations.selection.detailsId == "d1")
+        #expect(shell.dictations.selection.selectedId == "d1")
     }
 
     // T4 (V1): the search asks the backend for dictations and shows its hits newest first, matched words marked.

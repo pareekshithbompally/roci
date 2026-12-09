@@ -16,8 +16,7 @@ public final class GalleryViewModel {
     public var kind: GalleryKind = .image {
         didSet {
             guard kind != oldValue else { return }
-            selectedId = nil
-            openId = nil
+            selection.clear()
             items = []
             Task { await load(nil) }
             hasLoaded = false
@@ -27,9 +26,8 @@ public final class GalleryViewModel {
     public private(set) var items: [GalleryItem] = []
     /// How many the folder holds.
     public private(set) var total = 0
-    /// The item the keys act on, and the recording open in place (at most one).
-    public private(set) var selectedId: String?
-    public private(set) var openId: String?
+    /// The item the keys act on, and the recording whose details show.
+    public private(set) var selection = ListSelection()
     public private(set) var hasMore = false
     private var hasLoaded = false
     private var isLoading = false
@@ -74,7 +72,7 @@ public final class GalleryViewModel {
         found[path] = item
     }
 
-    public var selected: GalleryItem? { selectedId.flatMap(item(id:)) }
+    public var selected: GalleryItem? { selection.selectedId.flatMap(item(id:)) }
 
     public func fileURL(_ item: GalleryItem) -> URL { fileURL(path: item.path) }
 
@@ -134,34 +132,27 @@ public final class GalleryViewModel {
         isLoadingMore = false
     }
 
-    /// A click on a tile: selects it.
-    public func select(_ id: String) {
-        selectedId = id
-    }
+    public func select(_ id: String) { selection.select(id) }
+    public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
+    public func closeDetails() { selection.closeDetails() }
 
-    /// A click on a recording: selects it and opens it, or closes it when it's open.
-    public func toggle(_ id: String) {
-        selectedId = id
-        setOpen(openId == id ? nil : id)
-    }
-
-    /// Opens `id` in place (nil closes), its recording loaded so its controls work; closing keeps what plays.
-    private func setOpen(_ id: String?) {
-        openId = id
-        if let id, loadedId != id { Task { await load(id) } }
+    /// ⓘ, Return or a double-click on a recording: its details, with it loaded so their player works.
+    public func toggleDetails(_ id: String) {
+        selection.toggleDetails(id)
+        if selection.detailsId == id, loadedId != id { Task { await load(id) } }
     }
 
     /// The row's play button: the loaded recording plays or pauses; another loads and starts.
     public func play(_ id: String) async {
-        selectedId = id
+        selection.select(id)
         if loadedId != id { await load(id) }
         playback.toggle()
     }
 
     /// Space: plays or pauses the selected recording.
     public func playSelected() {
-        guard let selectedId else { return }
-        Task { await play(selectedId) }
+        guard let id = selection.selectedId else { return }
+        Task { await play(id) }
     }
 
     /// Puts `id`'s recording in the player (nil empties it).
@@ -170,18 +161,9 @@ public final class GalleryViewModel {
         await playback.load(id.flatMap(item(id:)).map(fileURL))
     }
 
-    /// Return on a recording: opens the selected one, or closes it.
-    public func toggleSelected() {
-        if let selectedId { toggle(selectedId) }
-    }
-
-    /// Selects the next (`step` 1) or previous (-1) item, or the first when none is; an open recording moves with it.
+    /// ↑↓ (←→ on the grid) over the items shown.
     public func move(_ step: Int) {
-        guard !items.isEmpty else { return }
-        let next = selectedId.flatMap { id in items.firstIndex { $0.id == id } }
-            .map { items[min(max($0 + step, 0), items.count - 1)].id }
-        selectedId = next ?? items.first?.id
-        if openId != nil, openId != selectedId { setOpen(selectedId) }
+        selection.move(step, in: items.map(\.id))
     }
 
     /// The image `step` away from the one at `path` among those loaded (the image page's ←→); nil at either end.
@@ -203,9 +185,8 @@ public final class GalleryViewModel {
         deleting = nil
         items.removeAll { $0.id == item.id }
         total = max(total - 1, 0)
-        if openId == item.id { openId = nil }
+        selection.forget(item.id)
         if loadedId == item.id { await load(nil) }
-        if selectedId == item.id { selectedId = nil }
         do {
             try await client.deleteAsset(id: item.id)
         } catch {

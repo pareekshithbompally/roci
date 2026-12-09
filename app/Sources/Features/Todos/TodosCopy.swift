@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import UI
 
 /// Every word the To-dos screen shows.
 enum TodosCopy {
@@ -24,6 +25,8 @@ enum TodosCopy {
     static let done = String(localized: "Done")
     static let edit = String(localized: "Edit")
     static let delete = String(localized: "Delete")
+    static let deleteEllipsis = String(localized: "Delete…")
+    static let editEllipsis = String(localized: "Edit…")
     static let deleteQuestion = String(localized: "Delete this to-do?")
     static let deleteMessage = String(localized: "It’s deleted from this Mac, and from Reminders when it syncs there.")
 
@@ -91,6 +94,18 @@ enum TodosCopy {
                     ? String(localized: "Yesterday") : day.formatted(.dateTime.weekday(.abbreviated).day().month())
         guard due.time != nil else { return name }
         return "\(name), \(day.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// A to-do's details: due, reminder, then the owner and the meeting it came from, each when it has one.
+    static func facts(_ item: TodoItem, showsOwner: Bool) -> [Fact] {
+        let entries: [(String, String?)] = [
+            (dueColumn, due(item)), (reminderColumn, reminder(item)), (ownerColumn, item.owner),
+            (meetingColumn, showsOwner ? nil : item.meetingTitle),
+        ]
+        return entries.compactMap { label, value in
+            guard let value, !value.isEmpty else { return nil }
+            return Fact(label, value)
+        }
     }
 
     /// When its reminder fires: a time today, else a day and time.

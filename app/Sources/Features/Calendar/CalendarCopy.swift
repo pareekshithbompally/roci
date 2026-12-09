@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import UI
 
 /// Every word the Upcoming screen shows.
 enum CalendarCopy {
@@ -27,6 +28,8 @@ enum CalendarCopy {
     static let invitees = String(localized: "Invitees")
     static let calendar = String(localized: "Calendar")
     static let allDay = String(localized: "All day")
+    static let when = String(localized: "When")
+    static let location = String(localized: "Location")
 
     /// The span shown, as the toolbar's subtitle: "7 – 13 Dec 2026", or one day ("Wed 9 Dec 2026").
     static func span(_ days: [Date]) -> String {
@@ -45,6 +48,16 @@ enum CalendarCopy {
                 + (start..<end).formatted(.interval.hour().minute())
         }
         return (start..<end).formatted(.interval.weekday(.abbreviated).day().month().hour().minute())
+    }
+
+    /// An occurrence's details: when, where, who's invited, and its calendar.
+    static func facts(_ upcoming: UpcomingEvent, calendar: Calendar) -> [Fact] {
+        let event = upcoming.event
+        let entries: [(String, String?)] = [
+            (when, self.when(event, calendar: calendar)), (location, event.location),
+            (self.invitees, upcoming.invitees.isEmpty ? nil : invitees(upcoming)), (self.calendar, event.calendarName),
+        ]
+        return entries.compactMap { label, value in value.map { Fact(label, $0) } }
     }
 
     /// "Asha Rao, Ben Ortiz +2".

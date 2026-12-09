@@ -51,7 +51,7 @@ public struct DictationsView: View {
             model.move(1); return .handled
         }
         .onKeyPress(.return) {
-            model.toggleSelected(); return .handled
+            model.toggleSelectedDetails(); return .handled
         }
         .onKeyPress(.delete) {
             guard let selected = model.selected else { return .ignored }
@@ -75,26 +75,23 @@ public struct DictationsView: View {
             .init(DictationsCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
         ])
 
-    /// A dictation's row; a hit shows its excerpt with the matched words marked. Open, the row shows its whole words in
-    /// place, with Copy and Delete under them.
+    /// A dictation's row (a hit shows its excerpt, matched words strong); ⓘ, Return or a double-click shows its details.
     private func row(_ entry: DictationsViewModel.Entry) -> some View {
-        let isOpen = model.openId == entry.id
-        // Open, the row shows the dictation's whole words in place of its line, not a second copy under it.
-        let words = isOpen ? (entry.dictation?.text ?? entry.text) : entry.text
-        return ColumnRow(
-            words, ranges: isOpen && entry.dictation != nil ? [] : entry.ranges, columns: Self.columns,
-            isSelected: model.selectedId == entry.id, isExpanded: isOpen
+        ColumnRow(
+            entry.text, ranges: entry.ranges, columns: Self.columns,
+            isSelected: model.selection.selectedId == entry.id, onInfo: { model.toggleDetails(entry.id) }
         ) {
             Text(DictationsCopy.length(entry))
             if let credit = entry.dictation?.model { ModelBadge(credit) } else { Text(verbatim: "") }
             Text(entry.at.formatted(date: .omitted, time: .shortened))
-        } expanded: {
-            HStack(spacing: Spacing.medium) {
-                if let dictation = entry.dictation { CopyButton(dictation.text, help: DictationsCopy.copy) }
-                IconButton("trash", help: DictationsCopy.delete, tone: .destructive) { model.deleting = entry }
+        }
+        .detailsPopover(isPresented: model.selection.details(of: entry.id, close: model.closeDetails)) {
+            DetailsPopover(text: entry.dictation?.text ?? entry.text, facts: DictationsCopy.facts(entry)) {
+                if let dictation = entry.dictation { Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) } }
             }
         }
-        .onTapGesture { model.toggle(entry.id) }
+        .onTapGesture(count: 2) { model.toggleDetails(entry.id) }
+        .onTapGesture { model.select(entry.id) }
         .contextMenu {
             if let dictation = entry.dictation {
                 Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) }

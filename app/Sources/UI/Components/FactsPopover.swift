@@ -43,6 +43,27 @@ extension View {
     }
 }
 
+/// Facts as rows: the label on the left in secondary, the value on the right edge in the text colour, digits even.
+struct FactRows: View {
+    let facts: [Fact]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.xSmall) {
+            ForEach(facts, id: \.self) { fact in
+                GridRow {
+                    Text(fact.label).foregroundStyle(Palette.secondaryText)
+                    // The value takes the rest of the row, so it sits on the panel's right edge.
+                    Text(fact.value)
+                        .foregroundStyle(Palette.primaryText)
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .gridColumnAlignment(.trailing)
+                }
+            }
+        }
+    }
+}
+
 /// The figures, section by section: labels secondary, values in the text colour with even-width digits.
 struct FactsPanel: View {
     let sections: [FactSection]
@@ -58,19 +79,7 @@ struct FactsPanel: View {
                     if let meter = section.meter {
                         ProgressView(value: meter.fraction).progressViewStyle(.linear).tint(meter.tint)
                     }
-                    Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.xSmall) {
-                        ForEach(section.facts, id: \.self) { fact in
-                            GridRow {
-                                Text(fact.label).foregroundStyle(Palette.secondaryText)
-                                // The value takes the rest of the row, so it sits on the panel's right edge.
-                                Text(fact.value)
-                                    .foregroundStyle(Palette.primaryText)
-                                    .monospacedDigit()
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                                    .gridColumnAlignment(.trailing)
-                            }
-                        }
-                    }
+                    FactRows(facts: section.facts)
                 }
             }
         }

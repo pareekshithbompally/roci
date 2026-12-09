@@ -60,7 +60,7 @@ custom_rules:
   design_native_menus:
     name: "Native menus"
     regex: '\.popover\('
-    excluded: 'app/Sources/UI/Components/(ModelCard|FactsPopover|WeekGrid|DatePickerButton)\.swift'
+    excluded: 'app/Sources/UI/Components/(ModelCard|FactsPopover|DetailsPopover|DatePickerButton)\.swift'
     message: "Menus are native (Menu, Picker). A popover needs the design system's approval."
     severity: error
   design_page_chrome:

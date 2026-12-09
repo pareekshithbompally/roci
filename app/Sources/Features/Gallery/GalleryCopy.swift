@@ -15,6 +15,9 @@ enum GalleryCopy {
     static let more = String(localized: "More")
     static let delete = String(localized: "Delete")
     static let deleteEllipsis = String(localized: "Delete…")
+    static let from = String(localized: "From")
+    static let voice = String(localized: "Voice")
+    static let made = String(localized: "Made")
     static let deleteQuestion = String(localized: "Delete this recording?")
     static let deleteMessage = String(localized: "Its audio is deleted from this Mac.")
 
@@ -53,10 +56,13 @@ enum GalleryCopy {
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    /// Where a recording came from: "From “Launch checklist” · Soprano 1.1"; nil when nothing is known.
-    static func source(_ item: GalleryItem) -> String? {
-        let parts = [item.chatTitle.map { String(localized: "From “\($0)”") }, item.voice].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: MenuOption.factSeparator)
+    /// A recording's details: the chat it came from, the voice that spoke it, and when it was made.
+    static func facts(_ item: GalleryItem) -> [Fact] {
+        let entries: [(String, String?)] = [
+            (from, item.chatTitle), (voice, item.voice),
+            (made, item.createdAt.formatted(date: .abbreviated, time: .shortened)),
+        ]
+        return entries.compactMap { label, value in value.map { Fact(label, $0) } }
     }
 
     /// An image's facts under its prompt ("16:9 · Wed 9 Dec, 14:02").

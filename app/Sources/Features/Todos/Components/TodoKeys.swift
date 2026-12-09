@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A to-do list's keys: ↑↓ move, Space ticks, Return opens, Delete asks first.
+/// A to-do list's keys: ↑↓ move, Space ticks, Return shows its details, Delete asks first.
 struct TodoKeys: ViewModifier {
     let model: TodosViewModel
 
@@ -17,7 +17,7 @@ struct TodoKeys: ViewModifier {
                 model.move(1); return .handled
             }
             .onKeyPress(.return) {
-                model.toggleSelected(); return .handled
+                model.toggleSelectedDetails(); return .handled
             }
             .onKeyPress(.space) {
                 guard let selected = model.selected else { return .ignored }

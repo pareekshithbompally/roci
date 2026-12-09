@@ -37,9 +37,10 @@ struct TodoList: View {
     private func row(_ item: TodoItem) -> some View {
         TodoItemRow(
             item: item, model: model, columns: Self.columns(showsOwner: model.meetingId != nil),
-            isSelected: model.selectedId == item.id, isOpen: model.openId == item.id
+            isSelected: model.selection.selectedId == item.id
         )
-        .onTapGesture { model.toggle(item.id) }
+        .onTapGesture(count: 2) { model.toggleDetails(item.id) }
+        .onTapGesture { model.select(item.id) }
         .accessibilityAddTraits(.isButton)
     }
 }

@@ -31,8 +31,8 @@ public final class TodosViewModel {
     public var show = TodoShow.all {
         didSet { if show != oldValue { Task { await reload() } } }
     }
-    public private(set) var selectedId: String?
-    public private(set) var openId: String?
+    /// The row the keys act on, and the one whose details show.
+    public private(set) var selection = ListSelection()
     private var hasLoaded = false
     private var isLoading = true
     private var isLoadingMore = false
@@ -147,27 +147,17 @@ public final class TodosViewModel {
 
     // MARK: Rows
 
-    /// A click: selects `id` and opens it, or closes it when it's open.
-    public func toggle(_ id: String) {
-        selectedId = id
-        openId = openId == id ? nil : id
-    }
+    public func select(_ id: String) { selection.select(id) }
+    public func toggleDetails(_ id: String) { selection.toggleDetails(id) }
+    public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
+    public func closeDetails() { selection.closeDetails() }
 
-    public func toggleSelected() {
-        if let selectedId { toggle(selectedId) }
-    }
-
-    /// Selects the next (`step` 1) or previous (-1) row, or the first; an open row moves with it.
+    /// ↑↓ over the rows shown.
     public func move(_ step: Int) {
-        let ids = items.map(\.id)
-        guard !ids.isEmpty else { return }
-        let next = selectedId.flatMap { ids.firstIndex(of: $0) }.map { ids[min(max($0 + step, 0), ids.count - 1)] }
-        let wasOpen = openId != nil
-        selectedId = next ?? ids.first
-        if wasOpen { openId = selectedId }
+        selection.move(step, in: items.map(\.id))
     }
 
-    public var selected: TodoItem? { items.first { $0.id == selectedId } }
+    public var selected: TodoItem? { items.first { $0.id == selection.selectedId } }
 
     /// Ticks a to-do done or open again at once; Rust's reload puts it in its section, a failure puts it back.
     public func setDone(_ item: TodoItem, _ done: Bool) async {
@@ -220,8 +210,7 @@ public final class TodosViewModel {
         guard let item = deleting else { return }
         deleting = nil
         items.removeAll { $0.id == item.id }
-        if openId == item.id { openId = nil }
-        if selectedId == item.id { selectedId = nil }
+        selection.forget(item.id)
         do {
             try await client.deleteTodo(id: item.id)
         } catch {

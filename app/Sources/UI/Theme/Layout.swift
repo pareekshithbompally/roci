@@ -19,8 +19,9 @@ public enum Layout {
     public static let weekAllDayRow: CGFloat = 22
     public static let weekEventMinHeight: CGFloat = 18
     public static let weekEventEdge: CGFloat = 3
-    /// A week grid's event popover width.
-    public static let eventPopoverWidth: CGFloat = 320
+    /// An item's details popover (`DetailsPopover`): its width, and the height its text scrolls in past.
+    public static let detailsPopoverWidth: CGFloat = 340
+    public static let detailsTextMaxHeight: CGFloat = 220
     /// A grid's tiles (`TileGrid`): as many of at least this width as fit; a compact width shows three a row.
     public static let tileMinWidth: CGFloat = 150
     public static let tileCompactColumns = 3

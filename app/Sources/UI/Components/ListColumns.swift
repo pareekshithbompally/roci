@@ -55,59 +55,53 @@ public struct ListColumnHeader: View {
     }
 }
 
-/// A row on a list page: its glyph, its name on one line (a search's matched words strong), and one view per fact
-/// column in `cells`, in order; a row that opens in place shows its whole name and `expanded` (its actions) under it.
-public struct ColumnRow<Leading: View, Cells: View, Expanded: View>: View {
+/// A list row: its glyph, its name on one line (matched words strong), one view per column in `cells`, and its ⓘ.
+public struct ColumnRow<Leading: View, Cells: View>: View {
     private let name: String
     private let ranges: [Range<Int>]
     private let columns: ListColumns
     private let isSelected: Bool
-    private let isExpanded: Bool
+    private let onInfo: (() -> Void)?
     private let leading: Leading
     private let cells: Cells
-    private let expanded: Expanded
     @State private var isHovered = false
 
+    /// `onInfo`: the row's ⓘ, opening its details popover; nil for a row whose item opens elsewhere.
     public init(
         _ name: String, ranges: [Range<Int>] = [], columns: ListColumns, isSelected: Bool = false,
-        isExpanded: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder cells: () -> Cells,
-        @ViewBuilder expanded: () -> Expanded
+        onInfo: (() -> Void)? = nil, @ViewBuilder leading: () -> Leading, @ViewBuilder cells: () -> Cells
     ) {
         self.name = name
         self.ranges = ranges
         self.columns = columns
         self.isSelected = isSelected
-        self.isExpanded = isExpanded
+        self.onInfo = onInfo
         self.leading = leading()
         self.cells = cells()
-        self.expanded = expanded()
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            HStack(spacing: Spacing.medium) {
-                if columns.hasGlyph { leading.frame(width: IconSize.rowGlyph) }
-                // Open, the name shows whole in place; closed, it keeps to one line.
-                HighlightedText(text: name, ranges: ranges)
-                    .font(Typography.body)
-                    .foregroundStyle(Palette.primaryText)
-                    .lineLimit(isExpanded ? nil : 1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Group(subviews: cells) { subviews in
-                    ForEach(columns.columns.indices, id: \.self) { index in
-                        let column = columns.columns[index]
-                        Group {
-                            if index < subviews.count { subviews[index] } else { Color.clear.frame(height: .zero) }
-                        }
-                        .frame(width: column.width, alignment: column.alignment)
-                    }
-                }
-                .font(Typography.figure)
-                .foregroundStyle(Palette.secondaryText)
+        HStack(spacing: Spacing.medium) {
+            if columns.hasGlyph { leading.frame(width: IconSize.rowGlyph) }
+            HighlightedText(text: name, ranges: ranges)
+                .font(Typography.body)
+                .foregroundStyle(Palette.primaryText)
                 .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group(subviews: cells) { subviews in
+                ForEach(columns.columns.indices, id: \.self) { index in
+                    let column = columns.columns[index]
+                    Group {
+                        if index < subviews.count { subviews[index] } else { Color.clear.frame(height: .zero) }
+                    }
+                    .frame(width: column.width, alignment: column.alignment)
+                }
             }
-            if isExpanded { expanded.frame(maxWidth: .infinity, alignment: .trailing) }
+            .font(Typography.figure)
+            .foregroundStyle(Palette.secondaryText)
+            .lineLimit(1)
+            if let onInfo { InfoButton(isVisible: isHovered || isSelected, action: onInfo) }
         }
         .padding(.horizontal, Spacing.snug)
         .padding(.vertical, Spacing.small)
@@ -117,17 +111,7 @@ public struct ColumnRow<Leading: View, Cells: View, Expanded: View>: View {
         )
         .contentShape(.rect)
         .onHover { isHovered = $0 }
-    }
-}
-
-extension ColumnRow where Expanded == EmptyView {
-    public init(
-        _ name: String, ranges: [Range<Int>] = [], columns: ListColumns, isSelected: Bool = false,
-        @ViewBuilder leading: () -> Leading, @ViewBuilder cells: () -> Cells
-    ) {
-        self.init(
-            name, ranges: ranges, columns: columns, isSelected: isSelected, leading: leading, cells: cells
-        ) { EmptyView() }
+        .motion(Motion.quick, value: isHovered)
     }
 }
 
@@ -135,11 +119,11 @@ extension ColumnRow where Leading == EmptyView {
     /// A row with no glyph column.
     public init(
         _ name: String, ranges: [Range<Int>] = [], columns: ListColumns, isSelected: Bool = false,
-        isExpanded: Bool = false, @ViewBuilder cells: () -> Cells, @ViewBuilder expanded: () -> Expanded
+        onInfo: (() -> Void)? = nil, @ViewBuilder cells: () -> Cells
     ) {
         self.init(
-            name, ranges: ranges, columns: columns, isSelected: isSelected, isExpanded: isExpanded,
-            leading: { EmptyView() }, cells: cells, expanded: expanded)
+            name, ranges: ranges, columns: columns, isSelected: isSelected, onInfo: onInfo, leading: { EmptyView() },
+            cells: cells)
     }
 }
 

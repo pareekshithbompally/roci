@@ -92,11 +92,13 @@ public struct GalleryView: View {
     }
 
     private func tile(_ item: GalleryItem) -> some View {
-        ImageTile(url: model.tileURL(item), label: GalleryCopy.name(item), isSelected: model.selectedId == item.id)
-            .onTapGesture(count: 2) { open(item) }
-            .onTapGesture { model.select(item.id) }
-            .draggable(model.fileURL(item))
-            .contextMenu { ImageActions(chatId: item.chatId, url: model.fileURL(item), quickLook: $quickLook) }
+        ImageTile(
+            url: model.tileURL(item), label: GalleryCopy.name(item), isSelected: model.selection.selectedId == item.id
+        )
+        .onTapGesture(count: 2) { open(item) }
+        .onTapGesture { model.select(item.id) }
+        .draggable(model.fileURL(item))
+        .contextMenu { ImageActions(chatId: item.chatId, url: model.fileURL(item), quickLook: $quickLook) }
     }
 
     private func open(_ item: GalleryItem) {
@@ -125,7 +127,7 @@ public struct GalleryView: View {
             model.move(1); return .handled
         }
         .onKeyPress(.return) {
-            model.toggleSelected(); return .handled
+            model.toggleSelectedDetails(); return .handled
         }
         .onKeyPress(.space) {
             model.playSelected(); return .handled
@@ -138,17 +140,25 @@ public struct GalleryView: View {
         .onCopyCommand { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
     }
 
-    /// A recording: play on the row; a click opens it in place with its player and where it came from.
+    /// A recording: play on the row; ⓘ, Return or a double-click shows its words, player and where it came from.
     private func row(_ item: GalleryItem) -> some View {
         AudioRow(
             item.text ?? GalleryCopy.kind(.audio), length: GalleryCopy.length(item),
-            time: item.createdAt.formatted(date: .omitted, time: .shortened), source: GalleryCopy.source(item),
-            playback: model.playback, isLoaded: model.loadedId == item.id, isSelected: model.selectedId == item.id,
-            isOpen: model.openId == item.id, onPlay: { Task { await model.play(item.id) } }
+            time: item.createdAt.formatted(date: .omitted, time: .shortened), playback: model.playback,
+            isLoaded: model.loadedId == item.id, isSelected: model.selection.selectedId == item.id,
+            onPlay: { Task { await model.play(item.id) } }, onInfo: { model.toggleDetails(item.id) }
         ) {
             RecordingActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
         }
-        .onTapGesture { model.toggle(item.id) }
+        .detailsPopover(isPresented: model.selection.details(of: item.id, close: model.closeDetails)) {
+            DetailsPopover(text: item.text, facts: GalleryCopy.facts(item)) {
+                AudioPlayerControls(model.playback)
+            } actions: {
+                if let text = item.text { Button(GalleryCopy.copyText) { Clipboard.copy(text) } }
+            }
+        }
+        .onTapGesture(count: 2) { model.toggleDetails(item.id) }
+        .onTapGesture { model.select(item.id) }
         .accessibilityAddTraits(.isButton)
     }
 }

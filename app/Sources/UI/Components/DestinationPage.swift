@@ -97,96 +97,24 @@ public struct PageSectionLabel: View {
     }
 }
 
-/// A row on a destination page: a glyph, up to two lines of text, a facts line, a trailing figure, hover and selection.
-public struct PageRow<Trailing: View, Expanded: View>: View {
-    private let text: String
-    private let ranges: [Range<Int>]
-    private let glyph: Glyph?
-    /// Facts under the text ("PDF · 12 pages").
-    private let detail: String?
-    private let isSelected: Bool
-    private let isExpanded: Bool
-    private let trailing: Trailing
-    private let expanded: Expanded
-    @State private var isHovered = false
-
-    public init(
-        _ text: String, ranges: [Range<Int>] = [], glyph: Glyph? = nil, detail: String? = nil, isSelected: Bool = false,
-        isExpanded: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder expanded: () -> Expanded
-    ) {
-        self.text = text
-        self.ranges = ranges
-        self.glyph = glyph
-        self.detail = detail
-        self.isSelected = isSelected
-        self.isExpanded = isExpanded
-        self.trailing = trailing()
-        self.expanded = expanded()
-    }
-
-    /// `ranges`: a search's matched words in `text` (`HighlightedText`).
-    private var label: some View {
-        HighlightedText(text: text, ranges: ranges)
-            .font(Typography.body)
-            .foregroundStyle(Palette.primaryText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                glyph?.view(style: .line, tint: Palette.tertiaryText)
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    // Open, the whole text shows and can be selected.
-                    if isExpanded {
-                        label.lineLimit(nil).textSelection(.enabled)
-                    } else {
-                        label.lineLimit(2)
-                    }
-                    if let detail {
-                        Text(detail).font(Typography.caption).foregroundStyle(Palette.tertiaryText).lineLimit(1)
-                    }
-                }
-                trailing
-                    .font(Typography.figure)
-                    .foregroundStyle(Palette.tertiaryText)
-            }
-            if isExpanded { expanded }
-        }
-        .padding(.horizontal, Spacing.snug)
-        .padding(.vertical, Spacing.small)
-        .background(
-            isSelected ? Palette.pressed : isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small)
-        )
-        .contentShape(.rect)
-        .onHover { isHovered = $0 }
-    }
-}
-
-extension PageRow where Expanded == EmptyView {
-    public init(_ text: String, isSelected: Bool = false, @ViewBuilder trailing: () -> Trailing) {
-        self.init(text, isSelected: isSelected, isExpanded: false, trailing: trailing) { EmptyView() }
-    }
-}
-
 #Preview("Destination page", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
+    let columns = ListColumns(
+        name: "Words", columns: [.init("Time", width: Layout.listColumnRegular, alignment: .trailing)])
     Page(title: "Dictations") {
         DestinationPage {
             PageGroup("Today") {
-                PageRow("Draft the Crestline update email with the new meter numbers and the shipment date.") {
+                ColumnRow("Draft the Crestline update email with the new meter numbers.", columns: columns) {
                     Text("2:41 PM")
                 }
-                PageRow(
-                    "Ask Priya whether the meter shipment can move to Thursday, and if not, what it would take.",
-                    isSelected: true, isExpanded: true
+                ColumnRow(
+                    "Ask Priya whether the meter shipment can move to Thursday.", columns: columns, isSelected: true,
+                    onInfo: {}
                 ) {
                     Text("11:02 AM")
-                } expanded: {
-                    Text("Mon 7 Dec · 0:42 · Parakeet").font(Typography.callout).foregroundStyle(Palette.secondaryText)
                 }
             }
             PageGroup("Yesterday") {
-                PageRow("Remind the team about the launch review on Friday.") { Text("6:15 PM") }
+                ColumnRow("Remind the team about the launch review on Friday.", columns: columns) { Text("6:15 PM") }
             }
         }
     }

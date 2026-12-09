@@ -31,9 +31,8 @@ public final class DictationsViewModel {
     public var query = "" {
         didSet { if query != oldValue { scheduleSearch() } }
     }
-    /// The row the keys act on, and the one open in place (at most one).
-    public private(set) var selectedId: String?
-    public private(set) var openId: String?
+    /// The row the keys act on, and the one whose details show.
+    public private(set) var selection = ListSelection()
     /// A page is loading (the first one until `load` ends).
     public private(set) var isLoading = true
     /// The first page has answered once; until then the list shows placeholders.
@@ -164,35 +163,23 @@ public final class DictationsViewModel {
         }
     }
 
-    /// A click: selects `id` and opens it, or closes it when it's open.
-    public func toggle(_ id: String) {
-        selectedId = id
-        openId = openId == id ? nil : id
-    }
+    public func select(_ id: String) { selection.select(id) }
+    public func toggleDetails(_ id: String) { selection.toggleDetails(id) }
+    public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
+    public func closeDetails() { selection.closeDetails() }
 
-    /// Return: opens the selected row, or closes it.
-    public func toggleSelected() {
-        if let selectedId { toggle(selectedId) }
-    }
-
-    /// Opens `id`, from outside the screen (a notice's link, ⌘K), clearing a search that would hide it.
+    /// Shows `id`'s details, from outside the screen (a notice's link, ⌘K), clearing a search that would hide it.
     public func reveal(_ id: String) {
         query = ""
-        selectedId = id
-        openId = id
+        selection.reveal(id)
     }
 
-    /// Selects the next (`step` 1) or previous (-1) row shown, or the first when none is; an open row moves with it.
+    /// ↑↓ over the rows shown.
     public func move(_ step: Int) {
-        let ids = days.flatMap(\.items).map(\.id)
-        guard !ids.isEmpty else { return }
-        let next = selectedId.flatMap { ids.firstIndex(of: $0) }.map { ids[min(max($0 + step, 0), ids.count - 1)] }
-        let wasOpen = openId != nil
-        selectedId = next ?? ids.first
-        if wasOpen { openId = selectedId }
+        selection.move(step, in: days.flatMap(\.items).map(\.id))
     }
 
-    public var selected: Entry? { entries.first { $0.id == selectedId } }
+    public var selected: Entry? { entries.first { $0.id == selection.selectedId } }
 
     /// Deletes the dictation asked about; when that fails the list comes back from the backend, with a note (P435).
     public func confirmDelete() async {
@@ -200,8 +187,7 @@ public final class DictationsViewModel {
         deleting = nil
         dictations.removeAll { $0.id == entry.id }
         hits.removeAll { $0.id == entry.id }
-        if openId == entry.id { openId = nil }
-        if selectedId == entry.id { selectedId = nil }
+        selection.forget(entry.id)
         do {
             try await client.deleteDictation(id: entry.id)
         } catch {

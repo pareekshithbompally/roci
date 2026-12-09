@@ -96,9 +96,10 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
 | `SymbolTile` | An SF Symbol on a rounded tile in the panes' art style (copper on `tileGround`): a Settings row's icon |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
-| `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete). A row's actions are icons; the destructive one is always red and confirms |
+| `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete, in a confirmation). A list row carries no action icons: its actions are its right-click menu, its keys and its details popover |
 | `ModelCard` | A model's card from its info button (`modelCard(isPresented:)`, the one approved popover): logo, name, repository, facts, its Hugging Face link, its actions |
-| `WeekGrid`, `EventBlock` | Upcoming's days as Calendar draws them: week number, day headers (today's date in `today` red), an all-day strip when needed, hours with the now line, events in their calendar's colour side by side where they overlap; an event's details open in a popover beside it (approved 2026-12-10, Calendar.app's own pattern) |
+| `WeekGrid`, `EventBlock` | Upcoming's days as Calendar draws them: week number, day headers (today's date in `today` red), an all-day strip when needed, hours with the now line, events in their calendar's colour side by side where they overlap; an event opens its `DetailsPopover` |
+| `DetailsPopover`, `detailsPopover(isPresented:)`, `InfoButton` | An item's details beside it, as Calendar and Reminders show them (approved 2026-12-10): title or full text, its own content (a player, a call row), facts as label–value rows (`FactRows`), one or two actions; the system popover's glass and motion, a sheet on iPhone. Opened by a row's ⓘ (fades in on hover or selection), Return or a double-click. Every list uses it; nothing expands inside a list |
 | `DatePickerButton` | A toolbar button (`calendar` symbol) that opens a month to pick a day from, Calendar.app's mini month, in a popover (approved 2026-12-10); picking a day closes it: Upcoming's Go to Date beside ‹ Today ›, whose Today stays in place, greyed while today shows |
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`) |
 | `ListPage`, `ColumnList`, `ListColumns`, `ColumnRow` | A list screen: count as the window subtitle, filters as the toolbar's filter menu (`ListFilterMenu`); column titles over rows in `PageGroup`s; loading, failure, and empty or no match as `EmptyState` centred with no column titles |
@@ -167,7 +168,9 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - A list page has no header line: its count is the window's subtitle (`navigationSubtitle`, as Mail shows it) and
       its filters are the toolbar's filter menu (`ListFilterMenu`, the filter symbol, beside search).
     - A page with nothing to create has no floating button (Dictations). An item page (a document, a meeting) floats Ask.
-    - Per-item actions (Edit, Delete, Copy) open in the row in place and are repeated in its context menu.
+    - Per-item actions (Edit, Delete, Copy) are in the row's right-click menu and on its keys; its details (the whole
+      text, its facts, one or two actions) open in the kit's `DetailsPopover` from ⓘ, Return or a double-click.
+      Nothing expands inside a list (mock: `docs/plans/details-popover-mock.html`).
   - **The surface** every sidebar screen is built from, top to bottom (mock: `docs/plans/screens-mock.html`):
     `Page` (title, count as subtitle, filter menu and `.searchable` in the toolbar) → body (column
     rows in `PageGroup`s, a grid, a time grid, or a document) → the floating button's slot at the bottom right.
@@ -224,8 +227,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       form, filed under the meeting).
   - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its
     rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.
-  - **Rows:** `PageRow`: two lines of text with a trailing figure (a time, a count), hover and selected grounds,
-    `Radius.small`. A row that opens in place shows its full content, facts and actions under the preview.
+  - **Rows:** `ColumnRow` (`AudioRow` for recordings): the name on one line, facts in their columns, hover and
+    selected grounds, `Radius.small`, its ⓘ. A row never opens in place: its details show in its `DetailsPopover`.
   - **States:** loading is `PlaceholderRows`, nothing yet is `EmptyState`, a failed action is `FailureNote` at the
     top of the column; the same on every screen.
   - **Keys:** ↑↓ move the selection, Return opens or closes it, ⌘C copies it, Delete deletes it after a confirm. The

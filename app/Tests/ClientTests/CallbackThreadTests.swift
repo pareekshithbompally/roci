@@ -33,7 +33,9 @@ import Testing
             config: BackendSetup.forTests(data: data),
             platform: PlatformServices(calendar: calendar, notices: notices))
 
-        _ = try await client.listCalendarEvents(start: .now, end: .now.addingTimeInterval(3600))
+        // Upcoming reads the calendar only while its integration is on.
+        try await client.updateIntegration(.calendar, .setEnabled(true))
+        _ = try await client.listUpcoming(start: .now, end: .now.addingTimeInterval(3600))
         _ = await client.getNotificationStatus()
         _ = try await client.requestNotificationPermission()
         await client.shutdown()
