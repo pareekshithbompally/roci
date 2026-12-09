@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use roci_core::library::gallery::AudioFacts;
-use roci_core::speech::measure_wav_seconds;
+use roci_core::speech::{WAV_MEDIA_TYPE, measure_wav_seconds};
 use roci_core::store::Store;
 use serde_json::{Value, json};
 
@@ -19,7 +19,6 @@ pub const GENERATE_AUDIO_TOOL: &str = "generate_audio";
 const MAX_CHARS: usize = 4_000;
 /// A long text takes a while to speak: the bridge waits this long instead of its usual timeout.
 const AUDIO_TIMEOUT: Duration = Duration::from_secs(180);
-const WAV: &str = "audio/wav";
 
 const DESCRIPTION: &str = "Create an audio file of spoken words, only when the user asks for audio, a recording or a voice version. Write exactly the words to speak, as plain sentences (no markdown). It plays in the chat on its own, so add at most one short line.";
 
@@ -76,7 +75,7 @@ impl AgentTool for GenerateAudioTool {
             let media = NewMedia {
                 kind: MediaKind::Audio,
                 bytes: &wav,
-                media_type: WAV,
+                media_type: WAV_MEDIA_TYPE,
                 duration_seconds: duration,
                 meta: serde_json::to_string(&AudioFacts {
                     text: Some(text.clone()),

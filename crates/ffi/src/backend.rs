@@ -614,9 +614,9 @@ impl Backend {
         Ok(self.inner.speak_sample(engine.into(), voice).await?)
     }
 
-    /// A reply spoken into a WAV file's bytes in the read-aloud engine and voice, without playing it.
-    pub async fn render_speech(&self, text: String) -> Result<Vec<u8>, ApiError> {
-        Ok(self.inner.render_speech(text).await?)
+    /// Save audio: a reply spoken in the read-aloud voice, kept in Gallery › Audio; returns its app path.
+    pub async fn save_speech(&self, text: String) -> Result<String, ApiError> {
+        Ok(self.inner.save_speech(text).await?)
     }
 
     pub fn stop_speech(&self) {

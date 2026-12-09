@@ -68,6 +68,7 @@ public struct ShellView: View {
         .environment(\.openDestination) { model.open($0) }
         .environment(\.saveToKnowledge) { title, text in await model.knowledge.saveToKnowledge(title: title, text: text)
         }
+        .environment(\.saveSpeech) { text in await model.gallery.saveSpeech(text) }
         .task { await model.start() }
         .overlay(alignment: .top) {
             if let search = model.search {

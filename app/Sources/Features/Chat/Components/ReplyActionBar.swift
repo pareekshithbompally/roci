@@ -13,7 +13,10 @@ struct ReplyActionBar: View {
     @State private var showsDetails = false
     /// How saving the answer to Knowledge went, this time the bar is shown.
     @State private var save = SaveState.idle
+    /// How saving the answer's audio went, this time the bar is shown.
+    @State private var audio = SaveState.idle
     @Environment(\.saveToKnowledge) private var saveToKnowledge
+    @Environment(\.saveSpeech) private var saveSpeech
 
     enum ReadAloudState {
         case idle, preparing, speaking
@@ -40,6 +43,7 @@ struct ReplyActionBar: View {
                     }
                     CopyButton(turn.text, help: String(localized: "Copy message"))
                     readAloudButton
+                    saveAudioButton
                     IconButton("ellipsis", help: String(localized: "Details")) { showsDetails.toggle() }
                         .factsPopover(isPresented: $showsDetails, sections: details)
                 }
@@ -91,6 +95,30 @@ struct ReplyActionBar: View {
                 .help(String(localized: "Getting the voice ready"))
         case .speaking:
             IconButton("stop.fill", help: String(localized: "Stop reading"), action: onReadAloud)
+        }
+    }
+
+    /// Save audio: the answer spoken in the read-aloud voice, kept in Gallery › Audio.
+    @ViewBuilder private var saveAudioButton: some View {
+        if audio == .saving {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: Control.small, height: Control.small)
+                .help(ReplyWords.savingAudio)
+        } else {
+            IconButton(audio == .saved ? "checkmark" : "waveform.badge.plus", help: saveAudioHelp) {
+                guard audio == .idle || audio == .failed else { return }
+                audio = .saving
+                Task { audio = await saveSpeech(turn.text) ? .saved : .failed }
+            }
+        }
+    }
+
+    private var saveAudioHelp: String {
+        switch audio {
+        case .idle, .saving: ReplyWords.saveAudio
+        case .saved: ReplyWords.savedAudio
+        case .failed: ReplyWords.saveAudioFailed
         }
     }
 

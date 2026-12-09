@@ -2,6 +2,9 @@
 
 use std::path::PathBuf;
 
+use roci_core::library::assets::SPEECH_KIND;
+use roci_core::library::gallery::AudioFacts;
+use roci_core::library::{NewFile, save_file};
 use roci_core::models::ModelId;
 use roci_core::models::catalog::{self, Kind};
 use roci_core::models::read_model_directory;
@@ -10,7 +13,7 @@ use roci_core::models::usage::{self, SessionUsageRow, UsageQuery, UsageSummary};
 use roci_core::settings::default_models::{ReadAloud, ReadAloudEngine, read_read_aloud};
 use roci_core::settings::patch::Patch;
 use roci_core::settings::{SettingKey, read_settings, update_settings};
-use roci_core::speech::{self, VoiceOption};
+use roci_core::speech::{self, VoiceOption, WAV_MEDIA_TYPE, measure_wav_seconds};
 use serde::Serialize;
 
 use crate::{ApiResult, Backend};
@@ -209,14 +212,24 @@ impl Backend {
             .await?)
     }
 
-    /// A reply spoken into a WAV file's bytes in the read-aloud engine and voice, without playing it.
-    pub async fn render_speech(&self, text: String) -> ApiResult<Vec<u8>> {
+    /// Text spoken into a WAV file's bytes in the read-aloud engine and voice, without playing it.
+    pub(crate) async fn render_read_aloud(&self, text: &str) -> ApiResult<Vec<u8>> {
         let ReadAloud { engine, voice } = self.read_read_aloud().await?;
-        Ok(self
-            .inner
-            .speech
-            .render_speech(&text, engine.as_stored(), voice)
-            .await?)
+        Ok(self.inner.speech.render_speech(text, engine.as_stored(), voice).await?)
+    }
+
+    /// Save audio: a reply spoken in the read-aloud voice, kept in Gallery › Audio; returns its app path.
+    pub async fn save_speech(&self, text: String) -> ApiResult<String> {
+        let wav = self.render_read_aloud(&text).await?;
+        let file = NewFile {
+            kind: SPEECH_KIND,
+            bytes: &wav,
+            media_type: WAV_MEDIA_TYPE,
+            duration_seconds: measure_wav_seconds(&wav),
+            meta: serde_json::to_string(&AudioFacts { text: Some(text) }).map_err(roci_core::Error::from)?,
+            kept: true,
+        };
+        Ok(save_file(self.store(), file).await?)
     }
 
     pub(crate) async fn read_read_aloud(&self) -> ApiResult<ReadAloud> {

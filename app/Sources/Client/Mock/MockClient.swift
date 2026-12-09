@@ -1095,9 +1095,14 @@ public final class MockClient: BackendClient {
 
     public func speakSample(engine: ReadAloudEngine, voice: String?) async throws { try enter() }
 
-    public func renderSpeech(text: String) async throws -> Data {
+    public func saveSpeech(text: String) async throws -> String {
         try enter()
-        return Data()
+        let item = GalleryItem(
+            id: UUID().uuidString, kind: .audio, path: "assets/\(UUID().uuidString).wav", createdAt: Date(),
+            deletable: true, text: text)
+        store.withLock { $0.gallery[item.id] = item }
+        send(.assetsChanged(kind: "speech"))
+        return item.path
     }
 
     public func stopSpeech() { log() }

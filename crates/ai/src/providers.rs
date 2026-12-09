@@ -702,22 +702,6 @@ pub(crate) fn sniff_image_type(bytes: &[u8]) -> &'static str {
     }
 }
 
-/// The file extension a tool's file of `media_type` is saved with.
-fn media_extension(media_type: &str) -> &'static str {
-    match media_type {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/webp" => "webp",
-        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
-        "audio/mpeg" | "audio/mp3" => "mp3",
-        "audio/ogg" => "ogg",
-        "audio/aac" => "aac",
-        "audio/flac" => "flac",
-        "audio/mp4" => "m4a",
-        _ => "bin",
-    }
-}
-
 /// A file a tool made, to be saved with its row: its kind, bytes, type, length and stored facts (`meta`).
 pub(crate) struct NewMedia<'a> {
     pub kind: MediaKind,
@@ -728,37 +712,24 @@ pub(crate) struct NewMedia<'a> {
     pub meta: String,
 }
 
-/// Writes a tool's file and its row (a file whose row failed goes); returns it as the reply shows it, with `alt`.
+/// Saves a tool's file with its row (unkept: its chat claims it); returns it as the reply shows it, with `alt`.
 pub(crate) async fn save_media_asset(
     store: &roci_core::store::Store,
     media: NewMedia<'_>,
     alt: String,
 ) -> Result<ToolMedia> {
-    let name = format!("{}.{}", uuid::Uuid::new_v4(), media_extension(media.media_type));
-    let folder = store.paths().app_data.join(roci_core::library::ASSETS_DIR);
-    tokio::fs::create_dir_all(&folder)
-        .await
-        .map_err(roci_core::Error::from)?;
-    let path = folder.join(&name);
-    tokio::fs::write(&path, media.bytes)
-        .await
-        .map_err(roci_core::Error::from)?;
-    let app_path = format!("{}/{name}", roci_core::library::ASSETS_DIR);
-    let asset = roci_core::library::assets::NewAsset {
-        kind: media.kind.asset_kind().into(),
-        path: app_path.clone(),
-        preview_path: None,
+    let file = roci_core::library::NewFile {
+        kind: media.kind.asset_kind(),
+        bytes: media.bytes,
+        media_type: media.media_type,
         duration_seconds: media.duration_seconds,
-        meta: Some(media.meta),
+        meta: media.meta,
         kept: false,
     };
-    if let Err(error) = roci_core::library::create_asset(store, asset).await {
-        let _ = tokio::fs::remove_file(&path).await;
-        return Err(error.into());
-    }
+    let path = roci_core::library::save_file(store, file).await?;
     Ok(ToolMedia {
         kind: media.kind,
-        path: app_path,
+        path,
         media_type: media.media_type.into(),
         alt,
         duration_seconds: media.duration_seconds,

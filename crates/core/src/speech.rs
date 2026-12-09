@@ -73,6 +73,9 @@ impl Halt {
     }
 }
 
+/// The media type of what `render_speech` makes.
+pub const WAV_MEDIA_TYPE: &str = "audio/wav";
+
 /// How long a WAV file plays, in seconds (a rendered reply's length, for its row); None when it isn't one.
 pub fn measure_wav_seconds(wav: &[u8]) -> Option<f64> {
     let reader = hound::WavReader::new(std::io::Cursor::new(wav)).ok()?;

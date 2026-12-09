@@ -456,7 +456,7 @@ impl AudioGenerator for AudioBridge {
     fn generate_audio<'a>(&'a self, text: &'a str) -> futures::future::BoxFuture<'a, roci_ai::Result<Vec<u8>>> {
         Box::pin(async move {
             self.0
-                .render_speech(text.to_string())
+                .render_read_aloud(text)
                 .await
                 .map_err(|error| roci_ai::Error::Tool {
                     tool: GENERATE_AUDIO_TOOL.into(),

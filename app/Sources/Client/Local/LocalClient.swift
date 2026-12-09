@@ -547,8 +547,8 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.speakSample(engine: engine.bindings, voice: voice) }
     }
 
-    @concurrent public func renderSpeech(text: String) async throws -> Data {
-        try await ClientError.mapping { try await backend.renderSpeech(text: text) }
+    @concurrent public func saveSpeech(text: String) async throws -> String {
+        try await ClientError.mapping { try await backend.saveSpeech(text: text) }
     }
 
     public func stopSpeech() { detached { $0.stopSpeech() } }

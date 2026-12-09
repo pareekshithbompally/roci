@@ -170,7 +170,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func speakReply(requestId: UInt64, text: String) async throws
     /// Speaks a short sample with `engine` and `voice` (Default Models › Read Aloud › Play).
     func speakSample(engine: ReadAloudEngine, voice: String?) async throws
-    func renderSpeech(text: String) async throws -> Data
+    /// Save audio: a reply spoken in the read-aloud voice, kept in Gallery › Audio; returns its app path.
+    func saveSpeech(text: String) async throws -> String
     func stopSpeech()
 
     // MARK: Providers

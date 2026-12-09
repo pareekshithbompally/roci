@@ -37,6 +37,8 @@ public enum Destination: Hashable, Sendable {
 extension EnvironmentValues {
     /// Opens a screen of the main window; the shell provides it. Without a shell above (a preview) it opens nothing.
     @Entry public var openDestination: @MainActor @Sendable (Destination) -> Void = { _ in }
+    /// Save audio: speaks an answer and keeps it in Gallery › Audio; the shell provides it (a preview saves nothing).
+    @Entry public var saveSpeech: @MainActor @Sendable (_ text: String) async -> Bool = { _ in false }
     /// Saves text (an answer) as a note in Knowledge; the shell provides it. Without a shell above it saves nothing.
     @Entry public var saveToKnowledge: @MainActor @Sendable (_ title: String, _ text: String) async -> Bool = { _, _ in
         false

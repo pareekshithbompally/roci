@@ -28,6 +28,10 @@ enum ReplyWords {
     static let saveToKnowledge = String(localized: "Save to Knowledge")
     static let savedToKnowledge = String(localized: "Saved to Knowledge")
     static let saveFailed = String(localized: "Couldn’t save it to Knowledge. Try again.")
+    static let saveAudio = String(localized: "Save audio")
+    static let savingAudio = String(localized: "Saving audio…")
+    static let savedAudio = String(localized: "Saved to Gallery › Audio")
+    static let saveAudioFailed = String(localized: "Couldn’t save the audio. Try again.")
     static let savedAnswer = String(localized: "Saved answer")
 
     /// Under a reply that spent its turn's tool calls.

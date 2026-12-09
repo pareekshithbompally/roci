@@ -171,6 +171,11 @@ public final class GalleryViewModel {
         return items[index + step]
     }
 
+    /// Save audio from a reply: speaks `text` in the read-aloud voice and keeps it here; whether it was saved.
+    public func saveSpeech(_ text: String) async -> Bool {
+        (try? await client.saveSpeech(text: text)) != nil
+    }
+
     /// Deletes the recording asked about; when that fails the folder comes back from the backend, with a note.
     public func confirmDelete() async {
         guard let item = deleting else { return }

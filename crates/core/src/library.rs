@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::events::Event;
 use crate::store::Store;
-use crate::{Result, define_id, now_ms};
+use crate::{Result, define_id, new_id, now_ms};
 use assets::{FILE_KIND, NewAsset};
 
 define_id!(
@@ -64,6 +64,58 @@ pub async fn create_asset(store: &Store, asset: NewAsset) -> Result<AssetId> {
     }
     store.events().send_event(Event::AssetsChanged { kind });
     Ok(id)
+}
+
+/// A file the app made (a tool's image or audio, a reply read aloud), to keep: its row's fields and its bytes.
+pub struct NewFile<'a> {
+    /// Its asset kind (`IMAGE_KIND`, `AUDIO_KIND`, `SPEECH_KIND`).
+    pub kind: &'a str,
+    pub bytes: &'a [u8],
+    pub media_type: &'a str,
+    pub duration_seconds: Option<f64>,
+    /// Its kind's one stored shape (`ImageFacts`, `AudioFacts`) as JSON.
+    pub meta: String,
+    /// Kept on its own (a saved reply); else a chat claims it.
+    pub kept: bool,
+}
+
+/// Writes a file the app made into the assets folder with its row (a file whose row failed goes); returns its app path.
+pub async fn save_file(store: &Store, file: NewFile<'_>) -> Result<String> {
+    let name = format!("{}.{}", new_id(), file_extension(file.media_type));
+    let folder = store.paths().app_data.join(ASSETS_DIR);
+    tokio::fs::create_dir_all(&folder).await?;
+    let path = folder.join(&name);
+    tokio::fs::write(&path, file.bytes).await?;
+    let asset = NewAsset {
+        kind: file.kind.into(),
+        path: format!("{ASSETS_DIR}/{name}"),
+        preview_path: None,
+        duration_seconds: file.duration_seconds,
+        meta: Some(file.meta),
+        kept: file.kept,
+    };
+    let app_path = asset.path.clone();
+    if let Err(error) = create_asset(store, asset).await {
+        let _ = tokio::fs::remove_file(&path).await;
+        return Err(error);
+    }
+    Ok(app_path)
+}
+
+/// The extension a made file of `media_type` is saved with.
+fn file_extension(media_type: &str) -> &'static str {
+    match media_type {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+        "audio/mpeg" | "audio/mp3" => "mp3",
+        "audio/ogg" => "ogg",
+        "audio/aac" => "aac",
+        "audio/flac" => "flac",
+        "audio/mp4" => "m4a",
+        _ => "bin",
+    }
 }
 
 /// Keep in Knowledge: the attached file at `path` joins the library (and its index, if it isn't there yet).

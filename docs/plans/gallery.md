@@ -103,7 +103,7 @@ One path from storage to screen for everything a tool makes, images and audio al
 |---|---|
 | Storage | One `assets` row per file. Kinds: `image`, `audio` (a tool's), `speech` (Read Aloud saves); constants in `core::library::assets`. The app path is the key a chat stores and claims. |
 | Facts | One stored shape per kind: `ImageFacts` (prompt, provider, model, aspect ratio) and `AudioFacts` (text), in `core::library::gallery`. |
-| Writer | `ai::providers::save_media_asset` (and `save_image_media` on it): writes the file and the row, removes the file if the row fails. `generate_image`, `generate_audio` and MCP tools all use it. |
+| Writer | `core::library::save_file`: writes the file and the row, removes the file if the row fails. Tools use it through `ai::providers::save_media_asset`; Save audio uses it directly. |
 | Reply | `ToolResultMeta.media: [ToolMedia]` (kind, path, type, alt, length). Old chats' single `image` is read as media by `ToolResultMeta::read_stored`, the one reader of stored meta; a chat claims its files through it too. |
 | MCP | `McpToolOutput.media` keeps images and audio (it used to keep images only). |
 | Audio tool | `generate_audio` speaks with the Read Aloud engine and voice (`render_speech`), so system voices, voice models and cloud voices all work. It is a Tools menu switch (`audioGeneration`, on by default). |
@@ -111,7 +111,7 @@ One path from storage to screen for everything a tool makes, images and audio al
 | Screen | `ReplyMedia`: an image is the kit's `ImageTile` (natural shape, 320 pt) and opens the image page; audio is the kit's `AudioClipPlayer`. The image page is a pushed page like a document: Back returns to where it was opened. |
 | Deletion | A chat's files go with the chat (cascade, purge queue, drain). Kept speech is deleted from the Gallery. |
 
-Not covered yet: Read Aloud's Save audio (parity P571) still has no writer in the new app. Use `SPEECH_KIND` and `AudioFacts` when it is ported.
+Save audio (parity P571): the reply bar's waveform button calls `save_speech`, which renders the answer in the Read Aloud voice and keeps it (`SPEECH_KIND`, `AudioFacts`) through the same writer, `core::library::save_file`; it appears in Gallery › Audio and can be deleted there.
 
 ## Status (2026-12-09)
 Written and committed, not yet built:
