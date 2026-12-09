@@ -1,5 +1,4 @@
-//! The Gallery: what the app made, by kind, newest first. Images are every image a chat made (they go with their chat);
-//! speech is only what you kept from Read Aloud. Each row's `meta` is read here, so callers get typed facts.
+//! The Gallery: what the app made, by kind (images; speech you kept), newest first, with typed facts.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -11,8 +10,7 @@ use crate::sessions::SessionId;
 use crate::sessions::items::ItemCursor;
 
 /// One Gallery folder: an asset kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GalleryKind {
     Image,
     Speech,
@@ -32,7 +30,7 @@ impl GalleryKind {
     }
 }
 
-/// How an image was made, from its `meta`.
+/// How an image was made: an image asset's stored `meta` (its one shape; `generate_image` writes it).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ImageFacts {
@@ -49,8 +47,7 @@ struct SpeechMeta {
 }
 
 /// One Gallery item: its file, its preview (when written), the chat it came from, and its kind's facts.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone)]
 pub struct GalleryItem {
     pub id: AssetId,
     pub kind: GalleryKind,

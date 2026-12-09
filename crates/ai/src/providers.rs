@@ -27,6 +27,7 @@ use rig_core::completion::{
 };
 use rig_core::error::ProviderError;
 use rig_core::operation::Completion;
+use roci_core::library::gallery::ImageFacts;
 use roci_core::models::LocalEngine;
 use roci_core::models::llama_server::ModelOptions as ModelTuning;
 use roci_core::models::registry::keys::{ModelRef, make_model_key, parse_model_key};
@@ -724,7 +725,11 @@ pub(crate) struct SavedImage {
 }
 
 /// Writes an image into the assets folder and records its row (kind `image`, with `meta`); a file whose row failed goes.
-pub(crate) async fn save_image_asset(store: &roci_core::store::Store, bytes: &[u8], meta: Value) -> Result<SavedImage> {
+pub(crate) async fn save_image_asset(
+    store: &roci_core::store::Store,
+    bytes: &[u8],
+    facts: &ImageFacts,
+) -> Result<SavedImage> {
     let media_type = sniff_image_type(bytes);
     let name = format!("{}.{}", uuid::Uuid::new_v4(), image_extension(media_type));
     let folder = store.paths().app_data.join(roci_core::library::ASSETS_DIR);
@@ -739,7 +744,7 @@ pub(crate) async fn save_image_asset(store: &roci_core::store::Store, bytes: &[u
         path: app_path.clone(),
         preview_path: None,
         duration_seconds: None,
-        meta: Some(meta.to_string()),
+        meta: Some(serde_json::to_string(facts)?),
         kept: false,
     };
     if let Err(error) = roci_core::library::create_asset(store, asset).await {
@@ -760,13 +765,13 @@ async fn save_image(
     request: &ImageRequest,
     resolved: &ResolvedModel,
 ) -> Result<GeneratedImage> {
-    let meta = json!({
-        "prompt": request.prompt,
-        "provider": resolved.provider,
-        "model": resolved.model_id,
-        "aspectRatio": request.aspect_ratio.as_str(),
-    });
-    let saved = save_image_asset(store, bytes, meta).await?;
+    let facts = ImageFacts {
+        prompt: request.prompt.clone(),
+        provider: resolved.provider.clone(),
+        model: resolved.model_id.clone(),
+        aspect_ratio: request.aspect_ratio.as_str().into(),
+    };
+    let saved = save_image_asset(store, bytes, &facts).await?;
     Ok(GeneratedImage {
         app_path: saved.app_path,
         path: saved.path.display().to_string(),
