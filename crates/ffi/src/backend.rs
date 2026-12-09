@@ -425,6 +425,11 @@ impl Backend {
         Ok(self.inner.schedule_todo_reminder(todo_id, at_ms).await?)
     }
 
+    /// Takes a to-do's reminder away: its notification and its row.
+    pub async fn remove_todo_reminder(&self, todo_id: String) -> Result<(), ApiError> {
+        Ok(self.inner.remove_todo_reminder(todo_id).await?)
+    }
+
     pub async fn save_reminder(&self, todo_id: String, notification_id: i32, fire_at: i64) -> Result<(), ApiError> {
         Ok(self.inner.save_reminder(todo_id, notification_id, fire_at).await?)
     }

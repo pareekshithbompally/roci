@@ -23,6 +23,10 @@ public struct KnowledgeView: View {
                 Task { await model.add(urls) }
                 return true
             }
+            .floatingAction(
+                KnowledgeCopy.add, glyph: .symbol("plus"),
+                actions: [PageAction(KnowledgeCopy.add, systemImage: "plus") { isAdding = true }]
+            )
             .task { await model.load() }
             .confirmationDialog(
                 KnowledgeCopy.deleteQuestion,
@@ -38,7 +42,6 @@ public struct KnowledgeView: View {
     @ViewBuilder private var content: some View {
         ListPage(
             count: KnowledgeCopy.count(model.shown.count),
-            action: PageAction(KnowledgeCopy.add, systemImage: "plus") { isAdding = true },
             filters: [
                 ListFilter(
                     KnowledgeCopy.scopeLabel, selection: $model.scope,

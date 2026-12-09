@@ -76,8 +76,9 @@ Sync runs on `TodosChanged`, on the setting turning on, and when the Reminders d
    saved under the same lock as the read; deleting a meeting announces its to-dos.
 2. **List API** (built 2026-12-09): `list_todos(query, show, limit, offset)` in Rust with counts and sections; typed
    due on `TodoItem`/`TodoInput`.
-3. **To-dos screen**: list, in-place row, ＋ corner panel form, reminders menu; VM tests and previews.
-4. **Knowledge**: "Add files" moves to its ＋ floating button.
+3. **To-dos screen** (built 2026-12-09; Custom… reminder time and meeting search still to do): list, in-place row, ＋ corner panel form, reminders menu; VM tests and previews.
+4. **Knowledge** (done 2026-12-09): "Add files" moves to its ＋ floating button. All list screens: count as the
+   window subtitle, filters as the toolbar filter menu, copper floating button (design-system §7).
 
 ## Done when
 - To-dos lists real data, ticks, adds, edits, deletes, sets reminders; a chat-approved to-do appears without reload.

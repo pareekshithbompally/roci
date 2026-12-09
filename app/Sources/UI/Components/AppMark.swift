@@ -1,17 +1,19 @@
 import SwiftUI
 
-/// The app's mark: the ship's lit port wing and shaded starboard wing, drawn from the icon's paths.
+/// The app's mark (the ship's lit and shaded wings, from the icon's paths); `tint` draws it in one colour.
 public struct AppMark: View {
     private let size: CGFloat
+    private let tint: Color?
 
-    public init(size: CGFloat = IconSize.small) {
+    public init(size: CGFloat = IconSize.small, tint: Color? = nil) {
         self.size = size
+        self.tint = tint
     }
 
     public var body: some View {
         ZStack {
-            Wing(side: .port).fill(Palette.shipLight)
-            Wing(side: .starboard).fill(Palette.shipShade)
+            Wing(side: .port).fill(tint ?? Palette.shipLight)
+            Wing(side: .starboard).fill(tint ?? Palette.shipShade)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

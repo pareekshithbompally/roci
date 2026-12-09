@@ -45,6 +45,15 @@ pub fn save_reminder(conn: &Connection, todo_id: &TodoId, notification_id: i32, 
     Ok(())
 }
 
+/// Cancels a to-do's scheduled reminder; none scheduled is fine.
+pub fn cancel_reminder(conn: &Connection, todo_id: &TodoId) -> Result<()> {
+    conn.execute(
+        "UPDATE reminders SET status = 'cancelled' WHERE todo_id = ?1 AND status = 'scheduled'",
+        [todo_id],
+    )?;
+    Ok(())
+}
+
 pub fn set_reminder_status(conn: &Connection, todo_id: &TodoId, status: &str) -> Result<()> {
     let affected = conn.execute(
         "UPDATE reminders SET status = ?2 WHERE todo_id = ?1",

@@ -17,6 +17,8 @@ public enum Glyph {
         case line
         /// A symbol on a tile in the panes' art style (Settings rows, as System Settings does).
         case tile
+        /// One colour on an accent ground: a symbol, or the mark, in `tint` (a floating button).
+        case solid
     }
 
     /// Draws the glyph in `style`, a line symbol in `tint`, in a column `size` wide.
@@ -30,6 +32,13 @@ public enum Glyph {
                 .frame(width: size, height: size)
         case (.symbol(let name), .tile):
             SymbolTile(name, size: size)
+        case (.symbol(let name), .solid):
+            Image(systemName: name)
+                .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.control))
+                .foregroundStyle(tint)
+                .frame(width: size, height: size)
+        case (.mark, .solid):
+            AppMark(size: size, tint: tint)
         case (.logo(let name), _):
             LogoTile(name, size: size)
         case (.mark, _):

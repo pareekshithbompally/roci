@@ -65,6 +65,8 @@ public enum Palette {
     /// The accent: copper-600 in light mode, copper-400 in dark.
     public static let copper = role(light: Copper.c600, dark: Copper.c400)
     public static let accent = copper
+    /// Symbols and text on the copper accent (a floating button).
+    public static let onAccent = Color(nsColor: Grey.g50)
     /// The mark's lit port wing and shaded starboard wing.
     public static let shipLight = Color(nsColor: hex(0xE8925A))
     public static let shipShade = Color(nsColor: hex(0xA9461F))

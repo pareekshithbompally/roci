@@ -158,7 +158,7 @@ public struct ShellView: View {
         case .meeting:
             EmptyState("Meeting", systemImage: SessionSymbol.meeting, message: "This screen comes next.")
         case .todos:
-            EmptyState("To-dos", systemImage: "checklist", message: "This screen comes next.")
+            TodosView(model: model.todos)
         case .calendar:
             EmptyState("Upcoming", systemImage: "calendar", message: "This screen comes next.")
         case .knowledge:
@@ -209,7 +209,7 @@ public struct ShellView: View {
         case .newChat, nil: return model.chatModel(for: .newChat).title
         case .chat(let id): return model.chatModel(for: .chat(id: id)).title
         case .meeting: return String(localized: "Meeting")
-        case .todos: return String(localized: "To-dos")
+        case .todos: return TodosCopy.title
         case .calendar: return String(localized: "Upcoming")
         case .knowledge: return KnowledgeCopy.title
         case .document: return KnowledgeCopy.title

@@ -43,8 +43,8 @@
   .ft { width:14px; height:16px; border-radius:2px; font-size:7px; color:#fff; display:grid; place-items:center; font-weight:700; }
   .badge { font-size:10px; border-radius:4px; padding:1px 5px; background:var(--layer2); color:var(--text2); justify-self:start; }
   .badge.ok { color:var(--ok); }
-  .fab { position:absolute; right:16px; bottom:16px; width:36px; height:36px; border-radius:50%; background:var(--raised);
-         box-shadow:0 0 0 .5px var(--hair), 0 3px 10px rgba(0,0,0,.18); display:grid; place-items:center; font-size:16px; }
+  .fab { position:absolute; right:16px; bottom:16px; width:36px; height:36px; border-radius:50%; background:var(--copper); color:#fff;
+         box-shadow:0 3px 10px rgba(0,0,0,.25); display:grid; place-items:center; font-size:16px; }
   .slot { position:absolute; right:16px; bottom:16px; width:36px; height:36px; border-radius:50%; border:1px dashed var(--hair); }
   .menu { position:absolute; right:16px; bottom:58px; background:var(--raised); border-radius:7px; padding:4px; width:140px;
           box-shadow:0 0 0 .5px var(--hair), 0 6px 18px rgba(0,0,0,.2); }
@@ -69,7 +69,7 @@
 </head>
 <body>
 <h1>Sidebar screens — one surface, one floating-button rule</h1>
-<p class="sub">Every screen: toolbar (title · search) → header (count · ⋯ filters) → body → floating button slot (bottom right). The dashed circle means "no button here: nothing to create". Rule: docs/design-system.md §7.</p>
+<p class="sub">Every screen: toolbar (title with the count as subtitle · filter menu · search) → body → copper floating button slot (bottom right). The dashed circle means "no button here: nothing to create". Rule: docs/design-system.md §7.</p>
 
 <div class="grid">
 
@@ -77,9 +77,9 @@
 <div>
   <div class="cap">To-dos <b>＋ → New To-do form (corner panel)</b></div>
   <div class="win">
-    <div class="tb"><span class="t">To-dos</span><span class="search">⌕ Search to-dos</span></div>
+    <div class="tb"><span class="t">To-dos</span><span class="ic" title="Filter">⏷</span><span class="search">⌕ Search to-dos</span></div>
     <div class="pad">
-      <div class="hdr"><span class="count">5 open · 2 done</span><span class="dots">⋯</span></div>
+      <div class="hdr"><span class="count">5 open · 2 done</span></div>
       <div class="cols" style="grid-template-columns:14px 1fr 90px 110px 60px"><span></span><span>To-do</span><span>Due</span><span>Meeting</span><span class="f r">Reminder</span></div>
       <div class="grp red">Overdue</div>
       <div class="row" style="grid-template-columns:14px 1fr 90px 110px 60px"><span class="box"></span><span class="n">Send the pricing deck</span><span class="f red">Mon, 7 Dec</span><span class="f">Pricing review</span><span class="f r">—</span></div>
@@ -95,9 +95,9 @@
 <div>
   <div class="cap">Upcoming <b>none (events come from Calendar)</b></div>
   <div class="win">
-    <div class="tb"><span class="t">Upcoming</span><span class="ic">‹ Today ›</span><span class="search">⌕ Search events</span></div>
+    <div class="tb"><span class="t">Upcoming</span><span class="ic">‹ Today ›</span><span class="ic" title="Filter">⏷</span><span class="search">⌕ Search events</span></div>
     <div class="pad">
-      <div class="hdr"><span class="count">7 – 11 Dec · 6 events</span><span class="dots">⋯</span></div>
+      <div class="hdr"><span class="count">7 – 11 Dec · 6 events</span></div>
       <div class="week">
         <div class="h d"></div><div class="d">Mon 7</div><div class="d">Tue 8</div><div class="d">Wed 9</div><div class="d">Thu 10</div><div class="d">Fri 11</div>
         <div class="h">9</div><div><span class="ev">Standup</span></div><div></div><div><span class="ev">Standup</span></div><div></div><div><span class="ev">Standup</span></div>
@@ -116,9 +116,9 @@
 <div>
   <div class="cap">Knowledge <b>＋ → Add files (file picker)</b></div>
   <div class="win">
-    <div class="tb"><span class="t">Knowledge</span><span class="search">⌕ Search knowledge</span></div>
+    <div class="tb"><span class="t">Knowledge</span><span class="ic" title="Filter">⏷</span><span class="search">⌕ Search knowledge</span></div>
     <div class="pad">
-      <div class="hdr"><span class="count">24 files</span><span class="dots">⋯</span></div>
+      <div class="hdr"><span class="count">24 files</span></div>
       <div class="cols" style="grid-template-columns:14px 1fr 70px 40px 80px 64px"><span></span><span>Name</span><span>Kind</span><span class="f r">Pages</span><span>Added</span><span>State</span></div>
       <div class="grp">Today</div>
       <div class="row" style="grid-template-columns:14px 1fr 70px 40px 80px 64px"><span class="ft" style="background:#E5484D">PDF</span><span class="n">Q3 plan.pdf</span><span class="f">Document</span><span class="f r">12</span><span class="f">14:02</span><span class="badge ok">✓ Ready</span></div>
@@ -134,9 +134,9 @@
 <div>
   <div class="cap">Gallery <b>none (made in chat)</b></div>
   <div class="win">
-    <div class="tb"><span class="t">Gallery</span><span class="search">⌕ Search gallery</span></div>
+    <div class="tb"><span class="t">Gallery</span><span class="ic" title="Filter">⏷</span><span class="search">⌕ Search gallery</span></div>
     <div class="pad">
-      <div class="hdr"><span class="count">38 items</span><span class="dots">⋯</span></div>
+      <div class="hdr"><span class="count">38 items</span></div>
       <div class="grp">Today</div>
       <div class="tiles"><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div></div>
       <div class="grp">Yesterday</div>
@@ -150,7 +150,7 @@
 <div>
   <div class="cap">Dictations <b>none (made by dictating)</b></div>
   <div class="win">
-    <div class="tb"><span class="t">Dictations</span><span class="search">⌕ Search dictations</span></div>
+    <div class="tb"><span class="t">Dictations</span><span class="ic" title="Filter">⏷</span><span class="search">⌕ Search dictations</span></div>
     <div class="pad">
       <div class="hdr"><span class="count">112 dictations</span></div>
       <div class="cols" style="grid-template-columns:1fr 50px 110px 60px"><span>Words</span><span class="f r">Length</span><span>Model</span><span class="f r">Time</span></div>
@@ -168,7 +168,7 @@
   <div class="win">
     <div class="tb"><span class="ic">‹</span><span class="t">Q3 plan.pdf</span><span class="ic">↗  ⌖  🗑</span></div>
     <div class="pad"><div class="doc"><div class="line" style="width:50%;height:9px"></div><div class="line"></div><div class="line"></div><div class="line" style="width:80%"></div><div class="line"></div><div class="line" style="width:60%"></div></div></div>
-    <div class="fab" style="color:var(--copper)">✦</div>
+    <div class="fab">✦</div>
   </div>
 </div>
 

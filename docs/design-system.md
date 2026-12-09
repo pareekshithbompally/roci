@@ -147,14 +147,17 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       opens from it as its corner panel (`floatingPanel`): the form's title and ⌄ (Esc) in the bar, the primary action
       (Add, Return) at the bottom; Edit opens the same form in the same panel. A picker (Add files) opens directly.
       iPhone shows the same form full screen with ✕ and ✓.
-    - The `ListPage` header holds only the count and the ⋯ filter menu.
+    - A list page has no header line: its count is the window's subtitle (`navigationSubtitle`, as Mail shows it) and
+      its filters are the toolbar's filter menu (`ListFilterMenu`, the filter symbol, beside search).
     - A page with nothing to create has no floating button (Dictations). An item page (a document, a meeting) floats Ask.
     - Per-item actions (Edit, Delete, Copy) open in the row in place and are repeated in its context menu.
   - **The surface** every sidebar screen is built from, top to bottom (mock: `docs/plans/screens-mock.html`):
-    `Page` (title and `.searchable` in the toolbar) → header (`ListPage`: count or range, ⋯ filters) → body (column
+    `Page` (title, count as subtitle, filter menu and `.searchable` in the toolbar) → body (column
     rows in `PageGroup`s, a grid, a time grid, or a document) → the floating button's slot at the bottom right.
     Loading, empty and failed are `PlaceholderRows`, `ListNote`/`EmptyState` and `FailureNote` on every screen.
-  - **Floating button:** what it opens decides its form; nothing else may float.
+  - **Floating button:** one look everywhere: a copper circle (`Palette.copper`) with its glyph in `Palette.onAccent`
+    (Glyph style `.solid`; the mark drawn in one colour), a shadow under it. What it opens decides its form; nothing
+    else may float.
 
     | It opens | Glyph | How |
     |---|---|---|
@@ -166,7 +169,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
   - **Per screen:**
 
-    | Screen | Header | Body | ⋯ filters | Floating button |
+    | Screen | Subtitle | Body | Filter menu | Floating button |
     |---|---|---|---|---|
     | To-dos | N open · N done | column rows in due sections | Show | ＋ New To-do (form) |
     | Upcoming | this week's range | time grid (week; day on iPhone) | Calendars | none |

@@ -291,6 +291,7 @@ pub fn save_todo(conn: &Connection, input: &TodoUpsertInput) -> Result<()> {
         "INSERT INTO todos (id, meeting_id, text, owner, due_date, completed, source, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET
+            meeting_id = excluded.meeting_id,
             text = excluded.text,
             owner = excluded.owner,
             due_date = excluded.due_date,

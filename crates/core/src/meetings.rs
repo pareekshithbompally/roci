@@ -182,8 +182,16 @@ pub async fn delete_note(store: &Store, id: NoteId) -> Result<()> {
 pub async fn save_todo(store: &Store, input: TodoUpsertInput) -> Result<()> {
     let meeting_id = input.meeting_id.clone();
     let todo_id = input.id.0.clone();
-    store.run_blocking(move |conn| todos::save_todo(conn, &input)).await?;
-    if let Some(meeting_id) = meeting_id {
+    let was_in = store
+        .run_blocking(move |conn| {
+            let was_in = todos::find_todo_meeting(conn, &input.id)?;
+            todos::save_todo(conn, &input)?;
+            Ok(was_in)
+        })
+        .await?;
+    // A to-do moved to another meeting changes both.
+    let moved_from = was_in.filter(|was| meeting_id.as_ref() != Some(was));
+    for meeting_id in [meeting_id, moved_from].into_iter().flatten() {
         announce_meeting(store, &meeting_id);
     }
     announce_todos(store, vec![todo_id]);
@@ -218,6 +226,26 @@ pub async fn delete_todo(store: &Store, id: TodoId) -> Result<()> {
     if let Some(meeting_id) = meeting_id {
         announce_meeting(store, &meeting_id);
     }
+    announce_todos(store, vec![todo_id]);
+    Ok(())
+}
+
+/// Schedules a to-do's reminder (replacing the one it had) and announces it.
+pub async fn save_todo_reminder(store: &Store, id: TodoId, notification_id: i32, fire_at: i64) -> Result<()> {
+    let todo_id = id.0.clone();
+    store
+        .run_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, fire_at))
+        .await?;
+    announce_todos(store, vec![todo_id]);
+    Ok(())
+}
+
+/// Cancels a to-do's scheduled reminder (none is fine) and announces it.
+pub async fn cancel_todo_reminder(store: &Store, id: TodoId) -> Result<()> {
+    let todo_id = id.0.clone();
+    store
+        .run_blocking(move |conn| reminders::cancel_reminder(conn, &id))
+        .await?;
     announce_todos(store, vec![todo_id]);
     Ok(())
 }

@@ -215,8 +215,13 @@ impl Backend {
         Ok(meetings::save_todo(self.store(), input).await?)
     }
 
+    /// Ticks a to-do done or open again; done, its reminder is cancelled (it has nothing left to remind of).
     pub async fn set_todo_completed(&self, id: String, completed: bool) -> ApiResult<()> {
-        Ok(meetings::set_todo_completed(self.store(), TodoId(id), completed).await?)
+        meetings::set_todo_completed(self.store(), TodoId(id.clone()), completed).await?;
+        if completed {
+            self.inner.todo_reminders.cancel(id).await?;
+        }
+        Ok(())
     }
 
     pub async fn delete_todo(&self, id: String) -> ApiResult<()> {
@@ -225,16 +230,17 @@ impl Backend {
 
     /// Records a to-do's scheduled reminder (the notification the Mac app scheduled), replacing the one it had.
     pub async fn save_reminder(&self, todo_id: String, notification_id: i32, fire_at: i64) -> ApiResult<()> {
-        let id = TodoId(todo_id);
-        Ok(self
-            .store()
-            .run_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, fire_at))
-            .await?)
+        Ok(meetings::save_todo_reminder(self.store(), TodoId(todo_id), notification_id, fire_at).await?)
     }
 
     /// Reminds of a to-do at `at_ms` (Settings › Notifications › To-do reminders), replacing an earlier reminder.
     pub async fn schedule_todo_reminder(&self, todo_id: String, at_ms: i64) -> ApiResult<()> {
         self.inner.todo_reminders.schedule(todo_id, at_ms).await
+    }
+
+    /// Takes a to-do's reminder away: its notification and its row.
+    pub async fn remove_todo_reminder(&self, todo_id: String) -> ApiResult<()> {
+        self.inner.todo_reminders.cancel(todo_id).await
     }
 
     pub async fn set_reminder_status(&self, todo_id: String, status: String) -> ApiResult<()> {
@@ -499,7 +505,7 @@ impl TodoReminders {
             .into_iter()
             .next()
             .ok_or_else(|| ApiError::new("not_found", format!("no to-do {todo_id}")))?;
-        let notice_id = format!("todo-reminder:{todo_id}");
+        let notice_id = make_todo_notice_id(&todo_id);
         self.notifications.schedule_notice(
             crate::notices::make_notice(
                 roci_core::settings::notification_prefs::NotificationKind::TodoReminders,
@@ -510,16 +516,23 @@ impl TodoReminders {
             ),
             at_ms,
         );
-        let id = TodoId(todo_id);
         // The notice's own id, hashed: the number the old app recorded as the notification's.
         let notification_id = notice_id
             .bytes()
             .fold(0i32, |h, b| h.wrapping_mul(31).wrapping_add(i32::from(b)));
-        Ok(self
-            .store
-            .run_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, at_ms))
-            .await?)
+        Ok(meetings::save_todo_reminder(&self.store, TodoId(todo_id), notification_id, at_ms).await?)
     }
+
+    /// Withdraws a to-do's reminder notification and cancels its row; none is fine.
+    pub(crate) async fn cancel(&self, todo_id: String) -> ApiResult<()> {
+        self.notifications.remove_notices(&[make_todo_notice_id(&todo_id)]);
+        Ok(meetings::cancel_todo_reminder(&self.store, TodoId(todo_id)).await?)
+    }
+}
+
+/// A to-do reminder's notice id.
+fn make_todo_notice_id(todo_id: &str) -> String {
+    format!("todo-reminder:{todo_id}")
 }
 
 impl ScheduleReminder for TodoReminders {
@@ -544,6 +557,34 @@ pub(crate) fn read_local_time(text: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A to-do ticked done loses its reminder (nothing left to remind of); removing one takes it away too.
+    #[tokio::test]
+    async fn a_done_or_removed_to_do_reminder_is_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        for id in ["a", "b"] {
+            let input = TodoUpsertInput {
+                id: TodoId(id.into()),
+                meeting_id: None,
+                text: format!("Do {id}"),
+                owner: None,
+                due_date: None,
+                completed: None,
+                source: None,
+                created_at: None,
+            };
+            backend.save_todo(input).await.unwrap();
+            backend
+                .schedule_todo_reminder(id.into(), 1_900_000_000_000)
+                .await
+                .unwrap();
+        }
+        backend.set_todo_completed("a".into(), true).await.unwrap();
+        backend.remove_todo_reminder("b".into()).await.unwrap();
+        let todos = backend.get_todos(vec!["a".into(), "b".into()]).await.unwrap();
+        assert!(todos.iter().all(|todo| todo.reminder.is_none()));
+    }
 
     #[tokio::test]
     async fn a_transcript_import_is_a_transcribed_meeting() {

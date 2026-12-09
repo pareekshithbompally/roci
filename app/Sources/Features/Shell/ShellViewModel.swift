@@ -39,6 +39,7 @@ public final class ShellViewModel {
     public let voice: VoiceViewModel
     public let dictations: DictationsViewModel
     public let knowledge: KnowledgeViewModel
+    public let todos: TodosViewModel
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel?
@@ -70,6 +71,7 @@ public final class ShellViewModel {
         voice = VoiceViewModel(client: client, system: system, inserter: inserter)
         dictations = DictationsViewModel(client: client)
         knowledge = KnowledgeViewModel(client: client)
+        todos = TodosViewModel(client: client)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 

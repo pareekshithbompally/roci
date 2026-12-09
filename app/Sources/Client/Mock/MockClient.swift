@@ -520,7 +520,20 @@ public final class MockClient: BackendClient {
         }
     }
 
-    public func scheduleTodoReminder(todoId: String, fireAt: Date) async throws { try enter() }
+    public func scheduleTodoReminder(todoId: String, fireAt: Date) async throws {
+        try enter()
+        store.withLock { state in
+            state.todos[todoId]?.reminder = Reminder(
+                notificationId: 0, fireAt: fireAt, status: "scheduled", createdAt: Date())
+        }
+        send(.todosChanged(todoIds: [todoId]))
+    }
+
+    public func removeTodoReminder(todoId: String) async throws {
+        try enter()
+        store.withLock { $0.todos[todoId]?.reminder = nil }
+        send(.todosChanged(todoIds: [todoId]))
+    }
 
     public func setReminderStatus(todoId: String, status: String) async throws {
         try enter()
