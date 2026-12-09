@@ -76,6 +76,7 @@ struct ActivityStepView: View {
     let step: IndexedStep
     let isLive: Bool
     @Binding var isOpen: Bool
+    @Environment(\.toolsAwaitingApproval) private var awaitingApproval
 
     var body: some View {
         switch step.step {
@@ -95,11 +96,14 @@ struct ActivityStepView: View {
             DisclosureGroup(isExpanded: $isOpen) {
                 ToolCallBody(call: call)
             } label: {
+                let waits = call.isRunning && awaitingApproval.contains(call.name)
                 ActivityLabel(
                     ToolCallTitle.title(of: call), glyph: .symbol(ToolCallTitle.symbol(of: call)),
-                    running: call.isRunning
+                    running: call.isRunning && !waits
                 ) {
-                    if call.state == .failed {
+                    if waits {
+                        StatusBadge(String(localized: "Waiting for Approval"), tone: .warning)
+                    } else if call.state == .failed {
                         StatusBadge(String(localized: "Failed"), tone: .failure)
                     } else if call.state == .stopped {
                         StatusBadge(String(localized: "Stopped"), tone: .neutral)
@@ -129,4 +133,9 @@ private struct ThinkingText: View {
             MarkdownView(text, style: .aside)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The tool calls waiting for the user's permission, by `ToolCall.name` (unique in a reply).
+    @Entry var toolsAwaitingApproval: Set<String> = []
 }

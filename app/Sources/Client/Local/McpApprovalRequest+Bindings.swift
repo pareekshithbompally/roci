@@ -7,6 +7,7 @@ extension McpApprovalRequest {
             callId: value.callId,
             toolName: value.toolName,
             serverName: value.serverName,
+            offeredAs: value.offeredAs,
             argsPreview: value.argsPreview
         )
     }

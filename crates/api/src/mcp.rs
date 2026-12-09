@@ -346,6 +346,7 @@ mod tests {
             call_id: "c1".into(),
             tool_name: "web_search".into(),
             server_name: "Exa".into(),
+            offered_as: "web_search".into(),
             args_preview: "{}".into(),
         };
         assert_eq!(approver.ask_mcp_tool(request).await, McpDecision::Deny);

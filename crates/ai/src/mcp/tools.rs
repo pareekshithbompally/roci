@@ -38,6 +38,8 @@ pub struct McpApprovalRequest {
     pub call_id: String,
     pub tool_name: String,
     pub server_name: String,
+    /// The name its call row has (`McpToolInfo::offered_as`): unique in the reply, so the row shows it waits.
+    pub offered_as: String,
     /// The arguments as pretty JSON, cut to the prompt's length.
     pub args_preview: String,
 }
@@ -81,6 +83,7 @@ impl ApprovalGate {
                 call_id: uuid::Uuid::new_v4().to_string(),
                 tool_name: tool.name.clone(),
                 server_name: tool.server.clone(),
+                offered_as: tool.offered_as.clone(),
                 args_preview: preview,
             })
             .await;

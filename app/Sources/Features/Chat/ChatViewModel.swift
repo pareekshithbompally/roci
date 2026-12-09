@@ -49,6 +49,8 @@ public final class ChatViewModel {
     public private(set) var approvalProgress: [String: ApprovalProgress] = [:]
     /// MCP tool calls waiting for permission, oldest first.
     public private(set) var mcpApprovals: [McpApprovalRequest] = []
+    /// The streaming reply's tool calls waiting for permission, by `ToolCall.name`.
+    public var toolsAwaitingApproval: Set<String> { Set(mcpApprovals.map(\.offeredAs)) }
 
     /// The work sections the user opened (thinking, tool calls, runs), by `thoughtKey(turn:step:)`.
     public var openThoughts: Set<String> = []

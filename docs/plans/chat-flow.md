@@ -252,6 +252,8 @@ Done 2026-12-09 (with T5). As built:
 - Final audit: a failed reply crosses with the same error live and reloaded (`describe_reply_failure`, once);
   `ToolCallPreparing` carries its activity too (Swift lists no provider tool names); a read's title comes from its
   citations, not from its output's text; a proposal's kind and action are enums and its reminder a time (`reminder_at`).
+- An MCP call waiting for permission says so on its row ("Waiting for Approval"): the approval carries the row's tool
+  name (`offered_as`, unique in a reply). Rig doesn't hand a tool its call id, so the name is the link.
 
 ## Audit follow-ups (2026-12-08)
 

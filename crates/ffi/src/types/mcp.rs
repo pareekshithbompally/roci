@@ -29,6 +29,8 @@ pub struct McpApprovalRequest {
     pub call_id: String,
     pub tool_name: String,
     pub server_name: String,
+    /// The name its call row has: unique in the reply.
+    pub offered_as: String,
     /// The arguments as pretty JSON, cut to the prompt's length.
     pub args_preview: String,
 }
@@ -39,6 +41,7 @@ impl From<ai_mcp::McpApprovalRequest> for McpApprovalRequest {
             call_id: request.call_id,
             tool_name: request.tool_name,
             server_name: request.server_name,
+            offered_as: request.offered_as,
             args_preview: request.args_preview,
         }
     }

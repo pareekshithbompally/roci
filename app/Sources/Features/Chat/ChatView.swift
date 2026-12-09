@@ -226,7 +226,9 @@ public struct ChatView: View {
             isOpen: { step in openBinding(turn: turn, step: step) },
             onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
             onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,
-            recoveryAction: { recovery in recoveryAction(recovery, retrying: turn) })
+            recoveryAction: { recovery in recoveryAction(recovery, retrying: turn) }
+        )
+        .environment(\.toolsAwaitingApproval, turn.isStreaming ? model.toolsAwaitingApproval : [])
     }
 
     private func readAloud(of turn: ChatTurn) -> ReplyActionBar.ReadAloudState {
