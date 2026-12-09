@@ -1,3 +1,4 @@
+import AppKit
 import Client
 import SwiftUI
 import UI
@@ -9,6 +10,8 @@ public struct SearchView: View {
     private let onChoose: (PaletteItem) -> Void
     private let onClose: () -> Void
     @FocusState private var focused: Bool
+    /// Where the pointer last was, so rows scrolling under a still pointer never take the selection.
+    @State private var pointer: CGPoint?
 
     public init(model: SearchViewModel, onChoose: @escaping (PaletteItem) -> Void, onClose: @escaping () -> Void) {
         self.model = model
@@ -76,12 +79,19 @@ public struct SearchView: View {
                                 Row(
                                     item.title, ranges: item.titleRanges,
                                     detail: item.detail.map { HighlightedText(text: $0, ranges: item.detailRanges) },
-                                    systemImage: item.systemImage, isSelected: item.id == model.selected?.id
+                                    systemImage: item.systemImage, isSelected: item.id == model.selected?.id,
+                                    hovers: false
                                 ) {
                                     if !item.keys.isEmpty { KeyCaps(item.keys) }
                                 }
                             }
                             .buttonStyle(.plain)
+                            // One highlight: a moving pointer moves the selection, as the arrow keys do.
+                            .onContinuousHover { phase in
+                                guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
+                                pointer = NSEvent.mouseLocation
+                                model.selection = item.id
+                            }
                         }
                     }
                 }

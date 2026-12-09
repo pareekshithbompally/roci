@@ -29,6 +29,11 @@ public struct MenuOption: View {
         if let detail, !detail.isEmpty { Text(detail) }
     }
 
+    /// An option led by an SF Symbol, drawn as a line glyph like every native menu's (docs/design-system.md, Row glyphs).
+    public init(_ title: String, detail: String? = nil, systemImage: String) {
+        self.init(title, detail: detail, image: Image(systemName: systemImage))
+    }
+
     /// An option whose detail line lists `facts` in order (Vision · Tools · Thinking).
     public init(_ title: String, facts: [String], image: Image? = nil) {
         self.init(title, detail: facts.joined(separator: Self.factSeparator), image: image)

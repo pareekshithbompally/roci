@@ -61,7 +61,8 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 - **Row glyphs (one rule, in `Glyph`):** every row's leading glyph sits in one column, `IconSize.rowGlyph` (20), so
   titles line up whatever the symbol's shape. A list draws all its glyphs in one style, chosen by its kit component,
   never by a screen:
-  - **line** (`Row`: app sidebar, ⌘K palette, menus): an SF Symbol in the row's own font and weight
+  - **line** (`Row`: app sidebar, ⌘K palette; native menus through `MenuOption(systemImage:)`, never a tile; a brand
+    keeps its logo tile): an SF Symbol in the row's own font and weight
     (`.imageScale(.medium)`), grey, so it balances with its title as SF Symbols are designed to;
   - **tile** (`SettingsRow`, the Settings sidebar): a rounded tile like the panes' art, as System Settings does. A
     symbol becomes a `SymbolTile` (copper on `tileGround`), a logo keeps its `LogoTile`, pane art fills the column.

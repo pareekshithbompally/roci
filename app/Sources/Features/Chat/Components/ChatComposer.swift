@@ -243,7 +243,7 @@ struct ChatComposer: View {
     private var addMenu: some View {
         let regular = widthClass == .regular
         return AddMenu(
-            options: model.composer.attach, pick: { openPicker(.attach($0)) }, screenshot: attachScreenshot,
+            options: model.composer.attach, upload: { openPicker(.attach) }, screenshot: attachScreenshot,
             importMeeting: regular ? { openPicker(.importMeeting(transcript: $0)) } : nil,
             record: regular ? (recorder.meetingId != nil, onRecord) : nil,
             dictate: regular ? nil : dictate,
@@ -270,9 +270,9 @@ struct ChatComposer: View {
     }
 }
 
-/// What a file picker is open for: files to attach, of one kind, or a recording or transcript to import.
+/// What a file picker is open for: files to attach, of any kind the model takes, or a recording or transcript to import.
 private enum FilePick {
-    case attach(AttachOptions.Item)
+    case attach
     case importMeeting(transcript: Bool)
 
     var isAttach: Bool {
@@ -283,7 +283,7 @@ private enum FilePick {
     func types(_ options: AttachOptions?) -> [UTType] {
         let extensions =
             switch self {
-            case .attach(let item): item.extensions
+            case .attach: options?.items.flatMap(\.extensions) ?? []
             case .importMeeting(transcript: false): options?.importAudio ?? []
             case .importMeeting(transcript: true): options?.importTranscript ?? []
             }

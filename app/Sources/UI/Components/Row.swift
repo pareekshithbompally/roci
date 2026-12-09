@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A one-line row (sidebar, menus): an optional icon and the title, 32 high, hover and selected grounds
-/// (docs/design-system.md §5). A row without an icon starts its title at the leading edge.
+/// A one-line row (sidebar, menus, the palette): an optional glyph and the title, 32 high, hover and selected grounds.
 public struct Row<Trailing: View>: View {
     public enum Size {
         /// Sidebar and menu rows: body type, 32 high.
@@ -18,6 +17,8 @@ public struct Row<Trailing: View>: View {
     private let size: Size
     private let isSelected: Bool
     private let lines: Int
+    /// Draws its own hover ground; off in a list whose selection follows the pointer (the palette), so one row is lit.
+    private let hovers: Bool
     private let trailing: Trailing
     @State private var isHovered = false
 
@@ -25,7 +26,7 @@ public struct Row<Trailing: View>: View {
     public init(
         _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, glyph: Glyph?,
         tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false, lines: Int = 1,
-        @ViewBuilder trailing: () -> Trailing
+        hovers: Bool = true, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.ranges = ranges
@@ -35,6 +36,7 @@ public struct Row<Trailing: View>: View {
         self.size = size
         self.isSelected = isSelected
         self.lines = lines
+        self.hovers = hovers
         self.trailing = trailing()
     }
 
@@ -64,7 +66,7 @@ public struct Row<Trailing: View>: View {
     }
 
     private var ground: Color {
-        isSelected ? Palette.pressed : isHovered ? Palette.fill : .clear
+        isSelected ? Palette.pressed : hovers && isHovered ? Palette.fill : .clear
     }
 }
 
@@ -72,12 +74,12 @@ extension Row {
     /// A row led by an SF Symbol.
     public init(
         _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, systemImage: String? = nil,
-        tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false,
+        tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false, hovers: Bool = true,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.init(
             title, ranges: ranges, detail: detail, glyph: systemImage.map(Glyph.symbol), tint: tint, size: size,
-            isSelected: isSelected, trailing: trailing)
+            isSelected: isSelected, hovers: hovers, trailing: trailing)
     }
 }
 

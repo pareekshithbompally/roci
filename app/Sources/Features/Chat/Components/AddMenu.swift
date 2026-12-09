@@ -5,7 +5,8 @@ import UI
 /// The composer's + menu: files the model takes, a screenshot, a meeting to import or record, dictation, and Tools.
 struct AddMenu: View {
     let options: AttachOptions?
-    let pick: (AttachOptions.Item) -> Void
+    /// Opens one file picker for every kind the model takes.
+    let upload: () -> Void
     let screenshot: (ScreenCapture.Window?) -> Void
     /// Importing a meeting; nil where the menu doesn't offer it (the compact panel).
     var importMeeting: ((_ transcript: Bool) -> Void)?
@@ -18,11 +19,9 @@ struct AddMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(options?.items ?? [], id: \.kind) { item in
-                Button {
-                    pick(item)
-                } label: {
-                    MenuOption(Self.title(item.kind), image: SymbolTile.menuImage(Self.symbol(item.kind)))
+            if options?.items.isEmpty == false {
+                Button(action: upload) {
+                    MenuOption(String(localized: "Upload Files…"), systemImage: "paperclip")
                 }
             }
             if options?.takesImages == true {
@@ -33,7 +32,7 @@ struct AddMenu: View {
                         ForEach(windows) { window in Button(window.title) { screenshot(window) } }
                     }
                 } label: {
-                    MenuOption(String(localized: "Take Screenshot"), image: SymbolTile.menuImage("camera.viewfinder"))
+                    MenuOption(String(localized: "Take Screenshot"), systemImage: "camera.viewfinder")
                 }
             }
             if let importMeeting {
@@ -41,17 +40,17 @@ struct AddMenu: View {
                     Button {
                         importMeeting(false)
                     } label: {
-                        MenuOption(String(localized: "From Audio Recording…"), image: SymbolTile.menuImage("waveform"))
+                        MenuOption(String(localized: "From Audio Recording…"), systemImage: "waveform")
                     }
                     Button {
                         importMeeting(true)
                     } label: {
                         MenuOption(
-                            String(localized: "From Transcript…"), image: SymbolTile.menuImage("captions.bubble"))
+                            String(localized: "From Transcript…"), systemImage: "captions.bubble")
                     }
                 } label: {
                     MenuOption(
-                        String(localized: "Import Meeting"), image: SymbolTile.menuImage("square.and.arrow.down"))
+                        String(localized: "Import Meeting"), systemImage: "square.and.arrow.down")
                 }
             }
             if record != nil || dictate != nil { Divider() }
@@ -59,13 +58,13 @@ struct AddMenu: View {
                 Button(action: record.action) {
                     MenuOption(
                         record.isRecording
-                            ? String(localized: "Stop Recording") : String(localized: "Record a Meeting"),
-                        image: SymbolTile.menuImage(record.isRecording ? "stop.circle" : "record.circle"))
+                            ? String(localized: "Stop Recording") : String(localized: "Start Recording"),
+                        systemImage: record.isRecording ? "stop.circle" : "record.circle")
                 }
             }
             if let dictate {
                 Button(action: dictate) {
-                    MenuOption(VoiceCopy.voice, image: SymbolTile.menuImage("mic"))
+                    MenuOption(VoiceCopy.voice, systemImage: "mic")
                 }
             }
             Divider()
@@ -79,25 +78,5 @@ struct AddMenu: View {
         .fixedSize()
         .help(String(localized: "Add files, a screenshot or a meeting; choose tools"))
         .onHover { if $0 { Task { windows = await ScreenCapture.listWindows() } } }
-    }
-
-    static func title(_ kind: AttachOptions.Kind) -> String {
-        switch kind {
-        case .images: String(localized: "Images…")
-        case .pdfs: String(localized: "PDFs…")
-        case .textFiles: String(localized: "Text Files…")
-        case .audio: String(localized: "Audio…")
-        case .video: String(localized: "Video…")
-        }
-    }
-
-    static func symbol(_ kind: AttachOptions.Kind) -> String {
-        switch kind {
-        case .images: "photo"
-        case .pdfs: "doc.richtext"
-        case .textFiles: "doc.text"
-        case .audio: "waveform"
-        case .video: "film"
-        }
     }
 }

@@ -24,13 +24,6 @@ public struct SymbolTile: View {
     }
 }
 
-extension SymbolTile {
-    /// The tile drawn into an image at `size`, for native menus, as a logo tile is (`LogoTile.menuImage`).
-    @MainActor public static func menuImage(_ name: String, size: CGFloat = IconSize.small) -> Image {
-        renderMenuImage(SymbolTile(name, size: size)) ?? Image(systemName: name)
-    }
-}
-
 #Preview("Symbol tiles") {
     HStack(spacing: Spacing.small) {
         ForEach(["text.bubble", "bookmark", "brain", "textformat", "slider.horizontal.3", "server.rack"], id: \.self) {

@@ -30,7 +30,7 @@ struct ModelPicker: View {
                 Button {
                     isUsageOpen = true
                 } label: {
-                    MenuOption(ContextRing.summary(usage), image: SymbolTile.menuImage("circle.dashed"))
+                    MenuOption(ContextRing.summary(usage), systemImage: "circle.dashed")
                 }
             }
         }

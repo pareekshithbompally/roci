@@ -81,3 +81,17 @@ scratchpad `composer-mockups.html` (local only).
 2. Menus: `ToolsMenu` as one list and a submenu; `ThinkingPicker` as a submenu; `AddMenu` gains Record, Dictate and Tools.
 3. Bar: `ChatComposer` two widths; ring only at warning; Send/Stop only.
 4. Build once, run the UI tests, check both widths in light and dark.
+
+# Glyph consistency (2026-12-09)
+
+Seen side by side: the + menu drew copper symbols on light tiles (the tile rendered to an image outside the window's
+dark appearance), Settings dark tiles, the sidebar and palette bare line symbols; the palette showed two highlights
+(hover and keyboard); the + menu listed five file kinds; recording was "Record a Meeting" in one place, "Start
+Recording" in another.
+
+| # | Fix | Owner |
+|---|---|---|
+| 1 | Native menus lead with line symbols: `MenuOption(systemImage:)`; `SymbolTile.menuImage` goes. Tiles stay in Settings rows; brand logos stay `LogoTile` | `UI` (`MenuOption`, `Glyph` rule) |
+| 2 | One highlight in the palette: the pointer moves the selection, the row draws no hover of its own | `UI` (`Row(hovers:)`), Search |
+| 3 | + menu: one "Upload Files…" whose picker takes every kind the model takes | Chat (`AddMenu`, `FilePick`) |
+| 4 | One name: Start Recording / Stop Recording | Chat (`AddMenu`) |

@@ -12,7 +12,7 @@ struct ToolsMenu: View {
             if let menu = composer.tools { items(menu) }
         } label: {
             MenuOption(
-                String(localized: "Tools"), detail: summary, image: SymbolTile.menuImage("wrench.and.screwdriver"))
+                String(localized: "Tools"), detail: summary, systemImage: "wrench.and.screwdriver")
         }
         .accessibilityValue(summary ?? "")
     }
@@ -28,7 +28,7 @@ struct ToolsMenu: View {
         if !menu.takesTools {
             MenuOption(
                 String(localized: "\(menu.model ?? String(localized: "This model")) can’t use tools"),
-                detail: String(localized: "Pick a model with tool calling"), image: SymbolTile.menuImage("info.circle"))
+                detail: String(localized: "Pick a model with tool calling"), systemImage: "info.circle")
             Divider()
         }
         ForEach(sets(menu).sorted { $0.rank < $1.rank }) { row($0) }
@@ -39,7 +39,7 @@ struct ToolsMenu: View {
         }
         Divider()
         Toggle(isOn: binding(menu.askBeforeRunning) { await composer.setAskBeforeRunning($0) }) {
-            MenuOption(String(localized: "Ask Before Running MCP Tools"), image: SymbolTile.menuImage("hand.raised"))
+            MenuOption(String(localized: "Ask Before Running MCP Tools"), systemImage: "hand.raised")
         }
         link(String(localized: "Manage Tools…"), "gearshape", detail: nil, pane: .mcp)
     }
@@ -78,18 +78,17 @@ struct ToolsMenu: View {
 
     /// One row: a switch, a submenu of switches tool by tool, or a link to its fix when it can't be used.
     @ViewBuilder private func row(_ set: ToolSet) -> some View {
-        let image = SymbolTile.menuImage(set.symbol)
         if let reason = set.unusable {
             if let pane = set.fix {
                 link(set.name, set.symbol, detail: reason, pane: pane)
             } else {
-                MenuOption(set.name, detail: reason, image: image).disabled(true)
+                MenuOption(set.name, detail: reason, systemImage: set.symbol).disabled(true)
             }
         } else {
             switch set.kind {
             case .builtIn(let kind):
                 Toggle(isOn: binding(set.isOn) { await composer.set(kind, on: $0) }) {
-                    MenuOption(set.name, detail: set.count, image: image)
+                    MenuOption(set.name, detail: set.count, systemImage: set.symbol)
                 }
             case .server(let server):
                 Menu {
@@ -108,7 +107,7 @@ struct ToolsMenu: View {
                         }
                     }
                 } label: {
-                    MenuOption(set.name, detail: set.count, image: image)
+                    MenuOption(set.name, detail: set.count, systemImage: set.symbol)
                 }
             }
         }
@@ -119,7 +118,7 @@ struct ToolsMenu: View {
         Button {
             openSettings(pane)
         } label: {
-            MenuOption(title, detail: detail, image: SymbolTile.menuImage(symbol))
+            MenuOption(title, detail: detail, systemImage: symbol)
         }
     }
 

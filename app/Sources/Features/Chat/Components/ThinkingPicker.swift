@@ -17,7 +17,7 @@ struct ThinkingPicker: View {
         } label: {
             MenuOption(
                 String(localized: "Thinking Level"), detail: label(model.reasoningEffort),
-                image: SymbolTile.menuImage(model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb"))
+                systemImage: model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb")
         }
     }
 
