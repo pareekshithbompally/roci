@@ -448,7 +448,8 @@ fn build_model_options(paths: &Paths, model: &LocalModel, tuned: Option<&ModelOp
             ("batch-size", "4096".into()),
             ("ubatch-size", "4096".into()),
         ],
-        Kind::Speech => Vec::new(),
+        // Never served (`serves_kind`): speech runs on transcribe.cpp, the reranker in-process for search only.
+        Kind::Speech | Kind::Reranker => Vec::new(),
     }
 }
 

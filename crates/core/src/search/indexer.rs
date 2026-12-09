@@ -13,7 +13,6 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-use super::Embedder;
 use super::hybrid::{ChatSearchHit, SearchHit};
 use super::index::{
     self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, append_chunks, clear_index, find_file_id,
@@ -24,11 +23,14 @@ use super::pieces::{split_chat, split_dictation, split_document, split_meeting, 
 use super::sources::{
     SourceState, get_index_state, list_pending_sources, list_stale_sources, list_unindexed_sources, set_index_state,
 };
+use super::{Embedder, Reranker};
 use crate::events::Event;
 use crate::library::DocumentReader;
 use crate::library::assets::is_plain_text;
 use crate::models::gpu::Priority;
 use crate::sessions::items::ItemKind;
+use crate::settings::default_models::read_default_models;
+use crate::settings::read_settings;
 use crate::store::Store;
 use crate::{Error, Result, now_ms};
 
@@ -47,6 +49,8 @@ const PDF_MEDIA_TYPE: &str = "application/pdf";
 const NO_TEXT: &str = "No text in it";
 /// Why a document isn't ready when there is no document reader to read it (a build without the Mac's).
 const UNREADABLE: &str = "This kind of file can't be read here";
+/// Passages a refined document search gives the reranker to order (the eval measured 30; fewer keep the wait short).
+const RERANK_POOL: usize = 20;
 /// Why a rebuild couldn't be asked for.
 const NOT_RUNNING: &str = "The search index isn't running";
 
@@ -74,10 +78,12 @@ enum Command {
     Rebuild(Scope, oneshot::Sender<Result<()>>),
 }
 
-/// What indexing needs: the store, the embedding model, and (on the Mac) the PDF reader.
+/// What indexing and search need: the store, the embedding model, the reranker (Refine results), and (on the Mac) the
+/// document reader.
 struct Context {
     store: Store,
     embedder: Arc<dyn Embedder>,
+    reranker: Option<Arc<dyn Reranker>>,
     reader: Option<Arc<dyn DocumentReader>>,
 }
 
@@ -105,11 +111,13 @@ impl Indexer {
         store: Store,
         events: broadcast::Receiver<Event>,
         embedder: Arc<dyn Embedder>,
+        reranker: Option<Arc<dyn Reranker>>,
         reader: Option<Arc<dyn DocumentReader>>,
     ) -> Indexer {
         let context = Arc::new(Context {
             store,
             embedder,
+            reranker,
             reader,
         });
         let (commands, receiver) = mpsc::unbounded_channel();
@@ -316,6 +324,31 @@ struct DocumentText {
     kind: &'static str,
 }
 
+/// `hits` reordered by the reranker's scores, the best `limit`; search's own order when the reranker fails (a refined
+/// search is never a failed one).
+async fn rerank_hits(reranker: Arc<dyn Reranker>, query: String, hits: Vec<FileHit>, limit: usize) -> Vec<FileHit> {
+    let passages: Vec<String> = hits.iter().map(|h| h.chunk_text.clone()).collect();
+    let scored = tokio::task::spawn_blocking(move || reranker.rerank(&query, &passages, Priority::Interactive)).await;
+    let checked = scored
+        .map_err(Error::from)
+        .and_then(|scored| scored)
+        .and_then(|scores| {
+            (scores.len() == hits.len())
+                .then_some(scores)
+                .ok_or_else(|| Error::Internal("the reranker scored another number of passages".into()))
+        });
+    let scores = match checked {
+        Ok(scores) => scores,
+        Err(error) => {
+            tracing::warn!("Reranking failed ({error}); search keeps its own order");
+            return hits.into_iter().take(limit).collect();
+        }
+    };
+    let mut ranked: Vec<(f64, FileHit)> = scores.into_iter().zip(hits).collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    ranked.into_iter().take(limit).map(|(_, hit)| hit).collect()
+}
+
 /// A library file's text: plain text from disk, anything else by the document reader (an error when there is none).
 fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentText> {
     let path = context.store.paths().app_data.join(&file.path);
@@ -519,7 +552,7 @@ impl Indexer {
     }
 
     /// Documents' passages matching `query`, best first, each with its page: within the files at `paths` (a chat's
-    /// attachments), or the whole library.
+    /// attachments), or the whole library. With Refine results on, the reranker reorders a wider pool first.
     pub async fn search_documents(
         &self,
         query: String,
@@ -527,10 +560,29 @@ impl Indexer {
         paths: Option<Vec<String>>,
     ) -> Result<Vec<FileHit>> {
         let vector = self.embed_query(&query).await?;
-        self.context
+        let reranker = self.find_reranker().await;
+        let pool = if reranker.is_some() {
+            limit.max(RERANK_POOL)
+        } else {
+            limit
+        };
+        let searched = query.clone();
+        let hits = self
+            .context
             .store
-            .run_blocking(move |conn| index::search_files(conn, &query, vector.as_deref(), limit, paths.as_deref()))
-            .await
+            .run_blocking(move |conn| index::search_files(conn, &searched, vector.as_deref(), pool, paths.as_deref()))
+            .await?;
+        Ok(match reranker {
+            Some(reranker) => rerank_hits(reranker, query, hits, limit).await,
+            None => hits,
+        })
+    }
+
+    /// The reranker when Refine results is on and its model is downloaded.
+    async fn find_reranker(&self) -> Option<Arc<dyn Reranker>> {
+        let reranker = self.context.reranker.clone().filter(|r| r.is_installed())?;
+        let settings = read_settings(&self.context.store).await.ok()?;
+        read_default_models(&settings).refine_search.then_some(reranker)
     }
 
     /// A document's text, page by page, read from its file: what reading a document and sending it whole take.
@@ -687,6 +739,7 @@ mod tests {
             store.events().subscribe_events(),
             Arc::new(FakeEmbedder),
             None,
+            None,
         );
         store
             .run_blocking(|conn| {
@@ -744,6 +797,7 @@ mod tests {
             store.events().subscribe_events(),
             Arc::new(FakeEmbedder),
             None,
+            None,
         );
         store
             .run_blocking(|conn| {
@@ -798,6 +852,7 @@ mod tests {
             store.clone(),
             store.events().subscribe_events(),
             Arc::new(FakeEmbedder),
+            None,
             None,
         );
         store
@@ -868,6 +923,7 @@ mod tests {
                 ready: Arc::clone(&ready),
             }),
             None,
+            None,
         );
         indexer.follow_downloads(store.events().subscribe_events(), |id| id == "embedder");
         store
@@ -903,6 +959,7 @@ mod tests {
             store.clone(),
             store.events().subscribe_events(),
             Arc::new(FakeEmbedder),
+            None,
             None,
         );
         // Let the indexer reach its first wait on the event stream.

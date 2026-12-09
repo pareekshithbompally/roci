@@ -44,8 +44,10 @@ public final class OnDeviceViewModel {
         follow()
     }
 
-    /// The models of one kind, in the catalog's order.
-    public func models(_ kind: LocalModelKind) -> [LocalModel] { models.filter { $0.kind == kind } }
+    /// The models of these kinds, in the catalog's order.
+    public func models(_ kinds: LocalModelKind...) -> [LocalModel] { models(of: kinds) }
+
+    public func models(of kinds: [LocalModelKind]) -> [LocalModel] { models.filter { kinds.contains($0.kind) } }
 
     // MARK: Apple Intelligence
 
@@ -78,6 +80,32 @@ public final class OnDeviceViewModel {
         await saving.run { try await client.cancelModelDownload(id: id) }
         progress[id] = nil
         await reloadModels()
+    }
+
+    // MARK: Several models one job needs, as one item (search's embedding and reranker)
+
+    /// Whether any of `group` is downloading.
+    public func isDownloading(_ group: [LocalModel]) -> Bool { group.contains { progress[$0.id] != nil } }
+
+    /// How far `group` is downloaded together (a model already here counts as done); nil while none has started.
+    public func fraction(_ group: [LocalModel]) -> Double? {
+        let parts = group.map { $0.installed ? 1 : progress[$0.id].flatMap(\.self) }
+        guard parts.contains(where: { $0 != nil }), !group.isEmpty else { return nil }
+        return parts.map { $0 ?? 0 }.reduce(0, +) / Double(group.count)
+    }
+
+    /// Downloads every model of `group` not yet here.
+    public func download(_ group: [LocalModel]) async {
+        for local in group where !local.installed && progress[local.id] == nil {
+            await download(local.id)
+        }
+    }
+
+    /// Stops `group`'s downloads.
+    public func cancel(_ group: [LocalModel]) async {
+        for local in group where progress[local.id] != nil {
+            await cancel(local.id)
+        }
     }
 
     public func delete(_ id: String) async {

@@ -121,7 +121,7 @@ impl Models {
         let models = self.clone();
         tokio::task::spawn_blocking(move || {
             models.downloads.cancel_download(model.id);
-            if matches!(model.kind, Kind::Embedding | Kind::Chat | Kind::Voice) {
+            if matches!(model.kind, Kind::Embedding | Kind::Reranker | Kind::Chat | Kind::Voice) {
                 models.engine().unload_model(model.kind);
             }
             llama_server::restart_for_model(model.kind);

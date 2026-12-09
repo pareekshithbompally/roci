@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use roci_api::types::{ItemKind, MatchReport, SourceState, assess_match};
+use roci_api::types::{DefaultModelsChange, ItemKind, MatchReport, SourceState, assess_match};
 use roci_api::{ApiError, Backend};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -24,10 +24,6 @@ const BUDGETS: [usize; 3] = [500, 1000, 2000];
 const FIND_DEFAULT: usize = 5;
 /// A rough token count from characters, the same for every variant.
 const CHARS_PER_TOKEN: usize = 4;
-/// Passages search gives the reranker to order, when there is one.
-const RERANK_POOL: u32 = 30;
-/// Reranker scores at which a search could say "nothing fits": each is reported with what it keeps out and what it loses.
-const ABSTAIN_AT: [f64; 5] = [0.01, 0.05, 0.1, 0.2, 0.5];
 /// How long the documents may take to be indexed, vectors and all.
 const INDEX_TIMEOUT: Duration = Duration::from_secs(900);
 
@@ -64,8 +60,6 @@ struct Scored {
     tokens: Vec<usize>,
     found_any: bool,
     millis: f64,
-    /// The reranker's score for the best passage, when one ordered them.
-    top_score: Option<f64>,
     /// How well the passages match, as the agent is told.
     report: MatchReport,
 }
@@ -127,55 +121,11 @@ async fn wait_until_indexed(backend: &Backend, count: usize) -> Result<(), ApiEr
     }
 }
 
-/// A reranker's order for `passages` against `text` (llama-server's `/v1/rerank`): each passage's index, best first,
-/// with its score.
-async fn rerank(server: &str, text: &str, passages: &[String]) -> Result<Vec<(usize, f64)>, ApiError> {
-    #[derive(Deserialize)]
-    struct Ranked {
-        index: usize,
-        relevance_score: f64,
-    }
-    #[derive(Deserialize)]
-    struct Reply {
-        results: Vec<Ranked>,
-    }
-    let failed = |e: reqwest::Error| ApiError::new("unavailable", format!("reranker at {server}: {e}"));
-    let reply: Reply = reqwest::Client::new()
-        .post(format!("{server}/v1/rerank"))
-        .json(&json!({ "query": text, "documents": passages }))
-        .send()
-        .await
-        .map_err(failed)?
-        .json()
-        .await
-        .map_err(failed)?;
-    let mut order: Vec<(usize, f64)> = reply
-        .results
-        .into_iter()
-        .map(|r| (r.index, r.relevance_score))
-        .collect();
-    order.sort_by(|a, b| b.1.total_cmp(&a.1));
-    Ok(order)
-}
-
-/// Searches `text` (a query's question or its keywords), reordered by the reranker at `reranker` when given, and scores
-/// the passages against the query's answers.
-async fn score(backend: &Backend, query: &Query, text: &str, reranker: Option<&str>) -> Result<Scored, ApiError> {
+/// Searches `text` (a query's question or its keywords) as the find tool does, and scores the passages against the
+/// query's answers.
+async fn score(backend: &Backend, query: &Query, text: &str) -> Result<Scored, ApiError> {
     let started = Instant::now();
-    let pool = if reranker.is_some() { RERANK_POOL } else { DEPTH };
-    let mut hits = backend.search_documents(text.to_owned(), pool, None).await?;
-    let mut top_score = None;
-    if let Some(server) = reranker.filter(|_| !hits.is_empty()) {
-        let texts: Vec<String> = hits.iter().map(|h| h.chunk_text.clone()).collect();
-        let order = rerank(server, text, &texts).await?;
-        top_score = order.first().map(|(_, score)| *score);
-        let mut slots: Vec<_> = hits.into_iter().map(Some).collect();
-        hits = order
-            .iter()
-            .filter_map(|(index, _)| slots.get_mut(*index)?.take())
-            .collect();
-    }
-    hits.truncate(DEPTH as usize);
+    let hits = backend.search_documents(text.to_owned(), DEPTH, None).await?;
     let report = assess_match(text, &hits);
     let millis = started.elapsed().as_secs_f64() * 1000.0;
     let passages: Vec<String> = hits.iter().map(|h| normalize(&h.chunk_text)).collect();
@@ -204,7 +154,6 @@ async fn score(backend: &Backend, query: &Query, text: &str, reranker: Option<&s
             .collect(),
         found_any: !hits.is_empty(),
         millis,
-        top_score,
         report,
     })
 }
@@ -301,13 +250,9 @@ fn percentile(values: &mut [f64], at: f64) -> f64 {
     values[((values.len() - 1) as f64 * at).round() as usize]
 }
 
-/// Seeds the suite, searches every query as its question and as its keywords, and returns a report for each form.
-pub async fn run_retrieval(
-    backend: &Backend,
-    data: &Path,
-    suite: &Path,
-    reranker: Option<&str>,
-) -> Result<Value, ApiError> {
+/// Seeds the suite, searches every query as its question and as its keywords (refined by the reranker when `refine`), and
+/// returns a report for each form.
+pub async fn run_retrieval(backend: &Backend, data: &Path, suite: &Path, refine: bool) -> Result<Value, ApiError> {
     check_embedder(data)?;
     let text = std::fs::read_to_string(suite.join("queries.toml")).map_err(|e| ApiError::new("io", e.to_string()))?;
     let queries: QueryFile = toml::from_str(&text).map_err(|e| ApiError::new("invalid_input", e.to_string()))?;
@@ -317,12 +262,15 @@ pub async fn run_retrieval(
         .map_err(|e| ApiError::new("io", e.to_string()))?
         .count();
     wait_until_indexed(backend, documents).await?;
+    backend
+        .update_default_models(DefaultModelsChange::SetRefineSearch(refine))
+        .await?;
     let mut report = serde_json::Map::new();
     report.insert("documents".into(), json!(documents));
     for (form, text_of) in [("questions", ask_of as fn(&Query) -> &str), ("keywords", keywords_of)] {
         let mut scored = Vec::with_capacity(queries.query.len());
         for query in &queries.query {
-            scored.push(score(backend, query, text_of(query), reranker).await?);
+            scored.push(score(backend, query, text_of(query)).await?);
         }
         report.insert(form.into(), report_form(&queries.query, &scored));
     }
@@ -361,19 +309,6 @@ fn report_form(queries: &[Query], scored: &[Scored]) -> Value {
         .filter(|(_, s)| s.ranks.iter().any(|r| r.is_none_or(|r| r > FIND_DEFAULT)))
         .map(|(q, s)| json!({ "id": q.id, "ranks": s.ranks }))
         .collect();
-    // Saying "nothing fits" below a reranker score: the share of absent queries kept out, of answered ones lost.
-    let abstain: Vec<Value> = ABSTAIN_AT
-        .iter()
-        .filter(|_| scored.iter().any(|s| s.top_score.is_some()))
-        .map(|at| {
-            let share_below = |of: &[&Scored]| {
-                let below = of.iter().filter(|s| s.top_score.is_none_or(|top| top < *at)).count();
-                round(below as f64 / of.len().max(1) as f64)
-            };
-            let answered: Vec<&Scored> = scored.iter().filter(|s| s.kind != "absent").collect();
-            json!({ "below": at, "absent_kept_out": share_below(&absent), "answered_lost": share_below(&answered) })
-        })
-        .collect();
     // The match labels absent and answered queries get, and each query's signals, to set the labels' thresholds on.
     let labels = |answered: bool| {
         let mut counts = serde_json::Map::new();
@@ -397,7 +332,6 @@ fn report_form(queries: &[Query], scored: &[Scored]) -> Value {
         "overall": summarize(&all),
         "by_kind": by_kind,
         "match": { "answered": labels(true), "absent": labels(false), "signals": signals },
-        "abstain": abstain,
         "absent": { "queries": absent.len(), "returned_passages": leaks },
         "latency_ms": { "p50": round(percentile(&mut millis, 0.5)), "p95": round(percentile(&mut millis, 0.95)) },
         "missed_at_find_default": misses,

@@ -2572,7 +2572,6 @@ version = "1.13.5"
 dependencies = [
  "clap",
  "jiff",
- "reqwest",
  "roci-api",
  "serde",
  "serde_json",

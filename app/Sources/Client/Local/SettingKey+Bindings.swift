@@ -14,6 +14,7 @@ extension SettingKey {
             case .readAloudVoice: .readAloudVoice
             case .chatTitles: .chatTitles
             case .followUps: .followUps
+            case .refineSearch: .refineSearch
             case .chatTools: .chatTools
             case .hideToolCalls: .hideToolCalls
             case .showModelAvatars: .showModelAvatars

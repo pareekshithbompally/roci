@@ -977,7 +977,7 @@ pub(crate) mod testing {
         let events = Events::new();
         let receiver = events.subscribe_events();
         let store = Store::open_memory_store(paths, events, Secrets::from_key([7; 32])).unwrap();
-        let indexer = Indexer::start_indexer(store.clone(), receiver, Arc::new(NoEmbedder), None);
+        let indexer = Indexer::start_indexer(store.clone(), receiver, Arc::new(NoEmbedder), None, None);
         ToolData {
             store,
             indexer,

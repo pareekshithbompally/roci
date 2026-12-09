@@ -99,6 +99,8 @@ public struct DefaultModels: Sendable, Hashable {
     public var readAloud = ReadAloud()
     public var chatTitles = true
     public var followUps = true
+    /// Document search reorders its passages with the reranker: one more model, a little slower.
+    public var refineSearch = false
     public var chatTools = ChatTools()
 
     public init() {}
@@ -113,6 +115,7 @@ public enum DefaultModelsChange: Sendable, Hashable {
     case setReadAloudVoice(String?)
     case setChatTitles(Bool)
     case setFollowUps(Bool)
+    case setRefineSearch(Bool)
     case setChatTool(ChatTool, on: Bool)
     /// MCP tools switched on or off together: one tool, or a whole server.
     case setMcpTools(keys: [String], on: Bool)

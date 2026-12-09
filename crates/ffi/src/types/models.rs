@@ -1058,6 +1058,8 @@ pub enum LocalModelKind {
     Voice,
     /// Search's embeddings.
     Embedding,
+    /// Search's reranker (Refine results).
+    Reranker,
     Chat,
 }
 
@@ -1068,6 +1070,7 @@ impl From<roci_core::models::catalog::Kind> for LocalModelKind {
             K::Speech => Self::Speech,
             K::Voice => Self::Voice,
             K::Embedding => Self::Embedding,
+            K::Reranker => Self::Reranker,
             K::Chat => Self::Chat,
         }
     }

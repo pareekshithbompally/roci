@@ -70,5 +70,7 @@ public enum LocalModelKind: Sendable, Hashable, CaseIterable {
     case voice
     /// Search's embeddings.
     case embedding
+    /// Search's reranker (Refine results).
+    case reranker
     case chat
 }

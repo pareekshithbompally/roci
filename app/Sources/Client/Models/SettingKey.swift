@@ -10,6 +10,7 @@ public enum SettingKey: Sendable, Hashable {
     case readAloudVoice
     case chatTitles
     case followUps
+    case refineSearch
     case chatTools
     case hideToolCalls
     case showModelAvatars

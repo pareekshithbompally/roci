@@ -35,6 +35,8 @@ const MIN_CHAT_CONTEXT: c_int = 4096;
 /// Tokens an embedding reads at most per text: a search piece is at most `MAX_PIECE_CHARS` (2,000) characters, under
 /// ~1,000 tokens even in the densest scripts. llama.cpp measures its ceiling at 378 MB here, 1,696 MB at 8,192 tokens.
 const EMBED_CONTEXT: c_int = 2048;
+/// Tokens a reranker reads at most per pair: a search piece and its query in the model's template.
+const RERANK_CONTEXT: c_int = 2048;
 /// Memory left free beyond a model's own cost when deciding whether it fits.
 const HEADROOM: u64 = 256 << 20;
 
@@ -69,14 +71,19 @@ enum Role {
     Chat,
     Embedding,
     Voice,
+    Rerank,
 }
 
 impl Role {
+    /// How many roles there are (the last one's index, plus one): the size of everything kept per role.
+    const COUNT: usize = Role::Rerank as usize + 1;
+
     fn of(kind: Kind) -> Option<Self> {
         match kind {
             Kind::Chat => Some(Role::Chat),
             Kind::Embedding => Some(Role::Embedding),
             Kind::Voice => Some(Role::Voice),
+            Kind::Reranker => Some(Role::Rerank),
             Kind::Speech => None,
         }
     }
@@ -88,6 +95,7 @@ enum Handle {
     Chat(*mut sys::LlamaChat),
     Embedding(*mut sys::LlamaEmbedder),
     Voice(*mut sys::LlamaVoice),
+    Rerank(*mut sys::LlamaEmbedder),
 }
 
 /// One loaded model: which file, the context size asked for (loaded at it or fitted below it), when it was last used.
@@ -114,7 +122,7 @@ impl Drop for Engine {
         unsafe {
             match self.0 {
                 Handle::Chat(h) => sys::llama_shim_chat_close(h),
-                Handle::Embedding(h) => sys::llama_shim_embed_close(h),
+                Handle::Embedding(h) | Handle::Rerank(h) => sys::llama_shim_embed_close(h),
                 Handle::Voice(h) => sys::llama_shim_voice_close(h),
             }
         }
@@ -129,9 +137,9 @@ struct Inner {
     /// What is loaded, one slot per role.
     loaded: Mutex<Loaded>,
     /// Bumped by every use of a role, so an idle deadline only unloads if nothing used it since.
-    uses: [AtomicU64; 3],
+    uses: [AtomicU64; Role::COUNT],
     /// One job at a time per role: a second (a search query behind indexing) waits here, outside the GPU queue.
-    jobs: [Mutex<()>; 3],
+    jobs: [Mutex<()>; Role::COUNT],
 }
 
 /// The in-process engine. Cheap to clone; every clone shares the one registry.
@@ -330,6 +338,30 @@ impl LocalEngine {
         log_memory(&format!("embedded {count}"));
         self.rearm_idle(Role::Embedding);
         serde_json::from_value(reply?["vectors"].take()).map_err(|e| Error::Internal(e.to_string()))
+    }
+
+    /// How well each of `passages` answers `query` (0–1, in their order), by search's reranking model.
+    pub fn rerank_texts(&self, query: &str, passages: &[String], priority: Priority) -> Result<Vec<f64>> {
+        let model = catalog::find_search_reranker()?;
+        let path = storage::get_installed_path(&self.inner.paths, model, model.main_file())?;
+        let count = passages.len();
+        let query = CString::new(query).map_err(|e| Error::InvalidInput(e.to_string()))?;
+        let passages = CString::new(json!(passages).to_string()).map_err(|e| Error::InvalidInput(e.to_string()))?;
+        let reply = self.run_model(
+            Role::Rerank,
+            priority,
+            |loaded| self.open_model(loaded, Role::Rerank, model.id, &path, RERANK_CONTEXT),
+            |handle| {
+                let Handle::Rerank(reranker) = handle else {
+                    return Err(Error::Internal("the reranking slot holds another model".into()));
+                };
+                // SAFETY: `query` and `passages` outlive the call; the returned string is ours to free.
+                take_reply(unsafe { sys::llama_shim_rerank(reranker, query.as_ptr(), passages.as_ptr()) })
+            },
+        );
+        log_memory(&format!("reranked {count}"));
+        self.rearm_idle(Role::Rerank);
+        serde_json::from_value(reply?["scores"].take()).map_err(|e| Error::Internal(e.to_string()))
     }
 
     /// One sentence spoken by the voice model `id` (its model file and audio projector), as WAV bytes (runs on the
@@ -608,12 +640,13 @@ fn open_handle(role: Role, path: &Path, context: c_int) -> Result<Handle> {
     let handle = unsafe {
         match role {
             Role::Embedding => Handle::Embedding(sys::llama_shim_embed_open(path.as_ptr(), context, &mut error)),
+            Role::Rerank => Handle::Rerank(sys::llama_shim_rerank_open(path.as_ptr(), context, &mut error)),
             _ => Handle::Chat(sys::llama_shim_chat_open(path.as_ptr(), context, &mut error)),
         }
     };
     let null = match handle {
         Handle::Chat(h) => h.is_null(),
-        Handle::Embedding(h) => h.is_null(),
+        Handle::Embedding(h) | Handle::Rerank(h) => h.is_null(),
         Handle::Voice(h) => h.is_null(),
     };
     if null {

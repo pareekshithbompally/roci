@@ -244,6 +244,7 @@ pub struct DefaultModels {
     pub read_aloud: ReadAloud,
     pub chat_titles: bool,
     pub follow_ups: bool,
+    pub refine_search: bool,
     pub chat_tools: ChatTools,
 }
 
@@ -257,6 +258,7 @@ impl From<default_models::DefaultModels> for DefaultModels {
             read_aloud: models.read_aloud.into(),
             chat_titles: models.chat_titles,
             follow_ups: models.follow_ups,
+            refine_search: models.refine_search,
             chat_tools: models.chat_tools.into(),
         }
     }
@@ -292,6 +294,9 @@ pub enum DefaultModelsChange {
     SetFollowUps {
         on: bool,
     },
+    SetRefineSearch {
+        on: bool,
+    },
     SetChatTool {
         tool: ChatTool,
         on: bool,
@@ -313,6 +318,7 @@ impl From<DefaultModelsChange> for default_models::DefaultModelsChange {
             DefaultModelsChange::SetReadAloudVoice { voice } => Self::SetReadAloudVoice(voice),
             DefaultModelsChange::SetChatTitles { on } => Self::SetChatTitles(on),
             DefaultModelsChange::SetFollowUps { on } => Self::SetFollowUps(on),
+            DefaultModelsChange::SetRefineSearch { on } => Self::SetRefineSearch(on),
             DefaultModelsChange::SetChatTool { tool, on } => Self::SetChatTool { tool: tool.into(), on },
             DefaultModelsChange::SetMcpTools { keys, on } => Self::SetMcpTools { keys, on },
         }
@@ -762,6 +768,7 @@ pub enum SettingKey {
     ReadAloudVoice,
     ChatTitles,
     FollowUps,
+    RefineSearch,
     ChatTools,
     HideToolCalls,
     ShowModelAvatars,
@@ -799,6 +806,7 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
             K::ReadAloudVoice => Self::ReadAloudVoice,
             K::ChatTitles => Self::ChatTitles,
             K::FollowUps => Self::FollowUps,
+            K::RefineSearch => Self::RefineSearch,
             K::ChatTools => Self::ChatTools,
             K::HideToolCalls => Self::HideToolCalls,
             K::ShowModelAvatars => Self::ShowModelAvatars,

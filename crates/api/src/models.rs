@@ -117,7 +117,7 @@ impl Backend {
                     .map_err(roci_core::Error::from)?;
             }
             Kind::Voice => self.inner.speech.forget_model(&id),
-            Kind::Embedding | Kind::Chat => {}
+            Kind::Embedding | Kind::Reranker | Kind::Chat => {}
         }
         Ok(self.inner.models.delete_model(&id).await?)
     }

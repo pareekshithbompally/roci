@@ -70,6 +70,7 @@ struct DefaultModelsSettingsView: View {
                 }
             }
             meetingsSection
+            searchSection
         }
         .navigationDestination(for: DefaultSetRoute.self) { route in
             if let set = model.sets.first(where: { $0.id == route.id }) { DefaultSetView(model: model, defaults: set) }
@@ -150,29 +151,54 @@ struct DefaultModelsSettingsView: View {
     private var meetingsSection: some View {
         SettingsSection(
             String(localized: "Meetings"),
-            footer: String(
-                localized:
-                    "Writes each meeting’s overview, decisions and action items. Meeting search finds meetings and chats by meaning, on this device."
-            )
+            footer: String(localized: "Writes each meeting’s overview, decisions and action items.")
         ) {
             SettingsRow(String(localized: "Summaries")) {
                 chatMenu(
                     String(localized: "Summaries"), model.summaryModel, none: String(localized: "Same as Chat"),
                     choose: model.setSummaryModel)
             }
-            if let embedding = onDevice.models(.embedding).first {
-                SettingsRow(String(localized: "Search")) {
-                    if embedding.installed {
-                        SettingsValue(embedding.name)
-                    } else if let progress = onDevice.progress[embedding.id] {
-                        DownloadProgress(name: embedding.name, fraction: progress) {
-                            await onDevice.cancel(embedding.id)
-                        }
+        }
+    }
+
+    /// Search's models as one item (the embedding model and the reranker download together, named in the footer), and
+    /// Refine results, which runs the reranker on each document search once both are here.
+    @ViewBuilder private var searchSection: some View {
+        let models = onDevice.models(.embedding, .reranker)
+        if !models.isEmpty {
+            let names = models.map(\.name).formatted(.list(type: .and))
+            let ready = models.allSatisfy(\.installed)
+            SettingsSection(
+                String(localized: "Search"),
+                footer: String(
+                    localized: "\(names), on this device: one finds passages by meaning, the other orders them.")
+            ) {
+                SettingsRow(String(localized: "Search models")) {
+                    if ready {
+                        SettingsValue(String(localized: "Downloaded"))
+                    } else if onDevice.isDownloading(models) {
+                        DownloadProgress(
+                            name: String(localized: "search models"), fraction: onDevice.fraction(models),
+                            cancel: { await onDevice.cancel(models) })
                     } else {
                         IconButton(
-                            "arrow.down.circle", help: String(localized: "Download \(embedding.name)"), tone: .accent
-                        ) { Task { await onDevice.download(embedding.id) } }
+                            "arrow.down.circle", help: String(localized: "Download search models"), tone: .accent
+                        ) { Task { await onDevice.download(models) } }
                     }
+                }
+            }
+            SettingsSection(
+                footer: String(
+                    localized:
+                        "Runs one more model on each document search, so the passage that answers comes first more often; each search takes a second or two longer."
+                )
+            ) {
+                SettingsRow(String(localized: "Refine results")) {
+                    Toggle(
+                        String(localized: "Refine results"), isOn: .saving(model.refineSearch, model.setRefineSearch)
+                    )
+                    .settingsSwitch()
+                    .disabled(!ready)
                 }
             }
         }

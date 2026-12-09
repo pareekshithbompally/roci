@@ -98,3 +98,13 @@ and whether an exact term (an ID, a number) is missing. The find tool prints it 
 - What separates: **strong** (coverage ≥ 0.85, similarity ≥ 0.60) is never given to a question without an answer
   (0/20, both forms) and to 34–38% of answered ones. Partial means "check that a passage states it". Weak (coverage
   < 0.5 and similarity < 0.5) never fires on a search that found its answer.
+
+## Refine results, in the app (Qwen3 Reranker 0.6B in-process, a pool of 20; `roci-cli retrieval --refine`)
+| | Recall@1 | Recall@3 | Recall@5 | MRR | Latency p50 / p95 |
+|---|---|---|---|---|---|
+| Off (questions) | 0.67 | 0.86 | 0.92 | 0.81 | 44 / 48 ms |
+| On (questions) | **0.85** | **0.95** | 0.96 | **0.93** | 2,047 / 2,524 ms |
+| On (keywords) | 0.77 | 0.91 | 0.95 | 0.88 | 2,107 / 2,421 ms |
+
+Settings › Default Models › Search: one "Search models" download (Qwen3 Embedding 0.6B and Qwen3 Reranker 0.6B), and
+Refine results (off by default; its footer says it runs one more model and adds a second or two per search).

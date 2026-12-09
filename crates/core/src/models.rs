@@ -13,6 +13,7 @@ pub mod native_log;
 pub mod pricing;
 pub mod readings;
 pub mod registry;
+pub mod reranker;
 pub mod status;
 pub mod storage;
 pub mod tuning;
@@ -31,6 +32,7 @@ use crate::settings::values::{SettingValues, get_setting_text, read_setting_valu
 use crate::{Paths, Result};
 
 pub use embedder::LocalEmbedder;
+pub use reranker::LocalReranker;
 pub use engine::LocalEngine;
 pub use facts::{Catalog, ModelsDev};
 

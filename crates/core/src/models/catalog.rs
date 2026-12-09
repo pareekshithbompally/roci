@@ -16,6 +16,8 @@ pub enum Kind {
     Embedding,
     /// A chat model, run by llama.cpp; its first file is the model, then its projector and draft when it has them.
     Chat,
+    /// Search's reranker (Refine results), run by llama.cpp; its first file is the model.
+    Reranker,
 }
 
 /// A Hugging Face repository at a pinned commit.
@@ -260,6 +262,27 @@ pub const MODELS: &[LocalModel] = &[
         }],
     },
     LocalModel {
+        id: "qwen3-reranker-0.6b",
+        maker: "Qwen",
+        name: "Qwen3 Reranker 0.6B",
+        kind: Kind::Reranker,
+        streams: false,
+        voices: &[],
+        max_run_ms: None,
+        languages: &[],
+        detects_language: false,
+        source: Source {
+            repository: "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+            revision: "a02f48bb4f057028298c21fa033da2b30d7742d5",
+        },
+        files: &[ModelFile {
+            name: "qwen3-reranker-0.6b-q8_0.gguf",
+            bytes: 639_153_184,
+            sha256: "22c9979ce4fbcdc5acdc310c6641c32797eff1aa980b8f7a2db8a8ea23429a48",
+            source: None,
+        }],
+    },
+    LocalModel {
         id: "parakeet-unified-en",
         maker: "nvidia",
         name: "Parakeet",
@@ -456,10 +479,20 @@ pub fn find_model(id: &str) -> Result<&'static LocalModel> {
 
 /// The embedding model search uses: the catalog's one embedding model.
 pub fn find_search_embedder() -> Result<&'static LocalModel> {
+    find_one(Kind::Embedding)
+}
+
+/// Search's reranking model (Refine results).
+pub fn find_search_reranker() -> Result<&'static LocalModel> {
+    find_one(Kind::Reranker)
+}
+
+/// The catalog's one model of `kind`.
+fn find_one(kind: Kind) -> Result<&'static LocalModel> {
     MODELS
         .iter()
-        .find(|m| m.kind == Kind::Embedding)
-        .ok_or_else(|| Error::NotFound("unknown model embedding".into()))
+        .find(|m| m.kind == kind)
+        .ok_or_else(|| Error::NotFound(format!("no {kind:?} model")))
 }
 
 /// A model that must be of `kind` (a speech engine never loads a voice).

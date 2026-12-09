@@ -176,6 +176,12 @@ static llama_context_params embed_context_params(int n_ctx) {
     return params;
 }
 
+static llama_context_params rerank_context_params(int n_ctx) {
+    llama_context_params params = embed_context_params(n_ctx);
+    params.pooling_type         = LLAMA_POOLING_TYPE_RANK;  // the model's classification head scores the pair
+    return params;
+}
+
 static llama_context_params voice_context_params() {
     llama_context_params params = llama_context_default_params();
     params.embeddings           = true;             // the audio helper reads the hidden state (llama-tts does the same)
@@ -313,6 +319,32 @@ struct llama_shim_embedder {
     llama_context * ctx   = nullptr;
 };
 
+// A model and a pooling context on it (an embedder, or a reranker that must carry a rerank template); NULL with `*error`
+// set.
+static llama_shim_embedder * open_pooling(const char * path, llama_context_params params, bool rerank, char ** error) {
+    llama_backend_init();
+    llama_model * model = llama_model_load_from_file(path, llama_model_default_params());
+    if (model == nullptr) {
+        *error = strdup("the model file could not be loaded");
+        return nullptr;
+    }
+    if (rerank && llama_model_chat_template(model, "rerank") == nullptr) {
+        llama_model_free(model);
+        *error = strdup("the model has no rerank template");
+        return nullptr;
+    }
+    llama_context * ctx = llama_init_from_model(model, params);
+    if (ctx == nullptr) {
+        llama_model_free(model);
+        *error = strdup("the model's context could not be created");
+        return nullptr;
+    }
+    auto * pooling  = new llama_shim_embedder();
+    pooling->model  = model;
+    pooling->ctx    = ctx;
+    return pooling;
+}
+
 // The unit-length vector of one text; throws when the model cannot read it.
 static std::vector<float> embed_one(llama_shim_embedder * embedder, const std::string & text) {
     const llama_vocab * vocab = llama_model_get_vocab(embedder->model);
@@ -339,22 +371,7 @@ extern "C" {
 
 // Loads an embedding model with a context of `n_ctx` tokens (a text longer than that is cut); NULL with `*error` set.
 llama_shim_embedder * llama_shim_embed_open(const char * path, int n_ctx, char ** error) {
-    llama_backend_init();
-    llama_model * model = llama_model_load_from_file(path, llama_model_default_params());
-    if (model == nullptr) {
-        *error = strdup("the model file could not be loaded");
-        return nullptr;
-    }
-    llama_context * ctx = llama_init_from_model(model, embed_context_params(n_ctx));
-    if (ctx == nullptr) {
-        llama_model_free(model);
-        *error = strdup("the model's context could not be created");
-        return nullptr;
-    }
-    auto * embedder  = new llama_shim_embedder();
-    embedder->model  = model;
-    embedder->ctx    = ctx;
-    return embedder;
+    return open_pooling(path, embed_context_params(n_ctx), false, error);
 }
 
 void llama_shim_embed_close(llama_shim_embedder * embedder) {
@@ -364,6 +381,12 @@ void llama_shim_embed_close(llama_shim_embedder * embedder) {
     llama_free(embedder->ctx);
     llama_model_free(embedder->model);
     delete embedder;
+}
+
+// Loads a reranking model (an embedding context that pools to a relevance score); NULL with `*error` set. Closed with
+// `llama_shim_embed_close`.
+llama_shim_embedder * llama_shim_rerank_open(const char * path, int n_ctx, char ** error) {
+    return open_pooling(path, rerank_context_params(n_ctx), true, error);
 }
 
 // Unit-length vectors for a JSON array of texts, in order, with a checkpoint after each: {"ok", "vectors"}.
@@ -382,6 +405,68 @@ char * llama_shim_embed(llama_shim_embedder * embedder, const char * texts_json)
         common_json result = common_json::object();
         result["ok"]       = true;
         result["vectors"]  = vectors;
+        return reply_json(result);
+    } catch (const std::exception & e) {
+        return error_json(e.what());
+    }
+}
+
+}
+
+// ---- Reranking: a query and each passage read together through the model's rerank template, as llama-server does.
+
+// The model's rerank template with `{query}` and `{document}` filled in.
+static std::string fill_rerank_template(const std::string & tmpl, const std::string & query, const std::string & doc) {
+    std::string prompt;
+    prompt.reserve(tmpl.size() + query.size() + doc.size());
+    for (size_t pos = 0; pos < tmpl.size();) {
+        if (tmpl.compare(pos, 7, "{query}") == 0) {
+            prompt += query;
+            pos += 7;
+        } else if (tmpl.compare(pos, 10, "{document}") == 0) {
+            prompt += doc;
+            pos += 10;
+        } else {
+            prompt += tmpl[pos++];
+        }
+    }
+    return prompt;
+}
+
+// How well `doc` answers `query` (0–1, the model's classification head); throws when the model cannot read the pair.
+static float rerank_one(llama_shim_embedder * reranker, const std::string & query, const std::string & doc) {
+    const llama_vocab * vocab  = llama_model_get_vocab(reranker->model);
+    const std::string   prompt = fill_rerank_template(llama_model_chat_template(reranker->model, "rerank"), query, doc);
+    std::vector<llama_token> tokens = common_tokenize(vocab, prompt, false, true);
+    const size_t room = llama_n_batch(reranker->ctx);
+    if (tokens.size() > room) {
+        tokens.resize(room);
+    }
+    llama_memory_clear(llama_get_memory(reranker->ctx), true);
+    if (tokens.empty() || llama_decode(reranker->ctx, llama_batch_get_one(tokens.data(), (int) tokens.size())) != 0) {
+        throw std::runtime_error("the reranking model could not read a passage");
+    }
+    const float * score = llama_get_embeddings_seq(reranker->ctx, 0);
+    if (score == nullptr) {
+        throw std::runtime_error("the reranking model gave no score");
+    }
+    return score[0];
+}
+
+extern "C" {
+
+// Scores for a JSON array of passages against `query`, in order, with a checkpoint after each: {"ok", "scores"}.
+char * llama_shim_rerank(llama_shim_embedder * reranker, const char * query, const char * docs_json) {
+    try {
+        const common_json docs   = common_json::parse(docs_json);
+        common_json       scores = common_json::array();
+        for (size_t i = 0; i < docs.size(); ++i) {
+            scores.push_back(rerank_one(reranker, query, docs[(int) i].get<std::string>()));
+            checkpoint();
+        }
+        common_json result = common_json::object();
+        result["ok"]       = true;
+        result["scores"]   = scores;
         return reply_json(result);
     } catch (const std::exception & e) {
         return error_json(e.what());
@@ -677,7 +762,7 @@ char * llama_shim_project_memory(const char * path, int n_ctx, const char * kv_t
 }
 
 
-// What opening `path` in `role`'s settings (0 chat, 1 embedding, 2 voice) at `n_ctx` tokens adds to the app's memory, from
+// What opening `path` in `role`'s settings (0 chat, 1 embedding, 2 voice, 3 reranking) at `n_ctx` tokens adds to the app's memory, from
 // llama.cpp's own dry run (`common_fit_measure`, nothing allocated): its KV cache and compute buffers. The weights are mapped
 // from the file, so they don't count; a voice's audio projector is read into memory, so its file size does.
 // {"ok", "bytes"}.
@@ -685,7 +770,10 @@ char * llama_shim_measure(int role, const char * path, int n_ctx, const char * p
     llama_backend_init();
     try {
         const llama_model_params   mparams = llama_model_default_params();
-        const llama_context_params cparams = role == 1 ? embed_context_params(n_ctx) : role == 2 ? voice_context_params() : chat_context_params(n_ctx);
+        const llama_context_params cparams = role == 1   ? embed_context_params(n_ctx)
+                                             : role == 2 ? voice_context_params()
+                                             : role == 3 ? rerank_context_params(n_ctx)
+                                                         : chat_context_params(n_ctx);
         const auto rows = common_fit_measure({ path }, &mparams, &cparams, nullptr, nullptr, GGML_LOG_LEVEL_ERROR);
         uint64_t bytes = 0;
         for (const auto & row : rows) {

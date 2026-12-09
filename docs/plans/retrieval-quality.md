@@ -50,7 +50,8 @@ tokens 0.79 → 0.95, tokens for the top 5 2,018 → 530. Model-written headers 
 
 Phase 3 result: Qwen3-Reranker 0.6B lifts Recall@1 0.67 → 0.85 and Recall@3 0.86 → 0.96 but takes about 3 s a search
 through llama-server; jina-reranker-v1-tiny is fast (107 ms) but worse than none. No reranker can say "nothing fits" on
-near-miss questions. Decision pending: ship without one, or build Qwen3 in-process with a smaller pool.
+near-miss questions. Decided: Qwen3-Reranker in-process behind a Default Models switch, Refine results, off by default (in-app,
+a pool of 20: Recall@1 0.67 → 0.85, about 2 s a search). Match strength tells the agent when passages may not answer.
 
 ## Phase 1–3: each variant, run against the same queries on its own fresh data folder
 Gates, set before any work:

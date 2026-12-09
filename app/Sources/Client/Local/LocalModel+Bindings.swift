@@ -32,6 +32,7 @@ extension LocalModelKind {
         case .speech: self = .speech
         case .voice: self = .voice
         case .embedding: self = .embedding
+        case .reranker: self = .reranker
         case .chat: self = .chat
         }
     }

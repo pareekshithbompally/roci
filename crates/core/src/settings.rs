@@ -348,6 +348,7 @@ mod tests {
             (DefaultModelsChange::SetReadAloudVoice(None), &["readAloudVoice"]),
             (DefaultModelsChange::SetChatTitles(false), &["chatTitles"]),
             (DefaultModelsChange::SetFollowUps(false), &["followUps"]),
+            (DefaultModelsChange::SetRefineSearch(true), &["refineSearch"]),
             (
                 DefaultModelsChange::SetChatTool {
                     tool: ChatTool::WebSearch,

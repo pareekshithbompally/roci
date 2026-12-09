@@ -29,7 +29,7 @@ use crate::events::Event;
 use crate::library::DocumentReader;
 use crate::models::embedder::is_search_embedder;
 use crate::models::gpu::Priority;
-use crate::models::{LocalEmbedder, Models};
+use crate::models::{LocalEmbedder, LocalReranker, Models};
 use crate::store::Store;
 
 /// RRF score at or above which a hit is a strong match (the `find` tool's "high" confidence, and the floor it keeps).
@@ -54,6 +54,16 @@ pub trait Embedder: Send + Sync {
     }
 }
 
+/// Scores how well each passage answers a query (0–1), reading the two together: what Refine results reorders a document
+/// search by. core::models implements it with the local reranking model (`models::LocalReranker`). Blocking.
+pub trait Reranker: Send + Sync {
+    /// Each passage's score, in order, in a GPU turn at `priority`.
+    fn rerank(&self, query: &str, passages: &[String], priority: Priority) -> Result<Vec<f64>>;
+
+    /// Whether the model is downloaded: until it is, search keeps its own order.
+    fn is_installed(&self) -> bool;
+}
+
 /// Starts search: the indexer over `store`, embedding with the local model in `models`, and a watch that tells it when
 /// that model's download finishes (its pending sources then get their vectors). Call it inside the tokio runtime, in this
 /// order:
@@ -70,7 +80,9 @@ pub fn start_search(
     reader: Option<Arc<dyn DocumentReader>>,
 ) -> Indexer {
     let downloads = store.events().subscribe_events();
-    let indexer = Indexer::start_indexer(store, events, Arc::new(LocalEmbedder::new(models)), reader);
+    let embedder = Arc::new(LocalEmbedder::new(models));
+    let reranker = Arc::new(LocalReranker::new(models));
+    let indexer = Indexer::start_indexer(store, events, embedder, Some(reranker), reader);
     indexer.follow_downloads(downloads, is_search_embedder);
     indexer
 }

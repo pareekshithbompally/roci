@@ -455,7 +455,13 @@ mod tests {
                 )
                 .unwrap();
                 let pages = ["The tariff for Zoë rises in April.".to_string()];
-                save_pieces(conn, ItemKind::File, "f1", &split_document("Meter pricing.md", &pages, "page")).unwrap();
+                save_pieces(
+                    conn,
+                    ItemKind::File,
+                    "f1",
+                    &split_document("Meter pricing.md", &pages, "page"),
+                )
+                .unwrap();
                 let files = |query: &str| {
                     let params = SearchParams {
                         query: query.into(),
