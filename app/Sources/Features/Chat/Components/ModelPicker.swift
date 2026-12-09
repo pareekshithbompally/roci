@@ -17,7 +17,6 @@ struct ModelPicker: View {
             value: title,
             selection: model.selectedModel ?? "",
             groups: model.modelChoices.menuGroups(\.value),
-            needsSetup: model.modelChoices.menuNeedsSetup(\.value),
             isLocked: model.isModelLocked,
             choose: model.choose(value:)
         ) {

@@ -1167,7 +1167,7 @@ public final class MockClient: BackendClient {
 
     public func listModelChoices(_ job: ModelJob) async throws -> ModelChoices {
         try enter()
-        return store.withLock { $0.modelChoices[job] ?? ModelChoices(groups: [], needsSetup: []) }
+        return store.withLock { $0.modelChoices[job] ?? ModelChoices(groups: []) }
     }
 
     public func getEngineSettings() async throws -> EngineSettings {

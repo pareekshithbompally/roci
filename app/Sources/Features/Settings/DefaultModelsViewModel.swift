@@ -10,9 +10,9 @@ public final class DefaultModelsViewModel {
     /// A provider-and-model pair, as transcription and images are saved.
     public typealias SpeechKey = ModelRef
 
-    public private(set) var chatChoices = ModelChoices(groups: [], needsSetup: [])
-    public private(set) var imageChoices = ModelChoices(groups: [], needsSetup: [])
-    public private(set) var speakChoices = ModelChoices(groups: [], needsSetup: [])
+    public private(set) var chatChoices = ModelChoices(groups: [])
+    public private(set) var imageChoices = ModelChoices(groups: [])
+    public private(set) var speakChoices = ModelChoices(groups: [])
     public private(set) var speechChoices: [SpeechModelOption] = []
     public private(set) var voices: [Voice] = []
     public private(set) var sets: [DefaultSetRow] = []

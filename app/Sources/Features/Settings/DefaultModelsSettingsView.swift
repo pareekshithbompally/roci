@@ -61,7 +61,7 @@ struct DefaultModelsSettingsView: View {
                     ModelMenu(
                         title: String(localized: "Image generation"), value: name,
                         selection: model.image, leading: [(nil, String(localized: "Off"))],
-                        groups: model.imageChoices.menuGroups(ref), needsSetup: model.imageChoices.menuNeedsSetup(ref),
+                        groups: model.imageChoices.menuGroups(ref),
                         choose: model.setImage
                     ) {
                         Text(name)
@@ -100,7 +100,7 @@ struct DefaultModelsSettingsView: View {
                 ModelMenu(
                     title: String(localized: "Transcription"), value: name,
                     selection: model.speech, leading: [(nil, String(localized: "None"))],
-                    groups: model.speechChoices.menuGroups(ref), needsSetup: model.speechChoices.menuNeedsSetup(ref),
+                    groups: model.speechChoices.menuGroups(ref),
                     progress: onDevice.progress, choose: model.setSpeech, setUp: setUpSpeech
                 ) {
                     Text(name)
@@ -119,7 +119,6 @@ struct DefaultModelsSettingsView: View {
                     title: String(localized: "Speech"), value: name,
                     selection: model.readAloudEngine, leading: [(.systemVoices, String(localized: "macOS voices"))],
                     groups: model.speakChoices.menuGroups(engine),
-                    needsSetup: model.speakChoices.menuNeedsSetup(engine),
                     choose: model.setReadAloudEngine
                 ) {
                     Text(name)
@@ -188,7 +187,7 @@ extension DefaultModelsSettingsView {
         let name = value.isEmpty ? none : model.chatChoices.choice(value)?.label ?? value
         return ModelMenu(
             title: title, value: name, selection: value, leading: [("", none)],
-            groups: model.chatChoices.menuGroups(\.value), needsSetup: model.chatChoices.menuNeedsSetup(\.value),
+            groups: model.chatChoices.menuGroups(\.value),
             choose: choose
         ) {
             Text(name)

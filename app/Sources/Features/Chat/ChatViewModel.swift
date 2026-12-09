@@ -36,7 +36,7 @@ public final class ChatViewModel {
     /// Files to send with the next question.
     public var attachments: [ChatAttachment] = []
     public var reasoningEffort: ReasoningEffort = .providerDefault
-    public private(set) var modelChoices = ModelChoices(groups: [], needsSetup: [])
+    public private(set) var modelChoices = ModelChoices(groups: [])
     /// The chat model setting: what a new chat runs on.
     private var defaultModel: String?
     /// The question sent last from this view: the conversation puts it at the top once, its reply writing below.

@@ -1,14 +1,10 @@
 import Foundation
 
+/// A model picker's choices: each provider with its ready models and those that need setup.
 public struct ModelChoices: Sendable, Hashable {
     public var groups: [ModelChoiceGroup]
-    public var needsSetup: [ModelChoice]
 
-    public init(
-        groups: [ModelChoiceGroup],
-        needsSetup: [ModelChoice]
-    ) {
+    public init(groups: [ModelChoiceGroup]) {
         self.groups = groups
-        self.needsSetup = needsSetup
     }
 }

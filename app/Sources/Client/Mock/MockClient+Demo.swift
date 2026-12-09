@@ -95,12 +95,14 @@ extension MockClient {
                             "anthropic", "claude-haiku-4-5", "Claude Haiku 4.5",
                             profile([.image], tools: true, reasoning: false)),
                     ]),
-            ],
-            needsSetup: [
-                ModelChoice(
-                    value: "gemini:gemini-2.5-pro", provider: "gemini", modelId: "gemini-2.5-pro",
-                    label: "Gemini 2.5 Pro", ready: false,
-                    step: .addApiKey(provider: "gemini", title: "Gemini"), logo: "gemini")
+                ModelChoiceGroup(
+                    provider: "gemini", title: "Gemini", choices: [],
+                    needsSetup: [
+                        ModelChoice(
+                            value: "gemini:gemini-2.5-pro", provider: "gemini", modelId: "gemini-2.5-pro",
+                            label: "Gemini 2.5 Pro", ready: false,
+                            step: .addApiKey(provider: "gemini", title: "Gemini"), logo: "gemini")
+                    ]),
             ])
     }
 }

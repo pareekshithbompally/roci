@@ -54,15 +54,17 @@ scratchpad `composer-mockups.html` (local only).
   the MCP server's logo), its name, a grey line "N tools" (or "N of M tools", or why it can't be used). Sets on first,
   then off, then those that can't be used; an MCP server with per-tool switches opens its tools (`All Tools`, each tool,
   "Writes"). After a divider: Ask Before Running MCP Tools · Manage Tools…
-- **Model ▾:** the shared `ModelMenu` as now (models under their provider, grey line Vision · Tools · Thinking, Needs
-  Setup), then a footer: **Thinking Level ▸** (only for models that think; each level with one line of meaning) and the
-  context figure, which opens the ring's facts.
+- **Model ▾** (the one `ModelMenu`, composer and every Default Models picker): leading rows (None, Off) and the chosen
+  model on top; then one row per provider ▸ ("N models", or the step it needs) opening its models, the chosen one
+  ticked, those needing setup greyed with their step; then the footer: **Thinking Level ▸** (only for models that think;
+  each level with one line of meaning) and the context line, which opens the ring's facts. A locked chat greys the
+  providers only. Rust's `group_choices` owns the layout: each provider group carries its ready and needs-setup models.
 
 ## Owners (one per layer; nothing new in Rust)
 
 | Layer | Owns | Change |
 |---|---|---|
-| Rust (`get_chat_tools`, model choices, `get_chat_usage`) | every fact: what's on, available and why not, counts, levels | none |
+| Rust (`get_chat_tools`, `group_choices`, `get_chat_usage`) | every fact: what's on, available and why not, counts, levels; models grouped per provider | `ChoiceGroup.needs_setup` replaces the one flat list |
 | `UI` kit | `RoundButton` | a disabled look (greyed), so Send can sit disabled |
 | `Features/Shared/ModelMenu` | the one model menu | an optional footer, empty for Settings' pickers |
 | `Chat/Components` | `AddMenu` holds the + menu and places `ToolsMenu` as its submenu; `ToolsMenu` the one tools list; `ThinkingPicker` the Thinking Level submenu; `ContextRing` the facts; `ModelPicker` the chip | drawn from the existing view models |

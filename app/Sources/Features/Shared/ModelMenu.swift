@@ -47,58 +47,56 @@ extension ModelMenuItem {
 }
 
 extension ModelChoices {
-    /// The ready models under their provider's name, each saved as `value(choice)`.
+    /// Each provider's models, ready and needing setup, each saved as `value(choice)`.
     func menuGroups<V>(_ value: (ModelChoice) -> V) -> [ModelMenuGroup<V>] {
         groups.map { group in
             ModelMenuGroup(
-                id: group.provider, title: group.title, items: group.choices.map { ModelMenuItem($0, value: value($0)) }
-            )
+                id: group.provider, title: group.title,
+                items: group.choices.map { ModelMenuItem($0, value: value($0)) },
+                needsSetup: group.needsSetup.map { ModelMenuItem($0, value: value($0)) })
         }
-    }
-
-    func menuNeedsSetup<V>(_ value: (ModelChoice) -> V) -> [ModelMenuItem<V>] {
-        needsSetup.map { ModelMenuItem($0, value: value($0)) }
     }
 
     /// The choice saved as `value`, ready or not.
     func choice(_ value: String) -> ModelChoice? {
-        (groups.flatMap(\.choices) + needsSetup).first { $0.value == value }
+        all.first { $0.value == value }
     }
 
     /// The choice of a provider's model, ready or not.
     func choice(_ ref: ModelRef) -> ModelChoice? {
-        (groups.flatMap(\.choices) + needsSetup).first { $0.provider == ref.provider && $0.modelId == ref.model }
+        all.first { $0.provider == ref.provider && $0.modelId == ref.model }
     }
+
+    private var all: [ModelChoice] { groups.flatMap { $0.choices + $0.needsSetup } }
 }
 
 extension [SpeechModelOption] {
-    /// The ready speech models under their provider's name, in Rust's order.
+    /// Each provider's speech models, ready and needing setup, in Rust's order.
     func menuGroups<V>(_ value: (SpeechModelOption) -> V) -> [ModelMenuGroup<V>] {
         var groups: [ModelMenuGroup<V>] = []
-        for option in self where option.ready {
+        for option in self {
             let item = ModelMenuItem(option, value: value(option))
-            if let last = groups.last, last.id == option.provider {
-                groups[groups.count - 1] = ModelMenuGroup(id: last.id, title: last.title, items: last.items + [item])
-            } else {
-                groups.append(ModelMenuGroup(id: option.provider, title: option.providerTitle, items: [item]))
-            }
+            let index =
+                groups.firstIndex { $0.id == option.provider }
+                ?? {
+                    groups.append(ModelMenuGroup(id: option.provider, title: option.providerTitle))
+                    return groups.count - 1
+                }()
+            if option.ready { groups[index].items.append(item) } else { groups[index].needsSetup.append(item) }
         }
         return groups
     }
-
-    func menuNeedsSetup<V>(_ value: (SpeechModelOption) -> V) -> [ModelMenuItem<V>] {
-        filter { !$0.ready }.map { ModelMenuItem($0, value: value($0)) }
-    }
 }
 
-/// A group of a `ModelMenu`, under its provider's name; keyed by the provider (two servers of one app share a name).
+/// A provider in a `ModelMenu`: its ready models and those that need setup; keyed by the provider.
 struct ModelMenuGroup<Value: Hashable & Sendable>: Identifiable {
     let id: String
     let title: String
-    let items: [ModelMenuItem<Value>]
+    var items: [ModelMenuItem<Value>] = []
+    var needsSetup: [ModelMenuItem<Value>] = []
 }
 
-/// The one model menu (composer and Default Models): models by provider, Needs Setup with its steps, an optional footer.
+/// The one model menu (composer, Default Models): the chosen model on top, a submenu per provider, an optional footer.
 struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
     /// The setting it chooses, and the chosen model's name, for VoiceOver.
     let title: String
@@ -106,17 +104,15 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
     let selection: Value
     var leading: [(value: Value, label: String)] = []
     let groups: [ModelMenuGroup<Value>]
-    var needsSetup: [ModelMenuItem<Value>] = []
     /// Downloads in progress by model id: the fraction done, nil while preparing.
     var progress: [String: Double?] = [:]
     /// The models can't be changed (a chat that has answered); the footer still can.
     var isLocked = false
     let choose: @MainActor (Value) async -> Void
-    /// Runs a model's step (and remembers it was chosen); nil where the menu offers no setup (needs-setup rows stay
-    /// greyed).
+    /// Runs a model's step (a download, Speech Recognition access); nil where the menu offers no setup.
     var setUp: (@MainActor (SetupStep, Value) async -> Void)?
     @ViewBuilder let label: () -> Label
-    /// Rows after the models (the composer's Thinking Level and context); empty in Settings.
+    /// Rows after the providers (the composer's Thinking Level and context); empty in Settings.
     @ViewBuilder let footer: () -> Footer
 
     var body: some View {
@@ -124,23 +120,29 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
             ForEach(Array(leading.enumerated()), id: \.offset) { _, row in
                 option(row.value) { MenuOption(row.label) }
             }
+            if let chosen {
+                option(chosen.value) { MenuOption(chosen.label, facts: chosen.facts, image: icon(chosen)) }
+            }
+            if !leading.isEmpty || chosen != nil { Divider() }
             ForEach(groups) { group in
-                Section(group.title) {
+                Menu {
                     ForEach(group.items) { item in
                         option(item.value) { MenuOption(item.label, facts: item.facts, image: icon(item)) }
-                            .disabled(isLocked)
                     }
-                }
-            }
-            if !needsSetup.isEmpty {
-                Section(String(localized: "Needs Setup")) {
-                    ForEach(needsSetup) { item in
-                        option(item.value) {
-                            MenuOption(item.label, detail: item.step.map(detail), image: icon(item))
+                    if !group.needsSetup.isEmpty {
+                        Section(String(localized: "Needs Setup")) {
+                            ForEach(group.needsSetup) { item in
+                                option(item.value) {
+                                    MenuOption(item.label, detail: item.step.map(detail), image: icon(item))
+                                }
+                                .disabled(!canRun(item.step))
+                            }
                         }
-                        .disabled(isLocked || !canRun(item.step))
                     }
+                } label: {
+                    MenuOption(group.title, detail: summary(group), image: providerIcon(group))
                 }
+                .disabled(isLocked)
             }
             if Footer.self != EmptyView.self {
                 Divider()
@@ -151,8 +153,20 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
         }
     }
 
+    /// The chosen model, shown on top; nil when a leading row (None, Off) is chosen.
+    private var chosen: ModelMenuItem<Value>? {
+        groups.lazy.flatMap(\.items).first { $0.value == selection }
+    }
+
+    /// "N models", or the step a provider needs when none is ready.
+    private func summary(_ group: ModelMenuGroup<Value>) -> String? {
+        if group.items.isEmpty { return group.needsSetup.first?.step.map(detail) }
+        return group.items.count == 1
+            ? String(localized: "1 model") : String(localized: "\(group.items.count) models")
+    }
+
     private func pick(_ value: Value) {
-        if let step = needsSetup.first(where: { $0.value == value })?.step {
+        if let step = groups.lazy.flatMap(\.needsSetup).first(where: { $0.value == value })?.step {
             guard canRun(step), let setUp else { return }
             Task { await setUp(step, value) }
         } else {
@@ -180,19 +194,22 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
     private func icon(_ item: ModelMenuItem<Value>) -> Image {
         LogoTile.menuImage(BrandLogo.model(logo: item.logo, maker: item.maker))
     }
+
+    private func providerIcon(_ group: ModelMenuGroup<Value>) -> Image {
+        LogoTile.menuImage(BrandLogo.provider(group.id))
+    }
 }
 
 extension ModelMenu where Footer == EmptyView {
     init(
         title: String, value: String, selection: Value, leading: [(value: Value, label: String)] = [],
-        groups: [ModelMenuGroup<Value>], needsSetup: [ModelMenuItem<Value>] = [], progress: [String: Double?] = [:],
+        groups: [ModelMenuGroup<Value>], progress: [String: Double?] = [:],
         choose: @escaping @MainActor (Value) async -> Void,
         setUp: (@MainActor (SetupStep, Value) async -> Void)? = nil, @ViewBuilder label: @escaping () -> Label
     ) {
         self.init(
-            title: title, value: value, selection: selection, leading: leading, groups: groups,
-            needsSetup: needsSetup, progress: progress, choose: choose, setUp: setUp, label: label,
-            footer: { EmptyView() })
+            title: title, value: value, selection: selection, leading: leading, groups: groups, progress: progress,
+            choose: choose, setUp: setUp, label: label, footer: { EmptyView() })
     }
 }
 

@@ -49,7 +49,9 @@ struct LiveChatTests {
             print("installed chat models:", models.map(\.id))
             let choices = try await client.listModelChoices(.chat)
             let ready = choices.groups.flatMap(\.choices).filter(\.ready)
-            print("ready chat choices:", ready.map(\.value), "needs setup:", choices.needsSetup.map(\.value))
+            print(
+                "ready chat choices:", ready.map(\.value), "needs setup:",
+                choices.groups.flatMap(\.needsSetup).map(\.value))
             let local = try #require(ready.first { $0.provider != "openai" })
             try await client.updateDefaultModels(.setChatModel(local.value))
         }

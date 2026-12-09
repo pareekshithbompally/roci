@@ -407,12 +407,11 @@ impl From<registry::ModelOverrides> for ModelOverrides {
     }
 }
 
-/// A model picker: usable models by provider, then one "Needs setup" list.
+/// A model picker: each provider with its ready models and the ones that need setup.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct GroupedChoices {
-    /// Each provider with its ready choices, in the order the providers first appear.
+    /// Each provider, in the order the providers first appear.
     pub groups: Vec<ModelChoiceGroup>,
-    pub needs_setup: Vec<ModelChoice>,
 }
 
 impl From<ai_providers::GroupedChoices> for GroupedChoices {
@@ -425,19 +424,20 @@ impl From<ai_providers::GroupedChoices> for GroupedChoices {
                     provider: group.provider,
                     title: group.title,
                     choices: convert_all(group.choices),
+                    needs_setup: convert_all(group.needs_setup),
                 })
                 .collect(),
-            needs_setup: convert_all(choices.needs_setup),
         }
     }
 }
 
-/// One provider's ready choices, under its name as the app shows it.
+/// One provider's choices, under its name as the app shows it: the ready ones and those that need setup.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ModelChoiceGroup {
     pub provider: String,
     pub title: String,
     pub choices: Vec<ModelChoice>,
+    pub needs_setup: Vec<ModelChoice>,
 }
 
 /// One entry in a model picker.
