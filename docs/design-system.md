@@ -108,6 +108,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `NotesEditor` | A clean rich page as Apple Notes, on the system text view (`NSTextView`; `UITextView` on iPhone): prose type and the chat's line spacing; no bar of its own. Markdown-style line starts: "- " or "* " a bullet, "1. " a numbered list, "# " a heading; Return continues a list, Return on an empty item ends it. Formatting from the toolbar's **Aa** menu (Bold, Italic, Underline, Strikethrough, Text Color, Highlight, Bulleted and Numbered List), the Format menu, ⌘B ⌘I ⌘U, right-click. Saves plain text plus RTF after 600 ms and at once on leaving; the notes' own text colour is never frozen into the RTF |
 | `AudioPlayerBar`, `AudioPlayback` | The page's player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×); centred in the page column (`pageColumn()`) on the `raised` bar with a top hairline; it stops at the end and when the page is left |
 | `RecorderBar` | Recording, in the same slot as the player: red dot, clock (paused time not counted), level meter, Pause or Resume, Stop (Save for Later in Stop's menu); centred in the page column |
+| `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
+| `FeatureIcons` | What a model can do, as a row of SF Symbols in secondary (tertiary when guessed from its name), each named on hover and to VoiceOver; never chips |
 
 ## 6. Motion
 

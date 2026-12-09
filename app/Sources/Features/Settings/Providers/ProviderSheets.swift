@@ -63,20 +63,11 @@ struct AddModelSheet: View {
             isBusy: adding, canSubmit: !chosen.isEmpty, isDirty: !chosen.isEmpty, failure: model.offeredFailure,
             onCancel: done, onSubmit: add
         ) {
-            TextField(String(localized: "Search"), text: $query)
-                .textFieldStyle(.roundedBorder)
+            SearchField(String(localized: "Search models"), text: $query)
             if let offered = model.offered {
-                List {
-                    ForEach(rows(offered), id: \.id) { row in
-                        ModelCheckRow(
-                            id: row.id, detail: row.detail,
-                            isOn: Binding(get: { chosen.contains(row.id) }, set: { tick(row.id, $0) })
-                        )
-                    }
-                }
-                .listStyle(.bordered)
-                .overlay {
-                    if rows(offered).isEmpty {
+                let shown = rows(offered)
+                ContentCard {
+                    if shown.isEmpty {
                         Text(
                             offered.isEmpty
                                 ? String(localized: "Type the model’s name, as Browse Models lists it")
@@ -84,6 +75,18 @@ struct AddModelSheet: View {
                         )
                         .font(Typography.callout)
                         .foregroundStyle(Palette.secondaryText)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: Spacing.small) {
+                                ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
+                                    if index > 0 { Divider() }
+                                    ModelCheckRow(
+                                        id: row.id, features: row.features, isUnlisted: row.isUnlisted,
+                                        isOn: Binding(get: { chosen.contains(row.id) }, set: { tick(row.id, $0) }))
+                                }
+                            }
+                        }
                     }
                 }
                 .frame(height: Layout.sheetListHeight)
@@ -104,7 +107,7 @@ struct AddModelSheet: View {
     private var typed: String { query.trimmingCharacters(in: .whitespaces) }
 
     /// The listed models that match or are ticked, then the ticked or typed names the list doesn't have.
-    private func rows(_ offered: [ProviderModel]) -> [(id: String, detail: String?)] {
+    private func rows(_ offered: [ProviderModel]) -> [(id: String, features: [ShownFeature], isUnlisted: Bool)] {
         let listed = offered.filter { listed in
             !isSaved(listed.id)
                 && (chosen.contains(listed.id) || typed.isEmpty || listed.id.localizedCaseInsensitiveContains(typed))
@@ -112,8 +115,7 @@ struct AddModelSheet: View {
         let unlisted = (chosen + [typed]).filter { id in
             !id.isEmpty && !isSaved(id) && !offered.contains { $0.id == id }
         }
-        return listed.map { ($0.id, ProviderWords.features($0.features)) }
-            + Set(unlisted).sorted().map { ($0, String(localized: "Not in the provider’s list")) }
+        return listed.map { ($0.id, $0.features, false) } + Set(unlisted).sorted().map { ($0, [], true) }
     }
 
     private func isSaved(_ id: String) -> Bool {
@@ -133,23 +135,29 @@ struct AddModelSheet: View {
     }
 }
 
-/// One model in Add Models: a checkbox with its id, and its features (or why it's there) on a grey line.
+/// One model in Add Models on one line: its checkbox and id, then what it can do as icons (or that it isn't listed).
 private struct ModelCheckRow: View {
     let id: String
-    let detail: String?
+    let features: [ShownFeature]
+    let isUnlisted: Bool
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: Spacing.hairline) {
-                Text(id).font(Typography.body).foregroundStyle(Palette.primaryText)
-                if let detail {
-                    Text(detail).font(Typography.callout).foregroundStyle(Palette.secondaryText)
-                }
+        HStack(spacing: Spacing.medium) {
+            Toggle(isOn: $isOn) {
+                Text(id).font(Typography.body).foregroundStyle(Palette.primaryText).lineLimit(1).truncationMode(.middle)
+            }
+            .toggleStyle(.checkbox)
+            Spacer(minLength: Spacing.medium)
+            if isUnlisted {
+                Text(String(localized: "Not in the provider’s list"))
+                    .font(Typography.callout)
+                    .foregroundStyle(Palette.secondaryText)
+            } else {
+                FeatureIcons(ProviderWords.icons(features))
             }
         }
-        .toggleStyle(.checkbox)
-        .padding(.vertical, Spacing.hairline)
+        .frame(minHeight: Control.small)
     }
 }
 

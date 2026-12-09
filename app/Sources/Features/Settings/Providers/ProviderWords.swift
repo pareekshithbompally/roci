@@ -88,6 +88,22 @@ enum ProviderWords {
         return names.isEmpty ? nil : names.joined(separator: " · ")
     }
 
+    /// A model's features as the kit's icons: each feature's symbol and name, dimmed when guessed.
+    static func icons(_ shown: [ShownFeature]) -> [FeatureIcons.Feature] {
+        shown.map { .init(systemImage: symbol($0.feature), title: feature($0.feature), isGuessed: $0.guessed) }
+    }
+
+    static func symbol(_ feature: ModelFeature) -> String {
+        switch feature {
+        case .vision: "eye"
+        case .audio: "waveform"
+        case .video: "film"
+        case .pdf: "doc"
+        case .tools: "wrench.and.screwdriver"
+        case .thinking: "brain"
+        }
+    }
+
     static func feature(_ feature: ModelFeature) -> String {
         switch feature {
         case .vision: String(localized: "Vision")
