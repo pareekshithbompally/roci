@@ -382,6 +382,8 @@ pub struct ToolMedia {
     pub media_type: String,
     pub alt: String,
     pub duration_seconds: Option<f64>,
+    /// Its file is gone (Storage's keep period took it) though the chat remains.
+    pub removed: bool,
 }
 
 impl From<ai_tools::ToolMedia> for ToolMedia {
@@ -392,6 +394,7 @@ impl From<ai_tools::ToolMedia> for ToolMedia {
             media_type: media.media_type,
             alt: media.alt,
             duration_seconds: media.duration_seconds,
+            removed: media.removed,
         }
     }
 }

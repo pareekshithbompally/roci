@@ -226,7 +226,11 @@ impl Backend {
             bytes: &wav,
             media_type: WAV_MEDIA_TYPE,
             duration_seconds: measure_wav_seconds(&wav),
-            meta: serde_json::to_string(&AudioFacts { text: Some(text) }).map_err(roci_core::Error::from)?,
+            // Its words as spoken (the reply's Markdown without its marks), for its row.
+            meta: serde_json::to_string(&AudioFacts {
+                text: Some(speech::text::to_speakable_text(&text)),
+            })
+            .map_err(roci_core::Error::from)?,
             kept: true,
         };
         Ok(save_file(self.store(), file).await?)

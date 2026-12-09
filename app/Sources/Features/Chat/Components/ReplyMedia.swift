@@ -3,7 +3,7 @@ import QuickLook
 import SwiftUI
 import UI
 
-/// A file a tool made, after its step: an image in its own shape (a click opens its page), or audio that plays in place.
+/// A file a tool made, after its step: an image (a click opens its page) or audio that plays; a removed one says so.
 struct ReplyMedia: View {
     let media: ToolResultMeta.Media
     let url: URL
@@ -12,6 +12,21 @@ struct ReplyMedia: View {
     @State private var playback = AudioPlayback()
 
     var body: some View {
+        if media.removed {
+            ContextChip(removedLabel, systemImage: "nosign")
+        } else {
+            file
+        }
+    }
+
+    private var removedLabel: String {
+        switch media.kind {
+        case .image: String(localized: "Image removed")
+        case .audio: String(localized: "Audio removed")
+        }
+    }
+
+    private var file: some View {
         content
             .frame(maxWidth: Layout.replyImageWidth, alignment: .leading)
             .contextMenu { FileMenuItems(url: url, quickLook: $quickLook) }

@@ -62,13 +62,19 @@ public struct ToolResultMeta: Sendable, Hashable {
         /// What it shows or says.
         public var alt: String
         public var durationSeconds: Double?
+        /// Its file is gone (Storage's keep period took it) though the chat remains.
+        public var removed: Bool
 
-        public init(kind: MediaKind, path: String, mediaType: String, alt: String, durationSeconds: Double? = nil) {
+        public init(
+            kind: MediaKind, path: String, mediaType: String, alt: String, durationSeconds: Double? = nil,
+            removed: Bool = false
+        ) {
             self.kind = kind
             self.path = path
             self.mediaType = mediaType
             self.alt = alt
             self.durationSeconds = durationSeconds
+            self.removed = removed
         }
     }
 

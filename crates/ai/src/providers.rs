@@ -733,6 +733,7 @@ pub(crate) async fn save_media_asset(
         media_type: media.media_type.into(),
         alt,
         duration_seconds: media.duration_seconds,
+        removed: false,
     })
 }
 

@@ -90,7 +90,7 @@ extension ToolResultMeta {
             media: value.media.map {
                 Media(
                     kind: $0.kind == .image ? .image : .audio, path: $0.path, mediaType: $0.mediaType, alt: $0.alt,
-                    durationSeconds: $0.durationSeconds)
+                    durationSeconds: $0.durationSeconds, removed: $0.removed)
             },
             view: value.view.map(ResultView.init),
             meetings: value.meetings.map {

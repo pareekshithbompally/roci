@@ -187,6 +187,9 @@ pub struct ToolMedia {
     pub alt: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_seconds: Option<f64>,
+    /// Its file is gone (Storage's keep period took it) though the chat remains; set when the chat is read, never stored.
+    #[serde(default, skip_serializing)]
+    pub removed: bool,
 }
 
 impl ToolResultMeta {
@@ -203,6 +206,7 @@ impl ToolResultMeta {
                 media_type: text("media_type"),
                 alt: text("alt"),
                 duration_seconds: None,
+                removed: false,
             });
         }
         Some(read)

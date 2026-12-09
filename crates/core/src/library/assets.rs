@@ -211,6 +211,16 @@ pub fn count_assets(conn: &Connection, kind: &str, kept: bool) -> Result<i64> {
     )?)
 }
 
+/// Which of `paths` still have their file (a row): a chat shows the rest as removed.
+pub fn list_present_paths(conn: &Connection, paths: &[String]) -> Result<HashSet<String>> {
+    let paths = serde_json::to_string(paths)?;
+    let present = conn
+        .prepare("SELECT path FROM assets WHERE path IN (SELECT value FROM json_each(?1))")?
+        .query_map([paths], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(present)
+}
+
 /// Whether a file is still kept (its row exists); a chat shows "removed" where it isn't.
 pub fn has_asset(conn: &Connection, path: &str) -> Result<bool> {
     Ok(conn.prepare("SELECT 1 FROM assets WHERE path = ?1")?.exists([path])?)

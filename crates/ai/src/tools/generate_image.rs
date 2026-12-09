@@ -121,6 +121,7 @@ mod tests {
             media_type: "image/png".into(),
             alt: "A red fox at dawn".into(),
             duration_seconds: None,
+            removed: false,
         }
     }
 

@@ -2,8 +2,10 @@
 //! A reply streaming, a reply just saved and a reply reloaded all go through it, so the app sees one shape for all
 //! three.
 
+use std::collections::HashSet;
+
 use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
-use roci_ai::tools::ToolResultMeta;
+use roci_ai::tools::{ToolMedia, ToolResultMeta};
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::sessions::chats::{ChatMessageRow, ChatSessionResult};
 use serde::Serialize;
@@ -238,6 +240,45 @@ impl From<ChatSessionResult> for ChatThread {
 }
 
 impl ChatThread {
+    /// Every file its tools made, by app path.
+    pub(crate) fn list_media_paths(&self) -> Vec<String> {
+        self.media().map(|media| media.path.clone()).collect()
+    }
+
+    /// Marks the files its tools made that are gone (not in `present`) as removed.
+    pub(crate) fn mark_removed_media(&mut self, present: &HashSet<String>) {
+        for media in self.media_mut() {
+            media.removed = !present.contains(&media.path);
+        }
+    }
+
+    fn media(&self) -> impl Iterator<Item = &ToolMedia> {
+        self.messages.iter().flat_map(|m| &m.parts).flat_map(|part| match part {
+            MessagePart::Tool { call } => call
+                .output
+                .iter()
+                .flat_map(|o| o.meta.iter())
+                .flat_map(|m| &m.media)
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        })
+    }
+
+    fn media_mut(&mut self) -> impl Iterator<Item = &mut ToolMedia> {
+        self.messages
+            .iter_mut()
+            .flat_map(|m| &mut m.parts)
+            .flat_map(|part| match part {
+                MessagePart::Tool { call } => call
+                    .output
+                    .iter_mut()
+                    .flat_map(|o| o.meta.iter_mut())
+                    .flat_map(|m| &mut m.media)
+                    .collect::<Vec<_>>(),
+                _ => Vec::new(),
+            })
+    }
+
     fn with_model(mut self) -> Self {
         self.model = self
             .messages

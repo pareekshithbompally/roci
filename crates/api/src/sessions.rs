@@ -1,5 +1,6 @@
 //! Sessions: the sidebar's meetings and chats, and a chat's messages.
 
+use roci_core::library::assets;
 use roci_core::meetings::records::MeetingRow;
 use roci_core::sessions::chats::{self, ChatsUpsertInput};
 use roci_core::sessions::items::{self, ChatIndexRow, Item, ItemCounts, ItemCursor, ItemFilter, ItemKind};
@@ -70,11 +71,15 @@ impl Backend {
     /// A chat with its messages, as the chat shows them.
     pub async fn get_chat(&self, id: String) -> ApiResult<ChatThread> {
         let id = SessionId(id);
-        let chat = self
+        let mut thread = self
             .store()
-            .run_blocking(move |conn| chats::get_chat(conn, &id))
+            .run_blocking(move |conn| {
+                let mut thread = ChatThread::from(chats::get_chat(conn, &id)?);
+                let present = assets::list_present_paths(conn, &thread.list_media_paths())?;
+                thread.mark_removed_media(&present);
+                Ok(thread)
+            })
             .await?;
-        let mut thread = ChatThread::from(chat);
         thread.proposals = self.inner.approvals.list_waiting(&thread.id);
         Ok(thread)
     }
