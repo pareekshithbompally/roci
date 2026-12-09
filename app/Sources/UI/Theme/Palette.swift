@@ -16,21 +16,20 @@ public enum Palette {
     /// conversation) shows through; set off the page by its ring and shadow.
     public static let bar = role(light: Grey.g50, dark: Grey.g1000)
     /// Chips, key caps and bubbles on a raised ground.
-    public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
+    public static let layer2 = Color(nsColor: appKitCodeGround)
     public static let window = page
     /// A symbol tile's ground (`SymbolTile`), as the panes' art draws its own.
     public static let tileGround = layer2
 
     // MARK: Text
 
-    public static let primaryText = role(light: Grey.g1100, dark: Grey.g150)
-    public static let secondaryText = role(light: Grey.g700, dark: Grey.g500)
-    public static let tertiaryText = role(light: Grey.g600, dark: Grey.g600)
+    public static let primaryText = Color(nsColor: appKitText)
+    public static let secondaryText = Color(nsColor: appKitSecondaryText)
+    public static let tertiaryText = Color(nsColor: appKitTertiaryText)
     /// A search's matched words (`HighlightedText`): the primary text, as the old app's ⌘K drew them.
     public static let matchText = primaryText
     /// The soft accent behind a search's matched words.
-    public static let matchFill = role(
-        light: Copper.c600.withAlphaComponent(0.22), dark: Copper.c400.withAlphaComponent(0.3))
+    public static let matchFill = Color(nsColor: noteHighlight)
 
     // MARK: Lines and states
 
@@ -60,24 +59,30 @@ public enum Palette {
     /// The text colour for something drawn outside SwiftUI (formulas), in one appearance.
     public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g150 : Grey.g1100 }
 
-    /// The colours notes offer for text and highlight: the user's own content colours, the system's.
-    public static let noteColors: [(title: String, color: NSColor)] = [
-        (String(localized: "Red"), .systemRed), (String(localized: "Orange"), .systemOrange),
-        (String(localized: "Yellow"), .systemYellow), (String(localized: "Green"), .systemGreen),
-        (String(localized: "Blue"), .systemBlue), (String(localized: "Purple"), .systemPurple),
+    /// The colours notes offer for text, by title and Markdown name (`@color(red){…}`): the system's, as the engine draws.
+    public static let noteColors: [(title: String, name: String)] = [
+        (String(localized: "Red"), "red"), (String(localized: "Orange"), "orange"),
+        (String(localized: "Yellow"), "yellow"), (String(localized: "Green"), "green"),
+        (String(localized: "Blue"), "blue"), (String(localized: "Purple"), "purple"),
     ]
-    /// How strongly a note's highlight tints the text behind it.
-    public static let noteHighlightAlpha: CGFloat = 0.35
 
-    /// Primary text for an AppKit text view (notes), following the appearance as `primaryText` does.
-    public static let appKitText = NSColor(name: nil) { appearance in
-        textColor(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
-    }
+    // MARK: AppKit roles (the system text view draws Markdown pages; the SwiftUI roles above are built from these)
+
+    static let appKitText = appKitRole(light: Grey.g1100, dark: Grey.g150)
+    static let appKitSecondaryText = appKitRole(light: Grey.g700, dark: Grey.g500)
+    static let appKitTertiaryText = appKitRole(light: Grey.g600, dark: Grey.g600)
+    /// A link: the accent (`copper`).
+    static let appKitLink = appKitRole(light: Copper.c600, dark: Copper.c400)
+    /// A code block's ground: `layer2`.
+    static let appKitCodeGround = appKitRole(light: Grey.g200, dark: Grey.g900)
+    /// Highlighted words (`==text==`) and a search's matches: the soft accent.
+    static let noteHighlight = appKitRole(
+        light: Copper.c600.withAlphaComponent(0.22), dark: Copper.c400.withAlphaComponent(0.3))
 
     // MARK: Brand
 
     /// The accent: copper-600 in light mode, copper-400 in dark.
-    public static let copper = role(light: Copper.c600, dark: Copper.c400)
+    public static let copper = Color(nsColor: appKitLink)
     public static let accent = copper
     /// Symbols and text on the copper accent (a floating button).
     public static let onAccent = Color(nsColor: Grey.g50)
@@ -162,6 +167,9 @@ public enum Palette {
         static let g400 = hex(0xDBDBDB)
         static let g500 = hex(0xAEAEAE)
         static let g600 = hex(0x808080)
+    /// A colour the code highlighter drew, for SwiftUI text.
+    static func syntax(_ drawn: NSColor) -> Color { Color(nsColor: drawn) }
+
         static let g700 = hex(0x5C5C5C)
         static let g900 = hex(0x2E2E2E)
         static let g1000 = hex(0x242424)
@@ -210,9 +218,12 @@ public enum Palette {
     }
 
     private static func role(light: NSColor, dark: NSColor) -> Color {
-        Color(
-            nsColor: NSColor(name: nil) { appearance in
-                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            })
+        Color(nsColor: appKitRole(light: light, dark: dark))
+    }
+
+    private static func appKitRole(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        }
     }
 }

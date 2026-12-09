@@ -388,14 +388,9 @@ impl Backend {
         Ok(convert_all(self.inner.list_categories().await?))
     }
 
-    /// Saves a meeting's notes: the plain text the summary reads, and the app's formatting for it.
-    pub async fn save_meeting_notes(
-        &self,
-        meeting_id: String,
-        text: String,
-        formatting: Option<Vec<u8>>,
-    ) -> Result<(), ApiError> {
-        Ok(self.inner.save_meeting_notes(meeting_id, text, formatting).await?)
+    /// Saves a meeting's notes, one Markdown document.
+    pub async fn save_meeting_notes(&self, meeting_id: String, text: String) -> Result<(), ApiError> {
+        Ok(self.inner.save_meeting_notes(meeting_id, text).await?)
     }
 
     /// The To-dos list today: what `query` matches, by section, a page at a time, with the open and done counts.

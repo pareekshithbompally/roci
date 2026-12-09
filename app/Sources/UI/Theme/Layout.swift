@@ -22,8 +22,6 @@ public enum Layout {
     public static let imagePageSide: CGFloat = 1600
     /// The lines an image page's prompt shows under the picture; the rest is in its tooltip.
     public static let imageCaptionLines = 3
-    /// How far a note's list item text sits in from its marker.
-    public static let noteListIndent: CGFloat = 22
     /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
     public static let listColumnNarrow: CGFloat = 64
     public static let listColumnRegular: CGFloat = 96

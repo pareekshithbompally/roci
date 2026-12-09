@@ -190,11 +190,10 @@ impl From<transcripts::FilledNote> for FilledNote {
     }
 }
 
-/// A meeting's notes: the plain text, and the app's formatting for it.
+/// A meeting's notes: one Markdown document.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MeetingNotes {
     pub text: String,
-    pub formatting: Option<Vec<u8>>,
     /// None until the first save.
     pub updated_at: Option<i64>,
 }
@@ -203,7 +202,6 @@ impl From<notes::MeetingNotes> for MeetingNotes {
     fn from(notes: notes::MeetingNotes) -> Self {
         Self {
             text: notes.text,
-            formatting: notes.formatting,
             updated_at: notes.updated_at,
         }
     }

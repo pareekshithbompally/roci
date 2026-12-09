@@ -27,6 +27,9 @@ public final class MeetingViewModel {
     /// Transcription's n of total, while it runs.
     public private(set) var progress: (current: Int, total: Int)?
     public var failure: String?
+    /// The notes last written on this page, and the save carrying them to Rust.
+    private var writtenNotes: String?
+    private var notesSave: Task<Void, Never>?
     public let todos: TodosViewModel
     public let playback = AudioPlayback()
     /// While this meeting records: the time recorded as of `since`, when it last ran on (nil while paused).
@@ -173,10 +176,18 @@ public final class MeetingViewModel {
         await attempt { try await self.client.renameMeeting(id: self.id, title: title) }
     }
 
-    /// Saves the notes document as the editor hands it back.
-    public func saveNotes(_ text: String, formatting: Data?) async {
-        await attempt { try await self.client.saveMeetingNotes(meetingId: self.id, text: text, formatting: formatting) }
+    /// Saves the notes as the editor hands them back, each save after the one before; `notes` has them at once.
+    public func saveNotes(_ text: String) {
+        writtenNotes = text
+        let previous = notesSave
+        notesSave = Task {
+            await previous?.value
+            await attempt { try await self.client.saveMeetingNotes(meetingId: self.id, text: text) }
+        }
     }
+
+    /// The notes to open the editor with: what was last written here, ahead of Rust's copy while it saves.
+    public var notes: String { writtenNotes ?? detail?.notes.text ?? "" }
 
     /// Plays the recording from a transcript turn.
     public func play(fromMs ms: Int) {

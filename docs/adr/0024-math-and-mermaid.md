@@ -14,7 +14,7 @@ License, both of which allow redistribution with their licence texts. It draws t
 view is embedded.
 
 ## Decision
-- Math is drawn on the Mac with SwiftMath, pinned `exact: "1.8.0"` in `app/Package.swift`, used only by the UI
+- Math is drawn on the Mac with SwiftMath, pinned `exact: "1.7.3"` in `app/Package.swift` (1.8.0 until ADR 0029), used only by the UI
   target's `MathRenderer`. Display formulas are blocks; inline formulas sit in the line (pandoc's `$` rule, so prices
   stay text). A formula SwiftMath can't parse shows as a code block with its source.
 - SwiftMath is a rendering library, not a UI framework: the conventions' "no third-party UI frameworks" stands. Any other

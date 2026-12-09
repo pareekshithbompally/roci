@@ -13,31 +13,32 @@ struct TranscriptTab: View {
     let onPlay: (Int) -> Void
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: Spacing.medium) {
-            ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
-                if let pause = turn.pauseBeforeMs {
-                    Text(MeetingCopy.pause(pause))
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.tertiaryText)
-                        .frame(maxWidth: .infinity)
+        ContentCard {
+            LazyVStack(alignment: .leading, spacing: Spacing.small) {
+                ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
+                    if index > 0 { Divider() }
+                    if let pause = turn.pauseBeforeMs {
+                        Text(MeetingCopy.pause(pause))
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.tertiaryText)
+                            .frame(maxWidth: .infinity)
+                    }
+                    row(turn, isPlaying: index == playing)
                 }
-                row(turn)
-                    .padding(Spacing.small)
-                    .background(
-                        index == playing ? Palette.pressed : .clear, in: .rect(cornerRadius: Radius.small))
-            }
-            ForEach(drafts, id: \.self) { draft in
-                row(Turn(speaker: draft.speaker, startMs: 0, text: draft.text), faint: true)
-                    .padding(Spacing.small)
+                ForEach(Array(drafts.enumerated()), id: \.offset) { index, draft in
+                    if index > 0 || !turns.isEmpty { Divider() }
+                    row(Turn(speaker: draft.speaker, startMs: 0, text: draft.text), faint: true)
+                }
             }
         }
     }
 
-    /// A turn: its speaker and time (a click plays from there), then its words; `faint` words are still being revised.
-    private func row(_ turn: Turn, faint: Bool = false) -> some View {
+    /// A turn: speaker (accent while playing) and time (plays from there), then its words; `faint` ones still revising.
+    private func row(_ turn: Turn, isPlaying: Bool = false, faint: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
             VStack(alignment: .leading, spacing: Spacing.hairline) {
-                Text(turn.speaker ?? "").font(Typography.section).foregroundStyle(Palette.primaryText)
+                Text(turn.speaker ?? "").font(Typography.section)
+                    .foregroundStyle(isPlaying ? Palette.accent : Palette.primaryText)
                 if !faint {
                     Button(MeetingCopy.time(turn.startMs)) { onPlay(turn.startMs) }
                         .buttonStyle(.link)

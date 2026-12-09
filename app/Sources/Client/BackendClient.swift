@@ -42,8 +42,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func renameMeeting(id: String, title: String) async throws
     func deleteMeeting(id: String) async throws
     func listCategories() async throws -> [Category]
-    /// Saves a meeting's notes: the plain text the summary reads, and the editor's formatting.
-    func saveMeetingNotes(meetingId: String, text: String, formatting: Data?) async throws
+    /// Saves a meeting's notes, one Markdown document.
+    func saveMeetingNotes(meetingId: String, text: String) async throws
     /// The To-dos list today: what `query` matches (every word) under `show`, in one meeting or all, by section, paged.
     func listTodos(query: String, show: TodoShow, meetingId: String?, limit: Int, offset: Int) async throws -> TodoPage
     func listMeetingTodos(meetingId: String) async throws -> [TodoItem]

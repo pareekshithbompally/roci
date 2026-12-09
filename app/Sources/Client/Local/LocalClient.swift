@@ -167,9 +167,9 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.listCategories().map(Category.init) }
     }
 
-    @concurrent public func saveMeetingNotes(meetingId: String, text: String, formatting: Data?) async throws {
+    @concurrent public func saveMeetingNotes(meetingId: String, text: String) async throws {
         try await ClientError.mapping {
-            try await backend.saveMeetingNotes(meetingId: meetingId, text: text, formatting: formatting)
+            try await backend.saveMeetingNotes(meetingId: meetingId, text: text)
         }
     }
 

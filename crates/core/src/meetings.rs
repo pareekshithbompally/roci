@@ -165,16 +165,11 @@ pub async fn recover_interrupted_meetings(store: &Store) -> Result<Vec<MeetingId
     Ok(resumable)
 }
 
-/// Saves a meeting's notes document, replacing what it was.
-pub async fn save_meeting_notes(
-    store: &Store,
-    meeting_id: MeetingId,
-    text: String,
-    formatting: Option<Vec<u8>>,
-) -> Result<()> {
+/// Saves a meeting's notes document (Markdown), replacing what it was.
+pub async fn save_meeting_notes(store: &Store, meeting_id: MeetingId, text: String) -> Result<()> {
     let id = meeting_id.clone();
     write_meeting(store, &id, move |conn| {
-        notes::save_meeting_notes(conn, &meeting_id, &text, formatting.as_deref())
+        notes::save_meeting_notes(conn, &meeting_id, &text)
     })
     .await
 }

@@ -42,7 +42,7 @@
     },
     {
       "title": "Interface",
-      "description": "Provider logos, and the math in chat replies.",
+      "description": "Provider logos, the math in chat replies, and Markdown notes and documents.",
       "items": [
         {
           "name": "LobeHub Icons",
@@ -57,6 +57,20 @@
           "url": "https://github.com/mgriebling/SwiftMath",
           "copyright": "Copyright (c) 2023 Computer Inspirations",
           "text": "MIT"
+        },
+        {
+          "name": "swift-markdown-engine",
+          "license": "Apache-2.0",
+          "url": "https://github.com/werk-42/swift-markdown-engine",
+          "copyright": "Copyright the MarkdownEngine authors (Nodes)",
+          "text": "Apache-2.0"
+        },
+        {
+          "name": "highlight.js",
+          "license": "BSD-3-Clause",
+          "url": "https://github.com/highlightjs/highlight.js",
+          "copyright": "Copyright (c) 2006-2025 Josh Goebel and other contributors",
+          "text": "BSD-3-Clause"
         }
       ]
     },

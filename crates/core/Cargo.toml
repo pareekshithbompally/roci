@@ -43,6 +43,7 @@ block2.workspace = true
 dispatch2.workspace = true
 libc.workspace = true
 
+pulldown-cmark.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-audio.workspace = true
 objc2-core-audio-types.workspace = true

@@ -1,5 +1,5 @@
 {
-  "originHash" : "701ca284006d5c160a0368c6833dc294f3eaa6c38c913171754d1e8818790e86",
+  "originHash" : "3108355410ce86fea7bdce20158f69c0a334425a6d0da8635e0f04f468c32550",
   "pins" : [
     {
       "identity" : "flyingfox",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "f7829d4aca8cbfecb410a1cce872b1b045224aa1",
         "version" : "0.16.0"
-      }
-    },
-    {
-      "identity" : "highlightswift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/appstefan/HighlightSwift",
-      "state" : {
-        "revision" : "af38c32bf2625e96e10c2dd5fbc105984e61a2e5",
-        "version" : "1.2.0"
       }
     },
     {
@@ -74,6 +65,14 @@
       }
     },
     {
+      "identity" : "swift-markdown-engine",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/werk-42/swift-markdown-engine",
+      "state" : {
+        "revision" : "8f1efce89033e202e1550a55fe9dd0a0066590d3"
+      }
+    },
+    {
       "identity" : "swift-snapshot-testing",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-snapshot-testing",
@@ -96,8 +95,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/mgriebling/SwiftMath",
       "state" : {
-        "revision" : "cd11ac420d1f064cea4b76378c82a9733d830da0",
-        "version" : "1.8.0"
+        "revision" : "fa8244ed032f4a1ade4cb0571bf87d2f1a9fd2d7",
+        "version" : "1.7.3"
       }
     }
   ],

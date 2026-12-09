@@ -53,6 +53,8 @@ futures = "0.3"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 # llama-server's thinking-template rule and providers' context-overflow words, as the TS matched them.
 regex = "1"
+# Meeting notes are Markdown: their lines read as plain text (docs/adr/0029).
+pulldown-cmark = { version = "0.13", default-features = false }
 # Data
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }

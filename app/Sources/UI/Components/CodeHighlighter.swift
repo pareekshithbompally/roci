@@ -1,58 +1,45 @@
 import AppKit
-import HighlightSwift
-import Synchronization
+import MarkdownEngineCodeBlocks
+import SwiftUI
 
-/// Colours code by its language with highlight.js (HighlightSwift), in the Palette's syntax colours for one appearance.
-/// Code with no language, or one highlight.js doesn't know, gets none: it shows plain.
+/// Colours code by its language with highlight.js (the Markdown engine's bridge) in the Palette's syntax colours.
 enum CodeHighlighter {
-    private static let highlight = Highlight()
-    /// Code already coloured, so a block scrolled back into view isn't coloured again; cleared when it grows past
-    /// `cacheLimit` entries.
-    private static let cache = Mutex<[Key: AttributedString]>([:])
-    private static let cacheLimit = 200
+    /// Markdown pages' highlighter: it follows the appearance itself.
+    static let pages = HighlightJSBridge(
+        lightTheme: theme(dark: false), darkTheme: theme(dark: true), lightBackground: Palette.appKitCodeGround,
+        darkBackground: Palette.appKitCodeGround)
+    /// Chat code blocks' highlighters, one per appearance, so a block colours off the main thread for its own scheme.
+    private static let light = HighlightJSBridge(lightTheme: theme(dark: false), autoSwitchAppearance: false)
+    private static let dark = HighlightJSBridge(lightTheme: theme(dark: true), autoSwitchAppearance: false)
 
-    private struct Key: Hashable {
-        let code: String
-        let language: String
-        let dark: Bool
-    }
-
-    /// `code` coloured, or nil when it can't be.
-    static func colored(_ code: String, language: String?, dark: Bool) async -> AttributedString? {
-        guard let language, !language.isEmpty else { return nil }
-        let key = Key(code: code, language: language, dark: dark)
-        if let cached = cache.withLock({ $0[key] }) { return cached }
-        let colors = HighlightColors.custom(css: css(dark: dark))
-        guard let result = try? await highlight.request(code, mode: .languageAlias(language), colors: colors),
-            !result.isUndefined
+    /// `code` coloured for one appearance, or nil when it has no language highlight.js knows.
+    @concurrent static func colored(_ code: String, language: String?, dark isDark: Bool) async -> AttributedString? {
+        guard let language, !language.isEmpty,
+            let text = (isDark ? dark : light).highlight(code: code, language: language)
         else { return nil }
-        cache.withLock { cache in
-            if cache.count >= cacheLimit { cache.removeAll() }
-            cache[key] = result.attributedText
+        var colored = AttributedString(text.string)
+        text.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard let color = value as? NSColor, let span = Range(range, in: colored) else { return }
+            colored[span].foregroundColor = Palette.syntax(color)
         }
-        return result.attributedText
+        return colored
     }
 
-    /// highlight.js's classes in the Palette's colours; text in no class takes the text colour.
-    private static func css(dark: Bool) -> String {
-        let color = { (kind: Palette.SyntaxKind) in hex(Palette.syntaxColor(kind, dark: dark)) }
-        let classes: [(selectors: String, kind: Palette.SyntaxKind)] = [
-            (".hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-meta .hljs-keyword", .keyword),
-            (".hljs-string, .hljs-regexp, .hljs-symbol, .hljs-template-tag, .hljs-addition", .string),
-            (".hljs-comment, .hljs-quote, .hljs-deletion, .hljs-meta", .comment),
-            (".hljs-number, .hljs-variable.constant_, .hljs-attr, .hljs-attribute, .hljs-property", .number),
-            (".hljs-type, .hljs-title.class_, .hljs-title.class_.inherited__, .hljs-selector-class", .type),
-            (".hljs-title, .hljs-title.function_, .hljs-section, .hljs-name", .function),
+    /// highlight.js's scopes in the Palette's colours; code in no scope takes the text colour of the view it's in.
+    private static func theme(dark: Bool) -> CodeHighlightTheme {
+        let scopes: [(names: [String], kind: Palette.SyntaxKind)] = [
+            (["keyword", "selector-tag", "literal", "built_in"], .keyword),
+            (["string", "regexp", "symbol", "template-tag", "addition"], .string),
+            (["comment", "quote", "deletion", "meta"], .comment),
+            (["number", "variable.constant", "attr", "attribute", "property"], .number),
+            (["type", "title.class", "selector-class"], .type),
+            (["title", "title.function", "section", "name"], .function),
         ]
-        let rules = classes.map { "\($0.selectors) { color: \(color($0.kind)); }" }
-        return ([".hljs { color: \(hex(Palette.textColor(dark: dark))); }"] + rules).joined(separator: "\n")
-    }
-
-    /// A colour as CSS hex.
-    private static func hex(_ color: NSColor) -> String {
-        let rgb = color.usingColorSpace(.sRGB) ?? color
-        let byte = { (value: CGFloat) in Int((value * 255).rounded()) }
-        return String(
-            format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+        var colors: [String: NSColor] = [:]
+        for scope in scopes {
+            for name in scope.names { colors[name] = Palette.syntaxColor(scope.kind, dark: dark) }
+        }
+        return CodeHighlightTheme(
+            foreground: Palette.appKitText, background: Palette.appKitCodeGround, colors: colors)
     }
 }

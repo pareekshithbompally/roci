@@ -98,14 +98,16 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete). A row's actions are icons; the destructive one is always red and confirms |
 | `ModelCard` | A model's card from its info button (`modelCard(isPresented:)`, the one approved popover): logo, name, repository, facts, its Hugging Face link, its actions |
+| `WeekGrid`, `EventBlock` | Upcoming's days as Calendar draws them: week number, day headers (today's date in `today` red), an all-day strip when needed, hours with the now line, events in their calendar's colour side by side where they overlap; an event's details open in a popover beside it (approved 2026-12-10, Calendar.app's own pattern) |
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`) |
 | `ListPage`, `ColumnList`, `ListColumns`, `ColumnRow` | A list screen: count as the window subtitle, filters as the toolbar's filter menu (`ListFilterMenu`); column titles over rows in `PageGroup`s; loading, failure, and empty or no match as `EmptyState` centred with no column titles |
 | `CheckCircle` | A to-do's tick, as Reminders draws it: an open circle, filled copper with a check once done |
 | `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one bordered small action; its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
 | `SectionHeading` | A content section's heading: an SF Symbol and the title in `section` type, secondary, with its count after it in tertiary; never coloured |
-| `pageColumn()` | Centres content in the page column (768) with the page's gutter: every part of an item page, its bars' controls too |
+| `pageColumn()` | Centres content in the page column (680) with the page's gutter: every part of an item page, its bars' controls too |
 | `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
-| `NotesEditor` | A clean rich page as Apple Notes, on the system text view (`NSTextView`; `UITextView` on iPhone): prose type and the chat's line spacing; no bar of its own. Markdown-style line starts: "- " or "* " a bullet, "1. " a numbered list, "# " a heading; Return continues a list, Return on an empty item ends it. Formatting from the toolbar's **Aa** menu (Bold, Italic, Underline, Strikethrough, Text Color, Highlight, Bulleted and Numbered List), the Format menu, ⌘B ⌘I ⌘U, right-click. Saves plain text plus RTF after 600 ms and at once on leaving; the notes' own text colour is never frozen into the RTF |
+| `NotesEditor` | Notes as Apple Notes writes them, in Markdown, on the system text view (swift-markdown-engine, TextKit 2): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, Apple Notes' names and keys): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L, Block Quote ⌘', Table, Text Color (`@color(red){…}`); each writes the Markdown, so a command and typing give the same text. Grows with its text inside the page's one scroll; saves the Markdown after 600 ms and on leaving. No underline: Markdown has none |
+| `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens): a Markdown document in Knowledge |
 | `AudioPlayerBar`, `AudioPlayback` | The page's player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×); centred in the page column (`pageColumn()`) on the `raised` bar with a top hairline; it stops at the end and when the page is left |
 | `RecorderBar` | Recording, in the same slot as the player: red dot, clock (paused time not counted), level meter, Pause or Resume, Stop (Save for Later in Stop's menu); centred in the page column |
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
@@ -148,10 +150,10 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   (chat).
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
-- **Chat:** column 768; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.
+- **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.
 - **Destinations** (Dictations, To-dos, Upcoming, Knowledge, Gallery, a meeting): one frame, `DestinationPage`, inside
   `Page`, so every sidebar screen has the same width, header and rhythm and a new screen supplies only its rows.
-  - **Column:** centred, capped at `Layout.pageColumn` (768, the chat's), `Layout.sectionGap` (24) around it.
+  - **Column:** centred, capped at `Layout.pageColumn` (680, the chat's), `Layout.sectionGap` (24) around it.
     Grids (Gallery, Knowledge) take `Layout.pageWideColumn` (1040). No screen sets its own width.
   - **No third column.** The window is sidebar + one page. A list item opens in place (it expands in its row) or
     drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.
@@ -194,22 +196,25 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     | Dictations | N dictations | column rows in day groups; open in place | none | none |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
     | Meeting (item) | date · length | tabs (Summary, Transcript, Notes, To-dos) in the page column; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
-  - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 768, centred,
+  - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,
     the chat's width), on every tab and in every bar: the notice, the content, the empty states, the bars' controls.
     Text is the chat's (`MarkdownView`, `prose`, its line and paragraph spacing). Hierarchy comes from type, symbols,
     spacing and the one quiet card, never from new colours.
   - **Meeting page** (docs/plans/meetings.md, mock `docs/plans/meetings-mock.html` v4):
     - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the segmented tabs Summary, Transcript, Notes, To-dos (n)
       centred; on the Notes tab an **Aa** menu; ⋯ (Rename…, Re-transcribe, Delete…).
-    - Under it, in the column, on every tab: the last failed action (`FailureNote`) and the phase `Notice` while there is
-      a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up AI when Rust says so).
+    - One frame for every tab, Summary's: `DestinationPage` (one scroll, its bar at the window's edge, both edges fading,
+      the page column, the page gutter). First in it, on every tab: the last failed action (`FailureNote`) and the
+      phase `Notice` while there is a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up
+      AI when Rust says so). No tab scrolls inside the column.
     - Summary: Overview as the lead paragraph (prose); then `SectionHeading` + `ContentCard` for Key points, Decisions,
       To-dos (its first 3 as rows: tick, due, owner; "All n To-dos" opens the To-dos tab; the count is the open ones,
       as on the tab), Next steps, Your notes, filled in. Empty sections are left out.
-    - Transcript: each turn's speaker and time beside its words; a pause as a centred caption; the time plays from
-      there; the playing turn has the `pressed` ground.
-    - Notes: the `NotesEditor` alone on the page.
-    - To-dos: the meeting's `ColumnList` (Due, Owner, Reminder) in the page column, paged.
+    - Transcript: one `ContentCard`, a turn per row (divided as Summary's items): speaker and time beside its words; a
+      pause as a centred caption; the time plays from there; the playing turn's speaker in the accent.
+    - Notes: the `NotesEditor`, growing in the frame; its text on the column's edges.
+    - To-dos: the To-dos screen's own list (`ColumnList` + `TodoList`: To-do, Due, Owner, Reminder, its groups, the
+      whole width), filtered to the meeting: what the summary found and what was added here.
     - Empty tabs: the system's empty view centred, under the notice.
     - Bottom: `RecorderBar` while recording, else `AudioPlayerBar`, else (audio removed) a quiet centred line.
     - ＋ (floating, above the bar): a menu of Ask (the meeting's chat in the corner panel) and New To-do (the to-do

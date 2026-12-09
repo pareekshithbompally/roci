@@ -408,11 +408,11 @@ public final class MockClient: BackendClient {
         return names.sorted().map { Category(id: $0, name: $0, createdAt: .distantPast) }
     }
 
-    public func saveMeetingNotes(meetingId: String, text: String, formatting: Data?) async throws {
+    public func saveMeetingNotes(meetingId: String, text: String) async throws {
         try enter()
         try store.withLock { state in
             guard state.meetings[meetingId] != nil else { throw notFound("meeting") }
-            state.meetings[meetingId]?.notes = MeetingNotes(text: text, formatting: formatting, updatedAt: Date())
+            state.meetings[meetingId]?.notes = MeetingNotes(text: text, updatedAt: Date())
         }
         send(.meetingUpdated(meetingId: meetingId))
     }

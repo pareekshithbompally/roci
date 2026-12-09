@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A meeting's page (design-system §7, Meeting page): tabs, then failure and notice over the tab, the player, and ＋.
+/// A meeting's page (design-system §7, Meeting page): every tab in Summary's frame, notices first; the player; ＋.
 public struct MeetingView<Ask: View>: View {
     @Bindable var model: MeetingViewModel
     private let openSettings: (SettingsPane) -> Void
@@ -11,6 +11,7 @@ public struct MeetingView<Ask: View>: View {
     private let ask: Ask
     @State private var renaming = false
     @State private var newTitle = ""
+    @State private var widthClass = WidthClass.regular
 
     /// `onAsk` starts the meeting's chat as Ask opens; `ask` is that chat's view.
     public init(
@@ -26,25 +27,22 @@ public struct MeetingView<Ask: View>: View {
 
     public var body: some View {
         VStack(spacing: .zero) {
-            VStack(spacing: .zero) {
-                header
-                tab.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            // The ＋ floats over the page, above the bottom bar, never over the player.
-            .floatingPanels(
-                MeetingCopy.add, glyph: .symbol("plus"), items: panels, open: $model.panel,
-                closeLabel: MeetingCopy.close
-            ) { panel in
-                switch panel {
-                case .ask: ask
-                case .newTodo: TodoFormContent(model: model.todos)
+            tab.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The ＋ floats over the page, above the bottom bar, never over the player.
+                .floatingPanels(
+                    MeetingCopy.add, glyph: .symbol("plus"), items: panels, open: $model.panel,
+                    closeLabel: MeetingCopy.close
+                ) { panel in
+                    switch panel {
+                    case .ask: ask
+                    case .newTodo: TodoFormContent(model: model.todos)
+                    }
                 }
-            }
-            .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
-            .modifier(TodoDeleteConfirmation(model: model.todos))
+                .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
+                .modifier(TodoDeleteConfirmation(model: model.todos))
             bottomBar
         }
-        .measuresWidthClass()
+        .measuresWidthClass($widthClass)
         .navigationSubtitle(model.detail.map(MeetingCopy.subtitle) ?? "")
         .toolbar {
             ToolbarItem(placement: .principal) { tabPicker }
@@ -91,8 +89,8 @@ public struct MeetingView<Ask: View>: View {
         .help(MeetingCopy.more)
     }
 
-    /// The last failed action and Rust's phase as one notice with its one action, in the page column, on every tab.
-    @ViewBuilder private var header: some View {
+    /// The last failed action and Rust's phase as one notice with its one action: the first thing on every tab.
+    @ViewBuilder private var notices: some View {
         let notice = model.detail.flatMap { detail in
             MeetingCopy.notice(detail.phase, progress: model.progress).map { (detail.phase, $0.0, $0.1) }
         }
@@ -115,8 +113,6 @@ public struct MeetingView<Ask: View>: View {
                     )
                 }
             }
-            .pageColumn()
-            .padding(.top, Spacing.large)
         }
     }
 
@@ -124,19 +120,16 @@ public struct MeetingView<Ask: View>: View {
         switch model.tab {
         case .summary:
             if let summary = model.detail?.summary {
-                DestinationPage {
-                    SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos }
-                }
+                page { SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos } }
             } else {
                 emptyOrLoading(MeetingCopy.noSummaryTitle, systemImage: "doc.text", message: MeetingCopy.noSummary)
             }
         case .transcript where model.recording != nil:
             // While it records: the live turns, and each side's words still being revised, faint.
             if model.live.turns.isEmpty && model.live.partial.isEmpty {
-                EmptyState(MeetingCopy.listening, systemImage: "waveform", message: MeetingCopy.listeningMessage)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                emptyOrLoading(MeetingCopy.listening, systemImage: "waveform", message: MeetingCopy.listeningMessage)
             } else {
-                DestinationPage {
+                page {
                     TranscriptTab(
                         turns: model.live.turns, drafts: model.live.partial, playing: nil, canPlay: false,
                         onPlay: { _ in })
@@ -144,7 +137,7 @@ public struct MeetingView<Ask: View>: View {
             }
         case .transcript:
             if let turns = model.detail?.turns, !turns.isEmpty {
-                DestinationPage {
+                page {
                     TranscriptTab(
                         turns: turns, playing: model.playingTurn, canPlay: model.playback.duration > 0,
                         onPlay: model.play(fromMs:))
@@ -155,35 +148,57 @@ public struct MeetingView<Ask: View>: View {
             }
         case .notes:
             if let detail = model.detail {
-                NotesEditor(
-                    text: detail.notes.text, formatting: detail.notes.formatting,
-                    placeholder: MeetingCopy.notesPlaceholder
-                ) { text, formatting in
-                    Task { await model.saveNotes(text, formatting: formatting) }
+                page {
+                    NotesEditor(
+                        id: detail.id, text: model.notes, placeholder: MeetingCopy.notesPlaceholder,
+                        onSave: model.saveNotes)
                 }
-                .id(detail.id)
-                .pageColumn()
-                .padding(.vertical, Spacing.large)
+            } else {
+                loading
             }
         case .todos:
-            ColumnList(
-                columns: TodoList.columns(showsOwner: true), width: .reading, phase: model.todos.phase,
-                empty: TodoList.empty(meeting: true), noMatch: TodoList.noMatch, failure: model.todos.failure,
-                paging: model.todos.phase.paging(hasMore: model.todos.hasMore) { Task { await model.todos.loadMore() } }
-            ) {
-                TodoList(model: model.todos)
+            // The To-dos screen's own list, filtered to this meeting: the same columns, groups and width.
+            VStack(spacing: .zero) {
+                notices.pageColumn().padding(.top, widthClass.gutter)
+                ColumnList(
+                    columns: TodoList.columns(showsOwner: true), phase: model.todos.phase,
+                    empty: TodoList.empty(meeting: true), noMatch: TodoList.noMatch, failure: model.todos.failure,
+                    paging: model.todos.phase.paging(hasMore: model.todos.hasMore) {
+                        Task { await model.todos.loadMore() }
+                    }
+                ) {
+                    TodoList(model: model.todos)
+                }
+                .modifier(TodoKeys(model: model.todos))
             }
-            .modifier(TodoKeys(model: model.todos))
         }
     }
 
-    /// A tab with nothing yet: the system's empty view, centred; placeholders until the meeting has loaded.
+    /// The meeting still loading: the page frame with placeholder rows.
+    private var loading: some View {
+        DestinationPage(isLoading: true) { EmptyView() }
+    }
+
+    /// A tab in the page's one frame: its notices, then its content, a section gap apart.
+    private func page(@ViewBuilder content: () -> some View) -> some View {
+        DestinationPage {
+            VStack(alignment: .leading, spacing: Layout.sectionGap) {
+                notices
+                content()
+            }
+        }
+    }
+
+    /// A tab with nothing yet: its notices on top, then the system's empty view centred; placeholders until it loads.
     @ViewBuilder private func emptyOrLoading(_ title: String, systemImage: String, message: String) -> some View {
         if model.detail == nil {
-            DestinationPage(isLoading: true) { EmptyView() }
+            loading
         } else {
-            EmptyState(title, systemImage: systemImage, message: message)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: .zero) {
+                notices.pageColumn().padding(.top, widthClass.gutter)
+                EmptyState(title, systemImage: systemImage, message: message)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 

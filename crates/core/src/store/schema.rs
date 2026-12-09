@@ -5,7 +5,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 21;
+pub const SCHEMA_VERSION: u32 = 22;
 
 /// Default embedding model and dimension.
 pub const DEFAULT_MODEL: &str = "qwen3-embedding-0.6b";
@@ -48,7 +48,7 @@ pub fn register_extensions() {
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn) {
         0 => create_schema(conn)?,
-        version @ 10..=20 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=21 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -141,7 +141,10 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 19 {
         upgrade_to_v20(conn)?;
     }
-    upgrade_to_v21(conn)
+    if version <= 20 {
+        upgrade_to_v21(conn)?;
+    }
+    upgrade_to_v22(conn)
 }
 
 /// v20 → v21: failed steps say when Set up AI fixes them; a meeting's notes join into one document, in order.
@@ -152,10 +155,6 @@ fn upgrade_to_v21(conn: &Connection) -> Result<()> {
     if !has_column(&tx, "meetings", "needs_setup")? {
         tx.execute_batch("ALTER TABLE meetings ADD COLUMN needs_setup INTEGER NOT NULL DEFAULT 0;")
             .map_err(|e| Error::Database(format!("v21 needs_setup: {}", e)))?;
-    }
-    if !has_column(&tx, "notes", "formatting")? {
-        tx.execute_batch("ALTER TABLE notes ADD COLUMN formatting BLOB;")
-            .map_err(|e| Error::Database(format!("v21 formatting: {}", e)))?;
     }
     tx.execute_batch(
         "UPDATE notes SET text = (
@@ -171,6 +170,32 @@ fn upgrade_to_v21(conn: &Connection) -> Result<()> {
     write_schema_version(&tx, 21)?;
     tx.commit().map_err(|e| Error::Database(format!("commit v21: {}", e)))?;
     tracing::info!("Schema v20→v21 (Set up AI on failed steps; one notes document per meeting)");
+    Ok(())
+}
+
+/// v21 → v22: notes are Markdown: the RTF column goes; the old editor's list markers become Markdown's.
+fn upgrade_to_v22(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v22: {}", e)))?;
+    if has_column(&tx, "notes", "formatting")? {
+        tx.execute_batch("ALTER TABLE notes DROP COLUMN formatting;")
+            .map_err(|e| Error::Database(format!("v22 formatting: {}", e)))?;
+    }
+    let notes: Vec<(String, String)> = tx
+        .prepare("SELECT id, text FROM notes")
+        .and_then(|mut stmt| stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .map_err(|e| Error::Database(format!("v22 read notes: {}", e)))?;
+    for (id, text) in notes {
+        let markdown = crate::meetings::notes::markdown_list_markers(&text);
+        if markdown != text {
+            tx.execute("UPDATE notes SET text = ?1 WHERE id = ?2", [&markdown, &id])
+                .map_err(|e| Error::Database(format!("v22 notes: {}", e)))?;
+        }
+    }
+    write_schema_version(&tx, 22)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v22: {}", e)))?;
+    tracing::info!("Schema v21→v22 (notes are Markdown)");
     Ok(())
 }
 
@@ -664,7 +689,6 @@ fn create_baseline(conn: &Connection) -> Result<()> {
             id         TEXT PRIMARY KEY,
             meeting_id TEXT    NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
             text       TEXT    NOT NULL,
-            formatting BLOB,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
         );
@@ -974,6 +998,26 @@ mod tests {
         assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
     }
 
+    /// v21 → v22: the RTF column goes; the old editor's list markers become Markdown's; other lines and endings stay.
+    #[test]
+    fn v22_notes_become_markdown() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "ALTER TABLE notes ADD COLUMN formatting BLOB;
+             INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m', 'Standup', 1, 1);
+             INSERT INTO notes (id, meeting_id, text, formatting, created_at, updated_at) VALUES
+                 ('a', 'm', 'Plan' || char(10) || char(9) || '•' || char(9) || 'ask Aisha' || char(10) || '1.' || char(9) || 'meters' || char(10), x'01', 1, 1);
+             UPDATE meta SET value = '21' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &Secrets::from_key([7; 32])).unwrap();
+        let text: String = conn.query_row("SELECT text FROM notes", [], |r| r.get(0)).unwrap();
+        assert_eq!(text, "Plan\n- ask Aisha\n1. meters\n");
+        assert!(!has_column(&conn, "notes", "formatting").unwrap());
+        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+    }
+
     /// v20 → v21: a meeting's old notes join into one document in the order written; nothing is lost.
     #[test]
     fn v21_old_notes_join_into_one_document() {
@@ -981,7 +1025,7 @@ mod tests {
         init_db(&conn);
         conn.execute_batch(
             "DROP INDEX idx_notes_meeting; CREATE INDEX idx_notes_meeting ON notes(meeting_id);
-             ALTER TABLE notes DROP COLUMN formatting; ALTER TABLE meetings DROP COLUMN needs_setup;
+             ALTER TABLE meetings DROP COLUMN needs_setup;
              INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m', 'Standup', 1, 1), ('k', 'Kickoff', 1, 1);
              INSERT INTO notes (id, meeting_id, text, created_at, updated_at) VALUES
                  ('b', 'm', 'second', 2, 2), ('a', 'm', 'first', 1, 1), ('c', 'k', 'only', 5, 5);

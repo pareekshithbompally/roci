@@ -54,7 +54,7 @@ private struct PDFReader: NSViewRepresentable {
     }
 }
 
-/// A text file in the reading column: Markdown rendered, anything else as written.
+/// A text file in the reading column: Markdown as notes show it (`MarkdownReader`), anything else as written.
 private struct TextReader: View {
     let url: URL
     let isMarkdown: Bool
@@ -64,7 +64,7 @@ private struct TextReader: View {
         ScrollView {
             Group {
                 if isMarkdown {
-                    MarkdownView(text)
+                    MarkdownReader(text)
                 } else {
                     Text(text).font(Typography.code).textSelection(.enabled)
                 }
