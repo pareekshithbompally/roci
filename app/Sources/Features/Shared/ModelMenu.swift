@@ -195,8 +195,9 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
         LogoTile.menuImage(BrandLogo.model(logo: item.logo, maker: item.maker))
     }
 
+    /// The provider's logo, as Rust keys it on each of its models.
     private func providerIcon(_ group: ModelMenuGroup<Value>) -> Image {
-        LogoTile.menuImage(BrandLogo.provider(group.id))
+        LogoTile.menuImage(BrandLogo.model(logo: (group.items + group.needsSetup).first?.logo, maker: nil))
     }
 }
 
