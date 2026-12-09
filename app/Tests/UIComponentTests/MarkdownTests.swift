@@ -63,14 +63,13 @@ import Testing
         #expect(document.blocks == MarkdownBlock.parse(markdown))
     }
 
-    /// Code with a known language comes back coloured (its tokens in different colours); with an unknown language or
-    /// none, it shows plain.
+    /// Code with a language comes back coloured in the Palette's syntax roles (one known is used, one unknown guessed, as
+    /// on Markdown pages); with none, it shows plain.
     @Test func codeIsColouredByItsLanguageAndPlainWithoutOne() async {
-        let colored = await CodeHighlighter.colored("let answer = 42 // the answer", language: "swift", dark: false)
+        let colored = await CodeHighlighter.colored("let answer = 42 // the answer", language: "swift")
         #expect((colored?.runs.count ?? 0) > 1)
         #expect(colored.map { String($0.characters) } == "let answer = 42 // the answer")
-        #expect(await CodeHighlighter.colored("x", language: "no-such-language", dark: false) == nil)
-        #expect(await CodeHighlighter.colored("x", language: nil, dark: false) == nil)
+        #expect(await CodeHighlighter.colored("x", language: nil) == nil)
     }
 
     /// While streaming, an open bold or code mark closes, a bare block marker waits for its word, code keeps its marks.
