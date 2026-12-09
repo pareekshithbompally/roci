@@ -103,7 +103,7 @@ pub mod types {
     pub use roci_core::events::Event;
     pub use roci_core::library::assets::NewAsset;
     pub use roci_core::memories::MemoryInput;
-    pub use roci_core::search::SearchHit;
+    pub use roci_core::search::{SearchHit, SourceState};
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
     pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
     pub use roci_core::settings::providers::ProviderUpsertInput;

@@ -107,7 +107,7 @@ fn parse_date_ms(date: &str) -> Result<i64, ApiError> {
 }
 
 /// Search needs the embedding model in the scratch folder: say how to link the app's copy when it's missing.
-fn check_embedder(data: &Path) -> Result<(), ApiError> {
+pub(crate) fn check_embedder(data: &Path) -> Result<(), ApiError> {
     let linked = data.join("models").join(EMBEDDER_ID);
     if linked.exists() {
         return Ok(());
@@ -215,7 +215,7 @@ async fn seed_memories(backend: &Backend, suite: &Path) -> Result<(), ApiError> 
 }
 
 /// Keeps the suite's documents (`documents/*.md`) in Knowledge, once each, and waits until search finds each one.
-async fn seed_documents(backend: &Backend, data: &Path, suite: &Path) -> Result<(), ApiError> {
+pub(crate) async fn seed_documents(backend: &Backend, data: &Path, suite: &Path) -> Result<(), ApiError> {
     let Ok(entries) = std::fs::read_dir(suite.join("documents")) else {
         return Ok(());
     };

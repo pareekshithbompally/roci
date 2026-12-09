@@ -1,9 +1,10 @@
-//! Developer CLI over the backend API: `chat`, `search`, `meetings list`, `dictate` and `eval`.
+//! Developer CLI over the backend API: `chat`, `search`, `meetings list`, `dictate`, `eval` and `retrieval`.
 //!
 //! By default it keeps its own data folder and Keychain item, beside the app's, so it never writes to the app's data;
 //! `--data <folder>` points it at another one (the app's own included, on purpose only).
 
 mod eval;
+mod retrieval;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -83,6 +84,12 @@ enum Command {
         only: Vec<String>,
         /// The folder with meetings.toml and questions.toml.
         #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/evals/agent"))]
+        suite: PathBuf,
+    },
+    /// Measure document search on the labelled retrieval set, with no model calls (needs `--data` on a scratch folder).
+    Retrieval {
+        /// The folder with documents/ and queries.toml.
+        #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/evals/retrieval"))]
         suite: PathBuf,
     },
 }
@@ -352,11 +359,26 @@ async fn run_eval(backend: &Backend, data: PathBuf, run: EvalRun, suite: &std::p
     Ok(())
 }
 
+/// Runs the retrieval set and writes its JSON beside the data.
+async fn run_retrieval(backend: &Backend, data: PathBuf, suite: &std::path::Path) -> Result<(), ApiError> {
+    let report = retrieval::run_retrieval(backend, &data, suite).await?;
+    let stamp = jiff::Timestamp::now().as_second();
+    let path = data.join(format!("retrieval-{stamp}.json"));
+    std::fs::write(&path, serde_json::to_string_pretty(&report).unwrap_or_default())
+        .map_err(|e| ApiError::new("io", e.to_string()))?;
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&report["overall"]).unwrap_or_default()
+    );
+    println!("report: {}", path.display());
+    Ok(())
+}
+
 async fn run_command(cli: Cli) -> Result<(), ApiError> {
-    if matches!(cli.command, Command::Eval { .. }) && cli.data.is_none() {
+    if matches!(cli.command, Command::Eval { .. } | Command::Retrieval { .. }) && cli.data.is_none() {
         return Err(ApiError::new(
             "invalid_input",
-            "eval writes meetings and chats: give it a scratch --data folder",
+            "evals write to their data folder: give it a scratch --data folder",
         ));
     }
     let data = cli.data.clone();
@@ -394,6 +416,7 @@ async fn run_command(cli: Cli) -> Result<(), ApiError> {
             };
             run_eval(&backend, data.unwrap_or_default(), run, &suite).await
         }
+        Command::Retrieval { suite } => run_retrieval(&backend, data.unwrap_or_default(), &suite).await,
     };
     backend.shutdown().await;
     result
