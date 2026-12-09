@@ -48,6 +48,10 @@ cap, dropped at -5 points). Every no-answer query now returns passages: phase 3 
 Phases 1–2 result: structure cuts and "Document › Section" headers kept: Recall@1 0.54 → 0.67, Recall within 1,000
 tokens 0.79 → 0.95, tokens for the top 5 2,018 → 530. Model-written headers (2b) skipped. Next: the reranker.
 
+Phase 3 result: Qwen3-Reranker 0.6B lifts Recall@1 0.67 → 0.85 and Recall@3 0.86 → 0.96 but takes about 3 s a search
+through llama-server; jina-reranker-v1-tiny is fast (107 ms) but worse than none. No reranker can say "nothing fits" on
+near-miss questions. Decision pending: ship without one, or build Qwen3 in-process with a smaller pool.
+
 ## Phase 1–3: each variant, run against the same queries on its own fresh data folder
 Gates, set before any work:
 | Variant | Kept only if |

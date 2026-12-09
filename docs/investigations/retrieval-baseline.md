@@ -73,3 +73,18 @@ A new measure, Recall within a token budget, compares variants fairly when passa
   its gate.
 - Limits: headings come from Markdown and text; a PDF or Word document arrives without heading marks, so its pieces are
   headed by the document's name only.
+
+## Phase 3 result: rerankers (measured through llama-server, `roci-cli retrieval --rerank`; not built into the app)
+Search's top 30 reordered by the reranker, on the structure-and-header index.
+
+| | Recall@1 | Recall@3 | Recall@3 keywords | MRR | Latency p50 |
+|---|---|---|---|---|---|
+| No reranker | 0.67 | 0.86 | 0.85 | 0.81 | 40 ms |
+| jina-reranker-v1-tiny-en, 33M, FP16 | 0.60 | 0.81 | 0.77 | 0.76 | 107 ms |
+| Qwen3-Reranker-0.6B, Q8_0 | **0.85** | **0.96** | **0.91** | **0.94** | 2,995 ms |
+
+- The tiny reranker is worse than no reranker: rejected.
+- Qwen3-Reranker clears the accuracy gate (its Recall@3 0.96 beats search's Recall@10) and fails the latency gate
+  (300 ms) tenfold in this setup (llama-server, 30 passages, untuned).
+- Neither can say "nothing fits": Qwen3 scores the least-bad passage of a near-miss question high (0–5% of absent
+  questions fall below any threshold from 0.01 to 0.5). Abstention needs another signal.

@@ -91,6 +91,9 @@ enum Command {
         /// The folder with documents/ and queries.toml.
         #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/evals/retrieval"))]
         suite: PathBuf,
+        /// A reranking llama-server (e.g. `http://127.0.0.1:9944`): search's top passages are reordered by it.
+        #[arg(long)]
+        rerank: Option<String>,
     },
 }
 
@@ -360,8 +363,13 @@ async fn run_eval(backend: &Backend, data: PathBuf, run: EvalRun, suite: &std::p
 }
 
 /// Runs the retrieval set and writes its JSON beside the data.
-async fn run_retrieval(backend: &Backend, data: PathBuf, suite: &std::path::Path) -> Result<(), ApiError> {
-    let report = retrieval::run_retrieval(backend, &data, suite).await?;
+async fn run_retrieval(
+    backend: &Backend,
+    data: PathBuf,
+    suite: &std::path::Path,
+    rerank: Option<&str>,
+) -> Result<(), ApiError> {
+    let report = retrieval::run_retrieval(backend, &data, suite, rerank).await?;
     let stamp = jiff::Timestamp::now().as_second();
     let path = data.join(format!("retrieval-{stamp}.json"));
     std::fs::write(&path, serde_json::to_string_pretty(&report).unwrap_or_default())
@@ -415,7 +423,9 @@ async fn run_command(cli: Cli) -> Result<(), ApiError> {
             };
             run_eval(&backend, data.unwrap_or_default(), run, &suite).await
         }
-        Command::Retrieval { suite } => run_retrieval(&backend, data.unwrap_or_default(), &suite).await,
+        Command::Retrieval { suite, rerank } => {
+            run_retrieval(&backend, data.unwrap_or_default(), &suite, rerank.as_deref()).await
+        }
     };
     backend.shutdown().await;
     result
