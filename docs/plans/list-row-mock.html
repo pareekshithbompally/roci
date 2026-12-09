@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>ListRow design v1</title><style>
+:root{--page:#FFFFFF;--sidebar:#F6F6F6;--raised:#FAFAFA;--layer2:#F2F2F2;--text1:#161616;--text2:#5C5C5C;--text3:#808080;--hair:rgba(0,0,0,.10);--hover:rgba(0,0,0,.04);--pressed:rgba(0,0,0,.08);--copper:#B4532A;--red:#E5484D}
+@media (prefers-color-scheme: dark){:root{--page:#161616;--sidebar:#080808;--raised:#242424;--layer2:#2E2E2E;--text1:#EFEFEF;--text2:#AEAEAE;--text3:#808080;--hair:rgba(255,255,255,.10);--hover:rgba(255,255,255,.06);--pressed:rgba(255,255,255,.10);--copper:#E39B4A;--red:#F17471}}
+*{box-sizing:border-box}body{margin:0;padding:32px;font:13px/17px -apple-system,"SF Pro Text",sans-serif;color:var(--text1);background:var(--sidebar);display:flex;flex-direction:column;gap:36px;align-items:center}
+h1.cap{font-size:12px;color:var(--text3);font-weight:500;margin:0 0 8px;letter-spacing:.02em;text-transform:uppercase}
+.panel{width:1000px;background:var(--page);border-radius:12px;box-shadow:0 0 0 .5px var(--hair),0 20px 50px rgba(0,0,0,.15);padding:14px 20px;position:relative}
+.cols{display:grid;gap:12px;padding:4px 10px 6px;font-size:11px;color:var(--text3);border-bottom:.5px solid var(--hair);margin-bottom:6px}
+.grp{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;padding:12px 10px 6px}
+.row{display:grid;gap:12px;align-items:start;padding:7px 10px;border-radius:6px;position:relative}.row.hov{background:var(--hover)}.row.sel{background:var(--pressed)}
+.lead{width:20px;height:20px;display:grid;place-items:center;margin-top:-1px}.tick{width:16px;height:16px;border-radius:50%;border:1.3px solid var(--text3)}.tick.on{background:var(--copper);border-color:var(--copper)}
+.pb{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--hair);display:grid;place-items:center;font-size:10px;color:var(--copper);margin-top:-4px}.pb.on{background:var(--copper);color:#fff;box-shadow:none}
+.ft{width:16px;height:20px;border-radius:3px;font-size:7px;color:#fff;display:grid;place-items:center;font-weight:700}
+.t{min-width:0}.title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.title.l2{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.title.all{white-space:normal}
+.title b{font-weight:600;background:color-mix(in srgb,var(--copper) 18%,transparent);border-radius:3px}
+.det{font-size:12px;color:var(--text2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f{font-size:12px;color:var(--text2);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.f.red{color:var(--red)}.f.l{text-align:left}
+.dots{color:var(--text2);width:20px;text-align:center;border-radius:4px}.dots.ghost{visibility:hidden}
+.dim .title{color:var(--text3);text-decoration:line-through}
+.prog{height:2px;background:var(--layer2);border-radius:1px;margin-top:7px}.prog i{display:block;height:2px;background:var(--copper);border-radius:1px}
+.facts{margin-top:10px;display:grid;grid-template-columns:110px 1fr;row-gap:4px;font-size:12px;max-width:420px}.facts span:nth-child(odd){color:var(--text2)}.facts span:nth-child(even){text-align:right}
+.player{display:flex;align-items:center;gap:10px;margin-top:10px}.player .s{flex:1;height:4px;background:var(--layer2);border-radius:2px}.player .s i{display:block;height:4px;width:30%;background:var(--copper);border-radius:2px}.player span{font-size:11px;color:var(--text2)}
+.src{font-size:12px;color:var(--text3);margin-top:4px}
+.menu{position:absolute;background:var(--raised);border-radius:8px;padding:5px;width:210px;box-shadow:0 0 0 .5px var(--hair),0 8px 24px rgba(0,0,0,.22);z-index:3;font-size:13px}
+.menu div{padding:3px 10px;border-radius:4px;display:flex;justify-content:space-between}.menu div.hi{background:var(--copper);color:#fff}.menu .sep{height:.5px;background:var(--hair);padding:0;margin:4px 6px}.menu .k{color:var(--text3)}.menu div.hi .k{color:#fff}.menu .red{color:var(--red)}
+.note{width:1000px;color:var(--text2);font-size:12px;line-height:18px}.note b{color:var(--text1)}
+code{font:12px ui-monospace,Menlo,monospace;background:var(--layer2);padding:1px 4px;border-radius:4px}
+pre{font:12px/18px ui-monospace,Menlo,monospace;background:var(--page);border-radius:12px;box-shadow:0 0 0 .5px var(--hair);padding:16px 20px;width:1000px;margin:0;color:var(--text1);overflow:auto}
+</style></head><body>
+<div><h1 class="cap">1 · To-dos: tick leading, two lines, facts on the right, ⋯ on hover — no loose buttons, no red</h1>
+<div class="panel">
+<div class="cols" style="grid-template-columns:20px 1fr 120px 110px 96px 20px"><span></span><span>To-do</span><span class="f">Due</span><span class="f l">Owner</span><span class="f">Meeting</span><span></span></div>
+<div class="grp">Today</div>
+<div class="row" style="grid-template-columns:20px 1fr 120px 110px 96px 20px"><span class="lead"><span class="tick"></span></span><div class="t"><div class="title l2">Project Pulse pilot go/no-go: confirm the three hospital sites and the consent flow</div></div><span class="f">5:00 PM 🔔</span><span class="f l">Asha</span><span class="f">Pulse sync</span><span class="dots ghost">⋯</span></div>
+<div class="row hov" style="grid-template-columns:20px 1fr 120px 110px 96px 20px"><span class="lead"><span class="tick"></span></span><div class="t"><div class="title">WLP Patient Support Program: send the revised call script to the vendor</div></div><span class="f red">Yesterday</span><span class="f l">Me</span><span class="f">WLP weekly</span><span class="dots">⋯</span></div>
+<div class="row sel" style="grid-template-columns:20px 1fr 120px 110px 96px 20px"><span class="lead"><span class="tick"></span></span><div class="t"><div class="title all">Project Pulse kickoff: share the measurement plan with the clinical team and agree the first-week targets before the steering call</div>
+<div class="facts"><span>Meeting</span><span>Project Pulse kickoff · Mon 7 Dec</span><span>Due</span><span>Fri 11 Dec, 3:00 PM</span><span>Reminder</span><span>Fri 11 Dec, 2:45 PM</span><span>Owner</span><span>Ben</span></div></div><span class="f">Fri 3:00 PM 🔔</span><span class="f l">Ben</span><span class="f">Pulse kickoff</span><span class="dots">⋯</span></div>
+<div class="menu" style="right:24px;top:238px"><div>Remind Me <span class="k">▸</span></div><div class="hi">Edit… <span class="k">⌘E</span></div><div>Open Meeting</div><div class="sep"></div><div>Copy <span class="k">⌘C</span></div><div class="sep"></div><div class="red">Delete… <span class="k">⌫</span></div></div>
+<div class="grp">Completed</div>
+<div class="row dim" style="grid-template-columns:20px 1fr 120px 110px 96px 20px"><span class="lead"><span class="tick on"></span></span><div class="t"><div class="title">Book the steering-call room</div></div><span class="f">Mon</span><span class="f l">Me</span><span class="f">Pulse sync</span><span class="dots ghost">⋯</span></div>
+</div></div>
+<p class="note"><b>Open</b> (third row, Return or a second click): the whole to-do, wrapped and selectable, then its facts as labelled rows. Nothing to press there: the ⋯ menu (and right-click) holds Remind Me ▸, Edit… ⌘E, Open Meeting, Copy, Delete… ⌫. The tick stays the row’s one control.</p>
+<div><h1 class="cap">2 · The same row as a recording (Gallery Audio): play leading, progress while playing, open shows the player</h1>
+<div class="panel">
+<div class="grp">Today</div>
+<div class="row" style="grid-template-columns:28px 1fr 64px 90px 20px"><span class="pb on">❚❚</span><div class="t"><div class="title l2">The speaker’s views on Kotlin: strongly supports exhaustive when expressions by default. When a new subtype or enum variant is added, they want the compiler to flag every place.</div><div class="prog"><i style="width:34%"></i></div></div><span class="f">0:44</span><span class="f">12:52 AM</span><span class="dots">⋯</span></div>
+<div class="row sel" style="grid-template-columns:28px 1fr 64px 90px 20px"><span class="pb">▶</span><div class="t"><div class="title all">I don’t have any specific information, memories, or personal data stored about you in my records.</div><div class="player"><span>↺15</span><span>▶</span><span>15↻</span><span>0:00</span><div class="s"><i style="width:0"></i></div><span>−0:19</span><span>1×</span></div><div class="src">From “Memory check” · Soprano 1.1</div></div><span class="f">0:19</span><span class="f">10:14 AM</span><span class="dots">⋯</span></div>
+</div></div>
+<div><h1 class="cap">3 · The same row for Knowledge and for a search: icon leading, matched words strong, a detail line</h1>
+<div class="panel">
+<div class="cols" style="grid-template-columns:16px 1fr 80px 48px 90px 70px 20px"><span></span><span>Name</span><span class="f l">Kind</span><span class="f">Pages</span><span class="f l">Added</span><span class="f l">State</span><span></span></div>
+<div class="row" style="grid-template-columns:16px 1fr 80px 48px 90px 70px 20px"><span class="ft" style="background:#E5484D">PDF</span><div class="t"><div class="title">Q3 <b>pricing</b> plan.pdf</div><div class="det">“…the <b>pricing</b> tiers move to usage-based billing in January…”</div></div><span class="f l">Document</span><span class="f">12</span><span class="f l">Today</span><span class="f l">Ready</span><span class="dots ghost">⋯</span></div>
+<div class="row hov" style="grid-template-columns:16px 1fr 80px 48px 90px 70px 20px"><span class="ft" style="background:#3E63DD">MD</span><div class="t"><div class="title">Sound to numbers.md</div></div><span class="f l">Note</span><span class="f">1</span><span class="f l">Yesterday</span><span class="f l">Ready</span><span class="dots">⋯</span></div>
+</div></div><div><h1 class="cap">4 · The API: every part is off until a modifier turns it on</h1>
+<pre>ListRow(todo.text)                              // the only required part
+    .leading { CheckCircle(isOn: todo.completed, action: toggle) }
+    .detail(hit.excerpt)                        // nil → no detail line
+    .lines(2)                                   // closed title lines; open shows all
+    .highlighting(hit.ranges)                   // matched words strong
+    .facts { Text(due); Text(owner); Text(meeting) }
+    .progress(playback.fraction)                // nil → no line
+    .dimmed(todo.completed)
+    .actions {                                  // ⋯ and right-click: one native menu
+        RemindMenu(todo)
+        Button("Edit…", action: edit).keyboardShortcut("e")
+        Divider()
+        Button("Delete…", role: .destructive, action: delete)
+    }
+    .open(isOpen) { ListRowFacts { ListRowFact("Meeting", meeting); ListRowFact("Due", due) } }
+
+ListPage(…, selection: $model.selectedId, open: $model.openId) { … }   // ↑↓, Return, click, second click
+    .onDeleteCommand { model.askDelete() }      // Delete key + Edit › Delete
+    .onCopyCommand { … }                        // ⌘C</pre></div></body></html>
