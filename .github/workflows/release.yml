@@ -20,9 +20,6 @@ jobs:
     permissions:
       contents: write # create the release
     env:
-      # Transition from the Tauri app: also publish latest.json, signed with the old updater key, so installed Tauri
-      # apps update to the native app. Set to "0" once installs have moved (docs/release.md).
-      TAURI_BRIDGE: "1"
       MIN_XCODE: "26"
     steps:
       - name: Checkout
@@ -64,6 +61,17 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
           echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
 
+      - name: Install SwiftLint
+        # Not on the runner image; the build's design lint needs it (scripts/audit-design.sh). Pinned, checksum-verified.
+        env:
+          SWIFTLINT_URL: https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip
+          SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/swiftlint.zip" "$SWIFTLINT_URL"
+          echo "$SWIFTLINT_SHA256  $RUNNER_TEMP/swiftlint.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
+
       - name: Build on-device engine (llama-server)
         run: scripts/build-llama-server.sh
 
@@ -99,9 +107,6 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
       - name: Create GitHub release
         env:
@@ -111,7 +116,7 @@ jobs:
           DIST: ${{ steps.release.outputs.dist }}
         run: |
           shopt -s nullglob
-          FILES=("$DIST"/*.dmg "$DIST"/*.app.tar.gz "$DIST"/appcast.xml "$DIST"/latest.json)
+          FILES=("$DIST"/*.dmg)
           ls -l "${FILES[@]}"
           gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$DISPLAY_NAME $TAG" --generate-notes

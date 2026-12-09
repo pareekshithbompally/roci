@@ -1,5 +1,8 @@
 # Handoff: release CI for the native Mac app
 
+> Superseded 2026-12-10 by `docs/release.md`: one user, so Sparkle, the Tauri bridge and the update archive were dropped;
+> a release is the notarized DMG alone. Kept for history.
+
 The release-workflow session wrote this file for the Phase 2 session. It owns only these files:
 `.github/workflows/release.yml`, `scripts/release-macos.sh`, `docs/release.md` and this file. Nothing else was edited.
 How to cut a release and the secrets: `docs/release.md`.

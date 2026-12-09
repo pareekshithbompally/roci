@@ -5,6 +5,7 @@
     <!-- Hardened Runtime access; Screen & System Audio Recording needs none (TCC prompts at use). -->
     <key>com.apple.security.device.audio-input</key>
     <true/>
+    <!-- EventKit: Calendar and Reminders both. -->
     <key>com.apple.security.personal-information.calendars</key>
     <true/>
     <!-- Apple Notes integration: Apple Events to com.apple.Notes (the user grants Automation per app). -->
