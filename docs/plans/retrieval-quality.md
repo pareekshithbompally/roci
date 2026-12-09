@@ -31,9 +31,15 @@ characters (about 2,500 tokens). Better ranking lets it return fewer, better pas
 Recall@5 0.52, and three defects in the shared hybrid search: the keyword leg needs every word (3 of 130 queries match;
 with OR, keyword-only Recall@5 is 0.90), one passage per document, and a hard vector floor.
 
-## Phase 0.5: fix the three defects, re-measure
-Keyword leg ORs its terms (BM25 ranks them); documents return passages (a few per document), not one; the floor is
-re-tuned on the eval, with absent queries as its check. Add a keyword-style form of each query.
+## Phase 0.5: fix the three defects, re-measure (best practice, sources below)
+| Piece | Change | Why |
+|---|---|---|
+| Keyword leg | Quote each term, drop a short list of function words ("what", "is", "the"), join with OR; BM25 ranks | AND over a whole question matches nothing; OR with BM25 is the standard pattern for natural-language queries |
+| Candidates | Each leg fetches a deeper pool (about 50) before fusion | Fusion needs room to agree; RRF is insensitive to its k (60 kept) |
+| Fusion | Reciprocal rank fusion, unchanged | Rank-based, so BM25 and vector scales never need calibrating; scores drift as the library grows |
+| Passages | Documents return passages, at most 2 per document, not one per document | The answer is often a document's second passage; a cap keeps one long document from crowding the rest |
+| Floor | The hard vector floor goes; noise is cut at the end instead (phase 3: reranker score plus "did any keyword match") | A fixed raw-score cutoff drifts and today still lets 12 of 20 no-answer queries through |
+| Eval | Add a keyword-style form of every query (as the agent writes them) and an abstention measure on absent queries | Both forms are real; an eval without unanswerable queries can't measure noise |
 
 ## Phase 1–3: each variant, run against the same queries on its own fresh data folder
 Gates, set before any work:
@@ -45,6 +51,19 @@ Gates, set before any work:
 | R | Recall@3 with R ≥ the baseline's Recall@8, p95 latency added ≤ 300 ms |
 
 Comparisons are paired over the same queries with 95% bootstrap intervals.
+
+Notes from the evidence:
+- S: the evidence for structure cuts is mixed; Markdown-aware splitting wins a few points with Qwen3-Embedding 0.6B,
+  fixed size stays a strong baseline. It stays gated, and it is free.
+- C: Anthropic measured top-20 retrieval failures down 35% with contextual embeddings, 49% adding contextual BM25, 67%
+  adding a reranker. The header goes into both the vector and the keyword index.
+- R: Qwen3-Reranker 0.6B scores each passage 0–1 (relevant about 0.99, unrelated under 0.01 in its examples).
+  llama.cpp's rerank endpoint takes `top_n` and has no threshold, so the cut is ours; some GGUF conversions return
+  near-zero scores on mainline llama.cpp, so the model file is checked first. Rerankers score the least-bad passage
+  high when nothing fits, so abstaining uses the score and whether any keyword matched, calibrated on absent queries.
+
+Sources: Elastic, hybrid retrieval and RRF; Anthropic, Contextual Retrieval; SQLite FTS5 hybrid practice; RAGit and
+chunking benchmarks; Qwen3-Reranker GGUF cards; "Towards Trustworthy Reranking" (arXiv 2402.12997).
 
 ## Phase 4: the agent eval, once
 The winning variant against the baseline on `roci-cli eval` (document questions added to the agent suite), Haiku, Sol
