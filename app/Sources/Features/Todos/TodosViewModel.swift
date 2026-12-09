@@ -39,8 +39,9 @@ public final class TodosViewModel {
     public var failure: String?
     /// Asked before it's deleted.
     public var deleting: TodoItem?
-    /// The ＋ form, open while it holds a draft.
-    public var draft: TodoDraft?
+    /// The ＋ form's fields; kept while the panel closes, so the form never reads a draft that's gone.
+    public var draft = TodoDraft()
+    private var formOpen = false
     public private(set) var isSaving = false
     /// The meetings the form can file a to-do under (id, title).
     public private(set) var meetings: [(id: String, title: String)] = []
@@ -76,10 +77,9 @@ public final class TodosViewModel {
 
     /// The ＋ panel is open (a binding for `floatingPanel`); opening it from the button starts a new to-do.
     public var isFormOpen: Bool {
-        get { draft != nil }
+        get { formOpen }
         set {
-            if newValue, draft == nil { startNew() }
-            if !newValue { draft = nil }
+            if newValue { startNew() } else { formOpen = false }
         }
     }
 
@@ -234,23 +234,25 @@ public final class TodosViewModel {
     /// Opens the ＋ form on a new to-do (filed under `meetingId` when given).
     public func startNew(meetingId: String? = nil) {
         draft = TodoDraft(meetingId: meetingId)
+        formOpen = true
         Task { await loadMeetings() }
     }
 
     /// Opens the ＋ form on `item`.
     public func startEdit(_ item: TodoItem) {
         draft = TodoDraft(item)
+        formOpen = true
         Task { await loadMeetings() }
     }
 
     /// Saves the draft; the form closes once it's saved, or stays with a note.
     public func saveDraft() async {
-        guard let draft, draft.canSave, !isSaving else { return }
+        guard formOpen, draft.canSave, !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
         do {
             try await client.saveTodo(draft.input(newId: UUID().uuidString))
-            self.draft = nil
+            formOpen = false
         } catch {
             failure = TodosCopy.saveFailed
         }

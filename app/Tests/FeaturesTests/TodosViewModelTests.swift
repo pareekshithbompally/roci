@@ -32,14 +32,14 @@ import Testing
         let model = TodosViewModel(client: client)
         await model.load()
         model.isFormOpen = true
-        #expect(model.draft?.canSave == false)
+        #expect(!model.draft.canSave)
         let day = try #require(Calendar.current.date(from: DateComponents(year: 2030, month: 1, day: 2, hour: 16)))
-        model.draft?.text = "  Book the demo  "
-        model.draft?.hasDate = true
-        model.draft?.hasTime = true
-        model.draft?.date = day
+        model.draft.text = "  Book the demo  "
+        model.draft.hasDate = true
+        model.draft.hasTime = true
+        model.draft.date = day
         await model.saveDraft()
-        #expect(model.draft == nil)
+        #expect(!model.isFormOpen)
         let saved = try #require(client.state.todos.values.first)
         #expect(saved.text == "Book the demo")
         #expect(saved.due == TodoDue(year: 2030, month: 1, day: 2, time: .init(hour: 16, minute: 0)))

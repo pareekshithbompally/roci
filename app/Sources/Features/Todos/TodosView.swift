@@ -15,13 +15,11 @@ public struct TodosView: View {
             .searchable(text: $model.query, placement: .toolbar, prompt: TodosCopy.search)
             .floatingPanel(
                 TodosCopy.newTodo, glyph: .symbol("plus"), isPresented: $model.isFormOpen,
-                barTitle: model.draft?.isNew == false ? TodosCopy.editTodo : TodosCopy.newTodo,
+                barTitle: model.draft.isNew ? TodosCopy.newTodo : TodosCopy.editTodo,
                 closeLabel: TodosCopy.close
             ) {
-                if let draft = Binding($model.draft) {
-                    TodoForm(draft: draft, meetings: model.meetings, isSaving: model.isSaving) {
-                        Task { await model.saveDraft() }
-                    }
+                TodoForm(draft: $model.draft, meetings: model.meetings, isSaving: model.isSaving) {
+                    Task { await model.saveDraft() }
                 }
             }
             .task { await model.load() }
