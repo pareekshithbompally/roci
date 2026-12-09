@@ -25,11 +25,14 @@ Everything is fictional: companies, products, places, people and IDs are invente
 id = "exact-01"
 kind = "exact"
 ask = "What amount is due on invoice INV-2291?"
+keywords = "INV-2291 amount due"
 
 [[query.answer]]
 doc = "kestrelline-billing-faq.md"
 span = "INV-2291 is due on 14 March for 4,820 credits"
 ```
+
+`keywords` is the agent-style form of each question: the 2–6 word query an AI agent would type into a document search tool, written from the question alone (IDs and names kept, no words from the answer). The eval runs both forms, so it measures whole questions and the short queries the agent actually sends.
 
 ## Kinds
 

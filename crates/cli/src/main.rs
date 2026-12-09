@@ -366,10 +366,9 @@ async fn run_retrieval(backend: &Backend, data: PathBuf, suite: &std::path::Path
     let path = data.join(format!("retrieval-{stamp}.json"));
     std::fs::write(&path, serde_json::to_string_pretty(&report).unwrap_or_default())
         .map_err(|e| ApiError::new("io", e.to_string()))?;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&report["overall"]).unwrap_or_default()
-    );
+    for form in ["questions", "keywords"] {
+        println!("{form}: {}", report[form]["overall"]);
+    }
     println!("report: {}", path.display());
     Ok(())
 }

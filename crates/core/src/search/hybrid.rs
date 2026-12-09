@@ -35,8 +35,7 @@ pub struct ChatSearchHit {
 }
 
 /// What to search: one kind of owner, the words, the query's vector (none: keywords only), how many to return; optionally
-/// only these owners, or only files kept in the library (then every matching piece, not just each owner's best), and the
-/// farthest a piece may be from the query and still match by meaning.
+/// only these owners, or only files kept in the library (then every matching piece, not just each owner's best).
 pub struct SearchQuery<'a> {
     pub kind: &'a str,
     pub text: &'a str,
@@ -44,11 +43,10 @@ pub struct SearchQuery<'a> {
     pub limit: usize,
     pub within: Option<&'a [String]>,
     pub library: bool,
-    pub max_distance: Option<f64>,
 }
 
 impl<'a> SearchQuery<'a> {
-    /// The best piece of each owner of `kind`, at any distance.
+    /// The best piece of each owner of `kind`.
     pub fn owners(kind: &'a str, text: &'a str, embedding: Option<&'a [f32]>, limit: usize) -> Self {
         Self {
             kind,
@@ -57,7 +55,6 @@ impl<'a> SearchQuery<'a> {
             limit,
             within: None,
             library: false,
-            max_distance: None,
         }
     }
 
@@ -85,8 +82,15 @@ pub const RRF_K: f64 = 60.0;
 const BM25_MAX_RANK: f64 = -0.5;
 /// Most owners one search returns (sqlite-vec's KNN takes at most 4096, after overfetch).
 const MAX_LIMIT: usize = 1000;
-/// Each leg fetches this many times the owners asked for, so fusion has room to agree.
+/// Each leg fetches this many times the owners asked for, and at least `MIN_POOL`, so fusion has room to agree.
 const OVERFETCH: usize = 3;
+const MIN_POOL: usize = 50;
+/// Words with nothing to match on (a question's "what is the"), left out of the keyword leg.
+const FILLER_WORDS: &[&str] = &[
+    "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "did", "do", "does", "for", "from", "has", "have",
+    "how", "i", "in", "is", "it", "its", "me", "my", "of", "on", "or", "our", "so", "that", "the", "their", "there",
+    "this", "to", "was", "we", "were", "what", "when", "where", "which", "who", "why", "will", "with", "you", "your",
+];
 
 /// Keyword leg: BM25 order within the owner kind (and owners, or the library), weak matches dropped.
 fn build_keyword_leg(q: &SearchQuery) -> String {
@@ -105,31 +109,21 @@ fn build_keyword_leg(q: &SearchQuery) -> String {
 }
 
 /// Vector leg: sqlite-vec's KNN within the kind's partition (the library's files only, when asked, inside the KNN); or,
-/// within some owners, exact distance over just their pieces (few, so cheap). A floor drops what isn't close enough.
+/// within some owners, exact distance over just their pieces (few, so cheap). No floor: a raw distance cutoff drifts
+/// with the model and the library, so fusion ranks and the end of the search judges relevance.
 fn build_vector_leg(q: &SearchQuery) -> String {
-    let near = if q.max_distance.is_some() {
-        "AND distance <= :max_distance"
-    } else {
-        ""
-    };
     if q.within.is_some() {
-        let near = if q.max_distance.is_some() {
-            "AND vec_distance_l2(v.embedding, :vector) <= :max_distance"
-        } else {
-            ""
-        };
-        return format!(
-            "SELECT v.chunk_id, row_number() OVER (ORDER BY vec_distance_l2(v.embedding, :vector)) AS rank
+        return "SELECT v.chunk_id, row_number() OVER (ORDER BY vec_distance_l2(v.embedding, :vector)) AS rank
              FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id
-             WHERE c.owner_kind = :kind AND c.owner_id IN (SELECT value FROM json_each(:within)) {near}
+             WHERE c.owner_kind = :kind AND c.owner_id IN (SELECT value FROM json_each(:within))
              ORDER BY vec_distance_l2(v.embedding, :vector) LIMIT :fetch"
-        );
+            .to_owned();
     }
     let library = if q.library { "AND kept = 1" } else { "" };
     format!(
         "SELECT chunk_id, row_number() OVER (ORDER BY distance) AS rank
          FROM vec_chunks
-         WHERE embedding MATCH :vector AND k = :fetch AND owner_kind = :kind {library} {near}"
+         WHERE embedding MATCH :vector AND k = :fetch AND owner_kind = :kind {library}"
     )
 }
 
@@ -154,7 +148,8 @@ fn build_fused_query(legs: &[String]) -> String {
     )
 }
 
-/// Each term quoted for FTS5 (operators stripped, in-word apostrophes and hyphens kept), all required.
+/// Each term worth matching quoted for FTS5 (operators stripped, in-word apostrophes and hyphens kept, filler words
+/// left out), any of them matching: BM25 ranks a piece by how many of them it holds and how rare they are.
 fn build_fts_words(query: &str) -> String {
     let cleaned: String = query
         .chars()
@@ -162,9 +157,10 @@ fn build_fts_words(query: &str) -> String {
         .collect();
     cleaned
         .split_whitespace()
+        .filter(|w| !FILLER_WORDS.contains(&w.to_lowercase().as_str()))
         .map(|w| format!("\"{w}\""))
         .collect::<Vec<_>>()
-        .join(" AND ")
+        .join(" OR ")
 }
 
 /// A vector as sqlite-vec stores it: little-endian f32s.
@@ -197,7 +193,7 @@ pub fn hybrid_search(conn: &Connection, q: &SearchQuery) -> Result<Vec<ChunkHit>
     let sql = build_fused_query(&legs);
     let within = q.within.map(serde_json::to_string).transpose()?;
     let vector = q.embedding.map(encode_vector);
-    let fetch = (q.limit.clamp(1, MAX_LIMIT) * OVERFETCH) as i64;
+    let fetch = (q.limit.clamp(1, MAX_LIMIT) * OVERFETCH).max(MIN_POOL) as i64;
     let bm25_max = if q.embedding.is_some() { BM25_MAX_RANK } else { f64::MAX };
     let named: Vec<(&str, &dyn rusqlite::ToSql)> = vec![
         (":words", &words),
@@ -207,7 +203,6 @@ pub fn hybrid_search(conn: &Connection, q: &SearchQuery) -> Result<Vec<ChunkHit>
         (":fetch", &fetch),
         (":vector", &vector),
         (":rrf_k", &RRF_K),
-        (":max_distance", &q.max_distance),
     ];
     let mut stmt = conn.prepare(&sql)?;
     // Only the parameters this query's legs use.

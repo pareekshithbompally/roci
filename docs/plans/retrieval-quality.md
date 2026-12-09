@@ -28,18 +28,22 @@ characters (about 2,500 tokens). Better ranking lets it return fewer, better pas
   ranking over text, which is what S, C and R change.
 
 ## Phase 0 result (docs/investigations/retrieval-baseline.md)
-Recall@5 0.52, and three defects in the shared hybrid search: the keyword leg needs every word (3 of 130 queries match;
-with OR, keyword-only Recall@5 is 0.90), one passage per document, and a hard vector floor.
+Recall@5 0.52, and two defects in the shared hybrid search: the keyword leg needs every word (3 of 130 queries match;
+with OR, keyword-only Recall@5 is 0.90), and a hard vector floor. (Documents already return passages, not one per
+document.)
 
-## Phase 0.5: fix the three defects, re-measure (best practice, sources below)
+## Phase 0.5: fix the two defects, re-measure (best practice, sources below)
 | Piece | Change | Why |
 |---|---|---|
 | Keyword leg | Quote each term, drop a short list of function words ("what", "is", "the"), join with OR; BM25 ranks | AND over a whole question matches nothing; OR with BM25 is the standard pattern for natural-language queries |
 | Candidates | Each leg fetches a deeper pool (about 50) before fusion | Fusion needs room to agree; RRF is insensitive to its k (60 kept) |
 | Fusion | Reciprocal rank fusion, unchanged | Rank-based, so BM25 and vector scales never need calibrating; scores drift as the library grows |
-| Passages | Documents return passages, at most 2 per document, not one per document | The answer is often a document's second passage; a cap keeps one long document from crowding the rest |
+| Passages | Library search already returns passages; measure a cap of 2 per document | A cap keeps one long document from crowding the rest; kept only if the numbers say so |
 | Floor | The hard vector floor goes; noise is cut at the end instead (phase 3: reranker score plus "did any keyword match") | A fixed raw-score cutoff drifts and today still lets 12 of 20 no-answer queries through |
 | Eval | Add a keyword-style form of every query (as the agent writes them) and an abstention measure on absent queries | Both forms are real; an eval without unanswerable queries can't measure noise |
+
+Result: Recall@5 0.52 → 0.93 on questions, 0.50 → 0.90 on keywords (A: OR keyword leg, B: no floor; C, a per-document
+cap, dropped at -5 points). Every no-answer query now returns passages: phase 3 handles it.
 
 ## Phase 1–3: each variant, run against the same queries on its own fresh data folder
 Gates, set before any work:

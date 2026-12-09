@@ -19,7 +19,7 @@ the `find` tool's own `search_documents`, top 10. No model calls.
 - Tokens the agent reads per search: 582.
 - Recall is flat from 3 to 10: search returns 1–3 passages, never more.
 
-## Why: three defects in the shared hybrid search (`core/search/hybrid.rs`, `index.rs`)
+## Why: two defects (a third suspected, then ruled out) in the shared hybrid search (`core/search/hybrid.rs`, `index.rs`)
 They hit meetings and chats as well as documents.
 
 1. **The keyword leg needs every word.** `build_fts_words` joins every term with AND, so a passage must contain all the
@@ -28,16 +28,31 @@ They hit meetings and chats as well as documents.
    - OR (BM25 ranks by term weight, as BM25 is meant to be used): 130 of 130 match; keyword-only Recall@5 is **0.90**.
 
    Search today runs on its vector leg alone.
-2. **One passage per document.** `keep_best_per_owner` keeps each document's top passage only. Documents average 2.4
-   passages here (far more for real ones), so an answer in a document's second passage is lost. This fits pronoun (0.25)
-   and section (0.60).
+2. ~~One passage per document.~~ Corrected on a closer read: a library-wide document search is in passages mode
+   (`SearchQuery::passages`), so it already returns every matching passage; one-per-owner applies to meetings and chats.
+   Recall is flat past 3 because the AND keyword leg and the vector floor leave only 1–3 passages.
 3. **A hard vector floor.** `DOCUMENT_MIN_SIMILARITY` 0.5 drops relevant passages below it, and does not stop absent
    queries (12 of 20 still return passages).
 
 ## What it means for the plan
-- Fix the three defects first (phase 0.5), then re-measure. Structure cuts, contextual passages and the reranker are
+- Fix the two defects first (phase 0.5), then re-measure. Structure cuts, contextual passages and the reranker are
   measured on top of a search that works.
 - Fixing recall makes search return its full 5 passages (about 2,500 tokens, from 582). The reranker's job, sending
   only the best 3, becomes the cost lever.
 - The eval asks whole questions; the agent writes its own `find` queries, usually keywords. Add a keyword-style form
   of each query so both are measured.
+
+## Phase 0.5 result (same eval, two forms: the whole question, and the keywords the agent sends)
+| Search | Form | Recall@1 | Recall@3 | Recall@5 | Recall@10 | MRR | Tokens per search | No-answer queries returning passages |
+|---|---|---|---|---|---|---|---|---|
+| Before | question | 0.40 | 0.52 | 0.52 | 0.52 | 0.49 | 582 | 12/20 |
+| Before | keywords | 0.46 | 0.50 | 0.50 | 0.50 | 0.52 | 475 | 11/20 |
+| A: keyword leg ORs meaningful words, pool of 50 | question | 0.52 | 0.83 | 0.90 | 0.94 | 0.72 | 2,005 | 19/20 |
+| A + B: no vector floor (kept) | question | 0.54 | 0.85 | **0.93** | 0.98 | 0.74 | 2,017 | 20/20 |
+| A + B (kept) | keywords | 0.50 | 0.80 | **0.90** | 0.97 | 0.70 | 2,025 | 20/20 |
+| A + B + C: at most 2 passages per document (dropped) | question | 0.54 | 0.83 | 0.88 | 0.91 | 0.72 | 2,010 | 20/20 |
+
+- Kept A and B; dropped C (it cost 5 points: the answer is often a document's third passage).
+- Latency p95 33–45 ms. Core, AI and API tests pass (614).
+- Open, for phase 3: every no-answer query now returns passages, and the agent reads about 2,000 tokens per search.
+  The reranker's top 3 and its no-answer check address both.

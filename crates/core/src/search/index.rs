@@ -78,10 +78,6 @@ pub struct FileHit {
 /// Statuses whose transcript isn't in yet.
 const WAITING: [&str; 3] = ["recording", "captured", "transcribing"];
 
-/// How alike a passage must be to the question to match it by meaning (cosine, 0–1); a weaker one is no match, so an
-/// answer never cites a page that isn't about the question. Tuned on real documents.
-const DOCUMENT_MIN_SIMILARITY: f64 = 0.5;
-
 // ── Pieces and vectors ──
 
 /// A piece's vector, with its owner and (a file's) whether it is kept in the library, for filtered nearest-neighbour search;
@@ -397,7 +393,7 @@ fn list_files_at(conn: &Connection, paths: &[String]) -> Result<Vec<String>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Documents' passages matching `query` (by meaning, above a floor, when `embedding` is given; by words always), best
+/// Documents' passages matching `query` (by meaning when `embedding` is given, by words always), best
 /// first, each with its page: within the files at `paths`, or the whole library.
 pub fn search_files(
     conn: &Connection,
@@ -410,11 +406,9 @@ pub fn search_files(
     if ids.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    let max_distance = Some((2.0 * (1.0 - DOCUMENT_MIN_SIMILARITY)).sqrt());
     let q = SearchQuery {
         within: ids.as_deref(),
         library: ids.is_none(),
-        max_distance,
         ..SearchQuery::owners(ItemKind::File.index_kind(), query, embedding, limit)
     };
     let hits = hybrid_search(conn, &q)?;
@@ -563,8 +557,8 @@ mod tests {
                 let library = search_files(conn, "who runs it", Some(&question), 5, None).unwrap();
                 assert_eq!(
                     library.iter().map(|h| (h.name.as_str(), h.page)).collect::<Vec<_>>(),
-                    vec![("Q3 pricing.pdf", Some(3))],
-                    "the far page and the attachment are no match"
+                    vec![("Q3 pricing.pdf", Some(3)), ("Q3 pricing.pdf", Some(1))],
+                    "the close page first, the far one after; the attachment isn't in the library"
                 );
                 let attached =
                     search_files(conn, "who runs it", Some(&question), 5, Some(&["assets/att.pdf".into()])).unwrap();

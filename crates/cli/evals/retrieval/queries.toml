@@ -2,6 +2,7 @@
 id = "exact-01"
 kind = "exact"
 ask = "What amount is due on invoice INV-2291?"
+keywords = "INV-2291 amount due"
 
 [[query.answer]]
 doc = "kestrelline-billing-faq.md"
@@ -11,6 +12,7 @@ span = "INV-2291 is due on 14 March for 4,820 credits"
 id = "exact-02"
 kind = "exact"
 ask = "What is the total on Kestrelline invoice INV-2304?"
+keywords = "Kestrelline invoice INV-2304 total"
 
 [[query.answer]]
 doc = "kestrelline-billing-faq.md"
@@ -20,6 +22,7 @@ span = "INV-2304 is a quarterly invoice for 12,650 credits"
 id = "exact-03"
 kind = "exact"
 ask = "Why was credit note CRN-0187 issued and for how much?"
+keywords = "credit note CRN-0187"
 
 [[query.answer]]
 doc = "kestrelline-billing-faq.md"
@@ -29,6 +32,7 @@ span = "CRN-0187 is a credit note for 310 credits issued after a meter misread"
 id = "exact-04"
 kind = "exact"
 ask = "What is the trade price of SKU-AX-17?"
+keywords = "SKU-AX-17 trade price"
 
 [[query.answer]]
 doc = "tallowmere-sku-catalogue.md"
@@ -38,6 +42,7 @@ span = "| SKU-AX-17 | Stormfold 4 expedition tent | 312.00 | 2 | 4.6 kg |"
 id = "exact-05"
 kind = "exact"
 ask = "What product is SKU-AX-09 and is it still sold?"
+keywords = "SKU-AX-09 product"
 
 [[query.answer]]
 doc = "tallowmere-sku-catalogue.md"
@@ -47,6 +52,7 @@ span = "SKU-AX-09 (Ridgeline 1 tent) and SKU-CK-05 (folding grill) are discontin
 id = "exact-06"
 kind = "exact"
 ask = "Under RFC-0442, what happens when a plugin returns an invalid output?"
+keywords = "RFC-0442 plugin invalid output"
 
 [[query.answer]]
 doc = "rfc-0442-typed-plugin-io.md"
@@ -56,6 +62,7 @@ span = "an invalid output fails the task with error code PLG-422"
 id = "exact-07"
 kind = "exact"
 ask = "What does error E-3107 mean on the payments gateway?"
+keywords = "E-3107 payments gateway error"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -65,6 +72,7 @@ span = "| E-3107 | Settlement batch timeout | Split the batch by acquirer and re
 id = "exact-08"
 kind = "exact"
 ask = "What is the first action for error code E-2204?"
+keywords = "error code E-2204 first action"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -74,6 +82,7 @@ span = "| E-2204 | Token vault unreachable | Fail over to the secondary vault cl
 id = "exact-09"
 kind = "exact"
 ask = "How do I fix error E-4402?"
+keywords = "error E-4402 fix"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -83,6 +92,7 @@ span = "| E-4402 | Webhook signing key expired | Rotate the signing key from the
 id = "exact-10"
 kind = "exact"
 ask = "On what date was MSA-7731 made?"
+keywords = "MSA-7731 date"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -92,6 +102,7 @@ span = "This Master Services Agreement, reference MSA-7731, is made on 3 Novembe
 id = "exact-11"
 kind = "exact"
 ask = "What is known issue ORV-1301?"
+keywords = "known issue ORV-1301"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -101,6 +112,7 @@ span = "the dependency graph view in the web interface does not render graphs la
 id = "exact-12"
 kind = "exact"
 ask = "When will ORV-1308 be fixed?"
+keywords = "ORV-1308 fix"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -110,6 +122,7 @@ span = "ORV-1308: Backfills that span a daylight-saving change may start one run
 id = "exact-13"
 kind = "exact"
 ask = "What severity is advisory OSA-2026-014?"
+keywords = "advisory OSA-2026-014 severity"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -119,6 +132,7 @@ span = "| OSA-2026-014 | High | Workflow export could include secret values in p
 id = "exact-14"
 kind = "exact"
 ask = "What is the current part number for legacy part DV-91-2210?"
+keywords = "legacy part DV-91-2210"
 
 [[query.answer]]
 doc = "dovecote-part-number-crossref.md"
@@ -128,6 +142,7 @@ span = "| DV-91-2210 | PN-40231 | Dual-path sensor set | Vantor X2 |"
 id = "exact-15"
 kind = "exact"
 ask = "When is coupling pad CP-110 recommended?"
+keywords = "coupling pad CP-110 recommended"
 
 [[query.answer]]
 doc = "vantor-x1-spec-sheet.md"
@@ -137,6 +152,7 @@ span = "Dovecote Instruments recommends the long-life coupling pad, part number 
 id = "exact-16"
 kind = "exact"
 ask = "What is the VX2-400-EX variant certified for?"
+keywords = "VX2-400-EX certified"
 
 [[query.answer]]
 doc = "vantor-x2-spec-sheet.md"
@@ -146,6 +162,7 @@ span = "Certified for use in Zone 2 explosive atmospheres with the VX2-400-EX va
 id = "exact-17"
 kind = "exact"
 ask = "Which serial numbers does recall RC-2026-031 cover?"
+keywords = "recall RC-2026-031 serial numbers"
 
 [[query.answer]]
 doc = "thermacrest-combi-oven-recall.md"
@@ -155,6 +172,7 @@ span = "CO-6 combi ovens with serial numbers from TC6-24000 to TC6-25999"
 id = "exact-18"
 kind = "exact"
 ask = "Under the policy with insurance reference FW-TRV-2026-41, how early is the security briefing needed?"
+keywords = "FW-TRV-2026-41 security briefing"
 
 [[query.answer]]
 doc = "ferrowind-travel-policy-2026.md"
@@ -164,6 +182,7 @@ span = "Trips to destinations on the travel advisory list need a security briefi
 id = "exact-19"
 kind = "exact"
 ask = "Does expense code EXP-310 need pre-approval?"
+keywords = "EXP-310 pre-approval"
 
 [[query.answer]]
 doc = "helixa-expense-codes-quickref.md"
@@ -173,6 +192,7 @@ span = "| EXP-310 | Home-office equipment | Yes |"
 id = "exact-20"
 kind = "exact"
 ask = "When did policy DRP-012 take effect?"
+keywords = "policy DRP-012 take effect"
 
 [[query.answer]]
 doc = "quillon-data-retention-policy.md"
@@ -182,6 +202,7 @@ span = "Policy number DRP-012, version 4, effective 1 July 2026."
 id = "exact-21"
 kind = "exact"
 ask = "What is part PN-30552?"
+keywords = "part PN-30552"
 
 [[query.answer]]
 doc = "dovecote-part-number-crossref.md"
@@ -191,6 +212,7 @@ span = "| DV-77-0305 | PN-30552 | Four-electrode probe head | Halden probe |"
 id = "exact-22"
 kind = "exact"
 ask = "What response time does a SEV-3 incident require?"
+keywords = "SEV-3 incident response time"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -200,6 +222,7 @@ span = "| SEV-3 | Webhook delays over 10 minutes, or a single merchant affected 
 id = "exact-23"
 kind = "exact"
 ask = "How high can scheduler.max_parallel be set?"
+keywords = "scheduler.max_parallel maximum"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -209,6 +232,7 @@ span = "The limit can be changed with the `scheduler.max_parallel` setting up to
 id = "exact-24"
 kind = "exact"
 ask = "Which pipe sizes does mounting kit MR-X2-B fit?"
+keywords = "MR-X2-B mounting kit pipe sizes"
 
 [[query.answer]]
 doc = "vantor-x2-spec-sheet.md"
@@ -218,6 +242,7 @@ span = "| Mounting rail kit, 300 to 1,200 mm pipes | MR-X2-B |"
 id = "exact-25"
 kind = "exact"
 ask = "How long does HLX-Guest access last?"
+keywords = "HLX-Guest access duration"
 
 [[query.answer]]
 doc = "helixa-office-wifi-guide.md"
@@ -227,6 +252,7 @@ span = "Guest access lasts 8 hours from first connection and is limited to 20 Mb
 id = "paraphrase-01"
 kind = "paraphrase"
 ask = "How many days off does a full-timer at Helixa get each year?"
+keywords = "Helixa full-timer days off year"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -236,6 +262,7 @@ span = "Full-time employees receive 26 days of annual leave each year in additio
 id = "paraphrase-02"
 kind = "paraphrase"
 ask = "How long can a Helixa staff member be off ill before they need a doctor's note?"
+keywords = "Helixa sick leave doctor's note"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -245,6 +272,7 @@ span = "Employees can be absent for up to 3 consecutive calendar days without a 
 id = "paraphrase-03"
 kind = "paraphrase"
 ask = "On which day of the month do Helixa staff get their wages?"
+keywords = "Helixa wages payment day"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -254,6 +282,7 @@ span = "Salaries are paid on the 25th of each month"
 id = "paraphrase-04"
 kind = "paraphrase"
 ask = "How big can a single message be before the Corvane intake service refuses it?"
+keywords = "Corvane intake service message size"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -263,6 +292,7 @@ span = "The ingestion gateway rejects events larger than 256 KB with status code
 id = "paraphrase-05"
 kind = "paraphrase"
 ask = "For how long does Corvane reuse the answer to a repeated SQL request?"
+keywords = "Corvane repeated SQL request reuse"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -272,6 +302,7 @@ span = "Results of identical queries are cached for 15 minutes."
 id = "paraphrase-06"
 kind = "paraphrase"
 ask = "How much data could Corvane lose, and how long would it be down, if a whole data centre area failed?"
+keywords = "Corvane data centre area failure"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -281,6 +312,7 @@ span = "The recovery point objective is 15 minutes and the recovery time objecti
 id = "paraphrase-07"
 kind = "paraphrase"
 ask = "How many lorries and trailers did Brightmoor own at the close of 2025?"
+keywords = "Brightmoor lorries trailers 2025"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -290,6 +322,7 @@ span = "The group ended the year with 1,140 tractor units and 2,310 trailers."
 id = "paraphrase-08"
 kind = "paraphrase"
 ask = "What total payout per share did Brightmoor shareholders get for 2025?"
+keywords = "Brightmoor 2025 payout per share"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -299,6 +332,7 @@ span = "bringing the full-year dividend to 6.8 pence"
 id = "paraphrase-09"
 kind = "paraphrase"
 ask = "Who will take over from Hollis Ambery at Brightmoor?"
+keywords = "Hollis Ambery take over Brightmoor"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -308,6 +342,7 @@ span = "the board has nominated Petra Lindqvale as my successor"
 id = "paraphrase-10"
 kind = "paraphrase"
 ask = "By what time must Quillon's nightly merchant payout run be done for the bank?"
+keywords = "Quillon nightly merchant payout bank"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -317,6 +352,7 @@ span = "The settlement batch must finish before the bank cut-off at 04:30 UTC."
 id = "paraphrase-11"
 kind = "paraphrase"
 ask = "How long does reverting a faulty Quillon gateway release take?"
+keywords = "Quillon gateway release revert time"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -326,6 +362,7 @@ span = "a rollback takes about 6 minutes"
 id = "paraphrase-12"
 kind = "paraphrase"
 ask = "How soon after a major Quillon outage must the write-up be done?"
+keywords = "Quillon major outage write-up"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -335,6 +372,7 @@ span = "Every SEV-1 and SEV-2 needs a written review within 5 working days."
 id = "paraphrase-13"
 kind = "paraphrase"
 ask = "What does Brightmoor pay Tessaly every month for hosting?"
+keywords = "Brightmoor pays Tessaly hosting month"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -344,6 +382,7 @@ span = "The monthly fee for the Services is £46,500, payable monthly in advance
 id = "paraphrase-14"
 kind = "paraphrase"
 ask = "How fast must Tessaly tell Brightmoor about a breach involving its data?"
+keywords = "Tessaly breach notification Brightmoor"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -353,6 +392,7 @@ span = "in any case within 24 hours of becoming aware of it"
 id = "paraphrase-15"
 kind = "paraphrase"
 ask = "How much professional negligence cover must Tessaly carry for each claim?"
+keywords = "Tessaly professional negligence cover"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -362,6 +402,7 @@ span = "professional indemnity insurance of at least £5,000,000 per claim"
 id = "paraphrase-16"
 kind = "paraphrase"
 ask = "Which older Orvanta versions can go straight to 3.0 without a stepping stone?"
+keywords = "Orvanta 3.0 direct upgrade versions"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -371,6 +412,7 @@ span = "This release can be installed directly over 2.8.x and 2.9.x."
 id = "paraphrase-17"
 kind = "paraphrase"
 ask = "How long did the Orvanta 3.0 database upgrade take on a large test install?"
+keywords = "Orvanta 3.0 database upgrade duration"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -380,6 +422,7 @@ span = "On a reference installation with 40 million historical runs, the migrati
 id = "paraphrase-18"
 kind = "paraphrase"
 ask = "How soon do European Pellwick shoppers get their money back once their parcel arrives back?"
+keywords = "Pellwick EU refund timing"
 
 [[query.answer]]
 doc = "pellwick-returns-policy-eu.md"
@@ -389,6 +432,7 @@ span = "Refunds are issued to the original payment method within 14 days of us r
 id = "paraphrase-19"
 kind = "paraphrase"
 ask = "What percentage is kept back when an American customer sends back furniture they took out of the box?"
+keywords = "Pellwick US furniture return unboxed"
 
 [[query.answer]]
 doc = "pellwick-returns-policy-us.md"
@@ -398,6 +442,7 @@ span = "A restocking fee of 15 percent applies to returned furniture that has be
 id = "paraphrase-20"
 kind = "paraphrase"
 ask = "How much does the basic X1 meter cost?"
+keywords = "basic X1 meter cost"
 
 [[query.answer]]
 doc = "vantor-x1-spec-sheet.md"
@@ -407,6 +452,7 @@ span = "List price for the standard configuration VX1-200-S is €1,890."
 id = "paraphrase-21"
 kind = "paraphrase"
 ask = "For how long is the X2 covered against defects after it ships?"
+keywords = "X2 defects coverage period"
 
 [[query.answer]]
 doc = "vantor-x2-spec-sheet.md"
@@ -416,6 +462,7 @@ span = "The X2 has a 3-year warranty from the date of shipment."
 id = "paraphrase-22"
 kind = "paraphrase"
 ask = "How many days after a Kestrelline bill is dated do I have to pay it?"
+keywords = "Kestrelline bill payment days"
 
 [[query.answer]]
 doc = "kestrelline-billing-faq.md"
@@ -425,6 +472,7 @@ span = "Invoices are due 21 days after the invoice date."
 id = "paraphrase-23"
 kind = "paraphrase"
 ask = "If a top-tier Kestrelline customer loses power, how fast is a technician sent out?"
+keywords = "Kestrelline top-tier power loss technician"
 
 [[query.answer]]
 doc = "kestrelline-support-sla.md"
@@ -434,6 +482,7 @@ span = "An engineer is dispatched within 4 hours for Standard and Plus customers
 id = "paraphrase-24"
 kind = "paraphrase"
 ask = "What makes the Halden sensor readings creep upward over time?"
+keywords = "Halden sensor readings creep upward"
 
 [[query.answer]]
 doc = "halden-probe-drift-research-note.md"
@@ -443,6 +492,7 @@ span = "Inspection of the electrodes showed a thin biofilm on the uncleaned prob
 id = "paraphrase-25"
 kind = "paraphrase"
 ask = "How much additional funding did the Lanternfish steering group sign off?"
+keywords = "Lanternfish steering group additional funding"
 
 [[query.answer]]
 doc = "lanternfish-steering-notes-q3.md"
@@ -452,6 +502,7 @@ span = "The committee approved a budget increase of £220,000, to be funded from
 id = "paraphrase-26"
 kind = "paraphrase"
 ask = "How long does Quillon hold on to recorded support phone conversations?"
+keywords = "Quillon recorded support phone conversations"
 
 [[query.answer]]
 doc = "quillon-data-retention-policy.md"
@@ -461,6 +512,7 @@ span = "Call recordings are kept for 12 months."
 id = "paraphrase-27"
 kind = "paraphrase"
 ask = "Where should people gather when the Marlow fire bell sounds?"
+keywords = "Marlow fire bell gather"
 
 [[query.answer]]
 doc = "brightmoor-marlow-depot-safety.md"
@@ -470,6 +522,7 @@ span = "go to assembly point B in the staff car park"
 id = "paraphrase-28"
 kind = "paraphrase"
 ask = "What does a yearly car park pass cost at the Holbridge office?"
+keywords = "Holbridge office yearly car park pass"
 
 [[query.answer]]
 doc = "holbridge-parking-permits-faq.md"
@@ -479,6 +532,7 @@ span = "An annual permit costs £240, deducted from salary in twelve monthly ins
 id = "paraphrase-29"
 kind = "paraphrase"
 ask = "When can a newly hired Corvane engineer carry the pager as the main responder?"
+keywords = "Corvane newly hired engineer pager"
 
 [[query.answer]]
 doc = "corvane-engineering-onboarding.md"
@@ -488,6 +542,7 @@ span = "New engineers join the on-call rotation as secondary after 8 weeks and a
 id = "paraphrase-30"
 kind = "paraphrase"
 ask = "Which cooking function can kitchens keep using on the Thermacrest oven before it is fixed?"
+keywords = "Thermacrest oven cooking function usable"
 
 [[query.answer]]
 doc = "thermacrest-combi-oven-recall.md"
@@ -497,6 +552,7 @@ span = "Dry-heat convection mode is safe to use until the repair is done."
 id = "section-01"
 kind = "section"
 ask = "In the Helixa handbook's expenses section, what is the limit for a claim without pre-approval?"
+keywords = "Helixa expenses claim limit pre-approval"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -506,6 +562,7 @@ span = "The per-claim limit for expenses without pre-approval is €250."
 id = "section-02"
 kind = "section"
 ask = "Under travel in the Helixa handbook, what is the hotel limit in a standard city?"
+keywords = "Helixa travel hotel limit standard city"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -515,6 +572,7 @@ span = "The nightly hotel limit is €180 in standard cities and €240 in high-
 id = "section-03"
 kind = "section"
 ask = "In the Helixa handbook's equipment and IT section, what is the limit for home-office equipment?"
+keywords = "Helixa home-office equipment limit"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -524,6 +582,7 @@ span = "The home-office equipment limit is €600 per employee, available once e
 id = "section-04"
 kind = "section"
 ask = "Under gifts and hospitality in the Helixa handbook, what is the limit for accepting a single gift?"
+keywords = "Helixa gifts hospitality single gift limit"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -533,6 +592,7 @@ span = "The limit for accepting a single gift is €150"
 id = "section-05"
 kind = "section"
 ask = "In the Helixa expenses rules, what monthly card limit applies to managers?"
+keywords = "Helixa managers monthly card limit"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -542,6 +602,7 @@ span = "Corporate cards carry a monthly limit of €3,000 for individual contrib
 id = "section-06"
 kind = "section"
 ask = "In the transaction data section of Quillon's retention policy, what is the retention period?"
+keywords = "Quillon retention transaction data"
 
 [[query.answer]]
 doc = "quillon-data-retention-policy.md"
@@ -551,6 +612,7 @@ span = "Authorisation and settlement records are kept for 7 years from the date 
 id = "section-07"
 kind = "section"
 ask = "Under card data in Quillon's retention policy, how long is a token kept after its last use?"
+keywords = "Quillon retention card token last use"
 
 [[query.answer]]
 doc = "quillon-data-retention-policy.md"
@@ -560,6 +622,7 @@ span = "for a maximum of 13 months after the last transaction using that token"
 id = "section-08"
 kind = "section"
 ask = "In the merchant data section of the retention policy, what is the retention period?"
+keywords = "retention policy merchant data"
 
 [[query.answer]]
 doc = "quillon-data-retention-policy.md"
@@ -569,6 +632,7 @@ span = "Merchant onboarding records, including identity checks, are kept for 5 y
 id = "section-09"
 kind = "section"
 ask = "Under logs and monitoring in the retention policy, how long are security logs kept?"
+keywords = "retention security logs"
 
 [[query.answer]]
 doc = "quillon-data-retention-policy.md"
@@ -578,6 +642,7 @@ span = "Security logs, including access and authentication logs, are kept for 2 
 id = "section-10"
 kind = "section"
 ask = "In the employee data section of Quillon's retention policy, how long are rejected job applications kept?"
+keywords = "Quillon retention rejected job applications"
 
 [[query.answer]]
 doc = "quillon-data-retention-policy.md"
@@ -587,6 +652,7 @@ span = "Unsuccessful job applications are kept for 6 months after the recruitmen
 id = "section-11"
 kind = "section"
 ask = "In the Tessaly agreement's renewal clause, what notice is needed to stop automatic renewal?"
+keywords = "Tessaly renewal notice"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -596,6 +662,7 @@ span = "Either party may stop automatic renewal by giving written notice at leas
 id = "section-12"
 kind = "section"
 ask = "Under the price changes clause of the Tessaly agreement, how much notice must the Supplier give?"
+keywords = "Tessaly price changes notice"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -605,6 +672,7 @@ span = "The Supplier must give at least 60 days' written notice of any price cha
 id = "section-13"
 kind = "section"
 ask = "In the termination section of the Tessaly agreement, what notice does the Customer need to terminate for convenience?"
+keywords = "Tessaly termination for convenience notice"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -614,6 +682,7 @@ span = "by giving at least 180 days' written notice and paying an early terminat
 id = "section-14"
 kind = "section"
 ask = "In the subcontracting clause of the Tessaly agreement, how much notice is required?"
+keywords = "Tessaly subcontracting notice"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -623,6 +692,7 @@ span = "The Supplier must give at least 30 days' notice before adding a new subc
 id = "section-15"
 kind = "section"
 ask = "In the security section of the Corvane architecture, how long is the audit log kept?"
+keywords = "Corvane security audit log retention"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -632,6 +702,7 @@ span = "Every query, export and permission change is written to the audit log, w
 id = "section-16"
 kind = "section"
 ask = "In Corvane's query engine section, what is the timeout for scheduled queries?"
+keywords = "Corvane scheduled queries timeout"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -641,6 +712,7 @@ span = "Interactive queries time out after 300 seconds. Scheduled queries time o
 id = "section-17"
 kind = "section"
 ask = "Under resolution times in the Kestrelline service levels, how fast are meter faults fixed for Plus customers?"
+keywords = "Kestrelline Plus meter fault resolution"
 
 [[query.answer]]
 doc = "kestrelline-support-sla.md"
@@ -650,6 +722,7 @@ span = "Meter faults are resolved within 10 working days for Standard and Plus, 
 id = "section-18"
 kind = "section"
 ask = "Under service credits in the Kestrelline service levels, what does a missed emergency dispatch earn?"
+keywords = "Kestrelline service credits missed emergency dispatch"
 
 [[query.answer]]
 doc = "kestrelline-support-sla.md"
@@ -659,6 +732,7 @@ span = "Missed emergency dispatch targets earn 100 credits each, with no annual 
 id = "section-19"
 kind = "section"
 ask = "In the Marlow speed limits section, how fast may forklifts go in the chilled chamber?"
+keywords = "Marlow forklifts speed chilled chamber"
 
 [[query.answer]]
 doc = "brightmoor-marlow-depot-safety.md"
@@ -668,6 +742,7 @@ span = "Forklift trucks in the chilled chamber: 5 km/h."
 id = "section-20"
 kind = "section"
 ask = "In the maintenance section of the Quillon runbook, when are the yearly change freezes?"
+keywords = "Quillon runbook yearly change freezes"
 
 [[query.answer]]
 doc = "quillon-incident-runbook.md"
@@ -677,6 +752,7 @@ span = "A full change freeze applies from 25 November to 2 December each year to
 id = "pronoun-01"
 kind = "pronoun"
 ask = "What are Helixa Systems' core hours on a Friday?"
+keywords = "Helixa Systems Friday core hours"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -686,6 +762,7 @@ span = "Core hours are 10:00 to 15:00 local time, Monday to Thursday, and 10:00 
 id = "pronoun-02"
 kind = "pronoun"
 ask = "When does Helixa Systems close over the year end?"
+keywords = "Helixa Systems year end closure"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -695,6 +772,7 @@ span = "The company closes between 24 December and 1 January"
 id = "pronoun-03"
 kind = "pronoun"
 ask = "For how many sick days does Helixa Systems pay full salary?"
+keywords = "Helixa Systems full salary sick days"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -704,6 +782,7 @@ span = "The company pays full salary for the first 30 sick days in a rolling 12-
 id = "pronoun-04"
 kind = "pronoun"
 ask = "When does Helixa Systems run its mentoring programme?"
+keywords = "Helixa Systems mentoring programme"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -713,6 +792,7 @@ span = "The company runs an internal mentoring programme twice a year, in March 
 id = "pronoun-05"
 kind = "pronoun"
 ask = "In which month does Helixa Systems pay the annual bonus?"
+keywords = "Helixa Systems annual bonus month"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -722,6 +802,7 @@ span = "The annual bonus is paid with the March payroll"
 id = "pronoun-06"
 kind = "pronoun"
 ask = "Which regions does the Corvane Data Platform run in?"
+keywords = "Corvane Data Platform regions"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -731,6 +812,7 @@ span = "It runs in two active regions, North Delta and Southreach, with a third 
 id = "pronoun-07"
 kind = "pronoun"
 ask = "Can the Corvane Data Platform join hot-tier and cold-tier data in one query?"
+keywords = "Corvane hot-tier cold-tier join query"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -740,6 +822,7 @@ span = "It cannot join hot-tier and cold-tier data in one query"
 id = "pronoun-08"
 kind = "pronoun"
 ask = "How does the Corvane Data Platform remove a person's records when stored events cannot be changed?"
+keywords = "Corvane remove person's records events"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -749,6 +832,7 @@ span = "Because stored events cannot be updated, the platform writes a tombstone
 id = "pronoun-09"
 kind = "pronoun"
 ask = "Does the Corvane Data Platform grant access to individual users?"
+keywords = "Corvane Data Platform individual user access"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -758,6 +842,7 @@ span = "Access is granted to groups, never to individual users."
 id = "pronoun-10"
 kind = "pronoun"
 ask = "How many electric vehicles did Brightmoor Logistics have at the end of 2025?"
+keywords = "Brightmoor Logistics electric vehicles 2025"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -767,6 +852,7 @@ span = "bringing its electric fleet to 58 vehicles"
 id = "pronoun-11"
 kind = "pronoun"
 ask = "How much warehouse space did Brightmoor Logistics operate at the end of 2025?"
+keywords = "Brightmoor Logistics warehouse space 2025"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -776,6 +862,7 @@ span = "It operated 2.9 million square feet of warehouse space at year end"
 id = "pronoun-12"
 kind = "pronoun"
 ask = "How much new business did Brightmoor Logistics win in 2025?"
+keywords = "Brightmoor Logistics new business 2025"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -785,6 +872,7 @@ span = "It won new contracts worth £38 million in annualised revenue"
 id = "pronoun-13"
 kind = "pronoun"
 ask = "What 2030 emissions target has Brightmoor Logistics committed to?"
+keywords = "Brightmoor Logistics 2030 emissions target"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -794,6 +882,7 @@ span = "The company has committed to cut emissions intensity by 40 percent by 20
 id = "pronoun-14"
 kind = "pronoun"
 ask = "How much does Brightmoor Logistics plan to spend on capital projects in 2026?"
+keywords = "Brightmoor Logistics 2026 capital spend"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -803,6 +892,7 @@ span = "Capital spending is planned at £34 million, including £11 million for 
 id = "pronoun-15"
 kind = "pronoun"
 ask = "How many runs does Orvanta 3.0 start at once by default?"
+keywords = "Orvanta 3.0 default concurrent runs"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -812,6 +902,7 @@ span = "It starts no more than 64 runs at once by default."
 id = "pronoun-16"
 kind = "pronoun"
 ask = "Does Orvanta 3.0 accept cron expressions that include seconds?"
+keywords = "Orvanta 3.0 cron seconds"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -821,6 +912,7 @@ span = "Cron expressions with six fields, including seconds, are no longer accep
 id = "pronoun-17"
 kind = "pronoun"
 ask = "How often will patch releases for Orvanta 3.0 come out?"
+keywords = "Orvanta 3.0 patch releases frequency"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -830,6 +922,7 @@ span = "Patch releases for this release will be published monthly, on the second
 id = "pronoun-18"
 kind = "pronoun"
 ask = "How many depots had Project Lanternfish reached by the Q3 steering meeting?"
+keywords = "Project Lanternfish depots Q3 steering"
 
 [[query.answer]]
 doc = "lanternfish-steering-notes-q3.md"
@@ -839,6 +932,7 @@ span = "it has been rolled out to 19 of the 31 depots, against a plan of 24 by t
 id = "pronoun-19"
 kind = "pronoun"
 ask = "When is Project Lanternfish now due to go live at the final depot?"
+keywords = "Project Lanternfish final depot live"
 
 [[query.answer]]
 doc = "lanternfish-steering-notes-q3.md"
@@ -848,6 +942,7 @@ span = "Its go-live date for the final depot moves from 30 November to 26 Januar
 id = "pronoun-20"
 kind = "pronoun"
 ask = "How long does the Halden conductivity probe stay within specification in the field?"
+keywords = "Halden conductivity probe field specification"
 
 [[query.answer]]
 doc = "halden-probe-drift-research-note.md"
@@ -857,6 +952,7 @@ span = "It performs within specification for the first three months in every fie
 id = "table-01"
 kind = "table"
 ask = "How many paid weeks does a secondary caregiver get at Helixa?"
+keywords = "Helixa secondary caregiver paid weeks"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -866,6 +962,7 @@ span = "| Secondary caregiver | 6 weeks at full pay | 8 weeks before start |"
 id = "table-02"
 kind = "table"
 ask = "What notice must a Helixa employee with three years of service give?"
+keywords = "Helixa notice period three years"
 
 [[query.answer]]
 doc = "helixa-employee-handbook.md"
@@ -875,6 +972,7 @@ span = "| 2 to 5 years | 2 months | 2 months |"
 id = "table-03"
 kind = "table"
 ask = "How long is data kept in Corvane's warm tier?"
+keywords = "Corvane warm tier retention"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -884,6 +982,7 @@ span = "| Warm | Columnar files on block storage | 180 days | 5 to 20 seconds |"
 id = "table-04"
 kind = "table"
 ask = "What is the most daily export volume a Corvane team can get on request?"
+keywords = "Corvane maximum daily export volume"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -893,6 +992,7 @@ span = "| Daily export volume | 50 GB | 500 GB |"
 id = "table-05"
 kind = "table"
 ask = "What is Corvane's ingestion-to-query freshness target?"
+keywords = "Corvane ingestion-to-query freshness target"
 
 [[query.answer]]
 doc = "corvane-platform-architecture.md"
@@ -902,6 +1002,7 @@ span = "| Ingestion-to-query freshness | under 90 seconds | 95th percentile, dai
 id = "table-06"
 kind = "table"
 ask = "What operating profit did Brightmoor's Midlands region make in 2025?"
+keywords = "Brightmoor Midlands operating profit 2025"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -911,6 +1012,7 @@ span = "| Midlands | £118.4m | £9.6m | 9 | 1,810 |"
 id = "table-07"
 kind = "table"
 ask = "What was Brightmoor's free cash flow in 2025?"
+keywords = "Brightmoor free cash flow 2025"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -920,6 +1022,7 @@ span = "| Free cash flow | £22.7m | £15.4m | +47.4% |"
 id = "table-08"
 kind = "table"
 ask = "How much revenue did Brightmoor's pallet network earn in 2025?"
+keywords = "Brightmoor pallet network revenue 2025"
 
 [[query.answer]]
 doc = "brightmoor-annual-report-2025.md"
@@ -929,6 +1032,7 @@ span = "| Pallet network | £33.0m | 8.1% |"
 id = "table-09"
 kind = "table"
 ask = "What service credit does Brightmoor get if Tessaly availability is 98.5% in a month?"
+keywords = "Tessaly availability 98.5% service credit"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -938,6 +1042,7 @@ span = "| 98.0% to below 99.0% | 20% |"
 id = "table-10"
 kind = "table"
 ask = "What is the target resolution time for a P2 issue under the Tessaly agreement?"
+keywords = "Tessaly P2 resolution time"
 
 [[query.answer]]
 doc = "tessaly-master-services-agreement.md"
@@ -947,6 +1052,7 @@ span = "| P2 | Production degraded | 30 minutes | 8 hours |"
 id = "table-11"
 kind = "table"
 ask = "How long did Orvanta 2.9 take to start with 5,000 workflows?"
+keywords = "Orvanta 2.9 startup 5,000 workflows"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -956,6 +1062,7 @@ span = "| Start-up time, 5,000 workflows | 142 s | 38 s |"
 id = "table-12"
 kind = "table"
 ask = "How much memory is recommended for Orvanta 3.0?"
+keywords = "Orvanta 3.0 recommended memory"
 
 [[query.answer]]
 doc = "orvanta-3-release-notes.md"
@@ -965,6 +1072,7 @@ span = "| Memory | 8 GB | 16 GB |"
 id = "table-13"
 kind = "table"
 ask = "What is the 2026 Ferrowind hotel cap in Group A cities?"
+keywords = "Ferrowind 2026 hotel cap Group A"
 
 [[query.answer]]
 doc = "ferrowind-travel-policy-2026.md"
@@ -974,6 +1082,7 @@ span = "| Group A | €235 | Valdris, Port Emmerich, Kessington |"
 id = "table-14"
 kind = "table"
 ask = "What was the Group B hotel cap in Ferrowind's 2025 travel policy?"
+keywords = "Ferrowind 2025 Group B hotel cap"
 
 [[query.answer]]
 doc = "ferrowind-travel-policy-2025.md"
@@ -983,6 +1092,7 @@ span = "| Group B | €160 | Larkspur Bay, Holbridge, Ostrava Vale |"
 id = "table-15"
 kind = "table"
 ask = "What does a home collection of large items cost under Pellwick's EU returns policy?"
+keywords = "Pellwick EU large items home collection"
 
 [[query.answer]]
 doc = "pellwick-returns-policy-eu.md"
@@ -992,6 +1102,7 @@ span = "| Home collection, large items | €29.00 | Furniture and items over 20 
 id = "table-16"
 kind = "table"
 ask = "How much does the Vantor X2 transmitter weigh?"
+keywords = "Vantor X2 transmitter weigh"
 
 [[query.answer]]
 doc = "vantor-x2-spec-sheet.md"
@@ -1001,6 +1112,7 @@ span = "| Transmitter weight | 2.1 kg |"
 id = "table-17"
 kind = "table"
 ask = "What is the minimum order for the Emberline -15 sleeping bag?"
+keywords = "Emberline -15 sleeping bag minimum order"
 
 [[query.answer]]
 doc = "tallowmere-sku-catalogue.md"
@@ -1010,6 +1122,7 @@ span = "| SKU-BQ-07 | Emberline -15 sleeping bag | 176.00 | 4 | 1.9 kg |"
 id = "table-18"
 kind = "table"
 ask = "How quickly are Premier customers' phone calls answered by Kestrelline?"
+keywords = "Kestrelline Premier phone answer time"
 
 [[query.answer]]
 doc = "kestrelline-support-sla.md"
@@ -1019,6 +1132,7 @@ span = "| Premier | 30 seconds | 90% |"
 id = "table-19"
 kind = "table"
 ask = "How much did uncleaned Halden probes drift at the Fennick tributary after 12 months?"
+keywords = "Halden probes drift Fennick tributary"
 
 [[query.answer]]
 doc = "halden-probe-drift-research-note.md"
@@ -1028,6 +1142,7 @@ span = "| Fennick tributary | 7.9% | 3.1% | 0.9% |"
 id = "table-20"
 kind = "table"
 ask = "Is Quillon's Port Emmerich office open on Lanterns Day?"
+keywords = "Quillon Port Emmerich Lanterns Day"
 
 [[query.answer]]
 doc = "quillon-holiday-calendar-2026.md"
@@ -1037,6 +1152,7 @@ span = "| 2 November | Lanterns Day | Closed | Open |"
 id = "multi-01"
 kind = "multi"
 ask = "If E-3107 fires in the week of 21 December, who is the Quillon primary on-call and how should they split the batch?"
+keywords = "E-3107 Quillon primary on-call"
 
 [[query.answer]]
 doc = "quillon-oncall-rotation-december-2026.md"
@@ -1050,6 +1166,7 @@ span = "Split it by acquirer using `settle split --by acquirer`."
 id = "multi-02"
 kind = "multi"
 ask = "Who is Brightmoor's account manager at its cloud hosting supplier, and what are the one-off migration charges under that contract?"
+keywords = "Brightmoor cloud hosting migration charges"
 
 [[query.answer]]
 doc = "brightmoor-vendor-contacts.md"
@@ -1063,6 +1180,7 @@ span = "One-off migration services are charged at £184,000, payable in three eq
 id = "multi-03"
 kind = "multi"
 ask = "What is the current part number of the wiper recommended for Halden probes, and where will it be tested next?"
+keywords = "Halden probes wiper part number"
 
 [[query.answer]]
 doc = "dovecote-part-number-crossref.md"
@@ -1076,6 +1194,7 @@ span = "A follow-up study starting in October 2026 will test the HW-30 wiper at 
 id = "multi-04"
 kind = "multi"
 ask = "Which Helixa expense code covers hotels, and which cities count as high-cost for the hotel limit?"
+keywords = "Helixa hotel expense code high-cost cities"
 
 [[query.answer]]
 doc = "helixa-expense-codes-quickref.md"
@@ -1089,6 +1208,7 @@ span = "The high-cost list currently includes Port Emmerich, Valdris and Kessing
 id = "multi-05"
 kind = "multi"
 ask = "How are Orvanta plugins without a manifest handled, and how much overhead does that add per call?"
+keywords = "Orvanta plugins without manifest overhead"
 
 [[query.answer]]
 doc = "rfc-0442-typed-plugin-io.md"
@@ -1102,6 +1222,7 @@ span = "The compatibility layer adds about 8 milliseconds of overhead per plugin
 id = "multi-06"
 kind = "multi"
 ask = "How long does a Kestrelline Plus customer have to dispute an invoice, and how fast will they get a first reply to an email?"
+keywords = "Kestrelline Plus invoice dispute email"
 
 [[query.answer]]
 doc = "kestrelline-billing-faq.md"
@@ -1115,6 +1236,7 @@ span = "| Plus | 1 working day | working hours |"
 id = "multi-07"
 kind = "multi"
 ask = "Compare the accuracy of the Vantor X1 and the Vantor X2."
+keywords = "Vantor X1 X2 accuracy"
 
 [[query.answer]]
 doc = "vantor-x1-spec-sheet.md"
@@ -1128,6 +1250,7 @@ span = "| Accuracy | ±0.5% of reading above 0.2 m/s |"
 id = "multi-08"
 kind = "multi"
 ask = "How did Ferrowind's mileage rate change between 2025 and 2026?"
+keywords = "Ferrowind mileage rate 2025 2026"
 
 [[query.answer]]
 doc = "ferrowind-travel-policy-2025.md"
@@ -1141,6 +1264,7 @@ span = "Mileage for using a personal car on business is reimbursed at €0.35 pe
 id = "multi-09"
 kind = "multi"
 ask = "How long is the Pellwick return window in the EU compared with the US?"
+keywords = "Pellwick return window EU US"
 
 [[query.answer]]
 doc = "pellwick-returns-policy-eu.md"
@@ -1154,6 +1278,7 @@ span = "You can return most items within 45 days of delivery for a full refund."
 id = "multi-10"
 kind = "multi"
 ask = "Lanternfish may move its database to Brightmoor's managed cloud contract; who is preparing the estimate, and what production availability does that contract commit to?"
+keywords = "Lanternfish database managed cloud estimate"
 
 [[query.answer]]
 doc = "lanternfish-steering-notes-q3.md"
@@ -1167,6 +1292,7 @@ span = "The Supplier will provide Availability of at least 99.9% in each Service
 id = "multi-11"
 kind = "multi"
 ask = "What will the Orvanta Business plan cost from 2027, and when does support for Orvanta 3.0 end?"
+keywords = "Orvanta Business plan 2027 price"
 
 [[query.answer]]
 doc = "pellucid-pricing-decision-memo.md"
@@ -1180,6 +1306,7 @@ span = "| 3.0 | September 2026 | 30 September 2028 |"
 id = "multi-12"
 kind = "multi"
 ask = "Does Quillon settlement run on office holidays, and what is the bank cut-off it must meet?"
+keywords = "Quillon settlement holidays bank cut-off"
 
 [[query.answer]]
 doc = "quillon-holiday-calendar-2026.md"
@@ -1193,6 +1320,7 @@ span = "The settlement batch must finish before the bank cut-off at 04:30 UTC."
 id = "multi-13"
 kind = "multi"
 ask = "Which company guards the Marlow depot, and how many loading doors does Marlow have?"
+keywords = "Marlow depot guards loading doors"
 
 [[query.answer]]
 doc = "brightmoor-vendor-contacts.md"
@@ -1206,6 +1334,7 @@ span = "Marlow is a cross-dock and shared-user warehouse in the Midlands region 
 id = "multi-14"
 kind = "multi"
 ask = "What SQL access does a new Corvane engineer request in week one, and when do interactive queries on that console time out?"
+keywords = "Corvane new engineer SQL access"
 
 [[query.answer]]
 doc = "corvane-engineering-onboarding.md"
@@ -1219,6 +1348,7 @@ span = "Interactive queries time out after 300 seconds."
 id = "multi-15"
 kind = "multi"
 ask = "Which extension do Helixa staff call for a Wi-Fi outage, and which for a lost laptop?"
+keywords = "Helixa extension Wi-Fi lost laptop"
 
 [[query.answer]]
 doc = "helixa-office-wifi-guide.md"
@@ -1232,98 +1362,118 @@ span = "Lost or stolen devices must be reported to the security desk on extensio
 id = "absent-01"
 kind = "absent"
 ask = "What is Helixa Systems' policy on bringing pets to the office?"
+keywords = "Helixa Systems pets office policy"
 
 [[query]]
 id = "absent-02"
 kind = "absent"
 ask = "How much paternity leave does Ferrowind Analytics give its employees?"
+keywords = "Ferrowind Analytics paternity leave"
 
 [[query]]
 id = "absent-03"
 kind = "absent"
 ask = "What was Brightmoor Logistics' revenue in 2023?"
+keywords = "Brightmoor Logistics revenue 2023"
 
 [[query]]
 id = "absent-04"
 kind = "absent"
 ask = "What mileage rate does Helixa pay employees who drive their own car on business?"
+keywords = "Helixa mileage rate own car"
 
 [[query]]
 id = "absent-05"
 kind = "absent"
 ask = "What is the list price of the Halden conductivity probe?"
+keywords = "Halden conductivity probe list price"
 
 [[query]]
 id = "absent-06"
 kind = "absent"
 ask = "What does error code E-6001 mean on the Quillon gateway?"
+keywords = "E-6001 Quillon gateway error"
 
 [[query]]
 id = "absent-07"
 kind = "absent"
 ask = "What is the name of Quillon's backup acquirer?"
+keywords = "Quillon backup acquirer"
 
 [[query]]
 id = "absent-08"
 kind = "absent"
 ask = "How many employees does Tessaly Cloudworks have?"
+keywords = "Tessaly Cloudworks employees"
 
 [[query]]
 id = "absent-09"
 kind = "absent"
 ask = "What is the trade price of SKU-AX-30?"
+keywords = "SKU-AX-30 trade price"
 
 [[query]]
 id = "absent-10"
 kind = "absent"
 ask = "What is the return window for Pellwick orders delivered to Canada?"
+keywords = "Pellwick Canada return window"
 
 [[query]]
 id = "absent-11"
 kind = "absent"
 ask = "What is the maximum flow velocity of the Vantor X3?"
+keywords = "Vantor X3 maximum flow velocity"
 
 [[query]]
 id = "absent-12"
 kind = "absent"
 ask = "What did RFC-0443 propose?"
+keywords = "RFC-0443 proposal"
 
 [[query]]
 id = "absent-13"
 kind = "absent"
 ask = "What is the hourly cost of a Corvane query node?"
+keywords = "Corvane query node hourly cost"
 
 [[query]]
 id = "absent-14"
 kind = "absent"
 ask = "How much does the Orvanta Starter plan cost?"
+keywords = "Orvanta Starter plan price"
 
 [[query]]
 id = "absent-15"
 kind = "absent"
 ask = "What is Kestrelline's business tariff rate per kWh?"
+keywords = "Kestrelline business tariff kWh"
 
 [[query]]
 id = "absent-16"
 kind = "absent"
 ask = "How many parking spaces are there at the Larkspur Bay office?"
+keywords = "Larkspur Bay office parking spaces"
 
 [[query]]
 id = "absent-17"
 kind = "absent"
 ask = "Who is the Quillon primary on-call engineer in January 2027?"
+keywords = "Quillon primary on-call January 2027"
 
 [[query]]
 id = "absent-18"
 kind = "absent"
 ask = "What is the approved budget for phase two of Project Lanternfish?"
+keywords = "Project Lanternfish phase two budget"
 
 [[query]]
 id = "absent-19"
 kind = "absent"
 ask = "How much does Thermacrest charge for CO-6 repairs not covered by the recall?"
+keywords = "Thermacrest CO-6 repairs cost"
 
 [[query]]
 id = "absent-20"
 kind = "absent"
 ask = "What is the yard speed limit at the Harwick Road depot?"
+keywords = "Harwick Road depot yard speed limit"
