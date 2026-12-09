@@ -38,6 +38,8 @@ pub struct ChatMessageView {
     pub usage: Option<TokenUsage>,
     /// How fast the model wrote the reply, output tokens a second; none when it streamed too briefly to tell.
     pub tokens_per_second: Option<f64>,
+    /// How long the reply ran, from asking the model to its end; none on replies saved before it was recorded.
+    pub duration_ms: Option<u64>,
     /// The reply spent its turn's tool calls and answered without the rest: the chat offers to continue.
     pub call_limit_reached: bool,
     /// The reply stopped at the model's output limit: the chat offers to continue.
@@ -351,6 +353,7 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
             .unwrap_or_default(),
         usage: metadata.get("usage").and_then(Value::as_object).map(read_usage),
         tokens_per_second: metadata.get("tokensPerSecond").and_then(Value::as_f64),
+        duration_ms: metadata.get("durationMs").and_then(Value::as_u64),
         context: metadata
             .get("context")
             .and_then(|c| serde_json::from_value(c.clone()).ok()),

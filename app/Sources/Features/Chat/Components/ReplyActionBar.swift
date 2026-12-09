@@ -122,7 +122,7 @@ struct ReplyActionBar: View {
         }
     }
 
-    /// Who wrote it and when, the tokens it read and wrote, and how fast, when it recorded them.
+    /// Who wrote it and when, the tokens it read and wrote, how fast and how long it took, when it recorded them.
     private var details: [FactSection] {
         var facts = [Fact(String(localized: "Sent"), turn.createdAt.formatted(date: .abbreviated, time: .shortened))]
         if !modelTitle.isEmpty { facts.insert(Fact(String(localized: "Model"), modelTitle), at: 0) }
@@ -131,6 +131,9 @@ struct ReplyActionBar: View {
             facts.append(Fact(String(localized: "Tokens out"), output.formatted()))
         }
         if let speed = turn.tokensPerSecond { facts.append(Fact(String(localized: "Speed"), ReplyWords.speed(speed))) }
+        if let ms = turn.durationMs {
+            facts.append(Fact(String(localized: "Took"), ElapsedText.format(milliseconds: Double(ms))))
+        }
         return [FactSection(facts: facts)]
     }
 }

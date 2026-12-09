@@ -128,7 +128,7 @@ enum AnalyticsWords {
 
     static func duration(_ ms: Double?) -> String {
         guard let ms else { return "—" }
-        return Duration.milliseconds(ms).formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow))
+        return ElapsedText.format(milliseconds: ms)
     }
 }
 

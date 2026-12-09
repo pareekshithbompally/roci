@@ -18,6 +18,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var usage: TokenUsage?
     /// How fast the model wrote the reply, output tokens a second; nil when it streamed too briefly to tell.
     public var tokensPerSecond: Double?
+    /// How long the reply ran, from asking the model to its end, in milliseconds; nil on older replies.
+    public var durationMs: Int?
     /// The reply spent its turn's tool calls and answered without the rest: the chat offers to continue.
     public var callLimitReached: Bool
     /// The reply stopped at the model's output limit: the chat offers to continue.
@@ -38,6 +40,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         suggestions: [String] = [],
         usage: TokenUsage? = nil,
         tokensPerSecond: Double? = nil,
+        durationMs: Int? = nil,
         callLimitReached: Bool = false,
         lengthLimitReached: Bool = false,
         sources: [ReplySource] = []
@@ -53,6 +56,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.suggestions = suggestions
         self.usage = usage
         self.tokensPerSecond = tokensPerSecond
+        self.durationMs = durationMs
         self.callLimitReached = callLimitReached
         self.lengthLimitReached = lengthLimitReached
         self.sources = sources

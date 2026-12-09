@@ -62,9 +62,11 @@ struct FactsPanel: View {
                         ForEach(section.facts, id: \.self) { fact in
                             GridRow {
                                 Text(fact.label).foregroundStyle(Palette.secondaryText)
+                                // The value takes the rest of the row, so it sits on the panel's right edge.
                                 Text(fact.value)
                                     .foregroundStyle(Palette.primaryText)
                                     .monospacedDigit()
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
                                     .gridColumnAlignment(.trailing)
                             }
                         }

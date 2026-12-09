@@ -1254,6 +1254,8 @@ async fn run_reply(reply: Reply) {
             None
         }
     };
+    // How long the reply ran, from asking the model to its end, whatever the ending.
+    metadata["durationMs"] = json!(roci_core::now_ms().saturating_sub(created_at));
     let saved = Message {
         id: reply_id.clone(),
         role: "model".into(),

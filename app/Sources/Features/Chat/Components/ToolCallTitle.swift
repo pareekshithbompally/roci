@@ -111,11 +111,6 @@ enum ToolCallTitle {
         "show": "chart.bar", "generate_image": "photo", "generate_audio": "waveform",
     ]
 
-    /// "850ms" or "1.2s".
-    static func duration(_ ms: Int) -> String {
-        ms < 1000 ? "\(ms)ms" : String(format: "%.1fs", Double(ms) / 1000)
-    }
-
     /// A subject in quotes, cut to a title's length.
     private static func quoted(_ text: String) -> String {
         let short = text.count > titleSubjectLimit ? String(text.prefix(titleSubjectLimit - 1)) + "…" : text

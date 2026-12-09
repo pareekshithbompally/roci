@@ -65,7 +65,7 @@ struct ActivityRun: View {
         } else if tools.contains(where: { $0.state == .stopped }) {
             StatusBadge(String(localized: "Stopped"), tone: .neutral)
         } else if total > 0 {
-            Text(ToolCallTitle.duration(total))
+            Text(ElapsedText.format(milliseconds: Double(total)))
         }
     }
 }
@@ -110,7 +110,7 @@ struct ActivityStepView: View {
                     } else if call.output?.meta?.skipped == true {
                         StatusBadge(String(localized: "Skipped"), tone: .neutral)
                     } else if let ms = call.output?.meta?.executionMs, ms > 0 {
-                        Text(ToolCallTitle.duration(ms))
+                        Text(ElapsedText.format(milliseconds: Double(ms)))
                     }
                 }
             }

@@ -15,6 +15,7 @@ extension ChatMessage {
             suggestions: value.suggestions,
             usage: value.usage.map(TokenUsage.init),
             tokensPerSecond: value.tokensPerSecond,
+            durationMs: value.durationMs.map { Int($0) },
             callLimitReached: value.callLimitReached,
             lengthLimitReached: value.lengthLimitReached,
             sources: value.sources.map(ReplySource.init)
