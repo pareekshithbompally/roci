@@ -730,6 +730,7 @@ pub(crate) async fn save_image_asset(
     bytes: &[u8],
     facts: &ImageFacts,
 ) -> Result<SavedImage> {
+    let meta = serde_json::to_string(facts)?;
     let media_type = sniff_image_type(bytes);
     let name = format!("{}.{}", uuid::Uuid::new_v4(), image_extension(media_type));
     let folder = store.paths().app_data.join(roci_core::library::ASSETS_DIR);
@@ -744,7 +745,7 @@ pub(crate) async fn save_image_asset(
         path: app_path.clone(),
         preview_path: None,
         duration_seconds: None,
-        meta: Some(serde_json::to_string(facts)?),
+        meta: Some(meta),
         kept: false,
     };
     if let Err(error) = roci_core::library::create_asset(store, asset).await {
