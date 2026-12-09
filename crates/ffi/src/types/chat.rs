@@ -423,6 +423,10 @@ pub enum Event {
         app_name: String,
         bundle_id: String,
     },
+    /// To-dos were added, changed or deleted (any source); read them again.
+    TodosChanged {
+        todo_ids: Vec<String>,
+    },
 
     // sessions
     ChatSaved {
@@ -610,6 +614,7 @@ impl From<core_events::Event> for Event {
             Core::MeetingUpdated { meeting_id } => Self::MeetingUpdated { meeting_id },
             Core::MeetingDeleted { meeting_id } => Self::MeetingDeleted { meeting_id },
             Core::CallDetected { app_name, bundle_id } => Self::CallDetected { app_name, bundle_id },
+            Core::TodosChanged { todo_ids } => Self::TodosChanged { todo_ids },
             Core::ChatSaved { session_id } => Self::ChatSaved { session_id },
             Core::ChatDeleted { session_id } => Self::ChatDeleted { session_id },
             Core::DictationSaved { id } => Self::DictationSaved { id },

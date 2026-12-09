@@ -2594,6 +2594,7 @@ dependencies = [
  "dispatch2",
  "futures",
  "hound",
+ "jiff",
  "libc",
  "libsqlite3-sys",
  "llama-shim-sys",

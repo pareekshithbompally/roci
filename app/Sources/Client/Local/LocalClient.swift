@@ -179,11 +179,11 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.deleteNote(id: id) }
     }
 
-    @concurrent public func listTodos(completed: Bool?, limit: Int?, offset: Int?) async throws -> TodoPage {
+    @concurrent public func listTodos(query: String, show: TodoShow, limit: Int, offset: Int) async throws -> TodoPage {
         try await ClientError.mapping {
             TodoPage(
                 try await backend.listTodos(
-                    completed: completed, limit: limit.map { UInt32($0) }, offset: offset.map { UInt32($0) }))
+                    query: TodoQuery(text: query, show: show.bindings), limit: UInt32(limit), offset: UInt32(offset)))
         }
     }
 
@@ -768,8 +768,7 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func confirmRemindersWritten(_ writes: [ReminderWrite]) async throws {
         try await ClientError.mapping {
-            try await backend.confirmRemindersWritten(
-                written: writes.map { WrittenReminder(todoId: $0.todoId, completed: $0.completed) })
+            try await backend.confirmRemindersWritten(written: writes.map(\.bindings))
         }
     }
 

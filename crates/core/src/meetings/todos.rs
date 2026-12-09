@@ -3,6 +3,7 @@
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::meetings::due::{TodoDue, local_today, normalize_due};
 use crate::meetings::reminders::ReminderRow;
 use crate::meetings::{MeetingId, TodoId};
 use crate::{Error, Result, now_ms};
@@ -48,6 +49,66 @@ pub struct TodoWithReminder {
     pub source: String,
     pub created_at: i64,
     pub reminder: Option<ReminderRow>,
+    /// `due_date` read; none when it names no date.
+    #[serde(skip)]
+    pub due: Option<TodoDue>,
+    /// Where it sits in a list today.
+    #[serde(skip)]
+    pub section: TodoSection,
+}
+
+/// Where a to-do sits in a list: open ones by when they are due, then the done ones (in this order).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TodoSection {
+    Overdue,
+    Today,
+    Upcoming,
+    #[default]
+    NoDate,
+    Completed,
+}
+
+impl TodoSection {
+    /// The section of a to-do done or not, due then or never, on day `today`.
+    pub fn of(completed: bool, due: Option<&TodoDue>, today: (i32, u32, u32)) -> Self {
+        match due.map(TodoDue::day) {
+            _ if completed => Self::Completed,
+            None => Self::NoDate,
+            Some(day) if day < today => Self::Overdue,
+            Some(day) if day == today => Self::Today,
+            Some(_) => Self::Upcoming,
+        }
+    }
+}
+
+/// Which to-dos a list shows (the To-dos screen's Show menu).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TodoShow {
+    #[default]
+    All,
+    Open,
+    Today,
+    Overdue,
+    Completed,
+}
+
+/// A to-do list's question: text whose every word must match (its text, meeting title or owner) and what it shows.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct TodoQuery {
+    pub text: String,
+    pub show: TodoShow,
+}
+
+/// A page of a to-do list, with how many match in all and how many of the to-dos the words match are open and done.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct TodoSearchResult {
+    pub items: Vec<TodoWithReminder>,
+    pub total: i64,
+    pub open: i64,
+    pub done: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -89,6 +150,75 @@ fn read_todo_row(row: &rusqlite::Row) -> rusqlite::Result<TodoWithReminder> {
         source: row.get(7)?,
         created_at: row.get(8)?,
         reminder,
+        due: None,
+        section: TodoSection::NoDate,
+    })
+    .map(|todo| todo.placed(local_today()))
+}
+
+impl TodoWithReminder {
+    /// The to-do with its due read and its section on day `today`.
+    fn placed(mut self, today: (i32, u32, u32)) -> Self {
+        self.due = self.due_date.as_deref().and_then(TodoDue::read);
+        self.section = TodoSection::of(self.completed, self.due.as_ref(), today);
+        self
+    }
+
+    /// Whether every word (lowercase) is in its text, its meeting's title or its owner.
+    fn matches(&self, words: &[String]) -> bool {
+        let fields = [Some(&self.text), self.meeting_title.as_ref(), self.owner.as_ref()];
+        let haystack: Vec<String> = fields.into_iter().flatten().map(|field| field.to_lowercase()).collect();
+        words
+            .iter()
+            .all(|word| haystack.iter().any(|field| field.contains(word.as_str())))
+    }
+
+    /// Whether `show` lists it.
+    fn shown_by(&self, show: TodoShow) -> bool {
+        match show {
+            TodoShow::All => true,
+            TodoShow::Open => !self.completed,
+            TodoShow::Today => self.section == TodoSection::Today,
+            TodoShow::Overdue => self.section == TodoSection::Overdue,
+            TodoShow::Completed => self.completed,
+        }
+    }
+}
+
+/// The To-dos list on day `today`: the to-dos `query` matches, by section (dated ones soonest first, the rest newest
+/// first), a page at a time.
+pub fn search_todos(
+    conn: &Connection,
+    query: &TodoQuery,
+    today: (i32, u32, u32),
+    limit: u32,
+    offset: u32,
+) -> Result<TodoSearchResult> {
+    let words: Vec<String> = query.text.split_whitespace().map(str::to_lowercase).collect();
+    let (all, _) = list_todos_with_reminders(conn, None, None, Some(u32::MAX), None)?;
+    let matched: Vec<TodoWithReminder> = all
+        .into_iter()
+        .map(|todo| todo.placed(today))
+        .filter(|todo| todo.matches(&words))
+        .collect();
+    let done = matched.iter().filter(|todo| todo.completed).count();
+    let open = matched.len() - done;
+    let mut shown: Vec<TodoWithReminder> = matched.into_iter().filter(|todo| todo.shown_by(query.show)).collect();
+    // Listed newest first, so a stable sort keeps the undated and done ones newest first.
+    shown.sort_by_key(|todo| match todo.section {
+        TodoSection::Overdue | TodoSection::Today | TodoSection::Upcoming => {
+            (todo.section, todo.due.map(|due| due.sort_key()))
+        }
+        section => (section, None),
+    });
+    let total = shown.len();
+    let items = shown.into_iter().skip(offset as usize).take(limit as usize).collect();
+    let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    Ok(TodoSearchResult {
+        items,
+        total: count(total),
+        open: count(open),
+        done: count(done),
     })
 }
 
@@ -151,7 +281,7 @@ pub fn list_todos(
     Ok(TodosListResult { items, total })
 }
 
-/// Saves a new to-do or a to-do's changes.
+/// Saves a new to-do or a to-do's changes; its due date in the stored form (none when it names no date).
 pub fn save_todo(conn: &Connection, input: &TodoUpsertInput) -> Result<()> {
     let now = now_ms();
     let created_at = input.created_at.unwrap_or(now);
@@ -176,7 +306,7 @@ pub fn save_todo(conn: &Connection, input: &TodoUpsertInput) -> Result<()> {
             input.meeting_id,
             input.text,
             input.owner,
-            input.due_date,
+            normalize_due(input.due_date.as_deref()),
             i32::from(input.completed.unwrap_or(false)),
             input.source.clone().unwrap_or_else(|| "user".into()),
             created_at,
@@ -340,5 +470,53 @@ pub(crate) mod tests {
             delete_todo(&conn, &t1).unwrap_err().to_string(),
             "not found: Todo not found"
         );
+    }
+
+    // T5: the To-dos list: sections in order (dated soonest first, timed before untimed), Show, every word, the counts.
+    #[test]
+    fn todo_lists_place_filter_and_count_by_one_rule() {
+        let conn = open_test_db();
+        seed_meeting(&conn, "m1");
+        let add = |id: &str, text: &str, due: Option<&str>, completed: bool, meeting: Option<&str>| {
+            let input = TodoUpsertInput {
+                id: id.into(),
+                meeting_id: meeting.map(Into::into),
+                text: text.into(),
+                owner: None,
+                due_date: due.map(Into::into),
+                completed: Some(completed),
+                source: None,
+                created_at: None,
+            };
+            save_todo(&conn, &input).unwrap();
+        };
+        add("late", "Send deck", Some("2026-12-07"), false, None);
+        add("noon", "Call Asha", Some("2026-12-09T12:00"), false, None);
+        add("today", "Renew domain", Some("2026-12-09"), false, None);
+        add("next", "Plan Q1", Some("2026-12-11"), false, Some("m1"));
+        add("someday", "Read report", Some("next Friday"), false, None);
+        add("done", "Share notes", Some("2026-12-01"), true, None);
+        let today = (2026, 12, 9);
+        let list = |words: &[&str], show: TodoShow| {
+            let query = TodoQuery {
+                text: words.join(" "),
+                show,
+            };
+            let found = search_todos(&conn, &query, today, 50, 0).unwrap();
+            let ids: Vec<String> = found.items.iter().map(|todo| todo.id.0.clone()).collect();
+            (ids, found.open, found.done)
+        };
+
+        let (all, open, done) = list(&[], TodoShow::All);
+        assert_eq!(all, ["late", "noon", "today", "next", "someday", "done"]);
+        assert_eq!((open, done), (5, 1));
+        let shown = |show| list(&[], show).0;
+        assert_eq!(shown(TodoShow::Today), ["noon", "today"]);
+        assert_eq!(shown(TodoShow::Overdue), ["late"]);
+        assert_eq!(shown(TodoShow::Completed), ["done"]);
+        assert_eq!(shown(TodoShow::Open).len(), 5);
+        // Every word must match, in the to-do or its meeting's title, any case.
+        assert_eq!(list(&["plan", "SEED"], TodoShow::All), (vec!["next".to_string()], 1, 0));
+        assert_eq!(list(&["plan", "deck"], TodoShow::All).0, Vec::<String>::new());
     }
 }

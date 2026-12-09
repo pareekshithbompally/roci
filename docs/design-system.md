@@ -142,7 +142,39 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   - **No third column.** The window is sidebar + one page. A list item opens in place (it expands in its row) or
     drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.
   - **Title, search, actions:** the title is the toolbar's (`Page`). Search is the toolbar's own field
-    (`.searchable`); a screen's actions are toolbar buttons. Nothing of this sits inside the page.
+    (`.searchable`). Every action has one place only:
+    - Create is the page's floating button (`FloatingAction`, bottom right), never a header button. A form (New To-do)
+      opens from it as its corner panel (`floatingPanel`): the form's title and ⌄ (Esc) in the bar, the primary action
+      (Add, Return) at the bottom; Edit opens the same form in the same panel. A picker (Add files) opens directly.
+      iPhone shows the same form full screen with ✕ and ✓.
+    - The `ListPage` header holds only the count and the ⋯ filter menu.
+    - A page with nothing to create has no floating button (Dictations). An item page (a document, a meeting) floats Ask.
+    - Per-item actions (Edit, Delete, Copy) open in the row in place and are repeated in its context menu.
+  - **The surface** every sidebar screen is built from, top to bottom (mock: `docs/plans/screens-mock.html`):
+    `Page` (title and `.searchable` in the toolbar) → header (`ListPage`: count or range, ⋯ filters) → body (column
+    rows in `PageGroup`s, a grid, a time grid, or a document) → the floating button's slot at the bottom right.
+    Loading, empty and failed are `PlaceholderRows`, `ListNote`/`EmptyState` and `FailureNote` on every screen.
+  - **Floating button:** what it opens decides its form; nothing else may float.
+
+    | It opens | Glyph | How |
+    |---|---|---|
+    | Nothing to create | none | no button |
+    | One form | ＋ | the form as its corner panel (`floatingPanel`); iPhone full screen |
+    | One system picker | ＋ | the picker directly (file importer) |
+    | Ask | ✦ (the mark) | the chat in its own window, about this item |
+    | Several of these | ＋ | a native `Menu`; each entry then opens as above |
+
+  - **Per screen:**
+
+    | Screen | Header | Body | ⋯ filters | Floating button |
+    |---|---|---|---|---|
+    | To-dos | N open · N done | column rows in due sections | Show | ＋ New To-do (form) |
+    | Upcoming | this week's range | time grid (week; day on iPhone) | Calendars | none |
+    | Knowledge | N files | column rows in day groups; drills in | Show | ＋ Add files (picker) |
+    | Gallery | N items | grid in day groups | Kind | none |
+    | Dictations | N dictations | column rows in day groups; open in place | none | none |
+    | Document (item) | toolbar only | the document | none | ✦ Ask |
+    | Meeting (item) | toolbar only | its tabs (Summary, Transcript, To-dos) | none | ＋ menu: Ask, New To-do, Note |
   - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its
     rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.
   - **Rows:** `PageRow`: two lines of text with a trailing figure (a time, a count), hover and selected grounds,

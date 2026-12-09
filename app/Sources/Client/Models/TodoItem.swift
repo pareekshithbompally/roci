@@ -7,7 +7,11 @@ public struct TodoItem: Sendable, Hashable, Identifiable {
     public var meetingCreatedAt: Date?
     public var text: String
     public var owner: String?
-    public var dueDate: String?
+    /// When it is due; none for no date.
+    public var due: TodoDue?
+    /// The stored due when it names no date (old text), shown as it is.
+    public var dueText: String?
+    public var section: TodoSection
     public var completed: Bool
     public var source: String
     public var createdAt: Date
@@ -20,7 +24,9 @@ public struct TodoItem: Sendable, Hashable, Identifiable {
         meetingCreatedAt: Date? = nil,
         text: String,
         owner: String? = nil,
-        dueDate: String? = nil,
+        due: TodoDue? = nil,
+        dueText: String? = nil,
+        section: TodoSection = .noDate,
         completed: Bool,
         source: String,
         createdAt: Date,
@@ -32,7 +38,9 @@ public struct TodoItem: Sendable, Hashable, Identifiable {
         self.meetingCreatedAt = meetingCreatedAt
         self.text = text
         self.owner = owner
-        self.dueDate = dueDate
+        self.due = due
+        self.dueText = dueText
+        self.section = section
         self.completed = completed
         self.source = source
         self.createdAt = createdAt

@@ -2,10 +2,9 @@ import Bindings
 import Foundation
 
 extension TodoPage {
-    init(_ value: Bindings.TodosListResult) {
+    init(_ value: Bindings.TodoSearchResult) {
         self.init(
-            items: value.items.map(TodoItem.init),
-            total: Int(value.total)
-        )
+            items: value.items.map(TodoItem.init), total: Int(value.total), open: Int(value.open),
+            done: Int(value.done))
     }
 }

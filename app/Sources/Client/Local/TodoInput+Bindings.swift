@@ -8,7 +8,7 @@ extension TodoInput {
             meetingId: value.meetingId,
             text: value.text,
             owner: value.owner,
-            dueDate: value.dueDate,
+            due: value.due.map(TodoDue.init),
             completed: value.completed,
             source: value.source,
             createdAt: value.createdAt.map { Date(unixMs: $0) }
@@ -21,7 +21,7 @@ extension TodoInput {
             meetingId: meetingId,
             text: text,
             owner: owner,
-            dueDate: dueDate,
+            due: due?.bindings,
             completed: completed,
             source: source,
             createdAt: createdAt.map { $0.unixMs }

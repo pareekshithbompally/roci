@@ -19,6 +19,7 @@ extension AppEvent {
         case .meetingUpdated(let id): self = .meetingUpdated(meetingId: id)
         case .meetingDeleted(let id): self = .meetingDeleted(meetingId: id)
         case .callDetected(let appName, let bundleId): self = .callDetected(appName: appName, bundleId: bundleId)
+        case .todosChanged(let ids): self = .todosChanged(todoIds: ids)
         case .chatSaved(let id): self = .chatSaved(sessionId: id)
         case .chatDeleted(let id): self = .chatDeleted(sessionId: id)
         case .dictationSaved(let id): self = .dictationSaved(id: id)

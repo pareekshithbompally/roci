@@ -395,13 +395,9 @@ impl Backend {
         Ok(self.inner.delete_note(id).await?)
     }
 
-    pub async fn list_todos(
-        &self,
-        completed: Option<bool>,
-        limit: Option<u32>,
-        offset: Option<u32>,
-    ) -> Result<TodosListResult, ApiError> {
-        Ok(self.inner.list_todos(completed, limit, offset).await?.into())
+    /// The To-dos list today: what `query` matches, by section, a page at a time, with the open and done counts.
+    pub async fn list_todos(&self, query: TodoQuery, limit: u32, offset: u32) -> Result<TodoSearchResult, ApiError> {
+        Ok(self.inner.list_todos(query.into(), limit, offset).await?.into())
     }
 
     pub async fn list_meeting_todos(&self, meeting_id: String) -> Result<Vec<TodoWithReminder>, ApiError> {
@@ -912,7 +908,7 @@ impl Backend {
         Ok(self.inner.update_integration(kind.into(), change.into()).await?)
     }
 
-    /// One Reminders sync: completion in `found` comes back to the to-dos; then, unless `pull_only`, what to write and
+    /// One Reminders sync: what changed in `found` comes back to the to-dos; then, unless `pull_only`, what to write and
     /// delete in the list. None while the switch is off or no list is chosen.
     pub async fn sync_reminders(
         &self,
@@ -928,9 +924,9 @@ impl Backend {
             .map(Into::into))
     }
 
-    /// The reminder writes the app saved (to-do id, completion written): their to-dos count as synced.
-    pub async fn confirm_reminders_written(&self, written: Vec<WrittenReminder>) -> Result<(), ApiError> {
-        let written = written.into_iter().map(|w| (w.todo_id, w.completed)).collect();
+    /// The reminder writes the app saved: their to-dos count as synced, as written.
+    pub async fn confirm_reminders_written(&self, written: Vec<ReminderWrite>) -> Result<(), ApiError> {
+        let written = written.into_iter().map(Into::into).collect();
         Ok(self.inner.confirm_reminders_written(written).await?)
     }
 

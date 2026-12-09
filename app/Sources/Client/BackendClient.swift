@@ -45,7 +45,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func listNotes(meetingId: String) async throws -> [Note]
     func saveNote(_ input: NoteInput) async throws
     func deleteNote(id: String) async throws
-    func listTodos(completed: Bool?, limit: Int?, offset: Int?) async throws -> TodoPage
+    /// The To-dos list today: what `query` matches (every word) under `show`, by section, a page at a time.
+    func listTodos(query: String, show: TodoShow, limit: Int, offset: Int) async throws -> TodoPage
     func listMeetingTodos(meetingId: String) async throws -> [TodoItem]
     func getTodos(ids: [String]) async throws -> [TodoItem]
     func saveTodo(_ input: TodoInput) async throws

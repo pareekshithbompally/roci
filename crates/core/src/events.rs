@@ -25,6 +25,8 @@ pub enum Event {
     MeetingDeleted { meeting_id: String },
     /// A call app started using the microphone and looks like a call.
     CallDetected { app_name: String, bundle_id: String },
+    /// To-dos were added, changed or deleted (any source: the app, a summary, chat, Reminders); read them again.
+    TodosChanged { todo_ids: Vec<String> },
 
     // sessions
     /// A chat's messages were saved.

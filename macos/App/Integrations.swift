@@ -11,6 +11,8 @@ final class Integrations {
     private let client: any BackendClient
     private var listening: Task<Void, Never>?
     private var remindersPending: Task<Void, Never>?
+    /// Whether the waiting Reminders sync pushes the to-dos out (not only pulls).
+    private var pushPending = false
 
     init(client: any BackendClient, identity: AppIdentity, eventKit: EventKitStore) {
         self.client = client
@@ -31,7 +33,7 @@ final class Integrations {
         }
     }
 
-    /// Reminders changed (any app): pull completion once the burst of change notifications settles.
+    /// Reminders changed (any app): pull its changes once the burst of change notifications settles.
     func remindersChanged() {
         syncReminders(pullOnly: true)
     }
@@ -44,6 +46,8 @@ final class Integrations {
             syncReminders()
         case .meetingDeleted(let id):
             await spotlight.meetingDeleted(id)
+            syncReminders()
+        case .todosChanged:
             syncReminders()
         case .settingChanged(.spotlightIntegration):
             await applySettings()
@@ -62,11 +66,15 @@ final class Integrations {
     }
 
     private func syncReminders(pullOnly: Bool = false) {
+        // A pull never replaces a waiting push: the push brings Reminders' changes back too.
+        let push = !pullOnly || pushPending
         remindersPending?.cancel()
-        remindersPending = Task { [reminders] in
+        pushPending = push
+        remindersPending = Task { [weak self, reminders] in
             try? await Task.sleep(for: .milliseconds(800))
             guard !Task.isCancelled else { return }
-            if pullOnly { await reminders.pull() } else { await reminders.reconcile() }
+            self?.pushPending = false
+            if push { await reminders.reconcile() } else { await reminders.pull() }
         }
     }
 }

@@ -3,12 +3,13 @@
 //!
 //! The submodules' functions take a connection and do one write or read (in one transaction where it writes more than
 //! one row). The functions here take the store: they run that work on the blocking pool, then announce the change
-//! (`MeetingUpdated` / `MeetingDeleted`) and remove files a delete queued.
+//! (`MeetingUpdated` / `MeetingDeleted`, and `TodosChanged` for every to-do write) and remove files a delete queued.
 
 pub mod calendar_meta;
 pub mod call_detection;
 pub mod call_links;
 pub mod categories;
+pub mod due;
 pub mod imports;
 pub mod notes;
 pub mod records;
@@ -59,7 +60,14 @@ where
     Ok(written)
 }
 
-fn announce_meeting(store: &Store, meeting_id: &MeetingId) {
+/// Announces that these to-dos changed, so every list and the Reminders sync read them again.
+pub(crate) fn announce_todos(store: &Store, todo_ids: Vec<String>) {
+    if !todo_ids.is_empty() {
+        store.events().send_event(Event::TodosChanged { todo_ids });
+    }
+}
+
+pub(crate) fn announce_meeting(store: &Store, meeting_id: &MeetingId) {
     store.events().send_event(Event::MeetingUpdated {
         meeting_id: meeting_id.to_string(),
     });
@@ -82,16 +90,19 @@ pub async fn save_meeting(store: &Store, input: MeetingUpsertInput) -> Result<()
 pub async fn delete_meeting(store: &Store, id: MeetingId) -> Result<()> {
     let root = store.paths().app_data.clone();
     let deleted = id.clone();
-    store
+    let todo_ids = store
         .run_blocking(move |conn| {
+            let todos = todos::list_meeting_todos(conn, &deleted)?;
             records::delete_meeting(conn, &deleted)?;
             crate::library::assets::remove_queued_files(conn, &root);
-            Ok(())
+            Ok(todos.into_iter().map(|todo| todo.id.0).collect())
         })
         .await?;
     store.events().send_event(Event::MeetingDeleted {
         meeting_id: id.to_string(),
     });
+    // Its to-dos went with it.
+    announce_todos(store, todo_ids);
     Ok(())
 }
 
@@ -122,7 +133,10 @@ pub async fn save_transcript(store: &Store, input: TranscriptSaveInput) -> Resul
 /// Saves a finished summary; returns which AI to-dos it replaced and which it added.
 pub async fn save_summary(store: &Store, input: SummarySaveInput) -> Result<SummarySaved> {
     let id = input.meeting_id.clone();
-    write_meeting(store, &id, move |conn| transcripts::save_summary(conn, &input)).await
+    let saved = write_meeting(store, &id, move |conn| transcripts::save_summary(conn, &input)).await?;
+    let changed = saved.replaced_todo_ids.iter().chain(&saved.new_todo_ids);
+    announce_todos(store, changed.map(|id| id.0.clone()).collect());
+    Ok(saved)
 }
 
 /// Starts `step`; false when this meeting already runs a step (the caller leaves it alone).
@@ -167,14 +181,17 @@ pub async fn delete_note(store: &Store, id: NoteId) -> Result<()> {
 
 pub async fn save_todo(store: &Store, input: TodoUpsertInput) -> Result<()> {
     let meeting_id = input.meeting_id.clone();
+    let todo_id = input.id.0.clone();
     store.run_blocking(move |conn| todos::save_todo(conn, &input)).await?;
     if let Some(meeting_id) = meeting_id {
         announce_meeting(store, &meeting_id);
     }
+    announce_todos(store, vec![todo_id]);
     Ok(())
 }
 
 pub async fn set_todo_completed(store: &Store, id: TodoId, completed: bool) -> Result<()> {
+    let todo_id = id.0.clone();
     let meeting_id = store
         .run_blocking(move |conn| {
             todos::set_todo_completed(conn, &id, completed)?;
@@ -185,10 +202,12 @@ pub async fn set_todo_completed(store: &Store, id: TodoId, completed: bool) -> R
     if let Some(meeting_id) = meeting_id {
         announce_meeting(store, &meeting_id);
     }
+    announce_todos(store, vec![todo_id]);
     Ok(())
 }
 
 pub async fn delete_todo(store: &Store, id: TodoId) -> Result<()> {
+    let todo_id = id.0.clone();
     let meeting_id = store
         .run_blocking(move |conn| {
             let meeting_id = todos::find_todo_meeting(conn, &id)?;
@@ -199,6 +218,7 @@ pub async fn delete_todo(store: &Store, id: TodoId) -> Result<()> {
     if let Some(meeting_id) = meeting_id {
         announce_meeting(store, &meeting_id);
     }
+    announce_todos(store, vec![todo_id]);
     Ok(())
 }
 

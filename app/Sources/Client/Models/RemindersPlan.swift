@@ -5,28 +5,15 @@ public struct FoundReminder: Sendable, Hashable {
     public var reminderId: String
     public var url: String?
     public var title: String
-    public var due: DueDay?
+    public var due: TodoDue?
     public var completed: Bool
 
-    public init(reminderId: String, url: String?, title: String, due: DueDay?, completed: Bool) {
+    public init(reminderId: String, url: String?, title: String, due: TodoDue?, completed: Bool) {
         self.reminderId = reminderId
         self.url = url
         self.title = title
         self.due = due
         self.completed = completed
-    }
-}
-
-/// An all-day due date.
-public struct DueDay: Sendable, Hashable {
-    public var year: Int
-    public var month: Int
-    public var day: Int
-
-    public init(year: Int, month: Int, day: Int) {
-        self.year = year
-        self.month = month
-        self.day = day
     }
 }
 
@@ -38,11 +25,11 @@ public struct ReminderWrite: Sendable, Hashable {
     /// The meeting the to-do came from; the app words the reminder's notes from it (on creation).
     public var meetingTitle: String?
     public var url: String
-    public var due: DueDay?
+    public var due: TodoDue?
     public var completed: Bool
 
     public init(
-        todoId: String, reminderId: String?, title: String, meetingTitle: String?, url: String, due: DueDay?,
+        todoId: String, reminderId: String?, title: String, meetingTitle: String?, url: String, due: TodoDue?,
         completed: Bool
     ) {
         self.todoId = todoId

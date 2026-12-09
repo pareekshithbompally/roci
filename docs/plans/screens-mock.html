@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidebar screens: one surface, one floating button rule</title>
+<style>
+  :root {
+    --page:#FFFFFF; --sidebar:#F6F6F6; --raised:#FAFAFA; --layer2:#F2F2F2;
+    --text1:#161616; --text2:#5C5C5C; --text3:#808080; --hair:rgba(0,0,0,.10);
+    --pressed:rgba(0,0,0,.08); --copper:#B4532A; --fail:#F1484F; --ok:#198B43; --zone:rgba(180,83,42,.07);
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --page:#161616; --sidebar:#080808; --raised:#242424; --layer2:#2E2E2E;
+    --text1:#FAFAFA; --text2:#AEAEAE; --text3:#808080; --hair:rgba(255,255,255,.10);
+    --pressed:rgba(255,255,255,.10); --copper:#E39B4A; --fail:#F17471; --ok:#6BD586; --zone:rgba(227,155,74,.08);
+  }}
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px; font:12px/16px -apple-system, "SF Pro Text", sans-serif; color:var(--text1); background:var(--sidebar); }
+  h1 { font-size:17px; margin:0 0 4px; }
+  .sub { color:var(--text2); margin:0 0 24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(520px, 1fr)); gap:28px; }
+  .cap { font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:.03em; margin:0 0 6px; display:flex; justify-content:space-between; }
+  .cap b { color:var(--copper); font-weight:600; text-transform:none; letter-spacing:0; }
+  .win { height:330px; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; background:var(--page); position:relative;
+         box-shadow:0 0 0 .5px var(--hair), 0 12px 30px rgba(0,0,0,.14); }
+  .tb { height:40px; display:flex; align-items:center; padding:0 12px; gap:8px; flex:none; }
+  .tb .t { font-size:13px; font-weight:600; flex:1; }
+  .tb .ic { color:var(--text2); }
+  .search { width:150px; height:22px; border-radius:6px; background:var(--layer2); color:var(--text3); display:flex; align-items:center; padding:0 6px; font-size:11px; }
+  .pad { padding:8px 20px 0; flex:1; overflow:hidden; }
+  .hdr { display:flex; align-items:center; gap:6px; min-height:24px; }
+  .hdr .count { flex:1; color:var(--text2); }
+  .dots { width:24px; height:24px; border-radius:50%; border:.5px solid var(--hair); display:grid; place-items:center; color:var(--text2); }
+  .cols, .row { display:grid; gap:10px; align-items:center; padding:4px 8px; }
+  .cols { font-size:10px; color:var(--text2); border-bottom:.5px solid var(--hair); margin-top:2px; }
+  .grp { font-weight:600; color:var(--text2); padding:10px 8px 2px; }
+  .grp.red { color:var(--fail); }
+  .f { color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .f.r { text-align:right; }
+  .red { color:var(--fail); }
+  .n { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .box { width:13px; height:13px; border-radius:50%; border:1.2px solid var(--text3); }
+  .ft { width:14px; height:16px; border-radius:2px; font-size:7px; color:#fff; display:grid; place-items:center; font-weight:700; }
+  .badge { font-size:10px; border-radius:4px; padding:1px 5px; background:var(--layer2); color:var(--text2); justify-self:start; }
+  .badge.ok { color:var(--ok); }
+  .fab { position:absolute; right:16px; bottom:16px; width:36px; height:36px; border-radius:50%; background:var(--raised);
+         box-shadow:0 0 0 .5px var(--hair), 0 3px 10px rgba(0,0,0,.18); display:grid; place-items:center; font-size:16px; }
+  .slot { position:absolute; right:16px; bottom:16px; width:36px; height:36px; border-radius:50%; border:1px dashed var(--hair); }
+  .menu { position:absolute; right:16px; bottom:58px; background:var(--raised); border-radius:7px; padding:4px; width:140px;
+          box-shadow:0 0 0 .5px var(--hair), 0 6px 18px rgba(0,0,0,.2); }
+  .menu div { padding:3px 7px; border-radius:4px; }
+  .menu div:first-child { background:var(--copper); color:#fff; }
+  .tiles { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; padding:4px 8px; }
+  .tile { aspect-ratio:1; border-radius:6px; background:var(--layer2); }
+  .week { display:grid; grid-template-columns:34px repeat(5,1fr); font-size:10px; color:var(--text3); margin-top:4px; }
+  .week > div { border-left:.5px solid var(--hair); height:28px; border-top:.5px solid var(--hair); position:relative; }
+  .week .h { border-left:none; text-align:right; padding-right:4px; }
+  .week .d { height:20px; border-top:none; text-align:center; color:var(--text2); }
+  .ev { position:absolute; inset:2px 3px; border-radius:4px; background:var(--zone); border-left:2px solid var(--copper); color:var(--text1); padding:1px 4px; font-size:10px; }
+  .doc { margin:4px auto; width:78%; background:var(--raised); border-radius:4px; box-shadow:0 0 0 .5px var(--hair); padding:16px; height:220px; }
+  .line { height:6px; border-radius:3px; background:var(--layer2); margin:7px 0; }
+  .tabs { display:flex; gap:4px; padding:2px; background:var(--layer2); border-radius:7px; width:max-content; margin:0 auto 8px; }
+  .tabs span { padding:2px 10px; border-radius:5px; }
+  .tabs span.on { background:var(--page); box-shadow:0 0 0 .5px var(--hair); }
+  .legend { margin-top:32px; display:grid; grid-template-columns:auto 1fr; gap:6px 16px; max-width:900px; color:var(--text2); }
+  .legend b { color:var(--text1); }
+  .zoneh { outline:1px dashed var(--copper); outline-offset:2px; border-radius:4px; }
+</style>
+</head>
+<body>
+<h1>Sidebar screens — one surface, one floating-button rule</h1>
+<p class="sub">Every screen: toolbar (title · search) → header (count · ⋯ filters) → body → floating button slot (bottom right). The dashed circle means "no button here: nothing to create". Rule: docs/design-system.md §7.</p>
+
+<div class="grid">
+
+<!-- To-dos -->
+<div>
+  <div class="cap">To-dos <b>＋ → New To-do form (corner panel)</b></div>
+  <div class="win">
+    <div class="tb"><span class="t">To-dos</span><span class="search">⌕ Search to-dos</span></div>
+    <div class="pad">
+      <div class="hdr"><span class="count">5 open · 2 done</span><span class="dots">⋯</span></div>
+      <div class="cols" style="grid-template-columns:14px 1fr 90px 110px 60px"><span></span><span>To-do</span><span>Due</span><span>Meeting</span><span class="f r">Reminder</span></div>
+      <div class="grp red">Overdue</div>
+      <div class="row" style="grid-template-columns:14px 1fr 90px 110px 60px"><span class="box"></span><span class="n">Send the pricing deck</span><span class="f red">Mon, 7 Dec</span><span class="f">Pricing review</span><span class="f r">—</span></div>
+      <div class="grp">Today</div>
+      <div class="row" style="grid-template-columns:14px 1fr 90px 110px 60px"><span class="box"></span><span class="n">Book the vendor demo</span><span class="f">4:00 PM</span><span class="f">Weekly standup</span><span class="f r" style="color:var(--copper)">🔔 3:45</span></div>
+      <div class="row" style="grid-template-columns:14px 1fr 90px 110px 60px"><span class="box"></span><span class="n">Renew the domain</span><span class="f">Today</span><span class="f">—</span><span class="f r">—</span></div>
+    </div>
+    <div class="fab">＋</div>
+  </div>
+</div>
+
+<!-- Upcoming -->
+<div>
+  <div class="cap">Upcoming <b>none (events come from Calendar)</b></div>
+  <div class="win">
+    <div class="tb"><span class="t">Upcoming</span><span class="ic">‹ Today ›</span><span class="search">⌕ Search events</span></div>
+    <div class="pad">
+      <div class="hdr"><span class="count">7 – 11 Dec · 6 events</span><span class="dots">⋯</span></div>
+      <div class="week">
+        <div class="h d"></div><div class="d">Mon 7</div><div class="d">Tue 8</div><div class="d">Wed 9</div><div class="d">Thu 10</div><div class="d">Fri 11</div>
+        <div class="h">9</div><div><span class="ev">Standup</span></div><div></div><div><span class="ev">Standup</span></div><div></div><div><span class="ev">Standup</span></div>
+        <div class="h">10</div><div></div><div><span class="ev">1:1 Asha</span></div><div></div><div></div><div></div>
+        <div class="h">11</div><div></div><div></div><div></div><div><span class="ev">Vendor demo</span></div><div></div>
+        <div class="h">12</div><div></div><div></div><div></div><div></div><div></div>
+        <div class="h">1</div><div><span class="ev">Pricing</span></div><div></div><div></div><div></div><div></div>
+        <div class="h">2</div><div></div><div></div><div></div><div></div><div></div>
+      </div>
+    </div>
+    <div class="slot"></div>
+  </div>
+</div>
+
+<!-- Knowledge -->
+<div>
+  <div class="cap">Knowledge <b>＋ → Add files (file picker)</b></div>
+  <div class="win">
+    <div class="tb"><span class="t">Knowledge</span><span class="search">⌕ Search knowledge</span></div>
+    <div class="pad">
+      <div class="hdr"><span class="count">24 files</span><span class="dots">⋯</span></div>
+      <div class="cols" style="grid-template-columns:14px 1fr 70px 40px 80px 64px"><span></span><span>Name</span><span>Kind</span><span class="f r">Pages</span><span>Added</span><span>State</span></div>
+      <div class="grp">Today</div>
+      <div class="row" style="grid-template-columns:14px 1fr 70px 40px 80px 64px"><span class="ft" style="background:#E5484D">PDF</span><span class="n">Q3 plan.pdf</span><span class="f">Document</span><span class="f r">12</span><span class="f">14:02</span><span class="badge ok">✓ Ready</span></div>
+      <div class="row" style="grid-template-columns:14px 1fr 70px 40px 80px 64px"><span class="ft" style="background:#3E63DD">MD</span><span class="n">Sound to numbers.md</span><span class="f">Note</span><span class="f r">1</span><span class="f">11:40</span><span class="badge ok">✓ Ready</span></div>
+      <div class="grp">Yesterday</div>
+      <div class="row" style="grid-template-columns:14px 1fr 70px 40px 80px 64px"><span class="ft" style="background:#30A46C">CSV</span><span class="n">pricing.csv</span><span class="f">Document</span><span class="f r">1</span><span class="f">8 Dec</span><span class="badge">◌ Indexing</span></div>
+    </div>
+    <div class="fab">＋</div>
+  </div>
+</div>
+
+<!-- Gallery -->
+<div>
+  <div class="cap">Gallery <b>none (made in chat)</b></div>
+  <div class="win">
+    <div class="tb"><span class="t">Gallery</span><span class="search">⌕ Search gallery</span></div>
+    <div class="pad">
+      <div class="hdr"><span class="count">38 items</span><span class="dots">⋯</span></div>
+      <div class="grp">Today</div>
+      <div class="tiles"><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div></div>
+      <div class="grp">Yesterday</div>
+      <div class="tiles"><div class="tile"></div><div class="tile"></div><div class="tile"></div></div>
+    </div>
+    <div class="slot"></div>
+  </div>
+</div>
+
+<!-- Dictations -->
+<div>
+  <div class="cap">Dictations <b>none (made by dictating)</b></div>
+  <div class="win">
+    <div class="tb"><span class="t">Dictations</span><span class="search">⌕ Search dictations</span></div>
+    <div class="pad">
+      <div class="hdr"><span class="count">112 dictations</span></div>
+      <div class="cols" style="grid-template-columns:1fr 50px 110px 60px"><span>Words</span><span class="f r">Length</span><span>Model</span><span class="f r">Time</span></div>
+      <div class="grp">Today</div>
+      <div class="row" style="grid-template-columns:1fr 50px 110px 60px"><span class="n">Remind me to send the deck after lunch</span><span class="f r">0:06</span><span class="badge">Parakeet v3</span><span class="f r">14:10</span></div>
+      <div class="row" style="grid-template-columns:1fr 50px 110px 60px"><span class="n">The rollout plan has three stages first we</span><span class="f r">0:41</span><span class="badge">Parakeet v3</span><span class="f r">11:02</span></div>
+    </div>
+    <div class="slot"></div>
+  </div>
+</div>
+
+<!-- Document -->
+<div>
+  <div class="cap">Document (item page) <b>✦ → Ask (own window)</b></div>
+  <div class="win">
+    <div class="tb"><span class="ic">‹</span><span class="t">Q3 plan.pdf</span><span class="ic">↗  ⌖  🗑</span></div>
+    <div class="pad"><div class="doc"><div class="line" style="width:50%;height:9px"></div><div class="line"></div><div class="line"></div><div class="line" style="width:80%"></div><div class="line"></div><div class="line" style="width:60%"></div></div></div>
+    <div class="fab" style="color:var(--copper)">✦</div>
+  </div>
+</div>
+
+<!-- Meeting -->
+<div>
+  <div class="cap">Meeting (item page) <b>＋ → menu: Ask · New To-do · Note</b></div>
+  <div class="win">
+    <div class="tb"><span class="t">Weekly standup</span><span class="ic">ⓘ  ⋯</span></div>
+    <div class="pad">
+      <div class="tabs"><span class="on">Summary</span><span>Transcript</span><span>To-dos</span></div>
+      <div class="line" style="width:40%;height:9px"></div><div class="line"></div><div class="line" style="width:85%"></div><div class="line"></div><div class="line" style="width:70%"></div>
+    </div>
+    <div class="menu"><div>✦ Ask</div><div>☑︎ New To-do</div><div>✎ Note</div></div>
+    <div class="fab">＋</div>
+  </div>
+</div>
+
+</div>
+
+<div class="legend">
+  <b>Nothing to create</b><span>No button (dashed slot shown only in this mock).</span>
+  <b>＋ one form</b><span>Opens the form as a corner panel growing from the button; ⌄/Esc closes, Add/Return saves; Edit reuses it. iPhone: full screen ✕ / ✓.</span>
+  <b>＋ one picker</b><span>Opens the system picker directly.</span>
+  <b>✦ Ask</b><span>Opens the chat about this item in its own window.</span>
+  <b>＋ several</b><span>Native menu; each entry then opens as above (New To-do → corner panel with this meeting set).</span>
+  <b>Never</b><span>A create button in the header; two buttons for one action; a centred sheet for create.</span>
+</div>
+</body>
+</html>

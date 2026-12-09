@@ -1,6 +1,8 @@
 //! Settings (each area a typed record, changed by its typed change), storage, Hex, and which features run here.
 
 use roci_core::integrations::hex;
+use roci_core::integrations::reminders as core_reminders;
+use roci_core::meetings::due as core_due;
 use roci_core::models::registry::{defaults as core_defaults, keys};
 use roci_core::settings::{default_models, general, integrations, notification_prefs, storage as storage_settings};
 
@@ -977,32 +979,64 @@ pub struct FoundReminder {
     pub reminder_id: String,
     pub url: Option<String>,
     pub title: String,
-    pub due: Option<DueDay>,
+    pub due: Option<TodoDue>,
     pub completed: bool,
 }
 
-impl From<FoundReminder> for roci_core::integrations::reminders::FoundReminder {
+impl From<FoundReminder> for core_reminders::FoundReminder {
     fn from(found: FoundReminder) -> Self {
         Self {
             reminder_id: found.reminder_id,
             url: found.url,
             title: found.title,
-            due: found.due.map(|due| roci_core::integrations::reminders::DueDay {
-                year: due.year,
-                month: due.month,
-                day: due.day,
-            }),
+            due: found.due.map(Into::into),
             completed: found.completed,
         }
     }
 }
 
-/// An all-day due date.
+/// When a to-do is due: its day, and its local time when one was set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct DueDay {
+pub struct TodoDue {
     pub year: i32,
     pub month: u32,
     pub day: u32,
+    pub time: Option<DueTime>,
+}
+
+/// A due date's time of day, local.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct DueTime {
+    pub hour: u32,
+    pub minute: u32,
+}
+
+impl From<TodoDue> for core_due::TodoDue {
+    fn from(due: TodoDue) -> Self {
+        Self {
+            year: due.year,
+            month: due.month,
+            day: due.day,
+            time: due.time.map(|time| core_due::DueTime {
+                hour: time.hour,
+                minute: time.minute,
+            }),
+        }
+    }
+}
+
+impl From<core_due::TodoDue> for TodoDue {
+    fn from(due: core_due::TodoDue) -> Self {
+        Self {
+            year: due.year,
+            month: due.month,
+            day: due.day,
+            time: due.time.map(|time| DueTime {
+                hour: time.hour,
+                minute: time.minute,
+            }),
+        }
+    }
 }
 
 /// A reminder to create (no `reminder_id`) or update.
@@ -1014,8 +1048,36 @@ pub struct ReminderWrite {
     /// The meeting the to-do came from; the app words the reminder's notes (on creation).
     pub meeting_title: Option<String>,
     pub url: String,
-    pub due: Option<DueDay>,
+    pub due: Option<TodoDue>,
     pub completed: bool,
+}
+
+impl From<core_reminders::ReminderWrite> for ReminderWrite {
+    fn from(write: core_reminders::ReminderWrite) -> Self {
+        Self {
+            todo_id: write.todo_id,
+            reminder_id: write.reminder_id,
+            title: write.title,
+            meeting_title: write.meeting_title,
+            url: write.url,
+            due: write.due.map(Into::into),
+            completed: write.completed,
+        }
+    }
+}
+
+impl From<ReminderWrite> for core_reminders::ReminderWrite {
+    fn from(write: ReminderWrite) -> Self {
+        Self {
+            todo_id: write.todo_id,
+            reminder_id: write.reminder_id,
+            title: write.title,
+            meeting_title: write.meeting_title,
+            url: write.url,
+            due: write.due.map(Into::into),
+            completed: write.completed,
+        }
+    }
 }
 
 /// What the app does to the Reminders list: the writes, then the deletes (reminder ids).
@@ -1026,27 +1088,11 @@ pub struct RemindersPlan {
     pub deletes: Vec<String>,
 }
 
-impl From<roci_core::integrations::reminders::RemindersPlan> for RemindersPlan {
-    fn from(plan: roci_core::integrations::reminders::RemindersPlan) -> Self {
+impl From<core_reminders::RemindersPlan> for RemindersPlan {
+    fn from(plan: core_reminders::RemindersPlan) -> Self {
         Self {
             list_id: plan.list_id,
-            writes: plan
-                .writes
-                .into_iter()
-                .map(|write| ReminderWrite {
-                    todo_id: write.todo_id,
-                    reminder_id: write.reminder_id,
-                    title: write.title,
-                    meeting_title: write.meeting_title,
-                    url: write.url,
-                    due: write.due.map(|due| DueDay {
-                        year: due.year,
-                        month: due.month,
-                        day: due.day,
-                    }),
-                    completed: write.completed,
-                })
-                .collect(),
+            writes: plan.writes.into_iter().map(Into::into).collect(),
             deletes: plan.deletes,
         }
     }
@@ -1082,13 +1128,6 @@ impl From<roci_core::integrations::url_actions::UrlActionKind> for UrlActionKind
 pub struct UrlActionLink {
     pub kind: UrlActionKind,
     pub link: String,
-}
-
-/// A reminder write the app saved: its to-do and the completion written.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct WrittenReminder {
-    pub todo_id: String,
-    pub completed: bool,
 }
 
 /// An Apple Notes note's headings, in the user's language.

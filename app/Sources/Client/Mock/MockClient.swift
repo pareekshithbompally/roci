@@ -435,14 +435,32 @@ public final class MockClient: BackendClient {
         if let meetingId { send(.meetingUpdated(meetingId: meetingId)) }
     }
 
-    public func listTodos(completed: Bool?, limit: Int?, offset: Int?) async throws -> TodoPage {
+    public func listTodos(query: String, show: TodoShow, limit: Int, offset: Int) async throws -> TodoPage {
         try enter()
-        let all = store.withLock { Array($0.todos.values) }
-            .filter { completed == nil || $0.completed == completed }
-            .sorted { $0.createdAt > $1.createdAt }
-        let start = min(offset ?? 0, all.count)
-        let end = limit.map { min(start + $0, all.count) } ?? all.count
-        return TodoPage(items: Array(all[start..<end]), total: all.count)
+        let words = query.lowercased().split(separator: " ").map(String.init)
+        let matched = store.withLock { Array($0.todos.values) }
+            .filter { todo in
+                let fields = [todo.text, todo.meetingTitle ?? "", todo.owner ?? ""].map { $0.lowercased() }
+                return words.allSatisfy { word in fields.contains { $0.contains(word) } }
+            }
+        let shown = matched.filter { todo in
+            switch show {
+            case .all: true
+            case .open: !todo.completed
+            case .today: todo.section == .today
+            case .overdue: todo.section == .overdue
+            case .completed: todo.completed
+            }
+        }
+        .sorted {
+            let rank = { (todo: TodoItem) in TodoSection.allCases.firstIndex(of: todo.section) ?? 0 }
+            return (rank($0), $1.createdAt) < (rank($1), $0.createdAt)
+        }
+        let start = min(offset, shown.count)
+        let done = matched.filter(\.completed).count
+        return TodoPage(
+            items: Array(shown[start..<min(start + limit, shown.count)]), total: shown.count,
+            open: matched.count - done, done: done)
     }
 
     public func listMeetingTodos(meetingId: String) async throws -> [TodoItem] {
@@ -464,13 +482,16 @@ public final class MockClient: BackendClient {
             let meeting = input.meetingId.flatMap { state.meetings[$0] }
             state.todos[input.id] = TodoItem(
                 id: input.id, meetingId: input.meetingId, meetingTitle: meeting?.title,
-                meetingCreatedAt: meeting?.createdAt, text: input.text, owner: input.owner, dueDate: input.dueDate,
+                meetingCreatedAt: meeting?.createdAt, text: input.text, owner: input.owner, due: input.due,
+                section: (input.completed ?? existing?.completed ?? false)
+                    ? .completed : (input.due == nil ? .noDate : .upcoming),
                 completed: input.completed ?? existing?.completed ?? false,
                 source: input.source ?? existing?.source ?? "user",
                 createdAt: existing?.createdAt ?? input.createdAt ?? Date(), reminder: existing?.reminder)
             return input.meetingId
         }
         if let meetingId { send(.meetingUpdated(meetingId: meetingId)) }
+        send(.todosChanged(todoIds: [input.id]))
     }
 
     public func setTodoCompleted(id: String, completed: Bool) async throws {
@@ -478,13 +499,17 @@ public final class MockClient: BackendClient {
         try store.withLock { state in
             guard state.todos[id] != nil else { throw notFound("to-do") }
             state.todos[id]?.completed = completed
+            let due = state.todos[id]?.due
+            state.todos[id]?.section = completed ? .completed : (due == nil ? .noDate : .upcoming)
             if completed { state.todos[id]?.reminder = nil }
         }
+        send(.todosChanged(todoIds: [id]))
     }
 
     public func deleteTodo(id: String) async throws {
         try enter()
         _ = store.withLock { $0.todos.removeValue(forKey: id) }
+        send(.todosChanged(todoIds: [id]))
     }
 
     public func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws {

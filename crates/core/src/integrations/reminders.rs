@@ -1,22 +1,40 @@
-//! Settings › Integrations › Reminders: two-way to-do ↔ Reminders sync while the switch is on. To-dos go to the chosen
-//! list, each reminder tagged with its to-do's link (`<scheme>://todo/<id>`). Each to-do's completion as both sides last
-//! agreed is kept in `meta`, so a change on one side wins over the other's old value: a tick made in Reminders comes
-//! back, one made in the app goes out. A reminder is written only when it differs from its to-do, and a to-do counts as
-//! synced only once the Mac app confirms its reminder was saved; one the user deleted in Reminders isn't re-created.
-//! This module decides; the Mac app reads the list and applies the plan (EventKit) and words the reminder's notes.
+//! Two-way to-do ↔ Reminders sync (title, due, done; rules in docs/plans/todos.md); the Mac app applies it (EventKit).
 
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, OptionalExtension};
 
+use serde::{Deserialize, Serialize};
+
 use crate::Result;
-use crate::meetings::todos::{TodoWithReminder, list_todos_with_reminders};
-use crate::meetings::{self, TodoId};
+use crate::meetings;
+use crate::meetings::due::TodoDue;
+use crate::meetings::todos::{self, TodoUpsertInput, TodoWithReminder, list_todos_with_reminders};
 use crate::settings::integrations::IntegrationSetting;
 use crate::store::Store;
 
-/// `meta` key: each synced to-do's completion as both sides last agreed, a JSON object of id → done.
+/// `meta` key: each synced to-do as both sides last agreed, a JSON object of id → `Agreed`.
 const SYNCED_KEY: &str = "reminders_synced";
+
+/// A to-do as both sides last agreed. Older builds kept only completion (a bare bool): its title and due are unknown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Agreed {
+    Fields {
+        title: String,
+        due: Option<TodoDue>,
+        completed: bool,
+    },
+    Completed(bool),
+}
+
+impl Agreed {
+    fn completed(&self) -> bool {
+        match self {
+            Self::Fields { completed, .. } | Self::Completed(completed) => *completed,
+        }
+    }
+}
 
 /// A reminder the Mac app found in the list, as it is there now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,16 +43,8 @@ pub struct FoundReminder {
     pub reminder_id: String,
     pub url: Option<String>,
     pub title: String,
-    pub due: Option<DueDay>,
+    pub due: Option<TodoDue>,
     pub completed: bool,
-}
-
-/// An all-day due date.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DueDay {
-    pub year: i32,
-    pub month: u32,
-    pub day: u32,
 }
 
 /// A reminder to create (no `reminder_id`) or update.
@@ -47,7 +57,7 @@ pub struct ReminderWrite {
     pub meeting_title: Option<String>,
     /// The to-do's link, which tags the reminder.
     pub url: String,
-    pub due: Option<DueDay>,
+    pub due: Option<TodoDue>,
     pub completed: bool,
 }
 
@@ -59,13 +69,12 @@ pub struct RemindersPlan {
     pub deletes: Vec<String>,
 }
 
-/// One sync's decisions: completion the to-dos take from Reminders, the plan for the list, and the to-dos both sides
-/// already agree on (recorded at once).
-#[derive(Debug, Default, PartialEq, Eq)]
+/// One sync's decisions: what the to-dos take from Reminders, the plan for the list, and what both sides agree on.
+#[derive(Debug, Default)]
 struct SyncDecision {
-    completions: Vec<(TodoId, bool)>,
+    pulled: Vec<TodoUpsertInput>,
     plan: RemindersPlan,
-    agreed: Vec<(String, bool)>,
+    agreed: Vec<(String, Agreed)>,
 }
 
 /// A to-do's link: what tags its reminder.
@@ -80,17 +89,6 @@ fn read_todo_link<'a>(url: &'a str, scheme: &str) -> Option<&'a str> {
         .filter(|id| !id.is_empty())
 }
 
-/// "YYYY-MM-DD…" as an all-day date.
-fn read_due_day(text: &str) -> Option<DueDay> {
-    let mut parts = text.get(..10)?.split('-');
-    let day = DueDay {
-        year: parts.next()?.parse().ok()?,
-        month: parts.next()?.parse().ok()?,
-        day: parts.next()?.parse().ok()?,
-    };
-    parts.next().is_none().then_some(day)
-}
-
 /// The tagged reminders in the list, by to-do id.
 fn index_found<'a>(found: &'a [FoundReminder], scheme: &str) -> HashMap<&'a str, &'a FoundReminder> {
     found
@@ -99,14 +97,19 @@ fn index_found<'a>(found: &'a [FoundReminder], scheme: &str) -> HashMap<&'a str,
         .collect()
 }
 
-/// The sync's decisions. For a to-do with a reminder: when only Reminders changed its completion since they last
-/// agreed, the to-do takes it; otherwise the reminder takes the to-do's, and it is written only when something differs.
-/// A to-do never synced and still open gets a reminder; one synced whose reminder is gone was deleted there and isn't
-/// re-created. A reminder whose to-do is gone is deleted. `pull_only` brings completion back and writes nothing.
+/// The value a field takes: Reminders' when only Reminders changed it since they last agreed, else the to-do's.
+fn merge_field<T: PartialEq + Clone>(last: Option<&T>, reminder: &T, todo: &T) -> T {
+    match last {
+        Some(was) if reminder != was && todo == was => reminder.clone(),
+        _ => todo.clone(),
+    }
+}
+
+/// The sync's decisions, per field by `merge_field`; the rules are in the module comment and docs/plans/todos.md.
 fn decide_sync(
     todos: &[TodoWithReminder],
     found: &[FoundReminder],
-    synced: &HashMap<String, bool>,
+    synced: &HashMap<String, Agreed>,
     scheme: &str,
     list_id: &str,
     pull_only: bool,
@@ -121,32 +124,50 @@ fn decide_sync(
     };
     for todo in todos {
         let id = todo.id.0.as_str();
-        let last = synced.get(id).copied();
-        let due = todo.due_date.as_deref().and_then(read_due_day);
+        let last = synced.get(id);
+        let todo_due = todo.due_date.as_deref().and_then(TodoDue::read);
         let Some(reminder) = tagged.get(id) else {
             if !pull_only && last.is_none() && !todo.completed {
-                decision
-                    .plan
-                    .writes
-                    .push(make_write(todo, None, due, todo.completed, scheme));
+                let write = make_write(todo, None, todo.text.clone(), todo_due, false, scheme);
+                decision.plan.writes.push(write);
             }
             continue;
         };
-        let reminders_changed = last.map_or(reminder.completed != todo.completed, |last| {
-            reminder.completed != last && todo.completed == last
-        });
-        let completed = if reminders_changed {
-            decision.completions.push((todo.id.clone(), reminder.completed));
-            reminder.completed
-        } else {
-            todo.completed
+        let (last_title, last_due) = match last {
+            Some(Agreed::Fields { title, due, .. }) => (Some(title), Some(due)),
+            _ => (None, None),
         };
-        let differs = reminder.completed != completed || reminder.title != todo.text || reminder.due != due;
+        let title = merge_field(last_title, &reminder.title, &todo.text);
+        let due = merge_field(last_due, &reminder.due, &todo_due);
+        let completed = match last {
+            Some(agreed) => merge_field(Some(&agreed.completed()), &reminder.completed, &todo.completed),
+            None => reminder.completed,
+        };
+        if title != todo.text || due != todo_due || completed != todo.completed {
+            decision.pulled.push(TodoUpsertInput {
+                id: todo.id.clone(),
+                meeting_id: todo.meeting_id.clone(),
+                text: title.clone(),
+                owner: todo.owner.clone(),
+                // The to-do's own due stays as stored (even text naming no date); only Reminders' new one is formatted.
+                due_date: if due == todo_due {
+                    todo.due_date.clone()
+                } else {
+                    due.map(|due| due.format())
+                },
+                completed: Some(completed),
+                source: Some(todo.source.clone()),
+                created_at: Some(todo.created_at),
+            });
+        }
+        let differs = reminder.completed != completed || reminder.title != title || reminder.due != due;
         if differs && !pull_only {
-            let write = make_write(todo, Some(reminder.reminder_id.clone()), due, completed, scheme);
+            let write = make_write(todo, Some(reminder.reminder_id.clone()), title, due, completed, scheme);
             decision.plan.writes.push(write);
         } else if !differs {
-            decision.agreed.push((id.to_string(), completed));
+            decision
+                .agreed
+                .push((id.to_string(), Agreed::Fields { title, due, completed }));
         }
     }
     if !pull_only {
@@ -164,14 +185,15 @@ fn decide_sync(
 fn make_write(
     todo: &TodoWithReminder,
     reminder_id: Option<String>,
-    due: Option<DueDay>,
+    title: String,
+    due: Option<TodoDue>,
     completed: bool,
     scheme: &str,
 ) -> ReminderWrite {
     ReminderWrite {
         todo_id: todo.id.0.clone(),
         reminder_id,
-        title: todo.text.clone(),
+        title,
         meeting_title: todo.meeting_title.clone(),
         url: make_todo_link(scheme, &todo.id.0),
         due,
@@ -179,9 +201,7 @@ fn make_write(
     }
 }
 
-/// One sync: completion changed in Reminders comes back to the to-dos, then (unless `pull_only`) the plan that brings
-/// the list in line. None while the switch is off or no list is chosen. The plan's writes count as synced only when the
-/// app confirms them (`confirm_reminders_written`).
+/// One sync: Reminders' changes come back, then (unless `pull_only`) the plan for the list; None while it's off.
 pub async fn sync_reminders(
     store: &Store,
     setting: &IntegrationSetting,
@@ -198,26 +218,39 @@ pub async fn sync_reminders(
             let todos = read_all_todos(conn)?;
             let mut synced = read_synced(conn)?;
             let decision = decide_sync(&todos, &found, &synced, &scheme, &list_id, pull_only);
+            // Pulled under the same lock as the read, so no edit or delete made since can be undone by it.
+            for input in &decision.pulled {
+                todos::save_todo(conn, input)?;
+            }
             synced.extend(decision.agreed.iter().cloned());
-            synced.extend(decision.completions.iter().map(|(id, done)| (id.0.clone(), *done)));
             let ids: HashSet<&str> = todos.iter().map(|todo| todo.id.0.as_str()).collect();
             synced.retain(|id, _| ids.contains(id.as_str()));
             write_synced(conn, &synced)?;
             Ok(decision)
         })
         .await?;
-    for (id, completed) in decision.completions {
-        meetings::set_todo_completed(store, id, completed).await?;
+    for input in &decision.pulled {
+        if let Some(meeting_id) = &input.meeting_id {
+            meetings::announce_meeting(store, meeting_id);
+        }
     }
+    meetings::announce_todos(store, decision.pulled.into_iter().map(|input| input.id.0).collect());
     Ok(Some(decision.plan))
 }
 
-/// The writes the app saved to Reminders: their to-dos now count as synced, at the completion written.
-pub async fn confirm_reminders_written(store: &Store, written: Vec<(String, bool)>) -> Result<()> {
+/// The writes the app saved to Reminders: their to-dos now count as synced, as written.
+pub async fn confirm_reminders_written(store: &Store, written: Vec<ReminderWrite>) -> Result<()> {
     store
         .run_blocking(move |conn| {
             let mut synced = read_synced(conn)?;
-            synced.extend(written);
+            synced.extend(written.into_iter().map(|write| {
+                let agreed = Agreed::Fields {
+                    title: write.title,
+                    due: write.due,
+                    completed: write.completed,
+                };
+                (write.todo_id, agreed)
+            }));
             write_synced(conn, &synced)
         })
         .await
@@ -230,7 +263,9 @@ pub async fn import_sent_todos(store: &Store, ids: Vec<String>) -> Result<()> {
             let todos = read_all_todos(conn)?;
             let mut synced = read_synced(conn)?;
             for todo in todos.iter().filter(|todo| ids.contains(&todo.id.0)) {
-                synced.entry(todo.id.0.clone()).or_insert(todo.completed);
+                synced
+                    .entry(todo.id.0.clone())
+                    .or_insert(Agreed::Completed(todo.completed));
             }
             write_synced(conn, &synced)
         })
@@ -241,7 +276,7 @@ fn read_all_todos(conn: &Connection) -> Result<Vec<TodoWithReminder>> {
     Ok(list_todos_with_reminders(conn, None, None, Some(u32::MAX), None)?.0)
 }
 
-fn read_synced(conn: &Connection) -> Result<HashMap<String, bool>> {
+fn read_synced(conn: &Connection) -> Result<HashMap<String, Agreed>> {
     let text: Option<String> = conn
         .query_row("SELECT value FROM meta WHERE key = ?1", [SYNCED_KEY], |row| row.get(0))
         .optional()?;
@@ -250,8 +285,8 @@ fn read_synced(conn: &Connection) -> Result<HashMap<String, bool>> {
         .unwrap_or_default())
 }
 
-fn write_synced(conn: &Connection, synced: &HashMap<String, bool>) -> Result<()> {
-    let sorted: std::collections::BTreeMap<&String, &bool> = synced.iter().collect();
+fn write_synced(conn: &Connection, synced: &HashMap<String, Agreed>) -> Result<()> {
+    let sorted: std::collections::BTreeMap<&String, &Agreed> = synced.iter().collect();
     conn.execute(
         "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         rusqlite::params![SYNCED_KEY, serde_json::to_string(&sorted)?],
@@ -262,7 +297,9 @@ fn write_synced(conn: &Connection, synced: &HashMap<String, bool>) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::meetings::todos::{TodoUpsertInput, get_todos};
+    use crate::meetings::TodoId;
+    use crate::meetings::due::DueTime;
+    use crate::meetings::todos::get_todos;
     use crate::search::testing::open_test_store;
 
     async fn add_todo(store: &Store, id: &str, completed: bool) {
@@ -271,7 +308,7 @@ mod tests {
             meeting_id: None,
             text: format!("Do {id}"),
             owner: None,
-            due_date: Some("2026-12-24T00:00:00Z".into()),
+            due_date: Some("2026-12-24".into()),
             completed: Some(completed),
             source: None,
             created_at: None,
@@ -279,11 +316,31 @@ mod tests {
         meetings::save_todo(store, input).await.unwrap();
     }
 
-    const DUE: Option<DueDay> = Some(DueDay {
+    const DUE: Option<TodoDue> = Some(TodoDue {
         year: 2026,
         month: 12,
         day: 24,
+        time: None,
     });
+
+    fn on() -> IntegrationSetting {
+        IntegrationSetting {
+            enabled: true,
+            since: None,
+            list_id: Some("list".into()),
+        }
+    }
+
+    /// The app saved these to-dos' reminders as they are now.
+    async fn confirm(store: &Store, ids: &[&str]) {
+        let ids: Vec<TodoId> = ids.iter().map(|id| TodoId((*id).into())).collect();
+        let todos = store.run_blocking(move |conn| get_todos(conn, &ids)).await.unwrap();
+        let writes = todos
+            .iter()
+            .map(|todo| make_write(todo, None, todo.text.clone(), DUE, todo.completed, "roci"))
+            .collect();
+        confirm_reminders_written(store, writes).await.unwrap();
+    }
 
     fn found(id: &str, todo: &str, completed: bool) -> FoundReminder {
         FoundReminder {
@@ -300,19 +357,13 @@ mod tests {
         store.run_blocking(move |conn| get_todos(conn, &[id])).await.unwrap()[0].completed
     }
 
-    // T1: an open to-do gets a reminder (a done one never does) and, once the app confirms it, isn't re-created after
-    // the user deletes it in Reminders; a reminder matching its to-do isn't rewritten; the reminder of a to-do that is
-    // gone is deleted; nothing happens while the switch is off or no list is chosen.
+    // T1: open to-dos get a reminder once (not re-created after a delete there); gone to-dos lose theirs; off does nothing.
     #[tokio::test]
     async fn reminders_are_created_once_written_when_they_differ_and_removed_with_their_todo() {
         let store = open_test_store();
         add_todo(&store, "a", false).await;
         add_todo(&store, "b", true).await;
-        let on = IntegrationSetting {
-            enabled: true,
-            since: None,
-            list_id: Some("list".into()),
-        };
+        let on = on();
         let sync = |found: Vec<FoundReminder>, setting: IntegrationSetting| {
             let store = store.clone();
             async move { sync_reminders(&store, &setting, found, "roci", false).await.unwrap() }
@@ -345,9 +396,7 @@ mod tests {
         assert_eq!((ids, first.writes[0].due), (vec!["a"], DUE));
         // Not confirmed (the save failed): it's offered again.
         assert_eq!(sync(vec![], on.clone()).await.unwrap().writes.len(), 1);
-        confirm_reminders_written(&store, vec![("a".into(), false)])
-            .await
-            .unwrap();
+        confirm(&store, &["a"]).await;
         assert!(sync(vec![], on.clone()).await.unwrap().writes.is_empty());
 
         let same = sync(vec![found("r1", "a", false), found("r9", "gone", false)], on.clone())
@@ -357,24 +406,23 @@ mod tests {
         assert_eq!(same.deletes, ["r9"]);
     }
 
-    // T2: completion goes to the side that didn't change it: a tick in Reminders comes back to the to-do, a tick in the
-    // app goes out to the reminder (not undone by the reminder's old value).
+    // T2: a tick goes to the side that didn't make it (an app tick isn't undone by Reminders' old value), and is announced.
     #[tokio::test]
     async fn completion_follows_the_side_that_changed() {
         let store = open_test_store();
         add_todo(&store, "a", false).await;
         add_todo(&store, "b", false).await;
-        confirm_reminders_written(&store, vec![("a".into(), false), ("b".into(), false)])
-            .await
-            .unwrap();
-        let on = IntegrationSetting {
-            enabled: true,
-            since: None,
-            list_id: Some("list".into()),
-        };
+        confirm(&store, &["a", "b"]).await;
+        let on = on();
+        let mut events = store.events().subscribe_events();
         meetings::set_todo_completed(&store, TodoId("b".into()), true)
             .await
             .unwrap();
+        // A to-do of its own announces its change too: the lists and this sync follow it.
+        let changed = crate::events::Event::TodosChanged {
+            todo_ids: vec!["b".into()],
+        };
+        assert_eq!(events.try_recv().unwrap(), changed);
         let plan = sync_reminders(
             &store,
             &on,
@@ -389,5 +437,71 @@ mod tests {
         assert!(completed(&store, "b").await);
         let writes: Vec<(&str, bool)> = plan.writes.iter().map(|w| (w.todo_id.as_str(), w.completed)).collect();
         assert_eq!(writes, [("b", true)]);
+    }
+
+    // T3: title and timed due changed only in Reminders come back; both changed → the app's; old records → the app's.
+    #[tokio::test]
+    async fn title_and_due_follow_the_side_that_changed() {
+        let store = open_test_store();
+        add_todo(&store, "a", false).await;
+        add_todo(&store, "b", false).await;
+        confirm(&store, &["a", "b"]).await;
+        let at_nine = Some(TodoDue {
+            time: Some(DueTime { hour: 9, minute: 30 }),
+            ..DUE.unwrap()
+        });
+        let mut moved = found("r1", "a", false);
+        moved.title = "Do a today".into();
+        moved.due = at_nine;
+        let mut both = found("r2", "b", false);
+        both.title = "Reminders' b".into();
+        meetings::save_todo(
+            &store,
+            TodoUpsertInput {
+                id: TodoId("b".into()),
+                meeting_id: None,
+                text: "App's b".into(),
+                owner: None,
+                due_date: Some("2026-12-24".into()),
+                completed: Some(false),
+                source: None,
+                created_at: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let plan = sync_reminders(&store, &on(), vec![moved, both], "roci", false)
+            .await
+            .unwrap()
+            .unwrap();
+        let ids = vec![TodoId("a".into())];
+        let a = store
+            .run_blocking(move |conn| get_todos(conn, &ids))
+            .await
+            .unwrap()
+            .remove(0);
+        assert_eq!(
+            (a.text.as_str(), a.due_date.as_deref()),
+            ("Do a today", Some("2026-12-24T09:30"))
+        );
+        let writes: Vec<(&str, &str)> = plan
+            .writes
+            .iter()
+            .map(|w| (w.todo_id.as_str(), w.title.as_str()))
+            .collect();
+        assert_eq!(writes, [("b", "App's b")]);
+
+        store
+            .run_blocking(|conn| write_synced(conn, &HashMap::from([("b".to_string(), Agreed::Completed(false))])))
+            .await
+            .unwrap();
+        let mut renamed = found("r2", "b", false);
+        renamed.title = "Old title".into();
+        let plan = sync_reminders(&store, &on(), vec![renamed], "roci", false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.writes[0].title, "App's b");
     }
 }

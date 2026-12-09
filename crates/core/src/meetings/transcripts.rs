@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::knowledge::{MeetingKnowledge, record_meeting_knowledge};
 use crate::meetings::categories::{save_categories, sync_meeting_categories};
+use crate::meetings::due::normalize_due;
 use crate::meetings::records::{MeetingStatus, NewTranscript, set_meeting_status};
 use crate::meetings::{MeetingId, TodoId};
 use crate::{Result, now_ms};
@@ -153,7 +154,14 @@ pub fn save_summary(conn: &Connection, input: &SummarySaveInput) -> Result<Summa
         tx.execute(
             "INSERT INTO todos (id, meeting_id, text, owner, due_date, completed, source, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, 0, 'ai', ?6)",
-            rusqlite::params![id, input.meeting_id, item.text, item.owner, item.due_date, now],
+            rusqlite::params![
+                id,
+                input.meeting_id,
+                item.text,
+                item.owner,
+                normalize_due(item.due_date.as_deref()),
+                now
+            ],
         )?;
         added.push(id);
     }

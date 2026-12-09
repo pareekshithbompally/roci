@@ -2,9 +2,7 @@ import Client
 import EventKit
 import Foundation
 
-/// The Reminders side of the to-do ↔ Reminders sync (ADR 0011). Rust decides what goes where (which to-dos get a
-/// reminder, completion coming back, what is removed) and keeps what was sent; this reads the chosen list and applies
-/// Rust's plan with EventKit.
+/// The Reminders side of the two-way to-do ↔ Reminders sync (ADR 0011): Rust decides; this reads the list and applies.
 actor RemindersSync {
     struct ListChoice: Sendable, Hashable, Identifiable {
         let id: String
@@ -15,6 +13,8 @@ actor RemindersSync {
     private let eventKit: EventKitStore
     private let scheme: String
     private let appName: String
+    /// The last sync started; the next waits for it.
+    private var running: Task<Void, Never>?
     /// Where the app kept the sent to-dos before Rust did; handed to Rust once, then removed.
     private static let oldSentKey = "remindersSentTodoIds"
 
@@ -54,12 +54,23 @@ actor RemindersSync {
         await sync(pullOnly: false)
     }
 
-    /// Completion changed in Reminders → the matching to-dos.
+    /// What changed in Reminders (title, due, done) → the matching to-dos.
     func pull() async {
         await sync(pullOnly: true)
     }
 
+    /// Runs one sync after the one before it ends, so two never read the list at once (and plan one reminder twice).
     private func sync(pullOnly: Bool) async {
+        let previous = running
+        let next = Task {
+            await previous?.value
+            await runSync(pullOnly: pullOnly)
+        }
+        running = next
+        await next.value
+    }
+
+    private func runSync(pullOnly: Bool) async {
         guard eventKit.access(to: .reminder) == .authorized,
             let listId = try? await client.getIntegration(.reminders).listId
         else { return }
@@ -71,10 +82,7 @@ actor RemindersSync {
             FoundReminder(
                 reminderId: reminder.calendarItemIdentifier, url: reminder.url?.absoluteString,
                 title: reminder.title ?? "",
-                due: reminder.dueDateComponents.flatMap { parts in
-                    guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
-                    return DueDay(year: year, month: month, day: day)
-                },
+                due: reminder.dueDateComponents.flatMap(Self.due),
                 completed: reminder.isCompleted)
         }
         guard let plan = try? await client.syncReminders(found: states, scheme: scheme, pullOnly: pullOnly),
@@ -100,9 +108,7 @@ actor RemindersSync {
                     reminder.notes = String(localized: "From “\(meeting)” in \(appName)")
                 }
                 reminder.url = URL(string: write.url)
-                reminder.dueDateComponents = write.due.map {
-                    DateComponents(year: $0.year, month: $0.month, day: $0.day)
-                }
+                reminder.dueDateComponents = write.due.map(Self.components)
                 reminder.isCompleted = write.completed
                 if (try? store.save(reminder, commit: false)) != nil { saved.append(write) }
             }
@@ -111,6 +117,20 @@ actor RemindersSync {
             }
             return (try? store.commit()) != nil ? saved : []
         }
+    }
+
+    /// A reminder's due date as Rust's due: its day, and its time when it has one.
+    private static func due(_ parts: DateComponents) -> TodoDue? {
+        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+        let time = parts.hour.map { TodoDue.Time(hour: $0, minute: parts.minute ?? 0) }
+        return TodoDue(year: year, month: month, day: day, time: time)
+    }
+
+    /// Rust's due as a reminder's due date: all-day without a time, at that local time with one.
+    private static func components(_ due: TodoDue) -> DateComponents {
+        DateComponents(
+            calendar: .current, timeZone: due.time == nil ? nil : .current, year: due.year, month: due.month,
+            day: due.day, hour: due.time?.hour, minute: due.time?.minute)
     }
 
     /// Hands the sent to-dos the app kept in `UserDefaults` to Rust, once.

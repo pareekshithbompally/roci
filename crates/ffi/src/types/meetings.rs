@@ -1,9 +1,10 @@
 //! Meetings: their rows, notes, to-dos and reminders, and how a pipeline step ended.
 
+use roci_core::meetings::due as core_due;
 use roci_core::meetings::{categories, notes, records, reminders, todos};
 use roci_core::transcription::meeting as core_meeting;
 
-use super::{MeetingStatus, convert_all};
+use super::{MeetingStatus, TodoDue, convert_all};
 
 /// A meeting with its transcript, summary, recordings, notes and to-dos.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -243,7 +244,7 @@ pub struct TodoUpsertInput {
     pub meeting_id: Option<String>,
     pub text: String,
     pub owner: Option<String>,
-    pub due_date: Option<String>,
+    pub due: Option<TodoDue>,
     pub completed: Option<bool>,
     pub source: Option<String>,
     pub created_at: Option<i64>,
@@ -256,7 +257,7 @@ impl From<TodoUpsertInput> for todos::TodoUpsertInput {
             meeting_id: input.meeting_id.map(Into::into),
             text: input.text,
             owner: input.owner,
-            due_date: input.due_date,
+            due_date: input.due.map(|due| core_due::TodoDue::from(due).format()),
             completed: input.completed,
             source: input.source,
             created_at: input.created_at,
@@ -264,17 +265,76 @@ impl From<TodoUpsertInput> for todos::TodoUpsertInput {
     }
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct TodosListResult {
-    pub items: Vec<TodoWithReminder>,
-    pub total: i64,
+/// Which to-dos a list shows (the To-dos screen's Show menu).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TodoShow {
+    All,
+    Open,
+    Today,
+    Overdue,
+    Completed,
 }
 
-impl From<todos::TodosListResult> for TodosListResult {
-    fn from(result: todos::TodosListResult) -> Self {
+/// Where a to-do sits in a list: open ones by when they are due, then the done ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TodoSection {
+    Overdue,
+    Today,
+    Upcoming,
+    NoDate,
+    Completed,
+}
+
+impl From<todos::TodoSection> for TodoSection {
+    fn from(section: todos::TodoSection) -> Self {
+        match section {
+            todos::TodoSection::Overdue => Self::Overdue,
+            todos::TodoSection::Today => Self::Today,
+            todos::TodoSection::Upcoming => Self::Upcoming,
+            todos::TodoSection::NoDate => Self::NoDate,
+            todos::TodoSection::Completed => Self::Completed,
+        }
+    }
+}
+
+/// A to-do list's question: text whose every word must match (text, meeting title or owner) and what it shows.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TodoQuery {
+    pub text: String,
+    pub show: TodoShow,
+}
+
+impl From<TodoQuery> for todos::TodoQuery {
+    fn from(query: TodoQuery) -> Self {
+        Self {
+            text: query.text,
+            show: match query.show {
+                TodoShow::All => todos::TodoShow::All,
+                TodoShow::Open => todos::TodoShow::Open,
+                TodoShow::Today => todos::TodoShow::Today,
+                TodoShow::Overdue => todos::TodoShow::Overdue,
+                TodoShow::Completed => todos::TodoShow::Completed,
+            },
+        }
+    }
+}
+
+/// A page of the To-dos list, how many match in all, and how many of those the words match are open and done.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TodoSearchResult {
+    pub items: Vec<TodoWithReminder>,
+    pub total: i64,
+    pub open: i64,
+    pub done: i64,
+}
+
+impl From<todos::TodoSearchResult> for TodoSearchResult {
+    fn from(result: todos::TodoSearchResult) -> Self {
         Self {
             items: convert_all(result.items),
             total: result.total,
+            open: result.open,
+            done: result.done,
         }
     }
 }
@@ -288,7 +348,11 @@ pub struct TodoWithReminder {
     pub meeting_created_at: Option<i64>,
     pub text: String,
     pub owner: Option<String>,
-    pub due_date: Option<String>,
+    /// When it is due; none for no date.
+    pub due: Option<TodoDue>,
+    /// The stored due when it names no date (old text, kept), to show as it is.
+    pub due_text: Option<String>,
+    pub section: TodoSection,
     pub completed: bool,
     pub source: String,
     pub created_at: i64,
@@ -304,7 +368,9 @@ impl From<todos::TodoWithReminder> for TodoWithReminder {
             meeting_created_at: todo.meeting_created_at,
             text: todo.text,
             owner: todo.owner,
-            due_date: todo.due_date,
+            due_text: todo.due_date.filter(|_| todo.due.is_none()),
+            due: todo.due.map(Into::into),
+            section: todo.section.into(),
             completed: todo.completed,
             source: todo.source,
             created_at: todo.created_at,

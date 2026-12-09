@@ -11,7 +11,7 @@ use roci_core::integrations::apple_notes::{AppleNote, NoteHeadings, make_apple_n
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
-use roci_core::integrations::reminders::{self, FoundReminder, RemindersPlan};
+use roci_core::integrations::reminders::{self, FoundReminder, ReminderWrite, RemindersPlan};
 use roci_core::meetings::call_detection;
 use roci_core::meetings::call_links::fill_call_links;
 use roci_core::models::registry::SavedModel;
@@ -274,9 +274,7 @@ impl Backend {
         Ok(core_settings::update_integration(self.store(), kind, change).await?)
     }
 
-    /// One Reminders sync: completion made in Reminders (`found`, the list's reminders as the Mac app read them) comes
-    /// back to the to-dos, then, unless `pull_only`, the writes and deletes that bring the list in line. None while the
-    /// switch is off or no list is chosen. `scheme` is the app's, which tags each reminder with its to-do's link.
+    /// One Reminders sync of `found` (the list as the Mac app read it); `scheme` tags each reminder with its to-do.
     pub async fn sync_reminders(
         &self,
         found: Vec<FoundReminder>,
@@ -287,8 +285,8 @@ impl Backend {
         Ok(reminders::sync_reminders(self.store(), &setting, found, &scheme, pull_only).await?)
     }
 
-    /// The reminder writes the app saved: their to-dos count as synced, at the completion written.
-    pub async fn confirm_reminders_written(&self, written: Vec<(String, bool)>) -> ApiResult<()> {
+    /// The reminder writes the app saved: their to-dos count as synced, as written.
+    pub async fn confirm_reminders_written(&self, written: Vec<ReminderWrite>) -> ApiResult<()> {
         Ok(reminders::confirm_reminders_written(self.store(), written).await?)
     }
 

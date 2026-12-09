@@ -15,11 +15,12 @@ use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context
 use roci_core::library::assets;
 use roci_core::meetings::calendar_meta::CalendarMeta;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
+use roci_core::meetings::due::local_today;
 use roci_core::meetings::notes::{self, NoteRow, NoteUpsertInput};
 use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, MeetingUpsertInput, NewTranscript};
 use roci_core::meetings::reminders::{self, ReminderDueItem};
 use roci_core::meetings::steps::{Step, StepEnd};
-use roci_core::meetings::todos::{self, TodoUpsertInput, TodoWithReminder, TodosListResult};
+use roci_core::meetings::todos::{self, TodoQuery, TodoSearchResult, TodoUpsertInput, TodoWithReminder};
 use roci_core::meetings::transcripts::{ActionItemInput, SummarySaveInput, SummarySaved, SummarySections};
 use roci_core::meetings::{self, MeetingId, NoteId, TodoId};
 use roci_core::models::registry::read_setting_values;
@@ -185,16 +186,12 @@ impl Backend {
         Ok(meetings::delete_note(self.store(), NoteId(id)).await?)
     }
 
-    /// Every to-do (or only done or open ones), with its meeting and reminder, a page at a time.
-    pub async fn list_todos(
-        &self,
-        completed: Option<bool>,
-        limit: Option<u32>,
-        offset: Option<u32>,
-    ) -> ApiResult<TodosListResult> {
+    /// The To-dos list today: what `query` matches, by section, a page at a time, with the open and done counts.
+    pub async fn list_todos(&self, query: TodoQuery, limit: u32, offset: u32) -> ApiResult<TodoSearchResult> {
+        let today = local_today();
         Ok(self
             .store()
-            .run_blocking(move |conn| todos::list_todos(conn, completed, limit, offset))
+            .run_blocking(move |conn| todos::search_todos(conn, &query, today, limit, offset))
             .await?)
     }
 

@@ -1,10 +1,11 @@
 use rusqlite::Connection;
 
+use crate::meetings::due::normalize_due;
 use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 19;
+pub const SCHEMA_VERSION: u32 = 20;
 
 /// Default embedding model and dimension.
 pub const DEFAULT_MODEL: &str = "qwen3-embedding-0.6b";
@@ -47,7 +48,7 @@ pub fn register_extensions() {
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn) {
         0 => create_schema(conn)?,
-        version @ 10..=18 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=19 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -134,7 +135,37 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 17 {
         upgrade_to_v18(conn)?;
     }
-    upgrade_to_v19(conn)
+    if version <= 18 {
+        upgrade_to_v19(conn)?;
+    }
+    upgrade_to_v20(conn)
+}
+
+/// v19 → v20: every to-do's due date in the one stored form; a value that names no date is left as it was.
+fn upgrade_to_v20(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v20: {}", e)))?;
+    let dues = tx
+        .prepare("SELECT id, due_date FROM todos WHERE due_date IS NOT NULL")
+        .and_then(|mut stmt| {
+            stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map_err(|e| Error::Database(format!("v20 read due dates: {}", e)))?;
+    let mut rewritten = 0;
+    for (id, due) in dues {
+        let Some(stored) = normalize_due(Some(&due)).filter(|stored| *stored != due) else {
+            continue;
+        };
+        tx.execute("UPDATE todos SET due_date = ?2 WHERE id = ?1", [&id, &stored])
+            .map_err(|e| Error::Database(format!("v20 due date: {}", e)))?;
+        rewritten += 1;
+    }
+    write_schema_version(&tx, 20)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v20: {}", e)))?;
+    tracing::info!("Schema v19→v20 (to-do due dates in one form: {rewritten} rewritten)");
+    Ok(())
 }
 
 /// v18 → v19: dictations join the search index: index state may name a dictation (its rows carried over), and a
@@ -895,6 +926,32 @@ mod tests {
             "{data}"
         );
         assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+    }
+
+    /// v19 → v20: rewrites old due dates into the one stored form and keeps text that names no date.
+    #[test]
+    fn v20_due_dates_take_the_one_stored_form() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "INSERT INTO todos (id, text, due_date, source, created_at) VALUES
+                 ('old', 'a', '2026-12-24T04:00:00.000Z', 'user', 1), ('day', 'b', '2026-12-24', 'user', 1),
+                 ('word', 'c', 'next Friday', 'user', 1);
+             UPDATE meta SET value = '19' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &Secrets::from_key([7; 32])).unwrap();
+        let due = |id: &str| -> String {
+            conn.query_row("SELECT due_date FROM todos WHERE id = ?1", [id], |r| r.get(0))
+                .unwrap()
+        };
+        let old = crate::meetings::due::TodoDue::read("2026-12-24T04:00:00.000Z")
+            .unwrap()
+            .format();
+        assert_eq!(
+            (due("old"), due("day"), due("word")),
+            (old, "2026-12-24".into(), "next Friday".into())
+        );
     }
 
     /// v17 → v18: vectors carry over knowing their owner and whether it is kept; index state is remade without its hash;

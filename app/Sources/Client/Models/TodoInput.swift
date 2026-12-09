@@ -5,7 +5,7 @@ public struct TodoInput: Sendable, Hashable, Identifiable {
     public var meetingId: String?
     public var text: String
     public var owner: String?
-    public var dueDate: String?
+    public var due: TodoDue?
     public var completed: Bool?
     public var source: String?
     public var createdAt: Date?
@@ -15,7 +15,7 @@ public struct TodoInput: Sendable, Hashable, Identifiable {
         meetingId: String? = nil,
         text: String,
         owner: String? = nil,
-        dueDate: String? = nil,
+        due: TodoDue? = nil,
         completed: Bool? = nil,
         source: String? = nil,
         createdAt: Date? = nil
@@ -24,7 +24,7 @@ public struct TodoInput: Sendable, Hashable, Identifiable {
         self.meetingId = meetingId
         self.text = text
         self.owner = owner
-        self.dueDate = dueDate
+        self.due = due
         self.completed = completed
         self.source = source
         self.createdAt = createdAt

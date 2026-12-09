@@ -15,6 +15,8 @@ public enum AppEvent: Sendable, Hashable {
     case meetingUpdated(meetingId: String)
     case meetingDeleted(meetingId: String)
     case callDetected(appName: String, bundleId: String)
+    /// To-dos were added, changed or deleted (any source): read them again.
+    case todosChanged(todoIds: [String])
     case callOfferWithdrawn(bundleId: String)
     case chatSaved(sessionId: String)
     case chatDeleted(sessionId: String)
