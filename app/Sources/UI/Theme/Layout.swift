@@ -2,8 +2,8 @@ import CoreGraphics
 
 /// The app's fixed sizes (docs/design-system.md §4). Views take every width, height and offset from here.
 public enum Layout {
-    /// The reading column of chats and meetings.
-    public static let chatColumn: CGFloat = 768
+    /// The reading column of chats and meetings: about 95 characters of prose a line.
+    public static let chatColumn: CGFloat = 680
     /// Below this width a view is `WidthClass.compact` and lays out as on a phone (a corner panel, a narrow window).
     public static let compactWidth: CGFloat = 560
     /// A facts popover's width (a reply's details, the context window).

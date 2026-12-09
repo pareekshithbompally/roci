@@ -86,6 +86,9 @@ public enum Typography {
     public static let spokenLineHeight: CGFloat = 26
     public static let spokenLineSpacing: CGFloat = 6
 
+    /// Letter spacing on every non-code style: offsets macOS's SF Pro tightening (−0.15 pt at 14).
+    public static let tracking: CGFloat = 0.2
+
     /// A narrow place's text scale (a corner panel's chat): about a point smaller at reading sizes.
     public static let compactScale: CGFloat = 0.9
 }
@@ -138,5 +141,7 @@ private struct ScaledFont: ViewModifier {
     let style: TextStyle
     @Environment(\.textScale) private var scale
 
-    func body(content: Content) -> some View { content.font(style.font(scale: scale)) }
+    func body(content: Content) -> some View {
+        content.font(style.font(scale: scale)).tracking(style.design == .monospaced ? 0 : Typography.tracking * scale)
+    }
 }

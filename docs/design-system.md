@@ -24,7 +24,7 @@ place. Approved before any further UI is written.
 | `raised` | #FAFAFA | #242424 | Cards, popovers |
 | `bar` | #161616 at 6% | #242424 at 82%, blurred | The composer and floating bars |
 | `layer2` | #F2F2F2 | #2E2E2E | Chips, key caps, user bubbles |
-| `primaryText` | #161616 | #FAFAFA | Text |
+| `primaryText` | #161616 | #EFEFEF | Text (dark a touch under white, so it doesn't glow heavy) |
 | `secondaryText` | #5C5C5C | #AEAEAE | Icons, labels, placeholders |
 | `tertiaryText` | #808080 | #808080 | Times, section labels |
 | `hairline` | black 10% | white 10% | Borders, dividers |
@@ -53,6 +53,9 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 | `title1` | 22 / 26 | semibold | |
 | `greeting` | 26 / 32 | semibold | The landing greeting |
 
+**Tracking:** every style but code gets +0.2 pt (`Typography.tracking`, applied in `.font(TextStyle)`). macOS tightens SF Pro
+by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads open, as Claude's does.
+
 ## 4. Space, size, shape
 
 - **Spacing** (4-point): 2, 4, 6, 8, 10, 12, 16, 20, 24, 32.
@@ -69,7 +72,7 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 - **Rows:** sidebar and menu rows `md`: min height 32, padding 4 vertical / 10 horizontal, row-glyph column + 8 gap, radius 6.
   Content rows `sm` (thinking, tools, suggestions): min height 28, callout. Settings rows: min height 44, row-glyph column (tile style), gap 10.
 - **Radius:** small 6 (rows, chips), block 8 (code, tables, tool output), card 12, sheet 16, bubble 18, composer 12.
-- **Layout:** chat column 768, sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
+- **Layout:** chat column 680 (about 95 characters of prose a line), sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
 - **Width class (one rule, in `WidthClass`):** a chat, a list page or a corner panel measures its own width
   (`measuresWidthClass`): under 560 it is `compact` (lays out as on a phone: controls as icons, text at 0.9, a 20
   gutter), else `regular` (a 24 gutter). Every margin to a view's edge is its class's `gutter`, never a number of its

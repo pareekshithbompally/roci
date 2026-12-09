@@ -23,7 +23,7 @@ public enum Palette {
 
     // MARK: Text
 
-    public static let primaryText = role(light: Grey.g1100, dark: Grey.g100)
+    public static let primaryText = role(light: Grey.g1100, dark: Grey.g150)
     public static let secondaryText = role(light: Grey.g700, dark: Grey.g500)
     public static let tertiaryText = role(light: Grey.g600, dark: Grey.g600)
     /// A search's matched words (`HighlightedText`): the primary text, as the old app's ⌘K drew them.
@@ -58,7 +58,7 @@ public enum Palette {
     public static let floatShadow = role(light: Overlay.black(0.08), dark: Overlay.black(0.4))
 
     /// The text colour for something drawn outside SwiftUI (formulas), in one appearance.
-    public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g100 : Grey.g1100 }
+    public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g150 : Grey.g1100 }
 
     // MARK: Brand
 
@@ -142,6 +142,8 @@ public enum Palette {
     private enum Grey {
         static let g50 = hex(0xFFFFFF)
         static let g100 = hex(0xFAFAFA)
+        /// Dark mode's text: a touch under white, so light-on-dark strokes don't glow heavy.
+        static let g150 = hex(0xEFEFEF)
         static let g200 = hex(0xF2F2F2)
         static let g400 = hex(0xDBDBDB)
         static let g500 = hex(0xAEAEAE)
