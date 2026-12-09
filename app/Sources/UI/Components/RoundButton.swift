@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A 28 round button: the composer's end button (Send ⇄ Stop ⇄ Record), the voice pill's ✕, Stop and Send, the
-/// conversation's jump to its end (docs/design-system.md §5). Its role sets its look; callers never colour it.
+/// A 28 round button (Send ⇄ Stop, the voice pill's ✕, jump to the end): its role sets its look, greyed while disabled.
 public struct RoundButton: View {
     public enum Role: Sendable {
         /// The one forward action: filled copper (Send).
@@ -20,6 +19,7 @@ public struct RoundButton: View {
     private let role: Role
     private let help: String
     private let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     public init(systemImage: String, role: Role, help: String, action: @escaping () -> Void) {
         self.systemImage = systemImage
@@ -49,7 +49,8 @@ public struct RoundButton: View {
     }
 
     private var glyph: Color {
-        switch role {
+        guard isEnabled else { return Palette.tertiaryText }
+        return switch role {
         case .primary, .overlay: Palette.page
         case .secondary: Palette.primaryText
         case .cancel, .record: Palette.failure
@@ -57,7 +58,8 @@ public struct RoundButton: View {
     }
 
     private var ground: Color {
-        switch role {
+        guard isEnabled else { return Palette.fill }
+        return switch role {
         case .primary: Palette.copper
         case .overlay: Palette.primaryText
         case .cancel: Palette.failureTint

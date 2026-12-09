@@ -29,3 +29,53 @@ after, independent audit before its commit, the committed tree built from a scra
 
 - Meetings & chats: one switch (the old Mac menu), not a list of its tools (the old popover).
 - Screenshots: full screen and per window, as the old app.
+
+# Composer v2: a focused bar (2026-12-09)
+
+The bar grew to seven controls (+, model id, bulb, Tools, ring, mic, red dot). v2 follows Claude desktop's `+` and
+Gemini's model menu: everything that goes with the message sits under `+`; thinking lives in the model menu. Mockup:
+scratchpad `composer-mockups.html` (local only).
+
+## The two bars (one `ChatComposer`, chosen by `widthClass`)
+
+| Width | Leading | Trailing |
+|---|---|---|
+| `regular` (chat window) | `+` | model name ▾ · ring (warning / danger only) · mic · Send/Stop |
+| `compact` (Ask panel from the floating action, Knowledge now, Meetings later) | `+` | model logo ▾ · Send/Stop |
+
+- The end button is only Send or Stop, greyed while there is nothing to send. Record never takes its place.
+- The page's context (the panel's document chip) stays the existing attachment chip above the text.
+
+## The menus (the same content in both widths; native, so they may open past a narrow panel)
+
+- **`+`:** the file kinds the model takes · Take Screenshot ▸ · Import Meeting ▸ (regular) | Record a Meeting / Stop
+  Recording (regular) | Dictate (compact, where the mic isn't on the bar) | **Tools ▸** "N of M on".
+- **Tools ▸:** one list, every row the same shape whatever its source: the switch's check, the set's tile (symbol or
+  the MCP server's logo), its name, a grey line "N tools" (or "N of M tools", or why it can't be used). Sets on first,
+  then off, then those that can't be used; an MCP server with per-tool switches opens its tools (`All Tools`, each tool,
+  "Writes"). After a divider: Ask Before Running MCP Tools · Manage Tools…
+- **Model ▾:** the shared `ModelMenu` as now (models under their provider, grey line Vision · Tools · Thinking, Needs
+  Setup), then a footer: **Thinking Level ▸** (only for models that think; each level with one line of meaning) and the
+  context figure, which opens the ring's facts.
+
+## Owners (one per layer; nothing new in Rust)
+
+| Layer | Owns | Change |
+|---|---|---|
+| Rust (`get_chat_tools`, model choices, `get_chat_usage`) | every fact: what's on, available and why not, counts, levels | none |
+| `UI` kit | `RoundButton` | a disabled look (greyed), so Send can sit disabled |
+| `Features/Shared/ModelMenu` | the one model menu | an optional footer, empty for Settings' pickers |
+| `Chat/Components` | `AddMenu` holds the + menu and places `ToolsMenu` as its submenu; `ToolsMenu` the one tools list; `ThinkingPicker` the Thinking Level submenu; `ContextRing` the facts; `ModelPicker` the chip | drawn from the existing view models |
+
+## Decisions
+
+- Ask Before Running stays MCP-only, as Rust has it; the label says so.
+- No "More models" / recents: Rust has no recents, so the menu keeps its provider groups.
+- No tools count on the bar.
+
+## Order
+
+1. Foundations: `RoundButton` disabled look; `ModelMenu` footer.
+2. Menus: `ToolsMenu` as one list and a submenu; `ThinkingPicker` as a submenu; `AddMenu` gains Record, Dictate and Tools.
+3. Bar: `ChatComposer` two widths; ring only at warning; Send/Stop only.
+4. Build once, run the UI tests, check both widths in light and dark.

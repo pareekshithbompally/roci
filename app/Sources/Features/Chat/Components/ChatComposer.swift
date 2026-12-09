@@ -5,9 +5,7 @@ import SwiftUI
 import UI
 import UniformTypeIdentifiers
 
-/// The message box. Files picked with + or dropped on it ride above the text; Return sends, Shift-Return adds a line.
-/// Under the text: +, the model and thinking menus; at the end the mic, then Stop while a reply streams, Send when there
-/// is text, the red Record dot when there isn't. While dictating, the voice pill stands in for the box.
+/// The message box: + on the left; the model, mic and Send/Stop on the right (the model's logo and Send when compact).
 struct ChatComposer: View {
     @Bindable var model: ChatViewModel
     @FocusState.Binding var focused: Bool
@@ -27,6 +25,7 @@ struct ChatComposer: View {
     /// The pill as drawn: follows `voiceUp` inside the animation whose completion says the pill has gone.
     @State private var pillShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.widthClass) private var widthClass
 
     /// The pill is up in this chat's composer (only the chat that started the dictation shows it).
     private var voiceUp: Bool { voice?.isShowing(in: model) == true }
@@ -109,18 +108,14 @@ struct ChatComposer: View {
                 }
                 .accessibilityIdentifier("chat.composer")
             HStack(spacing: Spacing.hairline) {
-                AddMenu(
-                    options: model.composer.attach, pick: { openPicker(.attach($0)) },
-                    importMeeting: { openPicker(.importMeeting(transcript: $0)) }, screenshot: attachScreenshot)
+                addMenu
+                Spacer()
                 ModelPicker(model: model)
-                if model.selectedChoice?.profile?.reasoning == true { ThinkingPicker(model: model) }
-                ToolsMenu(composer: model.composer, openSettings: openSettings)
-                if let usage = model.composer.usage {
+                if let usage = model.composer.usage, usage.level != .normal {
                     ContextRing(usage: usage, toolTokens: model.composer.tools?.tokensEachMessage)
                 }
-                Spacer()
-                if let voice, !model.isStreaming {
-                    Button(VoiceCopy.voice, systemImage: "mic") { Task { await voice.start(into: model) } }
+                if widthClass == .regular, let dictate {
+                    Button(VoiceCopy.voice, systemImage: "mic", action: dictate)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.chip)
                         .help(VoiceCopy.voice)
@@ -244,32 +239,34 @@ struct ChatComposer: View {
         Task { await model.attachScreenshot(window) }
     }
 
-    /// One round button that changes what it does in place: Stop while a reply streams, Send once there is text, Record
-    /// (or stop recording) when there isn't.
-    private var trailing: some View {
-        let end = endAction
-        return RoundButton(systemImage: end.symbol, role: end.role, help: end.help, action: end.action)
-            .keyboardShortcut(model.isStreaming ? KeyboardShortcut(".", modifiers: .command) : nil)
-            .accessibilityIdentifier(end.id)
+    /// The + menu; the compact panel leaves meetings to the wide chat and takes dictation in, as its bar has no mic.
+    private var addMenu: some View {
+        let regular = widthClass == .regular
+        return AddMenu(
+            options: model.composer.attach, pick: { openPicker(.attach($0)) }, screenshot: attachScreenshot,
+            importMeeting: regular ? { openPicker(.importMeeting(transcript: $0)) } : nil,
+            record: regular ? (recorder.meetingId != nil, onRecord) : nil,
+            dictate: regular ? nil : dictate,
+            tools: ToolsMenu(composer: model.composer, openSettings: openSettings))
     }
 
-    private var endAction:
-        (
-            symbol: String, role: RoundButton.Role, help: String, id: String, action: () -> Void
+    /// Starts dictation into this chat; nil where the window offers none or while a reply streams.
+    private var dictate: (() -> Void)? {
+        guard let voice, !model.isStreaming else { return nil }
+        return { Task { await voice.start(into: model) } }
+    }
+
+    /// One round button: Stop while a reply streams, else Send, greyed until there is something to send.
+    private var trailing: some View {
+        let streaming = model.isStreaming
+        return RoundButton(
+            systemImage: streaming ? "stop.fill" : "arrow.up", role: streaming ? .secondary : .primary,
+            help: streaming ? String(localized: "Stop") : String(localized: "Send"),
+            action: streaming ? model.stopReply : model.send
         )
-    {
-        if model.isStreaming {
-            return ("stop.fill", .secondary, String(localized: "Stop"), "chat.stop", model.stopReply)
-        }
-        if model.canSend {
-            return ("arrow.up", .primary, String(localized: "Send"), "chat.send", model.send)
-        }
-        let recording = recorder.meetingId != nil
-        return (
-            recording ? "stop.fill" : "circle.fill", .record,
-            recording ? String(localized: "Stop recording") : String(localized: "Record a meeting"), "chat.record",
-            onRecord
-        )
+        .keyboardShortcut(streaming ? KeyboardShortcut(".", modifiers: .command) : nil)
+        .disabled(!streaming && !model.canSend)
+        .accessibilityIdentifier(streaming ? "chat.stop" : "chat.send")
     }
 }
 

@@ -83,7 +83,7 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 | `IconButton` | control sm (28) square, icon sm, radius 6; secondary until hovered |
 | `Chip` (composer menus) | control sm height, 8 horizontal padding, body type, optional icon xs and chevron; hover `hover` |
 | `ChoiceMenu` (popover) | `raised` ground, radius 12, rows as `Row`, section labels caption tertiary, check in copper |
-| `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Trailing: Send (copper, filled), Stop, Record (red dot), mic |
+| `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Leading: + (files, screenshot, meetings, Tools ▸). Trailing: model ▾ (Thinking Level ▸ and context in its menu), ring at warning only, mic, Send (copper; greyed while empty) ⇄ Stop. Compact: + · model logo · Send |
 | `Bubble` | `layer2`, radius 18, prose, padding 8 / 14 |
 | `Disclosure` (thinking, tools) | `Row` sm; chevron xs rotates 90°; whole row clickable; content callout secondary, indent 16 |
 | `CodeBlock`, `Table` | `raised` ground, radius 8, monospace 12.5, copy on hover |

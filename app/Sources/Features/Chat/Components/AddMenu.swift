@@ -2,12 +2,18 @@ import Client
 import SwiftUI
 import UI
 
-/// The composer's + menu (the old app's): the kinds of file the model takes, a meeting to import, a screenshot.
+/// The composer's + menu: files the model takes, a screenshot, a meeting to import or record, dictation, and Tools.
 struct AddMenu: View {
     let options: AttachOptions?
     let pick: (AttachOptions.Item) -> Void
-    let importMeeting: (_ transcript: Bool) -> Void
     let screenshot: (ScreenCapture.Window?) -> Void
+    /// Importing a meeting; nil where the menu doesn't offer it (the compact panel).
+    var importMeeting: ((_ transcript: Bool) -> Void)?
+    /// Starting or stopping a meeting recording; nil where the menu doesn't offer it.
+    var record: (isRecording: Bool, action: () -> Void)?
+    /// Dictating into the box; nil where the mic is on the bar.
+    var dictate: (() -> Void)?
+    let tools: ToolsMenu
     @State private var windows: [ScreenCapture.Window] = []
 
     var body: some View {
@@ -18,21 +24,6 @@ struct AddMenu: View {
                 } label: {
                     MenuOption(Self.title(item.kind), image: SymbolTile.menuImage(Self.symbol(item.kind)))
                 }
-            }
-            Divider()
-            Menu {
-                Button {
-                    importMeeting(false)
-                } label: {
-                    MenuOption(String(localized: "From Audio Recording…"), image: SymbolTile.menuImage("waveform"))
-                }
-                Button {
-                    importMeeting(true)
-                } label: {
-                    MenuOption(String(localized: "From Transcript…"), image: SymbolTile.menuImage("captions.bubble"))
-                }
-            } label: {
-                MenuOption(String(localized: "Import Meeting"), image: SymbolTile.menuImage("square.and.arrow.down"))
             }
             if options?.takesImages == true {
                 Menu {
@@ -45,6 +36,40 @@ struct AddMenu: View {
                     MenuOption(String(localized: "Take Screenshot"), image: SymbolTile.menuImage("camera.viewfinder"))
                 }
             }
+            if let importMeeting {
+                Menu {
+                    Button {
+                        importMeeting(false)
+                    } label: {
+                        MenuOption(String(localized: "From Audio Recording…"), image: SymbolTile.menuImage("waveform"))
+                    }
+                    Button {
+                        importMeeting(true)
+                    } label: {
+                        MenuOption(
+                            String(localized: "From Transcript…"), image: SymbolTile.menuImage("captions.bubble"))
+                    }
+                } label: {
+                    MenuOption(
+                        String(localized: "Import Meeting"), image: SymbolTile.menuImage("square.and.arrow.down"))
+                }
+            }
+            if record != nil || dictate != nil { Divider() }
+            if let record {
+                Button(action: record.action) {
+                    MenuOption(
+                        record.isRecording
+                            ? String(localized: "Stop Recording") : String(localized: "Record a Meeting"),
+                        image: SymbolTile.menuImage(record.isRecording ? "stop.circle" : "record.circle"))
+                }
+            }
+            if let dictate {
+                Button(action: dictate) {
+                    MenuOption(VoiceCopy.voice, image: SymbolTile.menuImage("mic"))
+                }
+            }
+            Divider()
+            tools
         } label: {
             Label(String(localized: "Add"), systemImage: "plus")
         }
@@ -52,7 +77,7 @@ struct AddMenu: View {
         .buttonStyle(.chip)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(String(localized: "Add files, a meeting or a screenshot"))
+        .help(String(localized: "Add files, a screenshot or a meeting; choose tools"))
         .onHover { if $0 { Task { windows = await ScreenCapture.listWindows() } } }
     }
 

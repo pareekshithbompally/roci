@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// How full the chat's context window is (the old app's ring), tinted by Rust's level; its figures in a facts popover.
+/// How full the chat’s context window is, tinted by Rust’s level; its figures in a facts popover.
 struct ContextRing: View {
     let usage: ChatUsage
     /// What the tools add to each message (the Tools menu's figure).
@@ -17,11 +17,18 @@ struct ContextRing: View {
         }
         .buttonStyle(.chip)
         .fixedSize()
-        .help(String(localized: "Context usage \(percent)"))
-        .factsPopover(isPresented: $isOpen, sections: sections)
+        .help(String(localized: "Context usage \(Self.percent(usage))"))
+        .factsPopover(isPresented: $isOpen, sections: Self.sections(usage, toolTokens: toolTokens))
     }
 
-    private var sections: [FactSection] {
+    /// The model menu's line for it: the share used and the window.
+    static func summary(_ usage: ChatUsage) -> String {
+        String(localized: "Context \(percent(usage)) of \(usage.window.formatted(.number.notation(.compactName)))")
+    }
+
+    static func sections(_ usage: ChatUsage, toolTokens: Int?) -> [FactSection] {
+        let tint = tint(usage.level)
+        let percent = percent(usage)
         var usageFacts = [
             Fact(String(localized: "Conversation so far"), tokens(usage.prompt)),
             Fact(String(localized: "Last reply"), tokens(usage.reply)),
@@ -47,16 +54,18 @@ struct ContextRing: View {
         return sections
     }
 
-    private var percent: String {
+    private static func percent(_ usage: ChatUsage) -> String {
         usage.fraction.formatted(.percent.precision(.fractionLength(0)))
     }
 
-    private func tokens(_ count: Int) -> String {
+    private static func tokens(_ count: Int) -> String {
         String(localized: "\(count.formatted()) tokens")
     }
 
-    private var tint: Color {
-        switch usage.level {
+    private var tint: Color { Self.tint(usage.level) }
+
+    private static func tint(_ level: ChatUsage.Level) -> Color {
+        switch level {
         case .normal: Palette.secondaryText
         case .warning: Palette.warning
         case .danger: Palette.failure

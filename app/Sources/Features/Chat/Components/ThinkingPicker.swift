@@ -2,23 +2,23 @@ import Client
 import SwiftUI
 import UI
 
-/// The thinking level as a native menu behind a bulb; shown only for models that think.
+/// The Thinking Level submenu in the model menu, each level with one line of what it means; for models that think.
 struct ThinkingPicker: View {
     @Bindable var model: ChatViewModel
 
     var body: some View {
         SelectionMenu(
-            String(localized: "Thinking"), value: label(model.reasoningEffort), selection: $model.reasoningEffort
+            String(localized: "Thinking Level"), value: label(model.reasoningEffort),
+            selection: $model.reasoningEffort
         ) { option in
-            ForEach(ReasoningEffort.allCases, id: \.self) { effort in option(effort) { MenuOption(label(effort)) } }
+            ForEach(ReasoningEffort.allCases, id: \.self) { effort in
+                option(effort) { MenuOption(label(effort), detail: meaning(effort)) }
+            }
         } label: {
-            Image(systemName: model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb").fontWeight(
-                SymbolWeight.line)
+            MenuOption(
+                String(localized: "Thinking Level"), detail: label(model.reasoningEffort),
+                image: SymbolTile.menuImage(model.reasoningEffort == .none ? "lightbulb.slash" : "lightbulb"))
         }
-        .buttonStyle(.chip)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help(String(localized: "Thinking: \(label(model.reasoningEffort))"))
     }
 
     private func label(_ effort: ReasoningEffort) -> String {
@@ -29,6 +29,17 @@ struct ThinkingPicker: View {
         case .medium: String(localized: "Medium")
         case .high: String(localized: "High")
         case .max: String(localized: "Max")
+        }
+    }
+
+    private func meaning(_ effort: ReasoningEffort) -> String {
+        switch effort {
+        case .providerDefault: String(localized: "The model’s own setting")
+        case .none: String(localized: "Answers right away")
+        case .low: String(localized: "Fast and efficient")
+        case .medium: String(localized: "Balanced depth")
+        case .high: String(localized: "Extra thorough")
+        case .max: String(localized: "Slowest, deepest")
         }
     }
 }

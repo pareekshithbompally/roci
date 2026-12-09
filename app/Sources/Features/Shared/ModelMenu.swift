@@ -98,11 +98,8 @@ struct ModelMenuGroup<Value: Hashable & Sendable>: Identifiable {
     let items: [ModelMenuItem<Value>]
 }
 
-/// The one model menu, for the chat composer and every Default Models picker, as the old app's native menu: leading
-/// rows (None, Same as Chat), models under their provider's name, each with its icon, name and grey line of what it can
-/// do, a check on the chosen one, then "Needs Setup" with the step each needs. Choosing one whose step the app can run
-/// (a download, Speech Recognition access) runs it; the rest stay greyed with their step.
-struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
+/// The one model menu (composer and Default Models): models by provider, Needs Setup with its steps, an optional footer.
+struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
     /// The setting it chooses, and the chosen model's name, for VoiceOver.
     let title: String
     let value: String
@@ -112,11 +109,15 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
     var needsSetup: [ModelMenuItem<Value>] = []
     /// Downloads in progress by model id: the fraction done, nil while preparing.
     var progress: [String: Double?] = [:]
+    /// The models can't be changed (a chat that has answered); the footer still can.
+    var isLocked = false
     let choose: @MainActor (Value) async -> Void
     /// Runs a model's step (and remembers it was chosen); nil where the menu offers no setup (needs-setup rows stay
     /// greyed).
     var setUp: (@MainActor (SetupStep, Value) async -> Void)?
     @ViewBuilder let label: () -> Label
+    /// Rows after the models (the composer's Thinking Level and context); empty in Settings.
+    @ViewBuilder let footer: () -> Footer
 
     var body: some View {
         SelectionMenu(title, value: value, selection: Binding(get: { selection }, set: pick)) { option in
@@ -127,6 +128,7 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
                 Section(group.title) {
                     ForEach(group.items) { item in
                         option(item.value) { MenuOption(item.label, facts: item.facts, image: icon(item)) }
+                            .disabled(isLocked)
                     }
                 }
             }
@@ -136,9 +138,13 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
                         option(item.value) {
                             MenuOption(item.label, detail: item.step.map(detail), image: icon(item))
                         }
-                        .disabled(!canRun(item.step))
+                        .disabled(isLocked || !canRun(item.step))
                     }
                 }
+            }
+            if Footer.self != EmptyView.self {
+                Divider()
+                footer()
             }
         } label: {
             label()
@@ -173,6 +179,20 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View>: View {
 
     private func icon(_ item: ModelMenuItem<Value>) -> Image {
         LogoTile.menuImage(BrandLogo.model(logo: item.logo, maker: item.maker))
+    }
+}
+
+extension ModelMenu where Footer == EmptyView {
+    init(
+        title: String, value: String, selection: Value, leading: [(value: Value, label: String)] = [],
+        groups: [ModelMenuGroup<Value>], needsSetup: [ModelMenuItem<Value>] = [], progress: [String: Double?] = [:],
+        choose: @escaping @MainActor (Value) async -> Void,
+        setUp: (@MainActor (SetupStep, Value) async -> Void)? = nil, @ViewBuilder label: @escaping () -> Label
+    ) {
+        self.init(
+            title: title, value: value, selection: selection, leading: leading, groups: groups,
+            needsSetup: needsSetup, progress: progress, choose: choose, setUp: setUp, label: label,
+            footer: { EmptyView() })
     }
 }
 
