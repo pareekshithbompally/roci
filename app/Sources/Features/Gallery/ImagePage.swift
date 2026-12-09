@@ -1,45 +1,29 @@
-import AppKit
 import Client
 import QuickLook
 import SwiftUI
 import UI
 
-/// One Gallery image on its own page: the picture fitted to the wide column, then its prompt, model and facts.
+/// One Gallery image on its own page: the picture and its prompt, model and facts, fitted to the window together.
 struct ImagePage: View {
     let model: GalleryViewModel
     let item: GalleryItem
     @Environment(\.openDestination) private var openDestination
+    @State private var widthClass = WidthClass.regular
     @State private var picture: NSImage?
     @State private var quickLook: URL?
 
     var body: some View {
-        DestinationPage(width: .wide) {
-            VStack(alignment: .leading, spacing: Spacing.large) {
-                if let picture {
-                    Image(nsImage: picture)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(.rect(cornerRadius: Radius.medium))
-                        .frame(maxWidth: .infinity)
-                        .accessibilityLabel(GalleryCopy.name(item))
-                }
-                ContentCard {
-                    VStack(alignment: .leading, spacing: Spacing.medium) {
-                        if let prompt = item.image?.prompt, !prompt.isEmpty {
-                            Text(prompt).font(Typography.body).textSelection(.enabled)
-                        }
-                        HStack(spacing: Spacing.medium) {
-                            if let credit = item.model { ModelBadge(credit) }
-                            Text(GalleryCopy.facts(item)).font(Typography.caption)
-                                .foregroundStyle(Palette.secondaryText)
-                        }
-                    }
-                }
-                .frame(maxWidth: Layout.pageColumn)
-                .frame(maxWidth: .infinity)
-            }
+        VStack(spacing: Spacing.large) {
+            image
+            caption
         }
-        .task(id: item.id) { picture = await Self.read(model.fileURL(item)).flatMap(NSImage.init(data:)) }
+        .padding(widthClass.gutter)
+        .frame(maxWidth: Layout.pageWideColumn, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .measuresWidthClass($widthClass)
+        .task(id: item.id) {
+            picture = await Thumbnails.shared.image(of: model.fileURL(item), side: Layout.imagePageSide)
+        }
         .quickLookPreview($quickLook)
         .focusable()
         .focusEffectDisabled()
@@ -66,9 +50,43 @@ struct ImagePage: View {
         }
     }
 
-    /// The file's bytes, read off the main thread.
-    @concurrent private static func read(_ url: URL) async -> Data? {
-        try? Data(contentsOf: url)
+    /// The picture, as large as the room the caption leaves, in its own shape.
+    @ViewBuilder private var image: some View {
+        if let picture {
+            Image(nsImage: picture)
+                .resizable()
+                .scaledToFit()
+                .clipShape(.rect(cornerRadius: Radius.medium))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityLabel(GalleryCopy.name(item))
+                .onTapGesture(count: 2) { quickLook = model.fileURL(item) }
+        } else {
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The prompt (a few lines; all of it can be selected), then the model and when it was made.
+    private var caption: some View {
+        ContentCard {
+            VStack(alignment: .leading, spacing: Spacing.medium) {
+                if let prompt = item.image?.prompt, !prompt.isEmpty {
+                    Text(prompt)
+                        .font(Typography.body)
+                        .lineLimit(Layout.imageCaptionLines)
+                        .textSelection(.enabled)
+                        .help(prompt)
+                }
+                HStack(spacing: Spacing.medium) {
+                    if let credit = item.model { ModelBadge(credit) }
+                    Text(GalleryCopy.facts(item))
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.secondaryText)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: Layout.pageColumn)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// ←→: the next or previous loaded image, in place of this one.

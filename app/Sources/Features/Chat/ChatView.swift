@@ -214,7 +214,7 @@ public struct ChatView: View {
         ReplyView(
             turn: turn, live: turn.isStreaming ? model.live : nil, model: model.replyModel(of: turn),
             suggestions: turn.id == model.turns.last?.id ? model.suggestions : [],
-            readAloud: readAloud(of: turn), showToolActivity: showToolActivity,
+            readAloud: readAloud(of: turn), showToolActivity: showToolActivity, fileURL: model.fileURL(path:),
             isOpen: { step in openBinding(turn: turn, step: step) },
             onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
             onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,

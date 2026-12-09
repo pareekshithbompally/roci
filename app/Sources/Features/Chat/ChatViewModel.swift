@@ -223,7 +223,12 @@ public final class ChatViewModel {
 
     /// Where an attachment's file is: a file from disk where it is, a file already in the app (Ask's) in the app's files.
     public func fileURL(of attachment: ChatAttachment) -> URL {
-        attachment.path.hasPrefix("/") ? URL(filePath: attachment.path) : client.fileURL(path: attachment.path)
+        attachment.path.hasPrefix("/") ? URL(filePath: attachment.path) : fileURL(path: attachment.path)
+    }
+
+    /// An app path (`assets/…`, a tool's image) as the file on disk.
+    public func fileURL(path: String) -> URL {
+        client.fileURL(path: path)
     }
 
     /// A screenshot to attach, or why it couldn't be taken.

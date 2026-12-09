@@ -172,7 +172,7 @@ public struct GalleryView: View {
     }
 }
 
-/// An image's actions, the same in a tile's context menu and on its page's ⋯ menu.
+/// A Gallery image's actions, the same in a tile's context menu and on its page's ⋯ menu: its chat, then the file's.
 struct ImageActions: View {
     let item: GalleryItem
     let url: URL
@@ -183,11 +183,7 @@ struct ImageActions: View {
         if let chatId = item.chatId {
             Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
         }
-        Button(GalleryCopy.quickLook) { quickLook = url }
-        Divider()
-        Button(GalleryCopy.copy) { Clipboard.copy(file: url) }
-        ShareLink(item: url) { Text(GalleryCopy.share) }
-        Button(GalleryCopy.showInFinder) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        FileMenuItems(url: url, quickLook: $quickLook)
     }
 }
 

@@ -16,6 +16,12 @@ public enum Layout {
     /// A grid's tiles (`TileGrid`): as many of at least this width as fit; a compact width shows three a row.
     public static let tileMinWidth: CGFloat = 150
     public static let tileCompactColumns = 3
+    /// An image a reply shows (`ImageTile`, natural shape): at most this wide, as the old app's.
+    public static let replyImageWidth: CGFloat = 320
+    /// The side, in points, an image page draws its picture at (`Thumbnails`); the view then fits it to the window.
+    public static let imagePageSide: CGFloat = 1600
+    /// The lines an image page's prompt shows under the picture; the rest is in its tooltip.
+    public static let imageCaptionLines = 3
     /// How far a note's list item text sits in from its marker.
     public static let noteListIndent: CGFloat = 22
     /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
