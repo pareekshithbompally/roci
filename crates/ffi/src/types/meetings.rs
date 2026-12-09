@@ -2,7 +2,7 @@
 
 use roci_core::meetings::due as core_due;
 use roci_core::meetings::{categories, notes, records, reminders, steps, todos, transcripts};
-use roci_core::transcription::meeting::{self as core_meeting, find_next_step};
+use roci_core::transcription::meeting::{self as core_meeting, find_waiting_step};
 use roci_core::transcription::turns;
 
 use super::{TodoDue, convert_all};
@@ -37,7 +37,7 @@ impl From<records::MeetingDetail> for MeetingDetail {
             turns: convert_all(meeting.read_turns()),
             summary: meeting.read_summary().map(Into::into),
             phase: meeting.status.phase().into(),
-            next_step: find_next_step(&meeting.status).map(Into::into),
+            next_step: find_waiting_step(&meeting.status).map(Into::into),
             can_retranscribe: meeting.can_retranscribe(),
             participants: roci_core::meetings::calendar_meta::CalendarMeta::read(meeting.calendar_meta.as_deref())
                 .map(|meta| meta.list_participant_labels())
@@ -131,7 +131,7 @@ impl From<records::FailedStep> for FailedStep {
 }
 
 /// One speaker's stretch of talk, from `start_ms`, with the quiet before it when that was a pause.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Turn {
     pub speaker: Option<String>,
     pub start_ms: i64,

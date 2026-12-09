@@ -54,6 +54,13 @@ enum MeetingCopy {
 
     static let audioRemoved = String(localized: "The recording’s audio was removed.")
 
+    /// The live transcript while recording.
+    static let listening = String(localized: "Listening for Speech")
+    static let listeningMessage = String(localized: "What’s said appears here as it’s heard.")
+    static let liveStopped = String(localized: "Live transcript unavailable")
+    static let liveStoppedMessage = String(
+        localized: "Audio is still recording safely. The transcript is written when you stop.")
+
     /// "Wed 9 Dec · 32 min".
     static func subtitle(_ detail: MeetingDetail) -> String {
         let day = detail.createdAt.formatted(.dateTime.weekday(.abbreviated).day().month())

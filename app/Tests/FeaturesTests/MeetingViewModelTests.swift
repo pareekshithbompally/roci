@@ -57,4 +57,20 @@ import Testing
         model.panel = nil
         #expect(model.panel == nil)
     }
+
+    // T4: a meeting that is recording opens on its live transcript with the recorder; Stop hands it to the pipeline.
+    @Test func aRecordingOpensLiveAndStopHandsItOn() async throws {
+        let client = MockClient.demo()
+        guard case .started(let id) = try await client.startRecording(RecordInput(title: "Standup")) else {
+            Issue.record("the recording didn't start")
+            return
+        }
+        let model = MeetingViewModel(client: client, id: id)
+        await model.load()
+        #expect(model.recording != nil && model.tab == .transcript)
+        await model.stopRecording(saveForLater: true)
+        await until { model.recording == nil && model.detail?.phase == .captured }
+        #expect(model.recording == nil)
+        #expect(model.detail?.phase == .captured)
+    }
 }

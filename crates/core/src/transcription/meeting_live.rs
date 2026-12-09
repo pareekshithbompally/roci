@@ -17,13 +17,14 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::adapters::SpeechJob;
 use super::describe_error;
-use super::echo::{format_live_transcript, label_source, remove_echo, take_latest};
+use super::echo::{format_live_transcript, label_source, make_live_transcript_result, remove_echo, take_latest};
 use super::live_streams::{
     LiveStreams, OpenStream, OpenedStreams, StreamLine, StreamPiece, StreamSink, cancel_opened_streams,
 };
 use super::pipeline::{CancelToken, Silence, TranscribeOptions, run_sample_transcription};
 use super::streaming::{LiveStream, SessionOf, open_live_stream, try_live_streams};
 use super::track::{ChunkSpan, LiveEntry, TrackTranscript, accept_chunk, finish_track};
+use super::turns::{Turn, make_turns};
 use super::types::TranscriptResult;
 use crate::Result;
 use crate::events::{Event, Events};
@@ -82,6 +83,22 @@ impl ChunkTranscriber for JobTranscriber {
     fn try_streams(&self, count: usize, session_of: SessionOf) -> BoxFuture<'static, Option<Vec<Arc<dyn LiveStream>>>> {
         let (job, store) = (self.job.clone(), self.store.clone());
         Box::pin(async move { try_live_streams(&job, &store, count, Some(session_of)).await })
+    }
+}
+
+impl LiveDraft {
+    /// The draft as turns, by the final transcript's rule: lines in time order, labelled You and Others.
+    pub fn list_turns(&self) -> Vec<Turn> {
+        let mut entries = self.entries.clone();
+        entries.sort_by(|a, b| a.start_ms.total_cmp(&b.start_ms));
+        make_turns(&make_live_transcript_result(&entries).segments)
+    }
+}
+
+impl SidePartial {
+    /// Who is saying the words still being revised: You or Others.
+    pub fn speaker(&self) -> &'static str {
+        label_source(self.source)
     }
 }
 

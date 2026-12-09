@@ -96,9 +96,18 @@ public struct MeetingView<Ask: View>: View {
         let notice = model.detail.flatMap { detail in
             MeetingCopy.notice(detail.phase, progress: model.progress).map { (detail.phase, $0.0, $0.1) }
         }
-        if model.failure != nil || notice != nil {
+        // To-do failures show on the To-dos tab's own list; elsewhere here.
+        let todoFailure = model.tab == .todos ? nil : model.todos.failure
+        let liveStopped = model.recording != nil && !model.live.reason.isEmpty
+        if model.failure != nil || todoFailure != nil || notice != nil || liveStopped {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 if let failure = model.failure { FailureNote(failure) }
+                if let todoFailure { FailureNote(todoFailure) }
+                if liveStopped {
+                    Notice(
+                        MeetingCopy.liveStopped, message: model.live.reason, systemImage: "waveform.slash",
+                        tone: .warning)
+                }
                 if let (phase, title, message) = notice {
                     Notice(
                         title, message: message, systemImage: phase.systemImage, tone: tone(phase),
@@ -120,6 +129,18 @@ public struct MeetingView<Ask: View>: View {
                 }
             } else {
                 emptyOrLoading(MeetingCopy.noSummaryTitle, systemImage: "doc.text", message: MeetingCopy.noSummary)
+            }
+        case .transcript where model.recording != nil:
+            // While it records: the live turns, and each side's words still being revised, faint.
+            if model.live.turns.isEmpty && model.live.partial.isEmpty {
+                EmptyState(MeetingCopy.listening, systemImage: "waveform", message: MeetingCopy.listeningMessage)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                DestinationPage {
+                    TranscriptTab(
+                        turns: model.live.turns, drafts: model.live.partial, playing: nil, canPlay: false,
+                        onPlay: { _ in })
+                }
             }
         case .transcript:
             if let turns = model.detail?.turns, !turns.isEmpty {
@@ -183,7 +204,7 @@ public struct MeetingView<Ask: View>: View {
         case .run:
             guard let step = model.detail?.nextStep else { return nil }
             return PageAction(MeetingCopy.run(step, failed: phase.isFailure)) { Task { await model.run() } }
-        case .cancel: return PageAction(MeetingCopy.stop) { Task { await model.perform(.cancel) } }
+        case .cancel: return PageAction(MeetingCopy.stop) { model.cancel() }
         case .setUpAI: return PageAction(MeetingCopy.setUpAI) { openSettings(.defaultModels) }
         }
     }
@@ -196,9 +217,16 @@ public struct MeetingView<Ask: View>: View {
         }
     }
 
-    /// The player once there is a recording to play; a quiet centred line when its audio was removed.
+    /// The recorder while it records; then the player once there is a recording; a quiet line when its audio was removed.
     @ViewBuilder private var bottomBar: some View {
-        if let detail = model.detail, detail.phase != .recording {
+        if let recording = model.recording {
+            RecorderBar(
+                recorded: recording.recorded, since: recording.since, levels: model.levels,
+                onPause: { Task { await model.pauseRecording() } },
+                onResume: { Task { await model.resumeRecording() } },
+                onStop: { Task { await model.stopRecording(saveForLater: false) } },
+                onSaveForLater: { Task { await model.stopRecording(saveForLater: true) } })
+        } else if let detail = model.detail, detail.phase != .recording {
             if detail.audioRemovedAt != nil {
                 Text(MeetingCopy.audioRemoved)
                     .font(Typography.callout)

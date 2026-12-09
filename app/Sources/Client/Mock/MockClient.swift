@@ -547,7 +547,7 @@ public final class MockClient: BackendClient {
                 updatedAt: now,
                 categories: [])
             state.recorder = .recording(meetingId: id, recorded: .zero, paused: false, liveStreaming: true)
-            state.liveDraft = LiveDraft(meetingId: id, entries: [], live: true, reason: "", partial: [])
+            state.liveDraft = LiveDraft(meetingId: id, live: true)
         }
         send(.recordingStarted(meetingId: id))
         return .started(meetingId: id)

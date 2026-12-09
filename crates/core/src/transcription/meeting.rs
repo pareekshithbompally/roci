@@ -76,6 +76,15 @@ pub fn find_next_step(status: &MeetingStatus) -> Option<Step> {
     }
 }
 
+/// The step a meeting waits for (Transcribe, Summarize, Retry); none once ready, though Run there still re-transcribes.
+pub fn find_waiting_step(status: &MeetingStatus) -> Option<Step> {
+    if status.status == "ready" {
+        None
+    } else {
+        find_next_step(status)
+    }
+}
+
 async fn get_meeting_or_fail(store: &Store, id: &MeetingId) -> Result<MeetingDetail> {
     let target = id.clone();
     store
@@ -624,5 +633,11 @@ mod tests {
             Some(Step::Summarize)
         );
         assert_eq!(find_next_step(&MeetingStatus::at("recording")), None);
+        // What a meeting waits for: nothing once ready, though Run there re-transcribes.
+        assert_eq!(find_waiting_step(&MeetingStatus::at("ready")), None);
+        assert_eq!(
+            find_waiting_step(&MeetingStatus::at("captured")),
+            Some(Step::Transcribe)
+        );
     }
 }

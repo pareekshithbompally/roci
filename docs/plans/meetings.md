@@ -87,7 +87,7 @@ Mock: `docs/plans/meetings-mock.html` (v4). Every element of the page is specifi
    - Player bar.
    - Launch recovery (`recoverMeetings` in `ShellViewModel.start`).
    - Reload on `MeetingUpdated` and `TodosChanged`.
-3. **Recording, and Ask**:
+3. **Recording, and Ask** (built 2026-12-10: RecorderBar, live turns by Rust's rule, toolbar Record, Ask in ＋):
    - Start points.
    - Recording bar (levels drawn from the level events in the bar only).
    - Live turns.

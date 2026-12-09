@@ -1,9 +1,9 @@
 //! Recording and transcription: Record, the recorder's state, the live draft, dictations and speech models.
 
 use roci_core::recording::{self as core_recording, permissions};
-use roci_core::transcription::{catalog, dictation_session, dictations, meeting_live, track};
+use roci_core::transcription::{catalog, dictation_session, dictations, meeting_live};
 
-use super::convert_all;
+use super::{Turn, convert_all};
 
 /// What Record needs.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -176,7 +176,8 @@ impl From<core_recording::MeetingSource> for MeetingSource {
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct LiveDraft {
     pub meeting_id: Option<String>,
-    pub entries: Vec<LiveEntry>,
+    /// The words heard so far as turns, by the final transcript's rule.
+    pub turns: Vec<Turn>,
     /// The recording is still running.
     pub live: bool,
     /// Why the live transcript stopped, when there is something to fix; empty while it carries on.
@@ -187,8 +188,8 @@ pub struct LiveDraft {
 impl From<meeting_live::LiveDraft> for LiveDraft {
     fn from(draft: meeting_live::LiveDraft) -> Self {
         Self {
+            turns: convert_all(draft.list_turns()),
             meeting_id: draft.meeting_id,
-            entries: convert_all(draft.entries),
             live: draft.live,
             reason: draft.reason,
             partial: convert_all(draft.partial),
@@ -196,40 +197,18 @@ impl From<meeting_live::LiveDraft> for LiveDraft {
     }
 }
 
-/// One transcribed line of one source, on the recording's timeline (ms).
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct LiveEntry {
-    pub source: MeetingSource,
-    pub start_ms: f64,
-    pub end_ms: f64,
-    pub text: String,
-    /// The model gave this line's own times.
-    pub timed: bool,
-}
-
-impl From<track::LiveEntry> for LiveEntry {
-    fn from(entry: track::LiveEntry) -> Self {
-        Self {
-            source: entry.source.into(),
-            start_ms: entry.start_ms,
-            end_ms: entry.end_ms,
-            text: entry.text,
-            timed: entry.timed,
-        }
-    }
-}
-
 /// A streaming model's words still being revised on one side.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SidePartial {
-    pub source: MeetingSource,
+    /// Who is saying them: You or Others.
+    pub speaker: String,
     pub text: String,
 }
 
 impl From<meeting_live::SidePartial> for SidePartial {
     fn from(partial: meeting_live::SidePartial) -> Self {
         Self {
-            source: partial.source.into(),
+            speaker: partial.speaker().to_string(),
             text: partial.text,
         }
     }

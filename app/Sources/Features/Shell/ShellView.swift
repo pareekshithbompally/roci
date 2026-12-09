@@ -30,6 +30,19 @@ public struct ShellView: View {
                         Button(String(localized: "New Chat"), systemImage: "square.and.pencil") { model.newChat() }
                             .help(String(localized: "New chat (⌘N)"))
                     }
+                    // Record beside New Chat (design-system §7, Meeting page); red while a recording runs.
+                    ToolbarItem {
+                        let isRecording = model.recorder.meetingId != nil
+                        Button(
+                            isRecording ? String(localized: "Stop Recording") : String(localized: "Record"),
+                            systemImage: isRecording ? "stop.circle.fill" : "record.circle"
+                        ) {
+                            Task { await model.toggleRecording() }
+                        }
+                        .foregroundStyle(isRecording ? Palette.recording : Palette.secondaryText)
+                        .help(
+                            isRecording ? String(localized: "Stop recording (⌥⇧R)") : String(localized: "Record (⌥⇧R)"))
+                    }
                 }
             }
         } detail: {

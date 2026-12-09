@@ -47,8 +47,7 @@ pub struct FilledNote {
 }
 
 impl FilledNote {
-    /// The note lines paired with the filled-in texts the summary wrote for them, in order; none when the counts differ
-    /// (a line skipped or merged would shift every pair after it).
+    /// Note lines paired in order with their filled-in texts; none when counts differ (a skipped line would shift them).
     pub fn pair(lines: &[String], filled: &[String]) -> Vec<Self> {
         if lines.len() != filled.len() {
             return Vec::new();

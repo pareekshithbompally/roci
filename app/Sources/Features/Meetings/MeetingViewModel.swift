@@ -29,6 +29,12 @@ public final class MeetingViewModel {
     public var failure: String?
     public let todos: TodosViewModel
     public let playback = AudioPlayback()
+    /// While this meeting records: the time recorded as of `since`, when it last ran on (nil while paused).
+    public private(set) var recording: (recorded: Duration, since: Date?)?
+    /// The recording's level bars (0…1), while it records.
+    public private(set) var levels: [Float] = []
+    /// The live transcript: its turns so far, the words still being revised, and why it stopped if it did.
+    public private(set) var live = LiveDraft()
     /// The meeting's chat is open in the corner panel.
     private var isAsking = false
     private var listening: Task<Void, Never>?
@@ -72,9 +78,12 @@ public final class MeetingViewModel {
         }
     }
 
-    /// Loads the meeting and its to-dos, then follows its changes and its transcription's progress.
+    /// Loads the meeting, its to-dos and its recorder, then follows its changes, recording and transcription's progress.
     public func load() async {
         await reload()
+        await refreshRecorder()
+        // A meeting that is recording opens on its live transcript.
+        if recording != nil { tab = .transcript }
         await todos.load()
         guard listening == nil else { return }
         let events = client.events()
@@ -85,7 +94,19 @@ public final class MeetingViewModel {
                 case .meetingUpdated(let id) where id == self.id: await self.reload()
                 case .transcriptionProgressed(let id, let current, let total) where id == self.id:
                     self.progress = (current, total)
-                case .lagged: await self.reload()
+                case .recordingStarted(let id) where id == self.id, .recordingStopped(let id) where id == self.id:
+                    // Starting and stopping move the meeting's phase too.
+                    await self.refreshRecorder()
+                    await self.reload()
+                case .recordingPauseChanged(let id, _) where id == self.id:
+                    await self.refreshRecorder()
+                case .liveTextUpdated(let id, _, _) where id == self.id:
+                    await self.refreshLive()
+                case .levelFrameMeasured(let levels, _, _) where self.recording != nil:
+                    self.levels = levels.map { Float($0) / Float(UInt8.max) }
+                case .lagged:
+                    await self.reload()
+                    await self.refreshRecorder()
                 default: break
                 }
             }
@@ -96,6 +117,7 @@ public final class MeetingViewModel {
         do {
             let detail = try await client.getMeeting(id: id)
             self.detail = detail
+            if failure == MeetingCopy.loadFailed { failure = nil }
             if detail.phase != .transcribing { progress = nil }
             let recording = detail.audioRemovedAt == nil ? detail.recordings.first : nil
             await playback.load(recording.map { client.fileURL(path: $0.path) })
@@ -104,13 +126,40 @@ public final class MeetingViewModel {
         }
     }
 
-    /// The notice's button: run on, stop the running step, or set up AI.
-    public func perform(_ action: NoticeAction) async {
-        switch action {
-        case .run: await run()
-        case .cancel: client.cancelMeeting(id: id)
-        case .setUpAI: break
+    /// Stops the step that runs; what was saved stays, and the notice offers it again.
+    public func cancel() {
+        client.cancelMeeting(id: id)
+    }
+
+    // MARK: Recording
+
+    /// The recorder's state for this meeting, and its live transcript while it records.
+    func refreshRecorder() async {
+        if case .recording(let id, let recorded, let paused, _)? = try? await client.getRecorderState(), id == self.id {
+            recording = (recorded, paused ? nil : Date())
+            await refreshLive()
+        } else {
+            recording = nil
+            levels = []
         }
+    }
+
+    private func refreshLive() async {
+        let draft = await client.getLiveDraft()
+        if draft.meetingId == id { live = draft }
+    }
+
+    public func pauseRecording() async {
+        await client.pauseRecording()
+    }
+
+    public func resumeRecording() async {
+        await attempt { try await self.client.resumeRecording() }
+    }
+
+    /// Stops the recording; `saveForLater` keeps it to transcribe later, else the pipeline runs on at once.
+    public func stopRecording(saveForLater: Bool) async {
+        await attempt { _ = try await self.client.stopRecording(saveForLater: saveForLater) }
     }
 
     /// Runs the meeting on from Rust's next step (Re-transcribe too, from a ready meeting); says why it didn't run.

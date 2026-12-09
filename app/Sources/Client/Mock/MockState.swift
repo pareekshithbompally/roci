@@ -84,7 +84,7 @@ public struct MockState: Sendable {
     /// How each permission stands: one that isn't `ready` makes Record and Dictate answer `missingPermission`.
     public var permissions: [PermissionKind: PermissionState] = [.microphone: .ready, .systemAudio: .ready]
     public var notificationStatus: NotificationStatus = .authorized
-    public var liveDraft = LiveDraft(meetingId: nil, entries: [], live: false, reason: "", partial: [])
+    public var liveDraft = LiveDraft()
     /// The events of the next chat reply, before its `finished`; nil echoes the prompt.
     public var chatScript: [ChatEvent]?
     /// Replies without a script stream a long answer at a fast model's speed, in uneven chunks (the demo, to judge how

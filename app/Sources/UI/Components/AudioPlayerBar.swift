@@ -16,14 +16,14 @@ public struct AudioPlayerBar: View {
                 playback.isPlaying ? String(localized: "Pause") : String(localized: "Play"), action: playback.toggle
             )
             control("goforward.15", String(localized: "Forward 15 Seconds")) { playback.skip(by: AudioPlayback.skip) }
-            Text(Self.time(playback.position)).modifier(TimeLabel())
+            Text(ClockText.format(playback.position)).modifier(TimeLabel())
             Slider(
                 value: Binding(get: { playback.position }, set: { playback.seek(to: $0) }),
                 in: 0...max(playback.duration, 1)
             )
             .controlSize(.small)
             .accessibilityLabel(Text("Position"))
-            Text("−" + Self.time(max(playback.duration - playback.position, 0))).modifier(TimeLabel())
+            Text("−" + ClockText.format(playback.duration - playback.position)).modifier(TimeLabel())
             Picker(selection: $playback.rate) {
                 ForEach(AudioPlayback.rates, id: \.self) { rate in
                     Text(rate.formatted() + "×").tag(rate)
@@ -50,12 +50,6 @@ public struct AudioPlayerBar: View {
         .buttonStyle(.borderless)
         .help(label)
         .accessibilityLabel(Text(label))
-    }
-
-    /// "4:31", or "1:04:31" past an hour.
-    static func time(_ seconds: TimeInterval) -> String {
-        let pattern: Duration.TimeFormatStyle.Pattern = seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
-        return Duration.seconds(Int(seconds.rounded(.down))).formatted(.time(pattern: pattern))
     }
 }
 

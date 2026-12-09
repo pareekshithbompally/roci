@@ -437,8 +437,6 @@ impl Backend {
         Ok(self.inner.import_meeting(input.into()).await?)
     }
 
-    /// Runs a meeting from where its status says to ready: transcribe (from the recording), then summarize. Returns once
-    /// it has run; nothing to run is fine.
     /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
     pub async fn run_meeting(&self, id: String) -> Result<StepOutcome, ApiError> {
         Ok(self.inner.run_meeting(id).await?.into())

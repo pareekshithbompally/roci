@@ -1,14 +1,12 @@
 import Foundation
 
+/// A speaker's words a streaming model is still revising: who (You or Others) and the words, drawn faint.
 public struct SidePartial: Sendable, Hashable {
-    public var source: Speaker
+    public var speaker: String
     public var text: String
 
-    public init(
-        source: Speaker,
-        text: String
-    ) {
-        self.source = source
+    public init(speaker: String, text: String) {
+        self.speaker = speaker
         self.text = text
     }
 }
