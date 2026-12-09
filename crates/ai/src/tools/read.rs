@@ -254,10 +254,9 @@ impl ReadTool {
                 .summary
                 .as_ref()
                 .map(|s| format!("### Summary\n{}", format_summary(s))),
-            "notes" => (!detail.notes.is_empty()).then(|| {
-                let lines: Vec<String> = detail.notes.iter().map(|n| format!("- {}", n.text)).collect();
-                format!("### Notes\n{}", lines.join("\n"))
-            }),
+            "notes" => {
+                (!detail.notes.text.trim().is_empty()).then(|| format!("### Notes\n{}", detail.notes.text.trim()))
+            }
             "todos" => (!todos.is_empty()).then(|| {
                 let lines: Vec<String> = todos.iter().map(format_todo_line).collect();
                 format!("### To-dos\n{}", lines.join("\n"))

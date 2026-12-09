@@ -101,6 +101,7 @@ pub async fn keep_hex_notes(store: &Store, detail: &HexMeetingDetail) -> Result<
         action_items: Vec::new(),
         next_steps: Vec::new(),
         enhanced_notes: None,
+        filled_notes: Vec::new(),
     };
     meetings::save_summary(
         store,

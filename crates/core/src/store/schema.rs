@@ -5,7 +5,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 20;
+pub const SCHEMA_VERSION: u32 = 21;
 
 /// Default embedding model and dimension.
 pub const DEFAULT_MODEL: &str = "qwen3-embedding-0.6b";
@@ -48,7 +48,7 @@ pub fn register_extensions() {
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn) {
         0 => create_schema(conn)?,
-        version @ 10..=19 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=20 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -138,7 +138,51 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 18 {
         upgrade_to_v19(conn)?;
     }
-    upgrade_to_v20(conn)
+    if version <= 19 {
+        upgrade_to_v20(conn)?;
+    }
+    upgrade_to_v21(conn)
+}
+
+/// v20 → v21: failed steps say when Set up AI fixes them; a meeting's notes join into one document, in order.
+fn upgrade_to_v21(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v21: {}", e)))?;
+    if !has_column(&tx, "meetings", "needs_setup")? {
+        tx.execute_batch("ALTER TABLE meetings ADD COLUMN needs_setup INTEGER NOT NULL DEFAULT 0;")
+            .map_err(|e| Error::Database(format!("v21 needs_setup: {}", e)))?;
+    }
+    if !has_column(&tx, "notes", "formatting")? {
+        tx.execute_batch("ALTER TABLE notes ADD COLUMN formatting BLOB;")
+            .map_err(|e| Error::Database(format!("v21 formatting: {}", e)))?;
+    }
+    tx.execute_batch(
+        "UPDATE notes SET text = (
+             SELECT group_concat(o.text, char(10) ORDER BY o.created_at, o.id)
+             FROM notes o WHERE o.meeting_id = notes.meeting_id)
+         WHERE id = (SELECT f.id FROM notes f WHERE f.meeting_id = notes.meeting_id ORDER BY f.created_at, f.id LIMIT 1);
+         DELETE FROM notes WHERE id <> (
+             SELECT f.id FROM notes f WHERE f.meeting_id = notes.meeting_id ORDER BY f.created_at, f.id LIMIT 1);
+         DROP INDEX IF EXISTS idx_notes_meeting;
+         CREATE UNIQUE INDEX idx_notes_meeting ON notes(meeting_id);",
+    )
+    .map_err(|e| Error::Database(format!("v21: {}", e)))?;
+    write_schema_version(&tx, 21)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v21: {}", e)))?;
+    tracing::info!("Schema v20→v21 (Set up AI on failed steps; one notes document per meeting)");
+    Ok(())
+}
+
+/// Whether `table` has `column` already (a migration run again over a newer table leaves it as it is).
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info(?1) WHERE name = ?2",
+        [table, column],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|count| count > 0)
+    .map_err(|e| Error::Database(format!("read {table}: {e}")))
 }
 
 /// v19 → v20: every to-do's due date in the one stored form; a value that names no date is left as it was.
@@ -587,6 +631,7 @@ fn create_baseline(conn: &Connection) -> Result<()> {
                                       'summarizing','ready','failed')),
             failed_step           TEXT CHECK(failed_step IN ('record','transcribe','summarize')),
             error                 TEXT,
+            needs_setup           INTEGER NOT NULL DEFAULT 0,
             title_source          TEXT    NOT NULL DEFAULT 'default' CHECK(title_source IN ('default','calendar','user','ai')),
             step_attempts         INTEGER NOT NULL DEFAULT 0,
             audio_removed_at      INTEGER,
@@ -619,10 +664,11 @@ fn create_baseline(conn: &Connection) -> Result<()> {
             id         TEXT PRIMARY KEY,
             meeting_id TEXT    NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
             text       TEXT    NOT NULL,
+            formatting BLOB,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
         );
-        CREATE INDEX idx_notes_meeting ON notes(meeting_id);
+        CREATE UNIQUE INDEX idx_notes_meeting ON notes(meeting_id);
 
         CREATE TABLE todos (
             id         TEXT PRIMARY KEY,
@@ -926,6 +972,33 @@ mod tests {
             "{data}"
         );
         assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+    }
+
+    /// v20 → v21: a meeting's old notes join into one document in the order written; nothing is lost.
+    #[test]
+    fn v21_old_notes_join_into_one_document() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "DROP INDEX idx_notes_meeting; CREATE INDEX idx_notes_meeting ON notes(meeting_id);
+             ALTER TABLE notes DROP COLUMN formatting; ALTER TABLE meetings DROP COLUMN needs_setup;
+             INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m', 'Standup', 1, 1), ('k', 'Kickoff', 1, 1);
+             INSERT INTO notes (id, meeting_id, text, created_at, updated_at) VALUES
+                 ('b', 'm', 'second', 2, 2), ('a', 'm', 'first', 1, 1), ('c', 'k', 'only', 5, 5);
+             UPDATE meta SET value = '20' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &Secrets::from_key([7; 32])).unwrap();
+        let notes = |id: &str| -> (i64, String) {
+            conn.query_row(
+                "SELECT COUNT(*), group_concat(text) FROM notes WHERE meeting_id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(notes("m"), (1, "first\nsecond".into()));
+        assert_eq!(notes("k"), (1, "only".into()));
     }
 
     /// v19 → v20: rewrites old due dates into the one stored form and keeps text that names no date.

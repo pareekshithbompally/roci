@@ -9,8 +9,7 @@ use crate::library::assets::{extract_recording_filename, insert_recording};
 use crate::meetings::categories::{
     list_categories_for_meetings, list_meeting_categories, save_categories, sync_meeting_categories,
 };
-use crate::meetings::notes::NoteRow;
-use crate::meetings::todos::TodoRow;
+use crate::meetings::notes::{MeetingNotes, get_meeting_notes};
 use crate::meetings::transcripts::write_transcript;
 use crate::meetings::{MeetingId, collect_readable_rows};
 use crate::{Error, Result, now_ms};
@@ -33,13 +32,16 @@ pub struct MeetingRow {
     pub audio_removed_at: Option<i64>,
 }
 
-/// Where a meeting is in its pipeline; `failed_step` and `error` are set only when `status` is `failed`.
+/// Where a meeting is in its pipeline as stored; `failed_step`, `error` and `needs_setup` only when `failed`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub struct MeetingStatus {
     pub status: String,
     pub failed_step: Option<String>,
     pub error: Option<String>,
+    /// It failed for want of a model or key; the app offers Set up AI.
+    #[serde(default)]
+    pub needs_setup: bool,
 }
 
 impl MeetingStatus {
@@ -48,6 +50,7 @@ impl MeetingStatus {
             status: status.into(),
             failed_step: None,
             error: None,
+            needs_setup: false,
         }
     }
 
@@ -56,8 +59,73 @@ impl MeetingStatus {
             status: "failed".into(),
             failed_step: Some(step.into()),
             error: Some(error.into()),
+            needs_setup: false,
         }
     }
+
+    /// The same failure, marked as one that setting up AI fixes.
+    pub fn needing_setup(mut self, needs_setup: bool) -> Self {
+        self.needs_setup = needs_setup;
+        self
+    }
+
+    /// The phase the app shows: the stored status read into one typed value.
+    pub fn phase(&self) -> MeetingPhase {
+        match self.status.as_str() {
+            "recording" => MeetingPhase::Recording,
+            "captured" => MeetingPhase::Captured,
+            "transcribing" => MeetingPhase::Transcribing,
+            "transcribed" => MeetingPhase::Transcribed,
+            "summarizing" => MeetingPhase::Summarizing,
+            "failed" => MeetingPhase::Failed {
+                step: match self.failed_step.as_deref() {
+                    Some("record") => FailedStep::Record,
+                    Some("summarize") => FailedStep::Summarize,
+                    _ => FailedStep::Transcribe,
+                },
+                error: self.error.clone().unwrap_or_default(),
+                needs_setup: self.needs_setup,
+            },
+            "ready" => MeetingPhase::Ready,
+            other => {
+                tracing::warn!("meeting status {other:?} isn't known; shown as ready");
+                MeetingPhase::Ready
+            }
+        }
+    }
+}
+
+impl MeetingDetail {
+    /// Whether Re-transcribe can run: a ready meeting whose recording is still kept.
+    pub fn can_retranscribe(&self) -> bool {
+        self.status.phase() == MeetingPhase::Ready && !self.recordings.is_empty() && self.audio_removed_at.is_none()
+    }
+}
+
+/// Where a meeting is: recording, waiting for or running a step, ready, or failed at a step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "phase", rename_all = "snake_case")]
+pub enum MeetingPhase {
+    Recording,
+    Captured,
+    Transcribing,
+    Transcribed,
+    Summarizing,
+    Ready,
+    Failed {
+        step: FailedStep,
+        error: String,
+        needs_setup: bool,
+    },
+}
+
+/// The pipeline step a meeting failed at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailedStep {
+    Record,
+    Transcribe,
+    Summarize,
 }
 
 /// A new meeting, created before its pipeline starts (at Record, or by an import).
@@ -116,8 +184,7 @@ pub struct MeetingDetail {
     pub transcript: Option<TranscriptRow>,
     pub summary: Option<SummaryRow>,
     pub recordings: Vec<RecordingRow>,
-    pub notes: Vec<NoteRow>,
-    pub todos: Vec<TodoRow>,
+    pub notes: MeetingNotes,
 }
 
 #[derive(Debug, Serialize)]
@@ -144,20 +211,23 @@ pub struct SummaryRow {
 pub struct RecordingRow {
     pub id: AssetId,
     pub filename: String,
+    /// Where it is kept, under the app's data folder (the app plays it from there).
+    pub path: String,
     pub duration_seconds: Option<f64>,
     pub created_at: i64,
 }
 
-/// The status columns starting at `first` (status, failed_step, error).
+/// The status columns starting at `first` (status, failed_step, error, needs_setup).
 fn read_status(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<MeetingStatus> {
     Ok(MeetingStatus {
         status: row.get(first)?,
         failed_step: row.get(first + 1)?,
         error: row.get(first + 2)?,
+        needs_setup: row.get::<_, i32>(first + 3)? != 0,
     })
 }
 
-/// A meeting with everything it owns: transcript, summary, recordings, notes and to-dos.
+/// A meeting with its transcript, summary, recordings and notes (its to-dos come from `list_meeting_todos`).
 pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
     type DetailRow = (
         MeetingId,
@@ -172,7 +242,7 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
     );
     let meeting: DetailRow = conn
         .query_row(
-            "SELECT id, title, input_source, status, failed_step, error,
+            "SELECT id, title, input_source, status, failed_step, error, needs_setup,
                     calendar_event_id, calendar_meta, created_at, updated_at, audio_removed_at
              FROM meetings WHERE id = ?1",
             [id],
@@ -182,11 +252,11 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
                     row.get(1)?,
                     row.get(2)?,
                     read_status(row, 3)?,
-                    row.get(6)?,
                     row.get(7)?,
                     row.get(8)?,
                     row.get(9)?,
                     row.get(10)?,
+                    row.get(11)?,
                 ))
             },
         )
@@ -231,9 +301,11 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
     )?;
     let recordings = collect_readable_rows(
         rec_stmt.query_map([id], |row| {
+            let path: String = row.get(1)?;
             Ok(RecordingRow {
                 id: row.get(0)?,
-                filename: extract_recording_filename(&row.get::<_, String>(1)?),
+                filename: extract_recording_filename(&path),
+                path,
                 duration_seconds: row.get(2)?,
                 created_at: row.get(3)?,
             })
@@ -241,37 +313,7 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
         "recording",
     );
 
-    let mut notes_stmt =
-        conn.prepare("SELECT id, text, created_at, updated_at FROM notes WHERE meeting_id = ?1 ORDER BY created_at")?;
-    let notes = collect_readable_rows(
-        notes_stmt.query_map([id], |row| {
-            Ok(NoteRow {
-                id: row.get(0)?,
-                text: row.get(1)?,
-                created_at: row.get(2)?,
-                updated_at: row.get(3)?,
-            })
-        })?,
-        "note",
-    );
-
-    let mut todos_stmt = conn.prepare(
-        "SELECT id, text, owner, due_date, completed, source, created_at FROM todos WHERE meeting_id = ?1 ORDER BY created_at",
-    )?;
-    let todos = collect_readable_rows(
-        todos_stmt.query_map([id], |row| {
-            Ok(TodoRow {
-                id: row.get(0)?,
-                text: row.get(1)?,
-                owner: row.get(2)?,
-                due_date: row.get(3)?,
-                completed: row.get::<_, i32>(4)? != 0,
-                source: row.get(5)?,
-                created_at: row.get(6)?,
-            })
-        })?,
-        "to-do",
-    );
+    let notes = get_meeting_notes(conn, id)?;
 
     Ok(MeetingDetail {
         id: meeting.0,
@@ -288,7 +330,6 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
         summary,
         recordings,
         notes,
-        todos,
     })
 }
 
@@ -414,8 +455,15 @@ pub fn create_meeting(conn: &Connection, input: &MeetingCreateInput) -> Result<b
 
 pub fn set_meeting_status(conn: &Connection, id: &MeetingId, status: &MeetingStatus) -> Result<()> {
     let changed = conn.execute(
-        "UPDATE meetings SET status = ?2, failed_step = ?3, error = ?4, updated_at = ?5 WHERE id = ?1",
-        rusqlite::params![id, status.status, status.failed_step, status.error, now_ms()],
+        "UPDATE meetings SET status = ?2, failed_step = ?3, error = ?4, needs_setup = ?5, updated_at = ?6 WHERE id = ?1",
+        rusqlite::params![
+            id,
+            status.status,
+            status.failed_step,
+            status.error,
+            i32::from(status.needs_setup),
+            now_ms()
+        ],
     )?;
     if changed == 0 {
         return Err(Error::NotFound("Meeting not found".into()));
@@ -449,7 +497,7 @@ pub(crate) fn select_meeting_rows(
     params: impl rusqlite::Params,
 ) -> Result<Vec<MeetingRow>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT m.id, m.title, m.input_source, m.status, m.failed_step, m.error,
+        "SELECT m.id, m.title, m.input_source, m.status, m.failed_step, m.error, m.needs_setup,
                 m.calendar_event_id, m.calendar_meta, m.created_at, m.updated_at,
                 (SELECT a.path FROM assets a WHERE a.meeting_id = m.id AND a.kind = 'recording'
                  ORDER BY a.created_at LIMIT 1),
@@ -475,12 +523,12 @@ pub(crate) fn select_meeting_rows(
                 row.get(1)?,
                 row.get(2)?,
                 read_status(row, 3)?,
-                row.get(6)?,
                 row.get(7)?,
                 row.get(8)?,
                 row.get(9)?,
                 row.get(10)?,
                 row.get(11)?,
+                row.get(12)?,
             ))
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -615,6 +663,42 @@ pub(crate) mod tests {
         assert_eq!(text, "first");
     }
 
+    // The phase the app shows, read from every stored status; a failure keeps its step, reason and Set up AI.
+    #[test]
+    fn every_stored_status_reads_as_one_phase() {
+        let phases: Vec<MeetingPhase> = [
+            "recording",
+            "captured",
+            "transcribing",
+            "transcribed",
+            "summarizing",
+            "ready",
+        ]
+        .into_iter()
+        .map(|status| MeetingStatus::at(status).phase())
+        .collect();
+        assert_eq!(
+            phases,
+            [
+                MeetingPhase::Recording,
+                MeetingPhase::Captured,
+                MeetingPhase::Transcribing,
+                MeetingPhase::Transcribed,
+                MeetingPhase::Summarizing,
+                MeetingPhase::Ready,
+            ]
+        );
+        let failed = MeetingStatus::failed("summarize", "No summary model").needing_setup(true);
+        assert_eq!(
+            failed.phase(),
+            MeetingPhase::Failed {
+                step: FailedStep::Summarize,
+                error: "No summary model".into(),
+                needs_setup: true,
+            }
+        );
+    }
+
     fn status_of(conn: &Connection, id: &str) -> MeetingStatus {
         get_meeting(conn, &id.into()).expect("get ok").status
     }
@@ -694,8 +778,9 @@ pub(crate) mod tests {
             "a calendar meeting keeps its title; the summary's never replaces it"
         );
         assert_eq!(detail.categories, vec!["sales".to_string()]);
-        assert_eq!(detail.todos.len(), 2);
-        assert!(detail.todos.iter().all(|t| t.source == "ai"));
+        let todos = crate::meetings::todos::list_meeting_todos(&conn, &m1).unwrap();
+        assert_eq!(todos.len(), 2);
+        assert!(todos.iter().all(|t| t.source == "ai"));
         assert_eq!(detail.calendar_event_id.as_deref(), Some("evt-123"));
 
         assert_eq!(
@@ -740,7 +825,7 @@ pub(crate) mod tests {
         save_summary(&conn, &summary("m1")).unwrap();
 
         // Add a note, a chunk, and a chat linked to the meeting.
-        seed_note(&conn, "n1", "m1");
+        seed_note(&conn, "m1");
         conn.execute(
             "INSERT INTO chunks (owner_kind, owner_id, chunk_index, chunk_text, chunk_type) VALUES ('meeting', 'm1', 0, 'chunk text', 'transcript')",
             [],

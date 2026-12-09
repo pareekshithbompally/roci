@@ -47,13 +47,10 @@ public struct KnowledgeView: View {
                     KnowledgeCopy.scopeLabel, selection: $model.scope,
                     options: KnowledgeViewModel.Scope.allCases.map { ($0, KnowledgeCopy.scope($0)) })
             ],
-            columns: Self.columns, failure: model.failure, isLoading: model.isLoading
+            columns: Self.columns, phase: model.phase,
+            empty: ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty),
+            noMatch: ListNote(KnowledgeCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure
         ) {
-            if !model.hasAny {
-                ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty)
-            } else if model.days.isEmpty {
-                ListNote(KnowledgeCopy.noMatch)
-            }
             ForEach(model.days) { day in
                 PageGroup(day.title) {
                     ForEach(day.items) { row($0) }

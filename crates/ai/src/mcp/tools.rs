@@ -10,9 +10,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::BoxFuture;
-use serde::{Deserialize, Serialize};
+use roci_core::library::gallery::ImageFacts;
 use roci_core::store::Store;
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use super::client::{McpClient, McpToolInfo};
 use super::config::McpSettings;
@@ -110,8 +111,13 @@ struct McpAgentTool {
 impl McpAgentTool {
     /// Saves an image the tool returned, to be shown where it ran; one that can't be saved is left out.
     async fn save_image(&self, bytes: &[u8]) -> Option<GeneratedImage> {
-        let meta = json!({ "server": self.info.server, "tool": self.info.name });
-        match save_image_asset(&self.store, bytes, meta).await {
+        // The image's one stored shape: the server made it, with its tool, as a provider and model would.
+        let facts = ImageFacts {
+            provider: self.info.server.clone(),
+            model: self.info.name.clone(),
+            ..ImageFacts::default()
+        };
+        match save_image_asset(&self.store, bytes, &facts).await {
             Ok(saved) => Some(GeneratedImage {
                 media_type: saved.media_type.into(),
                 path: saved.app_path,
@@ -126,7 +132,10 @@ impl McpAgentTool {
 }
 
 impl AgentTool for McpAgentTool {
-    #[expect(clippy::misnamed_getters, reason = "the model calls it by its offered name, not its name on the server")]
+    #[expect(
+        clippy::misnamed_getters,
+        reason = "the model calls it by its offered name, not its name on the server"
+    )]
     fn name(&self) -> &str {
         &self.info.offered_as
     }
@@ -167,7 +176,13 @@ impl AgentTool for McpAgentTool {
                 Some(bytes) => self.save_image(bytes).await,
                 None => None,
             };
-            Ok(ok(output.text, ToolResultMeta { image, ..ToolResultMeta::default() }))
+            Ok(ok(
+                output.text,
+                ToolResultMeta {
+                    image,
+                    ..ToolResultMeta::default()
+                },
+            ))
         })
     }
 
@@ -219,7 +234,11 @@ fn read_mcp_tool_parameters(tool: &McpToolInfo) -> Value {
 
 /// What a tool costs each message it is sent with, in tokens, as the model is sent it.
 pub fn estimate_mcp_tool_tokens(tool: &McpToolInfo) -> usize {
-    crate::tools::estimate_schema_tokens(&tool.offered_as, &describe_mcp_tool(tool), &read_mcp_tool_parameters(tool))
+    crate::tools::estimate_schema_tokens(
+        &tool.offered_as,
+        &describe_mcp_tool(tool),
+        &read_mcp_tool_parameters(tool),
+    )
 }
 
 /// Connected MCP tools minus those switched off (`disabled_keys`, by [`make_mcp_tool_key`]) and those only a screen may

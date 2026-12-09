@@ -1,0 +1,99 @@
+import Client
+import Foundation
+
+/// Every word the meeting page shows.
+enum MeetingCopy {
+    static let untitled = String(localized: "Untitled Meeting")
+    static let loadFailed = String(localized: "Couldn’t load the meeting")
+    static let actionFailed = String(localized: "Couldn’t do that. Try again.")
+    static let alreadyRunning = String(localized: "This meeting is already being worked on.")
+
+    /// The tabs.
+    static let summary = String(localized: "Summary")
+    static let transcript = String(localized: "Transcript")
+    static let notes = String(localized: "Notes")
+    static func todos(_ open: Int) -> String {
+        open == 0 ? String(localized: "To-dos") : String(localized: "To-dos (\(open))")
+    }
+
+    /// The ＋ menu.
+    static let add = String(localized: "Add")
+    static let ask = String(localized: "Ask About This Meeting")
+    static let askPlaceholder = String(localized: "Ask about this meeting…")
+    static func askTitle(_ title: String) -> String { String(localized: "Ask · \(title)") }
+    static let newTodo = String(localized: "New To-do")
+    static let editTodo = String(localized: "Edit To-do")
+    static let close = String(localized: "Close")
+    static func allTodos(_ count: Int) -> String { String(localized: "All \(count) To-dos") }
+
+    /// The ⋯ menu.
+    static let more = String(localized: "Meeting Actions")
+    static let rename = String(localized: "Rename…")
+    static let renameTitle = String(localized: "Rename Meeting")
+    static let retranscribe = String(localized: "Re-transcribe")
+    static let delete = String(localized: "Delete…")
+    static let save = String(localized: "Save")
+    static let cancel = String(localized: "Cancel")
+
+    /// The Summary tab.
+    static let keyPoints = String(localized: "Key points")
+    static let decisions = String(localized: "Decisions")
+    static let nextSteps = String(localized: "Next steps")
+    static let filledNotes = String(localized: "Your notes, filled in")
+    static let noSummaryTitle = String(localized: "No Summary Yet")
+    static let noSummary = String(localized: "The summary is written once the transcript is finished.")
+
+    /// The Transcript and Notes tabs.
+    static let noTranscriptTitle = String(localized: "No Transcript Yet")
+    static let noTranscript = String(localized: "The transcript appears here once the recording is transcribed.")
+    static let notesPlaceholder = String(
+        localized: "Type anything, before, during or after the meeting. Each line is filled in from the transcript.")
+    static func pause(_ ms: Int) -> String {
+        String(localized: "\(Duration.milliseconds(ms).formatted(.time(pattern: .minuteSecond))) pause")
+    }
+
+    static let audioRemoved = String(localized: "The recording’s audio was removed.")
+
+    /// "Wed 9 Dec · 32 min".
+    static func subtitle(_ detail: MeetingDetail) -> String {
+        let day = detail.createdAt.formatted(.dateTime.weekday(.abbreviated).day().month())
+        guard let seconds = detail.recordings.first?.durationSeconds, seconds > 0 else { return day }
+        let minutes = max(Int((seconds / 60).rounded()), 1)
+        return "\(day) · " + String(localized: "\(minutes) min")
+    }
+
+    /// A turn's time: "4:31".
+    static func time(_ ms: Int) -> String {
+        Duration.milliseconds(ms).formatted(.time(pattern: ms >= 3_600_000 ? .hourMinuteSecond : .minuteSecond))
+    }
+
+    /// The phase notice's words: its title (the phase's label, with transcription's n/total) and the line under it.
+    static func notice(_ phase: MeetingPhase, progress: (current: Int, total: Int)?) -> (String, String)? {
+        switch phase {
+        case .recording, .ready: nil
+        case .captured: (phase.label, String(localized: "This recording hasn’t been transcribed yet."))
+        case .transcribing:
+            (
+                progress.map { String(localized: "Transcribing \($0.current)/\($0.total)") } ?? phase.label,
+                String(localized: "Turning the recording into text. The summary follows.")
+            )
+        case .transcribed:
+            (phase.label, String(localized: "The transcript is saved. The summary has not been written yet."))
+        case .summarizing: (phase.label, String(localized: "Transcript done. Writing the summary."))
+        case .failed(_, let error, _): (phase.label, error)
+        }
+    }
+
+    /// The notice's buttons.
+    static let transcribe = String(localized: "Transcribe")
+    static let summarize = String(localized: "Summarize")
+    static let retry = String(localized: "Retry")
+
+    /// The notice's Run button for Rust's next step: Retry after a failure, else the step's name.
+    static func run(_ step: MeetingStep, failed: Bool) -> String {
+        if failed { return retry }
+        return step == .transcribe ? transcribe : summarize
+    }
+    static let setUpAI = String(localized: "Set Up AI")
+    static let stop = String(localized: "Cancel")
+}

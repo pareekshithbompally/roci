@@ -5,16 +5,7 @@ import SwiftUI
 /// their labels pinned while they scroll, the scroll's edges fading, and the screen's loading and failed states. A
 /// screen supplies its groups and rows, nothing else.
 public struct DestinationPage<Content: View>: View {
-    public enum Width: Sendable {
-        /// Text: lists, documents.
-        case reading
-        /// Grids: images, files.
-        case wide
-        /// A list page (`ListPage`): the whole width, under its header.
-        case full
-    }
-
-    private let width: Width
+    private let width: PageWidth
     private let failure: String?
     private let isLoading: Bool
     private let paging: Paging?
@@ -24,7 +15,7 @@ public struct DestinationPage<Content: View>: View {
     /// `failure`: the screen's last failed action, over its content; while `isLoading` the content waits as
     /// placeholder rows; `paging` loads the next page as the end comes near (`PhasedList` draws its rows).
     public init(
-        width: Width = .reading, failure: String? = nil, isLoading: Bool = false, paging: Paging? = nil,
+        width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false, paging: Paging? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.width = width

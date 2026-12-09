@@ -150,20 +150,20 @@ pub async fn load_meeting_references(
                     .as_ref()
                     .filter(|t| want(MeetingField::Transcript) && !t.text.is_empty())
                     .map(|t| t.text.clone());
-                let notes = (want(MeetingField::Notes) && !detail.notes.is_empty()).then(|| {
-                    detail
-                        .notes
-                        .iter()
-                        .map(|n| NoteReference {
-                            id: n.id.to_string(),
-                            text: n.text.clone(),
-                            created_at: n.created_at,
-                        })
-                        .collect()
+                let notes = (want(MeetingField::Notes) && !detail.notes.text.trim().is_empty()).then(|| {
+                    vec![NoteReference {
+                        id: detail.id.to_string(),
+                        text: detail.notes.text.clone(),
+                        created_at: detail.notes.created_at.unwrap_or(detail.created_at),
+                    }]
                 });
-                let todos = (want(MeetingField::ActionItems) && !detail.todos.is_empty()).then(|| {
-                    detail
-                        .todos
+                let meeting_todos = if want(MeetingField::ActionItems) {
+                    roci_core::meetings::todos::list_meeting_todos(conn, id)?
+                } else {
+                    Vec::new()
+                };
+                let todos = (!meeting_todos.is_empty()).then(|| {
+                    meeting_todos
                         .iter()
                         .map(|t| TodoReference {
                             id: t.id.to_string(),

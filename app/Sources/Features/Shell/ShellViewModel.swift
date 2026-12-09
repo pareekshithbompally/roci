@@ -40,6 +40,10 @@ public final class ShellViewModel {
     public let dictations: DictationsViewModel
     public let knowledge: KnowledgeViewModel
     public let todos: TodosViewModel
+    /// The meeting page shown, if any.
+    private var meeting: MeetingViewModel?
+    /// Each meeting's Ask chat, by meeting id.
+    private var meetingChats: [String: ChatViewModel] = [:]
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel?
@@ -79,6 +83,8 @@ public final class ShellViewModel {
     public func start() async {
         await reloadHistory()
         recorder = (try? await client.getRecorderState()) ?? .idle
+        // Meetings a quit or crash stopped mid-step carry on (Rust resumes them).
+        _ = try? await client.recoverMeetings()
         showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
         guard listening == nil else { return }
         let events = client.events()
@@ -100,6 +106,29 @@ public final class ShellViewModel {
         settings = nil
         draftChat = nil
         destination = .newChat
+    }
+
+    /// The chat about meeting `id` (its ＋ › Ask), once it was started.
+    public func meetingChat(id: String) -> ChatViewModel? { meetingChats[id] }
+
+    /// Starts the chat about meeting `id`, unless it has one.
+    public func startMeetingAsk(id: String) {
+        guard meetingChats[id] == nil else { return }
+        let model = ChatViewModel(client: client, meetingId: id)
+        model.placeholder = MeetingCopy.askPlaceholder
+        model.onCreated = { [weak self, weak model] chat in
+            guard let self, let model else { return }
+            chats[chat] = model
+        }
+        meetingChats[id] = model
+    }
+
+    /// The page of meeting `id`, kept while it is the one shown.
+    public func meetingModel(id: String) -> MeetingViewModel {
+        if let meeting, meeting.id == id { return meeting }
+        let model = MeetingViewModel(client: client, id: id)
+        meeting = model
+        return model
     }
 
     /// The chat for `destination` (`.newChat` or `.chat`): the same instance each time it is shown.

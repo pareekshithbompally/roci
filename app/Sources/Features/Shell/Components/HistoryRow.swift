@@ -17,7 +17,7 @@ struct HistoryRow: View {
     }
 
     private var phase: MeetingPhase? {
-        if case .meeting(let meeting) = item { MeetingPhase(meeting.status) } else { nil }
+        if case .meeting(let meeting) = item { meeting.phase } else { nil }
     }
 
     private var icon: String {

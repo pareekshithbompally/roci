@@ -7,7 +7,7 @@ extension Meeting {
             id: value.id,
             title: value.title,
             inputSource: value.inputSource,
-            status: MeetingStatus(value.status),
+            phase: MeetingPhase(value.phase),
             calendarEventId: value.calendarEventId,
             participants: value.participants,
             createdAt: Date(unixMs: value.createdAt),

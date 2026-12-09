@@ -33,7 +33,8 @@ import UI
         let client = MockClient()
         client.update {
             $0.chatScript = [
-                .reasoningDelta("Looking"), .toolCall(ToolCall(id: "c1", name: "find", arguments: [.init(name: "q", value: "x")])),
+                .reasoningDelta("Looking"),
+                .toolCall(ToolCall(id: "c1", name: "find", arguments: [.init(name: "q", value: "x")])),
                 .toolCall(
                     ToolCall(
                         id: "c1", name: "find", arguments: [.init(name: "q", value: "x")], state: .done,
@@ -267,7 +268,7 @@ import UI
         model.mentions = [
             standup,
             Meeting(
-                id: "gone", title: "Gone", status: MeetingStatus(status: "ready"),
+                id: "gone", title: "Gone", phase: .ready,
                 createdAt: .now, updatedAt: .now, categories: []),
         ]
         await send("What was decided?", on: model)

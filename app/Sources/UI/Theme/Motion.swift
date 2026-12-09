@@ -44,6 +44,8 @@ public enum Motion {
 
     /// The wait after a keystroke before a search runs, on every searchable list.
     public static let searchDebounce = Duration.milliseconds(300)
+    /// How long writing pauses before it is saved (notes).
+    public static let saveDebounce = Duration.milliseconds(600)
 
     /// `animation`, or none when the user asked for reduced motion.
     public static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {

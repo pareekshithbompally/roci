@@ -274,7 +274,8 @@ public final class MockClient: BackendClient {
         let sources = store.withLock { state in
             state.meetings.values.map {
                 MockSearch.Source(
-                    kind: .meeting, id: $0.id, title: $0.title, text: $0.transcript?.text ?? "", at: $0.createdAt)
+                    kind: .meeting, id: $0.id, title: $0.title, text: $0.turns.map(\.text).joined(separator: " "),
+                    at: $0.createdAt)
             }
                 + state.chats.values.map {
                     MockSearch.Source(
@@ -354,9 +355,8 @@ public final class MockClient: BackendClient {
             var meeting =
                 state.meetings[input.id]
                 ?? MeetingDetail(
-                    id: input.id, title: input.title ?? "", status: MeetingStatus(status: "ready"),
-                    createdAt: input.createdAt ?? now, updatedAt: now, categories: [], recordings: [], notes: [],
-                    todos: [])
+                    id: input.id, title: input.title ?? "", phase: .ready, createdAt: input.createdAt ?? now,
+                    updatedAt: now, categories: [])
             if let title = input.title { meeting.title = title }
             if let categories = input.categories { meeting.categories = categories }
             meeting.inputSource = input.inputSource ?? meeting.inputSource
@@ -374,12 +374,11 @@ public final class MockClient: BackendClient {
         store.withLock { state in
             state.meetings[id] = MeetingDetail(
                 id: id, title: input.title, inputSource: input.audioPath == nil ? "transcript-import" : "audio-import",
-                status: MeetingStatus(status: input.audioPath == nil ? "transcribed" : "captured"),
+                phase: input.audioPath == nil ? .transcribed : .captured,
                 createdAt: input.createdAt ?? now, updatedAt: now, categories: [],
-                transcript: input.transcript.map { Transcript(text: $0, createdAt: now) },
+                turns: input.transcript.map { [Turn(speaker: nil, startMs: 0, text: $0)] } ?? [],
                 recordings: input.audioPath == nil
-                    ? [] : [Recording(id: UUID().uuidString, filename: "\(id).wav", createdAt: now)],
-                notes: [], todos: [])
+                    ? [] : [Recording(id: UUID().uuidString, filename: "\(id).wav", createdAt: now)])
         }
         send(.meetingUpdated(meetingId: id))
         return id
@@ -399,7 +398,6 @@ public final class MockClient: BackendClient {
         store.withLock { state in
             state.meetings.removeValue(forKey: id)
             state.todos = state.todos.filter { $0.value.meetingId != id }
-            state.notes = state.notes.filter { $0.value.meetingId != id }
         }
         send(.meetingDeleted(meetingId: id))
     }
@@ -410,35 +408,22 @@ public final class MockClient: BackendClient {
         return names.sorted().map { Category(id: $0, name: $0, createdAt: .distantPast) }
     }
 
-    public func listNotes(meetingId: String) async throws -> [Note] {
+    public func saveMeetingNotes(meetingId: String, text: String, formatting: Data?) async throws {
         try enter()
-        return store.withLock { state in
-            state.notes.values.filter { $0.meetingId == meetingId }.map(\.note).sorted { $0.createdAt < $1.createdAt }
+        try store.withLock { state in
+            guard state.meetings[meetingId] != nil else { throw notFound("meeting") }
+            state.meetings[meetingId]?.notes = MeetingNotes(text: text, formatting: formatting, updatedAt: Date())
         }
+        send(.meetingUpdated(meetingId: meetingId))
     }
 
-    public func saveNote(_ input: NoteInput) async throws {
-        try enter()
-        store.withLock { state in
-            let now = Date()
-            let created = state.notes[input.id]?.note.createdAt ?? input.createdAt ?? now
-            state.notes[input.id] = (
-                input.meetingId, Note(id: input.id, text: input.text, createdAt: created, updatedAt: now)
-            )
-        }
-        send(.meetingUpdated(meetingId: input.meetingId))
-    }
-
-    public func deleteNote(id: String) async throws {
-        try enter()
-        let meetingId = store.withLock { $0.notes.removeValue(forKey: id)?.meetingId }
-        if let meetingId { send(.meetingUpdated(meetingId: meetingId)) }
-    }
-
-    public func listTodos(query: String, show: TodoShow, limit: Int, offset: Int) async throws -> TodoPage {
+    public func listTodos(
+        query: String, show: TodoShow, meetingId: String?, limit: Int, offset: Int
+    ) async throws -> TodoPage {
         try enter()
         let words = query.lowercased().split(separator: " ").map(String.init)
         let matched = store.withLock { Array($0.todos.values) }
+            .filter { meetingId == nil || $0.meetingId == meetingId }
             .filter { todo in
                 let fields = [todo.text, todo.meetingTitle ?? "", todo.owner ?? ""].map { $0.lowercased() }
                 return words.allSatisfy { word in fields.contains { $0.contains(word) } }
@@ -512,14 +497,6 @@ public final class MockClient: BackendClient {
         send(.todosChanged(todoIds: [id]))
     }
 
-    public func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws {
-        try enter()
-        store.withLock { state in
-            state.todos[todoId]?.reminder = Reminder(
-                notificationId: Int(notificationId), fireAt: fireAt, status: "scheduled", createdAt: Date())
-        }
-    }
-
     public func scheduleTodoReminder(todoId: String, fireAt: Date) async throws {
         try enter()
         store.withLock { state in
@@ -535,22 +512,12 @@ public final class MockClient: BackendClient {
         send(.todosChanged(todoIds: [todoId]))
     }
 
-    public func setReminderStatus(todoId: String, status: String) async throws {
-        try enter()
-        store.withLock { $0.todos[todoId]?.reminder?.status = status }
-    }
-
     public func listDueReminders() async throws -> [DueReminder] {
         try enter()
         return []
     }
 
-    public func runMeeting(id: String) async throws {
-        try enter()
-        send(.meetingUpdated(meetingId: id))
-    }
-
-    public func summarizeMeeting(id: String) async throws -> StepOutcome {
+    public func runMeeting(id: String) async throws -> StepOutcome {
         try enter()
         send(.meetingUpdated(meetingId: id))
         return .done
@@ -574,11 +541,11 @@ public final class MockClient: BackendClient {
         store.withLock { state in
             state.meetings[id] = MeetingDetail(
                 id: id, title: input.title, inputSource: input.source?.rawValue ?? "",
-                status: MeetingStatus(status: "recording"),
+                phase: .recording,
                 calendarEventId: input.calendarEvent?.eventId,
                 participants: input.calendarEvent?.attendees.compactMap { $0.name ?? $0.email } ?? [], createdAt: now,
                 updatedAt: now,
-                categories: [], recordings: [], notes: [], todos: [])
+                categories: [])
             state.recorder = .recording(meetingId: id, recorded: .zero, paused: false, liveStreaming: true)
             state.liveDraft = LiveDraft(meetingId: id, entries: [], live: true, reason: "", partial: [])
         }
@@ -591,7 +558,7 @@ public final class MockClient: BackendClient {
         let id = store.withLock { state -> String? in
             guard let id = state.recorder.meetingId else { return nil }
             state.recorder = .idle
-            state.meetings[id]?.status = MeetingStatus(status: saveForLater ? "captured" : "ready")
+            state.meetings[id]?.phase = saveForLater ? .captured : .ready
             state.meetings[id]?.recordings = [
                 Recording(id: UUID().uuidString, filename: "\(id).wav", durationSeconds: 1, createdAt: Date())
             ]
@@ -640,12 +607,6 @@ public final class MockClient: BackendClient {
     }
 
     // MARK: Transcription
-
-    public func transcribeMeeting(id: String) async throws -> StepOutcome {
-        try enter()
-        send(.meetingUpdated(meetingId: id))
-        return .done
-    }
 
     /// A scripted dictation, in the real backend's order: `starting` (then the answer, held while
     /// `dictationHoldsStart`), `recording`, the script's band frames on `dictationLevels()`, its words; Stop and Cancel
@@ -808,7 +769,8 @@ public final class MockClient: BackendClient {
             state.meetings.values
                 .filter { meetingId == nil || $0.id == meetingId }
                 .compactMap { meeting -> MeetingHit? in
-                    guard let text = meeting.transcript?.text, text.lowercased().contains(needle) else { return nil }
+                    let text = meeting.turns.map(\.text).joined(separator: " ")
+                    guard text.lowercased().contains(needle) else { return nil }
                     return MeetingHit(
                         meetingId: meeting.id, meetingTitle: meeting.title, chunkText: String(text.prefix(200)),
                         chunkType: "transcript", score: 1, createdAt: meeting.createdAt)

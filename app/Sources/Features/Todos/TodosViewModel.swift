@@ -19,6 +19,8 @@ public final class TodosViewModel {
     static let meetingChoices = 30
 
     private let client: any BackendClient
+    /// The one meeting this list shows (a meeting page's To-dos); nil shows every to-do.
+    let meetingId: String?
     public private(set) var items: [TodoItem] = []
     public private(set) var total = 0
     public private(set) var openCount = 0
@@ -43,14 +45,17 @@ public final class TodosViewModel {
     public var draft = TodoDraft()
     private var formOpen = false
     public private(set) var isSaving = false
+    /// Called when the to-do form opens (New To-do or a row's Edit), so a page can close its other panel.
+    public var onFormOpen: (() -> Void)?
     /// The meetings the form can file a to-do under (id, title).
     public private(set) var meetings: [(id: String, title: String)] = []
     private var generation = 0
     private var pending: Task<Void, Never>?
     private var listening: Task<Void, Never>?
 
-    public init(client: any BackendClient) {
+    public init(client: any BackendClient, meetingId: String? = nil) {
         self.client = client
+        self.meetingId = meetingId
     }
 
     public var groups: [Group] {
@@ -114,7 +119,8 @@ public final class TodosViewModel {
         isLoading = true
         isLoadingMore = offset > 0
         do {
-            let page = try await client.listTodos(query: query, show: show, limit: limit, offset: offset)
+            let page = try await client.listTodos(
+                query: query, show: show, meetingId: meetingId, limit: limit, offset: offset)
             guard current == generation else { return }
             items = offset == 0 ? page.items : items + page.items
             total = page.total
@@ -233,8 +239,9 @@ public final class TodosViewModel {
 
     /// Opens the ＋ form on a new to-do (filed under `meetingId` when given).
     public func startNew(meetingId: String? = nil) {
-        draft = TodoDraft(meetingId: meetingId)
+        draft = TodoDraft(meetingId: meetingId ?? self.meetingId)
         formOpen = true
+        onFormOpen?()
         Task { await loadMeetings() }
     }
 
@@ -242,6 +249,7 @@ public final class TodosViewModel {
     public func startEdit(_ item: TodoItem) {
         draft = TodoDraft(item)
         formOpen = true
+        onFormOpen?()
         Task { await loadMeetings() }
     }
 

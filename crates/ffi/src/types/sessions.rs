@@ -5,7 +5,7 @@ use roci_core::search as core_search;
 use roci_core::sessions::chats as core_chats;
 use roci_core::sessions::items as core_items;
 
-use super::convert_all;
+use super::{MeetingPhase, convert_all};
 
 /// Where a page ends: its last item's time and id.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -104,30 +104,12 @@ pub struct SessionItem {
     pub chat: Option<ChatIndexRow>,
 }
 
-/// Where a meeting is in its pipeline; `failed_step` and `error` are set only when `status` is `failed`.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct MeetingStatus {
-    pub status: String,
-    pub failed_step: Option<String>,
-    pub error: Option<String>,
-}
-
-impl From<core_records::MeetingStatus> for MeetingStatus {
-    fn from(status: core_records::MeetingStatus) -> Self {
-        Self {
-            status: status.status,
-            failed_step: status.failed_step,
-            error: status.error,
-        }
-    }
-}
-
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MeetingRow {
     pub id: String,
     pub title: String,
     pub input_source: Option<String>,
-    pub status: MeetingStatus,
+    pub phase: MeetingPhase,
     pub calendar_event_id: Option<String>,
     /// The calendar event's participants by name or address, when it was recorded from one.
     pub participants: Vec<String>,
@@ -145,7 +127,7 @@ impl From<core_records::MeetingRow> for MeetingRow {
             id: row.id.0,
             title: row.title,
             input_source: row.input_source,
-            status: row.status.into(),
+            phase: row.status.phase().into(),
             calendar_event_id: row.calendar_event_id,
             participants: roci_core::meetings::calendar_meta::CalendarMeta::read(row.calendar_meta.as_deref())
                 .map(|meta| meta.list_participant_labels())

@@ -66,15 +66,17 @@ actor SpotlightIndexer {
     private func index(_ ids: [String]) async {
         var items: [CSSearchableItem] = []
         for id in ids {
-            if let meeting = try? await client.getMeeting(id: id) { items.append(item(for: meeting)) }
+            guard let meeting = try? await client.getMeeting(id: id) else { continue }
+            let todos = (try? await client.listMeetingTodos(meetingId: id)) ?? []
+            items.append(item(for: meeting, todos: todos))
         }
         guard !items.isEmpty else { return }
         try? await CSSearchableIndex.default().indexSearchableItems(items)
     }
 
-    private func item(for meeting: MeetingDetail) -> CSSearchableItem {
+    private func item(for meeting: MeetingDetail, todos: [TodoItem]) -> CSSearchableItem {
         let overview = meeting.summary.map(\.overview)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lines = ([overview].compactMap { $0 } + meeting.notes.map(\.text) + meeting.todos.map(\.text))
+        let lines = ([overview].compactMap { $0 } + [meeting.notes.text] + todos.map(\.text))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         let attributes = CSSearchableItemAttributeSet(contentType: .text)

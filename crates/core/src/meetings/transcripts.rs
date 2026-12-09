@@ -34,6 +34,85 @@ pub struct SummarySections<A> {
     pub next_steps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enhanced_notes: Option<Vec<String>>,
+    /// Each note line with its filled-in text, paired when the summary was written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filled_notes: Vec<FilledNote>,
+}
+
+/// One line of the user's notes and the summary's filled-in text for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilledNote {
+    pub note: String,
+    pub text: String,
+}
+
+impl FilledNote {
+    /// The note lines paired with the filled-in texts the summary wrote for them, in order; none when the counts differ
+    /// (a line skipped or merged would shift every pair after it).
+    pub fn pair(lines: &[String], filled: &[String]) -> Vec<Self> {
+        if lines.len() != filled.len() {
+            return Vec::new();
+        }
+        lines
+            .iter()
+            .zip(filled)
+            .map(|(note, text)| Self {
+                note: note.clone(),
+                text: text.clone(),
+            })
+            .collect()
+    }
+}
+
+/// A meeting's summary as the app shows it; its action items are the meeting's to-dos, not part of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct Summary {
+    pub overview: String,
+    pub key_points: Vec<String>,
+    pub decisions: Vec<String>,
+    pub next_steps: Vec<String>,
+    pub filled_notes: Vec<FilledNote>,
+    pub updated_at: i64,
+}
+
+impl crate::meetings::records::MeetingDetail {
+    /// Its summary in typed sections, its notes' lines paired with their filled-in text.
+    pub fn read_summary(&self) -> Option<Summary> {
+        let lines = crate::meetings::notes::list_note_lines(&self.notes.text);
+        self.summary.as_ref().map(|summary| summary.read(&lines))
+    }
+}
+
+impl crate::meetings::records::SummaryRow {
+    /// The stored summary read into its typed sections; older ones without paired notes pair by line order.
+    pub fn read(&self, note_lines: &[String]) -> Summary {
+        let sections = SummarySections::<serde::de::IgnoredAny>::read(&self.data);
+        let (key_points, decisions, next_steps, filled_notes) = match sections {
+            Some(sections) => {
+                let filled = if sections.filled_notes.is_empty() {
+                    FilledNote::pair(note_lines, sections.enhanced_notes.as_deref().unwrap_or_default())
+                } else {
+                    sections.filled_notes
+                };
+                (
+                    sections.key_discussion_points,
+                    sections.decisions_made,
+                    sections.next_steps,
+                    filled,
+                )
+            }
+            None => Default::default(),
+        };
+        Summary {
+            overview: self.overview.clone(),
+            key_points,
+            decisions,
+            next_steps,
+            filled_notes,
+            updated_at: self.updated_at,
+        }
+    }
 }
 
 impl<A: Serialize> SummarySections<A> {
@@ -196,6 +275,27 @@ pub(crate) mod tests {
                 segments: None,
             },
         }
+    }
+
+    // A summary's filled-in notes pair with the note lines one for one; when the counts differ none pair (no shift).
+    #[test]
+    fn filled_notes_pair_line_for_line_or_not_at_all() {
+        let lines = vec!["BAA timing?".to_string(), "meters thu".to_string()];
+        let filled = vec!["Legal returns it Friday.".to_string(), "Ship Thursday.".to_string()];
+        assert_eq!(
+            FilledNote::pair(&lines, &filled),
+            [
+                FilledNote {
+                    note: "BAA timing?".into(),
+                    text: "Legal returns it Friday.".into()
+                },
+                FilledNote {
+                    note: "meters thu".into(),
+                    text: "Ship Thursday.".into()
+                },
+            ]
+        );
+        assert!(FilledNote::pair(&lines, &filled[..1]).is_empty());
     }
 
     pub(crate) fn summary(meeting_id: &str) -> SummarySaveInput {

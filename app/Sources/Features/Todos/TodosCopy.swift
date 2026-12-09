@@ -7,6 +7,10 @@ enum TodosCopy {
     static let search = String(localized: "Search to-dos")
     static let empty = String(localized: "To-dos from your meetings, and the ones you add, appear here.")
     static let noMatch = String(localized: "No to-dos match")
+    static let noTodos = String(localized: "No To-dos")
+    static let noMeetingTodos = String(localized: "No To-dos from This Meeting")
+    static let meetingTodosEmpty = String(
+        localized: "The summary adds this meeting’s action items here. Use ＋ to add your own.")
     static let loadFailed = String(localized: "Couldn’t load the to-dos")
     static let saveFailed = String(localized: "Couldn’t save the to-do")
     static let deleteFailed = String(localized: "Couldn’t delete the to-do")
@@ -56,6 +60,7 @@ enum TodosCopy {
     static let todoColumn = String(localized: "To-do")
     static let dueColumn = String(localized: "Due")
     static let meetingColumn = String(localized: "Meeting")
+    static let ownerColumn = String(localized: "Owner")
     static let reminderColumn = String(localized: "Reminder")
 
     static func section(_ section: TodoSection) -> String {

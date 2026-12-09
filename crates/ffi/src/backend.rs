@@ -383,16 +383,14 @@ impl Backend {
         Ok(convert_all(self.inner.list_categories().await?))
     }
 
-    pub async fn list_notes(&self, meeting_id: String) -> Result<Vec<NoteRow>, ApiError> {
-        Ok(convert_all(self.inner.list_notes(meeting_id).await?))
-    }
-
-    pub async fn save_note(&self, input: NoteUpsertInput) -> Result<(), ApiError> {
-        Ok(self.inner.save_note(input.into()).await?)
-    }
-
-    pub async fn delete_note(&self, id: String) -> Result<(), ApiError> {
-        Ok(self.inner.delete_note(id).await?)
+    /// Saves a meeting's notes: the plain text the summary reads, and the app's formatting for it.
+    pub async fn save_meeting_notes(
+        &self,
+        meeting_id: String,
+        text: String,
+        formatting: Option<Vec<u8>>,
+    ) -> Result<(), ApiError> {
+        Ok(self.inner.save_meeting_notes(meeting_id, text, formatting).await?)
     }
 
     /// The To-dos list today: what `query` matches, by section, a page at a time, with the open and done counts.
@@ -430,14 +428,6 @@ impl Backend {
         Ok(self.inner.remove_todo_reminder(todo_id).await?)
     }
 
-    pub async fn save_reminder(&self, todo_id: String, notification_id: i32, fire_at: i64) -> Result<(), ApiError> {
-        Ok(self.inner.save_reminder(todo_id, notification_id, fire_at).await?)
-    }
-
-    pub async fn set_reminder_status(&self, todo_id: String, status: String) -> Result<(), ApiError> {
-        Ok(self.inner.set_reminder_status(todo_id, status).await?)
-    }
-
     pub async fn list_due_reminders(&self) -> Result<Vec<ReminderDueItem>, ApiError> {
         Ok(convert_all(self.inner.list_due_reminders().await?))
     }
@@ -449,13 +439,9 @@ impl Backend {
 
     /// Runs a meeting from where its status says to ready: transcribe (from the recording), then summarize. Returns once
     /// it has run; nothing to run is fine.
-    pub async fn run_meeting(&self, id: String) -> Result<(), ApiError> {
-        Ok(self.inner.run_meeting(id).await?)
-    }
-
-    /// Runs only the summarize step: the saved transcript analysed by the Summary model, and saved.
-    pub async fn summarize_meeting(&self, id: String) -> Result<StepOutcome, ApiError> {
-        Ok(self.inner.summarize_meeting(id).await?.into())
+    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
+    pub async fn run_meeting(&self, id: String) -> Result<StepOutcome, ApiError> {
+        Ok(self.inner.run_meeting(id).await?.into())
     }
 
     /// Stops a meeting's running step; what was saved stays, and the meeting waits for that step again.
@@ -1044,11 +1030,6 @@ impl Backend {
     }
 
     // ── Transcription ──
-
-    /// Runs only the transcribe step, from the recording.
-    pub async fn transcribe_meeting(&self, id: String) -> Result<StepOutcome, ApiError> {
-        Ok(self.inner.transcribe_meeting(id).await?.into())
-    }
 
     /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads. A
     /// missing microphone permission is an outcome, not an error. Refused with `mic_busy_meeting`, `mic_busy_dictation`

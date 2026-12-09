@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meeting page mock v4</title>
+<style>
+  :root { --page:#161616; --sidebar:#0b0b0b; --raised:#242424; --layer2:#2E2E2E; --text1:#FAFAFA; --text2:#AEAEAE;
+    --text3:#808080; --hair:rgba(255,255,255,.10); --pressed:rgba(255,255,255,.08); --copper:#E39B4A; --fail:#F17471;
+    --warnBg:rgba(242,207,118,.12); --activeBg:rgba(227,155,74,.14); }
+  @media (prefers-color-scheme: light) { :root { --page:#FFFFFF; --sidebar:#F6F6F6; --raised:#FAFAFA; --layer2:#F2F2F2;
+    --text1:#161616; --text2:#5C5C5C; --text3:#808080; --hair:rgba(0,0,0,.10); --pressed:rgba(0,0,0,.06);
+    --copper:#B4532A; --fail:#F1484F; --warnBg:rgba(203,159,52,.12); --activeBg:rgba(180,83,42,.10); } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px; font:13px/18px -apple-system, sans-serif; color:var(--text1); background:#000;
+    display:flex; flex-direction:column; gap:40px; align-items:center; }
+  @media (prefers-color-scheme: light) { body { background:#ddd; } }
+  .cap { width:1120px; font-size:11px; color:#999; text-transform:uppercase; letter-spacing:.04em; margin-bottom:-28px; }
+  .note { width:1120px; color:#bbb; font-size:12px; line-height:19px; }
+  .win { width:1120px; height:680px; border-radius:12px; overflow:hidden; display:flex; background:var(--page);
+    box-shadow:0 0 0 .5px var(--hair), 0 20px 50px rgba(0,0,0,.4); position:relative; }
+  .side { width:210px; flex:none; background:var(--sidebar); border-right:.5px solid var(--hair); padding:44px 10px; font-size:12px; color:var(--text1); }
+  .side div { padding:5px 8px; border-radius:6px; } .side .on { background:var(--pressed); } .side .lbl { color:var(--text3); font-size:11px; padding-top:14px; }
+  .main { flex:1; display:flex; flex-direction:column; position:relative; min-width:0; }
+  .tb { height:52px; flex:none; display:flex; align-items:center; padding:0 14px; gap:10px; }
+  .ttl { width:200px; } .ttl b { display:block; font-size:13px; } .ttl span { font-size:11px; color:var(--text2); }
+  .seg { margin:0 auto; display:flex; background:var(--layer2); border-radius:8px; padding:2px; }
+  .seg span { padding:4px 16px; border-radius:6px; font-size:12.5px; } .seg .on { background:var(--raised); box-shadow:0 0 0 .5px var(--hair); }
+  .tools { width:200px; display:flex; justify-content:flex-end; gap:6px; }
+  .tbtn { height:28px; min-width:28px; padding:0 8px; border-radius:7px; display:grid; place-items:center; color:var(--text2); background:var(--layer2); font-size:12px; }
+  .scroll { flex:1; overflow:hidden; display:flex; justify-content:center; }
+  .col { width:768px; max-width:100%; padding:16px 24px 120px; }
+  .lead { font-size:14px; line-height:22px; margin:0 0 26px; }
+  .sh { display:flex; align-items:center; gap:7px; color:var(--text2); font-weight:600; font-size:13px; margin:22px 0 8px; }
+  .sh i { font-style:normal; width:16px; text-align:center; } .sh em { font-style:normal; color:var(--text3); font-weight:400; }
+  .card { background:var(--raised); border-radius:12px; box-shadow:0 0 0 .5px var(--hair); padding:10px 14px; }
+  .card .it { font-size:14px; line-height:22px; padding:4px 0; display:flex; gap:10px; } .card .it::before { content:"•"; color:var(--text3); }
+  .card .it + .it { border-top:.5px solid var(--hair); }
+  .todo { display:grid; grid-template-columns:18px 1fr 100px 70px; gap:10px; align-items:center; padding:6px 0; font-size:14px; }
+  .todo + .todo { border-top:.5px solid var(--hair); } .todo .f { font-size:12px; color:var(--text2); } .red { color:var(--fail) !important; }
+  .box { width:15px; height:15px; border-radius:50%; border:1.3px solid var(--text3); }
+  .more { display:block; text-align:right; color:var(--copper); font-size:12.5px; padding-top:8px; }
+  .notice { display:flex; gap:12px; align-items:center; background:var(--warnBg); border-radius:12px; padding:12px 14px; margin-bottom:18px; }
+  .notice.active { background:var(--activeBg); } .notice b { display:block; } .notice span { font-size:12px; color:var(--text2); } .notice .g { flex:1; }
+  .btn { border:.5px solid var(--hair); border-radius:6px; padding:3px 12px; background:var(--layer2); font-size:12px; }
+  .bar { flex:none; height:56px; border-top:.5px solid var(--hair); background:var(--raised); display:flex; justify-content:center; }
+  .barin { width:768px; padding:0 24px; display:flex; align-items:center; gap:14px; }
+  .ic { color:var(--text1); font-size:14px; width:22px; text-align:center; } .ic.big { font-size:18px; }
+  .t { font-size:11.5px; color:var(--text2); font-variant-numeric:tabular-nums; width:42px; } .t.r { text-align:right; }
+  .track { flex:1; height:4px; border-radius:2px; background:var(--layer2); position:relative; }
+  .track i { position:absolute; left:0; top:0; bottom:0; width:24%; background:var(--copper); border-radius:2px; }
+  .track b { position:absolute; left:24%; top:-5px; width:14px; height:14px; border-radius:50%; background:#fff; transform:translateX(-7px); box-shadow:0 1px 3px rgba(0,0,0,.4); }
+  .speed { font-size:11.5px; padding:2px 8px; border-radius:6px; background:var(--layer2); color:var(--text2); }
+  .fab { position:absolute; right:24px; bottom:76px; width:44px; height:44px; border-radius:50%; background:var(--copper); color:#fff;
+    display:grid; place-items:center; font-size:22px; box-shadow:0 4px 14px rgba(0,0,0,.35); }
+  .menu { position:absolute; background:var(--raised); border-radius:9px; padding:5px; box-shadow:0 0 0 .5px var(--hair), 0 10px 28px rgba(0,0,0,.45); font-size:13px; min-width:200px; }
+  .menu div { padding:4px 10px; border-radius:5px; display:flex; justify-content:space-between; gap:20px; } .menu .hl { background:var(--copper); color:#fff; }
+  .menu .k { color:var(--text3); } .menu .hl .k { color:#fff; } .menu hr { border:0; border-top:.5px solid var(--hair); margin:4px 6px; }
+  .turn { display:grid; grid-template-columns:76px 1fr; gap:14px; padding:8px 10px; border-radius:8px; margin:0 -10px; }
+  .turn .who b { display:block; font-size:12.5px; } .turn .who a { font-size:12px; color:var(--copper); text-decoration:none; font-variant-numeric:tabular-nums; }
+  .turn p { margin:0; font-size:14px; line-height:22px; } .turn.on { background:var(--pressed); }
+  .pause { text-align:center; color:var(--text3); font-size:11px; padding:6px 0; }
+  .faint { color:var(--text3); }
+  .editor { font-size:14px; line-height:24px; white-space:pre-wrap; padding-top:6px; } .caret { display:inline-block; width:1.5px; height:17px; background:var(--copper); vertical-align:-3px; }
+  .cols { display:grid; grid-template-columns:20px 1fr 100px 90px 80px; gap:10px; font-size:11px; color:var(--text2); padding:6px 0; border-bottom:.5px solid var(--hair); }
+  .lrow { display:grid; grid-template-columns:20px 1fr 100px 90px 80px; gap:10px; align-items:center; padding:7px 0; font-size:14px; }
+  .lrow .f { font-size:12px; color:var(--text2); } .grp { font-weight:600; font-size:12px; color:var(--text2); padding:14px 0 2px; } .grp.red { color:var(--fail); }
+  .panel { position:absolute; right:24px; bottom:76px; width:380px; height:470px; background:var(--page); border-radius:12px;
+    box-shadow:0 0 0 .5px var(--hair), 0 16px 40px rgba(0,0,0,.5); display:flex; flex-direction:column; overflow:hidden; }
+  .pbar { height:44px; display:flex; align-items:center; justify-content:space-between; padding:0 10px 0 16px; border-bottom:.5px solid var(--hair); font-weight:600; }
+  .pbody { flex:1; padding:14px 16px; font-size:13.5px; line-height:21px; } .bubble { background:var(--layer2); border-radius:16px; padding:7px 13px; margin-left:auto; width:max-content; max-width:80%; margin-bottom:12px; }
+  .composer { margin:10px; border-radius:12px; box-shadow:0 0 0 .5px var(--hair); background:var(--raised); padding:10px 12px; color:var(--text3); font-size:13px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--fail); }
+  .meter { display:flex; gap:2px; align-items:center; height:18px; flex:1; } .meter i { width:2px; background:var(--text2); border-radius:1px; }
+  .stop { background:var(--fail); color:#fff; border:none; }
+  .empty { text-align:center; color:var(--text2); padding-top:120px; } .empty .s { font-size:34px; color:var(--text3); } .empty b { display:block; font-size:15px; margin:10px 0 4px; color:var(--text2); }
+</style>
+</head>
+<body>
+
+<p class="note"><b>Meeting page v4 — the spec in docs/design-system.md §5 and §7 (Meeting page).</b> Everything sits centred in the 768 page column (the chat's) on every tab and inside both bars. Text is the chat's. Hierarchy from type, SF Symbols, spacing and one quiet card (the Settings card) — no new colours. Copper only for the floating button, links/times and the progress fill, as everywhere.</p>
+
+<!-- 1 SUMMARY -->
+<div class="cap">1 · Summary — lead overview, symbol headings + counts, quiet cards, the first 3 to-dos with “All 4 to-dos”, notes filled in; full player; ＋ menu open</div>
+<div class="win"><div class="side"><div>New Chat</div><div>To-dos</div><div>Knowledge</div><div>Dictations</div><div class="lbl">Recents</div><div class="on">Project Pulse go / no-go</div><div>AI Evals and Concept</div></div>
+<div class="main">
+  <div class="tb"><span class="ttl"><b>Project Pulse go / no-go</b><span>Wed 9 Dec · 32 min</span></span>
+    <span class="seg"><span class="on">Summary</span><span>Transcript</span><span>Notes</span><span>To-dos (4)</span></span>
+    <span class="tools"><span class="tbtn">⋯</span></span></div>
+  <div class="scroll"><div class="col">
+    <p class="lead">The team agreed to start the pilot on 15 December with 40 patients at Harbor Clinic, once the consent form and BAA are signed. Firmware 3.2 fixes the Bluetooth pairing timeout.</p>
+    <div class="sh"><i>≡</i>Key points <em>2</em></div>
+    <div class="card"><div class="it">Bluetooth pairing fix ships in firmware 3.2.</div><div class="it">Harbor Clinic can onboard about 10 patients a week.</div></div>
+    <div class="sh"><i>✓</i>Decisions <em>1</em></div>
+    <div class="card"><div class="it">Go for a 15 December start.</div></div>
+    <div class="sh"><i>☐</i>To-dos <em>4</em></div>
+    <div class="card">
+      <div class="todo"><span class="box"></span><span>Send the consent form and BAA to Elena</span><span class="f red">Wed, 2 Dec</span><span class="f">Elena</span></div>
+      <div class="todo"><span class="box"></span><span>Ship 40 glucose meters to Harbor Clinic</span><span class="f">Fri, 11 Dec</span><span class="f">You</span></div>
+      <div class="todo"><span class="box"></span><span>Onboard shortlisted patients</span><span class="f">Tue, 15 Dec</span><span class="f">Aisha</span></div>
+      <span class="more">All 4 to-dos ›</span>
+    </div>
+    <div class="sh"><i>→</i>Next steps <em>1</em></div>
+    <div class="card"><div class="it">Review onboarding numbers at next week's standup.</div></div>
+  </div></div>
+  <div class="bar"><div class="barin"><span class="ic">↺15</span><span class="ic big">▶︎</span><span class="ic">15↻</span><span class="t">4:31</span><span class="track"><i></i><b></b></span><span class="t r">−27:39</span><span class="speed">1×</span></div></div>
+  <div class="menu" style="right:24px;bottom:128px"><div class="hl"><span>✦ Ask about this meeting</span></div><div><span>☐ New To-do</span></div></div>
+  <div class="fab">＋</div>
+</div></div>
+
+<!-- 2 TRANSCRIPT -->
+<div class="cap">2 · Transcript — speaker + time over each turn, a pause as a centred caption, the playing turn marked; the time plays from there</div>
+<div class="win"><div class="side"><div>New Chat</div><div>To-dos</div><div>Knowledge</div><div>Dictations</div><div class="lbl">Recents</div><div class="on">Project Pulse go / no-go</div></div>
+<div class="main">
+  <div class="tb"><span class="ttl"><b>Project Pulse go / no-go</b><span>Wed 9 Dec · 32 min</span></span>
+    <span class="seg"><span>Summary</span><span class="on">Transcript</span><span>Notes</span><span>To-dos (4)</span></span>
+    <span class="tools"><span class="tbtn">⋯</span></span></div>
+  <div class="scroll"><div class="col">
+    <div class="turn"><span class="who"><b>You</b><a>3:58</a></span><p>So the plan is still the fifteenth, right? I want the consent forms back before then.</p></div>
+    <div class="turn on"><span class="who"><b>Others</b><a>4:12</a></span><p>Yes. Elena said the BAA is with legal and should be back by Friday. We can start shortlisting this week.</p></div>
+    <div class="pause">0:41 pause</div>
+    <div class="turn"><span class="who"><b>You</b><a>5:09</a></span><p>Okay, then let's ship the meters on Thursday so they arrive before onboarding.</p></div>
+    <div class="turn"><span class="who"><b>Others</b><a>5:20</a></span><p>Works for us. Aisha will take the first ten patients.</p></div>
+  </div></div>
+  <div class="bar"><div class="barin"><span class="ic">↺15</span><span class="ic big">❚❚</span><span class="ic">15↻</span><span class="t">4:31</span><span class="track"><i></i><b></b></span><span class="t r">−27:39</span><span class="speed">1.5×</span></div></div>
+  <div class="fab">＋</div>
+</div></div>
+
+<!-- 3 NOTES -->
+<div class="cap">3 · Notes — a clean page like Apple Notes; formatting from the toolbar's Aa menu (shown open), the Format menu, ⌘B ⌘I ⌘U, right-click</div>
+<div class="win"><div class="side"><div>New Chat</div><div>To-dos</div><div>Knowledge</div><div>Dictations</div><div class="lbl">Recents</div><div class="on">Project Pulse go / no-go</div></div>
+<div class="main">
+  <div class="tb"><span class="ttl"><b>Project Pulse go / no-go</b><span>Wed 9 Dec · 32 min</span></span>
+    <span class="seg"><span>Summary</span><span>Transcript</span><span class="on">Notes</span><span>To-dos (4)</span></span>
+    <span class="tools"><span class="tbtn">Aa</span><span class="tbtn">⋯</span></span></div>
+  <div class="scroll"><div class="col"><div class="editor"><b>BAA timing?</b>
+meters → harbor <i>thu</i>
+ask Aisha about the weekly onboarding cap<span class="caret"></span></div></div></div>
+  <div class="bar"><div class="barin"><span class="ic">↺15</span><span class="ic big">▶︎</span><span class="ic">15↻</span><span class="t">4:31</span><span class="track"><i></i><b></b></span><span class="t r">−27:39</span><span class="speed">1×</span></div></div>
+  <div class="menu" style="right:52px;top:44px"><div><span><b>Bold</b></span><span class="k">⌘B</span></div><div class="hl"><span><i>Italic</i></span><span class="k">⌘I</span></div><div><span><u>Underline</u></span><span class="k">⌘U</span></div><div><span><s>Strikethrough</s></span><span class="k">⇧⌘X</span></div></div>
+  <div class="fab">＋</div>
+</div></div>
+
+<!-- 4 TO-DOS -->
+<div class="cap">4 · To-dos — the meeting's list (Due · Owner · Reminder), the same rows as the To-dos screen, in the page column</div>
+<div class="win"><div class="side"><div>New Chat</div><div>To-dos</div><div>Knowledge</div><div>Dictations</div><div class="lbl">Recents</div><div class="on">Project Pulse go / no-go</div></div>
+<div class="main">
+  <div class="tb"><span class="ttl"><b>Project Pulse go / no-go</b><span>Wed 9 Dec · 32 min</span></span>
+    <span class="seg"><span>Summary</span><span>Transcript</span><span>Notes</span><span class="on">To-dos (4)</span></span>
+    <span class="tools"><span class="tbtn">⋯</span></span></div>
+  <div class="scroll"><div class="col">
+    <div class="cols"><span></span><span>To-do</span><span>Due</span><span>Owner</span><span style="text-align:right">Reminder</span></div>
+    <div class="grp red">OVERDUE</div>
+    <div class="lrow"><span class="box"></span><span>Send the consent form and BAA to Elena</span><span class="f red">Wed, 2 Dec</span><span class="f">Elena</span><span class="f" style="text-align:right">—</span></div>
+    <div class="grp">UPCOMING</div>
+    <div class="lrow"><span class="box"></span><span>Ship 40 glucose meters to Harbor Clinic</span><span class="f">Fri, 11 Dec</span><span class="f">You</span><span class="f" style="text-align:right;color:var(--copper)">🔔 9:00</span></div>
+    <div class="lrow"><span class="box"></span><span>Onboard shortlisted patients</span><span class="f">Tue, 15 Dec</span><span class="f">Aisha</span><span class="f" style="text-align:right">—</span></div>
+    <div class="grp">NO DATE</div>
+    <div class="lrow"><span class="box"></span><span>Ask legal for the BAA redlines</span><span class="f">—</span><span class="f">Elena</span><span class="f" style="text-align:right">—</span></div>
+  </div></div>
+  <div class="bar"><div class="barin"><span class="ic">↺15</span><span class="ic big">▶︎</span><span class="ic">15↻</span><span class="t">4:31</span><span class="track"><i></i><b></b></span><span class="t r">−27:39</span><span class="speed">1×</span></div></div>
+  <div class="fab">＋</div>
+</div></div>
+
+<!-- 5 ASK -->
+<div class="cap">5 · ＋ › Ask — the meeting's chat opens as the corner panel (the chat's own view), above the bar; ⌄ puts it away</div>
+<div class="win"><div class="side"><div>New Chat</div><div>To-dos</div><div>Knowledge</div><div>Dictations</div><div class="lbl">Recents</div><div class="on">Project Pulse go / no-go</div></div>
+<div class="main">
+  <div class="tb"><span class="ttl"><b>Project Pulse go / no-go</b><span>Wed 9 Dec · 32 min</span></span>
+    <span class="seg"><span class="on">Summary</span><span>Transcript</span><span>Notes</span><span>To-dos (4)</span></span>
+    <span class="tools"><span class="tbtn">⋯</span></span></div>
+  <div class="scroll"><div class="col" style="opacity:.55">
+    <p class="lead">The team agreed to start the pilot on 15 December with 40 patients at Harbor Clinic, once the consent form and BAA are signed.</p>
+    <div class="sh"><i>≡</i>Key points <em>2</em></div>
+    <div class="card"><div class="it">Bluetooth pairing fix ships in firmware 3.2.</div><div class="it">Harbor Clinic can onboard about 10 patients a week.</div></div>
+  </div></div>
+  <div class="bar"><div class="barin"><span class="ic">↺15</span><span class="ic big">▶︎</span><span class="ic">15↻</span><span class="t">4:31</span><span class="track"><i></i><b></b></span><span class="t r">−27:39</span><span class="speed">1×</span></div></div>
+  <div class="panel"><div class="pbar"><span>Ask · Project Pulse go / no-go</span><span style="color:var(--text2)">⌄</span></div>
+    <div class="pbody"><div class="bubble">Who owns the BAA?</div>Elena owns it — legal returns the signed BAA by Friday 11 December, and she sends it on with the consent form.</div>
+    <div class="composer">Ask about this meeting…</div></div>
+</div></div>
+
+<!-- 6 RECORDING -->
+<div class="cap">6 · Recording — Transcript live (draft words faint); the RecorderBar in the player's slot, centred: dot, clock, levels, Pause, Stop ▾ (Save for Later)</div>
+<div class="win"><div class="side"><div>New Chat</div><div>To-dos</div><div>Knowledge</div><div>Dictations</div><div class="lbl">Recents</div><div class="on">● New recording</div></div>
+<div class="main">
+  <div class="tb"><span class="ttl"><b>New recording</b><span>Wed 9 Dec · now</span></span>
+    <span class="seg"><span>Summary</span><span class="on">Transcript</span><span>Notes</span><span>To-dos</span></span>
+    <span class="tools"><span class="tbtn">⋯</span></span></div>
+  <div class="scroll"><div class="col">
+    <div class="turn"><span class="who"><b>You</b><a>11:42</a></span><p>So the plan is still the fifteenth, right? I want the consent forms back before then.</p></div>
+    <div class="turn"><span class="who"><b>Others</b><a>11:50</a></span><p>Yes. Elena said the BAA is with legal, should be back Friday.</p></div>
+    <div class="turn"><span class="who"><b>You</b><a>12:01</a></span><p>Okay, then let's ship the meters <span class="faint">on Thursday so they arrive</span></p></div>
+  </div></div>
+  <div class="bar"><div class="barin"><span class="dot"></span><span class="t" style="color:var(--text1);font-size:13px">12:04</span><span class="meter"><i style="height:5px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:15px"></i><i style="height:7px"></i><i style="height:12px"></i><i style="height:4px"></i><i style="height:14px"></i><i style="height:9px"></i><i style="height:6px"></i><i style="height:13px"></i><i style="height:5px"></i></span><span class="btn">Pause</span><span class="btn stop">Stop ▾</span></div></div>
+  <div class="fab">＋</div>
+</div></div>
+
+<!-- 7 AFTER STOP -->
+<div class="cap">7 · After Stop — the notice shows the step and its one action, centred over the empty state; to-dos and summary land live</div>
+<div class="win" style="height:520px"><div class="side"><div>New Chat</div><div>To-dos</div><div>Knowledge</div><div>Dictations</div><div class="lbl">Recents</div><div class="on">New recording</div></div>
+<div class="main">
+  <div class="tb"><span class="ttl"><b>New recording</b><span>Wed 9 Dec · 12 min</span></span>
+    <span class="seg"><span class="on">Summary</span><span>Transcript</span><span>Notes</span><span>To-dos</span></span>
+    <span class="tools"><span class="tbtn">⋯</span></span></div>
+  <div class="scroll"><div class="col">
+    <div class="notice active"><span>◌</span><span class="g"><b>Transcribing 2/5</b><span>Turning the recording into text. The summary follows.</span></span><span class="btn">Cancel</span></div>
+    <div class="empty"><div class="s">▤</div><b>No Summary Yet</b>The summary is written once the transcript is finished.</div>
+  </div></div>
+  <div class="bar"><div class="barin"><span class="ic">↺15</span><span class="ic big">▶︎</span><span class="ic">15↻</span><span class="t">0:00</span><span class="track"><i style="width:0"></i><b style="left:0"></b></span><span class="t r">−12:04</span><span class="speed">1×</span></div></div>
+  <div class="fab">＋</div>
+</div></div>
+
+</body>
+</html>

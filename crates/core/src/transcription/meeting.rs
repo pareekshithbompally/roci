@@ -261,7 +261,16 @@ pub async fn transcribe_meeting<R: SpeechRunner>(
                 message = "Something went wrong".into();
             }
             tracing::error!(%id, "transcribe step failed: {error}");
-            end_transcribe_step(store, id, StepEnd::Failed { error: message.clone() }).await;
+            let needs_setup = error.recovery().is_some_and(|recovery| recovery.is_setup());
+            end_transcribe_step(
+                store,
+                id,
+                StepEnd::Failed {
+                    error: message.clone(),
+                    needs_setup,
+                },
+            )
+            .await;
             Ok(StepOutcome::Failed { error: message })
         }
     }

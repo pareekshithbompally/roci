@@ -1,43 +1,30 @@
 import SwiftUI
 
-/// Every list screen (design-system §7): count as the window subtitle, filters in the toolbar, then columns and rows.
-public struct ListPage<Content: View>: View {
+/// Every list screen (design-system §7): count as the window subtitle, filters in the toolbar, then a `ColumnList`.
+public struct ListPage<Rows: View>: View {
     private let count: String
     private let filters: [ListFilter]
-    private let columns: ListColumns
-    private let failure: String?
-    private let isLoading: Bool
-    private let paging: Paging?
-    private let content: Content
-    @State private var widthClass = WidthClass.regular
+    private let list: ColumnList<Rows>
 
     public init(
-        count: String, filters: [ListFilter] = [], columns: ListColumns, failure: String? = nil,
-        isLoading: Bool = false, paging: Paging? = nil, @ViewBuilder content: () -> Content
+        count: String, filters: [ListFilter] = [], columns: ListColumns, phase: ListPhase, empty: ListNote,
+        noMatch: ListNote, failure: String? = nil, paging: Paging? = nil, @ViewBuilder rows: () -> Rows
     ) {
         self.count = count
         self.filters = filters
-        self.columns = columns
-        self.failure = failure
-        self.isLoading = isLoading
-        self.paging = paging
-        self.content = content()
+        list = ColumnList(
+            columns: columns, phase: phase, empty: empty, noMatch: noMatch, failure: failure, paging: paging,
+            rows: rows)
     }
 
     public var body: some View {
-        VStack(spacing: .zero) {
-            ListColumnHeader(columns)
-                .padding(.horizontal, widthClass.gutter)
-                .padding(.top, Spacing.small)
-            DestinationPage(width: .full, failure: failure, isLoading: isLoading, paging: paging) { content }
-        }
-        .measuresWidthClass($widthClass)
-        .navigationSubtitle(count)
-        .toolbar {
-            if !filters.isEmpty {
-                ToolbarItem { ListFilterMenu(filters) }
+        list
+            .navigationSubtitle(count)
+            .toolbar {
+                if !filters.isEmpty {
+                    ToolbarItem { ListFilterMenu(filters) }
+                }
             }
-        }
     }
 }
 
@@ -98,7 +85,8 @@ public struct ListFilter: Identifiable {
         ListPage(
             count: "3 files",
             filters: [ListFilter("Show", selection: $scope, options: ["All", "Documents", "Notes"].map { ($0, $0) })],
-            columns: columns
+            columns: columns, phase: .loaded, empty: ListNote("Knowledge", systemImage: "books.vertical"),
+            noMatch: ListNote("No files match", systemImage: "magnifyingglass")
         ) {
             PageGroup("Saturday, 28 November") {
                 ForEach(["8.2 Sound to numbers.md", "Q3 plan.pdf", "pricing.csv"], id: \.self) { name in
@@ -111,6 +99,18 @@ public struct ListFilter: Identifiable {
                     }
                 }
             }
+        }
+    }
+}
+
+#Preview("List page, empty", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
+    Page(title: "To-dos") {
+        ListPage(
+            count: "0 open · 0 done", columns: ListColumns(name: "To-do", columns: []), phase: .empty,
+            empty: ListNote("No To-dos", systemImage: "checklist", message: "To-dos you add appear here."),
+            noMatch: ListNote("No to-dos match", systemImage: "magnifyingglass")
+        ) {
+            EmptyView()
         }
     }
 }

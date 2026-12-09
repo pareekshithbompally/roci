@@ -6,6 +6,7 @@ extension Recording {
         self.init(
             id: value.id,
             filename: value.filename,
+            path: value.path,
             durationSeconds: value.durationSeconds,
             createdAt: Date(unixMs: value.createdAt)
         )

@@ -8,18 +8,6 @@ use crate::meetings::reminders::ReminderRow;
 use crate::meetings::{MeetingId, TodoId};
 use crate::{Error, Result, now_ms};
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct TodoRow {
-    pub id: TodoId,
-    pub text: String,
-    pub owner: Option<String>,
-    pub due_date: Option<String>,
-    pub completed: bool,
-    pub source: String,
-    pub created_at: i64,
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct TodoUpsertInput {
@@ -94,11 +82,12 @@ pub enum TodoShow {
     Completed,
 }
 
-/// A to-do list's question: text whose every word must match (its text, meeting title or owner) and what it shows.
+/// A to-do list's question: words that must all match, what it shows, and the one meeting it lists (or all).
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct TodoQuery {
     pub text: String,
     pub show: TodoShow,
+    pub meeting_id: Option<MeetingId>,
 }
 
 /// A page of a to-do list, with how many match in all and how many of the to-dos the words match are open and done.
@@ -195,7 +184,7 @@ pub fn search_todos(
     offset: u32,
 ) -> Result<TodoSearchResult> {
     let words: Vec<String> = query.text.split_whitespace().map(str::to_lowercase).collect();
-    let (all, _) = list_todos_with_reminders(conn, None, None, Some(u32::MAX), None)?;
+    let (all, _) = list_todos_with_reminders(conn, query.meeting_id.as_ref(), None, Some(u32::MAX), None)?;
     let matched: Vec<TodoWithReminder> = all
         .into_iter()
         .map(|todo| todo.placed(today))
@@ -473,7 +462,7 @@ pub(crate) mod tests {
         );
     }
 
-    // T5: the To-dos list: sections in order (dated soonest first, timed before untimed), Show, every word, the counts.
+    // T5: To-dos lists by one rule: sections in order (dated soonest, timed first), Show, every word, counts, meeting.
     #[test]
     fn todo_lists_place_filter_and_count_by_one_rule() {
         let conn = open_test_db();
@@ -502,6 +491,7 @@ pub(crate) mod tests {
             let query = TodoQuery {
                 text: words.join(" "),
                 show,
+                meeting_id: None,
             };
             let found = search_todos(&conn, &query, today, 50, 0).unwrap();
             let ids: Vec<String> = found.items.iter().map(|todo| todo.id.0.clone()).collect();
@@ -519,5 +509,15 @@ pub(crate) mod tests {
         // Every word must match, in the to-do or its meeting's title, any case.
         assert_eq!(list(&["plan", "SEED"], TodoShow::All), (vec!["next".to_string()], 1, 0));
         assert_eq!(list(&["plan", "deck"], TodoShow::All).0, Vec::<String>::new());
+        // A meeting page lists only its meeting's to-dos, by the same rule.
+        let query = TodoQuery {
+            meeting_id: Some("m1".into()),
+            ..TodoQuery::default()
+        };
+        let found = search_todos(&conn, &query, today, 50, 0).unwrap();
+        assert_eq!(
+            found.items.iter().map(|t| t.id.0.as_str()).collect::<Vec<_>>(),
+            ["next"]
+        );
     }
 }

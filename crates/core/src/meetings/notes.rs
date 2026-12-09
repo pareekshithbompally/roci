@@ -1,80 +1,77 @@
-//! Notes the user writes on a meeting.
+//! A meeting's notes: one free-form document the user writes before, during or after it (docs/plans/meetings.md).
 
 use rusqlite::{Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-use crate::meetings::{MeetingId, NoteId, collect_readable_rows};
-use crate::{Error, Result, now_ms};
+use crate::meetings::{MeetingId, NoteId};
+use crate::{Result, now_ms};
 
-#[derive(Debug, Serialize)]
+/// A meeting's notes: the plain text Rust reads, and its formatting as only the app reads it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub struct NoteRow {
-    pub id: NoteId,
+pub struct MeetingNotes {
     pub text: String,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct NoteUpsertInput {
-    pub id: NoteId,
-    pub meeting_id: MeetingId,
-    pub text: String,
+    /// The app's rich-text formatting for `text`, opaque here.
+    #[serde(skip)]
+    pub formatting: Option<Vec<u8>>,
+    /// None until the first save.
     pub created_at: Option<i64>,
+    pub updated_at: Option<i64>,
 }
 
-/// A meeting's notes, oldest first.
-pub fn list_notes(conn: &Connection, meeting_id: &MeetingId) -> Result<Vec<NoteRow>> {
-    let mut stmt =
-        conn.prepare("SELECT id, text, created_at, updated_at FROM notes WHERE meeting_id = ?1 ORDER BY created_at")?;
-    let notes = collect_readable_rows(
-        stmt.query_map([meeting_id], |row| {
-            Ok(NoteRow {
-                id: row.get(0)?,
-                text: row.get(1)?,
-                created_at: row.get(2)?,
-                updated_at: row.get(3)?,
-            })
-        })?,
-        "note",
-    );
-    Ok(notes)
+/// A meeting's notes; empty when none were written.
+pub fn get_meeting_notes(conn: &Connection, meeting_id: &MeetingId) -> Result<MeetingNotes> {
+    Ok(conn
+        .query_row(
+            "SELECT text, formatting, created_at, updated_at FROM notes WHERE meeting_id = ?1",
+            [meeting_id],
+            |row| {
+                Ok(MeetingNotes {
+                    text: row.get(0)?,
+                    formatting: row.get(1)?,
+                    created_at: row.get(2)?,
+                    updated_at: row.get(3)?,
+                })
+            },
+        )
+        .optional()?
+        .unwrap_or_default())
 }
 
-/// Saves a new note or a note's new text.
-pub fn save_note(conn: &Connection, input: &NoteUpsertInput) -> Result<()> {
+/// Saves a meeting's notes, replacing what they were.
+pub fn save_meeting_notes(
+    conn: &Connection,
+    meeting_id: &MeetingId,
+    text: &str,
+    formatting: Option<&[u8]>,
+) -> Result<()> {
     let now = now_ms();
-    let created_at = input.created_at.unwrap_or(now);
-
-    let tx = conn.unchecked_transaction()?;
-    tx.execute(
-        "INSERT INTO notes (id, meeting_id, text, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(id) DO UPDATE SET text = excluded.text, updated_at = ?5",
-        rusqlite::params![input.id, input.meeting_id, input.text, created_at, now],
+    conn.execute(
+        "INSERT INTO notes (id, meeting_id, text, formatting, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+         ON CONFLICT(meeting_id) DO UPDATE SET text = excluded.text, formatting = excluded.formatting, updated_at = ?5",
+        rusqlite::params![NoteId::new_random(), meeting_id, text, formatting, now],
     )?;
-    tx.commit()?;
     Ok(())
 }
 
-/// The meeting a note is on; none when there is no such note.
-pub fn find_note_meeting(conn: &Connection, id: &NoteId) -> Result<Option<MeetingId>> {
-    Ok(conn
-        .query_row("SELECT meeting_id FROM notes WHERE id = ?1", [id], |row| row.get(0))
-        .optional()?)
+/// The lines the summary fills in: each line with words on it, without its list marker ("•", "-", "*", "1."), trimmed.
+pub fn list_note_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(strip_list_marker)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
-/// Deletes a note; returns the meeting it was on.
-pub fn delete_note(conn: &Connection, id: &NoteId) -> Result<Option<MeetingId>> {
-    let meeting_id = find_note_meeting(conn, id)?;
-    let tx = conn.unchecked_transaction()?;
-    let affected = tx.execute("DELETE FROM notes WHERE id = ?1", [id])?;
-    if affected == 0 {
-        return Err(Error::NotFound("Note not found".into()));
-    }
-    tx.commit()?;
-    Ok(meeting_id)
+/// A line without the list marker it starts with, if any, trimmed.
+fn strip_list_marker(line: &str) -> &str {
+    let line = line.trim();
+    let rest = match line.split_once(char::is_whitespace) {
+        Some((marker, rest)) if ["•", "-", "*"].contains(&marker) => rest,
+        Some((marker, rest)) if marker.strip_suffix('.').is_some_and(|n| n.parse::<u32>().is_ok()) => rest,
+        _ => line,
+    };
+    rest.trim()
 }
 
 #[cfg(test)]
@@ -83,21 +80,30 @@ pub(crate) mod tests {
     use crate::meetings::open_test_db;
     use crate::meetings::records::tests::seed_meeting;
 
-    pub(crate) fn seed_note(conn: &Connection, id: &str, meeting_id: &str) {
-        let now = now_ms();
-        conn.execute(
-            "INSERT INTO notes (id, meeting_id, text, created_at, updated_at) VALUES (?1, ?2, 'note', ?3, ?3)",
-            rusqlite::params![id, meeting_id, now],
-        )
-        .unwrap();
+    pub(crate) fn seed_note(conn: &Connection, meeting_id: &str) {
+        save_meeting_notes(conn, &meeting_id.into(), "note", None).unwrap();
     }
 
+    // T1: a meeting keeps one notes document, replaced on save with its formatting; its lines skip blank ones.
     #[test]
-    fn note_meeting_id_resolves_before_delete() {
+    fn a_meeting_keeps_one_notes_document() {
         let conn = open_test_db();
         seed_meeting(&conn, "m1");
-        seed_note(&conn, "n1", "m1");
-        assert_eq!(find_note_meeting(&conn, &"n1".into()).unwrap(), Some("m1".into()));
-        assert_eq!(find_note_meeting(&conn, &"missing".into()).unwrap(), None);
+        let m1 = MeetingId::from("m1");
+        assert_eq!(get_meeting_notes(&conn, &m1).unwrap(), MeetingNotes::default());
+        save_meeting_notes(&conn, &m1, "BAA timing?", None).unwrap();
+        save_meeting_notes(&conn, &m1, "BAA timing?\n\n  meters → harbor thu ", Some(&[1, 2])).unwrap();
+        let notes = get_meeting_notes(&conn, &m1).unwrap();
+        assert_eq!(
+            (notes.text.as_str(), notes.formatting.as_deref()),
+            ("BAA timing?\n\n  meters → harbor thu ", Some(&[1u8, 2][..]))
+        );
+        assert_eq!(list_note_lines(&notes.text), ["BAA timing?", "meters → harbor thu"]);
+        // List markers the editor writes (or typed) aren't part of what the summary fills in.
+        let listed = "•\tBAA timing?\n1.\tmeters thu\n- ask Aisha\n2024 budget";
+        assert_eq!(
+            list_note_lines(listed),
+            ["BAA timing?", "meters thu", "ask Aisha", "2024 budget"]
+        );
     }
 }

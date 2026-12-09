@@ -36,10 +36,8 @@ public enum AppEvent: Sendable, Hashable {
     case recordingStarted(meetingId: String)
     case recordingStopped(meetingId: String)
     case recordingPauseChanged(meetingId: String, paused: Bool)
-    case levelMeasured(microphone: Float, system: Float)
     /// `levels` is the frame's bands as little-endian f32.
     case levelFrameMeasured(levels: Data, level: Float, peak: Float)
-    case inputDeviceChanged(name: String?)
     case liveTextUpdated(meetingId: String?, committed: String, tentative: String)
     case transcriptionProgressed(meetingId: String, current: Int, total: Int)
     /// A dictation moved to `state` at `changedAt`. Its band levels have their own stream (`dictationLevels()`).

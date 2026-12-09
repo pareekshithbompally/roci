@@ -13,6 +13,8 @@ public enum Layout {
     public static let pageColumn: CGFloat = chatColumn
     public static let pageWideColumn: CGFloat = 1040
     public static let pageGroupGap: CGFloat = 32
+    /// How far a note's list item text sits in from its marker.
+    public static let noteListIndent: CGFloat = 22
     /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
     public static let listColumnNarrow: CGFloat = 64
     public static let listColumnRegular: CGFloat = 96

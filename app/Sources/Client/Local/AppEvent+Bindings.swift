@@ -39,8 +39,6 @@ extension AppEvent {
         case .recordingStarted(let id): self = .recordingStarted(meetingId: id)
         case .recordingStopped(let id): self = .recordingStopped(meetingId: id)
         case .recordingPauseChanged(let id, let paused): self = .recordingPauseChanged(meetingId: id, paused: paused)
-        case .levelMeasured(let microphone, let system): self = .levelMeasured(microphone: microphone, system: system)
-        case .inputDeviceChanged(let name): self = .inputDeviceChanged(name: name)
         case .levelFrameMeasured(let levels, let level, let peak):
             self = .levelFrameMeasured(levels: levels, level: level, peak: peak)
         case .callOfferWithdrawn(let bundleId): self = .callOfferWithdrawn(bundleId: bundleId)

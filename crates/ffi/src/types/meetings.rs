@@ -1,18 +1,23 @@
 //! Meetings: their rows, notes, to-dos and reminders, and how a pipeline step ended.
 
 use roci_core::meetings::due as core_due;
-use roci_core::meetings::{categories, notes, records, reminders, todos};
-use roci_core::transcription::meeting as core_meeting;
+use roci_core::meetings::{categories, notes, records, reminders, steps, todos, transcripts};
+use roci_core::transcription::meeting::{self as core_meeting, find_next_step};
+use roci_core::transcription::turns;
 
-use super::{MeetingStatus, TodoDue, convert_all};
+use super::{TodoDue, convert_all};
 
-/// A meeting with its transcript, summary, recordings, notes and to-dos.
+/// A meeting with its phase, transcript turns, summary, recordings and notes (its to-dos: `list_meeting_todos`).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MeetingDetail {
     pub id: String,
     pub title: String,
     pub input_source: Option<String>,
-    pub status: MeetingStatus,
+    pub phase: MeetingPhase,
+    /// The step Run goes on with (Transcribe, Summarize, Retry), as Rust decides it; none when nothing waits.
+    pub next_step: Option<MeetingStep>,
+    /// Whether Re-transcribe can run.
+    pub can_retranscribe: bool,
     pub calendar_event_id: Option<String>,
     /// The calendar event's participants by name or address, when it was recorded from one.
     pub participants: Vec<String>,
@@ -20,75 +25,186 @@ pub struct MeetingDetail {
     pub updated_at: i64,
     pub categories: Vec<String>,
     pub audio_removed_at: Option<i64>,
-    pub transcript: Option<TranscriptRow>,
-    pub summary: Option<SummaryRow>,
+    pub turns: Vec<Turn>,
+    pub summary: Option<Summary>,
     pub recordings: Vec<RecordingRow>,
-    pub notes: Vec<NoteRow>,
-    pub todos: Vec<TodoRow>,
+    pub notes: MeetingNotes,
 }
 
 impl From<records::MeetingDetail> for MeetingDetail {
     fn from(meeting: records::MeetingDetail) -> Self {
         Self {
-            id: meeting.id.0,
-            title: meeting.title,
-            input_source: meeting.input_source,
-            status: meeting.status.into(),
-            calendar_event_id: meeting.calendar_event_id,
+            turns: convert_all(meeting.read_turns()),
+            summary: meeting.read_summary().map(Into::into),
+            phase: meeting.status.phase().into(),
+            next_step: find_next_step(&meeting.status).map(Into::into),
+            can_retranscribe: meeting.can_retranscribe(),
             participants: roci_core::meetings::calendar_meta::CalendarMeta::read(meeting.calendar_meta.as_deref())
                 .map(|meta| meta.list_participant_labels())
                 .unwrap_or_default(),
+            id: meeting.id.0,
+            title: meeting.title,
+            input_source: meeting.input_source,
+            calendar_event_id: meeting.calendar_event_id,
             created_at: meeting.created_at,
             updated_at: meeting.updated_at,
             categories: meeting.categories,
             audio_removed_at: meeting.audio_removed_at,
-            transcript: meeting.transcript.map(Into::into),
-            summary: meeting.summary.map(Into::into),
             recordings: convert_all(meeting.recordings),
-            notes: convert_all(meeting.notes),
-            todos: convert_all(meeting.todos),
+            notes: meeting.notes.into(),
         }
     }
 }
 
-/// `segments` is JSON text.
+/// Where a meeting is: recording, waiting for or running a step, ready, or failed at a step.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum MeetingPhase {
+    Recording,
+    Captured,
+    Transcribing,
+    Transcribed,
+    Summarizing,
+    Ready,
+    /// `needs_setup`: setting up AI (a model or key) fixes it.
+    Failed {
+        step: FailedStep,
+        error: String,
+        needs_setup: bool,
+    },
+}
+
+impl From<records::MeetingPhase> for MeetingPhase {
+    fn from(phase: records::MeetingPhase) -> Self {
+        use records::MeetingPhase as Core;
+        match phase {
+            Core::Recording => Self::Recording,
+            Core::Captured => Self::Captured,
+            Core::Transcribing => Self::Transcribing,
+            Core::Transcribed => Self::Transcribed,
+            Core::Summarizing => Self::Summarizing,
+            Core::Ready => Self::Ready,
+            Core::Failed {
+                step,
+                error,
+                needs_setup,
+            } => Self::Failed {
+                step: step.into(),
+                error,
+                needs_setup,
+            },
+        }
+    }
+}
+
+/// A pipeline step: the one a meeting goes on with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MeetingStep {
+    Transcribe,
+    Summarize,
+}
+
+impl From<steps::Step> for MeetingStep {
+    fn from(step: steps::Step) -> Self {
+        match step {
+            steps::Step::Transcribe => Self::Transcribe,
+            steps::Step::Summarize => Self::Summarize,
+        }
+    }
+}
+
+/// The pipeline step a meeting failed at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FailedStep {
+    Record,
+    Transcribe,
+    Summarize,
+}
+
+impl From<records::FailedStep> for FailedStep {
+    fn from(step: records::FailedStep) -> Self {
+        match step {
+            records::FailedStep::Record => Self::Record,
+            records::FailedStep::Transcribe => Self::Transcribe,
+            records::FailedStep::Summarize => Self::Summarize,
+        }
+    }
+}
+
+/// One speaker's stretch of talk, from `start_ms`, with the quiet before it when that was a pause.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct TranscriptRow {
+pub struct Turn {
+    pub speaker: Option<String>,
+    pub start_ms: i64,
     pub text: String,
-    pub language: Option<String>,
-    pub model: Option<String>,
-    pub segments: Option<String>,
-    pub created_at: i64,
+    pub pause_before_ms: Option<i64>,
 }
 
-impl From<records::TranscriptRow> for TranscriptRow {
-    fn from(row: records::TranscriptRow) -> Self {
+impl From<turns::Turn> for Turn {
+    fn from(turn: turns::Turn) -> Self {
         Self {
-            text: row.text,
-            language: row.language,
-            model: row.model,
-            segments: row.segments,
-            created_at: row.created_at,
+            speaker: turn.speaker,
+            start_ms: turn.start_ms,
+            text: turn.text,
+            pause_before_ms: turn.pause_before_ms,
         }
     }
 }
 
-/// `data` is JSON text.
+/// A meeting's summary in its sections; its action items are the meeting's to-dos.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct SummaryRow {
+pub struct Summary {
     pub overview: String,
-    pub data: String,
-    pub created_at: i64,
+    pub key_points: Vec<String>,
+    pub decisions: Vec<String>,
+    pub next_steps: Vec<String>,
+    pub filled_notes: Vec<FilledNote>,
     pub updated_at: i64,
 }
 
-impl From<records::SummaryRow> for SummaryRow {
-    fn from(row: records::SummaryRow) -> Self {
+impl From<transcripts::Summary> for Summary {
+    fn from(summary: transcripts::Summary) -> Self {
         Self {
-            overview: row.overview,
-            data: row.data,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
+            overview: summary.overview,
+            key_points: summary.key_points,
+            decisions: summary.decisions,
+            next_steps: summary.next_steps,
+            filled_notes: convert_all(summary.filled_notes),
+            updated_at: summary.updated_at,
+        }
+    }
+}
+
+/// One line of the user's notes and the summary's filled-in text for it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FilledNote {
+    pub note: String,
+    pub text: String,
+}
+
+impl From<transcripts::FilledNote> for FilledNote {
+    fn from(note: transcripts::FilledNote) -> Self {
+        Self {
+            note: note.note,
+            text: note.text,
+        }
+    }
+}
+
+/// A meeting's notes: the plain text, and the app's formatting for it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MeetingNotes {
+    pub text: String,
+    pub formatting: Option<Vec<u8>>,
+    /// None until the first save.
+    pub updated_at: Option<i64>,
+}
+
+impl From<notes::MeetingNotes> for MeetingNotes {
+    fn from(notes: notes::MeetingNotes) -> Self {
+        Self {
+            text: notes.text,
+            formatting: notes.formatting,
+            updated_at: notes.updated_at,
         }
     }
 }
@@ -97,6 +213,8 @@ impl From<records::SummaryRow> for SummaryRow {
 pub struct RecordingRow {
     pub id: String,
     pub filename: String,
+    /// Where it is kept, under the app's data folder.
+    pub path: String,
     pub duration_seconds: Option<f64>,
     pub created_at: i64,
 }
@@ -106,51 +224,8 @@ impl From<records::RecordingRow> for RecordingRow {
         Self {
             id: row.id.0,
             filename: row.filename,
+            path: row.path,
             duration_seconds: row.duration_seconds,
-            created_at: row.created_at,
-        }
-    }
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct NoteRow {
-    pub id: String,
-    pub text: String,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
-impl From<notes::NoteRow> for NoteRow {
-    fn from(row: notes::NoteRow) -> Self {
-        Self {
-            id: row.id.0,
-            text: row.text,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }
-    }
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct TodoRow {
-    pub id: String,
-    pub text: String,
-    pub owner: Option<String>,
-    pub due_date: Option<String>,
-    pub completed: bool,
-    pub source: String,
-    pub created_at: i64,
-}
-
-impl From<todos::TodoRow> for TodoRow {
-    fn from(row: todos::TodoRow) -> Self {
-        Self {
-            id: row.id.0,
-            text: row.text,
-            owner: row.owner,
-            due_date: row.due_date,
-            completed: row.completed,
-            source: row.source,
             created_at: row.created_at,
         }
     }
@@ -213,25 +288,6 @@ impl From<ImportInput> for roci_api::ImportInput {
             title: input.title,
             audio_path: input.audio_path,
             transcript: input.transcript,
-            created_at: input.created_at,
-        }
-    }
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct NoteUpsertInput {
-    pub id: String,
-    pub meeting_id: String,
-    pub text: String,
-    pub created_at: Option<i64>,
-}
-
-impl From<NoteUpsertInput> for notes::NoteUpsertInput {
-    fn from(input: NoteUpsertInput) -> Self {
-        Self {
-            id: input.id.into(),
-            meeting_id: input.meeting_id.into(),
-            text: input.text,
             created_at: input.created_at,
         }
     }
@@ -302,12 +358,15 @@ impl From<todos::TodoSection> for TodoSection {
 pub struct TodoQuery {
     pub text: String,
     pub show: TodoShow,
+    /// The one meeting it lists (a meeting page); none lists every to-do.
+    pub meeting_id: Option<String>,
 }
 
 impl From<TodoQuery> for todos::TodoQuery {
     fn from(query: TodoQuery) -> Self {
         Self {
             text: query.text,
+            meeting_id: query.meeting_id.map(Into::into),
             show: match query.show {
                 TodoShow::All => todos::TodoShow::All,
                 TodoShow::Open => todos::TodoShow::Open,

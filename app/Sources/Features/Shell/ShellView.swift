@@ -155,8 +155,14 @@ public struct ShellView: View {
         case .chat(let id):
             let chatModel = model.chatModel(for: .chat(id: id))
             chat(chatModel).id(ObjectIdentifier(chatModel))
-        case .meeting:
-            EmptyState("Meeting", systemImage: SessionSymbol.meeting, message: "This screen comes next.")
+        case .meeting(let id):
+            MeetingView(
+                model: model.meetingModel(id: id), openSettings: model.openSettings, onDelete: { deleting = $0 },
+                onAsk: { model.startMeetingAsk(id: id) }
+            ) {
+                if let ask = model.meetingChat(id: id) { chat(ask) }
+            }
+            .id(id)
         case .todos:
             TodosView(model: model.todos)
         case .calendar:
@@ -208,7 +214,7 @@ public struct ShellView: View {
         switch model.destination {
         case .newChat, nil: return model.chatModel(for: .newChat).title
         case .chat(let id): return model.chatModel(for: .chat(id: id)).title
-        case .meeting: return String(localized: "Meeting")
+        case .meeting(let id): return model.meetingModel(id: id).title
         case .todos: return TodosCopy.title
         case .calendar: return String(localized: "Upcoming")
         case .knowledge: return KnowledgeCopy.title

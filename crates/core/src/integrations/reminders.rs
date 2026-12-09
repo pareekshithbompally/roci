@@ -502,6 +502,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(plan.writes[0].title, "App's b");
+        let b = plan.writes.iter().find(|w| w.todo_id == "b").unwrap();
+        assert_eq!(b.title, "App's b");
     }
 }

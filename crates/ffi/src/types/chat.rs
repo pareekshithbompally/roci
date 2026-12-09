@@ -501,14 +501,6 @@ pub enum Event {
         meeting_id: String,
         paused: bool,
     },
-    /// Audio levels (each 0.0–1.0).
-    LevelMeasured {
-        microphone: f32,
-        system: f32,
-    },
-    InputDeviceChanged {
-        name: Option<String>,
-    },
     /// One level-meter frame, about every 80 ms: 48 bars (0–255), the RMS and the peak (0.0–1.0).
     LevelFrameMeasured {
         levels: Vec<u8>,
@@ -656,8 +648,6 @@ impl From<core_events::Event> for Event {
             Core::RecordingStarted { meeting_id } => Self::RecordingStarted { meeting_id },
             Core::RecordingStopped { meeting_id } => Self::RecordingStopped { meeting_id },
             Core::RecordingPauseChanged { meeting_id, paused } => Self::RecordingPauseChanged { meeting_id, paused },
-            Core::LevelMeasured { microphone, system } => Self::LevelMeasured { microphone, system },
-            Core::InputDeviceChanged { name } => Self::InputDeviceChanged { name },
             Core::LevelFrameMeasured { levels, level, peak } => Self::LevelFrameMeasured { levels, level, peak },
             Core::CallOfferWithdrawn { bundle_id } => Self::CallOfferWithdrawn { bundle_id },
             Core::LiveTextUpdated {

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Text styles: the old app's macOS scale (docs/design-system.md §3), weighted as macOS weights its own text styles
@@ -65,6 +66,10 @@ public enum Typography {
     public static let proseLineSpacing: CGFloat = 5
     /// Strong text at the prose size: a table's header row, a reply's minor heading.
     public static let proseStrong = TextStyle(Size.prose, weight: strongWeight)
+
+    /// Prose and its heading for an AppKit text view (notes): the same sizes and weights.
+    public static var appKitProse: NSFont { NSFont.systemFont(ofSize: Size.prose) }
+    public static var appKitHeading: NSFont { NSFont.systemFont(ofSize: Size.title3, weight: .semibold) }
     /// Thinking and other asides: callout at about 1.45.
     public static let asideLineSpacing: CGFloat = 3
     /// A formula on its own line: Title 2's size.

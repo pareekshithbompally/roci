@@ -89,10 +89,6 @@ pub enum Event {
     RecordingStopped { meeting_id: String },
     /// A recording was paused or resumed.
     RecordingPauseChanged { meeting_id: String, paused: bool },
-    /// Audio levels were measured (each 0.0–1.0).
-    LevelMeasured { microphone: f32, system: f32 },
-    /// The input device changed.
-    InputDeviceChanged { name: Option<String> },
     /// One level-meter frame of what the recording writes, about every 80 ms; also the capture's heartbeat. `levels`
     /// is 48 bars (0–255), `level` the RMS and `peak` the loudest sample (each 0.0–1.0).
     LevelFrameMeasured { levels: Vec<u8>, level: f32, peak: f32 },

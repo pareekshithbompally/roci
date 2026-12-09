@@ -22,6 +22,7 @@ pub mod pipeline;
 pub mod speakers;
 pub mod streaming;
 pub mod track;
+pub mod turns;
 pub mod types;
 pub mod vad;
 pub mod vocabulary;

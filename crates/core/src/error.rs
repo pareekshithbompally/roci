@@ -26,6 +26,16 @@ pub enum Recovery {
     AllowKeychain,
 }
 
+impl Recovery {
+    /// Whether setting up AI (a key, a model, a download) fixes it: the app offers Set up AI.
+    pub fn is_setup(&self) -> bool {
+        matches!(
+            self,
+            Self::AddApiKey { .. } | Self::ChooseModel { .. } | Self::DownloadAgain
+        )
+    }
+}
+
 /// Every core failure.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

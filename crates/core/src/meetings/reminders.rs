@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::meetings::{MeetingId, TodoId, collect_readable_rows};
-use crate::{Error, Result, now_ms};
+use crate::{Result, now_ms};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -51,17 +51,6 @@ pub fn cancel_reminder(conn: &Connection, todo_id: &TodoId) -> Result<()> {
         "UPDATE reminders SET status = 'cancelled' WHERE todo_id = ?1 AND status = 'scheduled'",
         [todo_id],
     )?;
-    Ok(())
-}
-
-pub fn set_reminder_status(conn: &Connection, todo_id: &TodoId, status: &str) -> Result<()> {
-    let affected = conn.execute(
-        "UPDATE reminders SET status = ?2 WHERE todo_id = ?1",
-        rusqlite::params![todo_id, status],
-    )?;
-    if affected == 0 {
-        return Err(Error::NotFound("Reminder not found".into()));
-    }
     Ok(())
 }
 
@@ -148,24 +137,6 @@ mod tests {
     }
 
     #[test]
-    fn reminders_set_status_updates() {
-        let conn = open_test_db();
-        seed_meeting(&conn, "m1");
-        seed_todo(&conn, "t1", "m1");
-        save_reminder(&conn, &"t1".into(), 1, 100).unwrap();
-
-        set_reminder_status(&conn, &"t1".into(), "fired").expect("set status ok");
-        let status: String = conn
-            .query_row("SELECT status FROM reminders WHERE todo_id = 't1'", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(status, "fired");
-
-        // Missing reminder → NotFound.
-        let err = set_reminder_status(&conn, &"missing".into(), "fired").unwrap_err();
-        assert_eq!(err.to_string(), "not found: Reminder not found");
-    }
-
-    #[test]
     fn reminders_due_returns_only_scheduled_ordered_by_fire_at() {
         let conn = open_test_db();
         seed_meeting(&conn, "m1");
@@ -175,7 +146,7 @@ mod tests {
         save_reminder(&conn, &"a".into(), 1, 300).unwrap();
         save_reminder(&conn, &"b".into(), 2, 100).unwrap();
         save_reminder(&conn, &"c".into(), 3, 200).unwrap();
-        set_reminder_status(&conn, &"c".into(), "fired").unwrap();
+        cancel_reminder(&conn, &"c".into()).unwrap();
 
         let due = list_due_reminders(&conn).expect("due ok");
         let ids: Vec<&str> = due.iter().map(|d| d.todo_id.as_str()).collect();

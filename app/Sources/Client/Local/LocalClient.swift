@@ -167,23 +167,20 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.listCategories().map(Category.init) }
     }
 
-    @concurrent public func listNotes(meetingId: String) async throws -> [Note] {
-        try await ClientError.mapping { try await backend.listNotes(meetingId: meetingId).map(Note.init) }
+    @concurrent public func saveMeetingNotes(meetingId: String, text: String, formatting: Data?) async throws {
+        try await ClientError.mapping {
+            try await backend.saveMeetingNotes(meetingId: meetingId, text: text, formatting: formatting)
+        }
     }
 
-    @concurrent public func saveNote(_ input: NoteInput) async throws {
-        try await ClientError.mapping { try await backend.saveNote(input: input.bindings) }
-    }
-
-    @concurrent public func deleteNote(id: String) async throws {
-        try await ClientError.mapping { try await backend.deleteNote(id: id) }
-    }
-
-    @concurrent public func listTodos(query: String, show: TodoShow, limit: Int, offset: Int) async throws -> TodoPage {
+    @concurrent public func listTodos(
+        query: String, show: TodoShow, meetingId: String?, limit: Int, offset: Int
+    ) async throws -> TodoPage {
         try await ClientError.mapping {
             TodoPage(
                 try await backend.listTodos(
-                    query: TodoQuery(text: query, show: show.bindings), limit: UInt32(limit), offset: UInt32(offset)))
+                    query: TodoQuery(text: query, show: show.bindings, meetingId: meetingId), limit: UInt32(limit),
+                    offset: UInt32(offset)))
         }
     }
 
@@ -207,12 +204,6 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.deleteTodo(id: id) }
     }
 
-    @concurrent public func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws {
-        try await ClientError.mapping {
-            try await backend.saveReminder(todoId: todoId, notificationId: notificationId, fireAt: fireAt.unixMs)
-        }
-    }
-
     @concurrent public func scheduleTodoReminder(todoId: String, fireAt: Date) async throws {
         try await ClientError.mapping { try await backend.scheduleTodoReminder(todoId: todoId, atMs: fireAt.unixMs) }
     }
@@ -221,20 +212,12 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.removeTodoReminder(todoId: todoId) }
     }
 
-    @concurrent public func setReminderStatus(todoId: String, status: String) async throws {
-        try await ClientError.mapping { try await backend.setReminderStatus(todoId: todoId, status: status) }
-    }
-
     @concurrent public func listDueReminders() async throws -> [DueReminder] {
         try await ClientError.mapping { try await backend.listDueReminders().map(DueReminder.init) }
     }
 
-    @concurrent public func runMeeting(id: String) async throws {
-        try await ClientError.mapping { try await backend.runMeeting(id: id) }
-    }
-
-    @concurrent public func summarizeMeeting(id: String) async throws -> StepOutcome {
-        try await ClientError.mapping { StepOutcome(try await backend.summarizeMeeting(id: id)) }
+    @concurrent public func runMeeting(id: String) async throws -> StepOutcome {
+        try await ClientError.mapping { StepOutcome(try await backend.runMeeting(id: id)) }
     }
 
     public func cancelMeeting(id: String) { detached { $0.cancelMeeting(id: id) } }
@@ -270,10 +253,6 @@ public final class LocalClient: BackendClient {
     }
 
     // MARK: Transcription
-
-    @concurrent public func transcribeMeeting(id: String) async throws -> StepOutcome {
-        try await ClientError.mapping { StepOutcome(try await backend.transcribeMeeting(id: id)) }
-    }
 
     @concurrent public func startDictation() async throws -> DictationStart {
         try await ClientError.mapping { DictationStart(try await backend.startDictation()) }

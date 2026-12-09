@@ -44,26 +44,24 @@ public struct FloatingAction: View {
     }
 }
 
-/// The corner panel a floating action opens in its own place, as the old app's `PanelScreen`: a bar (its title, its
-/// controls, ⌄ to put it away), then what it holds filling the rest (a chat). Esc puts it away too.
-private struct FloatingPanel<Panel: View>: ViewModifier {
+/// The corner panels a floating action opens in its place: the open one's bar (title, ⌄), then what it holds; Esc closes.
+private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
     let title: String
     let glyph: Glyph
-    @Binding var isPresented: Bool
-    let barTitle: String
+    let items: [FloatingItem<ID>]
+    @Binding var open: ID?
     let closeLabel: String
-    let barActions: [PageAction]
-    let panel: Panel
+    let panel: (ID) -> Panel
     @State private var widthClass = WidthClass.regular
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottomTrailing) {
             Group {
-                if isPresented {
+                if let id = open, let item = items.first(where: { $0.id == id }) {
                     VStack(spacing: 0) {
-                        bar
+                        bar(item.barTitle)
                         Divider()
-                        panel.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        panel(id).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     // As large as it may be, never more than the page it floats over.
                     .frame(maxWidth: Layout.floatingPanelWidth, maxHeight: Layout.floatingPanelHeight)
@@ -73,21 +71,26 @@ private struct FloatingPanel<Panel: View>: ViewModifier {
                     .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
                     .shadow(color: Palette.shadow, radius: Spacing.large, y: Spacing.xSmall)
                     .onKeyPress(.escape) {
-                        isPresented = false
+                        open = nil
                         return .handled
                     }
                     .transition(.scale(scale: Motion.panelScale, anchor: .bottomTrailing).combined(with: .opacity))
                 } else {
-                    FloatingAction(title, glyph: glyph, actions: [PageAction(title) { isPresented = true }])
-                        .transition(.opacity)
+                    FloatingAction(
+                        title, glyph: glyph,
+                        actions: items.map { item in
+                            PageAction(item.title, systemImage: item.systemImage) { open = item.id }
+                        }
+                    )
+                    .transition(.opacity)
                 }
             }
             .padding(Layout.sectionGap)
-            .motion(Motion.standard, value: isPresented)
+            .motion(Motion.standard, value: open)
         }
     }
 
-    private var bar: some View {
+    private func bar(_ barTitle: String) -> some View {
         HStack(spacing: Spacing.xSmall) {
             Text(barTitle)
                 .font(Typography.section)
@@ -95,10 +98,7 @@ private struct FloatingPanel<Panel: View>: ViewModifier {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(barActions) { action in
-                IconButton(action.systemImage ?? "", help: action.title, action: action.action)
-            }
-            IconButton("chevron.down", help: closeLabel) { isPresented = false }
+            IconButton("chevron.down", help: closeLabel) { open = nil }
         }
         // The title on the panel's gutter, as what it holds; ⌄ nearer the edge, its control's own inset making up the rest.
         .padding(.leading, widthClass.gutter)
@@ -117,16 +117,29 @@ extension View {
         }
     }
 
-    /// Floats `FloatingAction` at the page's bottom right; it opens `panel` as a corner panel in its place, with a bar of
-    /// `barTitle`, `barActions` (icon buttons) and ⌄ (`closeLabel`) to put it away.
+    /// Floats `FloatingAction` at the page's bottom right; it opens `panel` as a corner panel titled `barTitle`.
     public func floatingPanel<Panel: View>(
         _ title: String, glyph: Glyph, isPresented: Binding<Bool>, barTitle: String, closeLabel: String,
-        barActions: [PageAction] = [], @ViewBuilder panel: () -> Panel
+        @ViewBuilder panel: () -> Panel
+    ) -> some View {
+        let content = panel()
+        return modifier(
+            FloatingPanels(
+                title: title, glyph: glyph,
+                items: [FloatingItem(true, title: title, systemImage: "", barTitle: barTitle)],
+                open: Binding(
+                    get: { isPresented.wrappedValue ? true : nil }, set: { isPresented.wrappedValue = $0 != nil }),
+                closeLabel: closeLabel, panel: { _ in content }))
+    }
+
+    /// Floats `FloatingAction` at the page's bottom right as a menu of `items`; each opens its corner panel in its place.
+    public func floatingPanels<ID: Hashable, Panel: View>(
+        _ title: String, glyph: Glyph, items: [FloatingItem<ID>], open: Binding<ID?>, closeLabel: String,
+        @ViewBuilder panel: @escaping (ID) -> Panel
     ) -> some View {
         modifier(
-            FloatingPanel(
-                title: title, glyph: glyph, isPresented: isPresented, barTitle: barTitle, closeLabel: closeLabel,
-                barActions: barActions, panel: panel()))
+            FloatingPanels(
+                title: title, glyph: glyph, items: items, open: open, closeLabel: closeLabel, panel: panel))
     }
 }
 
@@ -143,8 +156,7 @@ extension View {
             .padding(Layout.sectionGap)
         }
         .floatingPanel(
-            "Ask", glyph: .mark, isPresented: $open, barTitle: "Q3 plan.pdf", closeLabel: "Close",
-            barActions: [PageAction("Open as full chat", systemImage: "arrow.up.left.and.arrow.down.right") {}]
+            "Ask", glyph: .mark, isPresented: $open, barTitle: "Q3 plan.pdf", closeLabel: "Close"
         ) {
             Text(verbatim: "Ask about this document").frame(maxWidth: .infinity, maxHeight: .infinity)
         }

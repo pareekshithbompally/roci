@@ -9,28 +9,25 @@ extension MockClient {
         let hour: TimeInterval = 3600
         let standup = MeetingDetail(
             id: "meeting-standup", title: "Weekly standup", inputSource: "systemAndMicrophone",
-            status: MeetingStatus(status: "ready"), createdAt: now.addingTimeInterval(-2 * hour),
+            phase: .ready, canRetranscribe: true, createdAt: now.addingTimeInterval(-2 * hour),
             updatedAt: now.addingTimeInterval(-hour), categories: ["Team"],
-            transcript: Transcript(
-                text: "[You] Let's review the launch plan.\n[Others] The beta ships Friday; docs are still open.",
-                language: "en", model: "mock", createdAt: now.addingTimeInterval(-hour)),
+            turns: [
+                Turn(speaker: "You", startMs: 0, text: "Let's review the launch plan."),
+                Turn(speaker: "Others", startMs: 4_000, text: "The beta ships Friday; docs are still open."),
+            ],
             summary: MeetingSummary(
                 overview: "The team reviewed the launch plan. The beta ships Friday.",
-                data: SummaryContent(
-                    overview: "The team reviewed the launch plan. The beta ships Friday.",
-                    keyDiscussionPoints: ["Docs are still open"], decisionsMade: ["Ship the beta on Friday"],
-                    actionItems: [.init(text: "Finish the docs", owner: "Sam")]
-                ).json,
-                createdAt: now.addingTimeInterval(-hour), updatedAt: now.addingTimeInterval(-hour)),
+                keyPoints: ["Docs are still open"], decisions: ["Ship the beta on Friday"],
+                filledNotes: [FilledNote(note: "docs?", text: "Sam finishes the docs before Friday.")],
+                updatedAt: now.addingTimeInterval(-hour)),
             recordings: [Recording(id: "rec-standup", filename: "standup.wav", durationSeconds: 1800, createdAt: now)],
-            notes: [], todos: [])
+            notes: MeetingNotes(text: "docs?"))
         state.meetings[standup.id] = standup
         let review = MeetingDetail(
-            id: "meeting-review", title: "Design review", status: MeetingStatus(status: "captured"),
+            id: "meeting-review", title: "Design review", phase: .captured, nextStep: .transcribe,
             createdAt: now.addingTimeInterval(-26 * hour), updatedAt: now.addingTimeInterval(-26 * hour),
             categories: [],
-            recordings: [Recording(id: "rec-review", filename: "review.wav", durationSeconds: 900, createdAt: now)],
-            notes: [], todos: [])
+            recordings: [Recording(id: "rec-review", filename: "review.wav", durationSeconds: 900, createdAt: now)])
         state.meetings[review.id] = review
         state.chats["chat-launch"] = Chat(
             id: "chat-launch", title: "Launch checklist", lastMessageAt: now.addingTimeInterval(-3 * hour),

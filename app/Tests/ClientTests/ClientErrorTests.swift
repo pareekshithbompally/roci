@@ -26,7 +26,8 @@ import Testing
     /// The pane comes from Rust's recovery, never from the message's words.
     @Test func setupRequiredOpensThePaneRustNames() {
         let key = ClientError(
-            ApiError.Failed(code: "setup_required", message: "choose a model", recovery: .addApiKey(provider: "openai")))
+            ApiError.Failed(code: "setup_required", message: "choose a model", recovery: .addApiKey(provider: "openai"))
+        )
         #expect(key.recovery == .openSettings(.providers))
         let hex = ClientError(
             ApiError.Failed(code: "setup_required", message: "add a key", recovery: .enableIntegration(kind: .hex)))

@@ -8,7 +8,8 @@ import UI
 @MainActor @Suite struct NotificationsSettingsTests {
     @Test func aSwitchSendsItsKindOnly() async {
         var state = MockState()
-        state.notifications.prefs = NotificationPrefs(on: [.chatReplies: false, .recordingReady: true], meetingLeadMinutes: 5)
+        state.notifications.prefs = NotificationPrefs(
+            on: [.chatReplies: false, .recordingReady: true], meetingLeadMinutes: 5)
         let client = MockClient(state: state)
         let model = NotificationsSettingsViewModel(client: client, system: PreviewSystemServices())
         await model.load()

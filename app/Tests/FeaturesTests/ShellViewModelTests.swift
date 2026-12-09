@@ -85,11 +85,4 @@ import Testing
         #expect(model.linkFailure == "That meeting isn’t in App.")
         #expect(model.destination == .meeting(id: "meeting-standup"))
     }
-
-    @Test func phasesFollowStoredStatuses() {
-        #expect(MeetingPhase(MeetingStatus(status: "captured")) == .notTranscribed)
-        #expect(MeetingPhase(MeetingStatus(status: "transcribed")) == .notSummarized)
-        #expect(MeetingPhase(MeetingStatus(status: "failed", failedStep: "transcribe"))?.label == "Couldn't transcribe")
-        #expect(MeetingPhase(MeetingStatus(status: "something new")) == nil)
-    }
 }

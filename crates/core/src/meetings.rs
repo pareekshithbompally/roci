@@ -24,7 +24,6 @@ use rusqlite::Connection;
 use crate::events::Event;
 use crate::store::Store;
 use crate::{Result, define_id};
-use notes::NoteUpsertInput;
 use records::{MeetingCreateInput, MeetingStatus, MeetingUpsertInput};
 use steps::{Step, StepEnd};
 use todos::TodoUpsertInput;
@@ -166,17 +165,18 @@ pub async fn recover_interrupted_meetings(store: &Store) -> Result<Vec<MeetingId
     Ok(resumable)
 }
 
-pub async fn save_note(store: &Store, input: NoteUpsertInput) -> Result<()> {
-    let id = input.meeting_id.clone();
-    write_meeting(store, &id, move |conn| notes::save_note(conn, &input)).await
-}
-
-pub async fn delete_note(store: &Store, id: NoteId) -> Result<()> {
-    let meeting_id = store.run_blocking(move |conn| notes::delete_note(conn, &id)).await?;
-    if let Some(meeting_id) = meeting_id {
-        announce_meeting(store, &meeting_id);
-    }
-    Ok(())
+/// Saves a meeting's notes document, replacing what it was.
+pub async fn save_meeting_notes(
+    store: &Store,
+    meeting_id: MeetingId,
+    text: String,
+    formatting: Option<Vec<u8>>,
+) -> Result<()> {
+    let id = meeting_id.clone();
+    write_meeting(store, &id, move |conn| {
+        notes::save_meeting_notes(conn, &meeting_id, &text, formatting.as_deref())
+    })
+    .await
 }
 
 pub async fn save_todo(store: &Store, input: TodoUpsertInput) -> Result<()> {

@@ -8,7 +8,6 @@ public struct MockState: Sendable {
     public var meetings: [String: MeetingDetail] = [:]
     public var chats: [String: Chat] = [:]
     public var todos: [String: TodoItem] = [:]
-    public var notes: [String: (meetingId: String, note: Note)] = [:]
     public var memories: [String: Memory] = [:]
     public var memoryEntities: [MemoryEntity] = []
     public var knowledgeGraph = KnowledgeGraph(nodes: [], edges: [])

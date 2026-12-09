@@ -2,10 +2,12 @@ import Client
 import SwiftUI
 import UI
 
-/// One to-do on a list page: the tick, the to-do, then due, meeting and reminder; open, its Remind me, Edit and Delete.
+/// One to-do on a list: the tick, the to-do, due, meeting (or owner), reminder; open, its Remind me, Edit and Delete.
 struct TodoRow: View {
     let item: TodoItem
     let columns: ListColumns
+    /// A meeting's own list shows the owner in the meeting's place.
+    let showsOwner: Bool
     let isSelected: Bool
     let isOpen: Bool
     let reminderChoices: [(title: String, at: Date)]
@@ -20,7 +22,7 @@ struct TodoRow: View {
         } cells: {
             Text(TodosCopy.due(item))
                 .foregroundStyle(item.section == .overdue ? Palette.failure : Palette.secondaryText)
-            Text(item.meetingTitle ?? "")
+            Text((showsOwner ? item.owner : item.meetingTitle) ?? "")
             if item.reminder != nil && !item.completed {
                 Label(TodosCopy.reminder(item), systemImage: "bell.fill").labelStyle(.titleAndIcon)
             } else {

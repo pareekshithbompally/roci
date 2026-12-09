@@ -156,6 +156,7 @@ mod tests {
             action_items: vec![serde_json::json!({ "text": "Email Ana", "owner": null })],
             next_steps: Vec::new(),
             enhanced_notes: None,
+            filled_notes: Vec::new(),
         };
         let summary = SummarySaveInput {
             meeting_id: id.clone(),

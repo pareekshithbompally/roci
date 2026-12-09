@@ -31,18 +31,14 @@ public struct DictationsView: View {
     @ViewBuilder private var content: some View {
         ListPage(
             count: DictationsCopy.count(model.entries.count, more: model.hasMore), columns: Self.columns,
-            failure: model.failure, paging: paging
+            phase: model.phase,
+            empty: ListNote(DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty),
+            noMatch: ListNote(DictationsCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
+            paging: paging
         ) {
-            PhasedList(
-                model.phase,
-                empty: ListNote(
-                    DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty),
-                noMatch: ListNote(DictationsCopy.noMatch)
-            ) {
-                ForEach(model.days) { day in
-                    PageGroup(day.title) {
-                        ForEach(day.items) { row($0) }
-                    }
+            ForEach(model.days) { day in
+                PageGroup(day.title) {
+                    ForEach(day.items) { row($0) }
                 }
             }
         }

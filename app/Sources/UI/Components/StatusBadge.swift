@@ -27,15 +27,20 @@ public struct StatusBadge: View {
         .foregroundStyle(color)
         .padding(.horizontal, Spacing.small)
         .padding(.vertical, Spacing.hairline)
-        .background(color.opacity(Self.tintStrength), in: .capsule)
+        .background(tone.color.opacity(StatusBadge.Tone.tintStrength), in: .capsule)
         .accessibilityElement(children: .combine)
     }
 
-    /// How strongly the badge's colour tints its ground.
-    private static let tintStrength = 0.14
+    private var color: Color { tone.color }
+}
 
-    private var color: Color {
-        switch tone {
+extension StatusBadge.Tone {
+    /// How strongly a tone's colour tints the ground it sits on (a badge, a notice).
+    static let tintStrength = 0.14
+
+    /// The tone's colour, for its text and symbol.
+    var color: Color {
+        switch self {
         case .neutral: Palette.secondaryText
         case .active: Palette.accent
         case .success: Palette.success

@@ -42,6 +42,13 @@ public final class KnowledgeViewModel {
 
     public var hasAny: Bool { !all.isEmpty }
 
+    /// Where the list stands: loading, nothing kept yet, nothing matching, or its rows.
+    public var phase: ListPhase {
+        if isLoading && !hasAny { return .firstLoad }
+        if !hasAny { return .empty }
+        return days.isEmpty ? .noMatch : .loaded
+    }
+
     /// The files in scope: all of them, or while searching, the ones Rust found, in its order.
     public var shown: [KnowledgeFile] {
         let inScope = { (item: KnowledgeFile) -> Bool in

@@ -6,28 +6,27 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use roci_ai::Result as AiResult;
-use roci_ai::tools::ScheduleReminder;
-use roci_ai::tools::suggest_todo::TodoChange;
-use roci_core::integrations::notifications::Notifications;
 use roci_ai::prompts::transcription::{MeetingContext, Participant, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
+use roci_ai::tools::ScheduleReminder;
+use roci_ai::tools::suggest_todo::TodoChange;
+use roci_core::integrations::notifications::Notifications;
 use roci_core::library::assets;
 use roci_core::meetings::calendar_meta::CalendarMeta;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
 use roci_core::meetings::due::local_today;
-use roci_core::meetings::notes::{self, NoteRow, NoteUpsertInput};
+use roci_core::meetings::notes;
 use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, MeetingUpsertInput, NewTranscript};
 use roci_core::meetings::reminders::{self, ReminderDueItem};
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::todos::{self, TodoQuery, TodoSearchResult, TodoUpsertInput, TodoWithReminder};
-use roci_core::meetings::transcripts::{ActionItemInput, SummarySaveInput, SummarySaved, SummarySections};
-use roci_core::meetings::{self, MeetingId, NoteId, TodoId};
+use roci_core::meetings::transcripts::{ActionItemInput, FilledNote, SummarySaveInput, SummarySaved, SummarySections};
+use roci_core::meetings::{self, MeetingId, TodoId};
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::summary::require_summary_model;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
-
 
 use crate::chat::read_personalization;
 use crate::error::describe_failure;
@@ -170,20 +169,14 @@ impl Backend {
 // ── Notes, to-dos, reminders ──
 
 impl Backend {
-    pub async fn list_notes(&self, meeting_id: String) -> ApiResult<Vec<NoteRow>> {
-        let id = MeetingId(meeting_id);
-        Ok(self
-            .store()
-            .run_blocking(move |conn| notes::list_notes(conn, &id))
-            .await?)
-    }
-
-    pub async fn save_note(&self, input: NoteUpsertInput) -> ApiResult<()> {
-        Ok(meetings::save_note(self.store(), input).await?)
-    }
-
-    pub async fn delete_note(&self, id: String) -> ApiResult<()> {
-        Ok(meetings::delete_note(self.store(), NoteId(id)).await?)
+    /// Saves a meeting's notes: the plain text the summary reads, and the app's formatting for it.
+    pub async fn save_meeting_notes(
+        &self,
+        meeting_id: String,
+        text: String,
+        formatting: Option<Vec<u8>>,
+    ) -> ApiResult<()> {
+        Ok(meetings::save_meeting_notes(self.store(), MeetingId(meeting_id), text, formatting).await?)
     }
 
     /// The To-dos list today: what `query` matches, by section, a page at a time, with the open and done counts.
@@ -228,11 +221,6 @@ impl Backend {
         Ok(meetings::delete_todo(self.store(), TodoId(id)).await?)
     }
 
-    /// Records a to-do's scheduled reminder (the notification the Mac app scheduled), replacing the one it had.
-    pub async fn save_reminder(&self, todo_id: String, notification_id: i32, fire_at: i64) -> ApiResult<()> {
-        Ok(meetings::save_todo_reminder(self.store(), TodoId(todo_id), notification_id, fire_at).await?)
-    }
-
     /// Reminds of a to-do at `at_ms` (Settings › Notifications › To-do reminders), replacing an earlier reminder.
     pub async fn schedule_todo_reminder(&self, todo_id: String, at_ms: i64) -> ApiResult<()> {
         self.inner.todo_reminders.schedule(todo_id, at_ms).await
@@ -241,14 +229,6 @@ impl Backend {
     /// Takes a to-do's reminder away: its notification and its row.
     pub async fn remove_todo_reminder(&self, todo_id: String) -> ApiResult<()> {
         self.inner.todo_reminders.cancel(todo_id).await
-    }
-
-    pub async fn set_reminder_status(&self, todo_id: String, status: String) -> ApiResult<()> {
-        let id = TodoId(todo_id);
-        Ok(self
-            .store()
-            .run_blocking(move |conn| reminders::set_reminder_status(conn, &id, &status))
-            .await?)
     }
 
     /// Reminders whose time has come.
@@ -265,7 +245,8 @@ impl Backend {
 impl Backend {
     /// Runs a meeting from where its status says to ready: transcribe (from the recording), then summarize (Transcribe,
     /// Retry, Re-transcribe). Returns once it has run; nothing to run is fine.
-    pub async fn run_meeting(&self, id: String) -> ApiResult<()> {
+    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
+    pub async fn run_meeting(&self, id: String) -> ApiResult<StepOutcome> {
         let id = MeetingId(id);
         let lookup = id.clone();
         let meeting = self
@@ -273,18 +254,9 @@ impl Backend {
             .run_blocking(move |conn| records::find_meeting(conn, &lookup))
             .await?;
         let Some(step) = meeting.and_then(|m| find_next_step(&m.status)) else {
-            return Ok(());
+            return Ok(StepOutcome::Done);
         };
         self.run_meeting_from(id, step, TranscribeFrom::Recording).await
-    }
-
-    /// Runs only the summarize step: the saved transcript analysed by the Summary model, and saved.
-    pub async fn summarize_meeting(&self, id: String) -> ApiResult<StepOutcome> {
-        let id = MeetingId(id);
-        let cancel = self.begin_running(&id);
-        let outcome = self.run_summarize_step(&id, &cancel).await;
-        self.end_running(&id);
-        outcome
     }
 
     /// Stops a meeting's running step; what was saved stays, and the meeting waits for that step again.
@@ -295,7 +267,12 @@ impl Backend {
     }
 
     /// Transcribe (with `from`'s transcript), then summarize once the transcript is saved.
-    pub(crate) async fn run_meeting_from(&self, id: MeetingId, first: Step, from: TranscribeFrom) -> ApiResult<()> {
+    pub(crate) async fn run_meeting_from(
+        &self,
+        id: MeetingId,
+        first: Step,
+        from: TranscribeFrom,
+    ) -> ApiResult<StepOutcome> {
         let cancel = self.begin_running(&id);
         let ran = self.run_steps(&id, first, from, &cancel).await;
         self.end_running(&id);
@@ -308,12 +285,14 @@ impl Backend {
         first: Step,
         from: TranscribeFrom,
         cancel: &CancelToken,
-    ) -> ApiResult<()> {
-        if first == Step::Transcribe && self.run_transcribe_step(id, from, cancel).await? != StepOutcome::Done {
-            return Ok(());
+    ) -> ApiResult<StepOutcome> {
+        if first == Step::Transcribe {
+            let transcribed = self.run_transcribe_step(id, from, cancel).await?;
+            if transcribed != StepOutcome::Done {
+                return Ok(transcribed);
+            }
         }
-        self.run_summarize_step(id, cancel).await?;
-        Ok(())
+        self.run_summarize_step(id, cancel).await
     }
 
     /// The meeting's cancel token for the run starting now.
@@ -342,8 +321,13 @@ impl Backend {
             Some(Ok(_)) => (StepEnd::Done, StepOutcome::Done),
             Some(Err(error)) => {
                 tracing::error!(%id, "summarize step failed: {error}");
+                let needs_setup = error.recovery().is_some_and(|recovery| recovery.is_setup());
                 let error = describe_failure(&error);
-                (StepEnd::Failed { error: error.clone() }, StepOutcome::Failed { error })
+                let end = StepEnd::Failed {
+                    error: error.clone(),
+                    needs_setup,
+                };
+                (end, StepOutcome::Failed { error })
             }
         };
         if let Err(error) = meetings::end_step(store, id.clone(), Step::Summarize, end).await {
@@ -359,11 +343,11 @@ impl Backend {
     async fn write_summary(&self, id: &MeetingId) -> roci_ai::Result<SummarySaved> {
         let store = self.store();
         let lookup = id.clone();
-        let (meeting, categories, mut notes, settings) = store
+        let (meeting, categories, notes, settings) = store
             .run_blocking(move |conn| {
                 let meeting = records::get_meeting(conn, &lookup)?;
                 let categories = list_categories(conn)?;
-                let notes = notes::list_notes(conn, &lookup)?;
+                let notes = notes::get_meeting_notes(conn, &lookup)?;
                 Ok((meeting, categories, notes, read_setting_values(conn)?))
             })
             .await?;
@@ -377,16 +361,16 @@ impl Backend {
         let resolved = require_summary_model(store, &self.inner.models).await?;
         let runtimes = self.build_runtimes(&resolved).await?;
         let model = create_model(&resolved, &ModelOptions::default(), &runtimes)?;
-        notes.sort_by_key(|note| note.created_at);
+        let note_lines = notes::list_note_lines(&notes.text);
         let input = AnalysisInput {
             transcript,
             categories: categories.into_iter().map(|c| c.name).collect(),
             meeting_context: read_meeting_context(&meeting),
-            user_notes: notes
-                .into_iter()
-                .map(|note| UserNote {
-                    text: note.text,
-                    created_at: note.created_at,
+            user_notes: note_lines
+                .iter()
+                .map(|line| UserNote {
+                    text: line.clone(),
+                    created_at: notes.created_at.unwrap_or(meeting.created_at),
                 })
                 .collect(),
             personalization: read_personalization(&settings, None),
@@ -413,6 +397,7 @@ impl Backend {
             action_items: summary.action_items.clone(),
             next_steps: summary.next_steps.clone(),
             enhanced_notes: summary.enhanced_notes.clone(),
+            filled_notes: FilledNote::pair(&note_lines, summary.enhanced_notes.as_deref().unwrap_or_default()),
         };
         let input = SummarySaveInput {
             meeting_id: id.clone(),
@@ -551,7 +536,13 @@ impl ScheduleReminder for TodoReminders {
 /// A wall-clock `YYYY-MM-DDTHH:MM` on this Mac, as Unix ms.
 pub(crate) fn read_local_time(text: &str) -> Option<i64> {
     let civil = jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M", text).ok()?;
-    Some(civil.to_zoned_datetime(jiff::tz::TimeZone::system()).ok()?.timestamp().as_millisecond())
+    Some(
+        civil
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .ok()?
+            .timestamp()
+            .as_millisecond(),
+    )
 }
 
 #[cfg(test)]

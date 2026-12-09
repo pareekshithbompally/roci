@@ -62,7 +62,11 @@ impl Step {
 pub enum StepEnd {
     Done,
     Cancelled,
-    Failed { error: String },
+    /// It failed; `needs_setup` when setting up AI (a model or key) fixes it.
+    Failed {
+        error: String,
+        needs_setup: bool,
+    },
 }
 
 /// Starts `step`; false when this meeting already runs a step (the caller leaves it alone).
@@ -87,7 +91,11 @@ pub fn end_step(conn: &Connection, id: &MeetingId, step: Step, end: &StepEnd) ->
     match end {
         StepEnd::Done => Ok(()),
         StepEnd::Cancelled => set_meeting_status(conn, id, &MeetingStatus::at(step.waiting())),
-        StepEnd::Failed { error } => set_meeting_status(conn, id, &MeetingStatus::failed(step.name(), error.clone())),
+        StepEnd::Failed { error, needs_setup } => set_meeting_status(
+            conn,
+            id,
+            &MeetingStatus::failed(step.name(), error.clone()).needing_setup(*needs_setup),
+        ),
     }
 }
 
@@ -191,7 +199,10 @@ mod tests {
             &conn,
             &id,
             Step::Transcribe,
-            &StepEnd::Failed { error: "No key".into() },
+            &StepEnd::Failed {
+                error: "No key".into(),
+                needs_setup: true,
+            },
         )
         .expect("fail");
         assert_eq!(field(&conn, "m-one-step", "status"), "failed");
@@ -210,6 +221,7 @@ mod tests {
             Step::Transcribe,
             &StepEnd::Failed {
                 error: "offline".into(),
+                needs_setup: false,
             },
         )
         .expect("fail");

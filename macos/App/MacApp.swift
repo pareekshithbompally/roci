@@ -44,6 +44,8 @@ struct MacApp: App {
             CommandGroup(replacing: .appSettings) {
                 menuItem("Settings…", .openSettings)
             }
+            // The system Format menu (Font, Text) for rich text: meeting notes.
+            TextFormattingCommands()
         }
     }
 

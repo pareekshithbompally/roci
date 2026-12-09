@@ -60,6 +60,20 @@ public enum Palette {
     /// The text colour for something drawn outside SwiftUI (formulas), in one appearance.
     public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g150 : Grey.g1100 }
 
+    /// The colours notes offer for text and highlight: the user's own content colours, the system's.
+    public static let noteColors: [(title: String, color: NSColor)] = [
+        (String(localized: "Red"), .systemRed), (String(localized: "Orange"), .systemOrange),
+        (String(localized: "Yellow"), .systemYellow), (String(localized: "Green"), .systemGreen),
+        (String(localized: "Blue"), .systemBlue), (String(localized: "Purple"), .systemPurple),
+    ]
+    /// How strongly a note's highlight tints the text behind it.
+    public static let noteHighlightAlpha: CGFloat = 0.35
+
+    /// Primary text for an AppKit text view (notes), following the appearance as `primaryText` does.
+    public static let appKitText = NSColor(name: nil) { appearance in
+        textColor(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+    }
+
     // MARK: Brand
 
     /// The accent: copper-600 in light mode, copper-400 in dark.

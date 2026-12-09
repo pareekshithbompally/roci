@@ -11,8 +11,8 @@ use roci_core::settings::general::read_general;
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
 use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status, request_apple_speech_access};
 use roci_core::transcription::catalog::{
-    ModelCredit, SpeechModelOption, SpeechSources, credit_speech_model, list_speech_model_options, read_spoken_language,
-    require_speech_selection,
+    ModelCredit, SpeechModelOption, SpeechSources, credit_speech_model, list_speech_model_options,
+    read_spoken_language, require_speech_selection,
 };
 use roci_core::transcription::dictation_session::{
     DictationIntent, DictationLevels, DictationSnapshot, DictationStart,
@@ -29,16 +29,6 @@ use crate::recording::read_permission;
 use crate::{ApiResult, Backend};
 
 impl Backend {
-    /// Runs only the transcribe step, from the recording (Transcribe, Re-transcribe); the summary is `summarize_meeting`,
-    /// or `run_meeting` for both.
-    pub async fn transcribe_meeting(&self, id: String) -> ApiResult<StepOutcome> {
-        let id = MeetingId(id);
-        let cancel = self.begin_running(&id);
-        let outcome = self.run_transcribe_step(&id, TranscribeFrom::Recording, &cancel).await;
-        self.end_running(&id);
-        outcome
-    }
-
     /// The transcribe step with the chosen speech model. With none that can run, the step fails with why, as the old
     /// pipeline's did.
     pub(crate) async fn run_transcribe_step(
@@ -54,8 +44,13 @@ impl Backend {
                 if !meetings::begin_step(store, id.clone(), Step::Transcribe).await? {
                     return Ok(StepOutcome::Refused);
                 }
-                let error = describe_failure(&error.into());
-                let end = StepEnd::Failed { error: error.clone() };
+                let error: roci_ai::Error = error.into();
+                let needs_setup = error.recovery().is_some_and(|recovery| recovery.is_setup());
+                let error = describe_failure(&error);
+                let end = StepEnd::Failed {
+                    error: error.clone(),
+                    needs_setup,
+                };
                 meetings::end_step(store, id.clone(), Step::Transcribe, end).await?;
                 return Ok(StepOutcome::Failed { error });
             }

@@ -42,25 +42,22 @@ public protocol BackendClient: AnyObject, Sendable {
     func renameMeeting(id: String, title: String) async throws
     func deleteMeeting(id: String) async throws
     func listCategories() async throws -> [Category]
-    func listNotes(meetingId: String) async throws -> [Note]
-    func saveNote(_ input: NoteInput) async throws
-    func deleteNote(id: String) async throws
-    /// The To-dos list today: what `query` matches (every word) under `show`, by section, a page at a time.
-    func listTodos(query: String, show: TodoShow, limit: Int, offset: Int) async throws -> TodoPage
+    /// Saves a meeting's notes: the plain text the summary reads, and the editor's formatting.
+    func saveMeetingNotes(meetingId: String, text: String, formatting: Data?) async throws
+    /// The To-dos list today: what `query` matches (every word) under `show`, in one meeting or all, by section, paged.
+    func listTodos(query: String, show: TodoShow, meetingId: String?, limit: Int, offset: Int) async throws -> TodoPage
     func listMeetingTodos(meetingId: String) async throws -> [TodoItem]
     func getTodos(ids: [String]) async throws -> [TodoItem]
     func saveTodo(_ input: TodoInput) async throws
     func setTodoCompleted(id: String, completed: Bool) async throws
     func deleteTodo(id: String) async throws
-    func saveReminder(todoId: String, notificationId: Int32, fireAt: Date) async throws
     /// Reminds of a to-do at `fireAt` (Settings › Notifications › To-do reminders).
     func scheduleTodoReminder(todoId: String, fireAt: Date) async throws
     /// Takes a to-do's reminder away: its notification and its row.
     func removeTodoReminder(todoId: String) async throws
-    func setReminderStatus(todoId: String, status: String) async throws
     func listDueReminders() async throws -> [DueReminder]
-    func runMeeting(id: String) async throws
-    func summarizeMeeting(id: String) async throws -> StepOutcome
+    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
+    func runMeeting(id: String) async throws -> StepOutcome
     func cancelMeeting(id: String)
 
     // MARK: Recording
@@ -77,7 +74,6 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Transcription
 
-    func transcribeMeeting(id: String) async throws -> StepOutcome
     /// Starts a dictation: its id, once it is `starting` and before its model loads, or the missing microphone
     /// permission. Throws `micBusyMeeting`, `micBusyDictation` or `setupRequired`; what follows arrives as `dictation…`
     /// events (a model that doesn't load ends it `failed`).
@@ -240,8 +236,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws
     /// The Apple Notes note for a saved meeting, when the Notes switch exports it; nil otherwise.
     func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote?
-    /// One Reminders sync: completion in `found` comes back to the to-dos; then, unless `pullOnly`, what to write and
-    /// delete in the list. nil while the switch is off or no list is chosen. `scheme` tags each reminder.
+    /// One Reminders sync: Reminders' changes in `found` come back; then, unless `pullOnly`, the plan for the list.
     func syncReminders(found: [FoundReminder], scheme: String, pullOnly: Bool) async throws -> RemindersPlan?
     /// The reminder writes the app saved: their to-dos count as synced at the completion written.
     func confirmRemindersWritten(_ writes: [ReminderWrite]) async throws
