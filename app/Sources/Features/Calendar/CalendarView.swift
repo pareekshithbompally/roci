@@ -82,19 +82,15 @@ public struct CalendarView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
+            // ‹ Today ›, as Calendar.app: Today stays in place, greyed while today is on screen.
             ControlGroup {
                 Button(CalendarCopy.previous, systemImage: "chevron.left") { model.move(-1) }
-                if model.showsToday { Button(CalendarCopy.today) { model.goToToday() } }
+                Button(CalendarCopy.today) { model.goToToday() }.disabled(!model.showsToday)
                 Button(CalendarCopy.next, systemImage: "chevron.right") { model.move(1) }
             }
-            // The system's own date field: clicking it opens its calendar; picking a day shows that day's span.
-            DatePicker(
-                CalendarCopy.goToDate, selection: Binding(get: { model.anchor }, set: { model.go(to: $0) }),
-                displayedComponents: .date
-            )
-            .datePickerStyle(.compact)
-            .labelsHidden()
-            .help(CalendarCopy.goToDate)
+            // A month to pick a day from; picking one shows that day's span.
+            DatePickerButton(
+                CalendarCopy.goToDate, date: Binding(get: { model.anchor }, set: { model.go(to: $0) }))
             Menu {
                 ForEach(model.calendars, id: \.name) { calendar in
                     Toggle(
