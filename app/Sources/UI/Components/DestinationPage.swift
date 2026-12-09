@@ -19,6 +19,7 @@ public struct DestinationPage<Content: View>: View {
     private let isLoading: Bool
     private let paging: Paging?
     private let content: Content
+    @Environment(\.widthClass) private var widthClass
 
     /// `failure`: the screen's last failed action, over its content; while `isLoading` the content waits as
     /// placeholder rows; `paging` loads the next page as the end comes near (`PhasedList` draws its rows).
@@ -52,7 +53,7 @@ public struct DestinationPage<Content: View>: View {
                 }
             }
             .frame(maxWidth: maxWidth, alignment: .leading)
-            .padding(width == .full ? [.horizontal, .bottom] : .all, Layout.sectionGap)
+            .padding(width == .full ? [.horizontal, .bottom] : .all, widthClass.gutter)
             .padding(.top, width == .full ? Spacing.small : .zero)
             .frame(maxWidth: .infinity)
         }

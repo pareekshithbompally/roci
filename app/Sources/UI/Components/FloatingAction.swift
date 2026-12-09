@@ -56,6 +56,7 @@ private struct FloatingPanel<Panel: View>: ViewModifier {
     let closeLabel: String
     let barActions: [PageAction]
     let panel: Panel
+    @State private var widthClass = WidthClass.regular
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottomTrailing) {
@@ -66,8 +67,9 @@ private struct FloatingPanel<Panel: View>: ViewModifier {
                         Divider()
                         panel.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(width: Layout.floatingPanelWidth)
-                    .frame(maxHeight: Layout.floatingPanelHeight)
+                    // As large as it may be, never more than the page it floats over.
+                    .frame(maxWidth: Layout.floatingPanelWidth, maxHeight: Layout.floatingPanelHeight)
+                    .measuresWidthClass($widthClass)
                     .background(Palette.page)
                     .clipShape(.rect(cornerRadius: Radius.card))
                     .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
@@ -100,7 +102,8 @@ private struct FloatingPanel<Panel: View>: ViewModifier {
             }
             IconButton("chevron.down", help: closeLabel) { isPresented = false }
         }
-        .padding(.leading, Spacing.medium)
+        // The title on the panel's gutter, as what it holds; ⌄ nearer the edge, its control's own inset making up the rest.
+        .padding(.leading, widthClass.gutter)
         .padding(.trailing, Spacing.small)
         .frame(height: Layout.floatingPanelBar)
     }

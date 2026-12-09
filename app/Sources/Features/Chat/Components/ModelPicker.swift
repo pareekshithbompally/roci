@@ -6,7 +6,7 @@ import UI
 struct ModelPicker: View {
     let model: ChatViewModel
 
-    @Environment(\.compactChat) private var compact
+    @Environment(\.widthClass) private var widthClass
 
     var body: some View {
         // The model's own name; a chat's model no longer offered keeps its id.
@@ -21,7 +21,7 @@ struct ModelPicker: View {
         ) {
             HStack(spacing: Spacing.compact) {
                 if let identity = model.selectedIdentity { LogoTile(identity.logo, size: IconSize.small) }
-                if !compact { Text(title).lineLimit(1) }
+                if widthClass == .regular { Text(title).lineLimit(1) }
             }
         }
         .buttonStyle(.chip)

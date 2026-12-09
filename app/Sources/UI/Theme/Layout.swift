@@ -4,8 +4,8 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings.
     public static let chatColumn: CGFloat = 768
-    /// Below this width a chat lays out as on a phone (a corner panel, a narrow window).
-    public static let compactChat: CGFloat = 560
+    /// Below this width a view is `WidthClass.compact` and lays out as on a phone (a corner panel, a narrow window).
+    public static let compactWidth: CGFloat = 560
     /// A facts popover's width (a reply's details, the context window).
     public static let factsPanelWidth: CGFloat = 300
     /// A destination's column (`DestinationPage`): the chat's, so every screen reads at the same width; grids take the

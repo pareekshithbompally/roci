@@ -69,6 +69,11 @@ light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
   Content rows `sm` (thinking, tools, suggestions): min height 28, callout. Settings rows: min height 44, row-glyph column (tile style), gap 10.
 - **Radius:** small 6 (rows, chips), block 8 (code, tables, tool output), card 12, sheet 16, bubble 18, composer 12.
 - **Layout:** chat column 768, sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
+- **Width class (one rule, in `WidthClass`):** a chat, a list page or a corner panel measures its own width
+  (`measuresWidthClass`): under 560 it is `compact` (lays out as on a phone: controls as icons, text at 0.9, a 20
+  gutter), else `regular` (a 24 gutter). Every margin to a view's edge is its class's `gutter`, never a number of its
+  own; on iOS the class is the system's horizontal size class. Trailing facts on a row (a time, a count) never wrap or
+  shrink, and their digits are even; only the title truncates.
 
 ## 5. Components (`UI/Components`)
 

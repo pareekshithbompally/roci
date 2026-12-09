@@ -42,21 +42,13 @@ public struct ChatView: View {
         self.focusRequest = focusRequest
     }
 
-    /// The chat's own width: below `Layout.compactChat` (a corner panel, a narrow window) it lays out as on a phone: no
-    /// landing, the composer at the bottom, controls as icons, tighter margins.
-    @State private var width: CGFloat = 0
-    private var isCompact: Bool { width > 0 && width < Layout.compactChat }
-    private var isLanding: Bool { !isCompact && model.turns.isEmpty && !model.isLoading }
+    /// The chat's own width class: compact (a corner panel, a narrow window) it lays out as on a phone: no landing, the
+    /// composer at the bottom, controls as icons.
+    @State private var widthClass = WidthClass.regular
+    private var isLanding: Bool { widthClass == .regular && model.turns.isEmpty && !model.isLoading }
 
     public var body: some View {
-        page
-            .environment(\.compactChat, isCompact)
-            .environment(\.textScale, isCompact ? Typography.compactScale : 1)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                width = $0
-            }
+        page.measuresWidthClass($widthClass)
     }
 
     private var page: some View {
@@ -116,7 +108,7 @@ public struct ChatView: View {
                 openSettings: openSettings, voice: voice)
         }
         .frame(maxWidth: Layout.chatColumn)
-        .padding(.horizontal, isCompact ? Spacing.medium : Spacing.large)
+        .padding(.horizontal, widthClass.gutter)
     }
 
     /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while dictation
@@ -179,7 +171,7 @@ public struct ChatView: View {
             }
             .scrollTargetLayout()
             .frame(maxWidth: Layout.chatColumn)
-            .padding(.horizontal, isCompact ? Spacing.medium : Spacing.large)
+            .padding(.horizontal, widthClass.gutter)
             .padding(.vertical, Spacing.large)
             .frame(maxWidth: .infinity)
             .loading(model.isLoading)
@@ -306,7 +298,3 @@ public struct ChatView: View {
     ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
 }
 
-extension EnvironmentValues {
-    /// The chat is narrow (`Layout.compactChat`): its controls drop their words for their icons.
-    @Entry var compactChat = false
-}

@@ -125,7 +125,7 @@ public struct TextStyle: Sendable, Hashable {
 }
 
 extension EnvironmentValues {
-    /// How much text is scaled here: 1, or `Typography.compactScale` in a narrow place.
+    /// How much text is scaled here: 1, or `Typography.compactScale` in a compact place (`WidthClass`).
     @Entry public var textScale: CGFloat = 1
 }
 

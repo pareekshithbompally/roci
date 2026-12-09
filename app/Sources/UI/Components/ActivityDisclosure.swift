@@ -25,9 +25,12 @@ public struct ActivityLabel<Meta: View>: View {
             .truncationMode(.tail)
             .layoutPriority(1)
             Spacer(minLength: 0)
+            // Facts keep their width (only the title truncates), their digits even so a running time doesn't jitter.
             meta
-                .font(Typography.caption)
+                .font(Typography.caption.monospacedDigit())
                 .foregroundStyle(Palette.tertiaryText)
+                .lineLimit(1)
+                .fixedSize()
         }
         .font(Typography.callout)
     }

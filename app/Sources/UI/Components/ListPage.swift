@@ -12,6 +12,7 @@ public struct ListPage<Content: View>: View {
     private let isLoading: Bool
     private let paging: Paging?
     private let content: Content
+    @State private var widthClass = WidthClass.regular
 
     public init(
         count: String, action: PageAction? = nil, filters: [ListFilter] = [], columns: ListColumns,
@@ -33,10 +34,11 @@ public struct ListPage<Content: View>: View {
                 ListPageHeader(count: count, action: action, filters: filters)
                 ListColumnHeader(columns)
             }
-            .padding(.horizontal, Layout.sectionGap)
+            .padding(.horizontal, widthClass.gutter)
             .padding(.top, Spacing.large)
             DestinationPage(width: .full, failure: failure, isLoading: isLoading, paging: paging) { content }
         }
+        .measuresWidthClass($widthClass)
     }
 }
 
