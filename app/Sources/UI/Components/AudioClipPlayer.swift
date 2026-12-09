@@ -11,13 +11,8 @@ public struct AudioClipPlayer: View {
     public var body: some View {
         HStack(spacing: Spacing.medium) {
             PlayerButton.playPause(playback)
-            Slider(
-                value: Binding(get: { playback.position }, set: { playback.seek(to: $0) }),
-                in: 0...max(playback.duration, 1)
-            )
-            .controlSize(.small)
-            .accessibilityLabel(Text("Position"))
-            Text("−" + ClockText.format(playback.duration - playback.position)).modifier(TimeLabel())
+            PlayerScrubber(playback: playback)
+            RemainingTime(playback: playback)
         }
         .disabled(playback.duration == 0)
         .padding(.horizontal, Spacing.medium)

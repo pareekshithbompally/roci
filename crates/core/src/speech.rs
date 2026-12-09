@@ -272,6 +272,20 @@ impl Speech {
 }
 
 /// The voices `engine` can speak in, its default first (a model's are listed before it's downloaded).
+/// The voice `engine` speaks in, as a person names it ("Soprano 1.1 · Lily", a macOS voice); None when unknown.
+pub fn describe_voice(engine: &str, voice: Option<&str>) -> Option<String> {
+    let voices = list_voices(engine).ok().unwrap_or_default();
+    let spoken = voice
+        .and_then(|id| voices.iter().find(|v| v.id == id))
+        .or_else(|| voices.first())
+        .map(|v| v.name.clone());
+    if engine == SYSTEM_VOICES {
+        return spoken;
+    }
+    let model = catalog::find_model_of_kind(engine, Kind::Voice).ok()?.name;
+    Some(spoken.map_or_else(|| model.to_string(), |name| format!("{model} · {name}")))
+}
+
 pub fn list_voices(engine: &str) -> Result<Vec<VoiceOption>> {
     if engine == SYSTEM_VOICES {
         return list_system_voices(LANGUAGE);

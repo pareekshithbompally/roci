@@ -4,7 +4,7 @@ import QuickLook
 import SwiftUI
 import UI
 
-/// The Gallery (docs/plans/gallery.md): images as tiles under their days, recordings as rows; the Kind menu switches.
+/// The Gallery (docs/plans/gallery.md): images as tiles, recordings as rows, under their days; Images | Audio switches.
 public struct GalleryView: View {
     @Bindable var model: GalleryViewModel
     @Environment(\.openDestination) private var openDestination
@@ -16,6 +16,15 @@ public struct GalleryView: View {
 
     public var body: some View {
         content
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker(GalleryCopy.kindLabel, selection: $model.kind) {
+                        ForEach(GalleryKind.allCases, id: \.self) { Text(GalleryCopy.kind($0)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+            }
             .task { await model.load() }
             .quickLookPreview($quickLook)
             .confirmationDialog(
@@ -36,14 +45,6 @@ public struct GalleryView: View {
         }
     }
 
-    private var filters: [ListFilter] {
-        [
-            ListFilter(
-                GalleryCopy.kindLabel, selection: $model.kind,
-                options: GalleryKind.allCases.map { ($0, GalleryCopy.kind($0)) })
-        ]
-    }
-
     private var empty: ListNote {
         let note = GalleryCopy.empty(model.kind)
         return ListNote(note.title, systemImage: "photo.on.rectangle", message: note.message)
@@ -58,7 +59,7 @@ public struct GalleryView: View {
 
     private var images: some View {
         GridPage(
-            count: GalleryCopy.count(model.total, kind: .image), filters: filters, phase: model.phase, empty: empty,
+            count: GalleryCopy.count(model.total, kind: .image), phase: model.phase, empty: empty,
             noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: paging
         ) {
             ForEach(model.days) { day in
@@ -106,9 +107,8 @@ public struct GalleryView: View {
 
     private var recordings: some View {
         ListPage(
-            count: GalleryCopy.count(model.total, kind: .audio), filters: filters, columns: Self.columns,
-            phase: model.phase, empty: empty, noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure,
-            paging: paging
+            count: GalleryCopy.count(model.total, kind: .audio), columns: nil, phase: model.phase, empty: empty,
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: paging
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {
@@ -127,6 +127,9 @@ public struct GalleryView: View {
         .onKeyPress(.return) {
             model.toggleSelected(); return .handled
         }
+        .onKeyPress(.space) {
+            model.playSelected(); return .handled
+        }
         .onKeyPress(.delete) {
             guard let selected = model.selected, selected.deletable else { return .ignored }
             model.deleting = selected
@@ -135,47 +138,42 @@ public struct GalleryView: View {
         .onCopyCommand { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
     }
 
-    /// Words, then length and time.
-    private static let columns = ListColumns(
-        name: GalleryCopy.wordsColumn,
-        columns: [
-            .init(GalleryCopy.lengthColumn, width: Layout.listColumnNarrow, alignment: .trailing),
-            .init(GalleryCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
-        ])
-
-    /// A recording's row; open, it plays in place, with Copy Text and Delete under it.
+    /// A recording: play on the row; a click opens it in place with its player and where it came from.
     private func row(_ item: GalleryItem) -> some View {
-        let isOpen = model.openId == item.id
-        return ColumnRow(
-            item.text ?? GalleryCopy.kind(.audio), columns: Self.columns, isSelected: model.selectedId == item.id,
-            isExpanded: isOpen
+        AudioRow(
+            item.text ?? GalleryCopy.kind(.audio), length: GalleryCopy.length(item),
+            time: item.createdAt.formatted(date: .omitted, time: .shortened), source: GalleryCopy.source(item),
+            playback: model.playback, isLoaded: model.loadedId == item.id, isSelected: model.selectedId == item.id,
+            isOpen: model.openId == item.id, onPlay: { Task { await model.play(item.id) } }
         ) {
-            Text(GalleryCopy.length(item))
-            Text(item.createdAt.formatted(date: .omitted, time: .shortened))
-        } expanded: {
-            VStack(alignment: .leading, spacing: Spacing.medium) {
-                AudioClipPlayer(model.playback).frame(maxWidth: Layout.pageColumn)
-                HStack(spacing: Spacing.medium) {
-                    if let text = item.text { CopyButton(text, help: GalleryCopy.copyText) }
-                    if item.deletable {
-                        IconButton("trash", help: GalleryCopy.delete, tone: .destructive) { model.deleting = item }
-                    }
-                }
-            }
+            RecordingActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
         }
         .onTapGesture { model.toggle(item.id) }
-        .contextMenu {
-            if let text = item.text {
-                Button(GalleryCopy.copyText) { Clipboard.copy(text) }
-            }
-            if let chatId = item.chatId {
-                Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
-            }
-            if item.deletable {
-                Button(GalleryCopy.delete, role: .destructive) { model.deleting = item }
-            }
-        }
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A recording's actions, the same in its ⋯ menu and its context menu: its words, its chat, the file's, then Delete.
+struct RecordingActions: View {
+    let item: GalleryItem
+    let url: URL
+    @Binding var quickLook: URL?
+    let onDelete: () -> Void
+    @Environment(\.openDestination) private var openDestination
+
+    var body: some View {
+        if let text = item.text {
+            Button(GalleryCopy.copyText) { Clipboard.copy(text) }
+        }
+        if let chatId = item.chatId {
+            Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
+        }
+        Divider()
+        FileMenuItems(url: url, quickLook: $quickLook)
+        if item.deletable {
+            Divider()
+            Button(GalleryCopy.deleteEllipsis, role: .destructive, action: onDelete)
+        }
     }
 }
 

@@ -30,6 +30,9 @@ public enum Layout {
     public static let imagePageSide: CGFloat = 1600
     /// The lines an image page's prompt shows under the picture; the rest is in its tooltip.
     public static let imageCaptionLines = 3
+    /// A recording's words in a list (`AudioRow`): closed, and open with its player.
+    public static let audioRowLines = 2
+    public static let audioRowOpenLines = 4
     /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
     public static let listColumnNarrow: CGFloat = 64
     public static let listColumnRegular: CGFloat = 96

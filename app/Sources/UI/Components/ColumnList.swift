@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Rows under their columns' titles in every state (design-system §7); empty or no match is the centred empty view.
 public struct ColumnList<Rows: View>: View {
-    private let columns: ListColumns
+    /// Its columns' titles; nil for rows that carry their own facts (recordings): no titles over them.
+    private let columns: ListColumns?
     private let width: PageWidth
     private let phase: ListPhase
     private let empty: ListNote
@@ -14,7 +15,7 @@ public struct ColumnList<Rows: View>: View {
 
     /// `width`: the whole page (list screen) or the page column (item page); `failure` over the rows; `paging` pages.
     public init(
-        columns: ListColumns, width: PageWidth = .full, phase: ListPhase, empty: ListNote,
+        columns: ListColumns?, width: PageWidth = .full, phase: ListPhase, empty: ListNote,
         noMatch: ListNote, failure: String? = nil, paging: Paging? = nil, @ViewBuilder rows: () -> Rows
     ) {
         self.columns = columns
@@ -47,9 +48,9 @@ public struct ColumnList<Rows: View>: View {
 
     /// The columns' titles: across the page, or in the page column.
     @ViewBuilder private var header: some View {
-        if width == .full {
+        if let columns, width == .full {
             ListColumnHeader(columns).padding(.horizontal, widthClass.gutter).padding(.top, Spacing.large)
-        } else {
+        } else if let columns {
             ListColumnHeader(columns).pageColumn().padding(.top, Spacing.large)
         }
     }

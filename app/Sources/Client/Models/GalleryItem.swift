@@ -36,6 +36,10 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
     /// The model that made an image, named as Default Models names it.
     public var model: ModelCredit?
     public var text: String?
+    /// The voice audio was spoken in ("Soprano 1.1 · Lily").
+    public var voice: String?
+    /// The title of the chat it came from.
+    public var chatTitle: String?
 
     public init(
         id: String,
@@ -48,7 +52,9 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         deletable: Bool = false,
         image: ImageFacts? = nil,
         model: ModelCredit? = nil,
-        text: String? = nil
+        text: String? = nil,
+        voice: String? = nil,
+        chatTitle: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -61,6 +67,8 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         self.image = image
         self.model = model
         self.text = text
+        self.voice = voice
+        self.chatTitle = chatTitle
     }
 
     /// Where the list resumes after this item.

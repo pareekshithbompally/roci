@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import UI
 
 /// Every word the Gallery shows.
 enum GalleryCopy {
@@ -13,15 +14,11 @@ enum GalleryCopy {
     static let share = String(localized: "Share…")
     static let more = String(localized: "More")
     static let delete = String(localized: "Delete")
+    static let deleteEllipsis = String(localized: "Delete…")
     static let deleteQuestion = String(localized: "Delete this recording?")
     static let deleteMessage = String(localized: "Its audio is deleted from this Mac.")
 
-    /// The list's columns (Audio).
-    static let wordsColumn = String(localized: "Words")
-    static let lengthColumn = String(localized: "Length")
-    static let timeColumn = String(localized: "Time")
-
-    /// A folder's name in the Kind menu.
+    /// A folder's name on the toolbar's Images | Audio switch.
     static func kind(_ kind: GalleryKind) -> String {
         switch kind {
         case .image: String(localized: "Images")
@@ -54,6 +51,12 @@ enum GalleryCopy {
     static func length(_ item: GalleryItem) -> String {
         guard let seconds = item.durationSeconds.map({ Int($0.rounded()) }) else { return "" }
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// Where a recording came from: "From “Launch checklist” · Soprano 1.1"; nil when nothing is known.
+    static func source(_ item: GalleryItem) -> String? {
+        let parts = [item.chatTitle.map { String(localized: "From “\($0)”") }, item.voice].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: MenuOption.factSeparator)
     }
 
     /// An image's facts under its prompt ("16:9 · Wed 9 Dec, 14:02").

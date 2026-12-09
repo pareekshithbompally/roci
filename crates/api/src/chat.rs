@@ -24,7 +24,7 @@ use roci_ai::providers::{
     get_web_search_tools, make_chat_settings, resolve_chat_model,
 };
 use roci_ai::structured::find_context_tokens;
-use roci_ai::tools::generate_audio::{AudioGenerator, GENERATE_AUDIO_TOOL, GenerateAudioTool};
+use roci_ai::tools::generate_audio::{AudioGenerator, GENERATE_AUDIO_TOOL, GenerateAudioTool, RenderedSpeech};
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
 use roci_ai::tools::show::ShowTool;
 use roci_ai::tools::suggest_memory::{SuggestMemoryTool, list_memory_lines};
@@ -453,7 +453,7 @@ impl ImageGenerator for ImageBridge {
 struct AudioBridge(Backend);
 
 impl AudioGenerator for AudioBridge {
-    fn generate_audio<'a>(&'a self, text: &'a str) -> futures::future::BoxFuture<'a, roci_ai::Result<Vec<u8>>> {
+    fn generate_audio<'a>(&'a self, text: &'a str) -> futures::future::BoxFuture<'a, roci_ai::Result<RenderedSpeech>> {
         Box::pin(async move {
             self.0
                 .render_read_aloud(text)

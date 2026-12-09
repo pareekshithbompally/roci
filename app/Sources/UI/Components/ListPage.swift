@@ -7,7 +7,7 @@ public struct ListPage<Rows: View>: View {
     private let list: ColumnList<Rows>
 
     public init(
-        count: String, filters: [ListFilter] = [], columns: ListColumns, phase: ListPhase, empty: ListNote,
+        count: String, filters: [ListFilter] = [], columns: ListColumns?, phase: ListPhase, empty: ListNote,
         noMatch: ListNote, failure: String? = nil, paging: Paging? = nil, @ViewBuilder rows: () -> Rows
     ) {
         self.count = count

@@ -22,9 +22,16 @@ const AUDIO_TIMEOUT: Duration = Duration::from_secs(180);
 
 const DESCRIPTION: &str = "Create an audio file of spoken words, only when the user asks for audio, a recording or a voice version. Write exactly the words to speak, as plain sentences (no markdown). It plays in the chat on its own, so add at most one short line.";
 
-/// Speaks text into a WAV file's bytes with the Read Aloud engine and voice chosen in Settings; api passes it in.
+/// Text spoken into a WAV file's bytes, and the voice that spoke it ("Soprano 1.1 · Lily").
+#[derive(Debug, Clone, PartialEq)]
+pub struct RenderedSpeech {
+    pub wav: Vec<u8>,
+    pub voice: Option<String>,
+}
+
+/// Speaks text with the Read Aloud engine and voice chosen in Settings; api passes it in.
 pub trait AudioGenerator: Send + Sync {
-    fn generate_audio<'a>(&'a self, text: &'a str) -> BoxFuture<'a, Result<Vec<u8>>>;
+    fn generate_audio<'a>(&'a self, text: &'a str) -> BoxFuture<'a, Result<RenderedSpeech>>;
 }
 
 /// The tool for one chat: speaks, then saves the audio as the chat's file.
@@ -70,15 +77,16 @@ impl AgentTool for GenerateAudioTool {
                 return Ok(bad);
             }
             let text: String = text.unwrap_or_default().chars().take(MAX_CHARS).collect();
-            let wav = self.generator.generate_audio(&text).await?;
-            let duration = measure_wav_seconds(&wav);
+            let spoken = self.generator.generate_audio(&text).await?;
+            let duration = measure_wav_seconds(&spoken.wav);
             let media = NewMedia {
                 kind: MediaKind::Audio,
-                bytes: &wav,
+                bytes: &spoken.wav,
                 media_type: WAV_MEDIA_TYPE,
                 duration_seconds: duration,
                 meta: serde_json::to_string(&AudioFacts {
                     text: Some(text.clone()),
+                    voice: spoken.voice,
                 })?,
             };
             let saved = save_media_asset(&self.store, media, text).await?;

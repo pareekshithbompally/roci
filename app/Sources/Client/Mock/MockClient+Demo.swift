@@ -58,9 +58,10 @@ extension MockClient {
                     provider: "gemini", providerTitle: "Gemini", model: "imagen-4", label: "Imagen 4"))
         }
         state.gallery["speech-1"] = GalleryItem(
-            id: "speech-1", kind: .audio, path: "assets/speech-1.wav", durationSeconds: 42,
-            createdAt: now.addingTimeInterval(-hour), deletable: true,
-            text: "The docs are still open; the beta ships Friday.")
+            id: "speech-1", kind: .audio, path: "assets/speech-1.wav",
+            chatId: "chat-launch", durationSeconds: 42, createdAt: now.addingTimeInterval(-hour), deletable: true,
+            text: "The docs are still open; the beta ships Friday.", voice: "Soprano 1.1", chatTitle: "Launch checklist"
+        )
         state.integrations[.calendar] = IntegrationSetting(enabled: true)
         state.upcoming = demoWeek(now: now)
         state.providerSettings.providers = [

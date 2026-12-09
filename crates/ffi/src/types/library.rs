@@ -65,7 +65,11 @@ pub struct GalleryItem {
     pub image: Option<ImageFacts>,
     /// The model that made an image.
     pub model: Option<ModelCredit>,
+    /// Audio's words, and the voice it was spoken in.
     pub text: Option<String>,
+    pub voice: Option<String>,
+    /// The title of the chat it came from.
+    pub chat_title: Option<String>,
 }
 
 impl From<roci_api::GalleryEntry> for GalleryItem {
@@ -83,6 +87,8 @@ impl From<roci_api::GalleryEntry> for GalleryItem {
             image: item.image.map(Into::into),
             model: entry.model.map(Into::into),
             text: item.text,
+            voice: item.voice,
+            chat_title: item.chat_title,
         }
     }
 }

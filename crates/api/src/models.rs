@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use roci_core::library::assets::SPEECH_KIND;
+use roci_ai::tools::generate_audio::RenderedSpeech;
 use roci_core::library::gallery::AudioFacts;
 use roci_core::library::{NewFile, save_file};
 use roci_core::models::ModelId;
@@ -212,23 +213,26 @@ impl Backend {
             .await?)
     }
 
-    /// Text spoken into a WAV file's bytes in the read-aloud engine and voice, without playing it.
-    pub(crate) async fn render_read_aloud(&self, text: &str) -> ApiResult<Vec<u8>> {
+    /// Text spoken in the read-aloud engine and voice, without playing it, with the voice's name.
+    pub(crate) async fn render_read_aloud(&self, text: &str) -> ApiResult<RenderedSpeech> {
         let ReadAloud { engine, voice } = self.read_read_aloud().await?;
-        Ok(self.inner.speech.render_speech(text, engine.as_stored(), voice).await?)
+        let named = speech::describe_voice(engine.as_stored(), voice.as_deref());
+        let wav = self.inner.speech.render_speech(text, engine.as_stored(), voice).await?;
+        Ok(RenderedSpeech { wav, voice: named })
     }
 
     /// Save audio: a reply spoken in the read-aloud voice, kept in Gallery › Audio; returns its app path.
     pub async fn save_speech(&self, text: String) -> ApiResult<String> {
-        let wav = self.render_read_aloud(&text).await?;
+        let spoken = self.render_read_aloud(&text).await?;
         let file = NewFile {
             kind: SPEECH_KIND,
-            bytes: &wav,
+            bytes: &spoken.wav,
             media_type: WAV_MEDIA_TYPE,
-            duration_seconds: measure_wav_seconds(&wav),
+            duration_seconds: measure_wav_seconds(&spoken.wav),
             // Its words as spoken (the reply's Markdown without its marks), for its row.
             meta: serde_json::to_string(&AudioFacts {
                 text: Some(speech::text::to_speakable_text(&text)),
+                voice: spoken.voice,
             })
             .map_err(roci_core::Error::from)?,
             kept: true,

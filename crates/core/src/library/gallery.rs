@@ -41,6 +41,8 @@ pub struct ImageFacts {
 #[serde(default)]
 pub struct AudioFacts {
     pub text: Option<String>,
+    /// The voice it was spoken in ("Soprano 1.1 · Lily"), as `speech::describe_voice` names it.
+    pub voice: Option<String>,
 }
 
 /// One Gallery item: its file, preview, chat and facts; `deletable` when kept (a chat's goes with its chat).
@@ -56,8 +58,11 @@ pub struct GalleryItem {
     pub deletable: bool,
     /// An image's prompt, model and aspect ratio; None for audio, or an image whose meta can't be read.
     pub image: Option<ImageFacts>,
-    /// Audio's words.
+    /// Audio's words, and the voice it was spoken in.
     pub text: Option<String>,
+    pub voice: Option<String>,
+    /// The title of the chat it came from.
+    pub chat_title: Option<String>,
 }
 
 impl GalleryItem {
@@ -70,12 +75,12 @@ impl GalleryItem {
         } else {
             GalleryKind::Audio
         };
-        let (image, text) = match kind {
-            GalleryKind::Image => (meta.and_then(|m| serde_json::from_str(m).ok()), None),
+        let (image, audio) = match kind {
+            GalleryKind::Image => (meta.and_then(|m| serde_json::from_str(m).ok()), AudioFacts::default()),
             GalleryKind::Audio => (
                 None,
                 meta.and_then(|m| serde_json::from_str::<AudioFacts>(m).ok())
-                    .and_then(|facts| facts.text),
+                    .unwrap_or_default(),
             ),
         };
         Ok(Self {
@@ -87,13 +92,18 @@ impl GalleryItem {
             duration_seconds: row.get(5)?,
             created_at: row.get(6)?,
             deletable: row.get(8)?,
+            chat_title: row.get(9)?,
             image,
-            text,
+            text: audio.text,
+            voice: audio.voice,
         })
     }
 }
 
-const COLUMNS: &str = "id, kind, path, preview_path, chat_id, duration_seconds, created_at, meta, kept";
+/// An item's columns, with its chat's title (`a`: the asset, `c`: its chat).
+const COLUMNS: &str =
+    "a.id, a.kind, a.path, a.preview_path, a.chat_id, a.duration_seconds, a.created_at, a.meta, a.kept, c.title";
+const FROM: &str = "assets a LEFT JOIN chats c ON c.id = a.chat_id";
 
 /// One page of a folder, newest first, after `before` (the last item of the page before).
 pub fn list_gallery(
@@ -106,8 +116,9 @@ pub fn list_gallery(
     let kinds = serde_json::to_string(kind.asset_kinds())?;
     let rows = conn
         .prepare(&format!(
-            "SELECT {COLUMNS} FROM assets WHERE kind IN (SELECT value FROM json_each(?1))
-             AND (created_at < ?2 OR (created_at = ?2 AND id < ?3)) ORDER BY created_at DESC, id DESC LIMIT ?4"
+            "SELECT {COLUMNS} FROM {FROM} WHERE a.kind IN (SELECT value FROM json_each(?1))
+             AND (a.created_at < ?2 OR (a.created_at = ?2 AND a.id < ?3))
+             ORDER BY a.created_at DESC, a.id DESC LIMIT ?4"
         ))?
         .query_map(rusqlite::params![kinds, at, id, limit], GalleryItem::read)?
         .collect::<rusqlite::Result<_>>()?;
@@ -129,7 +140,7 @@ pub fn get_gallery_item(conn: &Connection, path: &str) -> Result<Option<GalleryI
     let kinds = serde_json::to_string(&[IMAGE_KIND, AUDIO_KIND, SPEECH_KIND])?;
     Ok(conn
         .query_row(
-            &format!("SELECT {COLUMNS} FROM assets WHERE path = ?1 AND kind IN (SELECT value FROM json_each(?2))"),
+            &format!("SELECT {COLUMNS} FROM {FROM} WHERE a.path = ?1 AND a.kind IN (SELECT value FROM json_each(?2))"),
             rusqlite::params![path, kinds],
             GalleryItem::read,
         )
@@ -149,7 +160,9 @@ mod tests {
             r#"INSERT INTO assets (id, kind, path, meta, created_at) VALUES
                  ('i1', 'image', 'assets/i1.png', '{"prompt":"a lighthouse","provider":"gemini","model":"imagen-4","aspectRatio":"16:9"}', 2),
                  ('i2', 'image', 'assets/i2.png', 'not json', 1),
-                 ('a1', 'audio', 'assets/a1.wav', '{"text":"made"}', 4);
+                 ('a1', 'audio', 'assets/a1.wav', '{"text":"made","voice":"Soprano 1.1"}', 4);
+               INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c1', 'Kotlin', 0, 0);
+               UPDATE assets SET chat_id = 'c1' WHERE id = 'a1';
                INSERT INTO assets (id, kind, path, meta, created_at, kept) VALUES
                  ('s1', 'speech', 'assets/s1.wav', '{"text":"hello"}', 3, 1);"#,
         )
@@ -174,6 +187,11 @@ mod tests {
             "a chat's audio goes with its chat; saved speech is deletable"
         );
         assert_eq!(count_gallery(&conn, GalleryKind::Audio).unwrap(), 2);
+        assert_eq!(
+            (audio[0].voice.as_deref(), audio[0].chat_title.as_deref()),
+            (Some("Soprano 1.1"), Some("Kotlin")),
+            "audio names its voice and the chat it came from"
+        );
 
         let cursor = ItemCursor {
             at: images[0].created_at,

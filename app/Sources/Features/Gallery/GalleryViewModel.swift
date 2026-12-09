@@ -19,6 +19,7 @@ public final class GalleryViewModel {
             selectedId = nil
             openId = nil
             items = []
+            Task { await load(nil) }
             hasLoaded = false
             Task { await reload() }
         }
@@ -44,8 +45,9 @@ public final class GalleryViewModel {
     private var listening: Task<Void, Never>?
     /// Items opened that the loaded folder doesn't hold, by path.
     private var found: [String: GalleryItem] = [:]
-    /// The recording open in place plays here.
+    /// The one player: the recording it holds (playing or paused) shows its pause button and progress.
     public let playback = AudioPlayback()
+    public private(set) var loadedId: String?
 
     public init(client: any BackendClient) {
         self.client = client
@@ -143,10 +145,29 @@ public final class GalleryViewModel {
         setOpen(openId == id ? nil : id)
     }
 
-    /// Opens `id` in place (nil closes), its audio loaded to play.
+    /// Opens `id` in place (nil closes), its recording loaded so its controls work; closing keeps what plays.
     private func setOpen(_ id: String?) {
         openId = id
-        Task { await playback.load(id.flatMap(item(id:)).map(fileURL)) }
+        if let id, loadedId != id { Task { await load(id) } }
+    }
+
+    /// The row's play button: the loaded recording plays or pauses; another loads and starts.
+    public func play(_ id: String) async {
+        selectedId = id
+        if loadedId != id { await load(id) }
+        playback.toggle()
+    }
+
+    /// Space: plays or pauses the selected recording.
+    public func playSelected() {
+        guard let selectedId else { return }
+        Task { await play(selectedId) }
+    }
+
+    /// Puts `id`'s recording in the player (nil empties it).
+    private func load(_ id: String?) async {
+        loadedId = id
+        await playback.load(id.flatMap(item(id:)).map(fileURL))
     }
 
     /// Return on a recording: opens the selected one, or closes it.
@@ -182,10 +203,8 @@ public final class GalleryViewModel {
         deleting = nil
         items.removeAll { $0.id == item.id }
         total = max(total - 1, 0)
-        if openId == item.id {
-            openId = nil
-            await playback.load(nil)
-        }
+        if openId == item.id { openId = nil }
+        if loadedId == item.id { await load(nil) }
         if selectedId == item.id { selectedId = nil }
         do {
             try await client.deleteAsset(id: item.id)
