@@ -297,4 +297,3 @@ public struct ChatView: View {
 #Preview("Chat: landing", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
     ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
 }
-
