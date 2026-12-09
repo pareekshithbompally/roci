@@ -73,4 +73,7 @@ public enum LocalModelKind: Sendable, Hashable, CaseIterable {
     /// Search's reranker (Refine results).
     case reranker
     case chat
+
+    /// Search's models: downloaded together, shown together.
+    public static let search: [LocalModelKind] = [.embedding, .reranker]
 }

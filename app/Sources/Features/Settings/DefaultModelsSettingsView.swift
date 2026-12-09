@@ -161,20 +161,19 @@ struct DefaultModelsSettingsView: View {
         }
     }
 
-    /// Search's models as one item (the embedding model and the reranker download together, named in the footer), and
-    /// Refine results, which runs the reranker on each document search once both are here.
+    /// Search's models as one item: the embedding model and the reranker download together, named in the footer
+    /// (General › Search turns the reranker on).
     @ViewBuilder private var searchSection: some View {
-        let models = onDevice.models(.embedding, .reranker)
+        let models = onDevice.models(of: LocalModelKind.search)
         if !models.isEmpty {
             let names = models.map(\.name).formatted(.list(type: .and))
-            let ready = models.allSatisfy(\.installed)
             SettingsSection(
                 String(localized: "Search"),
                 footer: String(
                     localized: "\(names), on this device: one finds passages by meaning, the other orders them.")
             ) {
                 SettingsRow(String(localized: "Search models")) {
-                    if ready {
+                    if models.allSatisfy(\.installed) {
                         SettingsValue(String(localized: "Downloaded"))
                     } else if onDevice.isDownloading(models) {
                         DownloadProgress(
@@ -185,20 +184,6 @@ struct DefaultModelsSettingsView: View {
                             "arrow.down.circle", help: String(localized: "Download search models"), tone: .accent
                         ) { Task { await onDevice.download(models) } }
                     }
-                }
-            }
-            SettingsSection(
-                footer: String(
-                    localized:
-                        "Runs one more model on each document search, so the passage that answers comes first more often; each search takes a second or two longer."
-                )
-            ) {
-                SettingsRow(String(localized: "Refine results")) {
-                    Toggle(
-                        String(localized: "Refine results"), isOn: .saving(model.refineSearch, model.setRefineSearch)
-                    )
-                    .settingsSwitch()
-                    .disabled(!ready)
                 }
             }
         }

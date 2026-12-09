@@ -14,7 +14,7 @@ public struct SettingsPaneView: View {
     @ViewBuilder public var body: some View {
         let header = model.pane.header(appName: model.appName)
         switch model.pane {
-        case .general: GeneralSettingsView(model: model.general, header: header)
+        case .general: GeneralSettingsView(model: model.general, onDevice: model.onDevice, header: header)
         case .providers:
             ProvidersSettingsView(model: model.providers, onDevice: model.onDevice, header: header) {
                 model.path.append($0)

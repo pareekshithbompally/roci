@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use roci_api::types::{DefaultModelsChange, ItemKind, MatchReport, SourceState, assess_match};
+use roci_api::types::{GeneralChange, ItemKind, MatchReport, SourceState, assess_match};
 use roci_api::{ApiError, Backend};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -262,9 +262,7 @@ pub async fn run_retrieval(backend: &Backend, data: &Path, suite: &Path, refine:
         .map_err(|e| ApiError::new("io", e.to_string()))?
         .count();
     wait_until_indexed(backend, documents).await?;
-    backend
-        .update_default_models(DefaultModelsChange::SetRefineSearch(refine))
-        .await?;
+    backend.update_general(GeneralChange::SetRefineSearch(refine)).await?;
     let mut report = serde_json::Map::new();
     report.insert("documents".into(), json!(documents));
     for (form, text_of) in [("questions", ask_of as fn(&Query) -> &str), ("keywords", keywords_of)] {

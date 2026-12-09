@@ -25,6 +25,7 @@ public final class GeneralSettingsViewModel {
     /// Imports processed at once (1 is one at a time).
     public var importsAtOnce: Int { settings.importsAtOnce }
     public var maxImportsAtOnce: Int { settings.maxImportsAtOnce }
+    public var refineSearch: Bool { settings.refineSearch }
 
     public func load() async {
         await saving.load { settings = try await client.getGeneral() }
@@ -53,6 +54,11 @@ public final class GeneralSettingsViewModel {
     public func setImportsAtOnce(_ count: Int) async {
         settings.importsAtOnce = count
         await save(.setImportsAtOnce(count))
+    }
+
+    public func setRefineSearch(_ on: Bool) async {
+        settings.refineSearch = on
+        await save(.setRefineSearch(on))
     }
 
     /// A failed save shows its failure and puts the saved values back (the control never shows what wasn't saved).

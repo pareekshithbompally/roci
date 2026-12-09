@@ -1392,6 +1392,9 @@ public final class MockClient: BackendClient {
             case .setImportsAtOnce(let count):
                 state.general.importsAtOnce = count
                 return .jobProcessing
+            case .setRefineSearch(let on):
+                state.general.refineSearch = on
+                return .refineSearch
             }
         }
         send(.settingChanged(key))
@@ -1430,9 +1433,6 @@ public final class MockClient: BackendClient {
             case .setFollowUps(let on):
                 state.defaultModels.followUps = on
                 return .followUps
-            case .setRefineSearch(let on):
-                state.defaultModels.refineSearch = on
-                return .refineSearch
             case .setChatTool, .setMcpTools:
                 return .chatTools
             }

@@ -50,6 +50,7 @@ pub struct GeneralSettings {
     pub imports_at_once: u32,
     /// The most `imports_at_once` may be.
     pub max_imports_at_once: u32,
+    pub refine_search: bool,
 }
 
 impl From<general::GeneralSettings> for GeneralSettings {
@@ -61,6 +62,7 @@ impl From<general::GeneralSettings> for GeneralSettings {
             transcribe: settings.transcribe.into(),
             imports_at_once: settings.imports_at_once(),
             max_imports_at_once: general::MAX_IMPORTS_AT_ONCE,
+            refine_search: settings.refine_search,
         }
     }
 }
@@ -84,6 +86,9 @@ pub enum GeneralChange {
     SetImportsAtOnce {
         count: u32,
     },
+    SetRefineSearch {
+        on: bool,
+    },
 }
 
 impl From<GeneralChange> for general::GeneralChange {
@@ -94,6 +99,7 @@ impl From<GeneralChange> for general::GeneralChange {
             GeneralChange::SetCaptureSource { source } => Self::SetCaptureSource(source.into()),
             GeneralChange::SetTranscribe { when } => Self::SetTranscribe(when.into()),
             GeneralChange::SetImportsAtOnce { count } => Self::SetImportsAtOnce(count),
+            GeneralChange::SetRefineSearch { on } => Self::SetRefineSearch(on),
         }
     }
 }
@@ -244,7 +250,6 @@ pub struct DefaultModels {
     pub read_aloud: ReadAloud,
     pub chat_titles: bool,
     pub follow_ups: bool,
-    pub refine_search: bool,
     pub chat_tools: ChatTools,
 }
 
@@ -258,7 +263,6 @@ impl From<default_models::DefaultModels> for DefaultModels {
             read_aloud: models.read_aloud.into(),
             chat_titles: models.chat_titles,
             follow_ups: models.follow_ups,
-            refine_search: models.refine_search,
             chat_tools: models.chat_tools.into(),
         }
     }
@@ -294,9 +298,6 @@ pub enum DefaultModelsChange {
     SetFollowUps {
         on: bool,
     },
-    SetRefineSearch {
-        on: bool,
-    },
     SetChatTool {
         tool: ChatTool,
         on: bool,
@@ -318,7 +319,6 @@ impl From<DefaultModelsChange> for default_models::DefaultModelsChange {
             DefaultModelsChange::SetReadAloudVoice { voice } => Self::SetReadAloudVoice(voice),
             DefaultModelsChange::SetChatTitles { on } => Self::SetChatTitles(on),
             DefaultModelsChange::SetFollowUps { on } => Self::SetFollowUps(on),
-            DefaultModelsChange::SetRefineSearch { on } => Self::SetRefineSearch(on),
             DefaultModelsChange::SetChatTool { tool, on } => Self::SetChatTool { tool: tool.into(), on },
             DefaultModelsChange::SetMcpTools { keys, on } => Self::SetMcpTools { keys, on },
         }

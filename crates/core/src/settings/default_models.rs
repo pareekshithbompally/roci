@@ -118,8 +118,6 @@ pub struct DefaultModels {
     pub read_aloud: ReadAloud,
     pub chat_titles: bool,
     pub follow_ups: bool,
-    /// Document search reorders its passages with the reranker (off unless turned on: it runs one more model).
-    pub refine_search: bool,
     pub chat_tools: ChatTools,
 }
 
@@ -137,7 +135,6 @@ pub enum DefaultModelsChange {
     SetReadAloudVoice(Option<String>),
     SetChatTitles(bool),
     SetFollowUps(bool),
-    SetRefineSearch(bool),
     SetChatTool {
         tool: ChatTool,
         on: bool,
@@ -167,7 +164,6 @@ impl DefaultModelsChange {
             DefaultModelsChange::SetReadAloudVoice(voice) => vec![Patch::set(SettingKey::ReadAloudVoice, voice)],
             DefaultModelsChange::SetChatTitles(on) => vec![Patch::set(SettingKey::ChatTitles, on)],
             DefaultModelsChange::SetFollowUps(on) => vec![Patch::set(SettingKey::FollowUps, on)],
-            DefaultModelsChange::SetRefineSearch(on) => vec![Patch::set(SettingKey::RefineSearch, on)],
             DefaultModelsChange::SetChatTool { tool, on } => {
                 vec![Patch::set_at(SettingKey::ChatTools, &[tool.stored_field()], on)]
             }
@@ -215,7 +211,6 @@ pub fn read_default_models(settings: &SettingValues) -> DefaultModels {
         read_aloud: read_read_aloud(settings),
         chat_titles: on_unless_off(SettingKey::ChatTitles),
         follow_ups: on_unless_off(SettingKey::FollowUps),
-        refine_search: read_scalar::<bool>(get_value(settings, SettingKey::RefineSearch)).unwrap_or(false),
         chat_tools: read_object(get_value(settings, SettingKey::ChatTools)),
     }
 }

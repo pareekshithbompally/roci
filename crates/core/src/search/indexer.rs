@@ -29,7 +29,7 @@ use crate::library::DocumentReader;
 use crate::library::assets::is_plain_text;
 use crate::models::gpu::Priority;
 use crate::sessions::items::ItemKind;
-use crate::settings::default_models::read_default_models;
+use crate::settings::general::read_general;
 use crate::settings::read_settings;
 use crate::store::Store;
 use crate::{Error, Result, now_ms};
@@ -582,7 +582,7 @@ impl Indexer {
     async fn find_reranker(&self) -> Option<Arc<dyn Reranker>> {
         let reranker = self.context.reranker.clone().filter(|r| r.is_installed())?;
         let settings = read_settings(&self.context.store).await.ok()?;
-        read_default_models(&settings).refine_search.then_some(reranker)
+        read_general(&settings).refine_search.then_some(reranker)
     }
 
     /// A document's text, page by page, read from its file: what reading a document and sending it whole take.

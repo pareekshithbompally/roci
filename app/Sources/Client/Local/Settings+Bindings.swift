@@ -29,7 +29,8 @@ extension GeneralSettings {
             captureSource: CaptureSource(value.captureSource),
             transcribe: Transcribe(value.transcribe),
             importsAtOnce: Int(value.importsAtOnce),
-            maxImportsAtOnce: Int(value.maxImportsAtOnce)
+            maxImportsAtOnce: Int(value.maxImportsAtOnce),
+            refineSearch: value.refineSearch
         )
     }
 }
@@ -42,6 +43,7 @@ extension GeneralChange {
         case .setCaptureSource(let source): .setCaptureSource(source: source.bindings)
         case .setTranscribe(let when): .setTranscribe(when: when.bindings)
         case .setImportsAtOnce(let count): .setImportsAtOnce(count: UInt32(clamping: count))
+        case .setRefineSearch(let on): .setRefineSearch(on: on)
         }
     }
 }
@@ -105,7 +107,6 @@ extension DefaultModels {
         readAloud = ReadAloud(engine: ReadAloudEngine(value.readAloud.engine), voice: value.readAloud.voice)
         chatTitles = value.chatTitles
         followUps = value.followUps
-        refineSearch = value.refineSearch
         chatTools.meetingTools = value.chatTools.meetingTools
         chatTools.imageGeneration = value.chatTools.imageGeneration
         chatTools.resultViews = value.chatTools.resultViews
@@ -125,7 +126,6 @@ extension DefaultModelsChange {
         case .setReadAloudVoice(let voice): .setReadAloudVoice(voice: voice)
         case .setChatTitles(let on): .setChatTitles(on: on)
         case .setFollowUps(let on): .setFollowUps(on: on)
-        case .setRefineSearch(let on): .setRefineSearch(on: on)
         case .setChatTool(let tool, let on): .setChatTool(tool: tool.bindings, on: on)
         case .setMcpTools(let keys, let on): .setMcpTools(keys: keys, on: on)
         }

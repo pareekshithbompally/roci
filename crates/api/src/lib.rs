@@ -106,6 +106,7 @@ pub mod types {
     pub use roci_core::search::{MatchReport, MatchStrength, SearchHit, SourceState, assess_match};
     pub use roci_core::sessions::items::{ItemFilter, ItemKind};
     pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
+    pub use roci_core::settings::general::GeneralChange;
     pub use roci_core::settings::providers::ProviderUpsertInput;
     pub use roci_core::transcription::dictation_session::{
         DictationEnding, DictationFailure, DictationIntent, DictationLevels, DictationSnapshot, DictationStart,

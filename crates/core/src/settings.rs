@@ -292,6 +292,7 @@ mod tests {
         let cases: Vec<(GeneralChange, &[&str])> = vec![
             (GeneralChange::SetHideToolCalls(true), &["hideToolCalls"]),
             (GeneralChange::SetShowModelAvatars(true), &["showModelAvatars"]),
+            (GeneralChange::SetRefineSearch(true), &["refineSearch"]),
             (
                 GeneralChange::SetCaptureSource(CaptureSource::Microphone),
                 &["defaultAudioSource"],
@@ -348,7 +349,6 @@ mod tests {
             (DefaultModelsChange::SetReadAloudVoice(None), &["readAloudVoice"]),
             (DefaultModelsChange::SetChatTitles(false), &["chatTitles"]),
             (DefaultModelsChange::SetFollowUps(false), &["followUps"]),
-            (DefaultModelsChange::SetRefineSearch(true), &["refineSearch"]),
             (
                 DefaultModelsChange::SetChatTool {
                     tool: ChatTool::WebSearch,

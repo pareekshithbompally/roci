@@ -30,10 +30,10 @@ struct OnDeviceView: View {
                 }
             }
             if model.hasEngine {
-                modelSection(String(localized: "Chat"), kinds: .chat)
-                modelSection(String(localized: "Transcription"), kinds: .speech)
-                modelSection(String(localized: "Speech"), kinds: .voice)
-                modelSection(String(localized: "Search"), kinds: .embedding, .reranker)
+                modelSection(String(localized: "Chat"), kinds: [.chat])
+                modelSection(String(localized: "Transcription"), kinds: [.speech])
+                modelSection(String(localized: "Speech"), kinds: [.voice])
+                modelSection(String(localized: "Search"), kinds: LocalModelKind.search)
                 directorySection
                 memorySection
             }
@@ -65,7 +65,7 @@ struct OnDeviceView: View {
         return [base, note].compactMap(\.self).joined(separator: " ")
     }
 
-    @ViewBuilder private func modelSection(_ title: String, kinds: LocalModelKind...) -> some View {
+    @ViewBuilder private func modelSection(_ title: String, kinds: [LocalModelKind]) -> some View {
         let models = model.models(of: kinds)
         if !models.isEmpty {
             SettingsSection(title) {

@@ -18,11 +18,13 @@ public struct GeneralSettings: Sendable, Hashable {
     /// Imports processed at once (1 is one at a time).
     public var importsAtOnce: Int
     public var maxImportsAtOnce: Int
+    /// Document search reorders its passages with the reranker: one more model, a little slower.
+    public var refineSearch: Bool
 
     public init(
         hideToolCalls: Bool = false, showModelAvatars: Bool = false,
         captureSource: CaptureSource = .systemAndMicrophone, transcribe: Transcribe = .after, importsAtOnce: Int = 1,
-        maxImportsAtOnce: Int = 5
+        maxImportsAtOnce: Int = 5, refineSearch: Bool = false
     ) {
         self.hideToolCalls = hideToolCalls
         self.showModelAvatars = showModelAvatars
@@ -30,6 +32,7 @@ public struct GeneralSettings: Sendable, Hashable {
         self.transcribe = transcribe
         self.importsAtOnce = importsAtOnce
         self.maxImportsAtOnce = maxImportsAtOnce
+        self.refineSearch = refineSearch
     }
 }
 
@@ -38,6 +41,7 @@ public enum GeneralChange: Sendable, Hashable {
     case setShowModelAvatars(Bool)
     case setCaptureSource(CaptureSource)
     case setTranscribe(Transcribe)
+    case setRefineSearch(Bool)
     case setImportsAtOnce(Int)
 }
 
@@ -99,8 +103,6 @@ public struct DefaultModels: Sendable, Hashable {
     public var readAloud = ReadAloud()
     public var chatTitles = true
     public var followUps = true
-    /// Document search reorders its passages with the reranker: one more model, a little slower.
-    public var refineSearch = false
     public var chatTools = ChatTools()
 
     public init() {}
@@ -115,7 +117,6 @@ public enum DefaultModelsChange: Sendable, Hashable {
     case setReadAloudVoice(String?)
     case setChatTitles(Bool)
     case setFollowUps(Bool)
-    case setRefineSearch(Bool)
     case setChatTool(ChatTool, on: Bool)
     /// MCP tools switched on or off together: one tool, or a whole server.
     case setMcpTools(keys: [String], on: Bool)

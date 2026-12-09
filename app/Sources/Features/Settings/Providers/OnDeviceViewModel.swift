@@ -45,9 +45,13 @@ public final class OnDeviceViewModel {
     }
 
     /// The models of these kinds, in the catalog's order.
-    public func models(_ kinds: LocalModelKind...) -> [LocalModel] { models(of: kinds) }
-
     public func models(of kinds: [LocalModelKind]) -> [LocalModel] { models.filter { kinds.contains($0.kind) } }
+
+    /// Whether every one of search's models is downloaded (Refine results needs them).
+    public var hasSearchModels: Bool {
+        let search = models(of: LocalModelKind.search)
+        return !search.isEmpty && search.allSatisfy(\.installed)
+    }
 
     // MARK: Apple Intelligence
 

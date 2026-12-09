@@ -38,7 +38,6 @@ public final class DefaultModelsViewModel {
     public var image: SpeechKey? { models.image }
     public var titles: Bool { models.chatTitles }
     public var followUps: Bool { models.followUps }
-    public var refineSearch: Bool { models.refineSearch }
     public var readAloudEngine: ReadAloudEngine { models.readAloud.engine }
     /// The voice shown: the saved one, else the engine's first (its default).
     public var voice: String? { models.readAloud.voice ?? voices.first?.id }
@@ -112,11 +111,6 @@ public final class DefaultModelsViewModel {
     public func setTitles(_ on: Bool) async {
         models.chatTitles = on
         await save(.setChatTitles(on))
-    }
-
-    public func setRefineSearch(_ on: Bool) async {
-        models.refineSearch = on
-        await save(.setRefineSearch(on))
     }
 
     public func setFollowUps(_ on: Bool) async {
