@@ -4,10 +4,10 @@
 
 <h1 align="center">Roci</h1>
 
-<p align="center">Private meeting notes and AI chat for Mac, iPhone and iPad.</p>
+<p align="center">Private meeting notes, dictation and AI chat for the Mac.</p>
 
 <p align="center">
-  <img alt="macOS · iOS · iPadOS" src="https://img.shields.io/badge/macOS%20%C2%B7%20iOS%20%C2%B7%20iPadOS-000000?logo=apple&logoColor=white">
+  <img alt="macOS 26" src="https://img.shields.io/badge/macOS-26-000000?logo=apple&logoColor=white">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
@@ -17,39 +17,41 @@
 
 ## What it does
 
-- **Records meetings.** On Mac, your microphone and the call's audio; on iPhone and iPad, the microphone. The transcript
-  appears while you talk: word by word with a model that streams, every few seconds otherwise.
-- **Transcribes on-device and summarizes** with the text model you pick: a summary, action items and to-dos, and your
-  own notes filled in from what was said. Transcription is local only, never a cloud service: on-device models, Hex or
-  Apple speech.
+- **Records meetings.** Your microphone and the call's audio. The transcript appears while you talk. When another app
+  starts a call, Roci offers to record it; a calendar meeting's reminder has a Record button.
+- **Transcribes on the Mac and summarizes** with the text model you pick: a summary, action items and to-dos, and your
+  own notes filled in from what was said. Transcription never goes to the cloud: on-device models, Hex or Apple speech.
   Save a recording for later and summarize it when you want.
-- **Chat.** Ask about your meetings, including the one you're recording, or about anything else, with any model you've
-  added. Answers about meetings point back to the meeting and the moment. Add MCP servers, local or remote, to give chat
-  more tools.
-- **Dictation.** Speak instead of typing, with the same speech models; every dictation is kept.
-- **Search by meaning.** Hybrid search (keywords plus vectors) over everything said, in the app's own database.
+- **Chat.** Ask about your meetings, your files or anything else, with any model you've added. Answers about a meeting
+  point back to the meeting and the moment. Replies can make images and read themselves aloud. Add MCP servers, local or
+  remote, to give chat more tools.
+- **Dictation.** Speak into any app with the same speech models. Every dictation is kept and searchable.
+- **Knowledge.** Add documents or save answers as notes. Chat reads them, and its answers cite the page.
+- **Gallery.** Every image and audio clip a chat made or you saved, with how it was made.
+- **To-dos.** From meetings, chat or your own typing, with reminders. They sync with Apple Reminders.
+- **Upcoming.** Your calendar's week, with a reminder before each meeting.
+- **Apple Notes.** Each meeting can be kept as a note in its own folder, updated when the meeting changes.
+- **Search.** ⌘K finds meetings, chats and dictations by keyword and by meaning, in the app's own database.
 - **A knowledge graph that builds up over time.** Each meeting adds the people, organizations, projects and topics it
-  discussed, and how they relate, so links between meetings are there when you need them.
-- **Tracks what AI costs.** Every call is logged with its tokens or audio minutes and priced from models.dev, or from your
+  discussed, and how they relate.
+- **Tracks what AI costs.** Every call is logged with its tokens or audio minutes and priced from models.dev or from your
   own price. Usage shows cost by model, by use and over time.
-- **Calendar.** Upcoming meetings, a reminder before each one, and a Record button in it.
-- **Tools.** Web search and image generation with cloud models. Coding agents can connect to Roci's own MCP server to
-  use Roci's tools.
+- **Works with coding agents.** They can connect to Roci's own MCP server to use its tools.
 
 <p align="center">
   <img src=".github/assets/meeting.png" alt="A meeting in Roci: transcript beside the AI summary" width="860">
 </p>
 
-## Models: on the device, on your server, or in the cloud
+## Models: on the Mac, on your server, or in the cloud
 
 | Where | What runs there |
 |---|---|
-| **On this device** | Chat and meeting-search embeddings on [llama.cpp](https://github.com/ggml-org/llama.cpp). Speech recognition with [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (Parakeet, Nemotron, Whisper, Indic Transcribe Flex for 27 Indian languages). Read aloud with a voice model or the system voices. Apple Intelligence and Apple Speech. Nothing leaves the device and nothing is charged. |
-| **Your own server** | Any OpenAI-compatible server on your network: Ollama, LM Studio, Jan, llama.cpp. |
+| **On this Mac** | Chat and search embeddings on [llama.cpp](https://github.com/ggml-org/llama.cpp). Speech recognition on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp). Read aloud with a voice model or the system voices. Apple Intelligence and Apple Speech. Nothing leaves the Mac and nothing is charged. |
+| **Your own server** | Any OpenAI-compatible server on your network, such as Ollama, LM Studio, Jan, llama.cpp, vLLM or SGLang. |
 | **Cloud** | OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, Deepgram and ElevenLabs, with your own API key. |
 
-What each model can do (text, images, audio in and out) and its price come from [models.dev](https://models.dev), with a
-small built-in list for models it doesn't cover yet.
+What each model can do (text, images, audio in and out) and what it costs come from [models.dev](https://models.dev).
+A small built-in list covers the models it doesn't list yet.
 
 <p align="center">
   <img src=".github/assets/providers.png" alt="Settings › Providers" width="860">
@@ -57,8 +59,8 @@ small built-in list for models it doesn't cover yet.
 
 ## Personalization
 
-Your own instructions and saved prompts, a memory of what you've told it, a vocabulary of names and terms the speech models
-should hear right, and tuning for the models you run.
+Your own instructions and saved prompts, and a memory of what you've told it. Add a vocabulary of names and terms so the
+speech models hear them right, and tune the models you run.
 
 <p align="center">
   <img src=".github/assets/personalization.png" alt="Settings › Personalization" width="860">
@@ -67,20 +69,21 @@ should hear right, and tuning for the models you run.
 ## Privacy
 
 There is no account, no Roci server and no sync. Meetings, chats, recordings and settings are kept in one SQLite database
-on your device; API keys are encrypted in it with a key held in the macOS Keychain. Audio and text go only to the models you
+on your Mac. API keys are encrypted in it with a key held in the macOS Keychain. Audio and text go only to the models you
 choose.
 
 ## What it doesn't do
 
-- It doesn't join calls as a bot. It records on your device.
-- On iPhone and iPad it records the microphone only.
-- Mac only: menu bar, call detection, call audio, Spotlight, Apple Notes, local servers and local MCP servers.
+- It doesn't join calls as a bot. It records on your Mac.
+- iPhone and iPad come after the Mac; `ios/` is a placeholder for now.
 
 ## Built with
 
-Tauri 2 (Rust core, native macOS audio capture through Core Audio taps), React 19 and TypeScript, the Vercel AI SDK for
-every model call, Zustand and TanStack Query for state, Tailwind and Radix for the interface, SQLite with sqlite-vec and
-GraphQLite for search and the graph, and Swift plugins for Apple Intelligence, calendar, notifications and Spotlight.
+A Rust backend (`crates/`) holds the database, recording through Core Audio taps, transcription, search, the knowledge
+graph, every model call and the MCP host and server. A native SwiftUI app (`app/`, `macos/`) calls it through UniFFI
+and uses Apple's frameworks for the calendar, reminders, notifications, Apple Intelligence, Apple Speech and Quick Look.
+The database is SQLite, with sqlite-vec and GraphQLite for search and the graph. The previous Tauri app is kept in
+`legacy/` for reference only.
 
 Roci is built with the help of AI coding agents. Portions of the code are ported from [Jan](https://github.com/janhq/jan) and [Hex](https://github.com/anomalyco/hex),
 under their licences (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
@@ -92,9 +95,8 @@ or later on Apple silicon.
 
 ## Build from source
 
-Roci is being rebuilt as a Rust backend (`crates/`) and a native Mac app (`app/`, `macos/`); the previous Tauri app is
-kept in `legacy/` for reference. See [BUILDING.md](BUILDING.md) for what to install and how to build and test it, and
-`docs/conventions.md` and `docs/architecture.md` for how the code is laid out.
+See [BUILDING.md](BUILDING.md) for what to install and how to build and test it. `docs/conventions.md` and
+`docs/architecture.md` describe how the code is laid out.
 
 ## Contributing
 
