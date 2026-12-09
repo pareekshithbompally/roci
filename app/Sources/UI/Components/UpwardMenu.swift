@@ -12,6 +12,8 @@ import AppKit
             item.target = target
             item.tag = index
             item.image = action.glyph?.menuImage
+            // macOS 27 hides menu images unless asked; these are the items' identity (Ask is the app's mark).
+            if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
             menu.addItem(item)
         }
         let size = menu.size

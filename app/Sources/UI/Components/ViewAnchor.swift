@@ -1,15 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// Hands back the AppKit view behind a SwiftUI view, for what places itself by it (a menu opening above a button).
+/// Puts the AppKit view behind a SwiftUI view in `anchor`, for what places itself by it (a menu opening above a button).
 struct ViewAnchor: NSViewRepresentable {
-    let onView: (NSView) -> Void
+    let anchor: AnchoredView
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        onView(view)
+        anchor.view = view
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: NSView, context: Context) {
+        anchor.view = view
+    }
 }

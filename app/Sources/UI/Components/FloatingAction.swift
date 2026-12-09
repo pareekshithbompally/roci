@@ -6,7 +6,7 @@ public struct FloatingAction: View {
     private let title: String
     private let glyph: Glyph
     private let actions: [PageAction]
-    @State private var anchor: NSView?
+    @State private var anchor = AnchoredView()
 
     public init(_ title: String, glyph: Glyph, actions: [PageAction]) {
         self.title = title
@@ -22,12 +22,12 @@ public struct FloatingAction: View {
                 .accessibilityLabel(Text(title))
         } else {
             Button {
-                if let anchor { UpwardMenu.open(actions, above: anchor) }
+                if let view = anchor.view { UpwardMenu.open(actions, above: view) }
             } label: {
                 circle
             }
             .buttonStyle(.plain)
-            .background(ViewAnchor { anchor = $0 })
+            .background(ViewAnchor(anchor: anchor))
             .help(title)
             .accessibilityLabel(Text(title))
         }
