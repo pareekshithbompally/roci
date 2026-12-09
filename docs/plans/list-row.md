@@ -1,6 +1,6 @@
 # Design v2: lists on the native containers (`Table`, Reminders' `List`), one thin shared `PageTable`
 
-Status: design for approval, 2026-12-10. Mock: `docs/plans/list-row-mock.html`. v1 (a custom `ListRow`) was
+Status: superseded 2026-12-10 by `docs/plans/details-popover-mock.html`: the screens keep their rows; only inline expansion goes. Mock: `docs/plans/list-row-mock.html`. v1 (a custom `ListRow`) was
 rejected: it rebuilt what SwiftUI's `Table` and `List` already give natively.
 
 ## The flaw this fixes

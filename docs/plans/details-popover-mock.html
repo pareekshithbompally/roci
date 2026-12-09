@@ -1,0 +1,87 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Details: one pattern for every list</title><style>
+:root{--page:#FFFFFF;--sidebar:#F6F6F6;--raised:#FAFAFA;--layer2:#F2F2F2;--text1:#161616;--text2:#5C5C5C;--text3:#808080;--hair:rgba(0,0,0,.10);--hover:rgba(0,0,0,.04);--pressed:rgba(0,0,0,.08);--copper:#B4532A;--red:#E5484D}
+@media (prefers-color-scheme: dark){:root{--page:#161616;--sidebar:#080808;--raised:#242424;--layer2:#2E2E2E;--text1:#EFEFEF;--text2:#AEAEAE;--text3:#808080;--hair:rgba(255,255,255,.10);--hover:rgba(255,255,255,.06);--pressed:rgba(255,255,255,.10);--copper:#E39B4A;--red:#F17471}}
+*{box-sizing:border-box}body{margin:0;padding:32px;font:13px/17px -apple-system,"SF Pro Text",sans-serif;color:var(--text1);background:var(--sidebar);display:flex;flex-direction:column;gap:40px;align-items:center}
+h1.cap{font-size:12px;color:var(--text3);font-weight:500;margin:0 0 8px;letter-spacing:.02em;text-transform:uppercase}
+.win{width:1100px;height:420px;border-radius:12px;overflow:hidden;display:flex;background:var(--page);box-shadow:0 0 0 .5px var(--hair),0 20px 50px rgba(0,0,0,.18);position:relative}
+.side{width:200px;flex:none;background:var(--sidebar);border-right:.5px solid var(--hair);padding:44px 10px 10px}.side .it{padding:5px 8px;border-radius:6px}.side .it.on{background:var(--pressed)}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+.tb{height:52px;display:flex;align-items:center;padding:0 16px;gap:10px}.tt{flex:1}.tt .t{font-size:15px;font-weight:600;line-height:18px}.tt .sub{font-size:11px;color:var(--text2)}
+.seg{display:flex;background:var(--layer2);border-radius:7px;padding:2px}.seg span{padding:3px 14px;border-radius:5px;color:var(--text2)}.seg span.on{background:var(--page);color:var(--text1);box-shadow:0 0 0 .5px var(--hair)}
+.search{width:190px;height:26px;border-radius:7px;background:var(--layer2);color:var(--text3);display:flex;align-items:center;padding:0 8px}.ic{color:var(--text2)}
+.list{padding:0 24px}.cols,.row{display:grid;gap:12px;align-items:center;padding:6px 10px}.cols{font-size:11px;color:var(--text2);border-bottom:.5px solid var(--hair);margin-top:8px}
+.grp{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;padding:14px 10px 4px}
+.row{border-radius:6px}.row.hov{background:var(--hover)}.row.sel{background:var(--pressed)}
+.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.f{color:var(--text2);font-size:12px;white-space:nowrap}.r{text-align:right}.red{color:var(--red)}
+.box{width:16px;height:16px;border-radius:50%;border:1.2px solid var(--text3)}
+.info{width:18px;height:18px;border-radius:50%;border:1.2px solid var(--copper);color:var(--copper);font:italic 600 11px Georgia,serif;display:grid;place-items:center}.info.ghost{visibility:hidden}
+.pb{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--hair);display:grid;place-items:center;font-size:9px;color:var(--copper)}.pb.on{background:var(--copper);color:#fff;box-shadow:none}
+.badge{display:inline-flex;gap:4px;align-items:center;border-radius:10px;background:var(--layer2);padding:1px 8px;font-size:11px;color:var(--text1)}
+.pop{position:absolute;width:340px;background:var(--raised);border-radius:12px;padding:16px;box-shadow:0 0 0 .5px var(--hair),0 14px 36px rgba(0,0,0,.28);display:flex;flex-direction:column;gap:12px;z-index:4}
+.pop::before{content:"";position:absolute;left:-7px;top:var(--ay,40px);width:14px;height:14px;background:var(--raised);transform:rotate(45deg);box-shadow:-.5px .5px 0 var(--hair)}
+.pop.right::before{left:auto;right:-7px;box-shadow:.5px -.5px 0 var(--hair)}
+.pop .h{font-size:14px;font-weight:600;line-height:19px}.pop .w{font-size:13px;line-height:19px;max-height:150px;overflow:hidden}
+.facts{display:grid;grid-template-columns:auto 1fr;row-gap:5px;column-gap:16px;font-size:12px;border-top:.5px solid var(--hair);padding-top:10px}.facts span:nth-child(odd){color:var(--text2)}.facts span:nth-child(even){text-align:right}
+.pl{display:flex;align-items:center;gap:10px}.pl .s{flex:1;height:4px;background:var(--layer2);border-radius:2px}.pl .s i{display:block;height:4px;width:30%;background:var(--copper);border-radius:2px}.pl span{font-size:11px;color:var(--text2)}.pl .p{width:26px;height:26px;border-radius:50%;background:var(--copper);color:#fff;display:grid;place-items:center;font-size:9px}
+.acts{display:flex;gap:8px;justify-content:flex-end}.btn{padding:3px 12px;border-radius:6px;box-shadow:0 0 0 .5px var(--hair);background:var(--page);font-size:12px}.btn.p{background:var(--copper);color:#fff;box-shadow:none}
+.mnu{display:inline-flex;gap:4px;padding:2px 8px;border-radius:6px;box-shadow:0 0 0 .5px var(--hair);font-size:12px;background:var(--page)}
+.note{width:1100px;color:var(--text2);font-size:12px;line-height:18px}.note b{color:var(--text1)}
+.cal{display:grid;grid-template-columns:50px repeat(5,1fr);font-size:11px}.cal .d{padding:6px;color:var(--text2);border-bottom:.5px solid var(--hair)}.cal .h{color:var(--text3);text-align:right;padding-right:6px;height:40px;border-top:.5px solid var(--hair)}.cal .c{border-top:.5px solid var(--hair);border-left:.5px solid var(--hair);position:relative}
+.ev{position:absolute;left:2px;right:2px;border-radius:4px;padding:2px 5px;font-size:11px;background:color-mix(in srgb,#8E4EC6 30%,var(--page));border-left:3px solid #8E4EC6}
+.phone{width:390px;height:640px;border-radius:44px;background:#000;padding:12px;box-shadow:0 20px 50px rgba(0,0,0,.3)}.screen{width:100%;height:100%;border-radius:34px;background:var(--page);overflow:hidden;position:relative}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:120px;background:var(--raised);border-radius:14px 14px 0 0;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 -6px 24px rgba(0,0,0,.2)}.grab{width:36px;height:5px;border-radius:3px;background:var(--text3);opacity:.5;align-self:center}
+.prow{padding:10px 16px;border-bottom:.5px solid var(--hair);display:flex;gap:10px;align-items:center}
+.row2{display:flex;gap:40px;align-items:flex-start}
+</style></head><body><div><h1 class="cap">1 · To-dos — today’s rows unchanged; ⓘ on the hovered/selected row (as Reminders) opens the details popover; no inline expansion</h1>
+<div class="win"><div class="side"><div class="it">New Chat</div><div class="it on">To-dos</div><div class="it">Upcoming</div><div class="it">Knowledge</div><div class="it">Gallery</div><div class="it">Dictations</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">To-dos</div><div class="sub">5 open · 1 done</div></div><span class="ic">⏷</span><span class="search">⌕ Search to-dos</span></div>
+<div class="list"><div class="cols" style="grid-template-columns:20px 1fr 150px 150px 100px 20px"><span></span><span>To-do</span><span>Due</span><span>Meeting</span><span>Owner</span><span></span></div>
+<div class="grp red">Overdue</div>
+<div class="row sel" style="grid-template-columns:20px 1fr 150px 150px 100px 20px"><span class="box"></span><span class="n">WLP Patient Support Program: send the revised call script to the vendor</span><span class="f red">Yesterday</span><span class="f">WLP weekly</span><span class="f">Me</span><span class="info">i</span></div>
+<div class="grp">Today</div>
+<div class="row hov" style="grid-template-columns:20px 1fr 150px 150px 100px 20px"><span class="box"></span><span class="n">Project Pulse pilot go/no-go: confirm the three hospital sites</span><span class="f">5:00 PM 🔔</span><span class="f">Pulse sync</span><span class="f">Asha</span><span class="info">i</span></div>
+<div class="row" style="grid-template-columns:20px 1fr 150px 150px 100px 20px"><span class="box"></span><span class="n">Project Pulse kickoff: share the measurement plan</span><span class="f">Fri 3:00 PM</span><span class="f">Pulse kickoff</span><span class="f">Ben</span><span class="info ghost">i</span></div>
+</div>
+<div class="pop right" style="right:56px;top:96px;--ay:30px"><div class="h">WLP Patient Support Program: send the revised call script to the vendor</div>
+<div class="facts"><span>Due</span><span class="red">Yesterday</span><span>Remind me</span><span><span class="mnu">Off ⌄</span></span><span>Owner</span><span>Me</span><span>Meeting</span><span>WLP weekly ↗</span></div>
+<div class="acts"><span class="btn">Edit…</span></div></div>
+</div></div></div><div><h1 class="cap">2 · Dictations — rows unchanged; the same popover shows the full words with Copy; nothing expands in the list</h1>
+<div class="win"><div class="side"><div class="it">New Chat</div><div class="it">To-dos</div><div class="it">Upcoming</div><div class="it">Knowledge</div><div class="it">Gallery</div><div class="it on">Dictations</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Dictations</div><div class="sub">14 dictations</div></div><span class="search">⌕ Search dictations</span></div>
+<div class="list"><div class="cols" style="grid-template-columns:1fr 70px 150px 90px 20px"><span>Words</span><span class="r">Length</span><span>Model</span><span class="r">Time</span><span></span></div>
+<div class="grp">Today</div>
+<div class="row sel" style="grid-template-columns:1fr 70px 150px 90px 20px"><span class="n">Draft the Crestline update email with the new meter numbers and the shipment date, and copy Priya…</span><span class="f r">0:42</span><span><span class="badge">Parakeet</span></span><span class="f r">2:41 PM</span><span class="info">i</span></div>
+<div class="row" style="grid-template-columns:1fr 70px 150px 90px 20px"><span class="n">Ask Priya whether the meter shipment can move to Thursday</span><span class="f r">0:12</span><span><span class="badge">Parakeet</span></span><span class="f r">11:02 AM</span><span class="info ghost">i</span></div>
+</div>
+<div class="pop right" style="right:56px;top:110px;--ay:24px"><div class="w">Draft the Crestline update email with the new meter numbers and the shipment date, and copy Priya and Sam so they can confirm the Thursday slot before the client call.</div>
+<div class="facts"><span>When</span><span>Today, 2:41 PM</span><span>Length</span><span>0:42</span><span>Model</span><span>Parakeet</span></div>
+<div class="acts"><span class="btn">Copy</span></div></div>
+</div></div></div><div><h1 class="cap">3 · Gallery › Audio — rows unchanged (play on the row); the same popover: words, player, where it came from</h1>
+<div class="win"><div class="side"><div class="it">New Chat</div><div class="it">To-dos</div><div class="it">Upcoming</div><div class="it">Knowledge</div><div class="it on">Gallery</div><div class="it">Dictations</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Gallery</div><div class="sub">2 recordings</div></div><div class="seg"><span>Images</span><span class="on">Audio</span></div><div style="flex:1"></div></div>
+<div class="list"><div class="grp">Today</div>
+<div class="row sel" style="grid-template-columns:24px 1fr 64px 90px 20px"><span class="pb on">❚❚</span><span class="n">The speaker’s views on Kotlin: strongly supports exhaustive when expressions by default…</span><span class="f r">0:44</span><span class="f r">12:52 AM</span><span class="info">i</span></div>
+<div class="grp">Saturday, 28 November</div>
+<div class="row" style="grid-template-columns:24px 1fr 64px 90px 20px"><span class="pb">▶</span><span class="n">I don’t have any specific information, memories, or personal data stored about you…</span><span class="f r">0:19</span><span class="f r">10:14 AM</span><span class="info ghost">i</span></div>
+</div>
+<div class="pop right" style="right:56px;top:80px;--ay:26px"><div class="w">The speaker’s views on Kotlin: strongly supports exhaustive when expressions by default. When a new subtype or enum variant is added, they want the compiler to flag every place that may now handle it incorrectly.</div>
+<div class="pl"><span>↺15</span><span class="p">❚❚</span><span>15↻</span><span>0:08</span><div class="s"><i></i></div><span>−0:36</span><span>1×</span></div>
+<div class="facts"><span>From</span><span>Kotlin language design ↗</span><span>Voice</span><span>Soprano 1.1</span><span>Made</span><span>Today, 12:52 AM</span></div>
+<div class="acts"><span class="btn">Copy Text</span></div></div>
+</div></div></div><div><h1 class="cap">4 · Upcoming — already this pattern: the event popover is the same component (header, facts, primary action)</h1>
+<div class="win" style="height:330px"><div class="side"><div class="it">New Chat</div><div class="it">To-dos</div><div class="it on">Upcoming</div><div class="it">Knowledge</div><div class="it">Gallery</div><div class="it">Dictations</div></div><div class="main"><div class="tb"><div class="tt"><div class="t">Upcoming</div><div class="sub">7 – 13 Dec 2026</div></div><span class="ic">‹ Today ›</span></div>
+<div class="list"><div class="cal"><div class="d"></div><div class="d">Mon 7</div><div class="d">Tue 8</div><div class="d">Wed 9</div><div class="d">Thu 10</div><div class="d">Fri 11</div>
+<div class="h">10 AM</div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div>
+<div class="h">11 AM</div><div class="c"></div><div class="c"></div><div class="c"><div class="ev" style="top:2px;height:36px">Vendor demo</div></div><div class="c"></div><div class="c"></div>
+<div class="h">12 PM</div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div></div></div>
+<div class="pop" style="left:660px;top:80px;--ay:30px"><div class="h">Vendor demo</div>
+<div class="facts"><span>When</span><span>Wed 9 Dec · 11:00 – 12:00</span><span>Call</span><span>Zoom <span class="btn">Join</span></span><span>Invitees</span><span>Asha, Ben +2</span><span>Calendar</span><span>Work</span></div>
+<div class="acts"><span class="btn p">Join &amp; Record</span></div></div>
+</div></div></div><div><h1 class="cap">5 · iPhone — the same popover becomes a sheet on its own (SwiftUI does this); rows are the same rows</h1>
+<div class="row2"><div class="phone"><div class="screen"><div style="padding:54px 16px 8px;font:700 28px -apple-system">To-dos</div>
+<div class="prow"><span class="box"></span><span class="n">WLP Patient Support Program: send the revised call script</span><span class="info">i</span></div>
+<div class="prow"><span class="box"></span><span class="n">Project Pulse pilot go/no-go</span></div>
+<div class="sheet"><div class="grab"></div><div class="h" style="font-weight:600">WLP Patient Support Program: send the revised call script to the vendor</div>
+<div class="facts"><span>Due</span><span class="red">Yesterday</span><span>Remind me</span><span>Off ⌄</span><span>Owner</span><span>Me</span><span>Meeting</span><span>WLP weekly ↗</span></div></div></div></div>
+<div class="phone"><div class="screen"><div style="padding:54px 16px 8px;font:700 28px -apple-system">Audio</div>
+<div class="prow"><span class="pb on">❚❚</span><span class="n">The speaker’s views on Kotlin…</span><span class="info">i</span></div>
+<div class="sheet"><div class="grab"></div><div class="w">The speaker’s views on Kotlin: strongly supports exhaustive when expressions by default…</div>
+<div class="pl"><span class="p">❚❚</span><div class="s"><i></i></div><span>−0:36</span></div>
+<div class="facts"><span>From</span><span>Kotlin language design ↗</span><span>Voice</span><span>Soprano 1.1</span></div></div></div></div></div></div><p class="note"><b>One rule for every list:</b> rows stay as they are today (one line, facts in columns, the row’s own control leading: tick, play). An item’s details — the whole text, its facts, its one or two actions, its player — open in the <b>details popover</b> beside the row, the component Upcoming’s event already uses: from ⓘ on the hovered/selected row, Return, or a double-click. Everything else (Edit, Open, Show in Finder, Delete…) is in the row’s right-click menu and on the keys (⌫ asks first). Nothing expands inside a list any more. <b>Kit:</b> <code>DetailsPopover</code> (header text, <code>FactsPanel</code>-style facts, optional content, optional actions) used by Upcoming, To-dos, Dictations, Audio; ⓘ is the row’s trailing <code>InfoButton</code>. <b>iOS:</b> <code>.popover</code> presents as a sheet in compact width — the same code.</p></body></html>
