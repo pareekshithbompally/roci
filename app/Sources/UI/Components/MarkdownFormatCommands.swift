@@ -10,6 +10,6 @@ public struct MarkdownFormatCommands: Commands {
 }
 
 extension FocusedValues {
-    /// Whether a notes editor (`NotesEditor`) has the focus in the key window.
-    @Entry var writesMarkdown: Bool?
+    /// The notes document being written in the key window (`NotesEditor`), which the Format commands go to.
+    @Entry var notesDocument: String?
 }

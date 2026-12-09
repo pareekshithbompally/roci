@@ -130,6 +130,11 @@ public final class ShellViewModel {
         meetingChats[id] = model
     }
 
+    /// Writes what is still on its way before the app quits: the open meeting's notes.
+    public func finishWrites() async {
+        await meeting?.saveNotes()
+    }
+
     /// The page of meeting `id`, kept while it is the one shown.
     public func meetingModel(id: String) -> MeetingViewModel {
         if let meeting, meeting.id == id { return meeting }

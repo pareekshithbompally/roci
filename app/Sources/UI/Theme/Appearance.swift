@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The app's theme (Settings › General): light, dark, or the system's. Kept on this Mac.
@@ -21,6 +22,15 @@ public enum Appearance: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .light: .light
         case .dark: .dark
+        case .system: nil
+        }
+    }
+
+    /// The same for AppKit (`NSApp.appearance`), so what AppKit draws (Markdown pages, formulas) follows it too.
+    public var appKit: NSAppearance? {
+        switch self {
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
         case .system: nil
         }
     }

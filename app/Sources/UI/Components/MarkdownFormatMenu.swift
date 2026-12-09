@@ -13,3 +13,9 @@ public struct MarkdownFormatMenu: View {
         .help(String(localized: "Format"))
     }
 }
+
+#Preview("Format menu", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewShort)) {
+    MarkdownFormatMenu()
+        .padding(Layout.sectionGap)
+        .background(Palette.page)
+}

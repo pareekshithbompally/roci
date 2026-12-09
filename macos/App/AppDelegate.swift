@@ -9,6 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         didSet { UNUserNotificationCenter.current().delegate = session?.notificationDelegate }
     }
 
+    /// One window, no tabs: a second window on the same page would write over its notes (and ⇧⌘T is notes' Title).
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let session else { return .terminateNow }
         Task {

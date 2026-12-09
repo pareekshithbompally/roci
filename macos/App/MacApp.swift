@@ -24,6 +24,8 @@ struct MacApp: App {
         WindowGroup(session.identity.displayName) {
             RootView(session: session)
                 .preferredColorScheme(appearance.colorScheme)
+                // AppKit's own drawing (Markdown pages, formulas) follows the in-app choice too.
+                .onChange(of: appearance, initial: true) { _, appearance in NSApp.appearance = appearance.appKit }
                 // Tests and snapshots run with motion held, so every screen settles (docs/adr/0025).
                 .motionStill(ProcessInfo.processInfo.arguments.contains("--still"))
                 .task { await session.start() }

@@ -11,12 +11,12 @@ public enum Palette {
     /// The sidebar: a step below the page.
     public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
-    public static let raised = role(light: Grey.g100, dark: Grey.g1000)
+    public static let raised = Color(nsColor: appKitRaised)
     /// The composer (`floatingSurface`): solid, so nothing behind them (the landing glow, the
     /// conversation) shows through; set off the page by its ring and shadow.
     public static let bar = role(light: Grey.g50, dark: Grey.g1000)
     /// Chips, key caps and bubbles on a raised ground.
-    public static let layer2 = Color(nsColor: appKitCodeGround)
+    public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
     public static let window = page
     /// A symbol tile's ground (`SymbolTile`), as the panes' art draws its own.
     public static let tileGround = layer2
@@ -59,22 +59,15 @@ public enum Palette {
     /// The text colour for something drawn outside SwiftUI (formulas), in one appearance.
     public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g150 : Grey.g1100 }
 
-    /// The colours notes offer for text, by title and Markdown name (`@color(red){…}`): the system's, as the engine draws.
-    public static let noteColors: [(title: String, name: String)] = [
-        (String(localized: "Red"), "red"), (String(localized: "Orange"), "orange"),
-        (String(localized: "Yellow"), "yellow"), (String(localized: "Green"), "green"),
-        (String(localized: "Blue"), "blue"), (String(localized: "Purple"), "purple"),
-    ]
-
     // MARK: AppKit roles (the system text view draws Markdown pages; the SwiftUI roles above are built from these)
 
-    static let appKitText = appKitRole(light: Grey.g1100, dark: Grey.g150)
+    static let appKitText = appKitRole(light: textColor(dark: false), dark: textColor(dark: true))
     static let appKitSecondaryText = appKitRole(light: Grey.g700, dark: Grey.g500)
     static let appKitTertiaryText = appKitRole(light: Grey.g600, dark: Grey.g600)
     /// A link: the accent (`copper`).
     static let appKitLink = appKitRole(light: Copper.c600, dark: Copper.c400)
-    /// A code block's ground: `layer2`.
-    static let appKitCodeGround = appKitRole(light: Grey.g200, dark: Grey.g900)
+    /// Cards and code blocks over the page (`raised`).
+    static let appKitRaised = appKitRole(light: Grey.g100, dark: Grey.g1000)
     /// Highlighted words (`==text==`) and a search's matches: the soft accent.
     static let noteHighlight = appKitRole(
         light: Copper.c600.withAlphaComponent(0.22), dark: Copper.c400.withAlphaComponent(0.3))
@@ -154,9 +147,18 @@ public enum Palette {
         case keyword, string, comment, number, type, function
     }
 
-    /// A code token's colour in one appearance (GitHub's light and dark syntax colours, as the old app's code blocks
-    /// showed), for the highlighter, which draws outside SwiftUI's colour roles.
-    public static func syntaxColor(_ kind: SyntaxKind, dark: Bool) -> NSColor {
+    /// A code token's colour, following the appearance (GitHub's syntax colours, as the old app's code blocks showed).
+    public static func syntax(_ kind: SyntaxKind) -> Color { Color(nsColor: appKitSyntax(kind)) }
+
+    /// A code token's colour for the highlighter, which draws outside SwiftUI; one instance per kind.
+    static func appKitSyntax(_ kind: SyntaxKind) -> NSColor { appKitSyntaxRoles[kind] ?? appKitText }
+
+    private static let appKitSyntaxRoles = Dictionary(
+        uniqueKeysWithValues: SyntaxKind.allCases.map {
+            ($0, appKitRole(light: syntaxColor($0, dark: false), dark: syntaxColor($0, dark: true)))
+        })
+
+    private static func syntaxColor(_ kind: SyntaxKind, dark: Bool) -> NSColor {
         switch kind {
         case .keyword: dark ? hex(0xFF7B72) : hex(0xCF222E)
         case .string: dark ? hex(0xA5D6FF) : hex(0x0A3069)
@@ -166,9 +168,6 @@ public enum Palette {
         case .function: dark ? hex(0xD2A8FF) : hex(0x8250DF)
         }
     }
-
-    /// A colour the code highlighter drew, for SwiftUI text.
-    static func syntax(_ drawn: NSColor) -> Color { Color(nsColor: drawn) }
 
     /// Chart and graph series, in fixed order.
     public static let categories: [Color] = [

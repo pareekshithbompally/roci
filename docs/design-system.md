@@ -106,8 +106,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SectionHeading` | A content section's heading: an SF Symbol and the title in `section` type, secondary, with its count after it in tertiary; never coloured |
 | `pageColumn()` | Centres content in the page column (680) with the page's gutter: every part of an item page, its bars' controls too |
 | `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
-| `NotesEditor` | Notes as Apple Notes writes them, in Markdown, on the system text view (swift-markdown-engine, TextKit 2): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, Apple Notes' names and keys): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L, Block Quote ⌘', Table, Text Color (`@color(red){…}`); each writes the Markdown, so a command and typing give the same text. Grows with its text inside the page's one scroll; saves the Markdown after 600 ms and on leaving. No underline: Markdown has none |
-| `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens): a Markdown document in Knowledge |
+| `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
+| `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens), in its own scroll at the window's edge with the text in the page column, so a long file lays out only what shows: a Markdown document in Knowledge |
 | `AudioPlayerBar`, `AudioPlayback` | The page's player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×); centred in the page column (`pageColumn()`) on the `raised` bar with a top hairline; it stops at the end and when the page is left |
 | `RecorderBar` | Recording, in the same slot as the player: red dot, clock (paused time not counted), level meter, Pause or Resume, Stop (Save for Later in Stop's menu); centred in the page column |
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
@@ -195,11 +195,13 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     | Gallery | N items | grid in day groups | Kind | none |
     | Dictations | N dictations | column rows in day groups; open in place | none | none |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
-    | Meeting (item) | date · length | tabs (Summary, Transcript, Notes, To-dos) in the page column; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
+    | Meeting (item) | date · length | tabs (Summary, Transcript, Notes in the page column; To-dos the To-dos screen's list); the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
   - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,
     the chat's width), on every tab and in every bar: the notice, the content, the empty states, the bars' controls.
-    Text is the chat's (`MarkdownView`, `prose`, its line and paragraph spacing). Hierarchy comes from type, symbols,
-    spacing and the one quiet card, never from new colours.
+    The one exception is a meeting's To-dos tab, which is the To-dos screen's list at its own width, notices on its
+    gutter. Text is the chat's size and spacing (`prose`): `MarkdownView` for what the AI writes, `MarkdownReader` and
+    `NotesEditor` for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never
+    from new colours.
   - **Meeting page** (docs/plans/meetings.md, mock `docs/plans/meetings-mock.html` v4):
     - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the segmented tabs Summary, Transcript, Notes, To-dos (n)
       centred; on the Notes tab an **Aa** menu; ⋯ (Rename…, Re-transcribe, Delete…).

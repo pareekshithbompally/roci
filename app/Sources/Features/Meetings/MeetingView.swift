@@ -97,9 +97,10 @@ public struct MeetingView<Ask: View>: View {
         // To-do failures show on the To-dos tab's own list; elsewhere here.
         let todoFailure = model.tab == .todos ? nil : model.todos.failure
         let liveStopped = model.recording != nil && !model.live.reason.isEmpty
-        if model.failure != nil || todoFailure != nil || notice != nil || liveStopped {
+        if model.failure != nil || model.notesFailure != nil || todoFailure != nil || notice != nil || liveStopped {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 if let failure = model.failure { FailureNote(failure) }
+                if let notesFailure = model.notesFailure { FailureNote(notesFailure) }
                 if let todoFailure { FailureNote(todoFailure) }
                 if liveStopped {
                     Notice(
@@ -150,8 +151,8 @@ public struct MeetingView<Ask: View>: View {
             if let detail = model.detail {
                 page {
                     NotesEditor(
-                        id: detail.id, text: model.notes, placeholder: MeetingCopy.notesPlaceholder,
-                        onSave: model.saveNotes)
+                        document: detail.id, text: model.notes, placeholder: MeetingCopy.notesPlaceholder,
+                        onEdit: model.editNotes)
                 }
             } else {
                 loading
@@ -159,7 +160,7 @@ public struct MeetingView<Ask: View>: View {
         case .todos:
             // The To-dos screen's own list, filtered to this meeting: the same columns, groups and width.
             VStack(spacing: .zero) {
-                notices.pageColumn().padding(.top, widthClass.gutter)
+                notices.padding([.horizontal, .top], widthClass.gutter)
                 ColumnList(
                     columns: TodoList.columns(showsOwner: true), phase: model.todos.phase,
                     empty: TodoList.empty(meeting: true), noMatch: TodoList.noMatch, failure: model.todos.failure,

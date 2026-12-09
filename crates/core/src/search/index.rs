@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::hybrid::{ChatSearchHit, ChunkHit, SearchHit, SearchQuery, encode_vector, hybrid_search};
 use crate::Result;
 use crate::library::assets::{DOCUMENT, FILE_NAME};
+use crate::meetings::notes::list_note_lines;
 use crate::sessions::items::ItemKind;
 
 /// One piece to save, with its vector when it has one.
@@ -311,7 +312,12 @@ pub fn read_meeting_text(conn: &Connection, id: &str) -> Result<Option<MeetingTe
             .map(|(overview, data)| build_summary_text(&overview, &data))
             .unwrap_or_default(),
         transcript: transcript.unwrap_or_default(),
-        notes: notes.into_iter().chain(todos).collect(),
+        // Notes are Markdown: indexed as their words, without the marks.
+        notes: notes
+            .iter()
+            .map(|text| list_note_lines(text).join("\n"))
+            .chain(todos)
+            .collect(),
         waiting: WAITING.contains(&status.as_str()),
     }))
 }

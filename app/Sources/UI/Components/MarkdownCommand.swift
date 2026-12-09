@@ -7,8 +7,8 @@ public enum MarkdownCommand: Hashable, Sendable {
     case bold, italic, strikethrough, highlight, code
     case title, heading, subheading
     case bulletedList, numberedList, checklist, quote, table
-    /// Text in one of the note colours (`Palette.noteColors`), by its Markdown name.
-    case color(String)
+    /// The selection in a note colour (`@color(red){…}`); `nil` takes the colour off.
+    case color(NoteColor?)
 
     /// The menu's groups, in order.
     public static let groups: [[MarkdownCommand]] = [
@@ -32,7 +32,7 @@ public enum MarkdownCommand: Hashable, Sendable {
         case .checklist: String(localized: "Checklist")
         case .quote: String(localized: "Block Quote")
         case .table: String(localized: "Table")
-        case .color(let name): Palette.noteColors.first { $0.name == name }?.title ?? name
+        case .color(let color): color?.title ?? String(localized: "Default")
         }
     }
 
@@ -51,7 +51,7 @@ public enum MarkdownCommand: Hashable, Sendable {
         case .checklist: "checklist"
         case .quote: "text.quote"
         case .table: "tablecells"
-        case .color: "circle.fill"
+        case .color(let color): color == nil ? "circle.slash" : "circle.fill"
         }
     }
 
@@ -72,12 +72,12 @@ public enum MarkdownCommand: Hashable, Sendable {
         }
     }
 
-    /// Runs the command in the notes editor being written in, and nowhere else: the engine's toggle, or Markdown typed in.
-    @MainActor public func perform() {
+    /// Runs the command in notes `document`, the one being written in: the engine's own toggle, or Markdown typed in.
+    @MainActor public func perform(in document: String) {
         guard let view = NSApp.keyWindow?.firstResponder as? NSTextView, view.isEditable,
             view.delegate is NativeTextViewCoordinator
         else { return }
-        if let request = MarkdownEditorStyle.request(for: self) {
+        if let request = MarkdownEditorStyle.request(for: self, in: document) {
             NotificationCenter.default.post(name: request.name, object: nil, userInfo: request.userInfo)
             return
         }
@@ -85,53 +85,77 @@ public enum MarkdownCommand: Hashable, Sendable {
         switch self {
         case .checklist: toggleChecklist(in: view)
         case .table: insertTable(in: view)
-        case .color(let name): color(name, in: view)
+        case .color(let color): recolor(color, in: view)
         default: break
         }
+        view.undoManager?.setActionName(title)
+        view.breakUndoCoalescing()
     }
 
-    /// Each selected line becomes a task ("- [ ] "), a list item turning into one; lines already tasks lose their box.
+    /// Each selected line becomes a task ("- [ ] "), a list item turning into one; when every line is a task, the boxes go.
     @MainActor private func toggleChecklist(in view: NSTextView) {
-        let text = view.string as NSString
-        let lines = text.lineRange(for: view.selectedRange())
-        let block = text.substring(with: lines)
-        let ending = block.hasSuffix("\n") ? "\n" : ""
-        let rows = block.dropLast(ending.count).components(separatedBy: "\n")
-        let isTask = { (row: String) in ["- [ ] ", "- [x] ", "- [X] "].contains { row.hasPrefix($0) } }
-        let removing = rows.allSatisfy { isTask($0) || $0.isEmpty }
-        let changed = rows.map { row -> String in
-            if removing { return isTask(row) ? String(row.dropFirst(6)) : row }
-            if row.isEmpty && rows.count > 1 || isTask(row) { return row }
-            for marker in ["- ", "* ", "+ "] where row.hasPrefix(marker) { return "- [ ] " + row.dropFirst(2) }
-            return "- [ ] " + row
+        rewriteLines(in: view) { rows in
+            let isTask = { (row: String) in ["- [ ] ", "- [x] ", "- [X] "].contains { row.hasPrefix($0) } }
+            let written = rows.filter { !$0.isEmpty }
+            if !written.isEmpty && written.allSatisfy(isTask) {
+                return rows.map { isTask($0) ? String($0.dropFirst(6)) : $0 }
+            }
+            return rows.map { row in
+                if isTask(row) || (row.isEmpty && rows.count > 1) { return row }
+                for marker in ["- ", "* ", "+ "] where row.hasPrefix(marker) { return "- [ ] " + row.dropFirst(2) }
+                return "- [ ] " + row
+            }
         }
-        let replacement = changed.joined(separator: "\n") + ending
-        view.insertText(replacement, replacementRange: lines)
-        view.setSelectedRange(
-            NSRange(location: lines.location + (replacement as NSString).length - ending.count, length: 0))
     }
 
-    /// A two-column table on lines of its own after the caret's line, its first header cell selected to type over.
+    /// A two-column table on lines of its own after the caret's line, a blank line around it, its first cell selected.
     @MainActor private func insertTable(in view: NSTextView) {
         let text = view.string as NSString
         let end = NSMaxRange(text.lineRange(for: view.selectedRange()))
         let header = String(localized: "Column")
-        let lead = end > 0 && text.character(at: end - 1) != 0x0A ? "\n\n" : "\n"
-        view.insertText(
-            "\(lead)| \(header) | \(header) |\n| --- | --- |\n|  |  |\n",
-            replacementRange: NSRange(location: end, length: 0))
+        let lead = end == 0 ? "" : text.character(at: end - 1) == 0x0A ? "\n" : "\n\n"
+        let trail = end < text.length ? "\n" : ""
+        let table = "| \(header) | \(header) |\n| --- | --- |\n|  |  |\n"
+        view.insertText(lead + table + trail, replacementRange: NSRange(location: end, length: 0))
         let first = end + (lead as NSString).length + 2
         view.setSelectedRange(NSRange(location: first, length: (header as NSString).length))
     }
 
-    /// The selection in `name`'s colour; with nothing selected, an empty span with the caret inside to type in.
-    @MainActor private func color(_ name: String, in view: NSTextView) {
+    /// Each selected line's words in `color`, or out of any colour (`nil`); nothing selected, an empty span to type in.
+    @MainActor private func recolor(_ color: NoteColor?, in view: NSTextView) {
+        guard let color else {
+            rewriteLines(in: view) { rows in rows.map(Self.uncolored) }
+            return
+        }
         let selection = view.selectedRange()
-        let opening = "@color(\(name)){"
+        let opening = "@color(\(color.rawValue)){"
         let selected = (view.string as NSString).substring(with: selection)
-        view.insertText(opening + selected + "}", replacementRange: selection)
+        let wrapped = selected.components(separatedBy: "\n").map { $0.isEmpty ? $0 : opening + $0 + "}" }
+        view.insertText(selected.isEmpty ? opening + "}" : wrapped.joined(separator: "\n"), replacementRange: selection)
         if selected.isEmpty {
             view.setSelectedRange(NSRange(location: selection.location + (opening as NSString).length, length: 0))
         }
+    }
+
+    /// A line with every `@color(name){…}` span as its words.
+    private static func uncolored(_ row: String) -> String {
+        var row = row
+        while let open = row.range(of: #"@color\([A-Za-z]+\)\{"#, options: .regularExpression),
+            let close = row[open.upperBound...].firstIndex(of: "}")
+        {
+            row = String(row[..<open.lowerBound] + row[open.upperBound..<close] + row[row.index(after: close)...])
+        }
+        return row
+    }
+
+    /// Replaces the selection's whole lines with `change` of them, the caret after the last.
+    @MainActor private func rewriteLines(in view: NSTextView, _ change: ([String]) -> [String]) {
+        let text = view.string as NSString
+        let lines = text.lineRange(for: view.selectedRange())
+        let block = text.substring(with: lines)
+        let ending = block.hasSuffix("\n") ? "\n" : ""
+        let replacement = change(block.dropLast(ending.count).components(separatedBy: "\n")).joined(separator: "\n")
+        view.insertText(replacement + ending, replacementRange: lines)
+        view.setSelectedRange(NSRange(location: lines.location + (replacement as NSString).length, length: 0))
     }
 }

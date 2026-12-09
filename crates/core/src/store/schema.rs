@@ -43,7 +43,7 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema in a new database, or brings a v10–v18 database to the current version with its data. Any other
+/// Creates the schema in a new database, or brings a v10–v21 database to the current version with its data. Any other
 /// version is refused, not upgraded: pre-release, there is nothing else to carry forward.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn) {
@@ -187,7 +187,7 @@ fn upgrade_to_v22(conn: &Connection) -> Result<()> {
         .and_then(|mut stmt| stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
         .map_err(|e| Error::Database(format!("v22 read notes: {}", e)))?;
     for (id, text) in notes {
-        let markdown = crate::meetings::notes::markdown_list_markers(&text);
+        let markdown = markdown_list_markers(&text);
         if markdown != text {
             tx.execute("UPDATE notes SET text = ?1 WHERE id = ?2", [&markdown, &id])
                 .map_err(|e| Error::Database(format!("v22 notes: {}", e)))?;
@@ -197,6 +197,23 @@ fn upgrade_to_v22(conn: &Connection) -> Result<()> {
     tx.commit().map_err(|e| Error::Database(format!("commit v22: {}", e)))?;
     tracing::info!("Schema v21→v22 (notes are Markdown)");
     Ok(())
+}
+
+/// Notes the old rich-text editor wrote, with its list markers ("•\t", "1.\t") as Markdown's ("- ", "1. ").
+fn markdown_list_markers(text: &str) -> String {
+    text.split('\n')
+        .map(|line| {
+            let body = line.trim_start_matches('\t');
+            match body.split_once('\t') {
+                Some(("•", rest)) => format!("- {rest}"),
+                Some((marker, rest)) if marker.strip_suffix('.').is_some_and(|n| n.parse::<u32>().is_ok()) => {
+                    format!("{marker} {rest}")
+                }
+                _ => line.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Whether `table` has `column` already (a migration run again over a newer table leaves it as it is).

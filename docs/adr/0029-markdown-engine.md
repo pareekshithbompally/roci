@@ -24,12 +24,17 @@ Bold through its request bus.
 - Pinned to commit `8f1efce` (after 0.16.0): 0.16.0 never frees an editor taken off screen (upstream #227). Move to
   the next release once it carries that fix.
 - It is an editor component, not a UI framework: the conventions' "no third-party UI frameworks" stands for screens.
-- One code highlighter: the engine's highlight.js bridge, themed from `Palette.syntaxColor`, also colours chat code
-  blocks; HighlightSwift is removed.
+- One code highlighter: one instance of the engine's highlight.js bridge, themed with the Palette's syntax roles
+  (dynamic colours, so it never asks AppKit which appearance is on), colours notes, documents and chat code blocks;
+  HighlightSwift is removed.
+- Format requests are named per notes document, so with any number of editors alive only the focused one answers.
+- The app sets `NSApp.appearance` from its Appearance setting, so AppKit's drawing (formulas) follows it; window tabbing
+  is off (one window, and ⇧⌘T is Title).
 - SwiftMath moves to 1.7.3, the line the engine's LaTeX bridge is held to (1.8.0 mis-sizes inline formulas there).
 - About › Acknowledgements lists the engine and highlight.js.
 
 ## Consequences
 The engine is macOS only; iPhone notes need their own editor later, over the same Markdown. Underline is not offered:
-Markdown has none. Chat replies keep their streaming `MarkdownView`. Debug builds print the engine's timings unless
-`MD_PERF=0`.
+Markdown has none. Chat replies keep their streaming `MarkdownView`. The Mac scheme sets `MD_PERF=0`, so Debug runs
+don't print the engine's per-keystroke timings. ⌘F in notes and documents needs a find field that drives the engine's
+find requests; it isn't built yet.

@@ -6,6 +6,7 @@ enum MeetingCopy {
     static let untitled = String(localized: "Untitled Meeting")
     static let loadFailed = String(localized: "Couldn’t load the meeting")
     static let actionFailed = String(localized: "Couldn’t do that. Try again.")
+    static let notesNotSaved = String(localized: "Your notes aren’t saved yet. They’ll be saved again as you write.")
     static let alreadyRunning = String(localized: "This meeting is already being worked on.")
 
     /// The tabs.

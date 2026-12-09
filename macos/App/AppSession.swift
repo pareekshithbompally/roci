@@ -164,6 +164,7 @@ final class AppSession {
     }
 
     func shutdown() async {
+        await shell?.finishWrites()
         await client?.shutdown()
     }
 }

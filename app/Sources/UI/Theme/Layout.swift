@@ -33,6 +33,8 @@ public enum Layout {
     /// A recording's words in a list (`AudioRow`): closed, and open with its player.
     public static let audioRowLines = 2
     public static let audioRowOpenLines = 4
+    /// The page under the notes' text: a click there writes on (Apple Notes' page goes on below the words).
+    public static let notesPageBelow: CGFloat = 240
     /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
     public static let listColumnNarrow: CGFloat = 64
     public static let listColumnRegular: CGFloat = 96

@@ -109,8 +109,13 @@ schemes:
         Mac: all
     run:
       config: Debug
+      # The Markdown engine's per-keystroke timings stay off in Debug (docs/adr/0029).
+      environmentVariables:
+        MD_PERF: "0"
     test:
       config: Debug
+      environmentVariables:
+        MD_PERF: "0"
       targets:
         - MacUITests
     archive:

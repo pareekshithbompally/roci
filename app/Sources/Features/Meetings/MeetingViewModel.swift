@@ -27,9 +27,14 @@ public final class MeetingViewModel {
     /// Transcription's n of total, while it runs.
     public private(set) var progress: (current: Int, total: Int)?
     public var failure: String?
-    /// The notes last written on this page, and the save carrying them to Rust.
-    private var writtenNotes: String?
+    /// The notes as written on this page, ahead of Rust's copy (`savedNotes`) until they save.
+    public private(set) var notes = ""
+    private var savedNotes = ""
+    /// The pause after the last edit, then the save chain, each save after the one before.
+    private var notesPause: Task<Void, Never>?
     private var notesSave: Task<Void, Never>?
+    /// Why the notes last failed to save, until they do.
+    public private(set) var notesFailure: String?
     public let todos: TodosViewModel
     public let playback = AudioPlayback()
     /// While this meeting records: the time recorded as of `since`, when it last ran on (nil while paused).
@@ -120,6 +125,11 @@ public final class MeetingViewModel {
         do {
             let detail = try await client.getMeeting(id: id)
             self.detail = detail
+            // Notes with no edit on its way take Rust's copy, which may have changed elsewhere.
+            if notes == savedNotes {
+                notes = detail.notes.text
+                savedNotes = notes
+            }
             if failure == MeetingCopy.loadFailed { failure = nil }
             if detail.phase != .transcribing { progress = nil }
             let recording = detail.audioRemovedAt == nil ? detail.recordings.first : nil
@@ -176,18 +186,39 @@ public final class MeetingViewModel {
         await attempt { try await self.client.renameMeeting(id: self.id, title: title) }
     }
 
-    /// Saves the notes as the editor hands them back, each save after the one before; `notes` has them at once.
-    public func saveNotes(_ text: String) {
-        writtenNotes = text
-        let previous = notesSave
-        notesSave = Task {
-            await previous?.value
-            await attempt { try await self.client.saveMeetingNotes(meetingId: self.id, text: text) }
+    /// Takes an edit to the notes; they save once writing pauses.
+    public func editNotes(_ text: String) {
+        notes = text
+        notesPause?.cancel()
+        notesPause = Task {
+            try? await Task.sleep(for: Motion.saveDebounce)
+            if !Task.isCancelled { await saveNotes() }
         }
     }
 
-    /// The notes to open the editor with: what was last written here, ahead of Rust's copy while it saves.
-    public var notes: String { writtenNotes ?? detail?.notes.text ?? "" }
+    /// Saves the notes now if Rust doesn't have them yet, after any save on its way; a failed one is tried again.
+    public func saveNotes() async {
+        notesPause?.cancel()
+        let previous = notesSave
+        let save = Task {
+            await previous?.value
+            await writeNotes()
+        }
+        notesSave = save
+        await save.value
+    }
+
+    private func writeNotes() async {
+        let text = notes
+        guard text != savedNotes else { return }
+        do {
+            try await client.saveMeetingNotes(meetingId: id, text: text)
+            savedNotes = text
+            notesFailure = nil
+        } catch {
+            notesFailure = MeetingCopy.notesNotSaved
+        }
+    }
 
     /// Plays the recording from a transcript turn.
     public func play(fromMs ms: Int) {

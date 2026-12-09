@@ -54,26 +54,26 @@ private struct PDFReader: NSViewRepresentable {
     }
 }
 
-/// A text file in the reading column: Markdown as notes show it (`MarkdownReader`), anything else as written.
+/// A text file in the reading column: Markdown as notes show it (`MarkdownReader`, its own scroll), the rest as written.
 private struct TextReader: View {
     let url: URL
     let isMarkdown: Bool
     @State private var text = ""
 
     var body: some View {
-        ScrollView {
-            Group {
-                if isMarkdown {
-                    MarkdownReader(text)
-                } else {
+        Group {
+            if isMarkdown {
+                MarkdownReader(text)
+            } else {
+                ScrollView {
                     Text(text).font(Typography.code).textSelection(.enabled)
+                        .frame(maxWidth: Layout.pageColumn, alignment: .leading)
+                        .padding(Layout.sectionGap)
+                        .frame(maxWidth: .infinity)
                 }
+                .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
             }
-            .frame(maxWidth: Layout.pageColumn, alignment: .leading)
-            .padding(Layout.sectionGap)
-            .frame(maxWidth: .infinity)
         }
-        .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
         .task(id: url) { text = await Self.read(url) }
     }
 

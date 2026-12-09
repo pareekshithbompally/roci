@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Format commands as menu items, in groups, Text Color after the first; on only while notes are being written.
 public struct MarkdownCommandItems: View {
-    @FocusedValue(\.writesMarkdown) private var writesMarkdown
+    @FocusedValue(\.notesDocument) private var document
 
     public init() {}
 
@@ -12,15 +12,25 @@ public struct MarkdownCommandItems: View {
             ForEach(group, id: \.self, content: item)
             if index == 0 {
                 Menu(String(localized: "Text Color")) {
-                    ForEach(Palette.noteColors, id: \.name) { item(.color($0.name)) }
+                    item(.color(nil))
+                    Divider()
+                    ForEach(NoteColor.allCases, id: \.self) { item(.color($0)) }
                 }
             }
         }
-        .disabled(writesMarkdown != true)
+        .disabled(document == nil)
     }
 
     private func item(_ command: MarkdownCommand) -> some View {
-        Button(command.title, systemImage: command.systemImage) { command.perform() }
-            .keyboardShortcut(command.shortcut)
+        Button(command.title, systemImage: command.systemImage) {
+            if let document { command.perform(in: document) }
+        }
+        .keyboardShortcut(command.shortcut)
     }
+}
+
+#Preview("Format commands", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewShort)) {
+    Menu("Format") { MarkdownCommandItems() }
+        .padding(Layout.sectionGap)
+        .background(Palette.page)
 }

@@ -11,7 +11,6 @@ struct CodeBlockView: View {
     @State private var isHovered = false
     /// The code as last coloured, and the colours.
     @State private var colored: (source: String, text: AttributedString)?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -40,7 +39,7 @@ struct CodeBlockView: View {
         .background(Palette.raised, in: .rect(cornerRadius: Radius.block))
         .clipShape(.rect(cornerRadius: Radius.block))
         .onHover { isHovered = $0 }
-        .task(id: Coloring(code: code, dark: colorScheme == .dark)) { await color() }
+        .task(id: code) { await color() }
     }
 
     /// The coloured code, then whatever came after it plain; the code plain when none of it is coloured yet.
@@ -56,15 +55,10 @@ struct CodeBlockView: View {
             try? await Task.sleep(for: .seconds(Motion.recolorPause))
             guard !Task.isCancelled else { return }
         }
-        guard let text = await CodeHighlighter.colored(code, language: language, dark: colorScheme == .dark),
+        guard let text = await CodeHighlighter.colored(code, language: language),
             !Task.isCancelled
         else { return }
         colored = (code, text)
-    }
-
-    private struct Coloring: Equatable {
-        let code: String
-        let dark: Bool
     }
 }
 

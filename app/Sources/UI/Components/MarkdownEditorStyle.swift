@@ -7,30 +7,40 @@ import MarkdownEngineLatex
     /// The prose type every Markdown page is set in.
     static let font = Typography.appKitProse
 
-    /// An editor that writes: it takes the Format commands.
-    static let writing = configuration(isEditable: true)
-    /// An editor that only reads: every mark hidden, no spelling marks.
-    static let reading = configuration(isEditable: false)
+    /// Notes `document` being written: it grows in the page's scroll and takes the Format commands sent to it alone.
+    static func writing(_ document: String) -> MarkdownEditorConfiguration {
+        configuration(isEditable: true, heightBehavior: .fitsContent, bus: bus(for: document))
+    }
 
-    private static func configuration(isEditable: Bool) -> MarkdownEditorConfiguration {
-        var configuration = MarkdownEditorConfiguration(
+    /// A Markdown document read: its own scroll at the window's edge, the text in the page column, every mark hidden.
+    static let reading: MarkdownEditorConfiguration = {
+        var reading = configuration(isEditable: false, heightBehavior: .scrolls, bus: .default)
+        reading.readingWidth = Layout.pageColumn
+        reading.textInsets = TextInsets(horizontal: Layout.sectionGap, vertical: Layout.sectionGap)
+        return reading
+    }()
+
+    private static func configuration(
+        isEditable: Bool, heightBehavior: MarkdownEditorConfiguration.HeightBehavior, bus: MarkdownEditorBus
+    ) -> MarkdownEditorConfiguration {
+        MarkdownEditorConfiguration(
             theme: MarkdownEditorTheme(
                 bodyText: Palette.appKitText, mutedText: Palette.appKitSecondaryText,
                 disabledText: Palette.appKitTertiaryText, headingMarker: Palette.appKitTertiaryText,
                 link: Palette.appKitLink, incompleteLink: Palette.appKitLink,
                 latexLightModeText: Palette.textColor(dark: false), latexDarkModeText: Palette.textColor(dark: true),
                 strikethroughColor: Palette.appKitText, highlightColor: Palette.noteHighlight),
-            services: MarkdownEditorServices(
-                syntaxHighlighter: CodeHighlighter.pages, latex: SwiftMathBridge(), bus: isEditable ? bus : .default),
+            services: MarkdownEditorServices(syntaxHighlighter: CodeHighlighter.shared, latex: latex, bus: bus),
             headings: HeadingStyle(fontMultipliers: headingSizes.map { $0 / Typography.proseSize }),
             paragraph: ParagraphStyle(lineHeightExtraSpacing: Typography.proseLineSpacing),
-            scrollers: .hidden,
-            heightBehavior: .fitsContent,
+            scrollers: heightBehavior == .scrolls ? .vertical : .hidden,
+            spellChecking: SpellCheckingPolicy(
+                continuousSpellChecking: isEditable, grammarChecking: isEditable,
+                automaticSpellingCorrection: NSSpellChecker.isAutomaticSpellingCorrectionEnabled,
+                automaticQuoteSubstitution: NSSpellChecker.isAutomaticQuoteSubstitutionEnabled),
+            heightBehavior: heightBehavior,
             extensions: [HighlightExtension(), StrikethroughExtension()],
             directives: [ColorDirective()])
-        configuration.spellChecking = SpellCheckingPolicy(
-            continuousSpellChecking: isEditable, grammarChecking: isEditable)
-        return configuration
     }
 
     /// Heading sizes by level: Title, Heading and Subheading as Apple Notes steps them, then the prose size.
@@ -39,48 +49,59 @@ import MarkdownEngineLatex
         Typography.proseSize, Typography.proseSize,
     ]
 
-    /// The request a command posts to the editor being written in, when the engine has its own toggle for it.
-    static func request(for command: MarkdownCommand) -> (name: Notification.Name, userInfo: [String: Int]?)? {
-        switch command {
-        case .bold: (Request.bold, nil)
-        case .italic: (Request.italic, nil)
-        case .strikethrough: (Request.strikethrough, nil)
-        case .highlight: (Request.highlight, nil)
-        case .code: (Request.code, nil)
-        case .title: (Request.heading, ["level": 1])
-        case .heading: (Request.heading, ["level": 2])
-        case .subheading: (Request.heading, ["level": 3])
-        case .bulletedList: (Request.bulletedList, nil)
-        case .numberedList: (Request.numberedList, nil)
-        case .quote: (Request.quote, nil)
-        case .checklist, .table, .color: nil
+    /// Formulas drawn natively (SwiftMath), one renderer and its cache for every page.
+    private static let latex = SwiftMathBridge()
+
+    /// The request a command posts to notes `document`, when the engine has its own toggle for it.
+    static func request(
+        for command: MarkdownCommand, in document: String
+    ) -> (name: Notification.Name, userInfo: [String: Int]?)? {
+        let level: [String: Int]? =
+            switch command {
+            case .title: ["level": 1]
+            case .heading: ["level": 2]
+            case .subheading: ["level": 3]
+            default: nil
+            }
+        return Request(command).map { (name($0, document), level) }
+    }
+
+    /// The engine's toggles the Format commands use.
+    private enum Request: String {
+        case bold, italic, strikethrough, highlight, code, heading, bulletedList, numberedList, quote
+
+        init?(_ command: MarkdownCommand) {
+            switch command {
+            case .bold: self = .bold
+            case .italic: self = .italic
+            case .strikethrough: self = .strikethrough
+            case .highlight: self = .highlight
+            case .code: self = .code
+            case .title, .heading, .subheading: self = .heading
+            case .bulletedList: self = .bulletedList
+            case .numberedList: self = .numberedList
+            case .quote: self = .quote
+            case .checklist, .table, .color: return nil
+            }
         }
     }
 
-    /// The names the Format commands post; only an editor that writes listens.
-    private enum Request {
-        static let bold = Notification.Name("roci.markdown.bold")
-        static let italic = Notification.Name("roci.markdown.italic")
-        static let strikethrough = Notification.Name("roci.markdown.strikethrough")
-        static let highlight = Notification.Name("roci.markdown.highlight")
-        static let code = Notification.Name("roci.markdown.code")
-        static let heading = Notification.Name("roci.markdown.heading")
-        static let bulletedList = Notification.Name("roci.markdown.bulletedList")
-        static let numberedList = Notification.Name("roci.markdown.numberedList")
-        static let quote = Notification.Name("roci.markdown.quote")
+    /// A request's name for one notes document, so only that editor answers it.
+    private static func name(_ request: Request, _ document: String) -> Notification.Name {
+        Notification.Name("roci.markdown.\(request.rawValue).\(document)")
     }
 
-    private static let bus: MarkdownEditorBus = {
+    private static func bus(for document: String) -> MarkdownEditorBus {
         var bus = MarkdownEditorBus.default
-        bus.applyBoldRequest = Request.bold
-        bus.applyItalicRequest = Request.italic
-        bus.applyStrikethroughRequest = Request.strikethrough
-        bus.applyHighlightRequest = Request.highlight
-        bus.applyInlineCodeRequest = Request.code
-        bus.applyHeadingRequest = Request.heading
-        bus.applyUnorderedListRequest = Request.bulletedList
-        bus.applyOrderedListRequest = Request.numberedList
-        bus.applyBlockquoteRequest = Request.quote
+        bus.applyBoldRequest = name(.bold, document)
+        bus.applyItalicRequest = name(.italic, document)
+        bus.applyStrikethroughRequest = name(.strikethrough, document)
+        bus.applyHighlightRequest = name(.highlight, document)
+        bus.applyInlineCodeRequest = name(.code, document)
+        bus.applyHeadingRequest = name(.heading, document)
+        bus.applyUnorderedListRequest = name(.bulletedList, document)
+        bus.applyOrderedListRequest = name(.numberedList, document)
+        bus.applyBlockquoteRequest = name(.quote, document)
         return bus
-    }()
+    }
 }
