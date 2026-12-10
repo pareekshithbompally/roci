@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The one empty state (docs/design-system.md §5): a symbol, a title and an optional line, sized for the space it
-/// fills, quiet. Wraps the system's `ContentUnavailableView` in the app's type.
+/// fills and centred across its width (a page, a list, the palette), quiet. Wraps the system's `ContentUnavailableView`
+/// in the app's type.
 public struct EmptyState: View {
     private let title: String
     private let systemImage: String
@@ -29,6 +30,7 @@ public struct EmptyState: View {
             if let action { Button(action.title, action: action.action) }
         }
         .foregroundStyle(Palette.secondaryText)
+        .frame(maxWidth: .infinity)
     }
 }
 

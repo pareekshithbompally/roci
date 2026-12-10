@@ -13,6 +13,14 @@ use super::marks::{SpeechMark, SpokenChunk};
 use crate::transcription::audio::resample;
 use crate::{Error, Result};
 
+/// A report the stream plays on through (a dropout, no real-time priority, a rerouted output): logged, never fatal.
+fn is_glitch(error: &cpal::Error) -> bool {
+    matches!(
+        error.kind(),
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied | cpal::ErrorKind::DeviceChanged
+    )
+}
+
 fn to_internal(error: impl std::fmt::Display) -> Error {
     Error::Internal(error.to_string())
 }
@@ -109,9 +117,11 @@ fn play_samples(samples: &[f32], rate: u32, cues_ms: &[u64], halt: &Halt, mut on
                     let _ = events.try_send(Played::End(Ok(())));
                 }
             },
-            move |error| {
+            move |error: cpal::Error| {
                 tracing::warn!("playback error: {error}");
-                let _ = failed.try_send(Played::End(Err(to_internal(error))));
+                if !is_glitch(&error) {
+                    let _ = failed.try_send(Played::End(Err(to_internal(error))));
+                }
             },
             None,
         )
