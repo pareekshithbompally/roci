@@ -2600,7 +2600,7 @@ dependencies = [
 
 [[package]]
 name = "roci-ai"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "base64 0.22.1",
  "futures",
@@ -2627,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "roci-api"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "futures",
  "jiff",
@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "roci-cli"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "clap",
  "jiff",
@@ -2661,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "roci-core"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -2708,7 +2708,7 @@ dependencies = [
 
 [[package]]
 name = "roci-ffi"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "async-compat",
  "roci-ai",
