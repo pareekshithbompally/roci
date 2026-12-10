@@ -38,6 +38,8 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
     public var text: String?
     /// The voice audio was spoken in ("Soprano 1.1 · Lily").
     public var voice: String?
+    /// When each sentence and word of `text` is spoken (a saved reply's).
+    public var marks: [SpeechMark]
     /// The title of the chat it came from.
     public var chatTitle: String?
 
@@ -54,6 +56,7 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         model: ModelCredit? = nil,
         text: String? = nil,
         voice: String? = nil,
+        marks: [SpeechMark] = [],
         chatTitle: String? = nil
     ) {
         self.id = id
@@ -68,6 +71,7 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         self.model = model
         self.text = text
         self.voice = voice
+        self.marks = marks
         self.chatTitle = chatTitle
     }
 

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Read Aloud: the highlight (step 2.4)</title>
+<style>
+  :root { --page:#fff; --raised:#f6f6f6; --text:#1d1d1f; --secondary:#6e6e73; --tertiary:#aeaeb2; --hairline:#e5e5ea;
+          --copper:#B4532A; --match:rgba(227,155,74,.22); --switch-off:#d1d1d6; }
+  @media (prefers-color-scheme: dark) { :root { --page:#1e1e1e; --raised:#2a2a2a; --text:#f5f5f7; --secondary:#a1a1a6;
+          --tertiary:#636366; --hairline:#3a3a3c; --copper:#E39B4A; --match:rgba(227,155,74,.28); --switch-off:#48484a; } }
+  body { font: 13px -apple-system, BlinkMacSystemFont, sans-serif; background: var(--page); color: var(--text); margin: 32px; }
+  h1 { font-size: 20px; } h2 { font-size: 15px; margin-top: 36px; } .note { color: var(--secondary); max-width: 680px; }
+  .column { max-width: 680px; }
+  .reply { font-size: 15px; line-height: 1.55; }
+  .sentence { background: var(--match); border-radius: 4px; padding: 1px 0; }
+  .word { text-decoration: underline 2px var(--copper); text-underline-offset: 3px; }
+  .bar { display: flex; gap: 14px; color: var(--secondary); margin-top: 6px; font-size: 14px; }
+  .bar .on { color: var(--copper); }
+  .card { background: var(--raised); border: 1px solid var(--hairline); border-radius: 10px; padding: 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+  .row:last-child { border-bottom: 0; } .detail { color: var(--secondary); font-size: 12px; }
+  .switch { width: 32px; height: 18px; border-radius: 9px; background: var(--switch-off); position: relative; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 7px; background: #fff; }
+  .switch.on { background: var(--copper); } .switch.on::after { left: 16px; } .switch.off { opacity: .45; }
+  .player { display: flex; align-items: center; gap: 12px; color: var(--secondary); border-top: 1px solid var(--hairline); padding-top: 10px; margin-top: 12px; }
+  .scrub { flex: 1; height: 4px; border-radius: 2px; background: var(--hairline); position: relative; }
+  .scrub::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 38%; border-radius: 2px; background: var(--copper); }
+  table td { padding: 3px 14px 3px 0; vertical-align: top; }
+</style>
+</head>
+<body>
+<h1>Read Aloud: the highlight</h1>
+<p class="note">Modelled on macOS Spoken Content's own "Highlight content" (System Settings › Accessibility › Spoken Content): the sentence takes a soft background, the word an underline. Both use existing tokens: the sentence uses <code>Palette.matchFill</code> (the soft accent behind search matches); the word uses <code>Palette.copper</code>. There are no new colours. Light and dark follow the system.</p>
+
+<h2>1. Chat reply, speaking: sentences (default, every voice)</h2>
+<div class="column card">
+  <div class="reply">The review moved to Friday. <span class="sentence">Priya owns the budget numbers and will share them by Thursday noon.</span> Everything else stays as planned.</div>
+  <div class="bar"><span>⧉</span><span class="on">■ Stop</span><span>⤓ Save audio</span></div>
+</div>
+<p class="note">The reply action bar's speaker button already exists. While speaking, it shows ■ in copper; pressing it stops. The sentence being spoken has the soft fill, which moves as each sentence starts. Rust sends the sentence's text, and Swift finds it in the rendered reply, searching on from the last one.</p>
+
+<h2>2. Chat reply, speaking: words (Apple's voices always; other voices with "Highlight each word" on)</h2>
+<div class="column card">
+  <div class="reply">The review moved to Friday. <span class="sentence">Priya owns the <span class="word">budget</span> numbers and will share them by Thursday noon.</span> Everything else stays as planned.</div>
+  <div class="bar"><span>⧉</span><span class="on">■ Stop</span><span>⤓ Save audio</span></div>
+</div>
+<p class="note">Within the lit sentence, the current word is underlined in copper, exactly as Spoken Content draws it. Stopping, or the reply ending, clears both.</p>
+
+<h2>3. Preparing (before the first sound)</h2>
+<div class="column card">
+  <div class="reply">The review moved to Friday. Priya owns the budget numbers and will share them by Thursday noon.</div>
+  <div class="bar"><span>⧉</span><span class="on">◌ (spinner) Stop</span><span>⤓ Save audio</span></div>
+</div>
+<p class="note">This exists today: a spinner until the first chunk starts. No highlight shows until a mark arrives.</p>
+
+<h2>4. Gallery › Audio: a saved reply follows along</h2>
+<div class="column card">
+  <div class="reply" style="font-size:14px">The review moved to Friday. <span class="sentence">Priya owns the <span class="word">budget</span> numbers and will share them by Thursday noon.</span> Everything else stays as planned.</div>
+  <div class="player">⟲15 ▶ ⟳15 <span>0:04</span><div class="scrub"></div><span>−0:07</span><span>1×</span></div>
+</div>
+<p class="note">The audio's details show its text with the same highlight, driven by the marks saved with the file as the existing player (<code>AudioPlayerBar</code>) plays. Seeking moves the highlight to the mark at that time. Audio saved before marks existed shows its text unlit.</p>
+
+<h2>5. Settings › Default Models › Speech: the switch</h2>
+<div class="column card">
+  <div class="row"><span>Transcription</span><span class="detail">Parakeet ▾</span></div>
+  <div class="row"><span>Speech</span><span class="detail">gpt-4o-mini-tts ▾</span></div>
+  <div class="row"><span>Voice</span><span class="detail">▶ alloy ▾</span></div>
+  <div class="row"><span>Highlight each word</span><div class="switch on"></div></div>
+</div>
+<p class="note">Unavailable (no on-device speech model downloaded):</p>
+<div class="column card">
+  <div class="row"><span>Highlight each word<br><span class="detail">Needs an on-device transcription model</span></span><div class="switch off"></div></div>
+</div>
+<p class="note">This is the native switch (<code>settingsSwitch</code>, copper). The section footer gains one sentence. This part is already built.</p>
+
+<h2>Rules</h2>
+<table>
+  <tr><td>Sentence</td><td><code>matchFill</code> background, radius 4, behind the sentence's text; one at a time</td></tr>
+  <tr><td>Word</td><td>copper underline, 2 pt, offset 3, inside the lit sentence; one at a time</td></tr>
+  <tr><td>Not found on screen</td><td>(e.g. text inside a table or a link the speakable text reads differently) nothing lights; speech goes on</td></tr>
+  <tr><td>Reduce Motion</td><td>the highlight moves without animation (it never animates)</td></tr>
+  <tr><td>VoiceOver</td><td>the highlight is visual only; VoiceOver reads the reply itself</td></tr>
+</table>
+</body>
+</html>

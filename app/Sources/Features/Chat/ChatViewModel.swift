@@ -64,6 +64,10 @@ public final class ChatViewModel {
     /// The reply being read aloud, and whether its voice is still getting ready.
     public private(set) var readingAloud: String?
     public private(set) var preparingSpeech = false
+    /// What Read Aloud is saying now in the reply being read: its sentence, and its word when the voice times words.
+    public private(set) var spoken: SpokenHighlight?
+    /// The marks reached since the lit sentence began.
+    private var reachedMarks: [SpeechMark] = []
     private var speechRequest: UInt64 = 0
 
     /// Called when a new chat gets its id, so the window can show it as that chat.
@@ -578,6 +582,8 @@ public final class ChatViewModel {
         let request = speechRequest
         readingAloud = turn.id
         preparingSpeech = true
+        spoken = nil
+        reachedMarks = []
         let text = turn.text
         Task { [weak self] in
             do {
@@ -598,6 +604,14 @@ public final class ChatViewModel {
     private func endSpeech() {
         readingAloud = nil
         preparingSpeech = false
+        spoken = nil
+        reachedMarks = []
+    }
+
+    /// A mark Read Aloud reached: a sentence starts a new run of marks, a word joins it; Rust gives each word's place.
+    private func reach(_ mark: SpeechMark) {
+        reachedMarks = mark.unit == .sentence ? [mark] : reachedMarks + [mark]
+        spoken = .reached(reachedMarks)
     }
 
     // MARK: Approvals
@@ -634,6 +648,8 @@ public final class ChatViewModel {
             Task { await load(id) }
         case .speechChunkStarted(let request, _, _) where request == speechRequest:
             preparingSpeech = false
+        case .speechMarkStarted(let request, _, let mark) where request == speechRequest:
+            reach(mark)
         case .speechFinished(let request) where request == speechRequest:
             endSpeech()
         case .lagged:

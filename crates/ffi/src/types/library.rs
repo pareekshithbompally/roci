@@ -68,6 +68,8 @@ pub struct GalleryItem {
     /// Audio's words, and the voice it was spoken in.
     pub text: Option<String>,
     pub voice: Option<String>,
+    /// When each sentence and word of `text` is spoken.
+    pub marks: Vec<super::SpeechMark>,
     /// The title of the chat it came from.
     pub chat_title: Option<String>,
 }
@@ -88,6 +90,7 @@ impl From<roci_api::GalleryEntry> for GalleryItem {
             model: entry.model.map(Into::into),
             text: item.text,
             voice: item.voice,
+            marks: super::convert_all(item.marks),
             chat_title: item.chat_title,
         }
     }

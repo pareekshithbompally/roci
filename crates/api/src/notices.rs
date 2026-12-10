@@ -72,7 +72,7 @@ pub(crate) fn make_unpasted_dictation_notice(id: &str, text: &str) -> Notice {
 
 /// `text`'s first words as plain text on one line: its Markdown read as words (`to_speakable_text`), cut at a word.
 pub(crate) fn make_excerpt(text: &str) -> String {
-    let line = roci_core::speech::text::to_speakable_text(text);
+    let line = roci_core::speech::text::to_speakable_text(text).replace('\n', " ");
     if line.chars().count() <= BODY_CHARS {
         return line;
     }

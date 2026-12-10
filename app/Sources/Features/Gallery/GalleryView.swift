@@ -146,7 +146,7 @@ public struct GalleryView: View {
             RecordingActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
         }
         .detailsPopover(isPresented: model.selection.details(of: item.id, close: model.closeDetails)) {
-            DetailsPopover(text: item.text, facts: GalleryCopy.facts(item)) {
+            DetailsPopover(text: item.text, highlight: model.spoken(in: item), facts: GalleryCopy.facts(item)) {
                 AudioPlayerControls(model.playback)
             } actions: {
                 if let text = item.text { Button(GalleryCopy.copyText) { Clipboard.copy(text) } }

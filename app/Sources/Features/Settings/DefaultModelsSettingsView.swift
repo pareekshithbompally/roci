@@ -88,7 +88,7 @@ struct DefaultModelsSettingsView: View {
             String(localized: "Speech"),
             footer: String(
                 localized:
-                    "Speech-to-text for transcripts, imports and dictation. Read aloud speaks replies; play a sample to hear a voice."
+                    "Speech-to-text for transcripts, imports and dictation. Read aloud speaks replies; play a sample to hear a voice. Highlight each word times words for voices that don’t report them, by transcribing the spoken audio on this Mac."
             )
         ) {
             SettingsRow(String(localized: "Transcription")) {
@@ -144,6 +144,16 @@ struct DefaultModelsSettingsView: View {
                 }
                 .settingsMenu()
                 .disabled(model.voices.isEmpty)
+            }
+            SettingsRow(
+                String(localized: "Highlight each word"),
+                detail: model.wordTimingsAvailable ? nil : String(localized: "Needs an on-device transcription model")
+            ) {
+                Toggle(
+                    String(localized: "Highlight each word"), isOn: .saving(model.wordTimings, model.setWordTimings)
+                )
+                .settingsSwitch()
+                .disabled(!model.wordTimingsAvailable)
             }
         }
     }

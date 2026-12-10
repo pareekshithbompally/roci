@@ -118,6 +118,13 @@ public final class GalleryViewModel {
     public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
     public func closeDetails() { selection.closeDetails() }
 
+    /// What a saved reply is saying at the player's position, while it is the one loaded.
+    public func spoken(in item: GalleryItem) -> SpokenHighlight? {
+        guard loadedId == item.id else { return nil }
+        let now = UInt64(max(playback.position, 0) * 1000)
+        return .reached(item.marks.filter { $0.atMs <= now })
+    }
+
     /// ⓘ, Return or a double-click on a recording: its details, with it loaded so their player works.
     public func toggleDetails(_ id: String) {
         selection.toggleDetails(id)

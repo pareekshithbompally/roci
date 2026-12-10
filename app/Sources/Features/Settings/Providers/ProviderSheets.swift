@@ -82,7 +82,7 @@ struct AddModelSheet: View {
                                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
                                     if index > 0 { Divider() }
                                     ModelCheckRow(
-                                        id: row.id, features: row.features, isUnlisted: row.isUnlisted,
+                                        id: row.id, capabilities: row.capabilities, isUnlisted: row.isUnlisted,
                                         isOn: Binding(get: { chosen.contains(row.id) }, set: { tick(row.id, $0) }))
                                 }
                             }
@@ -107,7 +107,7 @@ struct AddModelSheet: View {
     private var typed: String { query.trimmingCharacters(in: .whitespaces) }
 
     /// The listed models that match or are ticked, then the ticked or typed names the list doesn't have.
-    private func rows(_ offered: [ProviderModel]) -> [(id: String, features: [ShownFeature], isUnlisted: Bool)] {
+    private func rows(_ offered: [ProviderModel]) -> [(id: String, capabilities: ShownCapabilities, isUnlisted: Bool)] {
         let listed = offered.filter { listed in
             !isSaved(listed.id)
                 && (chosen.contains(listed.id) || typed.isEmpty || listed.id.localizedCaseInsensitiveContains(typed))
@@ -115,7 +115,7 @@ struct AddModelSheet: View {
         let unlisted = (chosen + [typed]).filter { id in
             !id.isEmpty && !isSaved(id) && !offered.contains { $0.id == id }
         }
-        return listed.map { ($0.id, $0.features, false) } + Set(unlisted).sorted().map { ($0, [], true) }
+        return listed.map { ($0.id, $0.capabilities, false) } + Set(unlisted).sorted().map { ($0, .init(), true) }
     }
 
     private func isSaved(_ id: String) -> Bool {
@@ -135,10 +135,10 @@ struct AddModelSheet: View {
     }
 }
 
-/// One model in Add Models on one line: its checkbox and id, then what it can do as icons (or that it isn't listed).
+/// One model in Add Models on one line: its checkbox and id, then takes → gives · can as icons (or that it isn't listed).
 private struct ModelCheckRow: View {
     let id: String
-    let features: [ShownFeature]
+    let capabilities: ShownCapabilities
     let isUnlisted: Bool
     @Binding var isOn: Bool
 
@@ -154,7 +154,7 @@ private struct ModelCheckRow: View {
                     .font(Typography.callout)
                     .foregroundStyle(Palette.secondaryText)
             } else {
-                FeatureIcons(ProviderWords.icons(features))
+                CapabilityWords.icons(capabilities)
             }
         }
         .frame(minHeight: Control.small)

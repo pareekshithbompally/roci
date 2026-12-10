@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use roci_core::library::gallery::AudioFacts;
-use roci_core::speech::{WAV_MEDIA_TYPE, measure_wav_seconds};
+use roci_core::speech::{SpeechMark, WAV_MEDIA_TYPE, measure_wav_seconds};
 use roci_core::store::Store;
 use serde_json::{Value, json};
 
@@ -22,10 +22,11 @@ const AUDIO_TIMEOUT: Duration = Duration::from_secs(180);
 
 const DESCRIPTION: &str = "Create an audio file of spoken words, only when the user asks for audio, a recording or a voice version. Write exactly the words to speak, as plain sentences (no markdown). It plays in the chat on its own, so add at most one short line.";
 
-/// Text spoken into a WAV file's bytes, and the voice that spoke it ("Soprano 1.1 · Lily").
+/// Text spoken into a WAV file's bytes, its marks on the file's clock, and the voice that spoke it ("Soprano 1.1 · Lily").
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderedSpeech {
     pub wav: Vec<u8>,
+    pub marks: Vec<SpeechMark>,
     pub voice: Option<String>,
 }
 
@@ -85,8 +86,9 @@ impl AgentTool for GenerateAudioTool {
                 media_type: WAV_MEDIA_TYPE,
                 duration_seconds: duration,
                 meta: serde_json::to_string(&AudioFacts {
-                    text: Some(text.clone()),
+                    text: Some(roci_core::speech::text::to_speakable_text(&text)),
                     voice: spoken.voice,
+                    marks: spoken.marks,
                 })?,
             };
             let saved = save_media_asset(&self.store, media, text).await?;

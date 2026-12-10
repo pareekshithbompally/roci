@@ -43,6 +43,9 @@ pub struct AudioFacts {
     pub text: Option<String>,
     /// The voice it was spoken in ("Soprano 1.1 · Lily"), as `Speech::describe_voice` names it.
     pub voice: Option<String>,
+    /// When each sentence and word is spoken, ms from the file's start (none for audio saved before marks).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<crate::speech::SpeechMark>,
 }
 
 /// One Gallery item: its file, preview, chat and facts; `deletable` when kept (a chat's goes with its chat).
@@ -61,6 +64,8 @@ pub struct GalleryItem {
     /// Audio's words, and the voice it was spoken in.
     pub text: Option<String>,
     pub voice: Option<String>,
+    /// When each sentence and word of `text` is spoken (a saved reply's; none for older audio).
+    pub marks: Vec<crate::speech::SpeechMark>,
     /// The title of the chat it came from.
     pub chat_title: Option<String>,
 }
@@ -96,6 +101,7 @@ impl GalleryItem {
             image,
             text: audio.text,
             voice: audio.voice,
+            marks: audio.marks,
         })
     }
 }

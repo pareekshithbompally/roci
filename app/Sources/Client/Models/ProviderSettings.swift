@@ -69,22 +69,6 @@ public struct ConnectionCheck: Sendable, Hashable {
     }
 }
 
-/// What a model can do beyond text in and out (chips, menu lines).
-public enum ModelFeature: Sendable, Hashable, CaseIterable {
-    case vision, audio, video, pdf, tools, thinking
-}
-
-/// A feature a model has, marked when it rests on a guess.
-public struct ShownFeature: Sendable, Hashable {
-    public var feature: ModelFeature
-    public var guessed: Bool
-
-    public init(feature: ModelFeature, guessed: Bool) {
-        self.feature = feature
-        self.guessed = guessed
-    }
-}
-
 /// A model saved on a provider, as its row shows it.
 public struct ProviderModel: Sendable, Hashable, Identifiable {
     public var id: String
@@ -92,18 +76,20 @@ public struct ProviderModel: Sendable, Hashable, Identifiable {
     public var name: String
     /// The user's rename.
     public var displayName: String?
-    public var features: [ShownFeature]
-    public var overrides: ModelOverrides
+    /// What it takes, gives and can do, as Rust lists it.
+    public var capabilities: ShownCapabilities
+    /// Its ⋯ menu's corrections, each with whether the model has it now.
+    public var corrections: [CapabilityToggle]
 
     public init(
-        id: String, name: String, displayName: String? = nil, features: [ShownFeature] = [],
-        overrides: ModelOverrides = .init()
+        id: String, name: String, displayName: String? = nil, capabilities: ShownCapabilities = .init(),
+        corrections: [CapabilityToggle] = []
     ) {
         self.id = id
         self.name = name
         self.displayName = displayName
-        self.features = features
-        self.overrides = overrides
+        self.capabilities = capabilities
+        self.corrections = corrections
     }
 }
 
@@ -179,7 +165,7 @@ public enum ProviderChange: Sendable, Hashable {
     case addModel(provider: String, model: String)
     case removeModel(provider: String, model: String)
     case renameModel(provider: String, model: String, name: String?)
-    case setModelOverride(provider: String, model: String, feature: ModelFeature, value: Bool?)
+    case setModelOverride(provider: String, model: String, capability: Capability, value: Bool?)
     /// The user's price per million tokens and per minute of audio; all nil clears it. Rust checks the rates and prices
     /// the model's earlier calls.
     case setModelPrice(provider: String, model: String, inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?)

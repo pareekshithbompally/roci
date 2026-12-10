@@ -667,6 +667,7 @@ mod tests {
             maker: None,
             logo: None,
             profile: None,
+            capabilities: Default::default(),
         }
     }
 

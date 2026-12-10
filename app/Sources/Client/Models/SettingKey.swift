@@ -8,6 +8,7 @@ public enum SettingKey: Sendable, Hashable {
     case imageModel
     case readAloudEngine
     case readAloudVoice
+    case readAloudWordTimings
     case chatTitles
     case followUps
     case refineSearch

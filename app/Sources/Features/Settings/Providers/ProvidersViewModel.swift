@@ -92,10 +92,11 @@ public final class ProvidersViewModel {
         await change(.renameModel(provider: provider, model: model, name: name))
     }
 
-    /// Flips one feature of a model (its ⋯ menu): saves the opposite of what it shows now.
-    public func toggle(_ feature: ModelFeature, of model: ProviderModel, on provider: String) async {
-        let has = model.features.contains { $0.feature == feature }
-        await change(.setModelOverride(provider: provider, model: model.id, feature: feature, value: !has))
+    /// Flips one capability of a model (its ⋯ menu): saves the opposite of what Rust says it has now.
+    public func toggle(_ toggle: CapabilityToggle, of model: ProviderModel, on provider: String) async {
+        let change = ProviderChange.setModelOverride(
+            provider: provider, model: model.id, capability: toggle.capability, value: !toggle.on)
+        await self.change(change)
     }
 
     /// Opens a detected server that isn't saved yet: saves it first, as the old app did.

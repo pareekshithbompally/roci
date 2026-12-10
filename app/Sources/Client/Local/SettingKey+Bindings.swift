@@ -12,6 +12,7 @@ extension SettingKey {
             case .imageModel: .imageModel
             case .readAloudEngine: .readAloudEngine
             case .readAloudVoice: .readAloudVoice
+            case .readAloudWordTimings: .readAloudWordTimings
             case .chatTitles: .chatTitles
             case .followUps: .followUps
             case .refineSearch: .refineSearch

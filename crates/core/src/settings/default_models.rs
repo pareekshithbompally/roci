@@ -72,6 +72,14 @@ impl ReadAloudEngine {
 pub struct ReadAloud {
     pub engine: ReadAloudEngine,
     pub voice: Option<String>,
+    pub word_timings: WordTimings,
+}
+
+/// Highlight each word: whether it's on, and whether a model can do it (api sets `available`: it knows what's downloaded).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WordTimings {
+    pub on: bool,
+    pub available: bool,
 }
 
 /// The composer's Tools picker (`chatTools`): every tool on until turned off.
@@ -150,6 +158,7 @@ pub enum DefaultModelsChange {
     /// A new engine starts on its default voice.
     SetReadAloudEngine(ReadAloudEngine),
     SetReadAloudVoice(Option<String>),
+    SetReadAloudWordTimings(bool),
     SetChatTitles(bool),
     SetFollowUps(bool),
     SetChatTool {
@@ -179,6 +188,7 @@ impl DefaultModelsChange {
                 Patch::set(SettingKey::ReadAloudVoice, Value::Null),
             ],
             DefaultModelsChange::SetReadAloudVoice(voice) => vec![Patch::set(SettingKey::ReadAloudVoice, voice)],
+            DefaultModelsChange::SetReadAloudWordTimings(on) => vec![Patch::set(SettingKey::ReadAloudWordTimings, on)],
             DefaultModelsChange::SetChatTitles(on) => vec![Patch::set(SettingKey::ChatTitles, on)],
             DefaultModelsChange::SetFollowUps(on) => vec![Patch::set(SettingKey::FollowUps, on)],
             DefaultModelsChange::SetChatTool { tool, on } => {
@@ -241,5 +251,9 @@ pub fn read_read_aloud(settings: &SettingValues) -> ReadAloud {
         voice: get_setting_text(settings, SettingKey::ReadAloudVoice)
             .filter(|v| !v.is_empty())
             .map(str::to_string),
+        word_timings: WordTimings {
+            on: get_value(settings, SettingKey::ReadAloudWordTimings) == Some(&Value::Bool(true)),
+            available: false,
+        },
     }
 }

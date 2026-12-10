@@ -442,6 +442,7 @@ pub struct SpeechModelOption {
     pub maker: Option<String>,
     /// Its provider's logo tile; None: the neutral server glyph.
     pub logo: Option<String>,
+    pub capabilities: super::ShownCapabilities,
 }
 
 impl From<catalog::SpeechModelOption> for SpeechModelOption {
@@ -456,6 +457,7 @@ impl From<catalog::SpeechModelOption> for SpeechModelOption {
             step: option.step.map(Into::into),
             maker: option.maker,
             logo: option.logo,
+            capabilities: option.capabilities.into(),
         }
     }
 }

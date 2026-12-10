@@ -73,7 +73,7 @@ struct ProviderHeaderCard: View {
     }
 }
 
-/// One saved model: its name, its features as chips (a guess dimmed), and its ⋯ menu.
+/// One saved model: its name, its capabilities on a grey line (takes → gives · can), and its ⋯ menu.
 struct ProviderModelRow: View {
     let model: ProvidersViewModel
     let provider: String
@@ -83,15 +83,19 @@ struct ProviderModelRow: View {
 
     var body: some View {
         SettingsRow(
-            saved.name, detail: ProviderWords.features(saved.features), glyph: .logo(BrandLogo.provider(provider))
+            saved.name, detail: CapabilityWords.line(saved.capabilities), glyph: .logo(BrandLogo.provider(provider))
         ) {
             Menu {
                 Button(String(localized: "Rename…")) { renaming = true }
                 Divider()
-                ForEach(ProviderWords.correctable, id: \.self) { feature in
-                    Toggle(
-                        ProviderWords.feature(feature),
-                        isOn: .saving(has(feature)) { _ in await model.toggle(feature, of: saved, on: provider) })
+                ForEach(sections, id: \.title) { section in
+                    Section(section.title) {
+                        ForEach(section.toggles, id: \.self) { toggle in
+                            Toggle(
+                                CapabilityWords.title(toggle.capability),
+                                isOn: .saving(toggle.on) { _ in await model.toggle(toggle, of: saved, on: provider) })
+                        }
+                    }
                 }
                 Divider()
                 Button(String(localized: "Remove Model…"), role: .destructive) { removing = true }
@@ -120,7 +124,15 @@ struct ProviderModelRow: View {
         }
     }
 
-    private func has(_ feature: ModelFeature) -> Bool {
-        saved.features.contains { $0.feature == feature }
+    /// Rust's corrections in its order, grouped under Takes, Gives and Can.
+    private var sections: [(title: String, toggles: [CapabilityToggle])] {
+        saved.corrections.reduce(into: []) { sections, toggle in
+            let title = CapabilityWords.section(toggle.capability)
+            if sections.last?.title == title {
+                sections[sections.count - 1].toggles.append(toggle)
+            } else {
+                sections.append((title, [toggle]))
+            }
+        }
     }
 }

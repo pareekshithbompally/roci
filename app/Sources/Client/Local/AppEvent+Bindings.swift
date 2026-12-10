@@ -58,6 +58,8 @@ extension AppEvent {
                 id: id, ending: DictationEnding(ending), failure: failure.map(DictationFailure.init), text: text)
         case .speechChunkStarted(let requestId, let index, let text):
             self = .speechChunkStarted(requestId: requestId, index: Int(index), text: text)
+        case .speechMarkStarted(let requestId, let chunk, let mark):
+            self = .speechMarkStarted(requestId: requestId, chunk: Int(chunk), mark: SpeechMark(mark))
         case .speechFinished(let requestId): self = .speechFinished(requestId: requestId)
         case .hexMeetingFinished(let id): self = .hexMeetingFinished(hexMeetingId: id)
         case .hexWatchChanged(let state): self = .hexWatchChanged(state: HexWatchState(state))

@@ -9,6 +9,8 @@ use crate::{Error, Result};
 
 /// The rate of every part, chunk and stream.
 pub const SAMPLE_RATE: u32 = 16_000;
+/// 16-bit PCM's full scale: one sample ÷ this is in [-1, 1].
+pub(crate) const PCM16_SCALE: f32 = 32_768.0;
 const RESAMPLE_CHUNK: usize = 1024;
 
 fn to_internal(error: impl std::fmt::Display) -> Error {

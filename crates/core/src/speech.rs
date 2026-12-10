@@ -1,5 +1,7 @@
 //! Read aloud: markdown as sentence chunks spoken by system voices, a voice model or a cloud model, one reply at a time.
 
+pub mod marks;
+mod measure;
 mod playback;
 #[cfg(target_os = "macos")]
 mod system;
@@ -20,6 +22,9 @@ use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
 use crate::transcription::audio::{encode_wav_at, resample};
 use crate::{Error, Paths, Result};
 
+pub use marks::{SpeechMark, SpokenChunk};
+pub use measure::WordTimer;
+use playback::Progress;
 pub use voice_model::samples_of;
 pub use voices::CloudVoice;
 use voices::VoiceEngine;
@@ -29,8 +34,15 @@ pub const SYSTEM_VOICES: &str = "macos";
 /// Why a cloud voice can't speak in a build without cloud voices (the CLI, tests).
 const NO_CLOUD_VOICES: &str = "Cloud voices aren't available here";
 
-/// Makes one chunk's sound: mono samples and their rate.
-type Synthesize = Box<dyn FnMut(&str) -> Result<(Vec<f32>, u32)>>;
+/// Makes one chunk's sound and marks.
+type Synthesize = Box<dyn FnMut(&str) -> Result<SpokenChunk>>;
+
+/// A reply rendered without playing it: one WAV file and its marks on the file's clock.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpeechFile {
+    pub wav: Vec<u8>,
+    pub marks: Vec<SpeechMark>,
+}
 
 /// A voice an engine can speak in: `id` is passed back to speak with it.
 #[derive(Debug, Clone, Serialize)]
@@ -93,15 +105,16 @@ pub fn measure_wav_seconds(wav: &[u8]) -> Option<f64> {
     (rate > 0).then(|| f64::from(reader.duration()) / f64::from(rate))
 }
 
-/// Rendered chunks (each mono samples at its rate) as one 16-bit mono WAV file, at the first chunk's rate.
-fn build_wav(parts: Vec<(Vec<f32>, u32)>) -> Result<Vec<u8>> {
-    let rate = parts
-        .first()
-        .map(|(_, rate)| *rate)
+/// Spoken chunks as one 16-bit mono WAV file, at the first chunk's rate.
+fn build_wav(chunks: &[SpokenChunk]) -> Result<Vec<u8>> {
+    let rate = chunks
+        .iter()
+        .map(|chunk| chunk.rate)
+        .find(|rate| *rate > 0)
         .ok_or_else(|| Error::Internal("No sound was made".into()))?;
     let mut samples = Vec::new();
-    for (part, from) in parts {
-        samples.extend(resample(&part, from, rate)?);
+    for chunk in chunks {
+        samples.extend(resample(&chunk.samples, chunk.rate, rate)?);
     }
     encode_wav_at(&samples, rate)
 }
@@ -164,32 +177,28 @@ impl Speech {
         self.stop_speech();
     }
 
-    /// Speaks a reply's markdown with `engine` in `voice`, sending `Event::SpeechChunkStarted` as each chunk begins and
-    /// `Event::SpeechFinished` once it ends (played out, stopped or failed). `request_id` is the caller's, echoed in
-    /// both.
-    pub async fn speak_reply(&self, request_id: u64, text: &str, engine: &str, voice: Option<String>) -> Result<()> {
+    /// Speaks a reply in `engine` and `voice` (`timer` times words a voice doesn't), sending its chunk, mark and finish events.
+    pub async fn speak_reply(
+        &self,
+        request_id: u64,
+        text: &str,
+        engine: &str,
+        voice: Option<String>,
+        timer: Option<WordTimer>,
+    ) -> Result<()> {
         let speakable = text::to_speakable_text(text);
         if speakable.is_empty() {
             return Ok(());
         }
         let stop = self.begin_reply();
         let events = self.inner.events.clone();
-        let on_chunk = move |index: usize, text: &str| {
-            events.send_event(Event::SpeechChunkStarted {
-                request_id,
-                index: u32::try_from(index).unwrap_or(u32::MAX),
-                text: text.to_string(),
-            });
-        };
+        let report = move |progress: Progress| events.send_event(make_progress_event(request_id, progress));
         let engine = engine.to_string();
         let this = self.clone();
         let runtime = tokio::runtime::Handle::current();
         let spoken = tokio::task::spawn_blocking(move || {
-            let (chunks, synthesizer) = this.prepare_voice(runtime, &engine, &speakable, voice.clone())?;
-            match synthesizer {
-                None => speak_with_system_voice(&chunks, voice.as_deref(), &stop, on_chunk),
-                Some(synthesize) => voice_model::speak_chunks(chunks, stop, on_chunk, synthesize),
-            }
+            let (chunks, synthesize) = this.prepare_voice(runtime, &engine, &speakable, voice, timer)?;
+            playback::play_chunks(chunks, stop, report, synthesize)
         })
         .await
         .map_err(Error::from)
@@ -199,9 +208,14 @@ impl Speech {
         spoken
     }
 
-    /// A reply's markdown spoken by `engine` in `voice` into a WAV file's bytes, without playing it (Save in Read
-    /// Aloud).
-    pub async fn render_speech(&self, text: &str, engine: &str, voice: Option<String>) -> Result<Vec<u8>> {
+    /// A reply rendered in `engine` and `voice` into one WAV file with its marks, unplayed (Save audio, `generate_audio`).
+    pub async fn render_speech(
+        &self,
+        text: &str,
+        engine: &str,
+        voice: Option<String>,
+        timer: Option<WordTimer>,
+    ) -> Result<SpeechFile> {
         let speakable = text::to_speakable_text(text);
         if speakable.is_empty() {
             return Err(Error::InvalidInput("There's nothing to read in this reply".into()));
@@ -209,22 +223,22 @@ impl Speech {
         let engine = engine.to_string();
         let this = self.clone();
         let runtime = tokio::runtime::Handle::current();
-        let wav = tokio::task::spawn_blocking(move || {
-            let (chunks, synthesizer) = this.prepare_voice(runtime, &engine, &speakable, voice.clone())?;
-            let parts = match synthesizer {
-                None => render_with_system_voice(&chunks, voice.as_deref())?,
-                Some(mut synthesize) => chunks
-                    .iter()
-                    .map(|chunk| synthesize(chunk))
-                    .collect::<Result<Vec<_>>>()?,
-            };
-            build_wav(parts)
+        let file = tokio::task::spawn_blocking(move || {
+            let (chunks, mut synthesize) = this.prepare_voice(runtime, &engine, &speakable, voice, timer)?;
+            let spoken = chunks
+                .iter()
+                .map(|chunk| synthesize(chunk))
+                .collect::<Result<Vec<_>>>()?;
+            Ok(SpeechFile {
+                wav: build_wav(&spoken)?,
+                marks: marks::place_on_timeline(&spoken),
+            })
         })
         .await
         .map_err(Error::from)
         .and_then(|result| result);
         self.touch_voice_model();
-        wav
+        file
     }
 
     /// The voices `engine` speaks in, its default first (a model's are listed before it's downloaded).
@@ -274,30 +288,36 @@ impl Speech {
         }
     }
 
-    /// `speakable` in the engine's chunks, and its maker of their sound in `voice` (None: the system's voices).
+    /// `speakable` in sentence chunks and the engine's synthesizer in `voice`, `timer` timing words it doesn't.
     fn prepare_voice(
         &self,
         runtime: tokio::runtime::Handle,
         engine: &str,
         speakable: &str,
         voice: Option<String>,
-    ) -> Result<(Vec<String>, Option<Synthesize>)> {
+        timer: Option<WordTimer>,
+    ) -> Result<(Vec<String>, Synthesize)> {
         let engine = VoiceEngine::find(engine)?;
-        let chunks = text::split_into_chunks_of(speakable, engine.chunk_chars());
-        Ok((chunks, self.build_synthesizer(runtime, engine, voice)?))
+        let times_its_words = matches!(engine, VoiceEngine::System);
+        let synthesize = self.build_synthesizer(runtime.clone(), engine, voice)?;
+        let synthesize = match timer.filter(|_| !times_its_words) {
+            Some(timer) => with_word_times(synthesize, timer, runtime),
+            None => synthesize,
+        };
+        Ok((text::split_into_sentences(speakable), synthesize))
     }
 
-    /// The engine as a maker of each chunk's sound in `voice`; None for the system's voices, which speak on their own.
+    /// The engine as a maker of each chunk's sound and marks in `voice`.
     fn build_synthesizer(
         &self,
         runtime: tokio::runtime::Handle,
         engine: VoiceEngine,
         voice: Option<String>,
-    ) -> Result<Option<Synthesize>> {
+    ) -> Result<Synthesize> {
         Ok(match engine {
-            VoiceEngine::System => None,
-            VoiceEngine::Local(model) => Some(Box::new(self.build_model_voice(runtime, model, voice)?)),
-            VoiceEngine::Cloud(model) => Some(Box::new(self.build_cloud_voice(runtime, model, voice)?)),
+            VoiceEngine::System => Box::new(move |chunk: &str| render_system_chunk(chunk, voice.as_deref())),
+            VoiceEngine::Local(model) => Box::new(self.build_model_voice(runtime, model, voice)?),
+            VoiceEngine::Cloud(model) => Box::new(self.build_cloud_voice(runtime, model, voice)?),
         })
     }
 
@@ -307,13 +327,16 @@ impl Speech {
         runtime: tokio::runtime::Handle,
         model: ModelRef,
         voice: Option<String>,
-    ) -> Result<impl FnMut(&str) -> Result<(Vec<f32>, u32)> + use<>> {
+    ) -> Result<impl FnMut(&str) -> Result<SpokenChunk> + use<>> {
         let cloud = self
             .inner
             .cloud
             .clone()
             .ok_or_else(|| Error::Unavailable(NO_CLOUD_VOICES.into()))?;
-        Ok(move |chunk: &str| samples_of(&runtime.block_on(cloud.speak(&model, chunk, voice.as_deref()))?))
+        Ok(move |chunk: &str| {
+            let (samples, rate) = samples_of(&runtime.block_on(cloud.speak(&model, chunk, voice.as_deref()))?)?;
+            Ok(SpokenChunk::sentence(chunk, samples, rate))
+        })
     }
 
     /// A downloaded voice model's chunks: llama-server's speech endpoint, or llama.cpp in-process. Runs on a blocking
@@ -323,7 +346,7 @@ impl Speech {
         runtime: tokio::runtime::Handle,
         model: &'static LocalModel,
         voice: Option<String>,
-    ) -> Result<impl FnMut(&str) -> Result<(Vec<f32>, u32)> + use<>> {
+    ) -> Result<impl FnMut(&str) -> Result<SpokenChunk> + use<>> {
         let paths = Arc::clone(&self.inner.paths);
         let main = storage::get_installed_path(&paths, model, model.main_file())?;
         let in_process = match &self.inner.runner {
@@ -343,9 +366,39 @@ impl Speech {
                 None => runtime.block_on(llama_server::speak_on_server(&paths, model.id, chunk, voice.as_deref()))?,
                 Some((local, projector)) => local.speak_text(model.id, &main, projector, chunk, voice.as_deref())?,
             };
-            samples_of(&wav)
+            let (samples, rate) = samples_of(&wav)?;
+            Ok(SpokenChunk::sentence(chunk, samples, rate))
         })
     }
+}
+
+/// A playback report as the event the app reads.
+fn make_progress_event(request_id: u64, progress: Progress) -> Event {
+    let index = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
+    match progress {
+        Progress::Chunk { index: chunk, text } => Event::SpeechChunkStarted {
+            request_id,
+            index: index(chunk),
+            text: text.to_string(),
+        },
+        Progress::Mark { chunk, mark } => Event::SpeechMarkStarted {
+            request_id,
+            chunk: index(chunk),
+            mark: mark.clone(),
+        },
+    }
+}
+
+/// `synthesize` with each chunk's words timed by `timer`; a chunk it can't time keeps its sentence mark.
+fn with_word_times(mut synthesize: Synthesize, timer: WordTimer, runtime: tokio::runtime::Handle) -> Synthesize {
+    Box::new(move |chunk: &str| {
+        let mut spoken = synthesize(chunk)?;
+        match timer.time_words(&runtime, chunk, &spoken.samples, spoken.rate) {
+            Ok(words) => spoken.add_words(words),
+            Err(error) => tracing::warn!("words not timed, the chunk keeps its sentence: {error}"),
+        }
+        Ok(spoken)
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -354,18 +407,8 @@ fn list_system_voices(language: &str) -> Result<Vec<VoiceOption>> {
 }
 
 #[cfg(target_os = "macos")]
-fn speak_with_system_voice(
-    chunks: &[String],
-    voice: Option<&str>,
-    halt: &Halt,
-    on_chunk: impl FnMut(usize, &str),
-) -> Result<()> {
-    system::speak_with_system_voice(chunks, voice, halt, on_chunk)
-}
-
-#[cfg(target_os = "macos")]
-fn render_with_system_voice(chunks: &[String], voice: Option<&str>) -> Result<Vec<(Vec<f32>, u32)>> {
-    system::render_with_system_voice(chunks, voice)
+fn render_system_chunk(text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
+    system::render_system_chunk(text, voice)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -374,17 +417,7 @@ fn list_system_voices(_language: &str) -> Result<Vec<VoiceOption>> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn speak_with_system_voice(
-    _chunks: &[String],
-    _voice: Option<&str>,
-    _halt: &Halt,
-    _on_chunk: impl FnMut(usize, &str),
-) -> Result<()> {
-    Err(Error::Unavailable("system voices need macOS".into()))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn render_with_system_voice(_chunks: &[String], _voice: Option<&str>) -> Result<Vec<(Vec<f32>, u32)>> {
+fn render_system_chunk(_text: &str, _voice: Option<&str>) -> Result<SpokenChunk> {
     Err(Error::Unavailable("system voices need macOS".into()))
 }
 
@@ -395,8 +428,8 @@ mod tests {
 
     #[test]
     fn rendered_chunks_become_one_wav_at_the_first_chunks_rate() {
-        let second = |rate: u32| (vec![0.5; rate as usize], rate);
-        let wav = build_wav(vec![second(16_000), second(24_000)]).unwrap();
+        let second = |rate: u32| SpokenChunk::sentence("One.", vec![0.5; rate as usize], rate);
+        let wav = build_wav(&[second(16_000), second(24_000)]).unwrap();
         let reader = hound::WavReader::new(std::io::Cursor::new(wav)).unwrap();
         assert_eq!(reader.spec().sample_rate, 16_000);
         assert!(
@@ -404,8 +437,8 @@ mod tests {
             "two seconds: {}",
             reader.duration()
         );
-        assert!(build_wav(Vec::new()).is_err());
-        let seconds = measure_wav_seconds(&build_wav(vec![second(16_000)]).unwrap()).unwrap();
+        assert!(build_wav(&[]).is_err());
+        let seconds = measure_wav_seconds(&build_wav(&[second(16_000)]).unwrap()).unwrap();
         assert!((seconds - 1.0).abs() < 0.01, "one second: {seconds}");
     }
 
@@ -414,12 +447,26 @@ mod tests {
     #[test]
     #[ignore = "needs the app's main run loop"]
     fn the_system_voice_renders_without_playing() {
-        let parts = render_with_system_voice(&["The quarterly review is on Friday.".to_string()], None).unwrap();
-        let (samples, rate) = &parts[0];
+        let spoken = render_system_chunk("The quarterly review is on Friday.", None).unwrap();
         assert!(
-            *rate > 0 && samples.len() > *rate as usize / 2,
-            "{} samples at {rate}",
-            samples.len()
+            spoken.rate > 0 && spoken.samples.len() > spoken.rate as usize / 2,
+            "{} samples at {}",
+            spoken.samples.len(),
+            spoken.rate
+        );
+        let words: Vec<u64> = spoken
+            .marks
+            .iter()
+            .filter(|m| m.unit == marks::MarkUnit::Word)
+            .map(|m| m.at_ms)
+            .collect();
+        assert!(
+            !words.is_empty() && words.windows(2).all(|pair| pair[0] <= pair[1]),
+            "{words:?}"
+        );
+        assert!(
+            words.last().is_some_and(|last| *last < spoken.duration_ms()),
+            "{words:?}"
         );
     }
 

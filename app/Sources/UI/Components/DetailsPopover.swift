@@ -4,17 +4,21 @@ import SwiftUI
 public struct DetailsPopover<Content: View, Actions: View>: View {
     private let title: String?
     private let text: String?
+    /// What Read Aloud is saying now in `text` (a saved reply playing).
+    private let highlight: SpokenHighlight?
     private let facts: [Fact]
     private let content: Content
     private let actions: Actions
 
     /// `title` heads it; `text` reads in full (a dictation); `content` is its own (a player); `actions`, its buttons.
     public init(
-        title: String? = nil, text: String? = nil, facts: [Fact] = [], @ViewBuilder content: () -> Content,
+        title: String? = nil, text: String? = nil, highlight: SpokenHighlight? = nil, facts: [Fact] = [],
+        @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions
     ) {
         self.title = title
         self.text = text
+        self.highlight = highlight
         self.facts = facts
         self.content = content()
         self.actions = actions()
@@ -31,7 +35,8 @@ public struct DetailsPopover<Content: View, Actions: View>: View {
             }
             if let text {
                 ScrollView {
-                    Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    SpokenText(text, highlight: highlight).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: Layout.detailsTextMaxHeight)

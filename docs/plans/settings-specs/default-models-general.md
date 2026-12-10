@@ -24,8 +24,8 @@ transcription, summaries, speech and images." Group AI.
 - Menu (Mac: the native model menu, `shared/components/modelMenu.ts:55-77`): an Off row first where the job has one;
   then a header per provider (provider title) with its ready models; then "Needs setup" with models that can't run yet
   (`modelMenu.config.ts:4`). Each row: icon, name, grey facts line, check on the chosen one.
-- Facts line (`modelMenu.ts:22-39`, `modelMenu.config.ts:6-13`): ready models list their features "Vision", "Audio",
-  "Video", "PDF", "Tools", "Thinking", then marks (speech models that stream: "Live", `transcription.config.ts:28`),
+- Facts line (`modelMenu.ts:22-39`, `modelMenu.config.ts:6-13`): ready models show their capabilities as
+  `CapabilityWords.line` ("Text, Image → Audio · Tools, Thinking", from Rust's `ShownCapabilities`), then marks (speech models that stream: "Live", `transcription.config.ts:28`),
   joined by " · "; a model that needs a step says "Download · {size}", "Downloading…" / "Downloading {n}%", or "Allow
   access"; a model that can't run says its hint (e.g. "Add OpenAI API key", `shared/utils/modelResolver.ts:209`).
 - Choosing a model that needs a step runs the step (download, allow) and keeps the current choice until it is ready

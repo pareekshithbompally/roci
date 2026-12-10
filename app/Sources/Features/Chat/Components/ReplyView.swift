@@ -9,6 +9,8 @@ struct ReplyView: View {
     let turn: ChatTurn
     /// The reply as it streams in; nil once it is saved.
     let live: LiveReply?
+    /// What Read Aloud is saying now in this reply, lit in its text.
+    let spoken: SpokenHighlight?
     let model: ModelIdentity
     /// Its follow-ups: the chat's last reply's, none on earlier ones.
     let suggestions: [String]
@@ -37,7 +39,7 @@ struct ReplyView: View {
                 case .activity(let steps):
                     ActivityRun(steps: steps, liveIndex: liveIndex, isOpen: isOpen)
                 case .text(let text, let run):
-                    if let live { LiveText(live: live, run: run) } else { MarkdownView(text) }
+                    if let live { LiveText(live: live, run: run) } else { MarkdownView(text, highlight: spoken) }
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 case .media(let files, _):

@@ -13,6 +13,8 @@ public struct ModelChoice: Sendable, Hashable {
     /// Its provider's logo tile; nil: the neutral server glyph.
     public var logo: String?
     public var profile: ModelProfile?
+    /// What it takes, gives and can do, as Rust lists it.
+    public var capabilities: ShownCapabilities
 
     public init(
         value: String,
@@ -23,7 +25,8 @@ public struct ModelChoice: Sendable, Hashable {
         step: SetupStep? = nil,
         maker: String? = nil,
         logo: String? = nil,
-        profile: ModelProfile? = nil
+        profile: ModelProfile? = nil,
+        capabilities: ShownCapabilities = .init()
     ) {
         self.value = value
         self.provider = provider
@@ -34,5 +37,6 @@ public struct ModelChoice: Sendable, Hashable {
         self.maker = maker
         self.logo = logo
         self.profile = profile
+        self.capabilities = capabilities
     }
 }

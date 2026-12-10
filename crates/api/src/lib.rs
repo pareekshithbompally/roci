@@ -43,6 +43,7 @@ use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 use roci_ai::providers::apple_on_device::AppleOnDeviceModel;
+use roci_ai::providers::audio::CloudAudio;
 use roci_ai::providers::{OnDeviceRuntime, ProviderType, Runtimes, get_provider_type};
 use roci_core::events::{Event, Events};
 use roci_core::integrations::calendar::CalendarSource;
@@ -59,7 +60,6 @@ use roci_core::settings::SettingKey;
 use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::speech::{Speech, VoiceRunner};
 use roci_core::store::Store;
-use roci_ai::providers::audio::CloudAudio;
 use roci_core::transcription::adapters::SpeechEngines;
 use roci_core::transcription::dictation_session::DictationSession;
 use roci_core::transcription::meeting_live::MeetingLive;
@@ -275,7 +275,12 @@ impl Backend {
             store: store.clone(),
             models_dev: models_dev.clone(),
         });
-        let speech = Speech::new(Arc::new(paths.clone()), events.clone(), voices, Some(cloud_audio.clone()));
+        let speech = Speech::new(
+            Arc::new(paths.clone()),
+            events.clone(),
+            voices,
+            Some(cloud_audio.clone()),
+        );
         let engines = SpeechEngines {
             transcription: transcription.clone(),
             apple_speech: apple_speech.clone(),

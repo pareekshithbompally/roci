@@ -8,6 +8,8 @@ public struct MarkdownView: View {
     private let style: MarkdownStyle
     /// Its last block is the end of text still arriving: its newest words fade in (`RevealFade`).
     private let edge: LiveEdge?
+    /// What Read Aloud is saying now, lit where it is found.
+    private let highlight: SpokenHighlight?
 
     /// The end of a reply streaming in: its newest characters' ages, newest first (`RevealFade`).
     public struct LiveEdge: Equatable, Sendable {
@@ -18,10 +20,11 @@ public struct MarkdownView: View {
         }
     }
 
-    public init(_ markdown: String, style: MarkdownStyle = .prose) {
+    public init(_ markdown: String, style: MarkdownStyle = .prose, highlight: SpokenHighlight? = nil) {
         blocks = MarkdownBlock.parse(markdown)
         self.style = style
         edge = nil
+        self.highlight = highlight
     }
 
     /// Text that grows at its end: its blocks parsed as they close, its newest words fading in (`edge`).
@@ -29,14 +32,19 @@ public struct MarkdownView: View {
         blocks = document.blocks
         self.style = style
         self.edge = edge
+        highlight = nil
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let lit = highlight.flatMap { highlight in blocks.firstIndex { $0.holds(highlight.sentence) } }
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                MarkdownBlockView(block: block, style: style, edge: index == blocks.count - 1 ? edge : nil)
-                    .equatable()
-                    .padding(.top, spacing(before: index))
+                MarkdownBlockView(
+                    block: block, style: style, edge: index == blocks.count - 1 ? edge : nil,
+                    highlight: index == lit ? highlight : nil
+                )
+                .equatable()
+                .padding(.top, spacing(before: index))
             }
         }
         .font(style.font)
@@ -58,15 +66,15 @@ public struct MarkdownView: View {
 
     /// Inline Markdown (bold, italic, code, links) with inline formulas drawn in the line; plain text where it doesn't
     /// parse.
-    static func inline(_ text: String, dark: Bool, scale: CGFloat = 1) -> Text {
+    static func inline(_ text: String, dark: Bool, scale: CGFloat = 1, highlight: SpokenHighlight? = nil) -> Text {
         let pieces = InlineMath.split(text)
         guard pieces.contains(where: { if case .math = $0 { true } else { false } }) else {
-            return markdown(text, scale: scale)
+            return markdown(text, scale: scale, highlight: highlight)
         }
         return pieces.reduce(Text(verbatim: "")) { line, piece in
             switch piece {
             case .text(let text):
-                return Text("\(line)\(markdown(text, scale: scale))")
+                return Text("\(line)\(markdown(text, scale: scale, highlight: highlight))")
             case .math(let latex):
                 let size = Typography.proseSize * scale
                 guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
@@ -78,7 +86,7 @@ public struct MarkdownView: View {
         }
     }
 
-    private static func markdown(_ text: String, scale: CGFloat = 1) -> Text {
+    private static func markdown(_ text: String, scale: CGFloat = 1, highlight: SpokenHighlight? = nil) -> Text {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         guard var attributed = try? AttributedString(markdown: text, options: options) else {
             return Text(verbatim: text)
@@ -90,6 +98,7 @@ public struct MarkdownView: View {
             }
             if run.link != nil { attributed[run.range].foregroundColor = Palette.copper }
         }
+        highlight?.apply(to: &attributed)
         // Strong runs take the prose's strong weight at whatever size the text is set in.
         return attributed.runs.reduce(Text(verbatim: "")) { line, run in
             var piece = AttributedString(attributed[run.range])
@@ -109,12 +118,13 @@ struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
     let style: MarkdownStyle
     var edge: MarkdownView.LiveEdge?
+    var highlight: SpokenHighlight?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.textScale) private var textScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static func == (lhs: MarkdownBlockView, rhs: MarkdownBlockView) -> Bool {
-        lhs.block == rhs.block && lhs.style == rhs.style && lhs.edge == rhs.edge
+        lhs.block == rhs.block && lhs.style == rhs.style && lhs.edge == rhs.edge && lhs.highlight == rhs.highlight
     }
 
     var body: some View {
@@ -146,7 +156,7 @@ struct MarkdownBlockView: View, Equatable {
     }
 
     private func inline(_ text: String) -> Text {
-        MarkdownView.inline(text, dark: colorScheme == .dark, scale: textScale)
+        MarkdownView.inline(text, dark: colorScheme == .dark, scale: textScale, highlight: highlight)
     }
 
     /// Text being written: its newest words fade in. Text already written, and any text under Reduce Motion, as is.

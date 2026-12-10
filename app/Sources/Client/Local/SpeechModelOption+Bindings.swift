@@ -12,7 +12,8 @@ extension SpeechModelOption {
             live: value.live,
             step: value.step.map(SetupStep.init),
             maker: value.maker,
-            logo: value.logo
+            logo: value.logo,
+            capabilities: ShownCapabilities(value.capabilities)
         )
     }
 }

@@ -1,20 +1,24 @@
 //! Models: the curated local models (download, delete, memory), AI usage and its cost, and read-aloud voices.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use roci_ai::tools::generate_audio::RenderedSpeech;
 use roci_core::library::assets::SPEECH_KIND;
 use roci_core::library::gallery::AudioFacts;
 use roci_core::library::{NewFile, save_file};
-use roci_core::models::ModelId;
 use roci_core::models::catalog::{self, Kind};
 use roci_core::models::read_model_directory;
+use roci_core::models::registry::SettingValues;
+use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
 use roci_core::models::status::ModelStatus;
 use roci_core::models::usage::{self, SessionUsageRow, UsageQuery, UsageSummary};
+use roci_core::models::{LANGUAGE, ModelId};
 use roci_core::settings::default_models::{ReadAloud, ReadAloudEngine, read_read_aloud};
 use roci_core::settings::patch::Patch;
 use roci_core::settings::{SettingKey, read_settings, update_settings};
-use roci_core::speech::{self, VoiceOption, WAV_MEDIA_TYPE, measure_wav_seconds};
+use roci_core::speech::{self, VoiceOption, WAV_MEDIA_TYPE, WordTimer, measure_wav_seconds};
+use roci_core::transcription::catalog::{read_speech_selection, read_spoken_language};
 use serde::Serialize;
 
 use crate::{ApiResult, Backend};
@@ -185,17 +189,22 @@ impl Backend {
 impl Backend {
     /// The voices `engine` speaks in, its default first.
     pub fn list_voices(&self, engine: String) -> ApiResult<Vec<VoiceInfo>> {
-        Ok(self.inner.speech.list_voices(&engine)?.into_iter().map(VoiceInfo::from).collect())
-    }
-
-    /// Speaks a reply's markdown in Settings › Default Models' read-aloud engine and voice; `SpeechChunkStarted` and
-    /// `SpeechFinished` carry `request_id`.
-    pub async fn speak_reply(&self, request_id: u64, text: String) -> ApiResult<()> {
-        let ReadAloud { engine, voice } = self.read_read_aloud().await?;
         Ok(self
             .inner
             .speech
-            .speak_reply(request_id, &text, engine.as_stored(), voice)
+            .list_voices(&engine)?
+            .into_iter()
+            .map(VoiceInfo::from)
+            .collect())
+    }
+
+    /// Speaks a reply in the Read Aloud engine and voice; its speech events carry `request_id`.
+    pub async fn speak_reply(&self, request_id: u64, text: String) -> ApiResult<()> {
+        let (ReadAloud { engine, voice, .. }, timer) = self.read_speaking().await?;
+        Ok(self
+            .inner
+            .speech
+            .speak_reply(request_id, &text, engine.as_stored(), voice, timer)
             .await?)
     }
 
@@ -206,19 +215,28 @@ impl Backend {
             "Hi! This is how your replies will sound when {} reads them aloud.",
             self.inner.app_name
         );
+        let (_, timer) = self.read_speaking().await?;
         Ok(self
             .inner
             .speech
-            .speak_reply(SAMPLE_REQUEST_ID, &text, engine.as_stored(), voice)
+            .speak_reply(SAMPLE_REQUEST_ID, &text, engine.as_stored(), voice, timer)
             .await?)
     }
 
-    /// Text spoken in the read-aloud engine and voice, without playing it, with the voice's name.
+    /// Text spoken in the read-aloud engine and voice, without playing it, with its marks and the voice's name.
     pub(crate) async fn render_read_aloud(&self, text: &str) -> ApiResult<RenderedSpeech> {
-        let ReadAloud { engine, voice } = self.read_read_aloud().await?;
+        let (ReadAloud { engine, voice, .. }, timer) = self.read_speaking().await?;
         let named = self.inner.speech.describe_voice(engine.as_stored(), voice.as_deref());
-        let wav = self.inner.speech.render_speech(text, engine.as_stored(), voice).await?;
-        Ok(RenderedSpeech { wav, voice: named })
+        let file = self
+            .inner
+            .speech
+            .render_speech(text, engine.as_stored(), voice, timer)
+            .await?;
+        Ok(RenderedSpeech {
+            wav: file.wav,
+            marks: file.marks,
+            voice: named,
+        })
     }
 
     /// Save audio: a reply spoken in the read-aloud voice, kept in Gallery › Audio; returns its app path.
@@ -233,6 +251,7 @@ impl Backend {
             meta: serde_json::to_string(&AudioFacts {
                 text: Some(speech::text::to_speakable_text(&text)),
                 voice: spoken.voice,
+                marks: spoken.marks,
             })
             .map_err(roci_core::Error::from)?,
             kept: true,
@@ -242,6 +261,41 @@ impl Backend {
 
     pub(crate) async fn read_read_aloud(&self) -> ApiResult<ReadAloud> {
         Ok(read_read_aloud(&read_settings(self.store()).await?))
+    }
+
+    /// Read Aloud as saved, and the word timer when Highlight each word is on and a model can do it.
+    async fn read_speaking(&self) -> ApiResult<(ReadAloud, Option<WordTimer>)> {
+        self.read_read_aloud_from(&read_settings(self.store()).await?).await
+    }
+
+    /// Read Aloud from `settings` with whether Highlight each word can run here, and its timer when it is on.
+    pub(crate) async fn read_read_aloud_from(
+        &self,
+        settings: &SettingValues,
+    ) -> ApiResult<(ReadAloud, Option<WordTimer>)> {
+        let mut read_aloud = read_read_aloud(settings);
+        let model = self.find_word_timing_model(settings).await?;
+        read_aloud.word_timings.available = model.is_some();
+        let timer = model.filter(|_| read_aloud.word_timings.on).map(|model| {
+            let paths = Arc::new(self.store().paths().clone());
+            let language = read_spoken_language(settings, LANGUAGE);
+            WordTimer::new(self.inner.transcription.clone(), paths, model, language)
+        });
+        Ok((read_aloud, timer))
+    }
+
+    /// The model that times words: the chosen on-device transcription model, else any downloaded one; never Hex, Apple or cloud.
+    async fn find_word_timing_model(&self, settings: &SettingValues) -> ApiResult<Option<ModelId>> {
+        let local = self.inner.models.list_models().await?;
+        let mut downloaded = local
+            .iter()
+            .filter(|m| m.kind == Kind::Speech && m.installed)
+            .map(|m| m.id);
+        let chosen = read_speech_selection(settings)
+            .filter(|selection| selection.provider == ON_DEVICE_PROVIDER)
+            .filter(|selection| downloaded.clone().any(|id| id == selection.model))
+            .map(|selection| selection.model);
+        Ok(chosen.or_else(|| downloaded.next().map(str::to_string)).map(ModelId))
     }
 
     pub fn stop_speech(&self) {

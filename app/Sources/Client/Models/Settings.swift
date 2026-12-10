@@ -71,10 +71,24 @@ public enum ReadAloudEngine: Sendable, Hashable {
 public struct ReadAloud: Sendable, Hashable {
     public var engine: ReadAloudEngine
     public var voice: String?
+    /// Highlight each word: whether it's on, and whether a downloaded on-device speech model can do it (Rust decides).
+    public var wordTimings: WordTimings
 
-    public init(engine: ReadAloudEngine = .systemVoices, voice: String? = nil) {
+    public init(engine: ReadAloudEngine = .systemVoices, voice: String? = nil, wordTimings: WordTimings = .init()) {
         self.engine = engine
         self.voice = voice
+        self.wordTimings = wordTimings
+    }
+}
+
+/// Highlight each word: whether it's on, and whether a downloaded on-device speech model can do it.
+public struct WordTimings: Sendable, Hashable {
+    public var on: Bool
+    public var available: Bool
+
+    public init(on: Bool = false, available: Bool = false) {
+        self.on = on
+        self.available = available
     }
 }
 
@@ -116,6 +130,7 @@ public enum DefaultModelsChange: Sendable, Hashable {
     case setImageModel(ModelRef?)
     case setReadAloudEngine(ReadAloudEngine)
     case setReadAloudVoice(String?)
+    case setReadAloudWordTimings(Bool)
     case setChatTitles(Bool)
     case setFollowUps(Bool)
     case setChatTool(ChatTool, on: Bool)

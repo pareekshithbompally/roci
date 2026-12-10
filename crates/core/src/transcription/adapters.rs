@@ -156,12 +156,15 @@ impl SpeechRunner for SpeechJob {
                 .await
                 .map(TranscriptResult::from_timed)
                 .map_err(|error| describe_on_device_error(error, &self.model)),
-            SpeechAdapter::Hex => {
-                transcribe_with_hex(&self.engines.hex_data_dir, &wav, &self.model, Some(self.base_language()))
-                    .await
-                    .map(|text| TranscriptResult::from_text(&text))
-                    .map_err(|error| describe_hex_error(error, &self.model))
-            }
+            SpeechAdapter::Hex => transcribe_with_hex(
+                &self.engines.hex_data_dir,
+                &wav,
+                &self.model,
+                Some(self.base_language()),
+            )
+            .await
+            .map(|text| TranscriptResult::from_text(&text))
+            .map_err(|error| describe_hex_error(error, &self.model)),
             SpeechAdapter::AppleSpeech => {
                 transcribe_with_apple_speech(self.engines.apple_speech.as_ref(), &wav, Some(&self.language))
                     .await

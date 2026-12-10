@@ -7,6 +7,7 @@
 //! The saved provider rows keep their models in the `data` JSON the old app wrote, in its own camelCase shape; the types
 //! here read and write that shape so a saved row stays readable by both.
 
+pub mod capabilities;
 pub mod credentials;
 pub mod defaults;
 pub mod images;
@@ -39,6 +40,13 @@ pub struct ModelOverrides {
     pub tools: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<bool>,
+    /// Outputs the user declared (stored beside the old keys, which keep their names, docs/adr/0015).
+    #[serde(default, rename = "textOutput", skip_serializing_if = "Option::is_none")]
+    pub text_output: Option<bool>,
+    #[serde(default, rename = "imageOutput", skip_serializing_if = "Option::is_none")]
+    pub image_output: Option<bool>,
+    #[serde(default, rename = "audioOutput", skip_serializing_if = "Option::is_none")]
+    pub audio_output: Option<bool>,
 }
 
 /// A price the user set (Settings › Usage › Model Prices), as saved on its model: per million tokens, and per minute of

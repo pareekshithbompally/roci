@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::capabilities::{ShownCapabilities, list_capabilities, list_local_capabilities};
 use super::keys::{ModelRef, make_model_key};
 use super::profile::{ModelProfile, read_profile};
 use super::sources::{ON_DEVICE_PROVIDER, is_local_provider, read_readiness};
@@ -126,6 +127,8 @@ pub struct ModelChoice {
     pub logo: Option<String>,
     /// What it takes, gives and can do, for its picker row's chips; None when only its provider's default describes it.
     pub profile: Option<ModelProfile>,
+    /// Its capabilities as every list shows them (takes → gives · can).
+    pub capabilities: ShownCapabilities,
 }
 
 /// The key a choice stores by default: `provider::model`.
@@ -160,6 +163,7 @@ pub fn make_choices(
             label: r.label,
             ready: r.ready,
             step: r.step,
+            capabilities: list_capabilities(&r.profile),
             profile: r.profile.shown(),
         })
         .collect()
@@ -186,6 +190,7 @@ pub fn list_pending_choices(local: &[crate::models::status::ModelStatus], saved:
                 maker: Some(m.maker.into()),
                 logo: super::sources::get_provider_logo(ON_DEVICE_PROVIDER, &[]),
                 profile: None,
+                capabilities: list_local_capabilities(m),
             })
         })
         .collect()
@@ -209,6 +214,7 @@ pub fn list_voice_choices(local: &[crate::models::status::ModelStatus]) -> Vec<M
             maker: Some(m.maker.into()),
             logo: super::sources::get_provider_logo(ON_DEVICE_PROVIDER, &[]),
             profile: None,
+            capabilities: list_local_capabilities(m),
         })
         .collect()
 }

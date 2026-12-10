@@ -14,6 +14,8 @@ public struct SpeechModelOption: Sendable, Hashable {
     public var maker: String?
     /// Its provider's logo tile; nil: the neutral server glyph.
     public var logo: String?
+    /// What it takes and gives, as Rust lists it.
+    public var capabilities: ShownCapabilities
 
     public init(
         provider: String,
@@ -24,7 +26,8 @@ public struct SpeechModelOption: Sendable, Hashable {
         live: Bool,
         step: SetupStep? = nil,
         maker: String? = nil,
-        logo: String? = nil
+        logo: String? = nil,
+        capabilities: ShownCapabilities = .init()
     ) {
         self.provider = provider
         self.providerTitle = providerTitle
@@ -35,5 +38,6 @@ public struct SpeechModelOption: Sendable, Hashable {
         self.step = step
         self.maker = maker
         self.logo = logo
+        self.capabilities = capabilities
     }
 }

@@ -114,7 +114,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `AudioPlayerBar`, `AudioPlayback` | The page's player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×); centred in the page column (`pageColumn()`) on the `raised` bar with a top hairline; it stops at the end and when the page is left |
 | `RecorderBar` | Recording, in the same slot as the player: red dot, clock (paused time not counted), level meter, Pause or Resume, Stop (Save for Later in Stop's menu); centred in the page column |
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
-| `FeatureIcons` | What a model can do, as a row of SF Symbols in secondary (tertiary when guessed from its name), each named on hover and to VoiceOver; never chips |
+| `SpokenHighlight`, `SpokenText` | What Read Aloud is saying, as macOS Spoken Content draws it: the sentence on `matchFill`, its word underlined in copper; applied by `MarkdownView` (a reply) and `DetailsPopover` (a saved reply following its player). Text not found stays unlit. Mock: `docs/plans/read-aloud-highlight-mock.html` |
+| `CapabilityIcons` | What a model takes, gives and can do, one rule for every site: **takes → gives · can**. SF Symbols at `callout` in secondary (tertiary when guessed); the arrow (`arrow.right`) and the dot in tertiary. Each glyph named on hover and to VoiceOver ("Takes image", "Gives audio", "Tool calling", "(estimated)" after a guessed one). A group with nothing is left out with its separator; a model with no known facts draws nothing. Its text form (`CapabilityWords.line`) reads "Text, Image → Audio · Tools, Thinking". Glyphs: text `text.alignleft`, image `photo`, audio `waveform`, video `film`, PDF `doc`, vector `point.3.connected.trianglepath.dotted`, tools `wrench.and.screwdriver`, thinking `brain`. Rust sends the three groups (`ShownCapabilities`); Swift only draws them. Never chips. Mock: `docs/plans/model-capabilities-mock.html` |
 
 ## 6. Motion
 
@@ -154,6 +155,10 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.
+- **Model capabilities:** wherever a model is listed, its capabilities read takes → gives · can, from one Rust list:
+  Settings › Providers' saved models (`CapabilityWords.line`, the grey detail line), Add Model's rows
+  (`CapabilityIcons`), model menus' facts lines (`CapabilityWords.line`, then marks such as Live), and the model ⋯
+  menu's corrections in the same groups (Takes, Gives, Can). On this device's info popover is unchanged.
 - **Destinations** (Dictations, To-dos, Upcoming, Knowledge, Gallery, a meeting): one frame, `DestinationPage`, inside
   `Page`, so every sidebar screen has the same width, header and rhythm and a new screen supplies only its rows.
   - **Column:** centred, capped at `Layout.pageColumn` (680, the chat's), `Layout.sectionGap` (24) around it.

@@ -106,7 +106,10 @@ impl Backend {
 
     /// Settings › Default Models.
     pub async fn get_default_models(&self) -> ApiResult<DefaultModels> {
-        Ok(read_default_models(&read_settings(self.store()).await?))
+        let settings = read_settings(self.store()).await?;
+        let mut models = read_default_models(&settings);
+        models.read_aloud = self.read_read_aloud_from(&settings).await?.0;
+        Ok(models)
     }
 
     pub async fn update_default_models(&self, change: DefaultModelsChange) -> ApiResult<()> {

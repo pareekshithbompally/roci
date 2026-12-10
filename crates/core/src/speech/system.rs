@@ -1,23 +1,22 @@
-//! System voices via AVFAudio (Mac, iPhone, iPad); the delegate fires on the main thread, so speaking waits on a channel.
-//! Rendering (Save in Read Aloud) writes the same speech to buffers instead of the speaker.
+//! System voices via AVFAudio (Mac, iPhone, iPad): each chunk rendered to samples with Apple's word markers; Roci plays it.
 
 use std::ptr::NonNull;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use block2::RcBlock;
 
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2::{AllocAnyThread, DefinedClass, define_class, msg_send};
 use objc2_avf_audio::{
-    AVAudioBuffer, AVAudioCommonFormat, AVAudioPCMBuffer, AVSpeechBoundary, AVSpeechSynthesisVoice,
-    AVSpeechSynthesisVoiceQuality, AVSpeechSynthesisVoiceTraits, AVSpeechSynthesizer, AVSpeechSynthesizerDelegate,
+    AVAudioBuffer, AVAudioCommonFormat, AVAudioPCMBuffer, AVSpeechSynthesisMarker, AVSpeechSynthesisMarkerMark,
+    AVSpeechSynthesisVoice, AVSpeechSynthesisVoiceQuality, AVSpeechSynthesisVoiceTraits, AVSpeechSynthesizer,
     AVSpeechUtterance,
 };
-use objc2_foundation::{NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSString};
 
-use super::{Halt, VoiceOption};
+use super::VoiceOption;
+use super::marks::{MarkSource, MarkUnit, SpeechMark, SpokenChunk};
+use crate::transcription::audio::PCM16_SCALE;
 use crate::{Error, Result};
 
 /// The first voice listed: the one set in Spoken Content (no voice passed to AVFAudio).
@@ -61,104 +60,31 @@ fn to_quality_label(quality: AVSpeechSynthesisVoiceQuality) -> Option<&'static s
     }
 }
 
-/// What the synthesizer reports about the queued utterances, in order, and the reply's stop.
-enum Progress {
-    Started,
-    Finished,
-    Cancelled,
-    Stop,
-}
-
-define_class!(
-    // SAFETY: NSObject has no subclassing requirements; this class has no Drop.
-    #[unsafe(super(NSObject))]
-    #[name = "ReadAloudSpeechProgress"]
-    #[ivars = Sender<Progress>]
-    struct SpeechProgress;
-
-    unsafe impl NSObjectProtocol for SpeechProgress {}
-
-    unsafe impl AVSpeechSynthesizerDelegate for SpeechProgress {
-        #[unsafe(method(speechSynthesizer:didStartSpeechUtterance:))]
-        fn report_start(&self, _synthesizer: &AVSpeechSynthesizer, _utterance: &AVSpeechUtterance) {
-            self.send_progress(Progress::Started);
-        }
-
-        #[unsafe(method(speechSynthesizer:didFinishSpeechUtterance:))]
-        fn report_finish(&self, _synthesizer: &AVSpeechSynthesizer, _utterance: &AVSpeechUtterance) {
-            self.send_progress(Progress::Finished);
-        }
-
-        #[unsafe(method(speechSynthesizer:didCancelSpeechUtterance:))]
-        fn report_cancel(&self, _synthesizer: &AVSpeechSynthesizer, _utterance: &AVSpeechUtterance) {
-            self.send_progress(Progress::Cancelled);
-        }
-    }
-);
-
-impl SpeechProgress {
-    fn new(events: Sender<Progress>) -> Retained<Self> {
-        let this = Self::alloc().set_ivars(events);
-        unsafe { msg_send![super(this), init] }
-    }
-
-    fn send_progress(&self, progress: Progress) {
-        let _ = self.ivars().send(progress); // the speaker may have stopped listening
-    }
-}
-
-/// Speaks `chunks` in `voice` (None = Spoken Content's), calling `on_chunk` (its index and text) as each begins; ends
-/// on `halt`.
-pub(super) fn speak_with_system_voice(
-    chunks: &[String],
-    voice: Option<&str>,
-    halt: &Halt,
-    mut on_chunk: impl FnMut(usize, &str),
-) -> Result<()> {
-    let voice = voice.filter(|id| *id != SYSTEM_VOICE);
-    let (events, inbox) = mpsc::channel();
-    let stopped = events.clone();
-    halt.on_stop(move || {
-        let _ = stopped.send(Progress::Stop);
-    });
-    let progress = SpeechProgress::new(events);
-    let synthesizer = unsafe { AVSpeechSynthesizer::new() };
-    unsafe { synthesizer.setDelegate(Some(ProtocolObject::from_ref(&*progress))) };
-    let voice = voice.and_then(|id| unsafe { AVSpeechSynthesisVoice::voiceWithIdentifier(&NSString::from_str(id)) });
-    for chunk in chunks {
-        unsafe { synthesizer.speakUtterance(&build_utterance(chunk, voice.as_deref())) };
-    }
-
-    let (mut started, mut finished) = (0, 0);
-    while finished < chunks.len() {
-        match inbox.recv() {
-            Ok(Progress::Started) => {
-                if let Some(chunk) = chunks.get(started) {
-                    on_chunk(started, chunk);
-                }
-                started += 1;
-            }
-            Ok(Progress::Finished) => finished += 1,
-            Ok(Progress::Stop) => {
-                unsafe { synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary::Immediate) };
-                return Ok(());
-            }
-            Ok(Progress::Cancelled) | Err(_) => return Ok(()),
-        }
-    }
-    Ok(())
-}
-
 /// How long one chunk may take to render before it is given up (the synthesizer answers in well under this).
 const RENDER_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// What rendering one utterance sends back: a buffer of mono samples at a rate, then its end (an empty buffer).
+/// What rendering one utterance sends back: audio buffers, word markers, then its end (an empty buffer).
 enum Rendered {
-    Audio(Vec<f32>, u32),
+    Audio(RenderedAudio),
+    Words(Vec<WordMarker>),
     Done,
 }
 
-/// The first channel of a rendered buffer as floats in [-1, 1] (float or 16-bit PCM, interleaved or not).
+/// One buffer: the first channel's samples as floats in [-1, 1], its rate, and its bytes per frame (markers count bytes).
+struct RenderedAudio {
+    samples: Vec<f32>,
+    rate: u32,
+    bytes_per_frame: usize,
+}
+
+/// A word AVFAudio marks: where it sits in the utterance (UTF-16 units) and the audio byte it starts at.
+struct WordMarker {
+    start: usize,
+    length: usize,
+    byte_offset: usize,
+}
+
+/// A rendered buffer's first channel (float or 16-bit PCM, interleaved or not); the end of the utterance when empty.
 fn read_rendered(buffer: &AVAudioBuffer) -> Rendered {
     let Some(pcm) = buffer.downcast_ref::<AVAudioPCMBuffer>() else {
         return Rendered::Done;
@@ -174,56 +100,110 @@ fn read_rendered(buffer: &AVAudioBuffer) -> Rendered {
     } else {
         1
     };
-    let samples = match unsafe { format.commonFormat() } {
+    let (samples, bytes_per_sample) = match unsafe { format.commonFormat() } {
         AVAudioCommonFormat::PCMFormatFloat32 => {
             let channel = unsafe { *pcm.floatChannelData() }.as_ptr();
-            (0..frames).map(|i| unsafe { *channel.add(i * step) }).collect()
+            ((0..frames).map(|i| unsafe { *channel.add(i * step) }).collect(), 4)
         }
         AVAudioCommonFormat::PCMFormatInt16 => {
             let channel = unsafe { *pcm.int16ChannelData() }.as_ptr();
-            (0..frames)
-                .map(|i| f32::from(unsafe { *channel.add(i * step) }) / f32::from(i16::MAX))
-                .collect()
+            let read = |i: usize| f32::from(unsafe { *channel.add(i * step) }) / PCM16_SCALE;
+            ((0..frames).map(read).collect(), 2)
         }
-        _ => Vec::new(),
+        _ => (Vec::new(), 2),
     };
-    Rendered::Audio(samples, rate)
+    Rendered::Audio(RenderedAudio {
+        samples,
+        rate,
+        bytes_per_frame: bytes_per_sample * step,
+    })
 }
 
-/// `chunks` spoken in `voice` into sound without playing it (AVSpeechSynthesizer's write): each chunk's mono samples and
-/// rate, in order. The buffers arrive on the main queue, so call it off the main thread (it waits for them).
-pub(super) fn render_with_system_voice(chunks: &[String], voice: Option<&str>) -> Result<Vec<(Vec<f32>, u32)>> {
+/// The word markers among AVFAudio's markers.
+fn read_words(markers: &NSArray<AVSpeechSynthesisMarker>) -> Rendered {
+    let words = markers
+        .iter()
+        .filter(|marker| unsafe { marker.mark() } == AVSpeechSynthesisMarkerMark::Word)
+        .map(|marker| {
+            let range = unsafe { marker.textRange() };
+            WordMarker {
+                start: range.location,
+                length: range.length,
+                byte_offset: unsafe { marker.byteSampleOffset() },
+            }
+        })
+        .collect();
+    Rendered::Words(words)
+}
+
+/// One chunk rendered in `voice` with Apple's word marks, unplayed; call off the main thread (buffers come there).
+pub(super) fn render_system_chunk(text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
     let voice = voice
         .filter(|id| *id != SYSTEM_VOICE)
         .and_then(|id| unsafe { AVSpeechSynthesisVoice::voiceWithIdentifier(&NSString::from_str(id)) });
     let synthesizer = unsafe { AVSpeechSynthesizer::new() };
-    let mut parts = Vec::with_capacity(chunks.len());
-    for chunk in chunks {
-        let (sender, inbox) = mpsc::channel();
-        let callback = RcBlock::new(move |buffer: NonNull<AVAudioBuffer>| {
-            let _ = sender.send(read_rendered(unsafe { buffer.as_ref() })); // rendering may have been given up
-        });
-        unsafe {
-            synthesizer
-                .writeUtterance_toBufferCallback(&build_utterance(chunk, voice.as_deref()), RcBlock::as_ptr(&callback))
-        };
-        let mut samples = Vec::new();
-        let mut rate = 0;
-        loop {
-            match inbox.recv_timeout(RENDER_TIMEOUT) {
-                Ok(Rendered::Audio(more, at)) => {
-                    samples.extend(more);
-                    rate = at;
-                }
-                Ok(Rendered::Done) => break,
-                Err(_) => return Err(Error::Internal("The system voice didn't render this".into())),
+    let (sender, inbox) = mpsc::channel();
+    let marked = sender.clone();
+    let on_buffer = RcBlock::new(move |buffer: NonNull<AVAudioBuffer>| {
+        let _ = sender.send(read_rendered(unsafe { buffer.as_ref() })); // rendering may have been given up
+    });
+    let on_markers = RcBlock::new(move |markers: NonNull<NSArray<AVSpeechSynthesisMarker>>| {
+        let _ = marked.send(read_words(unsafe { markers.as_ref() }));
+    });
+    unsafe {
+        synthesizer.writeUtterance_toBufferCallback_toMarkerCallback(
+            &build_utterance(text, voice.as_deref()),
+            RcBlock::as_ptr(&on_buffer),
+            RcBlock::as_ptr(&on_markers),
+        )
+    };
+    let (audio, words) = collect_rendered(&inbox)?;
+    let mut spoken = SpokenChunk::sentence(text, audio.samples, audio.rate);
+    spoken.add_words(to_word_marks(text, &words, audio.rate, audio.bytes_per_frame));
+    Ok(spoken)
+}
+
+/// The utterance's audio joined and its word markers, once its end arrives.
+fn collect_rendered(inbox: &mpsc::Receiver<Rendered>) -> Result<(RenderedAudio, Vec<WordMarker>)> {
+    let mut audio = RenderedAudio {
+        samples: Vec::new(),
+        rate: 0,
+        bytes_per_frame: 2,
+    };
+    let mut words = Vec::new();
+    loop {
+        match inbox.recv_timeout(RENDER_TIMEOUT) {
+            Ok(Rendered::Audio(more)) => {
+                audio.samples.extend(more.samples);
+                audio.rate = more.rate;
+                audio.bytes_per_frame = more.bytes_per_frame;
             }
-        }
-        if rate > 0 {
-            parts.push((samples, rate));
+            Ok(Rendered::Words(more)) => words.extend(more),
+            Ok(Rendered::Done) => return Ok((audio, words)),
+            Err(_) => return Err(Error::Internal("The system voice didn't render this".into())),
         }
     }
-    Ok(parts)
+}
+
+/// AVFAudio's word markers as word marks: the UTF-16 range read from the chunk's text, the byte offset as a time.
+fn to_word_marks(text: &str, words: &[WordMarker], rate: u32, bytes_per_frame: usize) -> Vec<SpeechMark> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let frames_per_ms = f64::from(rate) / 1000.0;
+    words
+        .iter()
+        .filter_map(|word| {
+            let span = units.get(word.start..word.start + word.length)?;
+            let frame = (word.byte_offset / bytes_per_frame.max(1)) as f64;
+            let offset = String::from_utf16_lossy(&units[..word.start]).chars().count();
+            Some(SpeechMark {
+                text: String::from_utf16_lossy(span),
+                offset: u32::try_from(offset).unwrap_or(u32::MAX),
+                at_ms: (frame / frames_per_ms.max(f64::MIN_POSITIVE)) as u64,
+                unit: MarkUnit::Word,
+                source: MarkSource::Native,
+            })
+        })
+        .collect()
 }
 
 /// One chunk to speak: in `voice`, or with the Spoken Content voice and rate.

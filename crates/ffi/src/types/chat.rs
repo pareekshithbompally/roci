@@ -563,6 +563,12 @@ pub enum Event {
         index: u32,
         text: String,
     },
+    /// Read-aloud reached a mark of chunk `chunk` of reply `request_id`: what to highlight now.
+    SpeechMarkStarted {
+        request_id: u64,
+        chunk: u32,
+        mark: super::SpeechMark,
+    },
     /// Read-aloud of reply `request_id` finished, was stopped or failed.
     SpeechFinished {
         request_id: u64,
@@ -710,6 +716,15 @@ impl From<core_events::Event> for Event {
                 request_id,
                 index,
                 text,
+            },
+            Core::SpeechMarkStarted {
+                request_id,
+                chunk,
+                mark,
+            } => Self::SpeechMarkStarted {
+                request_id,
+                chunk,
+                mark: mark.into(),
             },
             Core::SpeechFinished { request_id } => Self::SpeechFinished { request_id },
             Core::HexMeetingFinished { hex_meeting_id } => Self::HexMeetingFinished { hex_meeting_id },

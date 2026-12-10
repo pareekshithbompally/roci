@@ -1,45 +1,7 @@
-//! A downloaded voice model on llama.cpp: each sentence chunk is synthesized while the previous one plays.
+//! What a voice model or a cloud voice answers (WAV) read as samples.
 
-use std::sync::{Arc, mpsc};
-use std::thread;
-
-use super::{Halt, playback};
 use crate::transcription::audio::read_wav;
 use crate::{Error, Result};
-
-/// Speaks `chunks`, each made into sound by `synthesize` (mono samples and their rate), calling `on_chunk` (its index
-/// and text) as each begins; ends on `halt`.
-pub(super) fn speak_chunks(
-    chunks: Vec<String>,
-    halt: Arc<Halt>,
-    mut on_chunk: impl FnMut(usize, &str) + Send + 'static,
-    mut synthesize: impl FnMut(&str) -> Result<(Vec<f32>, u32)>,
-) -> Result<()> {
-    // One chunk buffered: the next is synthesized while the player plays this one.
-    let (tx, rx) = mpsc::sync_channel::<(String, Vec<f32>, u32)>(1);
-    let player_halt = Arc::clone(&halt);
-    let player = thread::spawn(move || -> Result<()> {
-        for (index, (chunk, pcm, rate)) in rx.into_iter().enumerate() {
-            on_chunk(index, &chunk);
-            if player_halt.is_stopped() {
-                break;
-            }
-            playback::play_samples(&pcm, rate, &player_halt)?;
-        }
-        Ok(())
-    });
-    for chunk in chunks {
-        if halt.is_stopped() {
-            break;
-        }
-        let (pcm, rate) = synthesize(&chunk)?;
-        if tx.send((chunk, pcm, rate)).is_err() {
-            break; // the player stopped
-        }
-    }
-    drop(tx);
-    player.join().map_err(|_| Error::Internal("playback panicked".into()))?
-}
 
 /// A WAV's samples as mono floats in [-1, 1], with its rate (what every voice answers).
 pub fn samples_of(wav: &[u8]) -> Result<(Vec<f32>, u32)> {
@@ -55,6 +17,7 @@ mod tests {
     use crate::transcription::audio::{SAMPLE_RATE, resample};
     use crate::transcription::engine::Engine;
     use std::path::Path;
+    use std::sync::Arc;
 
     /// Real models: `ROCI_VOICE_DIRS` (voice model folders with their projector, comma-separated) each speak a sentence
     /// in the in-process engine that the Parakeet model in `ROCI_STT_DIR` must transcribe back.

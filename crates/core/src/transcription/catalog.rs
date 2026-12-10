@@ -1,5 +1,6 @@
 //! The speech model catalog: what can be picked, whether it can run now, and which engine runs it (docs/adr/0016).
 
+use crate::models::registry::capabilities::{ShownCapabilities, list_capabilities, list_transcriber_capabilities};
 use crate::models::registry::records::{ModelRecord, SetupStep};
 use crate::models::registry::sources::get_provider_logo;
 use serde::Serialize;
@@ -14,10 +15,10 @@ use crate::models::registry::sources::{
 };
 use crate::models::registry::{SettingValues, get_setting_text};
 use crate::models::status::ModelStatus;
+use crate::settings::SettingKey;
 use crate::settings::default_models::ModelChoiceJob;
 use crate::settings::integrations::{IntegrationKind, is_integration_on};
 use crate::settings::personalization::read_personalization;
-use crate::settings::SettingKey;
 use crate::{Error, Recovery, Result};
 
 /// The running Hex app (no key; its models come from Hex).
@@ -94,6 +95,8 @@ pub struct SpeechModelOption {
     /// Its provider's name and logo tile, for the menu group it shows under.
     pub provider_title: String,
     pub logo: Option<String>,
+    /// What it takes and gives (takes → gives), as every model list shows it.
+    pub capabilities: ShownCapabilities,
 }
 
 impl SpeechModelOption {
@@ -210,6 +213,7 @@ fn list_on_device_options(models: &[ModelStatus]) -> Vec<SpeechModelOption> {
             maker: Some(m.maker.to_string()),
             provider_title: get_provider_title(ON_DEVICE_PROVIDER, &[]),
             logo: get_provider_logo(ON_DEVICE_PROVIDER, &[]),
+            capabilities: list_transcriber_capabilities(),
         })
         .collect()
 }
@@ -232,6 +236,7 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
                 maker: None,
                 provider_title: get_provider_title(HEX_PROVIDER, &[]),
                 logo: get_provider_logo(HEX_PROVIDER, &[]),
+                capabilities: list_transcriber_capabilities(),
             })
             .collect();
     }
@@ -250,6 +255,7 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
         maker: None,
         provider_title: get_provider_title(HEX_PROVIDER, &[]),
         logo: get_provider_logo(HEX_PROVIDER, &[]),
+        capabilities: list_transcriber_capabilities(),
     }]
 }
 
@@ -267,6 +273,7 @@ fn list_cloud_options(records: &[ModelRecord]) -> Vec<SpeechModelOption> {
             maker: None,
             provider_title: get_provider_title(&r.provider, &[]),
             logo: get_provider_logo(&r.provider, &[]),
+            capabilities: list_capabilities(&r.profile),
         })
         .collect()
 }
@@ -282,6 +289,7 @@ fn make_apple_speech_option(status: Option<&AppleSpeechStatus>) -> SpeechModelOp
         maker: None,
         provider_title: get_provider_title(APPLE_SPEECH_PROVIDER, &[]),
         logo: get_provider_logo(APPLE_SPEECH_PROVIDER, &[]),
+        capabilities: list_transcriber_capabilities(),
     }
 }
 
@@ -461,6 +469,7 @@ mod tests {
                     maker: Some("nvidia".into()),
                     provider_title: "On this device".into(),
                     logo: Some("device-mac".into()),
+                    capabilities: list_transcriber_capabilities(),
                 },
                 SpeechModelOption {
                     provider: "on-device".into(),
@@ -475,6 +484,7 @@ mod tests {
                     maker: Some("nvidia".into()),
                     provider_title: "On this device".into(),
                     logo: Some("device-mac".into()),
+                    capabilities: list_transcriber_capabilities(),
                 },
             ]
         );

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Model capabilities: takes → gives · can</title>
+<style>
+  :root { --page:#fff; --raised:#f6f6f6; --text:#1d1d1f; --secondary:#6e6e73; --tertiary:#aeaeb2; --hairline:#e5e5ea; --accent:#b8693a; }
+  @media (prefers-color-scheme: dark) { :root { --page:#1e1e1e; --raised:#2a2a2a; --text:#f5f5f7; --secondary:#a1a1a6; --tertiary:#636366; --hairline:#3a3a3c; } }
+  body { font: 13px -apple-system, BlinkMacSystemFont, sans-serif; background: var(--page); color: var(--text); margin: 32px; }
+  h1 { font-size: 20px; } h2 { font-size: 15px; margin-top: 32px; }
+  .card { background: var(--raised); border: 1px solid var(--hairline); border-radius: 10px; max-width: 680px; padding: 4px 12px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+  .row:last-child { border-bottom: 0; }
+  .name { flex: 1; }
+  .line { color: var(--secondary); font-size: 12px; }
+  .caps { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 14px; }
+  .sep { color: var(--tertiary); font-size: 12px; }
+  .guess { color: var(--tertiary); }
+  .menu { background: var(--raised); border: 1px solid var(--hairline); border-radius: 8px; width: 300px; padding: 6px 0; }
+  .menu div { padding: 3px 14px; } .menu .h { color: var(--secondary); font-size: 11px; padding-top: 8px; }
+  .menu hr { border: 0; border-top: 1px solid var(--hairline); margin: 4px 0; }
+  .legend td { padding: 2px 12px 2px 0; }
+  .add { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>Model capabilities: takes → gives · can</h1>
+<p class="line">Glyphs stand in for SF Symbols: ≡ text (text.alignleft), ▣ image (photo), ∿ audio (waveform), ▶ video (film), ▤ PDF (doc), ⁂ vector, ⚒ tools, ✳ thinking. Grey: known. Paler: guessed ("(estimated)" on hover).</p>
+
+<h2>1. Add Model rows (CapabilityIcons)</h2>
+<div class="card">
+  <div class="row"><span class="name">gpt-6-luna</span><span class="caps">≡ ▣ ▤ <span class="sep">→</span> ≡ <span class="sep">·</span> ⚒ ✳</span><span class="add">Add</span></div>
+  <div class="row"><span class="name">gpt-4o-mini-tts</span><span class="caps">≡ <span class="sep">→</span> ∿</span><span class="add">Add</span></div>
+  <div class="row"><span class="name">voxtral-mini-latest</span><span class="caps">∿ <span class="sep">→</span> ≡</span><span class="add">Add</span></div>
+  <div class="row"><span class="name">gpt-image-2</span><span class="caps">≡ ▣ <span class="sep">→</span> ▣</span><span class="add">Add</span></div>
+  <div class="row"><span class="name">text-embedding-4</span><span class="caps">≡ <span class="sep">→</span> ⁂</span><span class="add">Add</span></div>
+  <div class="row"><span class="name">some-new-model (guessed from its name)</span><span class="caps guess">≡ <span class="sep">→</span> ∿</span><span class="add">Add</span></div>
+  <div class="row"><span class="name">unknown-model (no facts)</span><span class="caps"></span><span class="add">Add</span></div>
+</div>
+
+<h2>2. Settings › Providers › saved models (CapabilityWords.line)</h2>
+<div class="card">
+  <div class="row"><span class="name">GPT-6 Luna<br><span class="line">Text, Image, PDF → Text · Tools, Thinking</span></span><span>⋯</span></div>
+  <div class="row"><span class="name">gpt-4o-mini-tts<br><span class="line">Text → Audio</span></span><span>⋯</span></div>
+  <div class="row"><span class="name">voxtral-mini-latest<br><span class="line">Audio → Text</span></span><span>⋯</span></div>
+  <div class="row"><span class="name">some-new-model<br><span class="line">Text → Audio (estimated)</span></span><span>⋯</span></div>
+</div>
+
+<h2>3. Model menus (facts line, then marks)</h2>
+<div class="menu">
+  <div class="h">OPENAI</div>
+  <div>✓ GPT-6 Luna<br><span class="line">Text, Image, PDF → Text · Tools, Thinking</span></div>
+  <div>&nbsp;&nbsp;gpt-4o-transcribe<br><span class="line">Audio → Text</span></div>
+  <div class="h">ON THIS DEVICE</div>
+  <div>&nbsp;&nbsp;Parakeet<br><span class="line">Audio → Text · Live</span></div>
+</div>
+
+<h2>4. Model ⋯ menu (corrections by group)</h2>
+<div class="menu">
+  <div>Rename…</div><hr>
+  <div class="h">TAKES</div><div>&nbsp;&nbsp;Image</div><div>✓ Audio</div><div>&nbsp;&nbsp;PDF</div>
+  <div class="h">GIVES</div><div>✓ Text</div><div>&nbsp;&nbsp;Image</div><div>&nbsp;&nbsp;Audio</div>
+  <div class="h">CAN</div><div>&nbsp;&nbsp;Tool calling</div><div>&nbsp;&nbsp;Thinking</div><hr>
+  <div style="color:#d70015">Remove Model…</div>
+</div>
+<p class="line">Example: voxtral-mini-latest. Ticking Gives › Audio on a voice model puts it in Default Models › Speech; Takes › Audio puts a model in Transcription.</p>
+
+<h2>Legend</h2>
+<table class="legend">
+  <tr><td>Takes</td><td>Text, Image, Audio, Video, PDF</td></tr>
+  <tr><td>Gives</td><td>Text, Image, Audio, Vector</td></tr>
+  <tr><td>Can</td><td>Tool calling, Thinking</td></tr>
+  <tr><td>Separators</td><td>→ between Takes and Gives; · before Can; both tertiary; an empty group drops with its separator</td></tr>
+</table>
+</body>
+</html>

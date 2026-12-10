@@ -1,11 +1,14 @@
-//! A reply's markdown as plain sentences, packed into chunks so playback starts after the first.
+//! A reply's markdown as plain sentences, one chunk each, so playback starts after the first and each lights alone.
 
-/// Longest text synthesized in one pass.
-pub(super) const MAX_CHUNK_CHARS: usize = 240;
+/// Sentences shorter than this pack with the next, so a fragment isn't a chunk (and a request) of its own.
+const MIN_CHUNK_CHARS: usize = 60;
+/// Longest chunk: a longer sentence is cut at a space (a cloud voice takes a few thousand characters a request).
+const MAX_CHUNK_CHARS: usize = 600;
 
 /// A reply's markdown as the plain text every engine reads.
 pub fn to_speakable_text(markdown: &str) -> String {
     let mut text = String::with_capacity(markdown.len());
+    // One line per block line, so a heading or list item without a full stop never runs into the next sentence.
     let mut in_code = false;
     for line in markdown.lines() {
         if line.trim_start().starts_with("```") {
@@ -15,10 +18,13 @@ pub fn to_speakable_text(markdown: &str) -> String {
         if in_code {
             continue;
         }
-        text.push_str(strip_line_markup(line).trim());
-        text.push(' ');
+        let spoken = collapse_spaces(&strip_links(&strip_line_markup(line)));
+        if !spoken.is_empty() {
+            text.push_str(&spoken);
+            text.push('\n');
+        }
     }
-    collapse_spaces(&strip_links(&text))
+    text.trim_end().to_string()
 }
 
 /// Line markers (headings, quotes, list bullets, numbers) and inline markup.
@@ -82,28 +88,50 @@ fn collapse_spaces(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Sentences packed into chunks of at most [`MAX_CHUNK_CHARS`]; a longer sentence stays whole.
-pub fn split_into_chunks(text: &str) -> Vec<String> {
-    split_into_chunks_of(text, MAX_CHUNK_CHARS)
+/// The text as chunks of one sentence each: short ones packed with the next on their line, long ones cut at a space.
+pub fn split_into_sentences(text: &str) -> Vec<String> {
+    text.lines().flat_map(split_line).collect()
 }
 
-/// Sentences packed into chunks of at most `max` characters; a longer sentence stays whole.
-pub fn split_into_chunks_of(text: &str, max: usize) -> Vec<String> {
+/// One line's sentences as chunks: packing stays inside the line, so a chunk never spans two blocks.
+fn split_line(line: &str) -> Vec<String> {
     let mut chunks = Vec::new();
     let mut current = String::new();
-    for sentence in split_sentences(text) {
-        if !current.is_empty() && current.len() + sentence.len() + 1 > max {
+    for sentence in split_sentences(line).flat_map(|s| cut_at_spaces(s, MAX_CHUNK_CHARS)) {
+        if !current.is_empty() && current.chars().count() + 1 + sentence.chars().count() > MAX_CHUNK_CHARS {
             chunks.push(std::mem::take(&mut current));
         }
         if !current.is_empty() {
             current.push(' ');
         }
-        current.push_str(sentence);
+        current.push_str(&sentence);
+        if current.chars().count() >= MIN_CHUNK_CHARS {
+            chunks.push(std::mem::take(&mut current));
+        }
     }
     if !current.is_empty() {
         chunks.push(current);
     }
     chunks
+}
+
+/// A sentence in parts of at most `max` characters, cut between words; a shorter one whole.
+fn cut_at_spaces(sentence: &str, max: usize) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    for word in sentence.split_whitespace() {
+        if !current.is_empty() && current.chars().count() + 1 + word.chars().count() > max {
+            parts.push(std::mem::take(&mut current));
+        }
+        if !current.is_empty() {
+            current.push(' ');
+        }
+        current.push_str(word);
+    }
+    if !current.is_empty() {
+        parts.push(current);
+    }
+    parts
 }
 
 fn split_sentences(text: &str) -> impl Iterator<Item = &str> {
@@ -130,14 +158,22 @@ mod tests {
     #[test]
     fn markdown_becomes_plain_speech() {
         let md = "# Title\n\nSee **[the docs](https://x.dev)** now.\n\n```rust\nfn main() {}\n```\n- one\n2. two";
-        assert_eq!(to_speakable_text(md), "Title See the docs now. one two");
+        assert_eq!(to_speakable_text(md), "Title\nSee the docs now.\none\ntwo");
     }
 
+    // T2: sentences run together in one chunk, a fragment is a chunk of its own, or a long one passes a request's size.
     #[test]
-    fn sentences_pack_into_short_chunks() {
-        let text = "a".repeat(200) + ". " + &"b".repeat(100) + ". Short.";
-        let chunks = split_into_chunks(&text);
-        assert_eq!(chunks.len(), 2);
-        assert!(chunks[1].ends_with("Short."));
+    fn each_sentence_is_a_chunk_fragments_pack_and_long_ones_cut_at_a_space() {
+        let first = "This is the first sentence, long enough to stand on its own.";
+        let text = format!("{first} Short. And this one follows the short one closely here.");
+        let chunks = split_into_sentences(&text);
+        assert_eq!(chunks[0], first);
+        assert!(chunks[1].starts_with("Short. And"));
+        let long = "word ".repeat(200);
+        assert!(
+            split_into_sentences(&long)
+                .iter()
+                .all(|c| c.chars().count() <= MAX_CHUNK_CHARS)
+        );
     }
 }

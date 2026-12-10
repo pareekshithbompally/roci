@@ -9,6 +9,7 @@ public struct ModelProfile: Sendable, Hashable {
     public var known: Bool
     public var sourceOf: FactSources
     public var correctedInputs: [Modality]
+    public var correctedOutputs: [Modality]
 
     public init(
         input: [Modality],
@@ -18,7 +19,8 @@ public struct ModelProfile: Sendable, Hashable {
         contextTokens: Int? = nil,
         known: Bool,
         sourceOf: FactSources,
-        correctedInputs: [Modality]
+        correctedInputs: [Modality],
+        correctedOutputs: [Modality] = []
     ) {
         self.input = input
         self.output = output
@@ -28,5 +30,6 @@ public struct ModelProfile: Sendable, Hashable {
         self.known = known
         self.sourceOf = sourceOf
         self.correctedInputs = correctedInputs
+        self.correctedOutputs = correctedOutputs
     }
 }

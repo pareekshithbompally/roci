@@ -34,6 +34,7 @@ extension GalleryItem {
             model: value.model.map(ModelCredit.init),
             text: value.text,
             voice: value.voice,
+            marks: value.marks.map(SpeechMark.init),
             chatTitle: value.chatTitle
         )
     }

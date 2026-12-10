@@ -1,8 +1,8 @@
 //! Mistral through Rig's own client (Mistral's dialect of the OpenAI wire).
 
 use rig_core::driver::Model;
-use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use rig_core::providers::openai::wire::{Chat, MISTRAL};
+use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use roci_core::models::registry::sources::ResolvedModel;
 
 /// Rig's client on Mistral's API.

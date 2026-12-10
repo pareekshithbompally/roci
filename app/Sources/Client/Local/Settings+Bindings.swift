@@ -105,7 +105,10 @@ extension DefaultModels {
         analyzeModel = value.analyzeModel
         transcription = value.transcription.map(ModelRef.init)
         image = value.image.map(ModelRef.init)
-        readAloud = ReadAloud(engine: ReadAloudEngine(value.readAloud.engine), voice: value.readAloud.voice)
+        readAloud = ReadAloud(
+            engine: ReadAloudEngine(value.readAloud.engine), voice: value.readAloud.voice,
+            wordTimings: WordTimings(
+                on: value.readAloud.wordTimings.on, available: value.readAloud.wordTimings.available))
         chatTitles = value.chatTitles
         followUps = value.followUps
         chatTools.meetingTools = value.chatTools.meetingTools
@@ -126,6 +129,7 @@ extension DefaultModelsChange {
         case .setImageModel(let model): .setImageModel(model: model?.bindings)
         case .setReadAloudEngine(let engine): .setReadAloudEngine(engine: engine.bindings)
         case .setReadAloudVoice(let voice): .setReadAloudVoice(voice: voice)
+        case .setReadAloudWordTimings(let on): .setReadAloudWordTimings(on: on)
         case .setChatTitles(let on): .setChatTitles(on: on)
         case .setFollowUps(let on): .setFollowUps(on: on)
         case .setChatTool(let tool, let on): .setChatTool(tool: tool.bindings, on: on)
@@ -355,38 +359,14 @@ extension ConnectionFailure {
     }
 }
 
-extension ModelFeature {
-    init(_ value: Bindings.ModelFeature) {
-        switch value {
-        case .vision: self = .vision
-        case .audio: self = .audio
-        case .video: self = .video
-        case .pdf: self = .pdf
-        case .tools: self = .tools
-        case .thinking: self = .thinking
-        }
-    }
-
-    var bindings: Bindings.ModelFeature {
-        switch self {
-        case .vision: .vision
-        case .audio: .audio
-        case .video: .video
-        case .pdf: .pdf
-        case .tools: .tools
-        case .thinking: .thinking
-        }
-    }
-}
-
 extension ProviderModel {
     init(_ value: Bindings.ProviderModel) {
         self.init(
             id: value.id,
             name: value.name,
             displayName: value.displayName,
-            features: value.features.map { ShownFeature(feature: ModelFeature($0.feature), guessed: $0.guessed) },
-            overrides: ModelOverrides(value.overrides)
+            capabilities: ShownCapabilities(value.capabilities),
+            corrections: value.corrections.map(CapabilityToggle.init)
         )
     }
 }
@@ -402,8 +382,8 @@ extension ProviderChange {
         case .removeModel(let provider, let model): .removeModel(provider: provider, model: model)
         case .renameModel(let provider, let model, let name):
             .renameModel(provider: provider, model: model, name: name)
-        case .setModelOverride(let provider, let model, let feature, let value):
-            .setModelOverride(provider: provider, model: model, feature: feature.bindings, value: value)
+        case .setModelOverride(let provider, let model, let capability, let value):
+            .setModelOverride(provider: provider, model: model, capability: capability.bindings, value: value)
         case .setModelPrice(let provider, let model, let input, let output, let perMinute):
             .setModelPrice(
                 provider: provider, model: model, inputPer1m: input, outputPer1m: output, perMinute: perMinute)

@@ -37,6 +37,7 @@ use super::capture::{LiveSource, POLL_INTERVAL, PacketSink, STALL_TIMEOUT, To16k
 use super::permissions::macos::{
     SystemAudioAuthorization, get_system_audio_authorization, is_screen_recording_permitted,
 };
+use crate::transcription::audio::PCM16_SCALE;
 use crate::{Error, Result};
 
 const TAP_QUEUE_CAPACITY: usize = 512;
@@ -545,7 +546,7 @@ fn decode_samples(
         .chunks_exact(bytes_per_sample)
         .map(|sample| match (is_float, is_signed_integer, bytes_per_sample) {
             (true, _, 4) => Some(f32::from_le_bytes(sample.try_into().ok()?)),
-            (_, true, 2) => Some(f32::from(i16::from_le_bytes(sample.try_into().ok()?)) / 32_768.0),
+            (_, true, 2) => Some(f32::from(i16::from_le_bytes(sample.try_into().ok()?)) / PCM16_SCALE),
             (_, true, 3) => {
                 let raw = i32::from_le_bytes([
                     sample[0],

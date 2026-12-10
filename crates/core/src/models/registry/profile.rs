@@ -3,21 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::SavedModel;
+use super::capabilities::{Direction, list_modality_corrections};
 use super::report::ModelReport;
 use super::spine::{ASSUMED_INPUT, ASSUMED_OUTPUT, Modality, find_name_rule};
-use super::{ModelOverrides, SavedModel};
 use crate::models::facts::Catalog;
-
-/// One fact a profile settles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Fact {
-    Input,
-    Output,
-    Tools,
-    Reasoning,
-    ContextTokens,
-}
 
 /// Where a fact came from; `similar_name`, `name_rule` and `default` are guesses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,18 +42,6 @@ pub struct FactSources {
     pub context_tokens: FactSource,
 }
 
-impl FactSources {
-    pub fn get(&self, fact: Fact) -> FactSource {
-        match fact {
-            Fact::Input => self.input,
-            Fact::Output => self.output,
-            Fact::Tools => self.tools,
-            Fact::Reasoning => self.reasoning,
-            Fact::ContextTokens => self.context_tokens,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ModelProfile {
@@ -79,6 +57,8 @@ pub struct ModelProfile {
     pub source_of: FactSources,
     /// Inputs the user turned on or off in the model's ⋯ menu; each is theirs, whatever the sources said.
     pub corrected_inputs: Vec<Modality>,
+    /// Outputs the user declared on or off, likewise.
+    pub corrected_outputs: Vec<Modality>,
 }
 
 impl ModelProfile {
@@ -139,39 +119,15 @@ fn default_layer() -> Layer {
     }
 }
 
-/// Reads one correction off the overrides (on, off, or not set).
-type ReadOverride = fn(&ModelOverrides) -> Option<bool>;
-
-/// The inputs a correction turns on or off.
-const INPUT_OVERRIDES: [(ReadOverride, Modality); 3] = [
-    (|o| o.vision, Modality::Image),
-    (|o| o.audio, Modality::Audio),
-    (|o| o.pdf, Modality::Pdf),
-];
-
-/// The sources' inputs with the user's input corrections applied; unchanged when there are none.
-fn correct_input(input: Vec<Modality>, overrides: &ModelOverrides) -> Vec<Modality> {
-    INPUT_OVERRIDES
-        .iter()
-        .fold(input, |list, (setting, modality)| match setting(overrides) {
-            None => list,
-            Some(on) => {
-                let mut rest: Vec<Modality> = list.into_iter().filter(|m| m != modality).collect();
-                if on {
-                    rest.push(*modality);
-                }
-                rest
-            }
-        })
-}
-
-/// The inputs the user set, on or off.
-fn list_corrected_inputs(overrides: &ModelOverrides) -> Vec<Modality> {
-    INPUT_OVERRIDES
-        .iter()
-        .filter(|(setting, _)| setting(overrides).is_some())
-        .map(|(_, modality)| *modality)
-        .collect()
+/// The sources' modalities with the user's corrections applied; unchanged when there are none.
+fn apply_corrections(list: Vec<Modality>, corrections: &[(Modality, bool)]) -> Vec<Modality> {
+    corrections.iter().fold(list, |list, (modality, on)| {
+        let mut rest: Vec<Modality> = list.into_iter().filter(|m| m != modality).collect();
+        if *on {
+            rest.push(*modality);
+        }
+        rest
+    })
 }
 
 /// Its own catalog entry outranks a name rule; a name rule (about this very model) outranks another host's entry for a
@@ -219,20 +175,24 @@ pub fn read_profile(catalog: &Catalog, provider: &str, model: &SavedModel) -> Mo
     let layers = list_layers(catalog, provider, model);
     let overrides = model.overrides.unwrap_or_default();
     let (input, input_source) = settle(&layers, |r| &r.input);
-    let corrected_inputs = list_corrected_inputs(&overrides);
     let (output, output_source) = settle(&layers, |r| &r.output);
+    let input_fixes = list_modality_corrections(&overrides, Direction::Takes);
+    let output_fixes = list_modality_corrections(&overrides, Direction::Gives);
+    let corrected_inputs: Vec<Modality> = input_fixes.iter().map(|(m, _)| *m).collect();
+    let corrected_outputs: Vec<Modality> = output_fixes.iter().map(|(m, _)| *m).collect();
     let (tools, tools_source) = settle(&layers, |r| &r.tools);
     let (reasoning, reasoning_source) = settle(&layers, |r| &r.reasoning);
     let (context_tokens, context_source) = settle(&layers, |r| &r.context_tokens);
     ModelProfile {
-        input: correct_input(input.unwrap_or_default(), &overrides),
-        output: output.unwrap_or_default(),
+        input: apply_corrections(input.unwrap_or_default(), &input_fixes),
+        output: apply_corrections(output.unwrap_or_default(), &output_fixes),
         tools: tools.unwrap_or(false),
         reasoning: reasoning.unwrap_or(false),
         context_tokens,
         known: input_source != FactSource::Default
             || output_source != FactSource::Default
-            || !corrected_inputs.is_empty(),
+            || !corrected_inputs.is_empty()
+            || !corrected_outputs.is_empty(),
         source_of: FactSources {
             input: input_source,
             output: output_source,
@@ -241,97 +201,15 @@ pub fn read_profile(catalog: &Catalog, provider: &str, model: &SavedModel) -> Mo
             context_tokens: context_source,
         },
         corrected_inputs,
+        corrected_outputs,
     }
-}
-
-/// What a model can do beyond text in and out, as every model list shows it (chips, menu lines).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ModelFeature {
-    Vision,
-    Audio,
-    Video,
-    Pdf,
-    Tools,
-    Thinking,
-}
-
-/// One feature: the fact it rests on, the input it needs (for an input feature), and whether the profile has it.
-struct FeatureRule {
-    feature: ModelFeature,
-    fact: Fact,
-    modality: Option<Modality>,
-    has: fn(&ModelProfile) -> bool,
-}
-
-/// Every feature in display order. Chips, menu lines and corrections all read this one list.
-const FEATURES: [FeatureRule; 6] = [
-    FeatureRule {
-        feature: ModelFeature::Vision,
-        fact: Fact::Input,
-        modality: Some(Modality::Image),
-        has: |p| p.input.contains(&Modality::Image),
-    },
-    FeatureRule {
-        feature: ModelFeature::Audio,
-        fact: Fact::Input,
-        modality: Some(Modality::Audio),
-        has: |p| p.input.contains(&Modality::Audio),
-    },
-    FeatureRule {
-        feature: ModelFeature::Video,
-        fact: Fact::Input,
-        modality: Some(Modality::Video),
-        has: |p| p.input.contains(&Modality::Video),
-    },
-    FeatureRule {
-        feature: ModelFeature::Pdf,
-        fact: Fact::Input,
-        modality: Some(Modality::Pdf),
-        has: |p| p.input.contains(&Modality::Pdf),
-    },
-    FeatureRule {
-        feature: ModelFeature::Tools,
-        fact: Fact::Tools,
-        modality: None,
-        has: |p| p.tools,
-    },
-    FeatureRule {
-        feature: ModelFeature::Thinking,
-        fact: Fact::Reasoning,
-        modality: None,
-        has: |p| p.reasoning,
-    },
-];
-
-/// A feature the profile has, marked when it rests on a guess.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct ShownFeature {
-    pub feature: ModelFeature,
-    pub guessed: bool,
-}
-
-/// A feature rests on a guess unless the user set it, or a source (not a guess) states it.
-fn is_guessed(profile: &ModelProfile, rule: &FeatureRule) -> bool {
-    !rule.modality.is_some_and(|m| profile.corrected_inputs.contains(&m)) && profile.source_of.get(rule.fact).is_guess()
-}
-
-/// The profile's features in display order, each marked when it rests on a guess.
-pub fn list_features(profile: &ModelProfile) -> Vec<ShownFeature> {
-    FEATURES
-        .iter()
-        .filter(|rule| (rule.has)(profile))
-        .map(|rule| ShownFeature {
-            feature: rule.feature,
-            guessed: is_guessed(profile, rule),
-        })
-        .collect()
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::models::registry::ModelOverrides;
+    use crate::models::registry::capabilities::{Ability, Shown, list_capabilities};
     use FactSource as S;
     use Modality::*;
     use serde_json::{Value, json};
@@ -349,8 +227,8 @@ pub(crate) mod tests {
         model
     }
 
-    fn feature(feature: ModelFeature, guessed: bool) -> ShownFeature {
-        ShownFeature { feature, guessed }
+    fn shown<T>(item: T, guessed: bool) -> Shown<T> {
+        Shown { item, guessed }
     }
 
     // T1: with no other source, a model is mistaken for chat (or chat for speech), or a name rule grants tools.
@@ -407,6 +285,7 @@ pub(crate) mod tests {
                     context_tokens: S::Catalog,
                 },
                 corrected_inputs: vec![],
+                corrected_outputs: vec![],
             }
         );
         // models.dev outranks a name rule: "tts" in this id would say text→audio.
@@ -432,7 +311,10 @@ pub(crate) mod tests {
         assert_eq!(profile.input, vec![Text, Image]);
         assert!(!profile.tools);
         assert_eq!(profile.context_tokens, None);
-        assert_eq!(list_features(&profile), vec![feature(ModelFeature::Vision, true)]);
+        assert_eq!(
+            list_capabilities(&profile).takes,
+            vec![shown(Text, true), shown(Image, true)]
+        );
     }
 
     // T4: another host's lookalike turns a speech model into chat.
@@ -520,7 +402,7 @@ pub(crate) mod tests {
             ),
             (S::Catalog, S::User, S::Provider)
         );
-        assert_eq!(list_features(&profile), vec![feature(ModelFeature::Thinking, false)]);
+        assert_eq!(list_capabilities(&profile).can, vec![shown(Ability::Thinking, false)]);
     }
 
     // T7: the user's PDF or vision switch doesn't add or remove the input, or shows as a guess.
@@ -537,9 +419,8 @@ pub(crate) mod tests {
             }),
         );
         assert!(on.input.contains(&Pdf) && on.input.contains(&Image));
-        let features = list_features(&on);
-        assert!(features.contains(&feature(ModelFeature::Pdf, false)));
-        assert!(features.contains(&feature(ModelFeature::Vision, false)));
+        let takes = list_capabilities(&on).takes;
+        assert!(takes.contains(&shown(Pdf, false)) && takes.contains(&shown(Image, false)));
         let off = read_profile(
             &Catalog::empty(),
             "my-server",

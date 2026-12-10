@@ -21,6 +21,7 @@ pub enum SettingKey {
     ImageModel,
     ReadAloudEngine,
     ReadAloudVoice,
+    ReadAloudWordTimings,
     ChatTitles,
     FollowUps,
     RefineSearch,
@@ -58,7 +59,7 @@ pub enum ValueShape {
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 32] = [
+    pub const ALL: [SettingKey; 33] = [
         SettingKey::ChatModel,
         SettingKey::AnalyzeModel,
         SettingKey::TranscriptionProvider,
@@ -67,6 +68,7 @@ impl SettingKey {
         SettingKey::ImageModel,
         SettingKey::ReadAloudEngine,
         SettingKey::ReadAloudVoice,
+        SettingKey::ReadAloudWordTimings,
         SettingKey::ChatTitles,
         SettingKey::FollowUps,
         SettingKey::RefineSearch,
@@ -104,6 +106,7 @@ impl SettingKey {
             SettingKey::ImageModel => "imageModel",
             SettingKey::ReadAloudEngine => "readAloudEngine",
             SettingKey::ReadAloudVoice => "readAloudVoice",
+            SettingKey::ReadAloudWordTimings => "readAloudWordTimings",
             SettingKey::ChatTitles => "chatTitles",
             SettingKey::FollowUps => "followUps",
             SettingKey::RefineSearch => "refineSearch",
@@ -150,6 +153,7 @@ impl SettingKey {
             | SettingKey::DefaultAudioSource
             | SettingKey::ModelDirectory => ValueShape::Text,
             SettingKey::ChatTitles
+            | SettingKey::ReadAloudWordTimings
             | SettingKey::FollowUps
             | SettingKey::RefineSearch
             | SettingKey::HideToolCalls

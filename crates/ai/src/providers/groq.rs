@@ -2,8 +2,8 @@
 //! (`get_web_search_tools`).
 
 use rig_core::driver::Model;
-use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use rig_core::providers::openai::wire::{Chat, GROQ};
+use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use roci_core::models::registry::sources::ResolvedModel;
 
 /// Rig's client on Groq's API.

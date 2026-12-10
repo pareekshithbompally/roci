@@ -186,6 +186,14 @@ impl From<ReadAloudEngine> for default_models::ReadAloudEngine {
 pub struct ReadAloud {
     pub engine: ReadAloudEngine,
     pub voice: Option<String>,
+    pub word_timings: WordTimings,
+}
+
+/// Highlight each word: whether it's on, and whether a downloaded on-device speech model can do it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct WordTimings {
+    pub on: bool,
+    pub available: bool,
 }
 
 impl From<default_models::ReadAloud> for ReadAloud {
@@ -193,6 +201,10 @@ impl From<default_models::ReadAloud> for ReadAloud {
         Self {
             engine: read_aloud.engine.into(),
             voice: read_aloud.voice,
+            word_timings: WordTimings {
+                on: read_aloud.word_timings.on,
+                available: read_aloud.word_timings.available,
+            },
         }
     }
 }
@@ -298,6 +310,9 @@ pub enum DefaultModelsChange {
     SetReadAloudVoice {
         voice: Option<String>,
     },
+    SetReadAloudWordTimings {
+        on: bool,
+    },
     SetChatTitles {
         on: bool,
     },
@@ -323,6 +338,7 @@ impl From<DefaultModelsChange> for default_models::DefaultModelsChange {
             DefaultModelsChange::SetImageModel { model } => Self::SetImageModel(model.map(Into::into)),
             DefaultModelsChange::SetReadAloudEngine { engine } => Self::SetReadAloudEngine(engine.into()),
             DefaultModelsChange::SetReadAloudVoice { voice } => Self::SetReadAloudVoice(voice),
+            DefaultModelsChange::SetReadAloudWordTimings { on } => Self::SetReadAloudWordTimings(on),
             DefaultModelsChange::SetChatTitles { on } => Self::SetChatTitles(on),
             DefaultModelsChange::SetFollowUps { on } => Self::SetFollowUps(on),
             DefaultModelsChange::SetChatTool { tool, on } => Self::SetChatTool { tool: tool.into(), on },
@@ -772,6 +788,7 @@ pub enum SettingKey {
     ImageModel,
     ReadAloudEngine,
     ReadAloudVoice,
+    ReadAloudWordTimings,
     ChatTitles,
     FollowUps,
     RefineSearch,
@@ -810,6 +827,7 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
             K::ImageModel => Self::ImageModel,
             K::ReadAloudEngine => Self::ReadAloudEngine,
             K::ReadAloudVoice => Self::ReadAloudVoice,
+            K::ReadAloudWordTimings => Self::ReadAloudWordTimings,
             K::ChatTitles => Self::ChatTitles,
             K::FollowUps => Self::FollowUps,
             K::RefineSearch => Self::RefineSearch,

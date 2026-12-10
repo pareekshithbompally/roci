@@ -11,7 +11,8 @@ extension ModelProfile {
             contextTokens: value.contextTokens.map { Int($0) },
             known: value.known,
             sourceOf: FactSources(value.sourceOf),
-            correctedInputs: value.correctedInputs.map(Modality.init)
+            correctedInputs: value.correctedInputs.map(Modality.init),
+            correctedOutputs: value.correctedOutputs.map(Modality.init)
         )
     }
 }

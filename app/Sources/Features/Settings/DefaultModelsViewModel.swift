@@ -39,6 +39,9 @@ public final class DefaultModelsViewModel {
     public var titles: Bool { models.chatTitles }
     public var followUps: Bool { models.followUps }
     public var readAloudEngine: ReadAloudEngine { models.readAloud.engine }
+    /// Highlight each word, shown off while it can't run (Rust says whether a model can do it).
+    public var wordTimings: Bool { models.readAloud.wordTimings.on && wordTimingsAvailable }
+    public var wordTimingsAvailable: Bool { models.readAloud.wordTimings.available }
     /// The voice shown: the saved one, else the engine's first (its default).
     public var voice: String? { models.readAloud.voice ?? voices.first?.id }
 
@@ -72,6 +75,9 @@ public final class DefaultModelsViewModel {
     public func reloadSpeech() async {
         guard let speech = try? await client.listSpeechModels() else { return }
         speechChoices = speech
+        if let saved = try? await client.getDefaultModels() {
+            models.readAloud.wordTimings = saved.readAloud.wordTimings
+        }
         if let pending = pendingSpeech,
             speech.contains(where: { $0.provider == pending.provider && $0.model == pending.model && $0.ready })
         {
@@ -120,7 +126,8 @@ public final class DefaultModelsViewModel {
 
     /// A new engine speaks in its own default voice.
     public func setReadAloudEngine(_ engine: ReadAloudEngine) async {
-        models.readAloud = ReadAloud(engine: engine, voice: nil)
+        models.readAloud.engine = engine
+        models.readAloud.voice = nil
         await save(.setReadAloudEngine(engine))
         voices = (try? await client.listVoices(engine: engine)) ?? []
     }
@@ -130,6 +137,11 @@ public final class DefaultModelsViewModel {
         let voice = id == voices.first?.id ? nil : id
         models.readAloud.voice = voice
         await save(.setReadAloudVoice(voice))
+    }
+
+    public func setWordTimings(_ on: Bool) async {
+        models.readAloud.wordTimings.on = on
+        await save(.setReadAloudWordTimings(on))
     }
 
     /// Plays the sample in the chosen engine and voice; pressing again stops it.

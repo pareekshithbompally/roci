@@ -2,7 +2,7 @@ import Client
 import Foundation
 import UI
 
-/// The words and colours of Settings › Providers: Rust sends statuses, failures and features as facts; these are their
+/// The words and colours of Settings › Providers: Rust sends statuses and failures as facts; these are their
 /// sentences (docs/adr/0007).
 enum ProviderWords {
     static func status(_ provider: ProviderSetting) -> String {
@@ -81,40 +81,4 @@ enum ProviderWords {
         }
         return lines.joined(separator: " ")
     }
-
-    /// A model's features on one grey line (Vision · Tools · Thinking); nil when it reports none.
-    static func features(_ shown: [ShownFeature]) -> String? {
-        let names = shown.map { feature($0.feature) + ($0.guessed ? String(localized: " (estimated)") : "") }
-        return names.isEmpty ? nil : names.joined(separator: " · ")
-    }
-
-    /// A model's features as the kit's icons: each feature's symbol and name, dimmed when guessed.
-    static func icons(_ shown: [ShownFeature]) -> [FeatureIcons.Feature] {
-        shown.map { .init(systemImage: symbol($0.feature), title: feature($0.feature), isGuessed: $0.guessed) }
-    }
-
-    static func symbol(_ feature: ModelFeature) -> String {
-        switch feature {
-        case .vision: "eye"
-        case .audio: "waveform"
-        case .video: "film"
-        case .pdf: "doc"
-        case .tools: "wrench.and.screwdriver"
-        case .thinking: "brain"
-        }
-    }
-
-    static func feature(_ feature: ModelFeature) -> String {
-        switch feature {
-        case .vision: String(localized: "Vision")
-        case .audio: String(localized: "Audio input")
-        case .video: String(localized: "Video input")
-        case .pdf: String(localized: "PDF input")
-        case .tools: String(localized: "Tool calling")
-        case .thinking: String(localized: "Thinking")
-        }
-    }
-
-    /// The features a user can correct from a model's ⋯ menu, in its order.
-    static let correctable: [ModelFeature] = [.vision, .audio, .pdf, .tools, .thinking]
 }

@@ -626,8 +626,7 @@ impl Backend {
             .collect())
     }
 
-    /// Speaks a reply's markdown in the read-aloud engine and voice Settings chose; `SpeechChunkStarted` and
-    /// `SpeechFinished` carry `request_id`.
+    /// Speaks a reply in the Read Aloud engine and voice; its chunk, mark and finish events carry `request_id`.
     pub async fn speak_reply(&self, request_id: u64, text: String) -> Result<(), ApiError> {
         Ok(self.inner.speak_reply(request_id, text).await?)
     }

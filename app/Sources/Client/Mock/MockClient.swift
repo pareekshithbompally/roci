@@ -1467,6 +1467,9 @@ public final class MockClient: BackendClient {
             case .setReadAloudVoice(let voice):
                 state.defaultModels.readAloud.voice = voice
                 return .readAloudVoice
+            case .setReadAloudWordTimings(let on):
+                state.defaultModels.readAloud.wordTimings.on = on
+                return .readAloudWordTimings
             case .setChatTitles(let on):
                 state.defaultModels.chatTitles = on
                 return .chatTitles

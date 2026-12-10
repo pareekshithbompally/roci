@@ -35,14 +35,15 @@ extension ModelMenuItem {
     init(_ choice: ModelChoice, value: Value) {
         self.init(
             value: value, label: choice.label, logo: choice.logo, maker: choice.maker,
-            facts: ModelWords.facts(choice.profile), step: choice.step)
+            facts: CapabilityWords.facts(choice.capabilities), step: choice.step)
     }
 
     /// A speech model, saved as `value`.
     init(_ option: SpeechModelOption, value: Value) {
         self.init(
             value: value, label: option.label, logo: option.logo, maker: option.maker,
-            facts: option.live ? [String(localized: "Live")] : [], step: option.step)
+            facts: CapabilityWords.facts(option.capabilities, marks: option.live ? [String(localized: "Live")] : []),
+            step: option.step)
     }
 }
 
@@ -216,18 +217,6 @@ extension ModelMenu where Footer == EmptyView {
 
 /// The words of model menus (Rust sends the facts and steps).
 enum ModelWords {
-    /// What a model takes in and can do, in the old app's order.
-    static func facts(_ profile: ModelProfile?) -> [String] {
-        guard let profile else { return [] }
-        var facts: [String] = []
-        if profile.input.contains(.image) { facts.append(String(localized: "Vision")) }
-        if profile.input.contains(.audio) { facts.append(String(localized: "Audio")) }
-        if profile.input.contains(.pdf) { facts.append(String(localized: "PDF")) }
-        if profile.tools { facts.append(String(localized: "Tools")) }
-        if profile.reasoning { facts.append(String(localized: "Thinking")) }
-        return facts
-    }
-
     @MainActor static func step(_ step: SetupStep) -> String {
         switch step {
         case .addApiKey(_, let title): String(localized: "Add \(title) API key")

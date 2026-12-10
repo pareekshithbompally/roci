@@ -212,7 +212,8 @@ public struct ChatView: View {
 
     private func reply(_ turn: ChatTurn) -> some View {
         ReplyView(
-            turn: turn, live: turn.isStreaming ? model.live : nil, model: model.replyModel(of: turn),
+            turn: turn, live: turn.isStreaming ? model.live : nil,
+            spoken: model.readingAloud == turn.id ? model.spoken : nil, model: model.replyModel(of: turn),
             suggestions: turn.id == model.turns.last?.id ? model.suggestions : [],
             readAloud: readAloud(of: turn), showToolActivity: showToolActivity, fileURL: model.fileURL(path:),
             isOpen: { step in openBinding(turn: turn, step: step) },

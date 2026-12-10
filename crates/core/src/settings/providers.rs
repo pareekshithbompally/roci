@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::models::registry::profile::ModelFeature;
+use crate::models::registry::capabilities::{Capability, find_override_key};
 use crate::models::registry::report::{ListedModel, ModelReport, merge_listed_reports};
 use crate::models::registry::sources::{
     BASE_URL_SETTING, ProviderKind, check_server_address, find_server_app_by_id, get_provider_kind, is_local_provider,
@@ -247,18 +247,6 @@ pub fn read_server_status(running: bool, models: usize) -> ProviderStatus {
 
 // ── Changes ─────────────────────────────────────────────────────
 
-/// A feature's field in a model's `overrides`; None for one the user can't correct (video input).
-fn get_override_field(feature: ModelFeature) -> Option<&'static str> {
-    match feature {
-        ModelFeature::Vision => Some("vision"),
-        ModelFeature::Audio => Some("audio"),
-        ModelFeature::Pdf => Some("pdf"),
-        ModelFeature::Tools => Some("tools"),
-        ModelFeature::Thinking => Some("reasoning"),
-        ModelFeature::Video => None,
-    }
-}
-
 /// The price a model's fields make, by the old app's rules: all empty clears it (None); the two token rates go
 /// together, or a per-minute rate alone (tokens then cost nothing); no rate is negative or not a number.
 pub fn make_saved_price(
@@ -340,7 +328,7 @@ pub enum ProviderChange {
     SetModelOverride {
         provider: String,
         model: String,
-        feature: ModelFeature,
+        capability: Capability,
         value: Option<bool>,
     },
     /// The user's price for a model (Settings › Analytics › Prices), per million tokens and per minute of audio; all
@@ -460,10 +448,13 @@ impl ProviderChange {
                 }
             }
             ProviderChange::SetModelOverride {
-                model, feature, value, ..
+                model,
+                capability,
+                value,
+                ..
             } => {
-                let field = get_override_field(*feature)
-                    .ok_or_else(|| Error::InvalidInput(format!("{feature:?} can't be corrected")))?;
+                let field = find_override_key(*capability)
+                    .ok_or_else(|| Error::InvalidInput(format!("{capability:?} can't be corrected")))?;
                 let saved = row.find_model_mut(model)?;
                 let overrides = saved.entry("overrides").or_insert_with(|| json!({}));
                 if overrides.is_null() {

@@ -136,6 +136,12 @@ pub enum Event {
     // speech
     /// Read-aloud started a chunk of text: the `index`th chunk (`text`) of the reply the caller numbered `request_id`.
     SpeechChunkStarted { request_id: u64, index: u32, text: String },
+    /// Read-aloud reached a mark (a sentence, a word) of chunk `chunk` of reply `request_id`: what to highlight now.
+    SpeechMarkStarted {
+        request_id: u64,
+        chunk: u32,
+        mark: crate::speech::SpeechMark,
+    },
     /// Read-aloud of reply `request_id` finished, was stopped or failed.
     SpeechFinished { request_id: u64 },
 

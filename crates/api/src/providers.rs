@@ -10,8 +10,11 @@ use roci_ai::providers::{GroupedChoices, fetch_provider_models, group_choices};
 use roci_ai::providers::{ListConnection, find_list_style};
 use roci_core::models::Catalog;
 use roci_core::models::pricing::keep_cache_rates;
+use roci_core::models::registry::capabilities::{
+    CapabilityToggle, ShownCapabilities, list_capabilities, list_corrections,
+};
 use roci_core::models::registry::get_setting_text;
-use roci_core::models::registry::profile::{ShownFeature, list_features, read_profile};
+use roci_core::models::registry::profile::read_profile;
 use roci_core::models::registry::records::{
     list_job_choices, list_media_records, list_pending_choices, list_voice_choices, make_choices, make_record_key,
 };
@@ -22,7 +25,7 @@ use roci_core::models::registry::sources::{
     is_loopback, list_model_sources, read_provider_credentials,
 };
 use roci_core::models::registry::spine::ModelJob;
-use roci_core::models::registry::{ModelOverrides, ModelProvider, SavedModel};
+use roci_core::models::registry::{ModelProvider, SavedModel};
 use roci_core::models::usage::price_unpriced_usage;
 use roci_core::now_ms;
 use roci_core::settings::SettingKey;
@@ -97,8 +100,10 @@ pub struct ProviderModel {
     /// The name shown: the user's rename, else its listed name, else its id.
     pub name: String,
     pub display_name: Option<String>,
-    pub features: Vec<ShownFeature>,
-    pub overrides: ModelOverrides,
+    /// What it takes, gives and can do (takes → gives · can).
+    pub capabilities: ShownCapabilities,
+    /// Its ⋯ menu's corrections, each with whether the model has it now.
+    pub corrections: Vec<CapabilityToggle>,
 }
 
 /// How much `list_provider_settings` probes: nothing (instant: after a change), the saved servers, or this device's
@@ -473,17 +478,20 @@ fn read_data(row: Option<&ProviderRow>) -> Map<String, Value> {
 fn make_models(catalog: &Catalog, provider: &str, models: &[SavedModel]) -> Vec<ProviderModel> {
     models
         .iter()
-        .map(|model| ProviderModel {
-            id: model.id.clone(),
-            name: [model.display_name.as_deref(), model.name.as_deref()]
-                .into_iter()
-                .flatten()
-                .find(|n| !n.trim().is_empty())
-                .unwrap_or(&model.id)
-                .to_string(),
-            display_name: model.display_name.clone(),
-            features: list_features(&read_profile(catalog, provider, model)),
-            overrides: model.overrides.unwrap_or_default(),
+        .map(|model| {
+            let profile = read_profile(catalog, provider, model);
+            ProviderModel {
+                id: model.id.clone(),
+                name: [model.display_name.as_deref(), model.name.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .find(|n| !n.trim().is_empty())
+                    .unwrap_or(&model.id)
+                    .to_string(),
+                display_name: model.display_name.clone(),
+                capabilities: list_capabilities(&profile),
+                corrections: list_corrections(&profile),
+            }
         })
         .collect()
 }

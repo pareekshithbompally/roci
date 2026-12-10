@@ -3,6 +3,7 @@
 //! (`reply`).
 
 mod calendar;
+mod capabilities;
 mod chat;
 mod chat_attachments;
 mod chat_tools;
@@ -18,8 +19,10 @@ mod recording;
 mod reply;
 mod sessions;
 mod settings;
+mod usage;
 
 pub use calendar::*;
+pub use capabilities::*;
 pub use chat::*;
 pub use chat_attachments::*;
 pub use chat_tools::*;
@@ -35,6 +38,7 @@ pub use recording::*;
 pub use reply::*;
 pub use sessions::*;
 pub use settings::*;
+pub use usage::*;
 
 /// Every item of a list, converted.
 pub(crate) fn convert_all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {

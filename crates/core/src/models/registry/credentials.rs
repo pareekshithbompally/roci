@@ -23,7 +23,11 @@ pub fn find_credentials_error(provider_id: &str, providers: &[ModelProvider]) ->
 }
 
 /// A chosen media model with its key and base URL, or `SetupRequired` saying what to do.
-pub fn resolve_media_model(model: &ModelRef, providers: &[ModelProvider], job: ModelChoiceJob) -> Result<ResolvedModel> {
+pub fn resolve_media_model(
+    model: &ModelRef,
+    providers: &[ModelProvider],
+    job: ModelChoiceJob,
+) -> Result<ResolvedModel> {
     if let Some(error) = find_credentials_error(&model.provider, providers) {
         return Err(Error::setup_required(
             Recovery::AddApiKey {
@@ -63,11 +67,14 @@ mod tests {
         let mut provider = make_provider("groq", true, &[]);
         provider.base_url = None;
         let job = ModelChoiceJob::Transcription;
-        let resolved = resolve_media_model(&ModelRef::new("groq", "whisper-large-v3"), &[provider.clone()], job).unwrap();
+        let resolved =
+            resolve_media_model(&ModelRef::new("groq", "whisper-large-v3"), &[provider.clone()], job).unwrap();
         assert_eq!(resolved.base_url, "https://api.groq.com/openai/v1");
         assert_eq!(resolved.api_key, "settings-key");
         assert_eq!(
-            resolve_media_model(&ModelRef::new("groq", ""), &[provider], job).unwrap_err().to_string(),
+            resolve_media_model(&ModelRef::new("groq", ""), &[provider], job)
+                .unwrap_err()
+                .to_string(),
             "setup required: Choose a transcription model in Settings › Default Models."
         );
     }

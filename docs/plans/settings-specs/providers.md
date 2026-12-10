@@ -34,9 +34,9 @@ ProviderModels, ProviderStatus, LocalServersSection, OnDeviceDetail, ModelRowMen
   Check the base URL configuration."; network "Cannot connect to {provider} at {baseUrl}. Please check that the service
   is running and accessible."
 - Section "Models", footer "Models you add here appear in Roci’s model pickers." Rows: model logo, display name
-  (displayName || name || id), chips Vision / Audio input / Video input / PDF input / Tool calling / Thinking (guessed
-  dimmed, "(estimated)"), trailing ⋯ menu. Accent "Add Model": searchable list (title "Add Model", search "Search
-  models…"; runs Test first if untested/failed); not-yet-added models with chips; when the typed name isn't listed a
+  (displayName || name || id), its capabilities as the grey line "Text, Image → Audio · Tools, Thinking"
+  (`CapabilityWords.line`; "(estimated)" after a guessed one), trailing ⋯ menu. Accent "Add Model": searchable list (title "Add Model", search "Search
+  models…"; runs Test first if untested/failed); not-yet-added models with `CapabilityIcons` (takes → gives · can); when the typed name isn't listed a
   group "Not in the provider’s list" with "Add “{name}”"; empty "Type the model’s name, as Browse Models lists it" /
   "Loading models…" / error / "No models found". Adds `{id, name:id, reported}`. Deepgram/ElevenLabs: seeded list
   (`config/modelSeed.config.ts:27-45`) + any typed name, no Test. Accent "Browse Models" (external) → explore URL.
@@ -83,8 +83,9 @@ ProviderModels, ProviderStatus, LocalServersSection, OnDeviceDetail, ModelRowMen
   again."
 
 ## Model ⋯ menu
-"Rename…"; separator; checks "Vision", "Audio input", "PDF input", "Tool calling", "Thinking" (saves the opposite into
-`overrides`); separator; "Remove Model…" (destructive). Rename sheet "Rename" (placeholder id; empty clears
+"Rename…"; separator; section "Takes" with checks "Image", "Audio", "PDF"; section "Gives" with checks "Text",
+"Image", "Audio"; section "Can" with checks "Tool calling", "Thinking" (each saves the opposite of what the model
+shows into `overrides`; Gives adds `textOutput`, `imageOutput`, `audioOutput` beside the old keys); separator; "Remove Model…" (destructive). Rename sheet "Rename" (placeholder id; empty clears
 displayName), "Save". Remove confirm "Remove {name}?", "It leaves your model pickers. You can add it again any time.",
 "Remove".
 

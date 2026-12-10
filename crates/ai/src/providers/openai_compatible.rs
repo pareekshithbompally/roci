@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use reqwest::Url;
-use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use rig_core::providers::openai::wire::{Auth, Dialect, LLAMACPP, OPENROUTER, Quirks};
+use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use roci_core::models::registry::report::{ListedModel, ModelReport, is_empty_report, merge_reports, to_modalities};
 use roci_core::models::registry::sources::{
     LOCAL_PROVIDER_PREFIX, LOCAL_SERVERS, LocalServerEntry, ResolvedModel, find_server_app, get_server_host,
