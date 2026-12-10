@@ -11,7 +11,7 @@ public struct RoundButton: View {
         case cancel
         /// Starts a meeting recording: the red dot, bare.
         case record
-        /// Over content: filled in the text colour (jump to the end).
+        /// Over content: Liquid Glass, the glyph in the text colour (jump to the end).
         case overlay
     }
 
@@ -30,16 +30,17 @@ public struct RoundButton: View {
 
     public var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: IconSize.xSmall, weight: SymbolWeight.control))
-                .foregroundStyle(glyph)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: Control.small, height: Control.small)
-                .background(ground, in: .circle)
-                .overlay {
-                    if role == .secondary { Circle().strokeBorder(Palette.strongHairline) }
-                }
-                .contentShape(.circle)
+            surface(
+                Image(systemName: systemImage)
+                    .font(.system(size: IconSize.xSmall, weight: SymbolWeight.control))
+                    .foregroundStyle(glyph)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: Control.small, height: Control.small)
+            )
+            .overlay {
+                if role == .secondary { Circle().strokeBorder(Palette.strongHairline) }
+            }
+            .contentShape(.circle)
         }
         // One button changing what it does in place (Send ⇄ Stop ⇄ Record): the glyph swaps, the fill blends.
         .motion(Motion.quick, value: systemImage)
@@ -48,11 +49,20 @@ public struct RoundButton: View {
         .accessibilityLabel(help)
     }
 
+    /// Its ground: native glass over content (`overlay`), else the role's fill.
+    @ViewBuilder private func surface(_ label: some View) -> some View {
+        if role == .overlay {
+            label.glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            label.background(ground, in: .circle)
+        }
+    }
+
     private var glyph: Color {
         guard isEnabled else { return Palette.tertiaryText }
         return switch role {
-        case .primary, .overlay: Palette.page
-        case .secondary: Palette.primaryText
+        case .primary: Palette.page
+        case .secondary, .overlay: Palette.primaryText
         case .cancel, .record: Palette.failure
         }
     }
@@ -61,9 +71,8 @@ public struct RoundButton: View {
         guard isEnabled else { return Palette.fill }
         return switch role {
         case .primary: Palette.copper
-        case .overlay: Palette.primaryText
         case .cancel: Palette.failureTint
-        case .secondary, .record: .clear
+        case .secondary, .record, .overlay: .clear
         }
     }
 }

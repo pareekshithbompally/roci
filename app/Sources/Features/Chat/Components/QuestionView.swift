@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A question the user sent: a bubble on the right, at most `Layout.bubbleMaxShare` of the column, its meetings and
-/// files as chips above it.
+/// A sent question: a bubble on the right, its meetings and files as chips above it, 6 lines until Show more.
 struct QuestionView: View {
     let turn: ChatTurn
     @Environment(\.openDestination) private var openDestination
@@ -12,7 +11,7 @@ struct QuestionView: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Spacing.compact) {
             if !turn.mentionIds.isEmpty || !turn.files.isEmpty { chips }
-            Text(turn.text)
+            ExpandableText(turn.text)
                 .font(Typography.prose)
                 .lineSpacing(Typography.proseLineSpacing)
                 .textSelection(.enabled)

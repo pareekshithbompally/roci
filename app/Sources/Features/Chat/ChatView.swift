@@ -24,8 +24,10 @@ public struct ChatView: View {
     /// Neither changes while a reply streams.
     @State private var viewportHeight: CGFloat = 0
     @State private var sentQuestionHeight: CGFloat = 0
-    /// The chat's whole height: a first question rises from the composer at its middle.
+    /// The chat's whole height: with the composer's, how far the first question rises.
     @State private var pageHeight: CGFloat = 0
+    /// The composer's height, so the first question can rise from its edge as later ones are pushed from it.
+    @State private var composerHeight: CGFloat = 0
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
@@ -109,6 +111,11 @@ public struct ChatView: View {
         }
         .frame(maxWidth: Layout.chatColumn)
         .padding(.horizontal, widthClass.gutter)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            composerHeight = $0
+        }
     }
 
     /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while dictation
@@ -239,10 +246,10 @@ public struct ChatView: View {
             })
     }
 
-    /// A chat's first question rises from the composer, mid-page, to the top, as later ones glide there by scrolling.
+    /// The first question pushed up from the composer's edge to the top, as every later send is (same curve, no fade).
     private var firstQuestionRise: AnyTransition {
         guard !reduceMotion else { return .opacity }
-        return .asymmetric(insertion: .offset(y: pageHeight / 2).combined(with: .opacity), removal: .opacity)
+        return .asymmetric(insertion: .offset(y: max(pageHeight - composerHeight, 0)), removal: .opacity)
     }
 
     /// The newest turn's least height, so the question just sent can sit at the top of the view however short its

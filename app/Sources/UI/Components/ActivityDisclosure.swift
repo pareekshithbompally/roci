@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// One step of a reply's work (thinking, a tool call) or a folded run of them, as a secondary line under the reply's
-/// text: its glyph, its title (shimmering while it runs) and trailing facts (docs/design-system.md §5).
+/// A reply's work as one secondary line: glyph, title (shimmering while it runs), facts; a new step cross-fades in place.
 public struct ActivityLabel<Meta: View>: View {
     private let title: String
     private let glyph: Glyph?
@@ -18,9 +17,15 @@ public struct ActivityLabel<Meta: View>: View {
     public var body: some View {
         HStack(spacing: Spacing.small) {
             glyph?.view(style: .line, tint: Palette.tertiaryText)
+                .contentTransition(.symbolEffect(.replace))
             Group {
-                if running { ShimmerText(title) } else { Text(title).foregroundStyle(Palette.secondaryText) }
+                if running {
+                    ShimmerText(title).transition(.opacity)
+                } else {
+                    Text(title).foregroundStyle(Palette.secondaryText).transition(.opacity)
+                }
             }
+            .contentTransition(.opacity)
             .lineLimit(1)
             .truncationMode(.tail)
             .layoutPriority(1)
@@ -31,8 +36,12 @@ public struct ActivityLabel<Meta: View>: View {
                 .foregroundStyle(Palette.tertiaryText)
                 .lineLimit(1)
                 .fixedSize()
+                .transition(.opacity)
         }
         .font(Typography.callout)
+        // One step handing over to the next (its words, symbol and facts) or finishing: a quick cross-fade in place.
+        .motion(Motion.quick, value: title)
+        .motion(Motion.quick, value: running)
     }
 }
 

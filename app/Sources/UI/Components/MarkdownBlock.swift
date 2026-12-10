@@ -2,15 +2,15 @@ import Foundation
 
 /// A block of Markdown, parsed line by line: what `MarkdownView` draws.
 public enum MarkdownBlock: Hashable, Sendable {
-    case heading(level: Int, text: String)
-    case paragraph(String)
-    case bulletList([String])
-    case numberedList(start: Int, items: [String])
-    case quote(String)
+    case heading(level: Int, text: InlineMarkdown)
+    case paragraph(InlineMarkdown)
+    case bulletList([InlineMarkdown])
+    case numberedList(start: Int, items: [InlineMarkdown])
+    case quote(InlineMarkdown)
     case code(language: String?, code: String)
     /// A display formula (LaTeX).
     case math(String)
-    case table(header: [String], rows: [[String]])
+    case table(header: [InlineMarkdown], rows: [[InlineMarkdown]])
     case rule
 
     var isList: Bool {
@@ -27,7 +27,7 @@ public enum MarkdownBlock: Hashable, Sendable {
         var paragraph: [String] = []
 
         func endParagraph() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))) }
+            if !paragraph.isEmpty { blocks.append(.paragraph(InlineMarkdown(paragraph.joined(separator: "\n")))) }
             paragraph = []
         }
 
@@ -65,7 +65,7 @@ public enum MarkdownBlock: Hashable, Sendable {
                 endParagraph()
             } else if let level = headingLevel(trimmed) {
                 endParagraph()
-                blocks.append(.heading(level: level, text: String(trimmed.dropFirst(level + 1))))
+                blocks.append(.heading(level: level, text: InlineMarkdown(String(trimmed.dropFirst(level + 1)))))
             } else if ["---", "***", "___"].contains(trimmed) {
                 endParagraph()
                 blocks.append(.rule)
@@ -76,7 +76,7 @@ public enum MarkdownBlock: Hashable, Sendable {
                     quote.append(String(next.dropFirst()).trimmingCharacters(in: .whitespaces))
                     lines.removeFirst()
                 }
-                blocks.append(.quote(quote.joined(separator: "\n")))
+                blocks.append(.quote(InlineMarkdown(quote.joined(separator: "\n"))))
             } else if bullet(trimmed) != nil {
                 endParagraph()
                 var items = [bullet(trimmed) ?? ""]
@@ -84,7 +84,7 @@ public enum MarkdownBlock: Hashable, Sendable {
                     items.append(item)
                     lines.removeFirst()
                 }
-                blocks.append(.bulletList(items))
+                blocks.append(.bulletList(items.map { InlineMarkdown($0) }))
             } else if let (start, item) = numbered(trimmed) {
                 endParagraph()
                 var items = [item]
@@ -92,7 +92,7 @@ public enum MarkdownBlock: Hashable, Sendable {
                     items.append(item)
                     lines.removeFirst()
                 }
-                blocks.append(.numberedList(start: start, items: items))
+                blocks.append(.numberedList(start: start, items: items.map { InlineMarkdown($0) }))
             } else if trimmed.hasPrefix("|"), let separator = lines.first, isTableSeparator(separator) {
                 endParagraph()
                 lines.removeFirst()
@@ -101,7 +101,11 @@ public enum MarkdownBlock: Hashable, Sendable {
                     rows.append(cells(next))
                     lines.removeFirst()
                 }
-                blocks.append(.table(header: cells(trimmed), rows: rows))
+                blocks.append(
+                    .table(
+                        header: cells(trimmed).map { InlineMarkdown($0) },
+                        rows: rows.map { $0.map { InlineMarkdown($0) } })
+                )
             } else {
                 paragraph.append(line)
             }

@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 
 @testable import UI
@@ -92,6 +93,29 @@ import Testing
         #expect(MarkdownBlock.parse("$$E = mc^2$$") == [.math("E = mc^2")])
         #expect(MarkdownBlock.parse("\\[\n\\frac{a}{b}\n\\]") == [.math("\\frac{a}{b}")])
         #expect(MarkdownBlock.parse("```math\nx^2\n```") == [.math("x^2")])
+    }
+
+    /// A block's inline Markdown is parsed once, when the block is made: drawing it only styles what was parsed.
+    @Test func inlineMarkdownIsParsedWithItsBlock() {
+        guard case .paragraph(let text) = MarkdownBlock.parse("Some **bold** and `code`.").first else {
+            Issue.record("not a paragraph")
+            return
+        }
+        #expect(text.shown == "Some bold and code.")
+        #expect(text == "Some **bold** and `code`.")
+    }
+
+    /// Read Aloud lights only the block that holds its sentence, and underlines the word at the offset Rust gave.
+    @Test func theSpokenSentenceLightsItsBlockAndUnderlinesItsWord() {
+        let sentence = "Priya owns the budget."
+        var text = AttributedString("The review moved. \(sentence)")
+        SpokenHighlight(sentence: sentence, word: 15..<21).apply(to: &text)
+        let marked = { (isMarked: (AttributedString.Runs.Run) -> Bool) in
+            text.runs.filter(isMarked).map { String(text[$0.range].characters) }.joined()
+        }
+        #expect(marked { $0.backgroundColor != nil } == sentence)
+        #expect(marked { $0.underlineStyle != nil } == "budget")
+        #expect(MarkdownBlock.parse("# Plan\n\(sentence)").map { $0.holds(sentence) } == [false, true])
     }
 
     @Test func mermaidStaysCode() {

@@ -119,6 +119,8 @@ public enum Layout {
     public static let dictationHUDTextGap: CGFloat = 6
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
+    /// Lines long text shows before Show more (a sent message).
+    public static let collapsedLines = 6
     /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.
     public static let chipMaxWidth: CGFloat = 160
     /// A quote's rule in a reply.

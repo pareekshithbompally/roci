@@ -63,53 +63,6 @@ public struct MarkdownView: View {
         if blocks[index - 1].isList { return style.blockSpacing + style.listTrail }
         return style.blockSpacing
     }
-
-    /// Inline Markdown (bold, italic, code, links) with inline formulas drawn in the line; plain text where it doesn't
-    /// parse.
-    static func inline(_ text: String, dark: Bool, scale: CGFloat = 1, highlight: SpokenHighlight? = nil) -> Text {
-        let pieces = InlineMath.split(text)
-        guard pieces.contains(where: { if case .math = $0 { true } else { false } }) else {
-            return markdown(text, scale: scale, highlight: highlight)
-        }
-        return pieces.reduce(Text(verbatim: "")) { line, piece in
-            switch piece {
-            case .text(let text):
-                return Text("\(line)\(markdown(text, scale: scale, highlight: highlight))")
-            case .math(let latex):
-                let size = Typography.proseSize * scale
-                guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
-                    return Text("\(line)\(Text(verbatim: "$\(latex)$"))")
-                }
-                let descent = MathRenderer.descent(latex: latex, fontSize: size, dark: dark)
-                return Text("\(line)\(Text(Image(nsImage: image)).baselineOffset(-descent))")
-            }
-        }
-    }
-
-    private static func markdown(_ text: String, scale: CGFloat = 1, highlight: SpokenHighlight? = nil) -> Text {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        guard var attributed = try? AttributedString(markdown: text, options: options) else {
-            return Text(verbatim: text)
-        }
-        for run in attributed.runs {
-            if run.inlinePresentationIntent?.contains(.code) == true {
-                attributed[run.range].font = Typography.inlineCode.font(scale: scale)
-                attributed[run.range].backgroundColor = Palette.layer2
-            }
-            if run.link != nil { attributed[run.range].foregroundColor = Palette.copper }
-        }
-        highlight?.apply(to: &attributed)
-        // Strong runs take the prose's strong weight at whatever size the text is set in.
-        return attributed.runs.reduce(Text(verbatim: "")) { line, run in
-            var piece = AttributedString(attributed[run.range])
-            guard var intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized) else {
-                return Text("\(line)\(Text(piece))")
-            }
-            intent.remove(.stronglyEmphasized)
-            piece.inlinePresentationIntent = intent
-            return Text("\(line)\(Text(piece).fontWeight(Typography.strongWeight))")
-        }
-    }
 }
 
 /// One block of Markdown; equal blocks aren't drawn again. `edge`: the block is the end of text still arriving, and only
@@ -155,8 +108,8 @@ struct MarkdownBlockView: View, Equatable {
         }
     }
 
-    private func inline(_ text: String) -> Text {
-        MarkdownView.inline(text, dark: colorScheme == .dark, scale: textScale, highlight: highlight)
+    private func inline(_ text: InlineMarkdown) -> Text {
+        text.text(dark: colorScheme == .dark, scale: textScale, highlight: highlight)
     }
 
     /// Text being written: its newest words fade in. Text already written, and any text under Reduce Motion, as is.
@@ -168,7 +121,7 @@ struct MarkdownBlockView: View, Equatable {
         }
     }
 
-    private func list(_ items: [(marker: String, text: String)]) -> some View {
+    private func list(_ items: [(marker: String, text: InlineMarkdown)]) -> some View {
         VStack(alignment: .leading, spacing: style.itemSpacing) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {

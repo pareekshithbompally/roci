@@ -29,16 +29,12 @@ public struct SpokenHighlight: Hashable, Sendable {
 }
 
 extension MarkdownBlock {
-    /// Whether the block's words hold `sentence` (inline markup read as it shows), so only that block is lit.
+    /// Whether the block's words hold `sentence` (as they show, parsed once with the block), so only that block is lit.
     func holds(_ sentence: String) -> Bool {
-        let shown = { (text: String) in
-            let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-            return (try? AttributedString(markdown: text, options: options)).map { String($0.characters) } ?? text
-        }
         switch self {
-        case .heading(_, let text), .paragraph(let text), .quote(let text): return shown(text).contains(sentence)
-        case .bulletList(let items), .numberedList(_, let items): return items.contains { shown($0).contains(sentence) }
-        case .code, .math, .table, .rule: return false
+        case .heading(_, let text), .paragraph(let text), .quote(let text): text.shown.contains(sentence)
+        case .bulletList(let items), .numberedList(_, let items): items.contains { $0.shown.contains(sentence) }
+        case .code, .math, .table, .rule: false
         }
     }
 }

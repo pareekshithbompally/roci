@@ -5,8 +5,8 @@ import SwiftUI
 struct MarkdownTableView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.textScale) private var textScale
-    let header: [String]
-    let rows: [[String]]
+    let header: [InlineMarkdown]
+    let rows: [[InlineMarkdown]]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
@@ -14,7 +14,7 @@ struct MarkdownTableView: View {
                 Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.small) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
-                            MarkdownView.inline(cell, dark: colorScheme == .dark, scale: textScale).font(
+                            cell.text(dark: colorScheme == .dark, scale: textScale, highlight: nil).font(
                                 Typography.proseStrong)
                         }
                     }
@@ -22,7 +22,7 @@ struct MarkdownTableView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow {
                             ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                MarkdownView.inline(cell, dark: colorScheme == .dark, scale: textScale)
+                                cell.text(dark: colorScheme == .dark, scale: textScale, highlight: nil)
                             }
                         }
                     }
@@ -40,12 +40,14 @@ struct MarkdownTableView: View {
 
     private var markdown: String {
         let line = { (cells: [String]) in "| " + cells.joined(separator: " | ") + " |" }
+        let header = header.map(\.source)
+        let rows = rows.map { $0.map(\.source) }
         return ([line(header), line(header.map { _ in "---" })] + rows.map(line)).joined(separator: "\n")
     }
 
     private func separated(by separator: String) -> String {
         ([header] + rows).map { row in
-            row.map { cell in
+            row.map(\.source).map { cell in
                 separator == "," && (cell.contains(",") || cell.contains("\""))
                     ? "\"" + cell.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : cell
             }.joined(separator: separator)
