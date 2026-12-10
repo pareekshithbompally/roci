@@ -10,6 +10,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use transcribe_cpp::{DeviceType, Model, RunOptions, Session, SessionOptions};
 
+use super::audio::{self, read_wav};
 use super::vocabulary::{VocabularySlot, drop_prompt_echo, respell_transcript};
 use crate::models::catalog;
 use crate::models::gpu::{self, Priority};
@@ -17,7 +18,7 @@ use crate::models::readings::log_memory;
 use crate::{Error, Result};
 
 /// The engine's input: 16 kHz mono (the pipeline sends 16-bit PCM WAV at this rate).
-const SAMPLE_RATE: usize = 16_000;
+const SAMPLE_RATE: usize = audio::SAMPLE_RATE as usize;
 /// A cut between windows lands on the quietest 20 ms in the window's last 3 s.
 const CUT_FRAME: usize = SAMPLE_RATE / 50;
 const CUT_SEARCH: usize = 3 * SAMPLE_RATE;
@@ -177,20 +178,16 @@ impl Engine {
     }
 }
 
-/// 16-bit PCM WAV at the engine's rate, mono → samples in [-1, 1].
+/// 16-bit PCM WAV at the engine's rate, mono → samples in [-1, 1]; any other shape is refused before it is read.
 pub fn decode_wav(bytes: &[u8]) -> Result<Vec<f32>> {
-    let reader = hound::WavReader::new(Cursor::new(bytes)).map_err(|e| Error::InvalidInput(e.to_string()))?;
-    let spec = reader.spec();
-    if spec.channels != 1 || spec.sample_rate as usize != SAMPLE_RATE || spec.bits_per_sample != 16 {
+    let invalid = |e: hound::Error| Error::InvalidInput(e.to_string());
+    let spec = hound::WavReader::new(Cursor::new(bytes)).map_err(invalid)?.spec();
+    if spec.channels != 1 || spec.sample_rate != audio::SAMPLE_RATE || spec.bits_per_sample != 16 {
         return Err(Error::InvalidInput(format!(
             "expected 16 kHz mono 16-bit, got {spec:?}"
         )));
     }
-    reader
-        .into_samples::<i16>()
-        .map(|s| s.map(|v| f32::from(v) / f32::from(i16::MAX)))
-        .collect::<std::result::Result<_, _>>()
-        .map_err(|e| Error::InvalidInput(e.to_string()))
+    Ok(read_wav(bytes).map_err(invalid)?.0)
 }
 
 fn load_model(id: &'static str, path: &Path) -> Result<Loaded> {
@@ -335,7 +332,8 @@ mod tests {
 
     #[test]
     fn decodes_16k_mono_only() {
-        assert_eq!(decode_wav(&wav(16_000, 1)).unwrap(), vec![0.0, 1.0, -1.0, 0.0]);
+        let full = f32::from(i16::MAX) / 32_768.0;
+        assert_eq!(decode_wav(&wav(16_000, 1)).unwrap(), vec![0.0, full, -full, 0.0]);
         assert!(decode_wav(&wav(48_000, 1)).is_err());
         assert!(decode_wav(&wav(16_000, 2)).is_err());
     }

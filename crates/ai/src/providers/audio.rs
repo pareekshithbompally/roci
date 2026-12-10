@@ -1,9 +1,7 @@
 //! Cloud audio through Rig: core's `CloudVoice` and `CloudTranscriber` on each provider's own Rig client.
 
 use futures::future::BoxFuture;
-use rig_core::audio_generation::AudioGenerationRequestBuilder;
 use rig_core::transcription::{TranscriptionRequest, TranscriptionRequestBuilder};
-use serde_json::json;
 use roci_core::models::ModelsDev;
 use roci_core::models::registry::credentials::resolve_media_model;
 use roci_core::models::registry::keys::ModelRef;
@@ -14,9 +12,7 @@ use roci_core::speech::{CloudVoice, VoiceOption, measure_wav_seconds};
 use roci_core::store::Store;
 use roci_core::transcription::adapters::CloudTranscriber;
 
-use super::{
-    ProviderType, gemini, get_provider_type, make_wire_client, openai, read_settings_and_providers, to_ai_error,
-};
+use super::{MediaClient, ProviderType, gemini, get_provider_type, openai, read_settings_and_providers, to_ai_error};
 use crate::Result;
 
 /// The name a part is sent under: its extension tells the provider it is WAV.
@@ -25,34 +21,11 @@ const PART_FILE_NAME: &str = "part.wav";
 const READ_ALOUD_USAGE: &str = "readAloud";
 
 /// A transcription request for one WAV part spoken in `language`.
-pub(super) fn make_transcription_request(wav: Vec<u8>, language: &str) -> TranscriptionRequest {
+fn make_transcription_request(wav: Vec<u8>, language: &str) -> TranscriptionRequest {
     TranscriptionRequestBuilder::new(wav)
         .filename(PART_FILE_NAME.to_owned())
         .language(language.to_owned())
         .build()
-}
-
-/// `text` spoken in `voice` through the provider's OpenAI-wire client, asked for WAV so its length can be measured.
-async fn speak_on_wire(resolved: &ResolvedModel, text: &str, voice: &str) -> Result<Vec<u8>> {
-    let request = AudioGenerationRequestBuilder::new(text, voice)
-        .additional_params(json!({ "response_format": "wav" }))
-        .build();
-    let reply = make_wire_client(resolved)?
-        .audio_generation(resolved.model_id.clone())
-        .call(request)
-        .await
-        .map_err(to_ai_error)?;
-    Ok(reply.audio)
-}
-
-/// One WAV part's text through the provider's OpenAI-wire client.
-async fn transcribe_on_wire(resolved: &ResolvedModel, wav: Vec<u8>, language: &str) -> Result<String> {
-    let reply = make_wire_client(resolved)?
-        .transcription(resolved.model_id.clone())
-        .call(make_transcription_request(wav, language))
-        .await
-        .map_err(to_ai_error)?;
-    Ok(reply.text)
 }
 
 /// Cloud voices and transcription over the saved providers. Cheap to clone.
@@ -76,20 +49,25 @@ impl CloudAudio {
             .map(str::to_owned)
             .or_else(|| self.list_voices(model).into_iter().next().map(|v| v.id))
             .unwrap_or_default();
-        let wav = match get_provider_type(&resolved.provider) {
-            ProviderType::Gemini => gemini::generate_speech(&resolved, text, &voice).await?,
-            _ => speak_on_wire(&resolved, text, &voice).await?,
-        };
+        let client = MediaClient::of(&resolved)?;
+        let wav = client
+            .speech(&resolved.model_id)
+            .call(client.speech_request(text, &voice))
+            .await
+            .map_err(to_ai_error)?
+            .audio;
         self.record_spoken(model, &wav).await;
         Ok(wav)
     }
 
     async fn transcribe_wav(&self, model: &ModelRef, wav: Vec<u8>, language: &str) -> Result<String> {
         let resolved = self.resolve(model, ModelChoiceJob::Transcription).await?;
-        match get_provider_type(&resolved.provider) {
-            ProviderType::Gemini => gemini::transcribe_audio(&resolved, wav, language).await,
-            _ => transcribe_on_wire(&resolved, wav, language).await,
-        }
+        let reply = MediaClient::of(&resolved)?
+            .transcription(&resolved.model_id)
+            .call(make_transcription_request(wav, language))
+            .await
+            .map_err(to_ai_error)?;
+        Ok(reply.text)
     }
 
     /// Records how long the spoken audio plays; audio that can't be measured is logged and the read goes on.

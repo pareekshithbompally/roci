@@ -17,6 +17,7 @@ use crate::events::{Event, Events};
 use crate::models::catalog::{Kind, LocalModel};
 use crate::models::registry::keys::ModelRef;
 use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
+use crate::transcription::audio::{encode_wav_at, resample};
 use crate::{Error, Paths, Result};
 
 pub use voice_model::samples_of;
@@ -98,24 +99,11 @@ fn build_wav(parts: Vec<(Vec<f32>, u32)>) -> Result<Vec<u8>> {
         .first()
         .map(|(_, rate)| *rate)
         .ok_or_else(|| Error::Internal("No sound was made".into()))?;
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: rate,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
-    let to_internal = |e: hound::Error| Error::Internal(e.to_string());
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    let mut writer = hound::WavWriter::new(&mut bytes, spec).map_err(to_internal)?;
-    for (samples, from) in parts {
-        for sample in playback::resample(&samples, from, rate)? {
-            writer
-                .write_sample((sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16)
-                .map_err(to_internal)?;
-        }
+    let mut samples = Vec::new();
+    for (part, from) in parts {
+        samples.extend(resample(&part, from, rate)?);
     }
-    writer.finalize().map_err(to_internal)?;
-    Ok(bytes.into_inner())
+    encode_wav_at(&samples, rate)
 }
 
 /// Read-aloud: the reply speaking now, and where voice models run. Cheap to clone; every clone shares the one reply.
@@ -320,7 +308,11 @@ impl Speech {
         model: ModelRef,
         voice: Option<String>,
     ) -> Result<impl FnMut(&str) -> Result<(Vec<f32>, u32)> + use<>> {
-        let cloud = self.inner.cloud.clone().ok_or_else(|| Error::Unavailable(NO_CLOUD_VOICES.into()))?;
+        let cloud = self
+            .inner
+            .cloud
+            .clone()
+            .ok_or_else(|| Error::Unavailable(NO_CLOUD_VOICES.into()))?;
         Ok(move |chunk: &str| samples_of(&runtime.block_on(cloud.speak(&model, chunk, voice.as_deref()))?))
     }
 

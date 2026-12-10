@@ -1,24 +1,16 @@
-//! Gemini through Rig's own client: chat (a thinking model is asked to include its thoughts), its model list (a context
-//! window per model; its methods say embedding or image models), images by aspect ratio, speech and transcription.
+//! Gemini through Rig's own client: chat with its thoughts, its model list, and the aspect ratios its images take.
 
-use rig_core::audio_generation::AudioGenerationRequestBuilder;
 use rig_core::completion::ProviderOptions;
 use rig_core::driver::Model;
-use rig_core::image_generation::ImageGenerationRequestBuilder;
 use rig_core::providers::gemini::completion::GenerateContent;
 use rig_core::providers::gemini::extension::GeminiOptions;
-use rig_core::providers::gemini::image_generation::ImageOptions;
 use rig_core::providers::gemini::{Gemini, GeminiConfig};
 use roci_core::models::registry::report::{ListedModel, ModelReport};
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::spine::Modality;
 use serde_json::Value;
 
-use super::audio::make_transcription_request;
-use super::{
-    ImageAspectRatio, ImageBytes, ImageRequest, ListConnection, OPENAI_MODELS_PATH, as_array,
-    extract_token_usage, get_json, to_ai_error, trimmed,
-};
+use super::{ImageAspectRatio, ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
 /// The voices Gemini's speech models take, its default first.
@@ -27,7 +19,7 @@ pub const VOICES: &[&str] = &["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda
 /// Gemini's list returns 50 per page unless asked; this asks for its maximum, so the whole list arrives at once.
 const PAGE_SIZE: u32 = 1000;
 
-fn client(resolved: &ResolvedModel, base_url: Option<&str>) -> Gemini {
+pub(crate) fn client(resolved: &ResolvedModel, base_url: Option<&str>) -> Gemini {
     let config = GeminiConfig::new(resolved.api_key.clone());
     match base_url {
         Some(url) => config.with_base_url(url),
@@ -105,7 +97,7 @@ pub async fn list_models(connection: &ListConnection) -> Result<Vec<ListedModel>
 }
 
 /// The aspect ratio as the width and height Rig's Gemini image wire reads it.
-fn aspect_parts(aspect: ImageAspectRatio) -> (u32, u32) {
+pub(crate) fn aspect_parts(aspect: ImageAspectRatio) -> (u32, u32) {
     match aspect {
         ImageAspectRatio::Square => (1, 1),
         ImageAspectRatio::Wide => (16, 9),
@@ -113,46 +105,6 @@ fn aspect_parts(aspect: ImageAspectRatio) -> (u32, u32) {
         ImageAspectRatio::Landscape => (4, 3),
         ImageAspectRatio::Portrait => (3, 4),
     }
-}
-
-/// One image in the request's aspect ratio.
-pub(crate) async fn generate_image(resolved: &ResolvedModel, request: &ImageRequest) -> Result<ImageBytes> {
-    let (width, height) = aspect_parts(request.aspect_ratio);
-    let image = ImageGenerationRequestBuilder::new(request.prompt.clone())
-        .width(width)
-        .height(height)
-        .additional_params(ImageOptions::new().aspect_ratio(request.aspect_ratio.as_str()).params())
-        .build();
-    let reply = client(resolved, None)
-        .image_generation(resolved.model_id.clone())
-        .call(image)
-        .await
-        .map_err(to_ai_error)?;
-    Ok(ImageBytes {
-        bytes: reply.image,
-        usage: extract_token_usage(&reply.usage),
-    })
-}
-
-/// `text` spoken by the model in `voice`; the API answers WAV.
-pub(crate) async fn generate_speech(resolved: &ResolvedModel, text: &str, voice: &str) -> Result<Vec<u8>> {
-    let speech = AudioGenerationRequestBuilder::new(text, voice).build();
-    let reply = client(resolved, None)
-        .audio_generation(resolved.model_id.clone())
-        .call(speech)
-        .await
-        .map_err(to_ai_error)?;
-    Ok(reply.audio)
-}
-
-/// One WAV part's text, spoken in `language`.
-pub(crate) async fn transcribe_audio(resolved: &ResolvedModel, wav: Vec<u8>, language: &str) -> Result<String> {
-    let reply = client(resolved, None)
-        .transcription(resolved.model_id.clone())
-        .call(make_transcription_request(wav, language))
-        .await
-        .map_err(to_ai_error)?;
-    Ok(reply.text)
 }
 
 #[cfg(test)]

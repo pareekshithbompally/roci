@@ -31,7 +31,6 @@ macos/         Mac app shell (XcodeGen project.yml)
 ios/           PLACEHOLDER (last). Contains only README.md.
 scripts/       build scripts, named verb-noun.sh
 docs/          conventions.md, architecture.md, migration.md, parity.md, adr/
-legacy/        old app, reference only, not built. Deleted at the end of Phase 2.
 
 ## The app name
 Appears ONLY in identity fields:
@@ -62,7 +61,7 @@ events, error
 ## crates/ai modules
 providers (one file each: openai, anthropic, gemini, mistral, groq,
 openai_compatible, llama_server, llama_local, apple_on_device; beside them
-listing, media and audio),
+listing, media_client, media and audio),
 agent (loop, step_guard, context_fit, citations, extras),
 tools (one file each), mcp, structured, prompts
 

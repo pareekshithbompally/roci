@@ -1,17 +1,13 @@
-//! OpenAI through Rig's own client: chat on the client's own completion route, web search forcing the Responses API; a
-//! thinking model is asked for its reasoning summary; images at a fixed pixel size on any provider's OpenAI wire.
+//! OpenAI through Rig's own client: chat (web search on the Responses API, thinking summaries) and image pixel sizes.
 
 use rig_core::DynModel;
 use rig_core::completion::ProviderOptions;
-use rig_core::image_generation::ImageGenerationRequestBuilder;
 use rig_core::operation::Completion;
 use rig_core::providers::openai::extension::{OpenAiOptions, ReasoningSummary};
 use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use roci_core::models::registry::sources::ResolvedModel;
-use serde_json::json;
 
-use super::{ImageAspectRatio, ImageBytes, ImageRequest, extract_token_usage, make_wire_client, to_ai_error};
-use crate::Result;
+use super::ImageAspectRatio;
 
 /// The voices OpenAI's speech models take, its default first.
 pub const VOICES: &[&str] = &[
@@ -55,34 +51,12 @@ pub fn get_image_size(aspect: ImageAspectRatio) -> (u32, u32) {
     }
 }
 
-/// One image (`n: 1`) at the size closest to the request's shape, on the provider's own client.
-pub(crate) async fn generate_image(resolved: &ResolvedModel, request: &ImageRequest) -> Result<ImageBytes> {
-    make_image(&make_wire_client(resolved)?, resolved, request).await
-}
-
-pub(crate) async fn make_image(client: &OpenAI, resolved: &ResolvedModel, request: &ImageRequest) -> Result<ImageBytes> {
-    let (width, height) = get_image_size(request.aspect_ratio);
-    let image = ImageGenerationRequestBuilder::new(request.prompt.clone())
-        .width(width)
-        .height(height)
-        .additional_params(json!({ "n": 1 }))
-        .build();
-    let reply = client
-        .image_generation(resolved.model_id.clone())
-        .call(image)
-        .await
-        .map_err(to_ai_error)?;
-    Ok(ImageBytes {
-        bytes: reply.image,
-        usage: extract_token_usage(&reply.usage),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::providers::test_server::{Reply, serve};
     use roci_core::models::registry::{ModelProvider, SavedModel};
+    use serde_json::json;
 
     fn resolved() -> ResolvedModel {
         ResolvedModel {
@@ -93,26 +67,6 @@ mod tests {
             model: SavedModel::new("gpt-image-1"),
             provider_config: ModelProvider::default(),
         }
-    }
-
-    #[tokio::test]
-    async fn an_image_is_one_at_a_fixed_pixel_size() {
-        let server = serve(vec![Reply::json(
-            200,
-            json!({ "created": 1, "data": [{ "b64_json": "iVBORw0K" }] }),
-        )])
-        .await;
-        let request = ImageRequest {
-            prompt: "a fox".into(),
-            aspect_ratio: ImageAspectRatio::Wide,
-            session_id: None,
-        };
-        let image = make_image(&client(&resolved(), Some(&server.base_url())), &resolved(), &request).await;
-        assert!(image.is_ok(), "{:?}", image.err());
-        let sent = server.requests().remove(0).json();
-        assert_eq!(sent["size"], "1536x1024");
-        assert_eq!(sent["n"], 1);
-        assert_eq!(sent["prompt"], "a fox");
     }
 
     #[tokio::test]

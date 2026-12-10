@@ -8,10 +8,11 @@ pub mod apple_on_device;
 pub mod audio;
 pub mod gemini;
 pub mod groq;
-pub mod llama_local;
 pub mod listing;
+pub mod llama_local;
 pub mod llama_server;
 pub mod media;
+mod media_client;
 pub mod mistral;
 pub mod ollama;
 pub mod openai;
@@ -47,10 +48,11 @@ use serde_json::{Map, Value, json};
 
 use crate::{Error, Result};
 use apple_on_device::AppleOnDeviceModel;
-pub use media::{CloudImageGenerator, GeneratedImage, ImageAspectRatio, ImageGenerator, ImageRequest};
-pub(crate) use media::{ImageBytes, NewMedia, save_image_media, save_media_asset};
 pub use listing::{ListConnection, ListStyle, fetch_provider_models, find_list_style, list_models};
 pub(crate) use listing::{OPENAI_MODELS_PATH, answers, as_array, get_json, root_of, trimmed};
+pub use media::{CloudImageGenerator, GeneratedImage, ImageAspectRatio, ImageGenerator, ImageRequest};
+pub(crate) use media::{NewMedia, save_image_media, save_media_asset};
+pub(crate) use media_client::MediaClient;
 
 // ── Provider types (modelResolver) ──────────────────────────────
 
@@ -574,23 +576,7 @@ pub fn get_web_search_tool_config(resolved: &ResolvedModel) -> Option<Value> {
         .then(|| json!({ "includeServerSideToolInvocations": true }))
 }
 
-// ── Settings and clients ──
-
-/// The provider's Rig client on the OpenAI wire for images, speech and transcription (Gemini has its own client).
-pub(crate) fn make_wire_client(resolved: &ResolvedModel) -> Result<rig_core::providers::openai::OpenAI> {
-    Ok(match get_provider_type(&resolved.provider) {
-        ProviderType::Openai => openai::client(resolved, None),
-        ProviderType::Mistral => mistral::client(resolved),
-        ProviderType::Groq => groq::client(resolved),
-        ProviderType::OpenaiCompatible => openai_compatible::client(resolved),
-        ProviderType::Gemini | ProviderType::Anthropic | ProviderType::AppleIntelligence | ProviderType::OnDevice => {
-            return Err(Error::InvalidInput(format!(
-                "{} has no image or audio API here.",
-                resolved.provider
-            )));
-        }
-    })
-}
+// ── Settings ──
 
 /// The saved settings and providers, as the registry reads them.
 pub(crate) async fn read_settings_and_providers(

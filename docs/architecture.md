@@ -26,7 +26,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 
 | Module | Holds |
 |---|---|
-| `store` | The one SQLite connection (sqlite-vec and GraphQLite registered for every connection), the v18 schema and its v10–v17 upgrades, retention purges, storage usage. Work runs on tokio's blocking pool (`Store::run_blocking`). |
+| `store` | One SQLite writer and a pool of `query_only` readers (WAL; sqlite-vec and GraphQLite on every connection), the schema and its upgrades, retention purges, storage usage. Writes run through `Store::write_*`, reads through `Store::read_*` (docs/plans/db-readers.md). |
 | `events` | The one `Event` enum (past tense) on a tokio broadcast channel. |
 | `secrets` | API keys AES-256-GCM-sealed in their provider rows under one Keychain item. |
 | `settings` | Key-value settings and provider rows. |
@@ -45,7 +45,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 
 | Module | Holds |
 |---|---|
-| `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
+| `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media_client` (the one provider switch for media: Rig's `DynModel` per operation), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
 | `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
 | `tools` | find, read, suggest_todo, suggest_memory, show, generate_image, tool_search; each calls core directly. Writes go through the `Approval` trait. |
 | `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |

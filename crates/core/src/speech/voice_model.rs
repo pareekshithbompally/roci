@@ -4,6 +4,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 
 use super::{Halt, playback};
+use crate::transcription::audio::read_wav;
 use crate::{Error, Result};
 
 /// Speaks `chunks`, each made into sound by `synthesize` (mono samples and their rate), calling `on_chunk` (its index
@@ -40,28 +41,18 @@ pub(super) fn speak_chunks(
     player.join().map_err(|_| Error::Internal("playback panicked".into()))?
 }
 
-/// A WAV's samples as mono floats in [-1, 1], with its rate (the samples of every channel, in order, as the voice
-/// models answer in mono).
+/// A WAV's samples as mono floats in [-1, 1], with its rate (what every voice answers).
 pub fn samples_of(wav: &[u8]) -> Result<(Vec<f32>, u32)> {
-    let reader = hound::WavReader::new(std::io::Cursor::new(wav)).map_err(|e| Error::Internal(e.to_string()))?;
-    let spec = reader.spec();
-    let samples: std::result::Result<Vec<f32>, _> = match spec.sample_format {
-        hound::SampleFormat::Float => reader.into_samples::<f32>().collect(),
-        hound::SampleFormat::Int => {
-            let scale = (1i64 << (spec.bits_per_sample - 1)) as f32;
-            reader
-                .into_samples::<i32>()
-                .map(|s| s.map(|v| v as f32 / scale))
-                .collect()
-        }
-    };
-    Ok((samples.map_err(|e| Error::Internal(e.to_string()))?, spec.sample_rate))
+    read_wav(wav)
+        .map(|(samples, spec)| (samples, spec.sample_rate))
+        .map_err(|e| Error::Internal(e.to_string()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::models::LocalEngine;
+    use crate::transcription::audio::{SAMPLE_RATE, resample};
     use crate::transcription::engine::Engine;
     use std::path::Path;
 
@@ -103,7 +94,7 @@ mod tests {
                 .unwrap();
             let (pcm, rate) = samples_of(&wav).unwrap();
             assert!(pcm.len() > rate as usize, "{dir}: under a second of audio");
-            let pcm = playback::resample(&pcm, rate, 16_000).unwrap();
+            let pcm = resample(&pcm, rate, SAMPLE_RATE).unwrap();
             let heard: String = stt
                 .transcribe("parakeet-unified-en", &parakeet, &pcm, "en")
                 .unwrap()

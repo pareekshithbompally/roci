@@ -5,9 +5,9 @@ use roci_core::library::gallery::ImageFacts;
 use roci_core::models::registry::sources::ResolvedModel;
 use serde::{Deserialize, Serialize};
 
-use super::{ProviderType, TokenUsage, gemini, get_provider_type, openai, read_settings_and_providers};
-use crate::tools::{MediaKind, ToolMedia};
+use super::{MediaClient, extract_token_usage, read_settings_and_providers, to_ai_error};
 use crate::Result;
+use crate::tools::{MediaKind, ToolMedia};
 
 /// The shapes an image can take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -61,7 +61,7 @@ pub trait ImageGenerator: Send + Sync {
     fn generate_image(&self, request: ImageRequest) -> BoxFuture<'_, Result<GeneratedImage>>;
 }
 
-/// The image generator over the saved settings and providers: OpenAI and Gemini image models.
+/// The image generator over the saved settings and providers: the chosen image model on its provider's Rig client.
 #[derive(Clone)]
 pub struct CloudImageGenerator {
     pub store: roci_core::store::Store,
@@ -73,10 +73,13 @@ impl ImageGenerator for CloudImageGenerator {
         Box::pin(async move {
             let (settings, providers) = read_settings_and_providers(&self.store).await?;
             let resolved = roci_core::models::registry::images::resolve_image_model(&settings, &providers)?;
-            let image = match get_provider_type(&resolved.provider) {
-                ProviderType::Gemini => gemini::generate_image(&resolved, &request).await?,
-                _ => openai::generate_image(&resolved, &request).await?,
-            };
+            let client = MediaClient::of(&resolved)?;
+            let reply = client
+                .image(&resolved.model_id)
+                .call(client.image_request(&request))
+                .await
+                .map_err(to_ai_error)?;
+            let usage = extract_token_usage(&reply.usage);
             roci_core::models::usage::log_usage(
                 &self.store,
                 &self.models_dev,
@@ -85,24 +88,15 @@ impl ImageGenerator for CloudImageGenerator {
                     session_id: request.session_id.clone(),
                     provider: Some(resolved.provider.clone()),
                     model: Some(resolved.model_id.clone()),
-                    usage: Some(image.usage.to_core()),
-                    reasoning_tokens: image
-                        .usage
-                        .reasoning_tokens
-                        .map(|n| i64::try_from(n).unwrap_or(i64::MAX)),
+                    usage: Some(usage.to_core()),
+                    reasoning_tokens: usage.reasoning_tokens.map(|n| i64::try_from(n).unwrap_or(i64::MAX)),
                     audio_seconds: None,
                 },
             )
             .await;
-            save_image(&self.store, &image.bytes, &request, &resolved).await
+            save_image(&self.store, &reply.image, &request, &resolved).await
         })
     }
-}
-
-/// An image a provider returned, before it is saved.
-pub(crate) struct ImageBytes {
-    pub bytes: Vec<u8>,
-    pub usage: TokenUsage,
 }
 
 /// The image's type from its first bytes (PNG, JPEG, WebP), as the AI SDK read it; PNG when unknown.
