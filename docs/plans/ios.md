@@ -75,10 +75,17 @@ Keyboard ───┤ RemoteClient ══ WebSocket ══▶ PairingServer ─�
 
 ### Connection
 
-- **Transport:** Network.framework, with no third-party packages.
-  - Mac: `NetworkListener` with `WebSocket { TLS { TCP } }` (iOS and macOS 26+).
-  - TLS uses a pre-shared key derived from the token. If the probe shows PSK is awkward on the new API, fall back to
-    opencode's model: the token over the socket, encrypted only by Tailscale off the local network.
+- **Transport:** Network.framework, with no third-party packages (probe 1a).
+  - The established API: `NWListener` / `NWConnection` with `NWProtocolWebSocket` over `NWProtocolTLS` over TCP.
+    The iOS 26 `NetworkListener`/`TLS` API can't set a pre-shared key.
+  - **TLS with pre-shared keys** (`sec_protocol_options_add_pre_shared_key`), each key derived with HKDF-SHA256:
+    - from the pairing code, under identity `pair`;
+    - from each device's token, under the device's id.
+    Apple negotiates TLS 1.2 `TLS_PSK_WITH_AES_128_GCM_SHA256` (`0xa8`). That has no forward secrecy, which is
+    accepted for the local network and Tailscale.
+  - The listener's keys are fixed when it starts. Showing a new QR code or removing a device restarts it, which takes
+    milliseconds.
+  - Endpoints: the Bonjour service, or `wss://host:port/` URLs. A bare host:port aborts the WebSocket handshake.
 - **One socket, JSON frames:**
   - `call {id, method, args}` → `result {id, value}` or `error {id, ClientError}`
   - `stream {id, event}`, `end {id}` and `cancel {id}` for the three streams (`events`, `dictationLevels`,
@@ -174,6 +181,20 @@ before it's built.
   - PCM to a Mac stub over 1a's socket; text inserted.
   - Measures keyboard memory and mic-key-to-recording time. Also tries the responder-chain opener.
 - **Exit:** both work on device, numbers written into this plan. If 1b fails, stop and decide with the owner.
+- **1a results, Mac to Mac (2026-12-10):**
+
+  | Check | Result |
+  |---|---|
+  | Pair with the code | paired, token returned |
+  | Same code again | 401 |
+  | Wrong code or wrong token | TLS refuses it (`bad MAC`) before any frame |
+  | Connect with the token: Bonjour, LAN IP, loopback | all work |
+  | Connection ready | 6–13 ms |
+  | Call round trip (LAN IP) | 0.34 ms median, 0.75 ms max |
+  | Stream | events in order |
+
+  Still to run: the same client on the iOS Simulator (runtime downloading) and on device in 1b, which also proves
+  the local-network prompt (`NSLocalNetworkUsageDescription`, `NSBonjourServices`).
 
 ### Phase 2 — Shared code builds for iOS
 - `Package.swift`:
