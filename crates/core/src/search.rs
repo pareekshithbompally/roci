@@ -16,7 +16,7 @@ use tokio::sync::broadcast;
 pub use crate::store::schema::{DEFAULT_DIM, DEFAULT_MODEL};
 pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_search};
 pub use index::{ChunkData, FileHit, IndexStats, get_index_stats};
-pub use indexer::{DocumentPages, Indexer, Scope};
+pub use indexer::{DocumentPages, Indexer, PICTURE_SECONDS_PER_PAGE, Scope};
 pub use sources::{
     IndexState, KnowledgeFile, KnowledgeShow, RelatedSource, SourceState, SourceStatus, count_knowledge,
     get_knowledge_file, list_index_states, list_knowledge, list_knowledge_files, list_related_sources,
@@ -39,14 +39,23 @@ pub const SCORE_MEDIUM: f64 = 0.012;
 /// Store reads run at once when several meetings are loaded (bounds open file handles).
 pub const IO_CONCURRENCY: usize = 5;
 
-/// Turns texts into vectors for search, one per text, in order, each `DEFAULT_DIM` long and unit length. core::models
-/// implements it with the local embedding model (`models::LocalEmbedder`). Blocking: the indexer calls it off the async
-/// runtime.
+/// Search pieces, queries and pictures as unit vectors in one space, blocking, in a GPU turn at the given priority; `Unavailable` until the model is downloaded.
 pub trait Embedder: Send + Sync {
-    /// The texts' vectors, in a GPU turn at `priority` (a query someone waits for is `Interactive`; indexing and a
-    /// recording's new stretch are `Background`). `Err(Error::Unavailable)` while the model isn't downloaded: search then
-    /// matches words only, and sources stay pending until it is.
-    fn embed_texts(&self, texts: &[String], priority: Priority) -> Result<Vec<Vec<f32>>>;
+    /// The pieces' vectors, in order.
+    fn embed_passages(&self, passages: &[String], priority: Priority) -> Result<Vec<Vec<f32>>>;
+
+    /// A search query's vector, in the model's query form (by default the query read as a piece).
+    fn embed_query(&self, query: &str, priority: Priority) -> Result<Vec<f32>> {
+        let mut vectors = self.embed_passages(&[query.to_owned()], priority)?;
+        vectors
+            .pop()
+            .ok_or_else(|| crate::Error::Internal("the embedder gave no vector".into()))
+    }
+
+    /// A picture's vector (a rendered page or an image file's bytes), one per GPU turn.
+    fn embed_picture(&self, _picture: &[u8], _priority: Priority) -> Result<Vec<f32>> {
+        Err(crate::Error::Unavailable("this embedder reads no pictures".into()))
+    }
 
     /// Whether the model is downloaded, so pending sources can get their vectors at launch.
     fn is_installed(&self) -> bool {

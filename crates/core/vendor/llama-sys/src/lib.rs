@@ -36,6 +36,12 @@ unsafe extern "C" {
     pub fn llama_shim_embed_open(path: *const c_char, n_ctx: c_int, error: *mut *mut c_char) -> *mut LlamaEmbedder;
     pub fn llama_shim_embed_close(embedder: *mut LlamaEmbedder);
     pub fn llama_shim_embed(embedder: *mut LlamaEmbedder, texts: *const c_char) -> *mut c_char;
+    pub fn llama_shim_embed_attach_projector(
+        embedder: *mut LlamaEmbedder,
+        projector: *const c_char,
+        image_max_tokens: c_int,
+    ) -> *mut c_char;
+    pub fn llama_shim_embed_picture(embedder: *mut LlamaEmbedder, bytes: *const u8, len: usize) -> *mut c_char;
     /// A reranker is an embedding context that pools to a score: closed with `llama_shim_embed_close`.
     pub fn llama_shim_rerank_open(path: *const c_char, n_ctx: c_int, error: *mut *mut c_char) -> *mut LlamaEmbedder;
     pub fn llama_shim_rerank(reranker: *mut LlamaEmbedder, query: *const c_char, docs: *const c_char) -> *mut c_char;

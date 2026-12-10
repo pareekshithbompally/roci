@@ -91,6 +91,8 @@ public final class MockClient: BackendClient {
         return chunks
     }()
     static let demoChunkGap: Duration = .milliseconds(100)
+    /// Seconds per page the mock estimates pictures at.
+    static let mockPictureSeconds = 1.6
     /// The demo reply's follow-ups.
     static let demoSuggestions = [
         "Draft the beta invite", "Turn the open items into to-dos", "What happens if the docs slip?",
@@ -982,12 +984,17 @@ public final class MockClient: BackendClient {
 
     public func keepAsset(path: String) async throws { try enter() }
 
-    public func addToKnowledge(source: URL, mediaType: String) async throws -> String {
+    public func addToKnowledge(source: URL, mediaType: String, pictures: Bool) async throws -> String {
         let path = "assets/\(UUID().uuidString).\(source.pathExtension)"
-        let meta = #"{"name":"\#(source.lastPathComponent)","mediaType":"\#(mediaType)"}"#
+        let meta = #"{"name":"\#(source.lastPathComponent)","mediaType":"\#(mediaType)","pictures":\#(pictures)}"#
         _ = try await createAsset(NewAsset(kind: "file", path: path, meta: meta, kept: true))
         return path
     }
+
+    public func setFilePictures(path: String, on: Bool) async throws { try enter() }
+
+    /// The mock's estimate per page (the real one comes from the backend).
+    public func pictureSecondsPerPage() -> Double { Self.mockPictureSeconds }
 
     public func saveToKnowledge(title: String, text: String) async throws -> String {
         let path = "assets/\(UUID().uuidString).md"

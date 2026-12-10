@@ -452,11 +452,19 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { DocumentPages(try await backend.getDocumentPages(path: path)) }
     }
 
-    @concurrent public func addToKnowledge(source: URL, mediaType: String) async throws -> String {
+    @concurrent public func addToKnowledge(source: URL, mediaType: String, pictures: Bool) async throws -> String {
         try await ClientError.mapping {
             try await backend.addToKnowledge(
-                source: source.path, filename: source.lastPathComponent, mediaType: mediaType)
+                source: source.path, filename: source.lastPathComponent, mediaType: mediaType, pictures: pictures)
         }
+    }
+
+    @concurrent public func setFilePictures(path: String, on: Bool) async throws {
+        try await ClientError.mapping { try await backend.setFilePictures(path: path, on: on) }
+    }
+
+    public func pictureSecondsPerPage() -> Double {
+        Bindings.pictureSecondsPerPage()
     }
 
     @concurrent public func saveToKnowledge(title: String, text: String) async throws -> String {

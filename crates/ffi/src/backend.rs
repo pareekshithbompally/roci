@@ -229,14 +229,23 @@ impl Backend {
         Ok(self.inner.keep_asset(path).await?)
     }
 
-    /// Adds a file from disk to Knowledge; returns its app path.
+    /// Adds a file from disk to Knowledge, its pages searched as pictures too when asked; returns its app path.
     pub async fn add_to_knowledge(
         &self,
         source: String,
         filename: String,
         media_type: String,
+        pictures: bool,
     ) -> Result<String, ApiError> {
-        Ok(self.inner.add_to_knowledge(source, filename, media_type).await?)
+        Ok(self
+            .inner
+            .add_to_knowledge(source, filename, media_type, pictures)
+            .await?)
+    }
+
+    /// Turns searching a kept file's pages (or the image) as pictures on or off.
+    pub async fn set_file_pictures(&self, path: String, on: bool) -> Result<(), ApiError> {
+        Ok(self.inner.set_file_pictures(path, on).await?)
     }
 
     /// Saves text (an answer) as a note in Knowledge; returns its app path.

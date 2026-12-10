@@ -16,10 +16,16 @@ public struct KnowledgeFile: Sendable, Hashable, Identifiable {
     public var state: SourceState?
     /// Why it couldn't be read.
     public var error: String?
+    /// Its pages (or the image) are also searched as pictures.
+    public var pictures: Bool
+    /// Its picture pieces, and how many are embedded (Indexing pictures… done of total).
+    public var picturesTotal: Int
+    public var picturesDone: Int
 
     public init(
         id: String, path: String, name: String, mediaType: String, isNote: Bool = false, isText: Bool = false,
-        pages: Int? = nil, addedAt: Date, state: SourceState? = nil, error: String? = nil
+        pages: Int? = nil, addedAt: Date, state: SourceState? = nil, error: String? = nil, pictures: Bool = false,
+        picturesTotal: Int = 0, picturesDone: Int = 0
     ) {
         self.id = id
         self.path = path
@@ -31,6 +37,9 @@ public struct KnowledgeFile: Sendable, Hashable, Identifiable {
         self.addedAt = addedAt
         self.state = state
         self.error = error
+        self.pictures = pictures
+        self.picturesTotal = picturesTotal
+        self.picturesDone = picturesDone
     }
 
     /// Where the list resumes after this file.

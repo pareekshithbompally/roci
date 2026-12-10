@@ -4,6 +4,7 @@
 //! kept with its page), and a dictation like long text.
 
 use super::index::{ChatLine, ChunkData, MeetingText};
+use crate::store::schema::PICTURE_PIECE;
 
 /// Longest piece, in characters; long text is cut at sentence ends below it.
 const MAX_PIECE_CHARS: usize = 2000;
@@ -223,6 +224,24 @@ pub fn split_document(name: &str, pages: &[String], kind: &str) -> Vec<ChunkData
         }
     }
     pieces
+}
+
+/// A document's picture pieces after its `first` text pieces: one per PDF page (`pages` some), or one for an image.
+pub fn split_pictures(name: &str, pages: Option<usize>, first: usize) -> Vec<ChunkData> {
+    let pictured: Vec<(String, Option<i32>)> = match pages {
+        Some(count) => (1..=count as i32)
+            .map(|n| (format!("{name} · page {n}"), Some(n)))
+            .collect(),
+        None => vec![(name.to_owned(), None)],
+    };
+    pictured
+        .into_iter()
+        .enumerate()
+        .map(|(i, (label, page))| ChunkData {
+            page,
+            ..make_piece(first + i, label, PICTURE_PIECE, None)
+        })
+        .collect()
 }
 
 /// A transcript stretch's pieces, numbered from 0.

@@ -353,9 +353,7 @@ impl Speech {
             VoiceRunner::Server => None,
             VoiceRunner::InProcess(local) => {
                 let projector = model
-                    .files
-                    .iter()
-                    .find(|f| f.name.contains("mmproj"))
+                    .projector_file()
                     .ok_or_else(|| Error::NotFound(format!("the model {} has no audio projector", model.id)))?;
                 let projector = storage::get_installed_path(&paths, model, projector)?;
                 Some((local.clone(), projector))

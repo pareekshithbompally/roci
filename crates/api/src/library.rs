@@ -195,24 +195,39 @@ impl Backend {
         Ok(self.inner.indexer.get_document_pages(path).await?)
     }
 
-    /// Copies the file at `source` into Knowledge (kept, so indexed); returns its app path.
-    pub async fn add_to_knowledge(&self, source: String, filename: String, media_type: String) -> ApiResult<String> {
-        self.copy_file(source, filename, media_type, true).await
+    /// Copies the file at `source` into Knowledge (kept, so indexed), its pages searched as pictures too when asked.
+    pub async fn add_to_knowledge(
+        &self,
+        source: String,
+        filename: String,
+        media_type: String,
+        pictures: bool,
+    ) -> ApiResult<String> {
+        self.copy_file(source, filename, media_type, true, pictures).await
     }
 
-    /// Copies the file at `source` into the app's files as a `file` asset, kept in Knowledge (one copy of the same
-    /// content) or left for the chat that sends it to claim; returns its app path.
+    /// Turns searching a kept file's pages (or the image) as pictures on or off.
+    pub async fn set_file_pictures(&self, path: String, on: bool) -> ApiResult<()> {
+        Ok(library::set_file_pictures(self.store(), path, on).await?)
+    }
+
+    /// Copies a file in as a `file` asset, kept in Knowledge (one copy per content) or left for its chat; returns its path.
     pub(crate) async fn copy_file(
         &self,
         source: String,
         filename: String,
         media_type: String,
         kept: bool,
+        pictures: bool,
     ) -> ApiResult<String> {
-        let mut meta = json!({ "name": filename, "mediaType": media_type });
+        let mut meta = json!({ "name": filename, "mediaType": media_type, "pictures": pictures });
         if kept {
             let (hash, copy) = library::find_kept_copy(self.store(), PathBuf::from(&source)).await?;
+            // Added again: the kept copy stands, its pictures turned on when asked this time.
             if let Some(path) = copy {
+                if pictures {
+                    library::set_file_pictures(self.store(), path.clone(), true).await?;
+                }
                 return Ok(path);
             }
             meta["sha256"] = json!(hash);

@@ -13,7 +13,10 @@ extension KnowledgeFile {
             pages: value.pages.map(Int.init),
             addedAt: Date(unixMs: value.addedAt),
             state: value.state.map(SourceState.init),
-            error: value.error
+            error: value.error,
+            pictures: value.pictures,
+            picturesTotal: Int(value.picturesTotal),
+            picturesDone: Int(value.picturesDone)
         )
     }
 }

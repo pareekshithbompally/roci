@@ -282,9 +282,9 @@
           "notice": "Nemotron 3.5 Bolt E4B by NVIDIA, under the OpenMDW License 1.1."
         },
         {
-          "name": "Qwen3 Embedding 0.6B",
+          "name": "EmbeddingGemma 2",
           "license": "Apache-2.0",
-          "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+          "url": "https://huggingface.co/google/embeddinggemma-2",
           "text": "Apache-2.0"
         },
         {

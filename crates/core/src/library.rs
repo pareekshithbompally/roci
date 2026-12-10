@@ -34,6 +34,8 @@ pub trait DocumentReader: Send + Sync {
     fn read_pdf_pages(&self, path: &Path) -> Result<Vec<String>>;
     /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
     fn read_text(&self, path: &Path) -> Result<String>;
+    /// A PDF page (from 1) or an image (`page` none) as a PNG whose longer side is at most `max_side` pixels.
+    fn read_picture(&self, path: &Path, page: Option<u32>, max_side: u32) -> Result<Vec<u8>>;
 }
 
 /// The hash of the file at `source` (anywhere on disk), and the kept file with the same content if there is one.
@@ -124,6 +126,17 @@ fn file_extension(media_type: &str) -> &'static str {
 pub async fn keep_asset(store: &Store, path: String) -> Result<()> {
     let id = store
         .write_blocking(move |conn| assets::keep_asset(conn, &path))
+        .await?;
+    store.events().send_event(Event::FileAdded {
+        asset_id: id.to_string(),
+    });
+    Ok(())
+}
+
+/// Turns searching a kept file as pictures on or off; it is indexed again (pictures added, or their pieces removed).
+pub async fn set_file_pictures(store: &Store, path: String, on: bool) -> Result<()> {
+    let id = store
+        .write_blocking(move |conn| assets::set_file_pictures(conn, &path, on))
         .await?;
     store.events().send_event(Event::FileAdded {
         asset_id: id.to_string(),

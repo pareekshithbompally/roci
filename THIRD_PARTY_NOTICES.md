@@ -243,10 +243,10 @@ Roci downloads these from Hugging Face only when you choose to use them.
 - Source: <https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB>
 - Nemotron 3.5 Bolt E4B by NVIDIA, under the OpenMDW License 1.1.
 
-### Qwen3 Embedding 0.6B
+### EmbeddingGemma 2
 
 - Licence: Apache-2.0
-- Source: <https://huggingface.co/Qwen/Qwen3-Embedding-0.6B>
+- Source: <https://huggingface.co/google/embeddinggemma-2>
 
 ### Parakeet Unified EN 0.6B
 

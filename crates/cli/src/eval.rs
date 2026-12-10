@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 /// How long the imported meetings may take to become searchable.
 const INDEX_TIMEOUT: Duration = Duration::from_secs(600);
-const EMBEDDER_ID: &str = "qwen3-embedding-0.6b";
+const EMBEDDER_ID: &str = roci_api::types::DEFAULT_MODEL;
 
 #[derive(Deserialize)]
 struct MeetingFile {

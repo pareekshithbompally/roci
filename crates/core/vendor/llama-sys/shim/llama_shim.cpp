@@ -314,9 +314,13 @@ char * llama_shim_chat_reply(llama_shim_chat * chat, const char * request_json, 
 
 // ---- Embeddings: one model whose context pools each text into one vector (the model's own pooling, e.g. last token).
 
+#include "mtmd-helper.h"
+#include "mtmd.h"
+
 struct llama_shim_embedder {
     llama_model *   model = nullptr;
     llama_context * ctx   = nullptr;
+    mtmd_context *  mtmd  = nullptr;  // the vision projector, attached on the first picture
 };
 
 // A model and a pooling context on it (an embedder, or a reranker that must carry a rerank template); NULL with `*error`
@@ -345,6 +349,18 @@ static llama_shim_embedder * open_pooling(const char * path, llama_context_param
     return pooling;
 }
 
+// The pooled vector of sequence 0 after a decode, unit length; throws when there is none.
+static std::vector<float> read_pooled(llama_shim_embedder * embedder) {
+    const float * pooled = llama_get_embeddings_seq(embedder->ctx, 0);
+    if (pooled == nullptr) {
+        throw std::runtime_error("the embedding model gave no vector");
+    }
+    const int          n = llama_model_n_embd_out(embedder->model);
+    std::vector<float> vector(n);
+    common_embd_normalize(pooled, vector.data(), n, 2);
+    return vector;
+}
+
 // The unit-length vector of one text; throws when the model cannot read it.
 static std::vector<float> embed_one(llama_shim_embedder * embedder, const std::string & text) {
     const llama_vocab * vocab = llama_model_get_vocab(embedder->model);
@@ -357,14 +373,55 @@ static std::vector<float> embed_one(llama_shim_embedder * embedder, const std::s
     if (tokens.empty() || llama_decode(embedder->ctx, llama_batch_get_one(tokens.data(), (int) tokens.size())) != 0) {
         throw std::runtime_error("the embedding model could not read a text");
     }
-    const float * pooled = llama_get_embeddings_seq(embedder->ctx, 0);
-    if (pooled == nullptr) {
-        throw std::runtime_error("the embedding model gave no vector");
+    return read_pooled(embedder);
+}
+
+// One picture's unit vector: its image rows and the prompt's tokens in one mixed batch, so pooling sees them together.
+static std::vector<float> embed_picture_one(llama_shim_embedder * embedder, const unsigned char * bytes, size_t len) {
+    mtmd::bitmap_ptr bitmap(mtmd_helper_bitmap_init_from_buf(embedder->mtmd, bytes, len, false, mtmd_helper_init_opt_default()).bitmap);
+    if (bitmap == nullptr) {
+        throw std::runtime_error("the picture could not be read");
     }
-    const int          n = llama_model_n_embd(embedder->model);
-    std::vector<float> vector(n);
-    common_embd_normalize(pooled, vector.data(), n, 2);
-    return vector;
+    const std::string     marker = mtmd_default_marker();
+    const mtmd_input_text text   = { marker.c_str(), marker.size(), true, true };
+    const mtmd_bitmap *   media  = bitmap.get();
+    mtmd::input_chunks_ptr chunks(mtmd_input_chunks_init());
+    if (mtmd_tokenize(embedder->mtmd, chunks.get(), &text, &media, 1) != 0) {
+        throw std::runtime_error("the picture could not be tokenised");
+    }
+    const size_t       n_embd = (size_t) llama_model_n_embd_inp(embedder->model);
+    std::vector<std::vector<float>> rows;  // each media chunk's encoder output, alive until the batch is decoded
+    common_batch       batch(embedder->ctx);
+    llama_pos          pos = 0;
+    for (size_t c = 0; c < mtmd_input_chunks_size(chunks.get()); ++c) {
+        const mtmd_input_chunk * chunk = mtmd_input_chunks_get(chunks.get(), c);
+        if (mtmd_input_chunk_get_type(chunk) == MTMD_INPUT_CHUNK_TYPE_TEXT) {
+            size_t              n_tokens = 0;
+            const llama_token * tokens   = mtmd_input_chunk_get_tokens_text(chunk, &n_tokens);
+            for (size_t i = 0; i < n_tokens; ++i) {
+                batch.add(tokens[i], pos++, 0, true);
+            }
+            continue;
+        }
+        if (mtmd_encode_chunk(embedder->mtmd, chunk) != 0) {
+            throw std::runtime_error("the picture could not be encoded");
+        }
+        const size_t  n_tokens = mtmd_input_chunk_get_n_tokens(chunk);
+        const float * out      = mtmd_get_output_embd(embedder->mtmd);
+        const std::vector<float> & encoded = rows.emplace_back(out, out + n_tokens * n_embd);
+        for (size_t i = 0; i < n_tokens; ++i, ++pos) {
+            const llama_pos at[GGML_MROPE_SECTIONS] = { pos, pos, pos, pos };
+            batch.add_embd({ encoded.data() + i * n_embd, 1, n_embd }, at, 0, true);
+        }
+    }
+    if (batch.size() > (int32_t) llama_n_batch(embedder->ctx)) {
+        throw std::runtime_error("the picture is larger than the embedding context");
+    }
+    llama_memory_clear(llama_get_memory(embedder->ctx), true);
+    if (llama_process(embedder->ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
+        throw std::runtime_error("the embedding model could not read a picture");
+    }
+    return read_pooled(embedder);
 }
 
 extern "C" {
@@ -378,9 +435,41 @@ void llama_shim_embed_close(llama_shim_embedder * embedder) {
     if (embedder == nullptr) {
         return;
     }
+    mtmd_free(embedder->mtmd);
     llama_free(embedder->ctx);
     llama_model_free(embedder->model);
     delete embedder;
+}
+
+// Attaches the vision projector once, pictures capped at `image_max_tokens`: {"ok"} or {"ok": false, "error"}.
+char * llama_shim_embed_attach_projector(llama_shim_embedder * embedder, const char * projector, int image_max_tokens) {
+    if (embedder->mtmd != nullptr) {
+        return reply_json(common_json{ { "ok", true } });
+    }
+    mtmd_context_params params = mtmd_context_params_default();
+    params.print_timings       = false;
+    params.image_max_tokens    = image_max_tokens;
+    params.image_min_tokens    = std::min(params.image_min_tokens, image_max_tokens);
+    embedder->mtmd             = mtmd_init_from_file(projector, embedder->model, params);
+    if (embedder->mtmd == nullptr) {
+        return error_json("the vision projector could not be loaded");
+    }
+    return reply_json(common_json{ { "ok", true } });
+}
+
+// The unit-length vector of one picture's bytes: {"ok", "vector"}; the projector must be attached.
+char * llama_shim_embed_picture(llama_shim_embedder * embedder, const unsigned char * bytes, size_t len) {
+    try {
+        if (embedder->mtmd == nullptr) {
+            throw std::runtime_error("no vision projector is attached");
+        }
+        common_json result = common_json::object();
+        result["ok"]       = true;
+        result["vector"]   = embed_picture_one(embedder, bytes, len);
+        return reply_json(result);
+    } catch (const std::exception & e) {
+        return error_json(e.what());
+    }
 }
 
 // Loads a reranking model (an embedding context that pools to a relevance score); NULL with `*error` set. Closed with
@@ -476,9 +565,6 @@ char * llama_shim_rerank(llama_shim_embedder * reranker, const char * query, con
 }
 
 // ---- Read aloud: a speech model and its audio projector (mtmd), driven the way llama.cpp's llama-tts does.
-
-#include "mtmd-helper.h"
-#include "mtmd.h"
 
 struct llama_shim_voice {
     llama_model *             model = nullptr;

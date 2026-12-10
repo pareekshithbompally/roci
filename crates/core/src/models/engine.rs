@@ -35,6 +35,8 @@ const MIN_CHAT_CONTEXT: c_int = 4096;
 /// Tokens an embedding reads at most per text: a search piece is at most `MAX_PIECE_CHARS` (2,000) characters, under
 /// ~1,000 tokens even in the densest scripts. llama.cpp measures its ceiling at 378 MB here, 1,696 MB at 8,192 tokens.
 const EMBED_CONTEXT: c_int = 2048;
+/// Image tokens a picture is read at: 1.6 s and 1.9 GB a page on an M2, against 13.8 s and 3.4 GB at the model's default.
+const PICTURE_TOKENS: c_int = 280;
 /// Tokens a reranker reads at most per pair: a search piece and its query in the model's template.
 const RERANK_CONTEXT: c_int = 2048;
 /// Memory left free beyond a model's own cost when deciding whether it fits.
@@ -105,6 +107,8 @@ struct Slot {
     context: c_int,
     engine: Arc<Engine>,
     used: Instant,
+    /// The embedder's vision projector is attached (loaded on the first picture, freed with the model).
+    sees_pictures: bool,
 }
 
 /// A model open in the shim, closed when the registry and every running job have let go of it.
@@ -340,6 +344,49 @@ impl LocalEngine {
         serde_json::from_value(reply?["vectors"].take()).map_err(|e| Error::Internal(e.to_string()))
     }
 
+    /// One picture's unit vector in the texts' space, in a GPU turn of its own; the projector attaches on the first picture.
+    pub fn embed_picture(&self, bytes: &[u8], priority: Priority) -> Result<Vec<f32>> {
+        let model = catalog::find_search_embedder()?;
+        let path = storage::get_installed_path(&self.inner.paths, model, model.main_file())?;
+        let projector = model
+            .projector_file()
+            .ok_or_else(|| Error::Unavailable("search's model reads no pictures".into()))?;
+        let projector_path = to_c_path(&storage::get_installed_path(&self.inner.paths, model, projector)?)?;
+        let reply = self.run_model(
+            Role::Embedding,
+            priority,
+            |loaded| {
+                let engine = self.open_model(loaded, Role::Embedding, model.id, &path, EMBED_CONTEXT)?;
+                if loaded.get(&Role::Embedding).is_some_and(|s| !s.sees_pictures) {
+                    make_room(loaded, Some(Role::Embedding), model.id, projector.bytes)?;
+                    let Handle::Embedding(embedder) = engine.0 else {
+                        return Err(Error::Internal("the embedding slot holds another model".into()));
+                    };
+                    // SAFETY: a live handle and a C string that outlives the call; the reply is ours to free.
+                    // A projector that can't load pauses pictures (Unavailable) rather than failing each file.
+                    take_reply(unsafe {
+                        sys::llama_shim_embed_attach_projector(embedder, projector_path.as_ptr(), PICTURE_TOKENS)
+                    })
+                    .map_err(|e| Error::Unavailable(e.to_string()))?;
+                    if let Some(slot) = loaded.get_mut(&Role::Embedding) {
+                        slot.sees_pictures = true;
+                    }
+                    log_memory(&format!("{}: vision projector attached", model.id));
+                }
+                Ok(engine)
+            },
+            |handle| {
+                let Handle::Embedding(embedder) = handle else {
+                    return Err(Error::Internal("the embedding slot holds another model".into()));
+                };
+                // SAFETY: `bytes` outlives the call; the returned string is ours to free.
+                take_reply(unsafe { sys::llama_shim_embed_picture(embedder, bytes.as_ptr(), bytes.len()) })
+            },
+        );
+        self.rearm_idle(Role::Embedding);
+        serde_json::from_value(reply?["vector"].take()).map_err(|e| Error::Internal(e.to_string()))
+    }
+
     /// How well each of `passages` answers `query` (0–1, in their order), by search's reranking model.
     pub fn rerank_texts(&self, query: &str, passages: &[String], priority: Priority) -> Result<Vec<f64>> {
         let model = catalog::find_search_reranker()?;
@@ -464,6 +511,7 @@ impl LocalEngine {
                     context,
                     engine: Arc::new(Engine(handle)),
                     used: Instant::now(),
+                    sees_pictures: false,
                 },
             );
         }
@@ -493,6 +541,7 @@ impl LocalEngine {
                     context: 0,
                     engine: Arc::new(Engine(handle)),
                     used: Instant::now(),
+                    sees_pictures: false,
                 },
             );
         }
@@ -904,44 +953,43 @@ mod tests {
         assert_eq!(valid, 5);
     }
 
-    /// Qwen3 Embedding through the llama shim against Qwen's published scores: `EMBED_GGUF` is the model file.
+    /// The shim's text and picture vectors match llama-server's (`EMBED_REFERENCE`, `EMBED_GGUF`, `EMBED_MMPROJ`).
     #[test]
-    #[ignore = "needs a downloaded model"]
-    fn embeddings_match_qwens_reference_scores() {
+    #[ignore = "needs a downloaded model and a reference file"]
+    fn embeddings_match_llama_servers() {
+        let reference: Value =
+            serde_json::from_str(&std::fs::read_to_string(std::env::var("EMBED_REFERENCE").unwrap()).unwrap()).unwrap();
         let path = CString::new(std::env::var("EMBED_GGUF").unwrap()).unwrap();
+        let projector = CString::new(std::env::var("EMBED_MMPROJ").unwrap()).unwrap();
         let mut error = std::ptr::null_mut();
         // SAFETY: valid C strings; the handle is closed below.
-        let embedder = unsafe { sys::llama_shim_embed_open(path.as_ptr(), 8192, &mut error) };
+        let embedder = unsafe { sys::llama_shim_embed_open(path.as_ptr(), EMBED_CONTEXT, &mut error) };
         assert!(!embedder.is_null(), "open failed");
-        let query = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:";
-        let texts = json!([
-            format!("{query}What is the capital of China?"),
-            format!("{query}Explain gravity"),
-            "The capital of China is Beijing.",
-            "Gravity is a force that attracts two bodies towards each other. It gives weight to physical objects and is responsible for the movement of planets around the sun."
-        ]);
-        let texts = CString::new(texts.to_string()).unwrap();
-        let started = Instant::now();
+        let texts = CString::new(json!([reference["text"]]).to_string()).unwrap();
         // SAFETY: valid C string; the result is freed by `take_reply`.
-        let value = take_reply(unsafe { sys::llama_shim_embed(embedder, texts.as_ptr()) }).unwrap();
+        let text = take_reply(unsafe { sys::llama_shim_embed(embedder, texts.as_ptr()) }).unwrap();
+        // SAFETY: a live handle and a valid C string.
+        take_reply(unsafe { sys::llama_shim_embed_attach_projector(embedder, projector.as_ptr(), PICTURE_TOKENS) })
+            .unwrap();
+        let bytes = std::fs::read(reference["picture"].as_str().unwrap()).unwrap();
+        let started = Instant::now();
+        // SAFETY: `bytes` outlives the call.
+        let picture =
+            take_reply(unsafe { sys::llama_shim_embed_picture(embedder, bytes.as_ptr(), bytes.len()) }).unwrap();
+        let took = started.elapsed();
         // SAFETY: opened above, closed once.
         unsafe { sys::llama_shim_embed_close(embedder) };
-        let v: Vec<Vec<f32>> = serde_json::from_value(value["vectors"].clone()).unwrap();
-        let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>();
-        let scores = [
-            dot(&v[0], &v[2]),
-            dot(&v[0], &v[3]),
-            dot(&v[1], &v[2]),
-            dot(&v[1], &v[3]),
-        ];
-        println!(
-            "EMBED: dim {} · 4 texts in {:.2}s · scores {scores:?} vs Qwen 0.7646 0.1414 0.1355 0.6000",
-            v[0].len(),
-            started.elapsed().as_secs_f32()
-        );
-        for (got, want) in scores.iter().zip([0.7646, 0.1414, 0.1355, 0.6000]) {
-            assert!((got - want).abs() < 0.01, "similarity {got} vs {want}");
-        }
+        let cosine = |a: &Value, b: &Value| -> f32 {
+            let (a, b): (Vec<f32>, Vec<f32>) = (
+                serde_json::from_value(a.clone()).unwrap(),
+                serde_json::from_value(b.clone()).unwrap(),
+            );
+            a.iter().zip(&b).map(|(x, y)| x * y).sum()
+        };
+        let text_match = cosine(&text["vectors"][0], &reference["text_vector"]);
+        let picture_match = cosine(&picture["vector"], &reference["picture_vector"]);
+        println!("EMBED: text {text_match:.4} · picture {picture_match:.4} in {took:.2?}");
+        assert!(text_match > 0.999 && picture_match > 0.999);
     }
 
     /// One sentence through the llama shim's speech path: `VOICE_GGUF` and `VOICE_PROJECTOR` are a speech model and its

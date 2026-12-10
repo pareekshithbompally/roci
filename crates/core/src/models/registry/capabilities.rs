@@ -234,7 +234,7 @@ pub fn list_local_capabilities(model: &ModelStatus) -> ShownCapabilities {
     match model.kind {
         Kind::Speech => list_transcriber_capabilities(),
         Kind::Voice => state(&[Modality::Text], &[Modality::Audio], &[]),
-        Kind::Embedding => state(&[Modality::Text], &[Modality::Vector], &[]),
+        Kind::Embedding => state(&[Modality::Text, Modality::Image], &[Modality::Vector], &[]),
         Kind::Reranker => state(&[Modality::Text], &[Modality::Text], &[]),
         Kind::Chat => state(
             if sees {

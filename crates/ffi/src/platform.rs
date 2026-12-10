@@ -161,6 +161,8 @@ pub trait DocumentReader: Send + Sync {
     fn read_pdf_pages(&self, path: String) -> Result<Vec<String>, PlatformError>;
     /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
     fn read_text(&self, path: String) -> Result<String, PlatformError>;
+    /// A PDF page (from 1) or an image (`page` none) as a PNG whose longer side is at most `max_side` pixels.
+    fn read_picture(&self, path: String, page: Option<u32>, max_side: u32) -> Result<Vec<u8>, PlatformError>;
 }
 
 pub(crate) struct DocumentReaderAdapter(pub(crate) Arc<dyn DocumentReader>);
@@ -172,6 +174,12 @@ impl roci_core::library::DocumentReader for DocumentReaderAdapter {
 
     fn read_text(&self, path: &Path) -> roci_core::Result<String> {
         Ok(self.0.read_text(path.to_string_lossy().into_owned())?)
+    }
+
+    fn read_picture(&self, path: &Path, page: Option<u32>, max_side: u32) -> roci_core::Result<Vec<u8>> {
+        Ok(self
+            .0
+            .read_picture(path.to_string_lossy().into_owned(), page, max_side)?)
     }
 }
 

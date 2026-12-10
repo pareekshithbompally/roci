@@ -44,6 +44,12 @@ pub fn parse_url_action(url: String, scheme: String) -> Option<UrlAction> {
     roci_core::integrations::url_actions::parse_url_action(&url, &scheme).map(Into::into)
 }
 
+/// Seconds one page takes to be searched as a picture, for the add sheet's estimate.
+#[uniffi::export]
+pub fn picture_seconds_per_page() -> f64 {
+    roci_core::search::PICTURE_SECONDS_PER_PAGE
+}
+
 /// The app's links for other apps, in the order Settings › Integrations lists them, built with the app's `scheme`.
 #[uniffi::export]
 pub fn list_url_action_links(scheme: String) -> Vec<UrlActionLink> {

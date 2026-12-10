@@ -167,25 +167,6 @@ fn build_config_text(args: &[String], presets: &str) -> String {
     format!("{}\n{presets}", args.join(" "))
 }
 
-/// Unit-length vectors for `texts` from search's embedding model, in order, starting the server first when needed.
-pub async fn embed_texts_on_server(paths: &Paths, texts: &[String]) -> Result<Vec<Vec<f32>>> {
-    let model = catalog::find_search_embedder()?;
-    let response = post_to_server(paths, "/v1/embeddings", json!({ "model": model.id, "input": texts })).await?;
-    let reply: Value = response.json().await?;
-    let mut rows: Vec<(usize, Vec<f32>)> = serde_json::from_value::<Vec<Value>>(reply["data"].clone())
-        .map_err(|e| Error::Internal(e.to_string()))?
-        .into_iter()
-        .map(|row| {
-            (
-                row["index"].as_u64().unwrap_or(0) as usize,
-                serde_json::from_value(row["embedding"].clone()).unwrap_or_default(),
-            )
-        })
-        .collect();
-    rows.sort_by_key(|(index, _)| *index);
-    Ok(rows.into_iter().map(|(_, vector)| normalize_vector(vector)).collect())
-}
-
 /// One sentence spoken by the voice model `id`, as WAV bytes (decoding them is `speech`'s).
 pub async fn speak_on_server(paths: &Paths, id: &str, text: &str, voice: Option<&str>) -> Result<Vec<u8>> {
     let mut body = json!({ "model": id, "input": text, "response_format": "wav" });
@@ -488,15 +469,6 @@ fn build_draft_options(file: &FileOf) -> Vec<(&'static str, String)> {
             ]
         })
         .unwrap_or_default()
-}
-
-fn normalize_vector(vector: Vec<f32>) -> Vec<f32> {
-    let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
-    if norm == 0.0 {
-        vector
-    } else {
-        vector.into_iter().map(|x| x / norm).collect()
-    }
 }
 
 #[cfg(test)]

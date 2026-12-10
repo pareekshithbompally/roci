@@ -263,6 +263,9 @@ pub struct KnowledgeFile {
     pub added_at: i64,
     pub state: Option<SourceState>,
     pub error: Option<String>,
+    pub pictures: bool,
+    pub pictures_total: i64,
+    pub pictures_done: i64,
 }
 
 impl From<core_search::KnowledgeFile> for KnowledgeFile {
@@ -278,6 +281,9 @@ impl From<core_search::KnowledgeFile> for KnowledgeFile {
             added_at: file.added_at,
             state: file.state.map(Into::into),
             error: file.error,
+            pictures: file.pictures,
+            pictures_total: file.pictures_total,
+            pictures_done: file.pictures_done,
         }
     }
 }

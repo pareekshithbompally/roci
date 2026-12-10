@@ -13,6 +13,7 @@ use crate::Result;
 use crate::library::assets::{DOCUMENT, FILE_NAME, is_plain_text};
 use crate::sessions::items::ItemCursor;
 use crate::sessions::items::ItemKind;
+use crate::store::schema::PICTURE_PIECE;
 
 /// Where indexing a source stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -216,6 +217,11 @@ pub struct KnowledgeFile {
     pub added_at: i64,
     pub state: Option<SourceState>,
     pub error: Option<String>,
+    /// Its pages (or the image) are also searched as pictures.
+    pub pictures: bool,
+    /// Its picture pieces, and how many have a vector (Indexing pictures… done of total).
+    pub pictures_total: i64,
+    pub pictures_done: i64,
 }
 
 /// Which kept files Knowledge shows: all of them, the documents you added, or the answers saved as notes.
@@ -240,14 +246,19 @@ impl KnowledgeShow {
 
 /// A kept file's row as Knowledge reads it (`a`: the asset, `s`: its index state).
 const KNOWLEDGE_ROW: &str = "SELECT a.id, a.path, a.name, a.media_type, a.note, a.created_at, s.state, s.error,
-        (SELECT MAX(c.page) FROM chunks c WHERE c.owner_kind = 'file' AND c.owner_id = a.id)
+        (SELECT MAX(c.page) FROM chunks c WHERE c.owner_kind = 'file' AND c.owner_id = a.id), a.pictures,
+        a.pictures_total,
+        (SELECT COUNT(*) FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id
+           WHERE c.owner_kind = 'file' AND c.owner_id = a.id AND v.picture = 1)
      FROM knowledge a LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id";
 /// `query` over the kept files (`knowledge`), their name, type and note flag read out of `meta`.
 fn knowledge_sql(query: &str) -> String {
     format!(
         "WITH knowledge AS (
             SELECT id, path, created_at, {FILE_NAME} AS name, COALESCE(json_extract(meta, '$.mediaType'), '') AS media_type,
-                   COALESCE(json_extract(meta, '$.note'), 0) AS note
+                   COALESCE(json_extract(meta, '$.note'), 0) AS note, COALESCE(json_extract(meta, '$.pictures'), 0) AS pictures,
+                   (SELECT COUNT(*) FROM chunks c
+                    WHERE c.owner_kind = 'file' AND c.owner_id = assets.id AND c.chunk_type = '{PICTURE_PIECE}') AS pictures_total
             FROM assets WHERE kind = 'file' AND kept = 1)
          {query}"
     )
@@ -266,6 +277,9 @@ fn read_knowledge_file(row: &rusqlite::Row) -> rusqlite::Result<KnowledgeFile> {
         state: row.get::<_, Option<String>>(6)?.map(|s| SourceState::from_stored(&s)),
         error: row.get(7)?,
         pages: row.get(8)?,
+        pictures: row.get(9)?,
+        pictures_total: row.get(10)?,
+        pictures_done: row.get(11)?,
     })
 }
 
@@ -327,7 +341,8 @@ pub fn list_knowledge_files(conn: &Connection, show: KnowledgeShow, ids: &[Strin
 fn compute_source_vector(conn: &Connection, owner: ItemKind, id: &str) -> Result<Option<Vec<f32>>> {
     let blobs: Vec<Vec<u8>> = conn
         .prepare(
-            "SELECT v.embedding FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id WHERE c.owner_kind = ?1 AND c.owner_id = ?2",
+            "SELECT v.embedding FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id
+             WHERE c.owner_kind = ?1 AND c.owner_id = ?2 AND v.picture = 0",
         )?
         .query_map([owner.index_kind(), id], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -357,7 +372,7 @@ fn find_nearest_owners(
     let library = if kind == ItemKind::File { "AND kept = 1" } else { "" };
     let sql = format!(
         "SELECT owner_id, distance FROM vec_chunks
-         WHERE embedding MATCH ?1 AND k = ?2 AND owner_kind = ?3 AND owner_id != ?4 {library}"
+         WHERE embedding MATCH ?1 AND k = ?2 AND owner_kind = ?3 AND owner_id != ?4 AND picture = 0 {library}"
     );
     let rows: Vec<(String, f64)> = conn
         .prepare(&sql)?

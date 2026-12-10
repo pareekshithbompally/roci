@@ -1004,7 +1004,7 @@ pub(crate) mod testing {
     struct NoEmbedder;
 
     impl Embedder for NoEmbedder {
-        fn embed_texts(&self, _texts: &[String], _priority: Priority) -> roci_core::Result<Vec<Vec<f32>>> {
+        fn embed_passages(&self, _texts: &[String], _priority: Priority) -> roci_core::Result<Vec<Vec<f32>>> {
             Err(roci_core::Error::Unavailable("no embedding model in tests".into()))
         }
 

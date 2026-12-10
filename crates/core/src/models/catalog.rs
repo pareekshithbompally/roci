@@ -12,7 +12,7 @@ pub enum Kind {
     Speech,
     /// A read-aloud voice, run by llama.cpp; its first file is the model, the `mmproj` file its audio projector.
     Voice,
-    /// Text embeddings for search, run by llama.cpp; its first file is the model.
+    /// Search's embeddings, run by llama.cpp; its first file is the model, the `mmproj` file its vision projector (pictures).
     Embedding,
     /// A chat model, run by llama.cpp; its first file is the model, then its projector and draft when it has them.
     Chat,
@@ -101,6 +101,11 @@ impl LocalModel {
     /// The file an engine loads (speech models are a single GGUF).
     pub fn main_file(&self) -> &'static ModelFile {
         &self.files[0]
+    }
+
+    /// Its projector (`mmproj`), when it has one.
+    pub fn projector_file(&self) -> Option<&'static ModelFile> {
+        self.files.iter().find(|f| f.name.contains("mmproj"))
     }
 }
 
@@ -241,9 +246,9 @@ pub const MODELS: &[LocalModel] = &[
         ],
     },
     LocalModel {
-        id: "qwen3-embedding-0.6b",
-        maker: "Qwen",
-        name: "Qwen3 Embedding 0.6B",
+        id: "embeddinggemma-2",
+        maker: "google",
+        name: "EmbeddingGemma 2",
         kind: Kind::Embedding,
         streams: false,
         voices: &[],
@@ -251,15 +256,23 @@ pub const MODELS: &[LocalModel] = &[
         languages: &[],
         detects_language: false,
         source: Source {
-            repository: "Qwen/Qwen3-Embedding-0.6B-GGUF",
-            revision: "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
+            repository: "ggml-org/embeddinggemma-2-GGUF",
+            revision: "6ea3e3a309d12a4779cfda98b8c19800d2d5da71",
         },
-        files: &[ModelFile {
-            name: "Qwen3-Embedding-0.6B-Q8_0.gguf",
-            bytes: 639_150_592,
-            sha256: "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
-            source: None,
-        }],
+        files: &[
+            ModelFile {
+                name: "embeddinggemma-2-Q8_0.gguf",
+                bytes: 309_855_456,
+                sha256: "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135",
+                source: None,
+            },
+            ModelFile {
+                name: "mmproj-embeddinggemma-2-Q8_0.gguf",
+                bytes: 554_821_056,
+                sha256: "0531309472a6bc6f4b146c3736eee7795ec9db1903c25490d3c937490cef6dd8",
+                source: None,
+            },
+        ],
     },
     LocalModel {
         id: "qwen3-reranker-0.6b",
@@ -514,7 +527,7 @@ mod tests {
     fn a_model_is_found_only_as_its_kind() {
         assert!(find_model_of_kind("gemma-4-e4b", Kind::Chat).is_ok());
         assert!(find_model_of_kind("gemma-4-e4b", Kind::Speech).is_err());
-        assert_eq!(find_search_embedder().unwrap().id, "qwen3-embedding-0.6b");
+        assert_eq!(find_search_embedder().unwrap().id, "embeddinggemma-2");
     }
 
     #[test]

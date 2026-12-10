@@ -250,6 +250,24 @@ pub fn keep_asset(conn: &Connection, path: &str) -> Result<AssetId> {
     Ok(id)
 }
 
+/// Turns searching the file at `path` as pictures on or off and leaves it to be indexed again; returns its id.
+pub fn set_file_pictures(conn: &Connection, path: &str, on: bool) -> Result<AssetId> {
+    let id: AssetId = conn.query_row(
+        "SELECT id FROM assets WHERE path = ?1 AND kind = ?2",
+        [path, FILE_KIND],
+        |row| row.get(0),
+    )?;
+    conn.execute(
+        "UPDATE assets SET meta = json_set(COALESCE(meta, '{}'), '$.pictures', json(?2)) WHERE id = ?1",
+        rusqlite::params![id, if on { "true" } else { "false" }],
+    )?;
+    conn.execute(
+        "UPDATE index_state SET state = 'pending' WHERE owner_kind = 'file' AND owner_id = ?1",
+        [&id],
+    )?;
+    Ok(id)
+}
+
 /// The scheduled to-do notices owed a cancel, their reminders deleted with their parents.
 pub fn list_owed_notices(conn: &Connection) -> Result<Vec<OwedNotice>> {
     let rows = conn
@@ -755,7 +773,7 @@ mod tests {
         .unwrap();
         let vector = format!("[{}]", vec!["0.1"; DEFAULT_DIM as usize].join(","));
         conn.execute(
-            "INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding) SELECT id, 'file', 'k', 1, ?1 FROM chunks",
+            "INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, picture, embedding) SELECT id, 'file', 'k', 1, 0, ?1 FROM chunks",
             [&vector],
         )
         .unwrap();

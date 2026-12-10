@@ -159,7 +159,7 @@ public final class KnowledgeViewModel {
                     let title = url.deletingPathExtension().lastPathComponent
                     _ = try await client.importMeeting(ImportInput(title: title, audioPath: url.path))
                 } else {
-                    _ = try await client.addToKnowledge(source: url, mediaType: url.mediaType)
+                    _ = try await client.addToKnowledge(source: url, mediaType: url.mediaType, pictures: false)
                 }
             } catch {
                 failure = KnowledgeCopy.addFailed

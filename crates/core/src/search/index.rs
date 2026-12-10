@@ -11,6 +11,7 @@ use crate::Result;
 use crate::library::assets::{DOCUMENT, FILE_NAME};
 use crate::meetings::notes::list_note_lines;
 use crate::sessions::items::ItemKind;
+use crate::store::schema::PICTURE_PIECE;
 
 /// One piece to save, with its vector when it has one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +64,17 @@ pub struct FileSource {
     pub path: String,
     pub name: String,
     pub media_type: String,
+    /// Its pages (or the image) are also searched as pictures: chosen when it was added.
+    pub pictures: bool,
+}
+
+/// A picture piece still without a vector, and where its picture comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PictureTask {
+    pub chunk_id: i64,
+    pub file_id: String,
+    pub path: String,
+    pub page: Option<i32>,
 }
 
 /// A passage of a document as search returns it: the document (by its path), the words, its page.
@@ -83,15 +95,15 @@ const WAITING: [&str; 3] = ["recording", "captured", "transcribing"];
 
 // ── Pieces and vectors ──
 
-/// A piece's vector, with its owner and (a file's) whether it is kept in the library, for filtered nearest-neighbour search;
-/// replaces any it had.
+/// A piece's vector with its owner, whether it is kept in the library and whether it is a picture; replaces any it had.
 fn put_vector(tx: &Connection, kind: ItemKind, chunk_id: i64, embedding: &[f32]) -> Result<()> {
     tx.execute("DELETE FROM vec_chunks WHERE chunk_id = ?1", [chunk_id])?;
     tx.execute(
-        "INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding)
-         SELECT c.id, ?2, c.owner_id, COALESCE((SELECT a.kept FROM assets a WHERE ?2 = 'file' AND a.id = c.owner_id), 0), ?3
+        "INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, picture, embedding)
+         SELECT c.id, ?2, c.owner_id, COALESCE((SELECT a.kept FROM assets a WHERE ?2 = 'file' AND a.id = c.owner_id), 0),
+                c.chunk_type = ?4, ?3
          FROM chunks c WHERE c.id = ?1",
-        rusqlite::params![chunk_id, kind.index_kind(), encode_vector(embedding)],
+        rusqlite::params![chunk_id, kind.index_kind(), encode_vector(embedding), PICTURE_PIECE],
     )?;
     Ok(())
 }
@@ -361,12 +373,11 @@ pub fn list_source_ids(conn: &Connection, owner: ItemKind) -> Result<Vec<String>
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// The document's path, name and media type (in the library or a chat's attachment); `None` when it is gone or is no
-/// document (an image, a sound: never indexed).
+/// A document the index reads (a kept or attached file of a readable type), or none when it is gone.
 pub fn get_file_source(conn: &Connection, id: &str) -> Result<Option<FileSource>> {
     let sql = format!(
-        "SELECT path, {FILE_NAME}, COALESCE(json_extract(meta, '$.mediaType'), '') FROM assets
-         WHERE id = ?1 AND kind = 'file' AND {DOCUMENT}"
+        "SELECT path, {FILE_NAME}, COALESCE(json_extract(meta, '$.mediaType'), ''), COALESCE(json_extract(meta, '$.pictures'), 0)
+         FROM assets WHERE id = ?1 AND kind = 'file' AND {DOCUMENT}"
     );
     Ok(conn
         .query_row(&sql, [id], |row| {
@@ -374,9 +385,54 @@ pub fn get_file_source(conn: &Connection, id: &str) -> Result<Option<FileSource>
                 path: row.get(0)?,
                 name: row.get(1)?,
                 media_type: row.get(2)?,
+                pictures: row.get(3)?,
             })
         })
         .optional()?)
+}
+
+/// The next picture piece to embed, of a file still pending, in the order pieces were saved.
+pub fn find_next_picture(conn: &Connection) -> Result<Option<PictureTask>> {
+    Ok(conn
+        .query_row(
+            "SELECT c.id, c.owner_id, a.path, c.page FROM chunks c
+             JOIN assets a ON a.id = c.owner_id
+             JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = c.owner_id AND s.state = 'pending'
+             WHERE c.owner_kind = 'file' AND c.chunk_type = ?1
+               AND NOT EXISTS (SELECT 1 FROM vec_chunks v WHERE v.chunk_id = c.id)
+             ORDER BY c.id LIMIT 1",
+            [PICTURE_PIECE],
+            |row| {
+                Ok(PictureTask {
+                    chunk_id: row.get(0)?,
+                    file_id: row.get(1)?,
+                    path: row.get(2)?,
+                    page: row.get(3)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Saves a file piece's vector (a picture's, embedded on its own).
+pub fn save_file_vector(conn: &Connection, chunk_id: i64, embedding: &[f32]) -> Result<()> {
+    put_vector(conn, ItemKind::File, chunk_id, embedding)
+}
+
+/// Removes one piece (its keyword entry and vector follow by trigger).
+pub fn drop_piece(conn: &Connection, chunk_id: i64) -> Result<()> {
+    conn.execute("DELETE FROM chunks WHERE id = ?1", [chunk_id])?;
+    Ok(())
+}
+
+/// How many of an owner's pieces have no vector yet.
+pub fn count_missing_vectors(conn: &Connection, owner: ItemKind, owner_id: &str) -> Result<i64> {
+    Ok(conn.query_row(
+        "SELECT COUNT(*) FROM chunks c WHERE c.owner_kind = ?1 AND c.owner_id = ?2
+           AND NOT EXISTS (SELECT 1 FROM vec_chunks v WHERE v.chunk_id = c.id)",
+        [owner.index_kind(), owner_id],
+        |row| row.get(0),
+    )?)
 }
 
 /// The id of the file at this app-data path (what the model and the apps know a document by); `None` when it is gone.
@@ -401,8 +457,7 @@ fn list_files_at(conn: &Connection, paths: &[String]) -> Result<Vec<String>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Documents' passages matching `query` (by meaning when `embedding` is given, by words always), best
-/// first, each with its page: within the files at `paths`, or the whole library.
+/// Documents' passages matching `query`, by meaning and words, best first with their pages, in `paths` or the library.
 pub fn search_files(
     conn: &Connection,
     query: &str,
@@ -417,26 +472,48 @@ pub fn search_files(
     let q = SearchQuery {
         within: ids.as_deref(),
         library: ids.is_none(),
-        ..SearchQuery::owners(ItemKind::File.index_kind(), query, embedding, limit)
+        // A page found by its text and its picture counts once: fetch twice the passages, keep `limit` after.
+        ..SearchQuery::owners(ItemKind::File.index_kind(), query, embedding, limit * 2)
     };
     let hits = hybrid_search(conn, &q)?;
     let mut file = conn.prepare(&format!("SELECT path, {FILE_NAME} FROM assets WHERE id = ?1"))?;
+    let mut page_text = conn.prepare(
+        "SELECT chunk_text FROM chunks WHERE owner_kind = 'file' AND owner_id = ?1 AND page IS ?2 AND chunk_type <> ?3
+         ORDER BY chunk_index LIMIT 1",
+    )?;
     let mut out = Vec::with_capacity(hits.len());
+    // A page found both by its text and by its picture is one passage, kept where it ranks best.
+    let mut seen = std::collections::HashSet::new();
     for hit in hits {
         let found: Option<(String, String)> = file
             .query_row([&hit.owner_id], |row| Ok((row.get(0)?, row.get(1)?)))
             .optional()?;
         if let Some((path, name)) = found {
+            // A page found by its picture reads as the page's text (its label when the page has none).
+            let chunk_text = if hit.chunk_type == PICTURE_PIECE {
+                page_text
+                    .query_row(rusqlite::params![hit.owner_id, hit.page, PICTURE_PIECE], |row| {
+                        row.get(0)
+                    })
+                    .optional()?
+                    .unwrap_or(hit.chunk_text)
+            } else {
+                hit.chunk_text
+            };
+            if !seen.insert((hit.owner_id.clone(), chunk_text.clone())) {
+                continue;
+            }
             out.push(FileHit {
                 path,
                 name,
-                chunk_text: hit.chunk_text,
+                chunk_text,
                 page: hit.page,
                 score: hit.score,
                 similarity: hit.similarity,
             });
         }
     }
+    out.truncate(limit);
     Ok(out)
 }
 
@@ -572,6 +649,45 @@ mod tests {
                 let attached =
                     search_files(conn, "who runs it", Some(&question), 5, Some(&["assets/att.pdf".into()])).unwrap();
                 assert_eq!(attached.iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), vec!["Draft.pdf"]);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_page_found_by_its_picture_reads_as_its_text_and_its_label_is_never_a_keyword_match() {
+        let store = open_test_store();
+        store
+            .write_now(|conn| {
+                conn.execute(
+                    "INSERT INTO assets (id, kind, path, meta, created_at, kept) VALUES
+                         ('deck', 'file', 'assets/deck.pdf', '{\"name\":\"Deck.pdf\",\"mediaType\":\"application/pdf\"}', 0, 1)",
+                    [],
+                )
+                .unwrap();
+                let piece = |index: i32, kind: &str, text: &str, axis: usize| ChunkData {
+                    chunk_index: index,
+                    chunk_text: text.into(),
+                    chunk_type: kind.into(),
+                    embedding: Some(axis_vector(axis, axis + 1, 0.1)),
+                    start_pos: None,
+                    end_pos: None,
+                    page: Some(2),
+                };
+                save_pieces(
+                    conn,
+                    ItemKind::File,
+                    "deck",
+                    &[piece(0, "page", "Revenue by quarter", 9), piece(1, PICTURE_PIECE, "Deck.pdf · page 2", 0)],
+                )
+                .unwrap();
+
+                let by_picture = search_files(conn, "rising bars", Some(&axis_vector(0, 1, 0.2)), 5, None).unwrap();
+                assert_eq!(
+                    by_picture.iter().map(|h| (h.chunk_text.as_str(), h.page)).next(),
+                    Some(("Revenue by quarter", Some(2)))
+                );
+                assert!(search_files(conn, "page", None, 5, None).unwrap().is_empty());
                 Ok(())
             })
             .unwrap();

@@ -13,7 +13,10 @@ use rusqlite::{Connection, params};
 const SCHEMA_V18: &str = include_str!("fixtures/schema_v18.sql");
 /// What the v18 → v19 upgrade changes: index state's kinds, and the triggers that clear a deleted dictation's index.
 /// What the upgrades since v18 change: v19 the dictation index, v21 Set up AI on meetings and one notes document.
-const UPGRADED_OBJECTS: [&str; 6] = [
+const UPGRADED_OBJECTS: [&str; 9] = [
+    "chunks_ai",
+    "chunks_ad",
+    "chunks_au",
     "index_state",
     "dictations_chunks_ad",
     "dictations_index_state_ad",
@@ -21,6 +24,10 @@ const UPGRADED_OBJECTS: [&str; 6] = [
     "notes",
     "idx_notes_meeting",
 ];
+/// The vector table, its shadow tables and their indexes, remade when search's model changes.
+const VECTORS: &str = "vec_chunks";
+/// The rows a model change rewrites: the vectors and the model's name and size.
+const MODEL_ROWS: [&str; 3] = ["FROM vec_chunks", "embedding_model=", "embedding_dim="];
 const TEST_KEY: [u8; 32] = [9; 32];
 
 fn test_paths(dir: &Path, database: &Path) -> Paths {
@@ -137,7 +144,8 @@ async fn an_existing_v18_database_opens_with_its_schema_and_rows_unchanged() {
         .await
         .unwrap();
 
-    let upgraded = |name: &str| UPGRADED_OBJECTS.contains(&name);
+    // Search's model changed since v18: its vector table is remade empty, at the new size.
+    let upgraded = |name: &str| UPGRADED_OBJECTS.contains(&name) || name.contains(VECTORS);
     let kept = |schema: &[(String, String, Option<String>)]| -> Vec<_> {
         schema.iter().filter(|(_, name, _)| !upgraded(name)).cloned().collect()
     };
@@ -152,13 +160,23 @@ async fn an_existing_v18_database_opens_with_its_schema_and_rows_unchanged() {
             "the upgrades keep {name}"
         );
     }
-    // Every row is unchanged but the stored schema version.
+    // Every row is unchanged but the stored schema version and what search's new model rewrites.
     let version = |rows: &[String]| -> Vec<String> {
         rows.iter()
-            .filter(|row| !row.contains("schema_version="))
+            .filter(|row| !row.contains("schema_version=") && !MODEL_ROWS.iter().any(|m| row.contains(m)))
             .cloned()
             .collect()
     };
+    assert!(
+        rows_after
+            .iter()
+            .any(|row| row.contains(&format!("embedding_model={}", schema::DEFAULT_MODEL))),
+        "search's model is the new one"
+    );
+    assert!(
+        !rows_after.iter().any(|row| row.contains("FROM vec_chunks")),
+        "old vectors are gone"
+    );
     assert_eq!(version(&rows_after), version(&rows_before), "every row is unchanged");
     assert!(
         rows_after

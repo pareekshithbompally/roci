@@ -100,7 +100,7 @@ extension View {
         ) {
             IconButton("trash", help: "Delete", tone: .destructive) {}
         }
-        ModelCard(logo: "ai", name: "Search", repository: "Qwen/Qwen3-Embedding-0.6B-GGUF", facts: [("Size", "639 MB")])
+        ModelCard(logo: "ai", name: "Search", repository: "ggml-org/embeddinggemma-2-GGUF", facts: [("Size", "865 MB")])
         {
             EmptyView()
         }

@@ -745,7 +745,7 @@ impl Backend {
                     attachment.filename.clone(),
                     attachment.media_type.clone(),
                 );
-                self.copy_file(source, name, media_type, kept).await?
+                self.copy_file(source, name, media_type, kept, false).await?
             };
             let mut part = json!({
                 "type": "file",

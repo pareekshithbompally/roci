@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use crate::sessions::items::ItemKind;
 use crate::store::schema::DEFAULT_DIM;
 use crate::{Error, Result};
 
@@ -110,22 +111,22 @@ fn build_keyword_leg(q: &SearchQuery) -> String {
     )
 }
 
-/// Vector leg: sqlite-vec's KNN within the kind's partition (the library's files only, when asked, inside the KNN); or,
-/// within some owners, exact distance over just their pieces (few, so cheap). No floor: a raw distance cutoff drifts
-/// with the model and the library, so fusion ranks and the end of the search judges relevance.
-fn build_vector_leg(q: &SearchQuery) -> String {
+/// Vector leg over text pieces or picture pieces: KNN in the kind's partition, or exact distance within some owners; no floor.
+fn build_vector_leg(q: &SearchQuery, pictures: bool) -> String {
+    let picture = i32::from(pictures);
     if q.within.is_some() {
-        return "SELECT v.chunk_id, row_number() OVER (ORDER BY vec_distance_l2(v.embedding, :vector)) AS rank
+        return format!(
+            "SELECT v.chunk_id, row_number() OVER (ORDER BY vec_distance_l2(v.embedding, :vector)) AS rank
              FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id
-             WHERE c.owner_kind = :kind AND c.owner_id IN (SELECT value FROM json_each(:within))
+             WHERE c.owner_kind = :kind AND c.owner_id IN (SELECT value FROM json_each(:within)) AND v.picture = {picture}
              ORDER BY vec_distance_l2(v.embedding, :vector) LIMIT :fetch"
-            .to_owned();
+        );
     }
     let library = if q.library { "AND kept = 1" } else { "" };
     format!(
         "SELECT chunk_id, row_number() OVER (ORDER BY distance) AS rank
          FROM vec_chunks
-         WHERE embedding MATCH :vector AND k = :fetch AND owner_kind = :kind {library}"
+         WHERE embedding MATCH :vector AND k = :fetch AND owner_kind = :kind AND picture = {picture} {library}"
     )
 }
 
@@ -201,7 +202,10 @@ pub fn hybrid_search(conn: &Connection, q: &SearchQuery) -> Result<Vec<ChunkHit>
         legs.push(build_keyword_leg(q));
     }
     if q.embedding.is_some() {
-        legs.push(build_vector_leg(q));
+        legs.push(build_vector_leg(q, false));
+        if q.kind == ItemKind::File.index_kind() {
+            legs.push(build_vector_leg(q, true));
+        }
     }
     if legs.is_empty() {
         return Ok(vec![]);

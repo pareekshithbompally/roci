@@ -15,11 +15,11 @@ use tokio::time::Instant;
 
 use super::hybrid::{ChatSearchHit, SearchHit};
 use super::index::{
-    self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, append_chunks, clear_index, find_file_id,
-    get_file_source, list_embedded_texts, list_source_ids, read_chat_lines, read_dictation_text, read_meeting_text,
-    save_pieces,
+    self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, PictureTask, append_chunks, clear_index,
+    count_missing_vectors, drop_piece, find_file_id, find_next_picture, get_file_source, list_embedded_texts,
+    list_source_ids, read_chat_lines, read_dictation_text, read_meeting_text, save_file_vector, save_pieces,
 };
-use super::pieces::{split_chat, split_dictation, split_document, split_meeting, split_transcript};
+use super::pieces::{split_chat, split_dictation, split_document, split_meeting, split_pictures, split_transcript};
 use super::sources::{
     SourceState, get_index_state, list_pending_sources, list_stale_sources, list_unindexed_sources, set_index_state,
 };
@@ -32,19 +32,23 @@ use crate::sessions::items::ItemKind;
 use crate::settings::general::read_general;
 use crate::settings::read_settings;
 use crate::store::Store;
+use crate::store::schema::PICTURE_PIECE;
 use crate::{Error, Result, now_ms};
 
 /// How long saves settle before their meeting or chat is indexed (typing a note indexes once).
 const SETTLE: Duration = Duration::from_secs(2);
 /// Texts per embedding call (bounds the memory one call takes).
 const EMBED_BATCH: usize = 8;
-/// What a search query is prefixed with for Qwen3 Embedding (documents go in as they are).
-const QUERY_INSTRUCTION: &str =
-    "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:";
+/// Seconds one picture takes to embed (measured on an M2, docs/investigations/multimodal-retrieval.md), for estimates.
+pub const PICTURE_SECONDS_PER_PAGE: f64 = 1.6;
+/// The longer side, in pixels, a page or image is drawn at for its picture (the model reads it at 280 image tokens).
+const PICTURE_MAX_SIDE: u32 = 1024;
 /// The indexer's version: raise it when how sources are read or split changes, and every library file is indexed again.
 const INDEXER_VERSION: i64 = 3;
 /// A file read as PDF pages (the apps save every PDF with this type).
 const PDF_MEDIA_TYPE: &str = "application/pdf";
+/// The media types of images, whose picture is the image itself.
+const IMAGE_MEDIA_TYPE: &str = "image/";
 /// Why a file with no text (a scan, an empty file) isn't ready.
 const NO_TEXT: &str = "No text in it";
 /// Why a document isn't ready when there is no document reader to read it (a build without the Mac's).
@@ -157,15 +161,18 @@ impl Indexer {
 // ── Worker ──
 
 /// Runs `work` on the blocking pool with the context; a panic in it is logged.
-async fn run_indexing(context: &Arc<Context>, work: impl FnOnce(&Context) + Send + 'static) {
+async fn run_indexing<T: Send + 'static>(
+    context: &Arc<Context>,
+    work: impl FnOnce(&Context) -> T + Send + 'static,
+) -> Option<T> {
     let context = Arc::clone(context);
-    if let Err(error) = tokio::task::spawn_blocking(move || work(&context)).await {
-        tracing::error!("indexing stopped: {error}");
-    }
+    tokio::task::spawn_blocking(move || work(&context))
+        .await
+        .inspect_err(|error| tracing::error!("indexing stopped: {error}"))
+        .ok()
 }
 
-/// The worker: saves gather until [`SETTLE`] passes, then each saved source is indexed once; launch, downloads and
-/// rebuilds run as they come, one thing at a time.
+/// The worker: saves settle, then each is indexed once; launch, downloads and rebuilds run as they come, one at a time.
 async fn follow_saves(
     context: Arc<Context>,
     mut events: broadcast::Receiver<Event>,
@@ -173,6 +180,8 @@ async fn follow_saves(
 ) {
     let mut pending: BTreeSet<(ItemKind, String)> = BTreeSet::new();
     let mut due: Option<Instant> = None;
+    // Pictures may be waiting: they are embedded one per turn of this loop, after anything else that is due.
+    let mut pictures_due = true;
     loop {
         let settle_at = due;
         let settled = async move {
@@ -181,7 +190,9 @@ async fn follow_saves(
                 None => std::future::pending().await,
             }
         };
+        let idle = pictures_due && due.is_none();
         tokio::select! {
+            biased;
             event = events.recv() => {
                 let saved = match event {
                     Ok(Event::MeetingUpdated { meeting_id }) => Some((ItemKind::Meeting, meeting_id)),
@@ -196,6 +207,7 @@ async fn follow_saves(
                             }
                         })
                         .await;
+                        pictures_due = true;
                         None
                     }
                     Ok(_) => None,
@@ -222,7 +234,10 @@ async fn follow_saves(
                 }
             }
             command = commands.recv() => match command {
-                Some(Command::EmbedderReady) => run_indexing(&context, catch_up_pending).await,
+                Some(Command::EmbedderReady) => {
+                    run_indexing(&context, catch_up_pending).await;
+                    pictures_due = true;
+                }
                 Some(Command::Rebuild(scope, done)) => {
                     let (result_tx, result_rx) = oneshot::channel();
                     run_indexing(&context, move |context| {
@@ -243,9 +258,63 @@ async fn follow_saves(
                     }
                 })
                 .await;
+                pictures_due = true;
+            }
+            () = std::future::ready(()), if idle => {
+                pictures_due = run_indexing(&context, embed_next_picture).await.unwrap_or(false);
             }
         }
     }
+}
+
+/// Embeds the next waiting picture in a GPU turn of its own; whether there may be more (false: none, or no model yet).
+fn embed_next_picture(context: &Context) -> bool {
+    let task = match context.store.read_now(find_next_picture) {
+        Ok(Some(task)) => task,
+        Ok(None) => return false,
+        Err(error) => {
+            tracing::error!("finding the next picture failed: {error}");
+            return false;
+        }
+    };
+    match embed_picture(context, &task) {
+        Ok(()) => true,
+        Err(Error::Unavailable(_)) => false,
+        // A page that can't be drawn or read is left out; the file's text and other pages stay searchable.
+        Err(error) => {
+            tracing::warn!("picture {} of file {} left out: {error}", task.chunk_id, task.file_id);
+            let dropped = context.store.write_now(|conn| drop_piece(conn, task.chunk_id));
+            dropped.and_then(|()| finish_pictures(context, &task.file_id)).is_ok()
+        }
+    }
+}
+
+/// One picture read, embedded and saved, then its file's state moved on.
+fn embed_picture(context: &Context, task: &PictureTask) -> Result<()> {
+    let Some(reader) = &context.reader else {
+        return Err(Error::Unavailable(UNREADABLE.into()));
+    };
+    let path = context.store.paths().app_data.join(&task.path);
+    let picture = reader.read_picture(&path, task.page.map(|p| p as u32), PICTURE_MAX_SIDE)?;
+    let vector = context.embedder.embed_picture(&picture, Priority::Background)?;
+    context
+        .store
+        .write_now(|conn| save_file_vector(conn, task.chunk_id, &vector))?;
+    finish_pictures(context, &task.file_id)
+}
+
+/// A file's state after one of its pictures: ready once nothing is left, else pending (the apps see the count move).
+fn finish_pictures(context: &Context, file_id: &str) -> Result<()> {
+    let left = context
+        .store
+        .read_now(|conn| count_missing_vectors(conn, ItemKind::File, file_id))?;
+    let state = if left == 0 {
+        SourceState::Ready
+    } else {
+        SourceState::Pending
+    };
+    record_state(context, ItemKind::File, file_id, state, None);
+    Ok(())
 }
 
 /// Logs a source that couldn't be indexed (its state says so; the next save or launch tries again).
@@ -255,10 +324,7 @@ fn log_failure(result: Result<()>, owner: ItemKind, id: &str) {
     }
 }
 
-/// One source, from the store, in two steps: its pieces saved at once (searchable by words; pending while some lack a
-/// vector), then the missing vectors embedded (ready). A document this indexer read whole is never read again (files don't
-/// change); an unchanged meeting or chat with every piece embedded is left as it is, as are one that's gone and a meeting
-/// still waiting for its transcript. A source that can't be read is failed, with why.
+/// Indexes one source: its pieces saved, searchable by words at once, then the vectors it lacks (pictures by their own pass).
 fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
     let store = &context.store;
     let state = store.read_now(|conn| get_index_state(conn, owner, id))?;
@@ -287,7 +353,10 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
     // No model yet: searchable by words, pending until it is downloaded. An embedding error leaves it pending too.
     if let Some(embedded) = add_new_vectors(context.embedder.as_ref(), &have, pieces, Priority::Background)? {
         store.write_now(|conn| save_pieces(conn, owner, id, &embedded))?;
-        record_state(context, owner, id, SourceState::Ready, None);
+        // Pictures still waiting keep it pending: the picture pass embeds them one per turn.
+        if store.read_now(|conn| count_missing_vectors(conn, owner, id))? == 0 {
+            record_state(context, owner, id, SourceState::Ready, None);
+        }
     }
     Ok(())
 }
@@ -322,6 +391,8 @@ struct DocumentText {
     pages: Vec<String>,
     /// Its pieces' type: `page` for a PDF's, `text` for any other document's.
     kind: &'static str,
+    /// Its pages (a PDF) or the image are searched as pictures too.
+    pictures: bool,
 }
 
 /// `hits` reordered by the reranker's scores, the best `limit`; search's own order when the reranker fails (a refined
@@ -359,6 +430,7 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
             name: file.name.clone(),
             pages: vec![String::from_utf8_lossy(&bytes).into_owned()],
             kind: "text",
+            pictures: false,
         });
     }
     let Some(reader) = &context.reader else {
@@ -369,12 +441,14 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
             name: file.name.clone(),
             pages: reader.read_pdf_pages(&path)?,
             kind: "page",
+            pictures: file.pictures,
         }
     } else {
         DocumentText {
             name: file.name.clone(),
             pages: vec![reader.read_text(&path)?],
             kind: "text",
+            pictures: file.pictures && file.media_type.starts_with(IMAGE_MEDIA_TYPE),
         }
     })
 }
@@ -387,7 +461,11 @@ fn split_source(source: Source) -> Result<Option<Vec<ChunkData>>> {
         Source::Chat(Some(lines)) => Some(split_chat(&lines)),
         Source::Dictation(Some(text)) => Some(split_dictation(&text)),
         Source::File(Some(text)) => {
-            let pieces = split_document(&text.name, &text.pages, text.kind);
+            let mut pieces = split_document(&text.name, &text.pages, text.kind);
+            if text.pictures {
+                let pages = (text.kind == "page").then_some(text.pages.len());
+                pieces.extend(split_pictures(&text.name, pages, pieces.len()));
+            }
             if pieces.is_empty() {
                 return Err(Error::InvalidInput(NO_TEXT.into()));
             }
@@ -433,8 +511,7 @@ fn mark_failed(context: &Context, owner: ItemKind, id: &str, error: Error) -> Re
     Err(error)
 }
 
-/// The pieces with vectors for those whose text has none yet (`have`: the texts that do; an unchanged piece keeps its own);
-/// `None` while the model isn't downloaded.
+/// The pieces with vectors for the texts that had none (pictures excepted); `None` while the model isn't downloaded.
 fn add_new_vectors(
     embedder: &dyn Embedder,
     have: &BTreeSet<String>,
@@ -442,7 +519,7 @@ fn add_new_vectors(
     priority: Priority,
 ) -> Result<Option<Vec<ChunkData>>> {
     let missing: Vec<usize> = (0..pieces.len())
-        .filter(|&i| !have.contains(&pieces[i].chunk_text))
+        .filter(|&i| pieces[i].chunk_type != PICTURE_PIECE && !have.contains(&pieces[i].chunk_text))
         .collect();
     let texts: Vec<String> = missing.iter().map(|&i| pieces[i].chunk_text.clone()).collect();
     let Some(vectors) = embed_in_batches(embedder, &texts, priority)? else {
@@ -454,12 +531,11 @@ fn add_new_vectors(
     Ok(Some(pieces))
 }
 
-/// Vectors for `texts` in batches, each in a GPU turn at `priority`; `None` while search's model isn't downloaded
-/// (search then matches words only).
+/// Vectors for `texts` in batches, each a GPU turn at `priority`; `None` while search's model isn't downloaded.
 fn embed_in_batches(embedder: &dyn Embedder, texts: &[String], priority: Priority) -> Result<Option<Vec<Vec<f32>>>> {
     let mut vectors = Vec::with_capacity(texts.len());
     for batch in texts.chunks(EMBED_BATCH) {
-        match embedder.embed_texts(batch, priority) {
+        match embedder.embed_passages(batch, priority) {
             Ok(v) => vectors.extend(v),
             Err(Error::Unavailable(_)) => return Ok(None),
             Err(error) => return Err(error),
@@ -520,11 +596,12 @@ impl Indexer {
     /// One query's vector, or none (words only) while the model isn't downloaded.
     async fn embed_query(&self, query: &str) -> Result<Option<Vec<f32>>> {
         let embedder = Arc::clone(&self.context.embedder);
-        let text = format!("{QUERY_INSTRUCTION}{query}");
-        let vectors =
-            tokio::task::spawn_blocking(move || embed_in_batches(embedder.as_ref(), &[text], Priority::Interactive))
-                .await??;
-        Ok(vectors.and_then(|mut v| v.pop()))
+        let query = query.to_owned();
+        match tokio::task::spawn_blocking(move || embedder.embed_query(&query, Priority::Interactive)).await? {
+            Ok(vector) => Ok(Some(vector)),
+            Err(Error::Unavailable(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// Meeting pieces matching `query`, by meaning and words, best first, in every meeting or only `within` these
@@ -669,14 +746,18 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_no_text_is_not_ready_and_says_why() {
-        let scan = DocumentText {
+    fn a_scan_is_searched_by_its_pictures_or_fails_without_them() {
+        let scan = |pictures| DocumentText {
             name: "scan.pdf".into(),
             pages: vec![String::new(), "  ".into()],
             kind: "page",
+            pictures,
         };
-        let error = split_source(Source::File(Some(scan))).unwrap_err();
+        let error = split_source(Source::File(Some(scan(false)))).unwrap_err();
         assert_eq!(describe_failure(&error), NO_TEXT);
+        let pieces = split_source(Source::File(Some(scan(true)))).unwrap().unwrap();
+        let pages: Vec<_> = pieces.iter().map(|p| (p.chunk_type.as_str(), p.page)).collect();
+        assert_eq!(pages, [(PICTURE_PIECE, Some(1)), (PICTURE_PIECE, Some(2))]);
     }
 
     #[test]
@@ -702,7 +783,7 @@ mod tests {
     struct FakeEmbedder;
 
     impl Embedder for FakeEmbedder {
-        fn embed_texts(&self, texts: &[String], _priority: Priority) -> Result<Vec<Vec<f32>>> {
+        fn embed_passages(&self, texts: &[String], _priority: Priority) -> Result<Vec<Vec<f32>>> {
             Ok(texts
                 .iter()
                 .map(|text| {
@@ -901,11 +982,11 @@ mod tests {
     }
 
     impl Embedder for DownloadingEmbedder {
-        fn embed_texts(&self, texts: &[String], priority: Priority) -> Result<Vec<Vec<f32>>> {
+        fn embed_passages(&self, texts: &[String], priority: Priority) -> Result<Vec<Vec<f32>>> {
             if !self.ready.load(std::sync::atomic::Ordering::SeqCst) {
                 return Err(Error::Unavailable("not downloaded".into()));
             }
-            FakeEmbedder.embed_texts(texts, priority)
+            FakeEmbedder.embed_passages(texts, priority)
         }
 
         fn is_installed(&self) -> bool {

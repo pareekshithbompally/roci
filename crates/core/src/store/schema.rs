@@ -5,11 +5,13 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 22;
+pub const SCHEMA_VERSION: u32 = 23;
 
-/// Default embedding model and dimension.
-pub const DEFAULT_MODEL: &str = "qwen3-embedding-0.6b";
-pub const DEFAULT_DIM: u32 = 1024;
+/// Search's embedding model and its vectors' length.
+pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
+pub const DEFAULT_DIM: u32 = 768;
+/// The piece type of a page or image embedded as a picture: a vector with a label, kept out of the keyword index.
+pub const PICTURE_PIECE: &str = "picture";
 
 unsafe extern "C" {
     /// GraphQLite's entry point, compiled in by build.rs.
@@ -43,12 +45,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema in a new database, or brings a v10–v21 database to the current version with its data. Any other
-/// version is refused, not upgraded: pre-release, there is nothing else to carry forward.
+/// Creates the schema, or brings a v10–v22 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=21 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=22 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -144,7 +145,33 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 20 {
         upgrade_to_v21(conn)?;
     }
-    upgrade_to_v22(conn)
+    if version <= 21 {
+        upgrade_to_v22(conn)?;
+    }
+    upgrade_to_v23(conn)
+}
+
+/// v22 → v23: picture pieces stay out of the keyword index, and vectors are remade with their `picture` column.
+fn upgrade_to_v23(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v23: {}", e)))?;
+    tx.execute_batch(
+        "DROP TRIGGER IF EXISTS chunks_ai; DROP TRIGGER IF EXISTS chunks_ad; DROP TRIGGER IF EXISTS chunks_au;",
+    )
+    .map_err(|e| Error::Database(format!("v23 drop keyword triggers: {}", e)))?;
+    tx.execute_batch(&search_ddl())
+        .map_err(|e| Error::Database(format!("v23 keyword triggers: {}", e)))?;
+    tx.execute_batch(
+        "DROP TABLE IF EXISTS vec_chunks;
+         UPDATE index_state SET state = 'pending' WHERE state = 'ready';",
+    )
+    .map_err(|e| Error::Database(format!("v23 vectors: {}", e)))?;
+    create_vectors(&tx)?;
+    write_schema_version(&tx, 23)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v23: {}", e)))?;
+    tracing::info!("Schema v22→v23 (picture pieces skip the keyword index)");
+    Ok(())
 }
 
 /// v20 → v21: failed steps say when Set up AI fixes them; a meeting's notes join into one document, in order.
@@ -265,7 +292,7 @@ fn upgrade_to_v19(conn: &Connection) -> Result<()> {
          ALTER TABLE index_state RENAME TO index_state_v18;",
     )
     .map_err(|e| Error::Database(format!("v19 set index state aside: {}", e)))?;
-    tx.execute_batch(SEARCH_DDL)
+    tx.execute_batch(&search_ddl())
         .map_err(|e| Error::Database(format!("v19 search index: {}", e)))?;
     tx.execute_batch(SOURCES_DDL)
         .map_err(|e| Error::Database(format!("v19 index state: {}", e)))?;
@@ -289,19 +316,11 @@ fn upgrade_to_v18(conn: &Connection) -> Result<()> {
     let tx = conn
         .unchecked_transaction()
         .map_err(|e| Error::Database(format!("begin v18: {}", e)))?;
-    tx.execute_batch(
-        "CREATE TABLE vec_chunks_v17 AS SELECT chunk_id, owner_kind, embedding FROM vec_chunks;
-         DROP TABLE vec_chunks;",
-    )
-    .map_err(|e| Error::Database(format!("v18 set vectors aside: {}", e)))?;
+    tx.execute_batch("DROP TABLE vec_chunks;")
+        .map_err(|e| Error::Database(format!("v18 drop vectors: {}", e)))?;
     create_vectors(&tx)?;
     tx.execute_batch(
-        "INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding)
-             SELECT v.chunk_id, v.owner_kind, c.owner_id,
-                    COALESCE((SELECT a.kept FROM assets a WHERE v.owner_kind = 'file' AND a.id = c.owner_id), 0), v.embedding
-             FROM vec_chunks_v17 v JOIN chunks c ON c.id = v.chunk_id;
-         DROP TABLE vec_chunks_v17;
-         DROP TRIGGER IF EXISTS meetings_index_state_ad; DROP TRIGGER IF EXISTS chats_index_state_ad; DROP TRIGGER IF EXISTS files_source_ad;
+        "DROP TRIGGER IF EXISTS meetings_index_state_ad; DROP TRIGGER IF EXISTS chats_index_state_ad; DROP TRIGGER IF EXISTS files_source_ad;
          DROP TABLE IF EXISTS index_state;",
     )
     .map_err(|e| Error::Database(format!("v18 vectors and index state: {}", e)))?;
@@ -399,7 +418,7 @@ fn merge_search_indexes(tx: &Connection) -> Result<()> {
          ALTER TABLE chunks RENAME TO meeting_chunks_v15;",
     )
     .map_err(|e| Error::Database(format!("v16 drop old search tables: {}", e)))?;
-    tx.execute_batch(SEARCH_DDL)
+    tx.execute_batch(&search_ddl())
         .map_err(|e| Error::Database(format!("v16 search index: {}", e)))?;
     create_vectors(tx)?;
     tx.execute_batch(
@@ -483,8 +502,7 @@ fn create_schema(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Vectors from another embedding model can't be searched with this one's: the vector tables are rebuilt at this
-/// model's size (chunks and full-text stay) and every meeting and chat is marked for embedding again.
+/// Another model's vectors can't be searched with this one's: they are dropped and every ready source is embedded again.
 fn match_embedding_model(conn: &Connection) -> Result<()> {
     let stored: Option<String> = conn
         .query_row("SELECT value FROM meta WHERE key = 'embedding_model'", [], |row| {
@@ -499,8 +517,11 @@ fn match_embedding_model(conn: &Connection) -> Result<()> {
         .map_err(|e| Error::Database(format!("begin embedding model change: {}", e)))?;
     // No model recorded: no vectors were ever written to drop.
     if stored.is_some() {
-        tx.execute_batch("DROP TABLE IF EXISTS vec_chunks;")
-            .map_err(|e| Error::Database(format!("drop old embeddings: {}", e)))?;
+        tx.execute_batch(
+            "DROP TABLE IF EXISTS vec_chunks;
+             UPDATE index_state SET state = 'pending' WHERE state = 'ready';",
+        )
+        .map_err(|e| Error::Database(format!("drop old embeddings: {}", e)))?;
         create_vectors(&tx)?;
     }
     tx.execute(
@@ -514,10 +535,10 @@ fn match_embedding_model(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// The search index: every searchable piece of a meeting, a chat or any later owner (`owner_kind`, `owner_id`), its BM25
-/// keyword index kept in step by triggers, and the owners' delete triggers that take their pieces with them (a new indexed
-/// owner adds one). Vectors are `create_vectors`'.
-const SEARCH_DDL: &str = "
+/// The search pieces, their keyword index kept in step by triggers (picture pieces stay out), and owners' delete triggers.
+fn search_ddl() -> String {
+    format!(
+        "
     CREATE TABLE IF NOT EXISTS chunks (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         owner_kind  TEXT    NOT NULL,
@@ -531,15 +552,15 @@ const SEARCH_DDL: &str = "
         UNIQUE (owner_kind, owner_id, chunk_index)
     );
     CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(chunk_text, content=chunks, content_rowid=id, prefix='2 3');
-    CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
+    CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks WHEN new.chunk_type <> '{PICTURE_PIECE}' BEGIN
         INSERT INTO chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text);
     END;
-    CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
+    CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks WHEN old.chunk_type <> '{PICTURE_PIECE}' BEGIN
         INSERT INTO chunks_fts(chunks_fts, rowid, chunk_text) VALUES ('delete', old.id, old.chunk_text);
     END;
-    CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE OF chunk_text ON chunks BEGIN
-        INSERT INTO chunks_fts(chunks_fts, rowid, chunk_text) VALUES ('delete', old.id, old.chunk_text);
-        INSERT INTO chunks_fts(rowid, chunk_text) VALUES (new.id, new.chunk_text);
+    CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE OF chunk_text, chunk_type ON chunks BEGIN
+        INSERT INTO chunks_fts(chunks_fts, rowid, chunk_text) SELECT 'delete', old.id, old.chunk_text WHERE old.chunk_type <> '{PICTURE_PIECE}';
+        INSERT INTO chunks_fts(rowid, chunk_text) SELECT new.id, new.chunk_text WHERE new.chunk_type <> '{PICTURE_PIECE}';
     END;
     CREATE TRIGGER IF NOT EXISTS meetings_chunks_ad AFTER DELETE ON meetings BEGIN
         DELETE FROM chunks WHERE owner_kind = 'meeting' AND owner_id = old.id;
@@ -549,7 +570,9 @@ const SEARCH_DDL: &str = "
     END;
     CREATE TRIGGER IF NOT EXISTS dictations_chunks_ad AFTER DELETE ON dictations BEGIN
         DELETE FROM chunks WHERE owner_kind = 'dictation' AND owner_id = old.id;
-    END;";
+    END;"
+    )
+}
 
 /// Knowledge sources: each indexed source's state, keyed like its pieces (`owner_kind`, `owner_id`): by which indexer version
 /// it was read and how far it got (pending: its pieces are searchable by words, some still without a vector; ready: every
@@ -579,10 +602,7 @@ const SOURCES_DDL: &str = "
         DELETE FROM index_state WHERE owner_kind = 'dictation' AND owner_id = old.id;
     END;";
 
-/// The pieces' vectors (sqlite-vec, partitioned by owner kind so a search reads one kind's; each with its owner and whether
-/// it is kept in the library, so a nearest-neighbour search can leave one owner out or read only the library), and the
-/// trigger that drops a piece's vector with it. Separate from `SEARCH_DDL`: vec0 is the extension's, and an embedding model
-/// change remakes it.
+/// The pieces' vectors (sqlite-vec, by owner kind, with owner, kept and picture filters) and their delete trigger.
 fn create_vectors(conn: &Connection) -> Result<()> {
     conn.execute_batch(&format!(
         "CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(
@@ -590,6 +610,7 @@ fn create_vectors(conn: &Connection) -> Result<()> {
              owner_kind TEXT PARTITION KEY,
              owner_id TEXT,
              kept INTEGER,
+             picture INTEGER,
              embedding float[{DEFAULT_DIM}]
          );
          CREATE TRIGGER IF NOT EXISTS chunks_vec_ad AFTER DELETE ON chunks BEGIN
@@ -814,7 +835,7 @@ fn create_baseline(conn: &Connection) -> Result<()> {
     conn.execute_batch(TOOL_CALLS_DDL)
         .map_err(|e| Error::Database(format!("create tool calls table: {}", e)))?;
 
-    conn.execute_batch(SEARCH_DDL)
+    conn.execute_batch(&search_ddl())
         .map_err(|e| Error::Database(format!("create search index: {}", e)))?;
     conn.execute_batch(SOURCES_DDL)
         .map_err(|e| Error::Database(format!("create index state: {}", e)))?;
@@ -1101,10 +1122,9 @@ mod tests {
         );
     }
 
-    /// v17 → v18: vectors carry over knowing their owner and whether it is kept; index state is remade without its hash;
-    /// a kept file can no longer have a parent.
+    /// v17 → v18: old vectors go (search's model changed since, so its pieces are embedded again); index state loses its hash.
     #[test]
-    fn v17_vectors_learn_their_owner_and_the_library() {
+    fn v17_vectors_go_and_index_state_loses_its_hash() {
         let conn = open_test_db();
         init_db(&conn);
         let vector = format!("[{}]", vec!["0.1"; DEFAULT_DIM as usize].join(","));
@@ -1124,12 +1144,10 @@ mod tests {
 
         migrate_schema(&conn, &test_secrets()).expect("upgrade");
 
-        let (owner, kept): (String, i64) = conn
-            .query_row("SELECT owner_id, kept FROM vec_chunks", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
+        let vectors: i64 = conn
+            .query_row("SELECT COUNT(*) FROM vec_chunks", [], |r| r.get(0))
             .unwrap();
-        assert_eq!((owner.as_str(), kept), ("f", 1));
+        assert_eq!(vectors, 0);
         let hash: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM pragma_table_info('index_state') WHERE name = 'text_hash'",
@@ -1595,7 +1613,7 @@ mod tests {
         )
         .expect("insert meeting");
         let vector = format!("[{}]", vec!["0.1"; DEFAULT_DIM as usize].join(","));
-        conn.execute("INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding) VALUES (1, 'meeting', 'm1', 0, ?1)", params![vector]).expect("insert vector");
+        conn.execute("INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, picture, embedding) VALUES (1, 'meeting', 'm1', 0, 0, ?1)", params![vector]).expect("insert vector");
         conn.execute("UPDATE meta SET value = 'old-model' WHERE key = 'embedding_model'", [])
             .expect("set old model");
 
@@ -1609,7 +1627,7 @@ mod tests {
             .unwrap();
         assert_eq!((vectors, model.as_str()), (0, DEFAULT_MODEL));
 
-        conn.execute("INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, embedding) VALUES (2, 'meeting', 'm1', 0, ?1)", params![vector]).expect("insert vector");
+        conn.execute("INSERT INTO vec_chunks (chunk_id, owner_kind, owner_id, kept, picture, embedding) VALUES (2, 'meeting', 'm1', 0, 0, ?1)", params![vector]).expect("insert vector");
         migrate_schema(&conn, &test_secrets()).expect("migrate again");
         let kept: i64 = conn
             .query_row("SELECT COUNT(*) FROM vec_chunks", [], |r| r.get(0))
