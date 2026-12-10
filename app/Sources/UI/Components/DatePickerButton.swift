@@ -14,7 +14,7 @@ public struct DatePickerButton: View {
     public var body: some View {
         Button(title, systemImage: "calendar") { isPresented = true }
             .help(title)
-            .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            .anchoredPopover(isPresented: $isPresented, arrowEdge: .bottom) {
                 DatePicker(
                     title,
                     selection: Binding(

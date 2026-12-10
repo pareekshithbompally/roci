@@ -87,7 +87,7 @@ extension View {
     /// (docs/design-system.md §5).
     public func modelCard<Card: View>(isPresented: Binding<Bool>, @ViewBuilder card: @escaping () -> Card) -> some View
     {
-        popover(isPresented: isPresented, arrowEdge: .trailing, content: card)
+        anchoredPopover(isPresented: isPresented, arrowEdge: .trailing, panel: card)
     }
 }
 

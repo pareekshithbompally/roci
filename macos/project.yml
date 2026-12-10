@@ -20,6 +20,8 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     DEAD_CODE_STRIPPING: YES
+    # Apple silicon only, as the backend (BackendFFI.xcframework) and llama-server are built.
+    ARCHS: arm64
     # Signed to run locally until release (docs/plans/phase-2-macos.md, step 7).
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"

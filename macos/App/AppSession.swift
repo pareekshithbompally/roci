@@ -4,9 +4,9 @@ import Features
 import Foundation
 import Observation
 
-/// The running app's backend: started once at launch, shut down before quitting. `--mock` runs the app on
-/// `MockClient` (demos, layout tests); `--backend-temp <folder>` runs the real backend on a test folder with its own
-/// Keychain item and no Apple services (UI tests of behaviour). Neither touches the user's data.
+/// The running app's backend: started once at launch, shut down before quitting. Debug builds only: `--mock` runs the
+/// app on `MockClient` (demos, layout tests); `--backend-temp <folder>` runs the real backend on a test folder with its
+/// own Keychain item and no Apple services (UI tests of behaviour); `--data <folder>` opens another data folder.
 @Observable @MainActor
 final class AppSession {
     enum State {
@@ -91,14 +91,16 @@ final class AppSession {
     func start() async {
         guard case .starting = state else { return }
         GlobalHotKeys.register { [weak self] command in self?.run(command) }
-        if ProcessInfo.processInfo.arguments.contains("--mock") {
-            state = .ready(ShellViewModel(client: MockClient.demo(), appName: identity.displayName))
-            return
-        }
-        if let folder = Self.folderArgument("--backend-temp") {
-            await startOnTestFolder(folder)
-            return
-        }
+        #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--mock") {
+                state = .ready(ShellViewModel(client: MockClient.demo(), appName: identity.displayName))
+                return
+            }
+            if let folder = Self.folderArgument("--backend-temp") {
+                await startOnTestFolder(folder)
+                return
+            }
+        #endif
         let bundle = Bundle.main
         let setup = BackendSetup(
             identity: identity,
@@ -106,7 +108,7 @@ final class AppSession {
             llamaServer: bundle.url(forAuxiliaryExecutable: "llama-server-aarch64-apple-darwin")?.path,
             mcpCommand: bundle.executablePath
         )
-        .usingDataFolder(Self.folderArgument("--data"))
+        .usingDataFolder(Self.dataFolder)
         do {
             let client = try await LocalClient.start(config: setup, platform: platform)
             notificationDelegate.deliver { client.answerNotification($0) }
@@ -134,34 +136,45 @@ final class AppSession {
         }
     }
 
-    /// The real backend on `folder` (made if missing, kept across relaunches), sealing keys under a test Keychain item,
-    /// with no Apple services: what UI tests drive. Providers under test point at a local stub server.
-    private func startOnTestFolder(_ folder: URL) async {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var setup = BackendSetup(
-            identity: identity, resources: Bundle.main.resourceURL?.appending(path: "resources").path ?? "",
-            llamaServer: nil, mcpCommand: nil
-        )
-        .usingDataFolder(folder)
-        setup.keychainService = identity.displayName + " Test Storage"
-        setup.keychainAccount = identity.displayName + " Tests"
-        do {
-            let client = try await LocalClient.start(config: setup, platform: PlatformServices())
-            state = .ready(ShellViewModel(client: client, appName: identity.displayName))
-        } catch let error as ClientError {
-            state = .failed(error)
-        } catch {
-            state = .failed(ClientError(code: .internal, detail: String(describing: error)))
-        }
+    /// The data folder `--data <folder>` names, in Debug builds; nil (the app's own) in Release.
+    private static var dataFolder: URL? {
+        #if DEBUG
+            folderArgument("--data")
+        #else
+            nil
+        #endif
     }
 
-    /// `--data <folder>` (another data folder: development, or a copy of the data while another build has the real one
-    /// open) and `--backend-temp <folder>`.
-    private static func folderArgument(_ name: String) -> URL? {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
-        return URL(filePath: (arguments[index + 1] as NSString).expandingTildeInPath, directoryHint: .isDirectory)
-    }
+    #if DEBUG
+        /// The real backend on `folder` (made if missing, kept across relaunches), sealing keys under a test Keychain item,
+        /// with no Apple services: what UI tests drive. Providers under test point at a local stub server.
+        private func startOnTestFolder(_ folder: URL) async {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var setup = BackendSetup(
+                identity: identity, resources: Bundle.main.resourceURL?.appending(path: "resources").path ?? "",
+                llamaServer: nil, mcpCommand: nil
+            )
+            .usingDataFolder(folder)
+            setup.keychainService = identity.displayName + " Test Storage"
+            setup.keychainAccount = identity.displayName + " Tests"
+            do {
+                let client = try await LocalClient.start(config: setup, platform: PlatformServices())
+                state = .ready(ShellViewModel(client: client, appName: identity.displayName))
+            } catch let error as ClientError {
+                state = .failed(error)
+            } catch {
+                state = .failed(ClientError(code: .internal, detail: String(describing: error)))
+            }
+        }
+
+        /// `--data <folder>` (another data folder: development, or a copy of the data while another build has the real one
+        /// open) and `--backend-temp <folder>`.
+        private static func folderArgument(_ name: String) -> URL? {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+            return URL(filePath: (arguments[index + 1] as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+        }
+    #endif
 
     func shutdown() async {
         await shell?.finishWrites()

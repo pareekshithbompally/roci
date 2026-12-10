@@ -66,6 +66,13 @@
           "text": "Apache-2.0"
         },
         {
+          "name": "pulldown-cmark",
+          "license": "MIT",
+          "url": "https://github.com/pulldown-cmark/pulldown-cmark",
+          "copyright": "Copyright 2015 Google Inc. All rights reserved.",
+          "text": "MIT"
+        },
+        {
           "name": "highlight.js",
           "license": "BSD-3-Clause",
           "url": "https://github.com/highlightjs/highlight.js",
@@ -83,6 +90,20 @@
           "license": "MIT",
           "url": "https://github.com/ggml-org/llama.cpp",
           "copyright": "Copyright (c) 2023-2026 The ggml authors",
+          "text": "MIT"
+        },
+        {
+          "name": "cpp-httplib (in llama-server)",
+          "license": "MIT",
+          "url": "https://github.com/yhirose/cpp-httplib",
+          "copyright": "Copyright (c) 2017 yhirose",
+          "text": "MIT"
+        },
+        {
+          "name": "JSON for Modern C++ (in llama-server)",
+          "license": "MIT",
+          "url": "https://github.com/nlohmann/json",
+          "copyright": "Copyright (c) 2013-2025 Niels Lohmann",
           "text": "MIT"
         },
         {
@@ -207,6 +228,27 @@
           "name": "Serde",
           "license": "MIT OR Apache-2.0 (used under MIT)",
           "url": "https://github.com/serde-rs/serde",
+          "text": "MIT"
+        },
+        {
+          "name": "regex",
+          "license": "MIT OR Apache-2.0 (used under MIT)",
+          "url": "https://github.com/rust-lang/regex",
+          "copyright": "Copyright (c) 2014 The Rust Project Developers",
+          "text": "MIT"
+        },
+        {
+          "name": "RustCrypto (aes-gcm, sha2)",
+          "license": "MIT OR Apache-2.0 (used under MIT)",
+          "url": "https://github.com/RustCrypto",
+          "copyright": "Copyright (c) 2019 The RustCrypto Project Developers",
+          "text": "MIT"
+        },
+        {
+          "name": "uuid",
+          "license": "MIT OR Apache-2.0 (used under MIT)",
+          "url": "https://github.com/uuid-rs/uuid",
+          "copyright": "Copyright (c) 2014 The Rust Project Developers",
           "text": "MIT"
         }
       ]

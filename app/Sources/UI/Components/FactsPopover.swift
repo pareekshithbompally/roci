@@ -39,7 +39,7 @@ extension View {
     /// Read-only figures in a native popover (a reply's details, the context window): the design system's one popover,
     /// as figures in a menu read as disabled commands.
     public func factsPopover(isPresented: Binding<Bool>, sections: [FactSection]) -> some View {
-        popover(isPresented: isPresented, arrowEdge: .top) { FactsPanel(sections: sections) }
+        anchoredPopover(isPresented: isPresented, arrowEdge: .top) { FactsPanel(sections: sections) }
     }
 }
 

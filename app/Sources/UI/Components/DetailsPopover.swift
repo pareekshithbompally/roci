@@ -69,7 +69,7 @@ extension View {
     public func detailsPopover<Details: View>(
         isPresented: Binding<Bool>, arrowEdge: Edge = .trailing, @ViewBuilder details: @escaping () -> Details
     ) -> some View {
-        popover(isPresented: isPresented, arrowEdge: arrowEdge, content: details)
+        anchoredPopover(isPresented: isPresented, arrowEdge: arrowEdge, panel: details)
     }
 }
 

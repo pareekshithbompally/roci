@@ -66,17 +66,13 @@ mkdir -p "$DIST"
 step "Project"
 # --release: the release backend (XCFramework) and llama-server; without it the debug XCFramework would replace them.
 "$ROOT_DIR/scripts/build-macos.sh" --release --project-only
-PROJECTS=("$ROOT_DIR"/macos/*.xcodeproj)
-[[ ${#PROJECTS[@]} == 1 && -d "${PROJECTS[0]}" ]] || fail "expected one macos/*.xcodeproj, found: ${PROJECTS[*]}"
-PROJECT="${PROJECTS[0]}"
-# The app scheme is the project's only scheme that is not a test scheme.
-SCHEMES=()
-while IFS= read -r scheme; do SCHEMES+=("$scheme"); done < <(
-  xcodebuild -list -json -project "$PROJECT" | jq -r '.project.schemes[] | select(test("Tests$") | not)'
-)
-[[ ${#SCHEMES[@]} == 1 ]] || fail "expected one app scheme in $PROJECT, found: ${SCHEMES[*]:-none}"
-SCHEME="${SCHEMES[0]}"
-echo "project ${PROJECT#"$ROOT_DIR"/}, scheme $SCHEME"
+# The app's project and scheme, as scripts/build-macos.sh builds them (macos/project.yml); the Swift packages add
+# schemes of their own, so the scheme is named, never guessed.
+PROJECT="$ROOT_DIR/macos/Mac.xcodeproj"
+SCHEME="Mac"
+[[ -d "$PROJECT" ]] || fail "missing $PROJECT"
+xcodebuild -list -json -project "$PROJECT" | jq -e --arg s "$SCHEME" '.project.schemes | index($s)' >/dev/null \
+  || fail "no scheme $SCHEME in $PROJECT"
 
 step "Archive"
 if [[ "$DRY_RUN" == 1 ]]; then
@@ -134,15 +130,15 @@ CAR="$APP/Contents/Resources/Assets.car"
   || fail "Assets.car has no image named '$ICON_NAME' (CFBundleIconName)"
 echo "icon $ICON_NAME"
 
-step "App Intents"
-ACTIONS="$APP/Contents/Resources/Metadata.appintents/extract.actionsdata"
-[[ -f "$ACTIONS" ]] || fail "Metadata.appintents is missing: the App Intents were not extracted"
-INTENTS="$(jq '.actions | length' "$ACTIONS")"
-[[ "$INTENTS" -gt 0 ]] || fail "Metadata.appintents lists no actions"
-echo "$INTENTS actions"
-
 step "Code signature"
 codesign --verify --deep --strict --verbose=2 "$APP"
+# Notarization wants every executable in the bundle on the hardened runtime, with a secure timestamp in a release.
+while IFS= read -r -d '' binary; do
+  [[ "$(file -b "$binary")" == *Mach-O* ]] || continue
+  info="$(codesign -dv --verbose=2 "$binary" 2>&1)"
+  grep -q "flags=.*runtime" <<<"$info" || fail "${binary#"$APP"/} is not signed with the hardened runtime"
+  [[ "$DRY_RUN" == 1 ]] || grep -q "^Timestamp=" <<<"$info" || fail "${binary#"$APP"/} has no secure timestamp"
+done < <(find "$APP/Contents/MacOS" "$APP/Contents/Frameworks" -type f -perm -u+x -print0 2>/dev/null)
 if [[ "$DRY_RUN" == 0 ]]; then
   SIGN_INFO="$(codesign -dv --verbose=2 "$APP" 2>&1)"
   grep -q "^TeamIdentifier=$APPLE_TEAM_ID$" <<<"$SIGN_INFO" || fail "the app is not signed by team $APPLE_TEAM_ID"

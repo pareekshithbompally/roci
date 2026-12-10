@@ -1,5 +1,9 @@
 # Dependencies and build output
 /target
+/target-*/
+DerivedData/
+*.xcarchive
+*.dmg
 # Built by scripts/build-xcframework.sh (generated, never edited)
 app/Sources/FFI/*.xcframework
 app/Sources/Bindings/*.swift
@@ -7,9 +11,6 @@ app/Sources/Bindings/*.swift
 macos/*.xcodeproj
 app/.build
 app/.swiftpm
-# The old web app, kept for reference only (legacy/web)
-node_modules
-dist
 *.local
 
 # Logs

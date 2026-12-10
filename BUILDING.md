@@ -6,6 +6,7 @@
 - Xcode 27 (selected with `xcode-select`): the Swift runtime and the Apple frameworks the backend links.
 - Rust through rustup. The repo pins its toolchain in `rust-toolchain.toml`; rustup installs it on the first build.
 - CMake (`brew install cmake`): llama.cpp and transcribe.cpp build with it.
+- XcodeGen and SwiftLint (`brew install xcodegen swiftlint`): the Mac app's project and its design checks.
 
 ## The Rust backend
 
@@ -39,4 +40,11 @@ server.
 
 ## The Mac app
 
-Phase 2. The previous app's Swift and web sources are in `legacy/` for reference only; they are not built.
+```sh
+scripts/build-macos.sh            # Debug app on the backend's debug build
+scripts/build-macos.sh --release  # Release app on the backend's release build
+open target/xcode/Build/Products/Debug/Roci.app
+```
+
+It builds the backend's XCFramework and bindings and llama-server, checks the design rules, generates
+`macos/Mac.xcodeproj` from `macos/project.yml` and builds the app, signed to run locally. Releases: `docs/release.md`.
