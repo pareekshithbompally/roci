@@ -129,11 +129,16 @@ public struct WeekGrid<Detail: View>: View {
                 }
                 .frame(height: Layout.weekHour * CGFloat(WeekGridLayout.hoursInDay))
             }
-            .onAppear {
-                let hour = calendar.component(.hour, from: Date())
-                scroll.scrollTo(max(hour - 1, 0), anchor: .top)
-            }
+            .onAppear { scroll.scrollTo(openingHour, anchor: .top) }
         }
+    }
+
+    /// The hour it opens on: just before now when today is shown, else just before the first timed event.
+    private var openingHour: Int {
+        let now = Date()
+        let showsToday = days.contains { calendar.isDate($0, inSameDayAs: now) }
+        let start = showsToday ? now : items.filter { !$0.isAllDay }.map(\.start).min()
+        return max((start.map { calendar.component(.hour, from: $0) } ?? 0) - 1, 0)
     }
 
     /// Each hour's label and line; each row is a scroll target by its hour.
@@ -323,7 +328,8 @@ enum WeekGridLayout {
 #Preview("Week grid", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
     @Previewable @State var selection: String?
     let calendar = Calendar.current
-    let monday = calendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+    let fixed = calendar.date(from: DateComponents(year: 2026, month: 1, day: 5)) ?? .distantPast
+    let monday = calendar.dateInterval(of: .weekOfYear, for: fixed)?.start ?? fixed
     let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: monday) }
     let at = { (day: Int, hour: Double) in days[day].addingTimeInterval(hour * 60 * 60) }
     WeekGrid(
