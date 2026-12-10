@@ -1,7 +1,8 @@
 # Releasing the Mac app
 
 A release is a `v*` tag pushed by the repo owner. `.github/workflows/release.yml` builds the app, signs it with the
-Developer ID, notarizes it and publishes one file on the release page: `<name>-<version>.dmg`, notarized and stapled.
+Developer ID and notarizes it into one file, `<name>-<version>.dmg`, notarized and stapled, which it keeps as the run's
+download for 7 days. The owner then publishes it from their Mac, so the release is theirs, not a bot's.
 There is no in-app updater: install a new version from its DMG over the old app (same path and bundle ID, so the data
 stays).
 
@@ -15,7 +16,13 @@ stays).
    ```
    A tag that doesn't match the version stops the run before it builds.
 3. `gh run watch`. If it fails, fix the cause and re-run the job from Actions.
-4. Download the DMG from the release page, open it, drag the app to Applications.
+4. Publish it, as yourself, from the repo folder:
+   ```sh
+   RUN=$(gh run list --workflow release.yml --branch v2.0.0 --limit 1 --json databaseId --jq '.[0].databaseId')
+   gh run download "$RUN" --name dmg --dir /tmp/roci-release
+   gh release create v2.0.0 /tmp/roci-release/*.dmg --verify-tag --title "Roci v2.0.0" --generate-notes
+   ```
+5. Open the DMG, drag the app to Applications.
 
 ## What the workflow runs
 
@@ -25,8 +32,8 @@ stays).
 | Runner | GitHub-hosted `xcode-27` (Apple silicon); the newest release Xcode on it, 26 or later. |
 | Build | Rust from `rust-toolchain.toml`, pinned XcodeGen, `scripts/build-llama-server.sh`, `scripts/build-xcframework.sh --release`. |
 | Signing | The Developer ID certificate in a temporary keychain, deleted at the end. |
-| `scripts/release-macos.sh` | Archive and Developer ID export (`macos/ExportOptions.plist`); checks bundle ID, name, version, minimum macOS, icon, App Intents and the signature; the DMG; notarization; staple. |
-| Release | `gh release create` with the DMG and generated notes. |
+| `scripts/release-macos.sh` | Archive and Developer ID export (`macos/ExportOptions.plist`); checks bundle ID, name, version, minimum macOS, icon and the signature (every executable on the hardened runtime); the DMG; notarization; staple. |
+| Hand-over | The DMG as the run's download (`actions/upload-artifact`, kept 7 days). The job can only read the repo; it creates no release. |
 
 Try it on a Mac without signing:
 
