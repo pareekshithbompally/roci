@@ -58,7 +58,7 @@ private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
             Group {
                 if let id = open, let item = items.first(where: { $0.id == id }) {
                     VStack(spacing: 0) {
-                        bar(item.barTitle)
+                        bar(item)
                         Divider()
                         panel(id).frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -89,14 +89,15 @@ private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
         }
     }
 
-    private func bar(_ barTitle: String) -> some View {
+    private func bar(_ item: FloatingItem<ID>) -> some View {
         HStack(spacing: Spacing.xSmall) {
-            Text(barTitle)
+            Text(item.barTitle)
                 .font(Typography.section)
                 .foregroundStyle(Palette.primaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let action = item.barAction { IconButton(action.systemImage, help: action.help, action: action.action) }
             IconButton("chevron.down", help: closeLabel) { open = nil }
         }
         // The title on the panel's gutter, as what it holds; ⌄ nearer the edge, its control's own inset making up the rest.
@@ -118,14 +119,14 @@ extension View {
 
     /// Floats `FloatingAction` at the page's bottom right; it opens `panel` as a corner panel titled `barTitle`.
     public func floatingPanel<Panel: View>(
-        _ title: String, glyph: Glyph, isPresented: Binding<Bool>, barTitle: String, closeLabel: String,
-        @ViewBuilder panel: () -> Panel
+        _ title: String, glyph: Glyph, isPresented: Binding<Bool>, barTitle: String, barAction: PanelBarAction? = nil,
+        closeLabel: String, @ViewBuilder panel: () -> Panel
     ) -> some View {
         let content = panel()
         return modifier(
             FloatingPanels(
                 title: title, glyph: glyph,
-                items: [FloatingItem(true, title: title, glyph: glyph, barTitle: barTitle)],
+                items: [FloatingItem(true, title: title, glyph: glyph, barTitle: barTitle, barAction: barAction)],
                 open: Binding(
                     get: { isPresented.wrappedValue ? true : nil }, set: { isPresented.wrappedValue = $0 != nil }),
                 closeLabel: closeLabel, panel: { _ in content }))

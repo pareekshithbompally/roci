@@ -12,8 +12,7 @@ public struct DestinationPage<Content: View>: View {
     private let content: Content
     @Environment(\.widthClass) private var widthClass
 
-    /// `failure`: the screen's last failed action, over its content; while `isLoading` the content waits as
-    /// placeholder rows; `paging` loads the next page as the end comes near (`PhasedList` draws its rows).
+    /// `failure` over the content; `isLoading` shows the loading indicator; `paging` loads more near the end.
     public init(
         width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false, paging: Paging? = nil,
         @ViewBuilder content: () -> Content
@@ -37,11 +36,7 @@ public struct DestinationPage<Content: View>: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.hairline, pinnedViews: .sectionHeaders) {
                 if let failure { FailureNote(failure) }
-                if isLoading {
-                    VStack(spacing: .zero) { PlaceholderRows() }
-                } else {
-                    content
-                }
+                if !isLoading { content }
             }
             .frame(maxWidth: maxWidth, alignment: .leading)
             .padding(width == .full ? [.horizontal, .bottom] : .all, widthClass.gutter)
@@ -49,7 +44,8 @@ public struct DestinationPage<Content: View>: View {
             .frame(maxWidth: .infinity)
         }
         .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})
-        .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
+        .scrollEdgeFade()
+        .overlay { if isLoading { LoadingIndicator() } }
     }
 }
 

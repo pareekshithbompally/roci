@@ -161,7 +161,7 @@ extension DictationsViewModel.Entry {
 
     init(hit: TextHit, dictation: Dictation?) {
         self.init(
-            id: hit.id, text: hit.excerpt, ranges: hit.ranges.map { $0.start..<$0.end }, at: hit.at,
+            id: hit.id, text: hit.excerpt, ranges: hit.ranges.map(\.bytes), at: hit.at,
             dictation: dictation)
     }
 }

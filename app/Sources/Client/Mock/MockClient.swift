@@ -143,6 +143,22 @@ public final class MockClient: BackendClient {
 
     // MARK: Chat
 
+    /// The chat cut back before its last question, then that question asked again, as the backend answers it in place.
+    public func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply {
+        let question = store.withLock { state -> ChatMessage? in
+            guard var chat = state.chats[sessionId], let asked = chat.messages.lastIndex(where: { $0.role == "user" })
+            else { return nil }
+            let question = chat.messages[asked]
+            chat.messages.removeSubrange(asked...)
+            state.chats[sessionId] = chat
+            return question
+        }
+        guard let question else { throw ClientError(code: .invalidInput, detail: "no question to answer again") }
+        return try await streamChat(
+            ChatInput(
+                sessionId: sessionId, text: question.text, mentionedMeetingIds: [], reasoningEffort: reasoningEffort))
+    }
+
     public func streamChat(_ input: ChatInput) async throws -> ChatReply {
         try enter()
         let sessionId = input.sessionId ?? UUID().uuidString
@@ -1442,6 +1458,9 @@ public final class MockClient: BackendClient {
             case .setRefineSearch(let on):
                 state.general.refineSearch = on
                 return .refineSearch
+            case .setOnboarded(let done):
+                state.general.onboarded = done
+                return .onboarding
             }
         }
         send(.settingChanged(key))
@@ -1553,6 +1572,24 @@ public final class MockClient: BackendClient {
     public func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote? {
         try enter()
         return nil
+    }
+
+    /// The mock's find: each turn holding the query, any case, as one range over its first occurrence.
+    public func findInMeeting(id: String, query: String) async throws -> MeetingMatches {
+        let meeting = try await getMeeting(id: id)
+        let turns = meeting.turns.map { turn -> [TextRange] in
+            guard !query.isEmpty, let range = turn.text.range(of: query, options: .caseInsensitive) else { return [] }
+            let start = turn.text.utf8.distance(from: turn.text.startIndex, to: range.lowerBound)
+            return [TextRange(start: start, end: start + turn.text[range].utf8.count)]
+        }
+        return MeetingMatches(turns: turns)
+    }
+
+    /// The mock's export: the meeting's title and transcript text, whatever the format.
+    public func exportMeeting(id: String, format: MeetingExport.Format, part: MeetingExport.Part) async throws -> String
+    {
+        let meeting = try await getMeeting(id: id)
+        return ([meeting.title] + meeting.turns.map(\.text)).joined(separator: "\n\n")
     }
 
     public func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws {

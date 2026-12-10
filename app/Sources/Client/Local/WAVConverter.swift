@@ -3,14 +3,23 @@ import Foundation
 
 /// Converts audio the backend can't read (it decodes WAV only) to 16-bit PCM WAV, keeping its rate and channels.
 enum WAVConverter {
+    /// The recordings an import also takes, converted first (formats AVFoundation reads).
+    static let convertibleExtensions = ["mp3", "m4a", "aac", "flac", "caf", "aif", "aiff"]
+
     /// Whether `url` already is WAV.
     static func isWAV(_ url: URL) -> Bool {
         ["wav", "wave"].contains(url.pathExtension.lowercased())
     }
 
-    /// Writes `source` as WAV to `destination`, reading and writing in chunks. Throws when it isn't audio
-    /// AVFoundation can read.
-    static func convert(_ source: URL, to destination: URL) throws {
+    /// `source` as a WAV in the temporary folder, for the caller to remove; throws when AVFoundation can't read it.
+    static func convertToTemporaryWAV(_ source: URL) throws -> URL {
+        let destination = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
+        try convert(source, to: destination)
+        return destination
+    }
+
+    /// Writes `source` as WAV to `destination`, reading and writing in chunks.
+    private static func convert(_ source: URL, to destination: URL) throws {
         let input = try AVAudioFile(forReading: source)
         let format = input.processingFormat
         let settings: [String: Any] = [

@@ -1,12 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// Content whose data may not have arrived (docs/design-system.md §6, Loading):
-    /// - loading: its real layout as Apple's placeholder redaction, no control values, not interactive;
-    /// - loaded: the content, built with its data, crossfading over the placeholders once (`Motion.standard`, instant
-    ///   under Reduce Motion). The two are separate layers, so nothing inside the content animates from a default to
-    ///   its value;
-    /// - reloaded later: the content stays and its values change in place with no animation.
+    /// Content whose data may not have arrived: the loading indicator until it has, then the content fading in once.
     public func loading(_ isLoading: Bool) -> some View {
         modifier(LoadingModifier(isLoading: isLoading))
     }
@@ -16,44 +11,45 @@ private struct LoadingModifier: ViewModifier {
     let isLoading: Bool
 
     func body(content: Content) -> some View {
-        // Each layer is one view (its own stack), so content of several rows never draws them on top of each other.
-        ZStack(alignment: .topLeading) {
+        ZStack {
             if isLoading {
-                layer(content)
-                    .redacted(reason: .placeholder)
-                    .disabled(true)
-                    .accessibilityHidden(true)
-                    .transition(.opacity)
+                // As tall as the scroll view it loads in, so the spinner sits in the middle of what shows.
+                LoadingIndicator().containerRelativeFrame(.vertical).transition(.opacity)
             } else {
-                layer(content).transition(.opacity)
+                VStack(alignment: .leading, spacing: 0) { content }.transition(.opacity)
             }
         }
         .motion(Motion.standard, value: isLoading)
     }
+}
 
-    private func layer(_ content: Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) { content }
+/// What a first load shows: nothing for `Motion.loadingDelay`, then a small spinner in the middle of its space.
+public struct LoadingIndicator: View {
+    @State private var isShown = false
+
+    public init() {}
+
+    public var body: some View {
+        ZStack {
+            if isShown { ProgressView().controlSize(.small).transition(.opacity) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .motion(Motion.standard, value: isShown)
+        .task {
+            try? await Task.sleep(for: Motion.loadingDelay)
+            isShown = true
+        }
+        .accessibilityLabel(Text("Loading"))
     }
 }
 
-/// Settings rows standing in for a list that is loading (providers, servers): the shape of a row, redacted.
-public struct SettingsPlaceholderRows: View {
-    private let count: Int
-
-    public init(count: Int = 2) {
-        self.count = count
-    }
+/// A settings list that is loading (providers, servers): one row's height holding the loading indicator.
+public struct SettingsLoadingRow: View {
+    public init() {}
 
     public var body: some View {
-        ForEach(0..<count, id: \.self) { _ in
-            SettingsRow(Self.sample, glyph: .symbol("circle")) { Text(Self.sample) }
-        }
-        .redacted(reason: .placeholder)
-        .accessibilityLabel(Text("Loading"))
+        LoadingIndicator().frame(minHeight: Control.settingsRow)
     }
-
-    /// The text the bars take their shape from; never shown.
-    private static let sample = "Placeholder"
 }
 
 #Preview("Loading", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewShort)) {
@@ -62,7 +58,7 @@ public struct SettingsPlaceholderRows: View {
             SettingsRow("Show tool activity") { Toggle("", isOn: .constant(true)).settingsSwitch() }
         }
         .loading(true)
-        SettingsSection("A list loading") { SettingsPlaceholderRows() }
+        SettingsSection("A list loading") { SettingsLoadingRow() }
     }
     .padding(Spacing.large)
     .background(Palette.page)

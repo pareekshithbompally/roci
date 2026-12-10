@@ -28,6 +28,23 @@ enum KnowledgeCopy {
     public static let askPlaceholder = String(localized: "Ask about this document")
     static let closeAsk = String(localized: "Close")
     static let notSearched = String(localized: "Not searched")
+    static func indexingPictures(_ file: KnowledgeFile) -> String {
+        String(localized: "Indexing pictures \(file.picturesDone) of \(file.picturesTotal)")
+    }
+
+    /// Searching a file's pages as pictures: the add sheet and the document's switch.
+    static let addTitle = String(localized: "Add to Knowledge")
+    static let addAction = String(localized: "Add")
+    static let pictures = String(localized: "Search pages as pictures")
+    static func picturesFootnote(_ estimate: Duration) -> String {
+        let time = estimate.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1))
+        return String(localized: "Also finds charts, diagrams and scans. About \(time) of background work.")
+    }
+    static let picturesOn = String(localized: "Stop searching pages as pictures")
+    static let picturesOff = String(localized: "Search pages as pictures")
+    static func pageCount(_ pages: Int) -> String {
+        String(AttributedString(localized: "^[\(pages) page](inflect: true)").characters)
+    }
 
     static let scopeLabel = String(localized: "Show")
     static let loadFailed = String(localized: "Couldn’t load Knowledge.")

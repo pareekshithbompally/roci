@@ -2,9 +2,15 @@ import SwiftUI
 
 /// The Format commands as menu items, in groups, Text Color after the first; on only while notes are being written.
 public struct MarkdownCommandItems: View {
-    @FocusedValue(\.notesDocument) private var document
+    @FocusedValue(\.notesDocument) private var focused
+    /// The notes these items act on when the menu is the editor's own (its toolbar's Aa); else the focused notes.
+    private let owner: String?
 
-    public init() {}
+    public init(document: String? = nil) {
+        owner = document
+    }
+
+    private var document: String? { owner ?? focused }
 
     public var body: some View {
         ForEach(Array(MarkdownCommand.groups.enumerated()), id: \.offset) { index, group in
@@ -25,7 +31,8 @@ public struct MarkdownCommandItems: View {
         Button(command.title, systemImage: command.systemImage) {
             if let document { command.perform(in: document) }
         }
-        .keyboardShortcut(command.shortcut)
+        // The app's Format menu owns the shortcuts; the editor's own Aa copy leaves them out so they never clash.
+        .keyboardShortcut(owner == nil ? command.shortcut : nil)
     }
 }
 

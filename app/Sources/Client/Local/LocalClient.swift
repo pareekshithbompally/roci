@@ -66,7 +66,18 @@ public final class LocalClient: BackendClient {
     // MARK: Chat
 
     @concurrent public func streamChat(_ input: ChatInput) async throws -> ChatReply {
-        let stream = try await ClientError.mapping { try await backend.streamChat(input: input.bindings) }
+        Self.reply(try await ClientError.mapping { try await backend.streamChat(input: input.bindings) })
+    }
+
+    @concurrent public func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply {
+        Self.reply(
+            try await ClientError.mapping {
+                try await backend.retryReply(sessionId: sessionId, reasoningEffort: reasoningEffort.bindings)
+            })
+    }
+
+    /// Rust's reply stream as the app reads it: its ids, its events, and Stop.
+    private static func reply(_ stream: Bindings.ChatStream) -> ChatReply {
         let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
             let task = Task {
                 while let event = await stream.next() {
@@ -151,8 +162,23 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.saveMeeting(input: input.bindings) }
     }
 
+    /// Imports a meeting; a recording that isn't WAV is converted first (the backend copies it in before returning).
     @concurrent public func importMeeting(_ input: ImportInput) async throws -> String {
-        try await ClientError.mapping { try await backend.importMeeting(input: input.bindings) }
+        var input = input
+        let converted = try input.audioPath.map { URL(filePath: $0) }.flatMap(Self.convertedIfNeeded)
+        defer { converted.map { try? FileManager.default.removeItem(at: $0) } }
+        if let converted { input.audioPath = converted.path }
+        return try await ClientError.mapping { try await backend.importMeeting(input: input.bindings) }
+    }
+
+    /// A temporary WAV of `source` when it isn't WAV already; audio AVFoundation can't read is invalid input.
+    private static func convertedIfNeeded(_ source: URL) throws(ClientError) -> URL? {
+        guard !WAVConverter.isWAV(source) else { return nil }
+        do {
+            return try WAVConverter.convertToTemporaryWAV(source)
+        } catch {
+            throw ClientError(code: .invalidInput, detail: String(localized: "This audio can’t be read."))
+        }
     }
 
     @concurrent public func renameMeeting(id: String, title: String) async throws {
@@ -797,6 +823,19 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func importRemindersSent(_ todoIds: [String]) async throws {
         try await ClientError.mapping { try await backend.importRemindersSent(todoIds: todoIds) }
+    }
+
+    @concurrent public func findInMeeting(id: String, query: String) async throws -> MeetingMatches {
+        try await ClientError.mapping { MeetingMatches(try await backend.findInMeeting(id: id, query: query)) }
+    }
+
+    @concurrent public func exportMeeting(
+        id: String, format: MeetingExport.Format, part: MeetingExport.Part
+    ) async throws -> String {
+        try await ClientError.mapping {
+            try await backend.exportMeeting(
+                id: id, headings: NoteHeadings.standard.bindings, format: format.bindings, part: part.bindings)
+        }
     }
 
     @concurrent public func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote? {

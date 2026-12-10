@@ -191,7 +191,7 @@ pub(crate) fn to_apple_error(error: &ProviderError) -> Option<Error> {
     Some(match code {
         "context-window" => Error::ContextTooLong(message),
         "unavailable" => Error::Core(roci_core::Error::Unavailable(message)),
-        _ => Error::Provider(message),
+        _ => super::unexplained(&message),
     })
 }
 

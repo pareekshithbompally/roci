@@ -5,7 +5,8 @@ extension AttachOptions {
     init(_ value: Bindings.AttachOptions) {
         self.init(
             items: value.kinds.map { Item(kind: Kind($0.kind), extensions: $0.extensions) }, canLookUp: value.canLookUp,
-            takesImages: value.takesImages, maxFiles: Int(value.maxFiles), importAudio: value.importAudio,
+            takesImages: value.takesImages, maxFiles: Int(value.maxFiles),
+            importAudio: value.importAudio + WAVConverter.convertibleExtensions,
             importTranscript: value.importTranscript)
     }
 }

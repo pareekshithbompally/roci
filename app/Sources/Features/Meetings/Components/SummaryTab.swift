@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// What the AI wrote (design-system §7, Meeting page): the overview, then each section headed in a quiet card.
+/// What the AI wrote (design-system §7, Meeting page): the overview, then each section as a heading over its bullets.
 struct SummaryTab: View {
     let summary: MeetingSummary
     let todos: TodosViewModel
@@ -28,10 +28,10 @@ struct SummaryTab: View {
     @ViewBuilder private func items(_ title: String, systemImage: String, _ items: [String]) -> some View {
         if !items.isEmpty {
             section(title, systemImage: systemImage, count: items.count) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    if index > 0 { Divider() }
-                    MarkdownView(item)
-                }
+                // One bullet per item: an item's own line breaks fold into it, so it never splits into more blocks.
+                MarkdownView(
+                    items.map { "- \($0.split(whereSeparator: \.isNewline).joined(separator: " "))" }.joined(
+                        separator: "\n"))
             }
         }
     }
@@ -66,7 +66,7 @@ struct SummaryTab: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             SectionHeading(title, systemImage: systemImage, count: count)
-            ContentCard { content() }
+            content()
         }
     }
 }

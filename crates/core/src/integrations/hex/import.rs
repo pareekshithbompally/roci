@@ -102,6 +102,7 @@ pub async fn keep_hex_notes(store: &Store, detail: &HexMeetingDetail) -> Result<
         next_steps: Vec::new(),
         enhanced_notes: None,
         filled_notes: Vec::new(),
+        chapters: detail.chapters.clone(),
     };
     meetings::save_summary(
         store,
@@ -147,6 +148,7 @@ mod tests {
                 summary: summary.into(),
             }),
             entries: vec![entry("microphone", 0, "Ship Friday?"), entry("system", 1_000, "Yes.")],
+            chapters: Vec::new(),
         }
     }
 

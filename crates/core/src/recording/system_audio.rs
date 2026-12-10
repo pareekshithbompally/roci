@@ -47,8 +47,7 @@ pub(super) fn open_system_audio(sink: &PacketSink) -> Result<Box<dyn LiveSource>
     let screen_permitted = is_screen_recording_permitted();
     let prefer_tap = match authorization {
         SystemAudioAuthorization::Granted | SystemAudioAuthorization::Unknown => true,
-        // Undecided: the Mac app shows the System Audio Recording prompt; until it is answered, Screen Recording
-        // (when allowed) records instead.
+        // Undecided: the tap makes macOS ask; with Screen Recording already allowed, that records instead.
         SystemAudioAuthorization::NotDetermined => !screen_permitted,
         SystemAudioAuthorization::Denied => false,
     };

@@ -2,9 +2,10 @@
 
 A release is a `v*` tag pushed by the repo owner. `.github/workflows/release.yml` builds the app, signs it with the
 Developer ID and notarizes it into one file, `<name>-<version>.dmg`, notarized and stapled, which it keeps as the run's
-download for 7 days. The owner then publishes it from their Mac, so the release is theirs, not a bot's.
-There is no in-app updater: install a new version from its DMG over the old app (same path and bundle ID, so the data
-stays).
+download for 7 days, with its update feed (`appcast.xml`, signed by Sparkle's EdDSA key). The owner then publishes
+both from their Mac, so the release is theirs, not a bot's. The app updates itself with Sparkle from the latest
+release's `appcast.xml` (Check for Updates… in the app menu and the menu bar item); 2.0.1 and earlier have no updater
+and install 2.0.2 from its DMG once.
 
 ## Cut a release
 
@@ -20,7 +21,7 @@ stays).
    ```sh
    RUN=$(gh run list --workflow release.yml --branch v2.0.0 --limit 1 --json databaseId --jq '.[0].databaseId')
    gh run download "$RUN" --name dmg --dir /tmp/roci-release
-   gh release create v2.0.0 /tmp/roci-release/*.dmg --verify-tag --title "Roci v2.0.0" --generate-notes
+   gh release create v2.0.0 /tmp/roci-release/*.dmg /tmp/roci-release/appcast.xml --verify-tag --title "Roci v2.0.0" --generate-notes
    ```
 5. Open the DMG, drag the app to Applications.
 
@@ -56,6 +57,7 @@ The DMG lands in `target/release-macos/dist/`, signed to run locally and not not
 | `APPLE_API_KEY` | App Store Connect API key ID (notarytool `--key-id`) |
 | `APPLE_API_ISSUER` | Its issuer ID (`--issuer`) |
 | `APPLE_API_KEY_P8_BASE64` | The key's `.p8`, base64 (`--key`) |
+| `SPARKLE_PRIVATE_KEY` | Sparkle's EdDSA private key (`generate_keys -x`), signs the DMG in `appcast.xml`; its public key is `sparkle_public_key` in `Cargo.toml` |
 
 The Tauri updater secrets (`TAURI_SIGNING_PRIVATE_KEY`, `…_PASSWORD`) are no longer read; delete them with
 `gh secret delete`.

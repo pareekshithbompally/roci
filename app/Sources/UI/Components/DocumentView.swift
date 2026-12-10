@@ -71,7 +71,7 @@ private struct TextReader: View {
                         .padding(Layout.sectionGap)
                         .frame(maxWidth: .infinity)
                 }
-                .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
+                .scrollEdgeFade()
             }
         }
         .task(id: url) { text = await Self.read(url) }

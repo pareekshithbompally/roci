@@ -95,6 +95,8 @@ pub struct GeneralSettings {
     pub job_processing: JobProcessing,
     /// Document search reorders its passages with the reranker (Refine results): one more model, a little slower.
     pub refine_search: bool,
+    /// The first-run setup was finished or skipped (`onboarding.completed`).
+    pub onboarded: bool,
 }
 
 impl GeneralSettings {
@@ -114,6 +116,8 @@ pub enum GeneralChange {
     /// 1 runs imports one at a time; 2…5 in parallel.
     SetImportsAtOnce(u32),
     SetRefineSearch(bool),
+    /// First-run setup finished or skipped (false runs it again).
+    SetOnboarded(bool),
 }
 
 impl GeneralChange {
@@ -122,6 +126,7 @@ impl GeneralChange {
             GeneralChange::SetHideToolCalls(on) => vec![Patch::set(SettingKey::HideToolCalls, on)],
             GeneralChange::SetShowModelAvatars(on) => vec![Patch::set(SettingKey::ShowModelAvatars, on)],
             GeneralChange::SetRefineSearch(on) => vec![Patch::set(SettingKey::RefineSearch, on)],
+            GeneralChange::SetOnboarded(done) => vec![Patch::set_at(SettingKey::Onboarding, &["completed"], done)],
             GeneralChange::SetCaptureSource(source) => {
                 vec![Patch::set(
                     SettingKey::DefaultAudioSource,
@@ -162,6 +167,7 @@ pub fn read_general(settings: &SettingValues) -> GeneralSettings {
         transcribe: Transcribe::from_switches(flag(SettingKey::LiveTranscription), flag(SettingKey::AutoTranscribe)),
         job_processing: read_object(get_value(settings, SettingKey::JobProcessing)),
         refine_search: flag(SettingKey::RefineSearch),
+        onboarded: read_onboarding(settings).completed,
     }
 }
 

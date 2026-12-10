@@ -40,8 +40,7 @@ public struct Notice: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let action {
                 Button(action: action.action) { Text(action.title) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .action(.primary)
             }
         }
         .padding(Spacing.medium)

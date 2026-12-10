@@ -1,3 +1,4 @@
+import AppKit
 import Client
 import SwiftUI
 import UI
@@ -8,20 +9,26 @@ public struct MeetingView<Ask: View>: View {
     private let openSettings: (SettingsPane) -> Void
     private let onDelete: (SessionItem) -> Void
     private let onAsk: () -> Void
+    private let onNewAsk: () -> Void
     private let ask: Ask
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var widthClass = WidthClass.regular
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The text the save panel is writing, while it is open.
+    @State private var exporting: TextFile?
 
-    /// `onAsk` starts the meeting's chat as Ask opens; `ask` is that chat's view.
+    /// `onAsk` starts the meeting's chat as Ask opens, `onNewAsk` afresh (the panel's New Chat); `ask` is its view.
     public init(
         model: MeetingViewModel, openSettings: @escaping (SettingsPane) -> Void,
-        onDelete: @escaping (SessionItem) -> Void, onAsk: @escaping () -> Void, @ViewBuilder ask: () -> Ask
+        onDelete: @escaping (SessionItem) -> Void, onAsk: @escaping () -> Void, onNewAsk: @escaping () -> Void,
+        @ViewBuilder ask: () -> Ask
     ) {
         self.model = model
         self.openSettings = openSettings
         self.onDelete = onDelete
         self.onAsk = onAsk
+        self.onNewAsk = onNewAsk
         self.ask = ask()
     }
 
@@ -40,10 +47,27 @@ public struct MeetingView<Ask: View>: View {
                 }
                 .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
                 .modifier(TodoDeleteConfirmation(model: model.todos))
-            bottomBar
+            bottomBar.transition(.opacity)
         }
+        // Stop hands the page over (recorder to player, live to finished) on the send's curve; notices on a section's.
+        .motion(Motion.messageSend, value: model.recording == nil)
+        .motion(Motion.disclosure, value: model.detail?.phase)
         .measuresWidthClass($widthClass)
-        .navigationSubtitle(model.detail.map(MeetingCopy.subtitle) ?? "")
+        .fileExporter(
+            isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }), document: exporting,
+            contentType: exporting?.contentType ?? .plainText, defaultFilename: model.detail?.title
+        ) { result in
+            exporting = nil
+            if case .failure = result { model.failure = MeetingCopy.actionFailed }
+        }
+        // While finding, the subtitle counts the matches ("3 of 12"); Return or ⌘G steps to the next, ⇧⌘G back.
+        .navigationSubtitle(
+            model.findQuery.isEmpty || !model.canFind
+                ? model.detail.map(MeetingCopy.subtitle) ?? ""
+                : MeetingCopy.matches(model.currentMatch, of: model.matchTargets.count)
+        )
+        .searchable(text: $model.findQuery, placement: .toolbar, prompt: MeetingCopy.find)
+        .onSubmit(of: .search) { model.stepMatch() }
         .toolbar {
             ToolbarItem(placement: .principal) { tabPicker }
             ToolbarItem { moreMenu }
@@ -59,10 +83,7 @@ public struct MeetingView<Ask: View>: View {
 
     private var tabPicker: some View {
         Picker(selection: $model.tab) {
-            Text(MeetingCopy.summary).tag(MeetingViewModel.Tab.summary)
-            Text(MeetingCopy.transcript).tag(MeetingViewModel.Tab.transcript)
-            Text(MeetingCopy.notes).tag(MeetingViewModel.Tab.notes)
-            Text(MeetingCopy.todos(model.todos.openCount)).tag(MeetingViewModel.Tab.todos)
+            ForEach(model.tabs, id: \.self) { tab in Text(title(tab)).tag(tab) }
         } label: {
             EmptyView()
         }
@@ -80,6 +101,31 @@ public struct MeetingView<Ask: View>: View {
             Button(MeetingCopy.retranscribe) { Task { await model.run() } }
                 .disabled(model.detail?.canRetranscribe != true)
             Divider()
+            // The Mac's Find Next and Find Previous keys step through ⌘F's matches.
+            Button(MeetingCopy.findNext) { model.stepMatch() }
+                .keyboardShortcut("g")
+                .disabled(model.matchTargets.isEmpty)
+            Button(MeetingCopy.findPrevious) { model.stepMatch(-1) }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(model.matchTargets.isEmpty)
+            Divider()
+            Button(MeetingCopy.copySummary) { copy(.summary) }.disabled(model.detail?.summary == nil)
+            Button(MeetingCopy.copyTranscript) { copy(.transcript) }.disabled(model.detail?.turns.isEmpty != false)
+            Menu(MeetingCopy.export) {
+                ForEach(MeetingExport.Format.allCases, id: \.self) { format in
+                    Button(MeetingCopy.exportAs(format)) {
+                        Task {
+                            if let text = await model.exportText(format, .all) {
+                                exporting = TextFile(text, contentType: format.contentType)
+                            }
+                        }
+                    }
+                }
+            }
+            if let recording = model.recordingURL {
+                Button(MeetingCopy.showRecording) { NSWorkspace.shared.activateFileViewerSelecting([recording]) }
+            }
+            Divider()
             Button(MeetingCopy.delete, role: .destructive) {
                 if let detail = model.detail { onDelete(.meeting(detail.row)) }
             }
@@ -87,6 +133,11 @@ public struct MeetingView<Ask: View>: View {
             Label(MeetingCopy.more, systemImage: "ellipsis")
         }
         .help(MeetingCopy.more)
+    }
+
+    /// Copies `part` of the meeting as Markdown, which pastes as formatted text in most apps.
+    private func copy(_ part: MeetingExport.Part) {
+        Task { if let text = await model.exportText(.markdown, part) { Clipboard.copy(text) } }
     }
 
     /// The last failed action and Rust's phase as one notice with its one action: the first thing on every tab.
@@ -117,15 +168,18 @@ public struct MeetingView<Ask: View>: View {
         }
     }
 
+    /// A tab's title: the first is the live Transcript while it records, the Meeting after.
+    private func title(_ tab: MeetingViewModel.Tab) -> String {
+        switch tab {
+        case .meeting: model.recording == nil ? MeetingCopy.meeting : MeetingCopy.transcript
+        case .notes: MeetingCopy.notes
+        case .todos: MeetingCopy.todos(model.todos.openCount)
+        }
+    }
+
     @ViewBuilder private var tab: some View {
         switch model.tab {
-        case .summary:
-            if let summary = model.detail?.summary {
-                page { SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos } }
-            } else {
-                emptyOrLoading(MeetingCopy.noSummaryTitle, systemImage: "doc.text", message: MeetingCopy.noSummary)
-            }
-        case .transcript where model.recording != nil:
+        case .meeting where model.recording != nil:
             // While it records: the live turns, and each side's words still being revised, faint.
             if model.live.turns.isEmpty && model.live.partial.isEmpty {
                 emptyOrLoading(MeetingCopy.listening, systemImage: "waveform", message: MeetingCopy.listeningMessage)
@@ -136,13 +190,9 @@ public struct MeetingView<Ask: View>: View {
                         onPlay: { _ in })
                 }
             }
-        case .transcript:
-            if let turns = model.detail?.turns, !turns.isEmpty {
-                page {
-                    TranscriptTab(
-                        turns: turns, playing: model.playingTurn, canPlay: model.playback.duration > 0,
-                        onPlay: model.play(fromMs:))
-                }
+        case .meeting:
+            if let detail = model.detail, detail.summary != nil || !detail.turns.isEmpty {
+                page { meetingContent(detail) }
             } else {
                 emptyOrLoading(
                     MeetingCopy.noTranscriptTitle, systemImage: "text.bubble", message: MeetingCopy.noTranscript)
@@ -173,7 +223,41 @@ public struct MeetingView<Ask: View>: View {
         }
     }
 
-    /// The meeting still loading: the page frame with placeholder rows.
+    /// The meeting in one scroll, as Hex shows it: the summary, its chapters, then the transcript; ⌘F scrolls to a match.
+    private func meetingContent(_ detail: MeetingDetail) -> some View {
+        let canPlay = model.playback.duration > 0
+        return ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: Layout.sectionGap) {
+                if let summary = detail.summary {
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
+                        SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos }
+                    }
+                    if !summary.chapters.isEmpty {
+                        ChaptersSection(
+                            chapters: summary.chapters, matches: model.matches.chapters, canPlay: canPlay,
+                            onPlay: model.play(fromMs:))
+                    }
+                }
+                if !detail.turns.isEmpty {
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        SectionHeading(MeetingCopy.transcript, systemImage: "text.bubble")
+                        TranscriptTab(
+                            turns: detail.turns, playing: model.playingTurn, canPlay: canPlay,
+                            onPlay: model.play(fromMs:), matches: model.matches.turns)
+                    }
+                }
+            }
+            .onChange(of: model.currentTarget, initial: true) { _, target in
+                guard let target else { return }
+                withAnimation(Motion.animation(Motion.messageSend, reduceMotion: reduceMotion)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
+        }
+    }
+
+    /// The meeting still loading: the page frame with the loading indicator.
     private var loading: some View {
         DestinationPage(isLoading: true) { EmptyView() }
     }
@@ -205,7 +289,8 @@ public struct MeetingView<Ask: View>: View {
     private var panels: [FloatingItem<MeetingViewModel.Panel>] {
         [
             FloatingItem(
-                .ask, title: MeetingCopy.ask, glyph: .mark, barTitle: MeetingCopy.askTitle(model.title)),
+                .ask, title: MeetingCopy.ask, glyph: .mark, barTitle: MeetingCopy.askTitle(model.title),
+                barAction: PanelBarAction("plus", help: SharedCopy.newChat, action: onNewAsk)),
             FloatingItem(
                 .newTodo, title: MeetingCopy.newTodo, glyph: .symbol("checklist"),
                 barTitle: model.todos.draft.isNew ? MeetingCopy.newTodo : MeetingCopy.editTodo),
@@ -259,7 +344,7 @@ public struct MeetingView<Ask: View>: View {
     Page(title: "Weekly standup") {
         MeetingView(
             model: MeetingViewModel(client: MockClient.demo(), id: "meeting-standup"), openSettings: { _ in },
-            onDelete: { _ in }, onAsk: {}
+            onDelete: { _ in }, onAsk: {}, onNewAsk: {}
         ) { EmptyView() }
     }
 }

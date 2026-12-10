@@ -132,6 +132,16 @@ impl Backend {
         Ok(Arc::new(ChatStream::new(stream)))
     }
 
+    /// Answers the chat's last question again in place, its failed or stopped reply replaced, and streams the reply.
+    pub async fn retry_reply(
+        &self,
+        session_id: String,
+        reasoning_effort: ReasoningEffort,
+    ) -> Result<Arc<ChatStream>, ApiError> {
+        let stream = self.inner.retry_reply(session_id, reasoning_effort.into()).await?;
+        Ok(Arc::new(ChatStream::new(stream)))
+    }
+
     // ── Knowledge ──
 
     /// Entities whose name matches `query`.
@@ -403,6 +413,25 @@ impl Backend {
     /// A meeting with its transcript, summary, recordings, notes and to-dos.
     pub async fn get_meeting(&self, id: String) -> Result<MeetingDetail, ApiError> {
         Ok(self.inner.get_meeting(id).await?.into())
+    }
+
+    /// Where `query` matches in a meeting's chapters and transcript turns (⌘F on its page).
+    pub async fn find_in_meeting(&self, id: String, query: String) -> Result<MeetingMatches, ApiError> {
+        Ok(self.inner.find_in_meeting(id, query).await?.into())
+    }
+
+    /// `part` of a meeting written in `format` (Copy and Export), under the user's `headings`.
+    pub async fn export_meeting(
+        &self,
+        id: String,
+        headings: NoteHeadings,
+        format: ExportFormat,
+        part: ExportPart,
+    ) -> Result<String, ApiError> {
+        Ok(self
+            .inner
+            .export_meeting(id, headings.into(), format.into(), part.into())
+            .await?)
     }
 
     /// The ids among `ids` that are meetings still kept.

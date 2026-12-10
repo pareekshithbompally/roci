@@ -35,3 +35,32 @@ public enum SymbolWeight {
     /// A symbol inside its tile (`SymbolTile`).
     public static let tile = Font.Weight.medium
 }
+
+/// How prominent an action is (docs/design-system.md §5): one primary per surface, never at a small size.
+public enum ActionRole: Sendable {
+    /// The surface's one forward action: filled with the app's accent, so its ground shows on any tinted callout.
+    case primary
+    /// Any further action: bordered.
+    case secondary
+    /// Ends or throws away work: filled red.
+    case destructive
+}
+
+extension View {
+    /// An action button drawn for its role, at the regular control size.
+    public func action(_ role: ActionRole) -> some View {
+        modifier(ActionStyle(role: role))
+    }
+}
+
+private struct ActionStyle: ViewModifier {
+    let role: ActionRole
+
+    func body(content: Content) -> some View {
+        switch role {
+        case .primary: content.buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.regular)
+        case .secondary: content.buttonStyle(.bordered).controlSize(.regular)
+        case .destructive: content.buttonStyle(.borderedProminent).tint(Palette.failure).controlSize(.regular)
+        }
+    }
+}

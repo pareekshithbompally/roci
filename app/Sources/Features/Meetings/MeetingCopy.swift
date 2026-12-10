@@ -9,9 +9,17 @@ enum MeetingCopy {
     static let notesNotSaved = String(localized: "Your notes aren’t saved yet. They’ll be saved again as you write.")
     static let alreadyRunning = String(localized: "This meeting is already being worked on.")
 
-    /// The tabs.
+    /// The tabs, and the Meeting tab's sections.
     static let summary = String(localized: "Summary")
     static let transcript = String(localized: "Transcript")
+    static let meeting = String(localized: "Meeting")
+    static let chapters = String(localized: "Chapters")
+    static let find = String(localized: "Find in Meeting")
+    static let findNext = String(localized: "Find Next")
+    static let findPrevious = String(localized: "Find Previous")
+    static func matches(_ current: Int?, of count: Int) -> String {
+        count == 0 ? String(localized: "No matches") : String(localized: "\((current ?? 0) + 1) of \(count)")
+    }
     static let notes = String(localized: "Notes")
     static func todos(_ open: Int) -> String {
         open == 0 ? String(localized: "To-dos") : String(localized: "To-dos (\(open))")
@@ -33,6 +41,11 @@ enum MeetingCopy {
     static let renameTitle = String(localized: "Rename Meeting")
     static let retranscribe = String(localized: "Re-transcribe")
     static let delete = String(localized: "Delete…")
+    static let copySummary = String(localized: "Copy Summary")
+    static let copyTranscript = String(localized: "Copy Transcript")
+    static let export = String(localized: "Export")
+    static func exportAs(_ format: MeetingExport.Format) -> String { String(localized: "\(format.title)…") }
+    static let showRecording = String(localized: "Show Recording in Finder")
     static let save = String(localized: "Save")
     static let cancel = String(localized: "Cancel")
 
@@ -41,8 +54,6 @@ enum MeetingCopy {
     static let decisions = String(localized: "Decisions")
     static let nextSteps = String(localized: "Next steps")
     static let filledNotes = String(localized: "Your notes, filled in")
-    static let noSummaryTitle = String(localized: "No Summary Yet")
-    static let noSummary = String(localized: "The summary is written once the transcript is finished.")
 
     /// The Transcript and Notes tabs.
     static let noTranscriptTitle = String(localized: "No Transcript Yet")

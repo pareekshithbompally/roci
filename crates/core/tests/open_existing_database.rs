@@ -26,8 +26,8 @@ const UPGRADED_OBJECTS: [&str; 9] = [
 ];
 /// The vector table, its shadow tables and their indexes, remade when search's model changes.
 const VECTORS: &str = "vec_chunks";
-/// The rows a model change rewrites: the vectors and the model's name and size.
-const MODEL_ROWS: [&str; 3] = ["FROM vec_chunks", "embedding_model=", "embedding_dim="];
+/// The rows 2.0.2's upgrade writes: the vectors and model a model change rewrites, and first-run setup marked done.
+const MODEL_ROWS: [&str; 4] = ["FROM vec_chunks", "embedding_model=", "embedding_dim=", "onboarding{"];
 const TEST_KEY: [u8; 32] = [9; 32];
 
 fn test_paths(dir: &Path, database: &Path) -> Paths {

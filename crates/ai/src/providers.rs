@@ -22,14 +22,18 @@ pub(crate) mod test_server;
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use regex::Regex;
+use reqwest_retry::RetryTransientMiddleware;
+use reqwest_retry::policies::ExponentialBackoff;
 use rig_core::DynModel;
 use rig_core::completion::{
     CacheRetention, CompletionRequest, Effort, GenerationOptions, OnUnsupported, ProviderOptions, Reasoning, Usage,
 };
 use rig_core::error::ProviderError;
 use rig_core::operation::Completion;
+use rig_reqwest::ReqwestMiddlewareClient;
 use roci_core::models::LocalEngine;
 use roci_core::models::llama_server::ModelOptions as ModelTuning;
 use roci_core::models::registry::keys::{ModelRef, make_model_key, parse_model_key};
@@ -285,30 +289,36 @@ pub fn is_context_overflow(error: &ProviderError) -> bool {
     CONTEXT_WORDS.as_ref().is_some_and(|words| words.is_match(&text))
 }
 
-/// A provider's own reason, up to its first sentence (the rest is usually where in the request it went wrong).
-fn first_sentence(message: &str) -> &str {
-    message
-        .match_indices(". ")
-        .chain(message.match_indices(".\n"))
-        .map(|(at, _)| at + 1)
-        .min()
-        .map_or(message, |end| &message[..end])
-        .trim()
+/// A provider's own words from its JSON error body (`error.message`, `message` or `error`); empty when it gave none.
+fn provider_reason(body: &str) -> String {
+    let json: Option<Value> = serde_json::from_str(body).ok();
+    let message = json.as_ref().and_then(|json| {
+        [&json["error"]["message"], &json["message"], &json["error"]]
+            .into_iter()
+            .find_map(Value::as_str)
+    });
+    message.unwrap_or_default().trim().to_string()
 }
 
-/// A Rig failure as the crate's error: the kind decides the code; the message is for logs (ADR 0007).
+/// A failure without the provider's own words: the log keeps its text, the app says its own sentence.
+pub(crate) fn unexplained(text: &str) -> Error {
+    tracing::warn!(error = text, "provider call failed");
+    Error::Provider(String::new())
+}
+
+/// A Rig failure as the crate's error: the kind decides the code; the user reads only the provider's own reason.
 pub fn to_ai_error(error: ProviderError) -> Error {
     if let Some(status) = error.provider_response_status() {
         let body = error.provider_response_body().unwrap_or_default().to_string();
+        tracing::warn!(%status, %body, "provider refused the request");
         return match status.as_u16() {
             401 | 403 => Error::Unauthorized {
                 provider: String::new(),
                 message: format!("{status}: {body}"),
             },
-            429 => Error::RateLimited(format!("{status}: {body}")),
+            429 => Error::RateLimited(provider_reason(&body)),
             _ if is_context_overflow(&error) => Error::ContextTooLong(body),
-            400 => Error::Provider(format!("rejected: {}", first_sentence(&body))),
-            _ => Error::Provider(format!("{status}: {body}")),
+            _ => Error::Provider(provider_reason(&body)),
         };
     }
     if is_context_overflow(&error) {
@@ -328,7 +338,7 @@ pub fn to_ai_error(error: ProviderError) -> Error {
             option.to_string(),
         )),
         ProviderError::Json(_) => Error::InvalidOutput(error.to_string()),
-        other => apple_on_device::to_apple_error(&other).unwrap_or_else(|| Error::Provider(other.to_string())),
+        other => apple_on_device::to_apple_error(&other).unwrap_or_else(|| unexplained(&other.to_string())),
     }
 }
 
@@ -386,6 +396,20 @@ pub enum OnDeviceRuntime {
 pub struct Runtimes {
     pub apple: Option<Arc<dyn AppleOnDeviceModel>>,
     pub on_device: Option<OnDeviceRuntime>,
+}
+
+/// Chat's HTTP client: Rig's reqwest transport with reqwest-retry, resending twice on 5xx, 408, 429 or a lost connection.
+pub(crate) fn http() -> ReqwestMiddlewareClient {
+    static CLIENT: LazyLock<ReqwestMiddlewareClient> = LazyLock::new(|| {
+        let policy = ExponentialBackoff::builder()
+            .retry_bounds(Duration::from_secs(1), Duration::from_secs(4))
+            .build_with_max_retries(2);
+        reqwest_middleware::ClientBuilder::new(reqwest::Client::new())
+            .with(RetryTransientMiddleware::new_with_policy(policy))
+            .build()
+            .into()
+    });
+    CLIENT.clone()
 }
 
 /// A model ready to call, with what each of its requests carries beyond the caller's own (`settings.apply`).
@@ -752,8 +776,13 @@ mod tests {
             to_ai_error(refusal(400, "This model's maximum context length is 8192 tokens.")).code(),
             "context_too_long"
         );
-        let rejected = to_ai_error(refusal(400, "Bad field. It was at messages[3]."));
-        assert_eq!(rejected.to_string(), "provider: rejected: Bad field.");
+        let rejected = to_ai_error(refusal(400, "<html>Bad gateway</html>"));
+        assert_eq!(rejected.to_string(), "provider: ");
+        let busy = r#"{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}"#;
+        assert_eq!(
+            to_ai_error(refusal(503, busy)).to_string(),
+            "provider: This model is currently experiencing high demand."
+        );
         assert_eq!(to_ai_error(ProviderError::Provider("boom".into())).code(), "provider");
     }
 

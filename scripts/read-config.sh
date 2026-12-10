@@ -1,5 +1,5 @@
 # Sourced by the build scripts: reads the values written once in the repo (docs/adr/0019, docs/adr/0022).
-#   identity <key>        [workspace.metadata.identity] in Cargo.toml (bundle_id, display_name, copyright)
+#   identity <key>        [workspace.metadata.identity] in Cargo.toml (bundle_id, display_name, copyright, sparkle_public_key)
 #   workspace_package <key>  [workspace.package] in Cargo.toml (repository)
 #   cargo_env <key>       [env] in .cargo/config.toml (MACOSX_DEPLOYMENT_TARGET, CMAKE_ARGS)
 #   workspace_version     [workspace.package] version in Cargo.toml

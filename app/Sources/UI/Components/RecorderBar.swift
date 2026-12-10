@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// The page's recorder in the player's slot (design-system §5): dot, clock, levels, Pause or Resume, Stop ▾ Save for Later.
+/// The page's recorder in the player's slot (design-system §5): dot, clock, levels, Pause or Resume, Stop, ⋯ Save for Later.
 public struct RecorderBar: View {
+    /// The ⋯ menu's name and tooltip.
+    private static let more = String(localized: "More")
     private let recorded: Duration
     private let since: Date?
     private let levels: [Float]
@@ -40,26 +42,32 @@ public struct RecorderBar: View {
                 .frame(maxWidth: .infinity, maxHeight: IconSize.medium)
             Button(
                 isPaused ? String(localized: "Resume") : String(localized: "Pause"),
+                systemImage: isPaused ? "play.fill" : "pause.fill",
                 action: isPaused ? onResume : onPause
             )
-            .buttonStyle(.bordered)
+            .action(.secondary)
+            Button(String(localized: "Stop"), systemImage: "stop.fill", action: onStop)
+                .action(.destructive)
+                .contextMenu { saveForLater }
             Menu {
-                Button(String(localized: "Save for Later"), action: onSaveForLater)
+                saveForLater
             } label: {
-                Text("Stop")
-            } primaryAction: {
-                onStop()
+                Label(Self.more, systemImage: "ellipsis")
             }
-            .menuStyle(.button)
-            .buttonStyle(.borderedProminent)
-            .tint(Palette.recording)
+            .labelStyle(.iconOnly)
+            .menuIndicator(.hidden)
             .fixedSize()
+            .help(Self.more)
         }
-        .controlSize(.small)
         .pageColumn()
         .padding(.vertical, Spacing.medium)
         .background(Palette.raised)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    /// Stops and keeps the recording to transcribe later.
+    private var saveForLater: some View {
+        Button(String(localized: "Save for Later"), systemImage: "tray.and.arrow.down", action: onSaveForLater)
     }
 
     /// The time recorded by `date`: what was recorded, plus the time since it last ran on, unless paused.

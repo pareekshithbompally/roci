@@ -46,21 +46,21 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P025 | iPhone shell: top bar (sidebar button, model picker, New chat) with the sidebar revealed by sliding the view | — | deferred (ADR 0021: iOS) |
 | P026 | iPhone: Settings presented full screen with ‹ back | — | deferred (ADR 0021: iOS) |
 | P027 | Meeting chat panel host (one "+" create host for to-do and chat) | macos/App + Features/Shell | todo |
-| P028 | Quitting or closing the window while recording prompts Stop or Cancel | macos/App + Features/Shell | todo |
+| P028 | Quitting or closing the window while recording prompts Stop or Cancel | macos/App + Features/Shell | done (v2.0.2: quit asks; closing the window keeps recording, the menu bar item controls it) |
 | P029 | Permission checklist opens when macOS refuses to start a recording | macos/App + Features/Shell | todo |
 
 ## Menu bar (tray) actions
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P030 | Show Roci | macos/Platform/MenuBar | todo |
-| P031 | Start / Stop / Pause / Resume recording | macos/Platform/MenuBar | todo |
+| P030 | Show Roci | macos/Platform/MenuBar | done (v2.0.2) |
+| P031 | Start / Stop / Pause / Resume recording | macos/Platform/MenuBar | done (v2.0.2) |
 | P032 | Speech Model submenu: pick a downloaded model; warning toast when the model isn't ready | macos/Platform/MenuBar | todo |
 | P033 | Manage Models (opens Settings › Providers › On this device) | macos/Platform/MenuBar | todo |
 | P034 | Manage Agents (opens Settings › Integrations) | macos/Platform/MenuBar | todo |
-| P035 | Settings, New Chat, Search | macos/Platform/MenuBar | todo |
-| P036 | Check for Updates | macos/Platform/MenuBar | todo |
-| P037 | Quit (asks first when a recording is running) | macos/Platform/MenuBar | todo |
+| P035 | Settings, New Chat, Search | macos/Platform/MenuBar | partial (v2.0.2: Settings; New Chat and Search are in the app menu) |
+| P036 | Check for Updates | macos/Platform/MenuBar | done (v2.0.2: Sparkle) |
+| P037 | Quit (asks first when a recording is running) | macos/Platform/MenuBar | done (v2.0.2) |
 | P038 | Menu shows background jobs and recent meetings | macos/Platform/MenuBar | todo |
 | P039 | To-do reminder "View Meeting" action opens that meeting | macos/Platform/MenuBar | todo |
 
@@ -128,8 +128,8 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P082 | Related tab: knowledge graph around the meeting, plus "also discussed in" meetings | Features/Meetings | todo |
 | P083 | Recording audio player (or a "removed audio" notice) | Features/Meetings | todo |
 | P084 | Item actions: ✦ Ask (opens meeting chat), To-do, Note | Features/Meetings | todo |
-| P085 | ⋯ menu: Rename, Details, Re-transcribe, Copy ▸ (Summary / Transcript), Download ▸, Show in Finder | Features/Meetings | todo |
-| P086 | Download formats: current tab as TXT, MD or HTML; whole meeting as MD or JSON (save panel) | Features/Meetings | todo |
+| P085 | ⋯ menu: Rename, Details, Re-transcribe, Copy ▸ (Summary / Transcript), Download ▸, Show in Finder | Features/Meetings | partial (v2.0.2: Copy, Export, Show in Finder; no Details sheet) |
+| P086 | Download formats: current tab as TXT, MD or HTML; whole meeting as MD or JSON (save panel) | Features/Meetings | partial (v2.0.2: whole meeting as Markdown, plain text or JSON; no HTML) |
 | P087 | Meeting Details sheet: Recording (recorded at, length, source, file size + Finder), Transcript (words, speakers, model, cost), Summary (model, cost, tokens) | Features/Meetings | todo |
 | P088 | Rename meeting dialog | Features/Meetings | todo |
 | P089 | iPhone: notes as a "Your Notes" section with Edit; one-page scroll | — | deferred (ADR 0021: iOS) |
@@ -390,24 +390,24 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | # | Old feature | New location | Status |
 |---|---|---|---|
 | P266 | View-only list of in-app and global shortcuts with keycaps | Features/Settings (Shortcuts, About) | todo |
-| P267 | Version number, Check for Updates (result toast) | Features/Settings (Shortcuts, About) | todo |
+| P267 | Version number, Check for Updates (result toast) | Features/Settings (Shortcuts, About) | done (v2.0.2: Sparkle shows the result) |
 | P268 | GitHub link, copyright, trademark notice | Features/Settings (Shortcuts, About) | todo |
 | P269 | Acknowledgements → per-project copyright, licence text, Open website | Features/Settings (Shortcuts, About) | todo |
-| P270 | Run Setup Again | Features/Settings (Shortcuts, About) | todo |
-| P271 | Update activity row: available (Release notes / Update now / Later), downloading %, installing, failed (Try again) | Features/Settings (Shortcuts, About) | todo |
+| P270 | Run Setup Again | Features/Settings (Shortcuts, About) | done (v2.0.2) |
+| P271 | Update activity row: available (Release notes / Update now / Later), downloading %, installing, failed (Try again) | Features/Settings (Shortcuts, About) | done (v2.0.2: Sparkle's own update window) |
 
 ## Onboarding
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P272 | Welcome step: features list, Continue, Cancel (when rerun) | Features/Onboarding | todo |
-| P273 | Permissions step: Required (Microphone, System audio) and Optional (Notifications, Calendar); Continue / Not Now | Features/Onboarding | todo |
-| P274 | Setup choice: Apple Intelligence, On this device, Local server, Online provider; Set up later | Features/Onboarding | todo |
-| P275 | Apple Intelligence step (state, Open Settings, defaults list) | Features/Onboarding | todo |
-| P276 | On-device step: Western / Indic set, download size, not-enough-space check | Features/Onboarding | todo |
-| P277 | Local server step: found servers with Use, connect by address, validation | Features/Onboarding | todo |
-| P278 | Providers step, then key step (key, Test via Continue, defaults list) | Features/Onboarding | todo |
-| P279 | Back navigation on each step | Features/Onboarding | todo |
+| P272 | Welcome step: features list, Continue, Cancel (when rerun) | Features/Onboarding | done (v2.0.2) |
+| P273 | Permissions step: Required (Microphone, System audio) and Optional (Notifications, Calendar); Continue / Not Now | Features/Onboarding | done (v2.0.2) |
+| P274 | Setup choice: Apple Intelligence, On this device, Local server, Online provider; Set up later | Features/Onboarding | done (v2.0.2: each choice is set up in Settings › Providers) |
+| P275 | Apple Intelligence step (state, Open Settings, defaults list) | Features/Onboarding | superseded (Settings › Providers) |
+| P276 | On-device step: Western / Indic set, download size, not-enough-space check | Features/Onboarding | superseded (Settings › Providers) |
+| P277 | Local server step: found servers with Use, connect by address, validation | Features/Onboarding | superseded (Settings › Providers) |
+| P278 | Providers step, then key step (key, Test via Continue, defaults list) | Features/Onboarding | superseded (Settings › Providers) |
+| P279 | Back navigation on each step | Features/Onboarding | done (v2.0.2) |
 
 ## Shared UI (user-visible)
 
@@ -449,12 +449,12 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P308 | "Allow Recording" dialog listing Microphone and System Audio Recording, with a Request or Open Settings action on each row | Features/Meetings (Recording) + core | todo |
 | P309 | Permission dialog opens automatically when a start is refused for a missing permission | Features/Meetings (Recording) + core | todo |
 | P310 | Permission rows recheck when the app regains focus and when a system prompt is answered. "All set. Start the recording again." appears when all are granted | Features/Meetings (Recording) + core | todo |
-| P311 | On quit while recording, a confirm dialog "Recording in progress – Stop the recording and save it to History first?" with "Stop and Quit" | Features/Meetings (Recording) + core | todo |
-| P312 | On window close while recording, the same confirm with "Stop Recording", then the window hides. Cancel keeps recording | Features/Meetings (Recording) + core | todo |
-| P313 | Every hour, a "Are you still recording?" notification with Keep recording and Stop now buttons | Features/Meetings (Recording) + core | todo |
-| P314 | If that question is not answered within 5 minutes, recording stops and saves, with a "Recording stopped" notification | Features/Meetings (Recording) + core | todo |
-| P315 | The pending "still recording" notification is withdrawn on Stop | Features/Meetings (Recording) + core | todo |
-| P316 | Menu bar shows recording and paused state | Features/Meetings (Recording) + core | todo |
+| P311 | On quit while recording, a confirm dialog "Recording in progress – Stop the recording and save it to History first?" with "Stop and Quit" | Features/Meetings (Recording) + core | done (v2.0.2) |
+| P312 | On window close while recording, the same confirm with "Stop Recording", then the window hides. Cancel keeps recording | Features/Meetings (Recording) + core | superseded (closing the window keeps recording; the menu bar item controls it) |
+| P313 | Every hour, a "Are you still recording?" notification with Keep recording and Stop now buttons | Features/Meetings (Recording) + core | done (v2.0.2) |
+| P314 | If that question is not answered within 5 minutes, recording stops and saves, with a "Recording stopped" notification | Features/Meetings (Recording) + core | done (v2.0.2) |
+| P315 | The pending "still recording" notification is withdrawn on Stop | Features/Meetings (Recording) + core | done (v2.0.2) |
+| P316 | Menu bar shows recording and paused state | Features/Meetings (Recording) + core | done (v2.0.2) |
 | P317 | After a reload, the app reattaches to a recording that is still running. It also follows recorder changes made elsewhere (for example, an iPhone call pausing it) | Features/Meetings (Recording) + core | todo |
 | P318 | Activity tray row while recording: label and clock, with Pause/Resume, Save for Later and Stop | Features/Meetings (Recording) + core | todo |
 | P319 | Activity tray row "Saved · Not transcribed" after Stop, with Transcribe (only when a speech engine is ready) and Dismiss | Features/Meetings (Recording) + core | todo |
@@ -621,7 +621,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | # | Old feature | New location | Status |
 |---|---|---|---|
 | P437 | "Import Meeting" in the + menu (Mac) or + sheet (phone): From Audio Recording, From Transcript | Features/Meetings (Import) + Platform/Audio | todo |
-| P438 | Audio import: file dialog ("Select audio files"), multiple files, wav, mp3, m4a, webm, ogg, flac | Features/Meetings (Import) + Platform/Audio | todo |
+| P438 | Audio import: file dialog ("Select audio files"), multiple files, wav, mp3, m4a, webm, ogg, flac | Features/Meetings (Import) + Platform/Audio | partial (v2.0.2: wav, mp3, m4a, aac, flac, caf, aiff; not webm or ogg) |
 | P439 | Transcript import: file dialog ("Select transcript files"), multiple files, srt, vtt | Features/Meetings (Import) + Platform/Audio | todo |
 | P440 | Meeting title is the file name without its extension | Features/Meetings (Import) + Platform/Audio | todo |
 | P441 | Audio file is copied into recordings, then transcribed and summarized by the pipeline | Features/Meetings (Import) + Platform/Audio | todo |
@@ -859,8 +859,8 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P601 | Status item with a template icon; a red dot is added while recording; VoiceOver title "Roci, recording" | macos/Platform/MenuBar | todo |
-| P602 | Tooltip and show/hide of the status item | macos/Platform/MenuBar | todo |
+| P601 | Status item with a template icon; a red dot is added while recording; VoiceOver title "Roci, recording" | macos/Platform/MenuBar | partial (v2.0.2: SF Symbol, record mark while recording; the app mark isn't a template image yet) |
+| P602 | Tooltip and show/hide of the status item | macos/Platform/MenuBar | done (v2.0.2: Settings › General shows or hides it) |
 | P603 | Rows with green/yellow/red status dots, icons, checkmarks, ⌘ shortcuts and submenus | macos/Platform/MenuBar | todo |
 | P604 | Menu updates live while open (recording timer, downloads); refreshes as it opens (next meeting minutes) | macos/Platform/MenuBar | todo |
 
@@ -881,7 +881,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P615 | Permission status and request; banners shown even when Roci is in front, with sound | macos/Platform | todo |
 | P616 | Scheduled notifications at an exact time, kept through sleep and clock changes; replace by id; withdraw by id or prefix | macos/Platform | todo |
 | P617 | To-do reminder actions: View meeting, Snooze 15 min, Dismiss | macos/Platform | todo |
-| P618 | Recording time-out actions: Keep recording, Stop now | macos/Platform | todo |
+| P618 | Recording time-out actions: Keep recording, Stop now | macos/Platform | done (v2.0.2) |
 | P619 | Clicking a notification opens the app (open/dismiss sent back to the app) | macos/Platform | todo |
 | P620 | Calendar access request and status; events by date range with title, times, all-day, cancelled, free, calendar name and colour, location, notes, URL, organizer, attendees | macos/Platform | todo |
 | P621 | Upcoming events refresh on calendar change, new day, time zone change and wake; remote accounts are refreshed | macos/Platform | todo |

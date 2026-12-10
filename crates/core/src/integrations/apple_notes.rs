@@ -3,12 +3,10 @@
 //! This module decides whether a meeting is exported and renders the note; the Mac app writes it (Notes automation)
 //! and puts the meeting's date, in the user's locale, under the title.
 
-use serde::Deserialize;
-
+pub use crate::meetings::export::NoteHeadings;
+use crate::meetings::export::{MeetingContent, read_meeting_content};
 use crate::meetings::records::MeetingDetail;
-use crate::meetings::transcripts::SummarySections;
 use crate::settings::integrations::IntegrationSetting;
-use crate::transcription::meeting::read_stored_segments;
 
 /// A meeting as a note: where it goes, how it is found again, and its content around the date line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,23 +23,6 @@ pub struct AppleNote {
     pub body_html: String,
 }
 
-/// The note's headings, in the user's language (the Mac app words them).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NoteHeadings {
-    pub summary: String,
-    pub key_points: String,
-    pub decisions: String,
-    pub action_items: String,
-    pub next_steps: String,
-    pub transcript: String,
-}
-
-/// An action item as the note shows it: its text.
-#[derive(Deserialize)]
-struct ActionText {
-    text: String,
-}
-
 /// The note for `meeting` while the Notes switch is on and the meeting was created after it went on; None otherwise.
 pub fn make_apple_note(
     meeting: &MeetingDetail,
@@ -53,23 +34,9 @@ pub fn make_apple_note(
         return None;
     }
     let tag = format!("{app_name} meeting {}", meeting.id.0);
-    let sections = meeting
-        .summary
-        .as_ref()
-        .and_then(|summary| SummarySections::<ActionText>::read(&summary.data));
-    let overview = meeting.summary.as_ref().map(|s| s.overview.trim()).unwrap_or_default();
-    let mut body = String::new();
-    if !overview.is_empty() {
-        body += &format!("<h2>{}</h2><p>{}</p>", escape(&headings.summary), escape(overview));
-    }
-    if let Some(sections) = &sections {
-        body += &render_list(&headings.key_points, &sections.key_discussion_points);
-        body += &render_list(&headings.decisions, &sections.decisions_made);
-        let actions: Vec<String> = sections.action_items.iter().map(|item| item.text.clone()).collect();
-        body += &render_list(&headings.action_items, &actions);
-        body += &render_list(&headings.next_steps, &sections.next_steps);
-    }
-    body += &render_transcript(meeting, &headings.transcript);
+    let content = read_meeting_content(meeting, headings);
+    let mut body = render_summary(&content, &headings.summary);
+    body += &render_transcript(&content, &headings.transcript);
     body += &format!("<div><small>{}</small></div>", escape(&tag));
     Some(AppleNote {
         folder: app_name.to_string(),
@@ -81,36 +48,36 @@ pub fn make_apple_note(
     })
 }
 
-fn render_list(heading: &str, items: &[String]) -> String {
-    if items.is_empty() {
-        return String::new();
+/// The overview and the summary's lists.
+fn render_summary(content: &MeetingContent, heading: &str) -> String {
+    let mut html = String::new();
+    if !content.overview.is_empty() {
+        html += &format!("<h2>{}</h2><p>{}</p>", escape(heading), escape(&content.overview));
     }
-    let rows: String = items.iter().map(|item| format!("<li>{}</li>", escape(item))).collect();
-    format!("<h3>{}</h3><ul>{rows}</ul>", escape(heading))
+    for list in &content.sections {
+        let rows: String = list
+            .items
+            .iter()
+            .map(|item| format!("<li>{}</li>", escape(item)))
+            .collect();
+        html += &format!("<h3>{}</h3><ul>{rows}</ul>", escape(&list.heading));
+    }
+    html
 }
 
-/// The transcript, a line each, speakers in bold; its plain lines when it has no segments.
-fn render_transcript(meeting: &MeetingDetail, heading: &str) -> String {
-    let segments = read_stored_segments(meeting);
-    let lines: Vec<String> = if segments.is_empty() {
-        let text = meeting.transcript.as_ref().map(|t| t.text.as_str()).unwrap_or_default();
-        text.lines()
-            .filter(|line| !line.trim().is_empty())
-            .map(escape)
-            .collect()
-    } else {
-        segments
-            .iter()
-            .map(|segment| match &segment.speaker {
-                Some(speaker) => format!("<b>{}:</b> {}", escape(speaker), escape(&segment.text)),
-                None => escape(&segment.text),
-            })
-            .collect()
-    };
-    if lines.is_empty() {
+/// The transcript, a line each, speakers in bold.
+fn render_transcript(content: &MeetingContent, heading: &str) -> String {
+    if content.transcript.is_empty() {
         return String::new();
     }
-    let rows: String = lines.iter().map(|line| format!("<div>{line}</div>")).collect();
+    let rows: String = content
+        .transcript
+        .iter()
+        .map(|line| match &line.speaker {
+            Some(speaker) => format!("<div><b>{}:</b> {}</div>", escape(speaker), escape(&line.text)),
+            None => format!("<div>{}</div>", escape(&line.text)),
+        })
+        .collect();
     format!("<h2>{}</h2>{rows}", escape(heading))
 }
 
@@ -122,7 +89,7 @@ fn escape(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::meetings::records::{MeetingCreateInput, get_meeting};
-    use crate::meetings::transcripts::SummarySaveInput;
+    use crate::meetings::transcripts::{SummarySaveInput, SummarySections};
     use crate::meetings::{self, MeetingId};
     use crate::search::testing::open_test_store;
     use crate::transcription::format::make_stored_transcript;
@@ -157,6 +124,7 @@ mod tests {
             next_steps: Vec::new(),
             enhanced_notes: None,
             filled_notes: Vec::new(),
+            chapters: Vec::new(),
         };
         let summary = SummarySaveInput {
             meeting_id: id.clone(),
@@ -191,6 +159,7 @@ mod tests {
             decisions: "Decisions".into(),
             action_items: "Action items".into(),
             next_steps: "Next steps".into(),
+            chapters: "Chapters".into(),
             transcript: "Transcript".into(),
         };
         assert_eq!(make_apple_note(&meeting, &off, "Roci", &headings), None);

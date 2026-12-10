@@ -385,6 +385,8 @@ pub enum ApiEvent {
     },
     /// A detected call's Record was pressed and no calendar meeting matches it: record it under `title`.
     CallRecordRequested { title: String },
+    /// The hourly check went unanswered or was answered Stop: stop the recording.
+    RecordingStopRequested,
     /// The Hex row's state changed: read `get_hex_sync` again.
     HexSyncChanged,
 }
@@ -397,6 +399,7 @@ impl From<roci_api::ApiEvent> for ApiEvent {
             Api::Lagged { missed } => Self::Lagged { missed },
             Api::CalendarChanged => Self::CalendarChanged,
             Api::CallRecordRequested { title } => Self::CallRecordRequested { title },
+            Api::RecordingStopRequested => Self::RecordingStopRequested,
             Api::MeetingRecordRequested { event, join } => Self::MeetingRecordRequested {
                 event: (*event).into(),
                 join,

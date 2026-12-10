@@ -31,12 +31,13 @@ struct ProvidersSettingsView: View {
                         "Hosted models, reached with your own API key and paid to the provider per use. The fastest and most capable; your key stays encrypted on this device."
                 )
             ) {
-                if model.cloud.isEmpty { SettingsPlaceholderRows(count: 6) }
+                if model.cloud.isEmpty { SettingsLoadingRow() }
                 ForEach(model.cloud) { row($0) }
             }
             SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
-                // The second part of the data: each row a placeholder until this device's scan, then itself.
-                ForEach(model.settings.servers) { server in
+                // The second part of the data: one loading row until this device's scan, then the servers.
+                if !model.scanned { SettingsLoadingRow() }
+                ForEach(model.scanned ? model.settings.servers : []) { server in
                     Button {
                         Task { if let id = await model.save(server: server) { onOpen(.provider(id)) } }
                     } label: {
@@ -50,9 +51,7 @@ struct ProvidersSettingsView: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .loading(!model.scanned)
                 }
-                if model.settings.servers.isEmpty, !model.scanned { SettingsPlaceholderRows(count: 1) }
                 SettingsAction(String(localized: "Add Server")) { addingServer = true }
                 SettingsAction(
                     String(localized: "Rescan"), isBusy: model.rescanning || !model.scanned,

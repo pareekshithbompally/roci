@@ -1,11 +1,11 @@
 //! Meetings: their rows, notes, to-dos and reminders, and how a pipeline step ended.
 
 use roci_core::meetings::due as core_due;
-use roci_core::meetings::{categories, notes, records, reminders, steps, todos, transcripts};
+use roci_core::meetings::{categories, export, find, notes, records, reminders, steps, todos, transcripts};
 use roci_core::transcription::meeting::{self as core_meeting, find_waiting_step};
 use roci_core::transcription::turns;
 
-use super::{TodoDue, convert_all};
+use super::{TextRange, TodoDue, convert_all};
 
 /// A meeting with its phase, transcript turns, summary, recordings and notes (its to-dos: `list_meeting_todos`).
 #[derive(Debug, Clone, uniffi::Record)]
@@ -52,6 +52,72 @@ impl From<records::MeetingDetail> for MeetingDetail {
             audio_removed_at: meeting.audio_removed_at,
             recordings: convert_all(meeting.recordings),
             notes: meeting.notes.into(),
+        }
+    }
+}
+
+/// Where a find matches on a meeting's page: each chapter's title and line, then each turn, empty where none.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MeetingMatches {
+    pub chapters: Vec<ChapterMatch>,
+    pub turns: Vec<Vec<TextRange>>,
+}
+
+/// A chapter's matches in its title and its line.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChapterMatch {
+    pub title: Vec<TextRange>,
+    pub summary: Vec<TextRange>,
+}
+
+impl From<find::MeetingMatches> for MeetingMatches {
+    fn from(matches: find::MeetingMatches) -> Self {
+        Self {
+            chapters: matches
+                .chapters
+                .into_iter()
+                .map(|chapter| ChapterMatch {
+                    title: convert_all(chapter.title),
+                    summary: convert_all(chapter.summary),
+                })
+                .collect(),
+            turns: matches.turns.into_iter().map(convert_all).collect(),
+        }
+    }
+}
+
+/// How Copy and Export write a meeting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ExportFormat {
+    Markdown,
+    PlainText,
+    Json,
+}
+
+impl From<ExportFormat> for export::ExportFormat {
+    fn from(format: ExportFormat) -> Self {
+        match format {
+            ExportFormat::Markdown => Self::Markdown,
+            ExportFormat::PlainText => Self::PlainText,
+            ExportFormat::Json => Self::Json,
+        }
+    }
+}
+
+/// Which part of a meeting Copy and Export write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ExportPart {
+    Summary,
+    Transcript,
+    All,
+}
+
+impl From<ExportPart> for export::ExportPart {
+    fn from(part: ExportPart) -> Self {
+        match part {
+            ExportPart::Summary => Self::Summary,
+            ExportPart::Transcript => Self::Transcript,
+            ExportPart::All => Self::All,
         }
     }
 }
@@ -158,7 +224,26 @@ pub struct Summary {
     pub decisions: Vec<String>,
     pub next_steps: Vec<String>,
     pub filled_notes: Vec<FilledNote>,
+    pub chapters: Vec<Chapter>,
     pub updated_at: i64,
+}
+
+/// One topic of a meeting, from `start_ms` to the next chapter's.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Chapter {
+    pub title: String,
+    pub summary: String,
+    pub start_ms: i64,
+}
+
+impl From<transcripts::Chapter> for Chapter {
+    fn from(chapter: transcripts::Chapter) -> Self {
+        Self {
+            title: chapter.title,
+            summary: chapter.summary,
+            start_ms: chapter.start_ms,
+        }
+    }
 }
 
 impl From<transcripts::Summary> for Summary {
@@ -169,6 +254,7 @@ impl From<transcripts::Summary> for Summary {
             decisions: summary.decisions,
             next_steps: summary.next_steps,
             filled_notes: convert_all(summary.filled_notes),
+            chapters: convert_all(summary.chapters),
             updated_at: summary.updated_at,
         }
     }

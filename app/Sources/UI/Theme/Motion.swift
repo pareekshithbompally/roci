@@ -3,6 +3,8 @@ import SwiftUI
 /// Animations. Each is short and interruptible; with Reduce Motion they become instant (`Motion.animation`).
 public enum Motion {
     public static let quick = Animation.snappy(duration: 0.18)
+    /// How long a load runs before progress shows: anything sooner just appears, as macOS apps wait before a spinner.
+    public static let loadingDelay = Duration.milliseconds(400)
     public static let standard = Animation.smooth(duration: 0.28)
     /// How small a floating panel starts as it grows out of its button.
     public static let panelScale: CGFloat = 0.92

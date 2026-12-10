@@ -70,11 +70,11 @@ extension DetailsPopover where Content == EmptyView {
 }
 
 extension View {
-    /// Shows `details` beside this view in the system's popover (its glass and its motion; a sheet on iPhone).
+    /// Shows `details` from this view's trailing end, where a row's ⓘ sits, in the system's popover (a sheet on iPhone).
     public func detailsPopover<Details: View>(
         isPresented: Binding<Bool>, arrowEdge: Edge = .trailing, @ViewBuilder details: @escaping () -> Details
     ) -> some View {
-        anchoredPopover(isPresented: isPresented, arrowEdge: arrowEdge, panel: details)
+        anchoredPopover(isPresented: isPresented, anchor: .point(.trailing), arrowEdge: arrowEdge, panel: details)
     }
 }
 

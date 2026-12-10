@@ -247,7 +247,7 @@ fn take_marks(marked: &str) -> (String, Vec<TextRange>) {
 }
 
 /// Where any of `terms` (lowercase) occurs in `text`, any case, as byte ranges in order, overlaps joined.
-fn find_term_ranges(text: &str, terms: &[String]) -> Vec<TextRange> {
+pub(crate) fn find_term_ranges(text: &str, terms: &[String]) -> Vec<TextRange> {
     let lowered: Vec<(char, TextRange)> = text
         .char_indices()
         .flat_map(|(start, c)| {

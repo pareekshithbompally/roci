@@ -1,6 +1,6 @@
 # Plan: multimodal Knowledge (EmbeddingGemma 2, pages as pictures by choice, text reranker)
 
-Status: phase 1 (backend) in progress. Evidence: `docs/investigations/multimodal-retrieval.md`.
+Status: both phases built (backend in 2.0.1's tree, frontend in v2.0.2, docs/plans/v2.0.2.md item 8). Evidence: `docs/investigations/multimodal-retrieval.md`.
 
 ## Decided (owner, 2026-12-10)
 

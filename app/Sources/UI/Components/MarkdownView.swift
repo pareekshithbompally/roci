@@ -21,7 +21,7 @@ public struct MarkdownView: View {
     }
 
     public init(_ markdown: String, style: MarkdownStyle = .prose, highlight: SpokenHighlight? = nil) {
-        blocks = MarkdownBlock.parse(markdown)
+        blocks = Self.blocks(of: markdown)
         self.style = style
         edge = nil
         self.highlight = highlight
@@ -52,6 +52,21 @@ public struct MarkdownView: View {
         .foregroundStyle(style.color)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Each text's blocks, parsed once: a view made again (its parent redrawn, a row scrolled back) reuses them.
+    private static let parsed = NSCache<NSString, ParsedBlocks>()
+
+    private final class ParsedBlocks {
+        let blocks: [MarkdownBlock]
+        init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
+    }
+
+    private static func blocks(of markdown: String) -> [MarkdownBlock] {
+        if let hit = parsed.object(forKey: markdown as NSString) { return hit.blocks }
+        let blocks = MarkdownBlock.parse(markdown)
+        parsed.setObject(ParsedBlocks(blocks), forKey: markdown as NSString)
+        return blocks
     }
 
     /// The room above block `index`: none first; a heading's room above it; a heading's next block sits close under it.

@@ -68,6 +68,20 @@ pub struct MeetingSummary {
     /// The user's own notes from the meeting, each filled in from the transcript; only for meetings with typed notes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enhanced_notes: Option<Vec<String>>,
+    #[serde(default)]
+    pub chapters: Vec<SummaryChapter>,
+}
+
+/// One topic of the meeting as the model writes it: `start` is the transcript's own `mm:ss` where it begins.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SummaryChapter {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub start: String,
 }
 
 /// What an analysis gives back.
@@ -105,6 +119,15 @@ pub fn make_meeting_summary_schema(with_notes: bool) -> Field {
             .describe("Tasks someone agreed to do. Empty if none."),
         ),
         ("nextSteps", make_lines("What happens after this meeting that no one took on as an action item, one short sentence each. Empty if none.")),
+        (
+            "chapters",
+            Field::list(Field::object(vec![
+                ("title", Field::line().describe("The topic in two to five words.")),
+                ("summary", Field::line().describe("One short sentence stating what was said about it.")),
+                ("start", Field::line().describe("The [time] of the transcript line where the topic begins, as written there (mm:ss).")),
+            ]))
+            .describe("The meeting's topics in the order they came up, 2–12, each starting where the conversation turned to it. Empty when the transcript has no times."),
+        ),
     ])
     .describe("The meeting summary, section by section.");
     if !with_notes {

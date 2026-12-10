@@ -3,8 +3,8 @@
 use rig_core::DynModel;
 use rig_core::completion::ProviderOptions;
 use rig_core::operation::Completion;
+use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::extension::{OpenAiOptions, ReasoningSummary};
-use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use roci_core::models::registry::sources::ResolvedModel;
 
 use super::ImageAspectRatio;
@@ -14,13 +14,13 @@ pub const VOICES: &[&str] = &[
     "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
 ];
 
-pub(crate) fn client(resolved: &ResolvedModel, base_url: Option<&str>) -> OpenAI {
+/// The key and address for OpenAI's API: chat connects it through `http()`, media through Rig's own client.
+pub(crate) fn config(resolved: &ResolvedModel, base_url: Option<&str>) -> OpenAIConfig {
     let config = OpenAIConfig::new(resolved.api_key.clone());
     match base_url {
         Some(url) => config.with_base_url(url),
         None => config,
     }
-    .client()
 }
 
 /// The resolved model on OpenAI's API; `web_search` picks the Responses API, which carries OpenAI's web search tool.
@@ -29,7 +29,7 @@ pub fn create_model(resolved: &ResolvedModel, web_search: bool) -> DynModel<Comp
 }
 
 pub(crate) fn make_model(resolved: &ResolvedModel, web_search: bool, base_url: Option<&str>) -> DynModel<Completion> {
-    let client = client(resolved, base_url);
+    let client = config(resolved, base_url).connect(super::http());
     if web_search {
         client.responses(resolved.model_id.clone()).into()
     } else {

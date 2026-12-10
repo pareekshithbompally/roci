@@ -2,11 +2,16 @@ import SwiftUI
 
 /// The toolbar's Aa menu while notes are open: the Format commands (`MarkdownCommand`), as Apple Notes' Aa.
 public struct MarkdownFormatMenu: View {
-    public init() {}
+    /// The editor whose toolbar it is: a toolbar menu takes focus from the text as it opens, so it doesn't ask focus.
+    private let document: String?
+
+    public init(document: String? = nil) {
+        self.document = document
+    }
 
     public var body: some View {
         Menu {
-            MarkdownCommandItems()
+            MarkdownCommandItems(document: document)
         } label: {
             Label(String(localized: "Format"), systemImage: "textformat")
         }

@@ -117,6 +117,9 @@ check_key CFBundleDisplayName "$DISPLAY_NAME"
 check_key CFBundleShortVersionString "$VERSION"
 check_key CFBundleVersion "$VERSION"
 check_key LSMinimumSystemVersion "$MIN_MACOS"
+# Updates: an app without its key or feed would refuse, or never find, every update.
+check_key SUPublicEDKey "$(identity sparkle_public_key)"
+check_key SUFeedURL "$(workspace_package repository)/releases/latest/download/appcast.xml"
 # Installed apps sit at /Applications/<display name>.app; the DMG keeps that path.
 [[ "$APP_NAME" == "$DISPLAY_NAME.app" ]] || fail "the bundle is $APP_NAME, expected $DISPLAY_NAME.app"
 echo "$APP_NAME: $BUNDLE_ID $VERSION, executable $EXECUTABLE"
@@ -166,6 +169,16 @@ if [[ "$DRY_RUN" == 0 ]]; then
   fi
   xcrun stapler staple "$DMG" && xcrun stapler validate "$DMG"
   spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+
+  step "Update feed"
+  # Sparkle's own tool, from the package the archive resolved; the EdDSA key comes in on stdin, never on disk.
+  [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]] || fail "SPARKLE_PRIVATE_KEY is not set"
+  REPOSITORY_URL="$(workspace_package repository)"
+  APPCAST_TOOL="$OUT/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast"
+  [[ -x "$APPCAST_TOOL" ]] || fail "missing $APPCAST_TOOL"
+  echo "$SPARKLE_PRIVATE_KEY" | "$APPCAST_TOOL" --ed-key-file - --link "$REPOSITORY_URL" \
+    --download-url-prefix "$REPOSITORY_URL/releases/download/$TAG/" -o "$DIST/appcast.xml" "$DIST"
+  grep -q "sparkle:edSignature" "$DIST/appcast.xml" || fail "the appcast has no signature"
 else
   echo "dry run: not signed or notarized"
 fi

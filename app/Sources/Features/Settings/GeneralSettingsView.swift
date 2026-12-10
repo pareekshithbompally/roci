@@ -9,6 +9,7 @@ struct GeneralSettingsView: View {
     let onDevice: OnDeviceViewModel
     let header: PaneHeader
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @AppStorage(MenuBarItem.storageKey) private var showsMenuBarItem = true
 
     var body: some View {
         SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
@@ -23,6 +24,9 @@ struct GeneralSettingsView: View {
                     SegmentedChoice(
                         String(localized: "Theme"), selection: $appearance,
                         options: Appearance.allCases.map { ($0, $0.title) })
+                }
+                SettingsRow(String(localized: "Menu Bar")) {
+                    Toggle("Show in menu bar", isOn: $showsMenuBarItem).settingsSwitch()
                 }
                 SettingsRow(String(localized: "Model Icons")) {
                     Toggle("Show model icons", isOn: .saving(model.showModelIcons, model.setShowModelIcons))
@@ -83,6 +87,11 @@ struct GeneralSettingsView: View {
                         Text("Only When I Ask").tag(GeneralSettingsViewModel.Transcribe.manual)
                     }
                     .settingsMenu()
+                }
+            }
+            SettingsSection(String(localized: "Setup")) {
+                SettingsRow(String(localized: "First-Run Setup")) {
+                    Button(String(localized: "Run Setup Again")) { Task { await model.runSetupAgain() } }
                 }
             }
         }

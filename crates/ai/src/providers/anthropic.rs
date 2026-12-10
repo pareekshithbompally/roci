@@ -17,7 +17,7 @@ pub(crate) fn make_model(api_key: &str, model_id: &str, base_url: Option<&str>) 
         Some(url) => config.with_base_url(url),
         None => config,
     };
-    config.client().completion(model_id)
+    config.connect(super::http()).completion(model_id)
 }
 
 #[cfg(test)]

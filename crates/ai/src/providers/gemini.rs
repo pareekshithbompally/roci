@@ -2,9 +2,9 @@
 
 use rig_core::completion::ProviderOptions;
 use rig_core::driver::Model;
+use rig_core::providers::gemini::GeminiConfig;
 use rig_core::providers::gemini::completion::GenerateContent;
 use rig_core::providers::gemini::extension::GeminiOptions;
-use rig_core::providers::gemini::{Gemini, GeminiConfig};
 use roci_core::models::registry::report::{ListedModel, ModelReport};
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::spine::Modality;
@@ -19,18 +19,20 @@ pub const VOICES: &[&str] = &["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda
 /// Gemini's list returns 50 per page unless asked; this asks for its maximum, so the whole list arrives at once.
 const PAGE_SIZE: u32 = 1000;
 
-pub(crate) fn client(resolved: &ResolvedModel, base_url: Option<&str>) -> Gemini {
+/// The key and address for Gemini's API: chat connects it through `http()`, media through Rig's own client.
+pub(crate) fn config(resolved: &ResolvedModel, base_url: Option<&str>) -> GeminiConfig {
     let config = GeminiConfig::new(resolved.api_key.clone());
     match base_url {
         Some(url) => config.with_base_url(url),
         None => config,
     }
-    .client()
 }
 
 /// The resolved model on Gemini's API.
 pub fn create_model(resolved: &ResolvedModel) -> Model<GenerateContent> {
-    client(resolved, None).completion(resolved.model_id.clone())
+    config(resolved, None)
+        .connect(super::http())
+        .completion(resolved.model_id.clone())
 }
 
 /// Gemini returns a thinking model's thoughts only when asked.

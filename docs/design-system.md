@@ -105,14 +105,16 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`) |
 | `ListPage`, `ColumnList`, `ListColumns`, `ColumnRow` | A list screen: count as the window subtitle, filters as the toolbar's filter menu (`ListFilterMenu`); column titles over rows in `PageGroup`s; loading, failure, and empty or no match as `EmptyState` centred with no column titles |
 | `CheckCircle` | A to-do's tick, as Reminders draws it: an open circle, filled copper with a check once done |
-| `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one bordered small action; its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
+| `ActionRole`, `.action(_:)` | An action button's prominence, one rule app-wide: one `.primary` per surface (filled copper), others `.secondary` (bordered), `.destructive` (filled red); always regular size — `small` is for dense lists only |
+| `PermissionAction` | Where a macOS permission stands, one rule everywhere: not yet asked → **Allow** (macOS's own prompt; macOS lists an app in Privacy only once it asked); denied → **Open System Settings** at its pane; read again when the app comes forward. System audio asks through capture's process tap |
+| `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one action as `.action(.primary)` (so its ground shows on the tint); its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
 | `SectionHeading` | A content section's heading: an SF Symbol and the title in `section` type, secondary, with its count after it in tertiary; never coloured |
 | `pageColumn()` | Centres content in the page column (680) with the page's gutter: every part of an item page, its bars' controls too |
 | `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
 | `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
 | `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens), in its own scroll at the window's edge with the text in the page column, so a long file lays out only what shows: a Markdown document in Knowledge |
 | `AudioPlayerBar`, `AudioPlayback` | The page's player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×); centred in the page column (`pageColumn()`) on the `raised` bar with a top hairline; it stops at the end and when the page is left |
-| `RecorderBar` | Recording, in the same slot as the player: red dot, clock (paused time not counted), level meter, Pause or Resume, Stop (Save for Later in Stop's menu); centred in the page column |
+| `RecorderBar` | Recording, in the same slot as the player: red dot, clock (paused time not counted), level meter, Pause or Resume (`.action(.secondary)`, ⏸/▶︎), Stop (`.action(.destructive)`, ■), ⋯ with Save for Later (also Stop's context menu); regular size |
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
 | `SearchList` | A sheet's searchable list: `SearchField` over a fixed-height card of rows with dividers, a note when none match, a spinner while loading. Add Models and a set's Choose a Model sheet |
 | `ExpandableText` | Long text shown to `Layout.collapsedLines` (6) lines; below it Show more ⌄ (callout, secondary), unfolding in place; Show less ⌃ folds it back. Only when the clamp hides text. The sent-message bubble; any long text block reuses it |
@@ -129,8 +131,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
 | State | When | What shows | Motion |
 |---|---|---|---|
-| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; content in its real layout as Apple's placeholder redaction, control values hidden (`SettingsRow`), lists as `SettingsPlaceholderRows` / `PlaceholderRows` (grids `PlaceholderTiles`); not interactive | The kit's shimmer crosses the placeholders (`shimmering()`, still under Reduce Motion); no spinner |
-| 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One crossfade, placeholders → content (standard). The two are separate layers, so no control animates from a default to its value |
+| 0: not loaded | First time the screen's data is needed this session | Nothing for `Motion.loadingDelay` (0.4 s); still loading after it, `LoadingIndicator` (a small spinner, centred); settings lists one `SettingsLoadingRow`. No placeholder bars | The spinner fades in |
+| 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One fade in (standard); no control animates from a default to its value |
 | 2: reload | The screen shows again, a refresh or an event, same session | The content stays | None: values change in place |
 | User change | A switch, menu, add or remove | The control's own system animation | System's |
 | Pane or screen switch | Sidebar, Back to App | The other screen at once (System Settings' way); it is in state 0 or 2 | None |
@@ -152,8 +154,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   App) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer).
-- **Scrolling:** a scroll view fades an edge only while content lies past it (`scrollEdgeFade`); nothing at rest is faded: 16 inside views (sidebar), 40 at a page's top
-  (chat).
+- **Scrolling:** scroll views take the system's soft scroll edge (`scrollEdgeFade`, `scrollEdgeEffectStyle(.soft)`), no mask of our own.
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.
@@ -172,6 +173,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - Create is the page's floating button (`FloatingAction`, bottom right), never a header button. A form (New To-do)
       opens from it as its corner panel (`floatingPanel`): the form's title and ⌄ (Esc) in the bar, the primary action
       (Add, Return) at the bottom; Edit opens the same form in the same panel. A picker (Add files) opens directly.
+      An Ask panel's bar also has ＋ New Chat (`PanelBarAction`), which starts its chat afresh.
       iPhone shows the same form full screen with ✕ and ✓.
     - A list page has no header line: its count is the window's subtitle (`navigationSubtitle`, as Mail shows it) and
       its filters are the toolbar's filter menu (`ListFilterMenu`, the filter symbol, beside search).
@@ -215,22 +217,26 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     `NotesEditor` for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never
     from new colours.
   - **Meeting page** (docs/plans/meetings.md, mock `docs/plans/meetings-mock.html` v4):
-    - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the segmented tabs Summary, Transcript, Notes, To-dos (n)
-      centred; on the Notes tab an **Aa** menu; ⋯ (Rename…, Re-transcribe, Delete…).
+    - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle ("3 of 12" while finding); the segmented tabs centred:
+      while recording **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⌘F's find field (Return
+      steps to the next match); on the Notes tab an **Aa** menu; ⋯ (Rename…, Re-transcribe, Copy Summary, Copy
+      Transcript, Export ▸, Show Recording in Finder, Delete…).
     - One frame for every tab, Summary's: `DestinationPage` (one scroll, its bar at the window's edge, both edges fading,
       the page column, the page gutter). First in it, on every tab: the last failed action (`FailureNote`) and the
       phase `Notice` while there is a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up
       AI when Rust says so). No tab scrolls inside the column.
-    - Summary: Overview as the lead paragraph (prose); then `SectionHeading` + `ContentCard` for Key points, Decisions,
-      To-dos (its first 3 as rows: tick, due, owner; "All n To-dos" opens the To-dos tab; the count is the open ones,
-      as on the tab), Next steps, Your notes, filled in. Empty sections are left out.
-    - Transcript: one `ContentCard`, a turn per row (divided as Summary's items): speaker and time beside its words; a
-      pause as a centred caption; the time plays from there; the playing turn's speaker in the accent.
+    - Meeting (Hex's layout, no cards, no dividers): **Summary**: the overview as the lead paragraph, then each list as
+      a `SectionHeading` over Markdown bullets (Key points, Decisions, To-dos' first 3 as rows with "All n To-dos",
+      Next steps, Your notes, filled in); **Chapters**: start (plays from there), title, one line; **Transcript**: per
+      turn "Speaker · time" (time plays from there; the playing speaker in the accent) over its words, a pause as a
+      centred caption. ⌘F's matches marked with `HighlightedText`, the current one scrolled to.
+    - While recording, the first tab is the live transcript (each side's words still being revised, faint).
     - Notes: the `NotesEditor`, growing in the frame; its text on the column's edges.
     - To-dos: the To-dos screen's own list (`ColumnList` + `TodoList`: To-do, Due, Owner, Reminder, its groups, the
       whole width), filtered to the meeting: what the summary found and what was added here.
     - Empty tabs: the system's empty view centred, under the notice.
-    - Bottom: `RecorderBar` while recording, else `AudioPlayerBar`, else (audio removed) a quiet centred line.
+    - Bottom: `RecorderBar` while recording, else `AudioPlayerBar`, else (audio removed) a quiet centred line. Stop
+      hands the page over (bar, content, notices) on `Motion.messageSend`; the player gets the file only once it is whole.
     - ＋ (floating, above the bar): a menu of Ask (the meeting's chat in the corner panel) and New To-do (the to-do
       form, filed under the meeting).
   - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its

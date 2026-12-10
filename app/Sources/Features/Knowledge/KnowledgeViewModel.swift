@@ -75,7 +75,7 @@ public final class KnowledgeViewModel {
     /// A file's matched words in its name, while searching.
     public func nameRanges(_ item: KnowledgeFile) -> [Range<Int>] {
         guard isSearching else { return [] }
-        return found.items.first { $0.id == item.id }?.nameRanges.map { $0.start..<$0.end } ?? []
+        return found.items.first { $0.id == item.id }?.nameRanges.map(\.bytes) ?? []
     }
 
     /// Searches the files through Rust once typing settles; an empty query shows the files again at once.
@@ -139,9 +139,15 @@ public final class KnowledgeViewModel {
 
     /// One file's row read again (its index state changed), wherever it is shown.
     private func reread(_ id: String) async {
-        guard let path = item(id: id)?.path, let file = try? await client.getKnowledgeFile(path: path) else { return }
-        listed.update(id) { $0 = file }
-        found.update(id) { $0.file = file }
+        guard let path = item(id: id)?.path else { return }
+        await reread(path: path)
+    }
+
+    /// The file at `path` read again, in the list, the search and an open document page.
+    private func reread(path: String) async {
+        guard let file = try? await client.getKnowledgeFile(path: path) else { return }
+        listed.update(file.id) { $0 = file }
+        found.update(file.id) { $0.file = file }
         if opened[path] != nil { opened[path] = file }
     }
 
@@ -149,23 +155,74 @@ public final class KnowledgeViewModel {
         shown.first { $0.id == id } ?? listed.items.first { $0.id == id }
     }
 
-    /// Adds files from disk: a recording comes in as a meeting (transcribed, then searched), anything else copied in.
+    /// PDFs and images picked to add, with each one's picture count, waiting on the add sheet's pictures choice.
+    public struct PendingAdd: Identifiable, Sendable {
+        public let id = UUID()
+        public let files: [(url: URL, pictures: Int)]
+        public var pictures: Int { files.reduce(0) { $0 + $1.pictures } }
+        /// Every file is an image (a photo has no text to find it by): pictures start on.
+        public var allImages: Bool { files.allSatisfy { $0.url.isImage } }
+    }
+
+    public var pendingAdd: PendingAdd?
+
+    /// Adds files: recordings as meetings, other files at once, PDFs and images after the add sheet's pictures choice.
     public func add(_ urls: [URL]) async {
+        await importRecordings(urls.filter(\.isImportableRecording))
+        let files = urls.filter { !$0.isImportableRecording }
+        await copyIn(files.filter { !$0.canBePictured }, pictures: false)
+        let pictured = files.filter(\.canBePictured)
+        if !pictured.isEmpty {
+            pendingAdd = PendingAdd(files: pictured.map { ($0, $0.pictureCount) })
+        }
+    }
+
+    /// The add sheet's answer: copies the waiting files in, their pages searched as pictures when `pictures`.
+    public func confirmAdd(pictures: Bool) async {
+        guard let pending = pendingAdd else { return }
+        pendingAdd = nil
+        await copyIn(pending.files.map(\.url), pictures: pictures)
+    }
+
+    /// About how long `count` pictures take to embed in the background.
+    public func pictureEstimate(_ count: Int) -> Duration {
+        .seconds(Double(count) * client.pictureSecondsPerPage())
+    }
+
+    /// Turns searching a file's pages (or the image) as pictures on or off.
+    public func setPictures(_ file: KnowledgeFile, on: Bool) async {
+        do {
+            try await client.setFilePictures(path: file.path, on: on)
+            await reread(path: file.path)
+        } catch {
+            failure = KnowledgeCopy.addFailed
+        }
+    }
+
+    private func importRecordings(_ urls: [URL]) async {
         for url in urls {
-            let reading = url.startAccessingSecurityScopedResource()
-            defer { if reading { url.stopAccessingSecurityScopedResource() } }
-            do {
-                if url.isRecording {
-                    let title = url.deletingPathExtension().lastPathComponent
-                    _ = try await client.importMeeting(ImportInput(title: title, audioPath: url.path))
-                } else {
-                    _ = try await client.addToKnowledge(source: url, mediaType: url.mediaType, pictures: false)
-                }
-            } catch {
-                failure = KnowledgeCopy.addFailed
+            await reading(url) {
+                let title = url.deletingPathExtension().lastPathComponent
+                _ = try await client.importMeeting(ImportInput(title: title, audioPath: url.path))
+            }
+        }
+    }
+
+    private func copyIn(_ urls: [URL], pictures: Bool) async {
+        guard !urls.isEmpty else { return }
+        for url in urls {
+            await reading(url) {
+                _ = try await client.addToKnowledge(source: url, mediaType: url.mediaType, pictures: pictures)
             }
         }
         if listening == nil { await reload() }
+    }
+
+    /// Runs `work` with the file opened for reading (a picked file is security-scoped); a failure leaves a note.
+    private func reading(_ url: URL, _ work: () async throws -> Void) async {
+        let opened = url.startAccessingSecurityScopedResource()
+        defer { if opened { url.stopAccessingSecurityScopedResource() } }
+        do { try await work() } catch { failure = KnowledgeCopy.addFailed }
     }
 
     /// Saves text (an answer) as a note; whether it was saved.

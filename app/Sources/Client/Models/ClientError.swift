@@ -33,9 +33,13 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .unauthorized:
             String(localized: "The provider rejected the API key. Enter a new one in Settings › Providers.")
         case .network: String(localized: "Can't reach the provider. Check your connection and try again.")
-        case .provider: String(localized: "The provider couldn't answer. Try again in a moment.")
+        // The provider's own reason, as it wrote it (Rust reads it from the reply); a sentence of ours when it gave none.
+        case .provider:
+            detail.isEmpty ? String(localized: "The provider couldn't answer. Try again in a moment.") : detail
         case .providerSilent: String(localized: "The provider didn't answer in time. Try again, or pick another model.")
-        case .rateLimited: String(localized: "The provider is limiting requests right now. Try again in a moment.")
+        case .rateLimited:
+            detail.isEmpty
+                ? String(localized: "The provider is limiting requests right now. Try again in a moment.") : detail
         case .emptyReply: String(localized: "The model didn't write an answer. Try again, or pick another model.")
         case .contextTooLong:
             String(

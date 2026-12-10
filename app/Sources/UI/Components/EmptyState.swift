@@ -27,7 +27,7 @@ public struct EmptyState: View {
         } description: {
             if let message { Text(message).font(Typography.body) }
         } actions: {
-            if let action { Button(action.title, action: action.action) }
+            if let action { Button(action.title, action: action.action).action(.primary) }
         }
         .foregroundStyle(Palette.secondaryText)
         .frame(maxWidth: .infinity)

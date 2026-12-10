@@ -27,7 +27,11 @@ pub fn create_model(resolved: &ResolvedModel) -> ProviderModel {
     if !key.is_empty() && key != LOCAL_SERVER_DEFAULT_API_KEY {
         config = config.with_api_key(key.to_string());
     }
-    ProviderModel::plain(config.client().native_completion(resolved.model_id.clone()))
+    ProviderModel::plain(
+        config
+            .connect(super::http())
+            .native_completion(resolved.model_id.clone()),
+    )
 }
 
 #[cfg(test)]

@@ -7,4 +7,7 @@ public struct TextRange: Sendable, Hashable {
         self.start = start
         self.end = end
     }
+
+    /// As `HighlightedText` takes it: UTF-8 byte offsets.
+    public var bytes: Range<Int> { start..<end }
 }

@@ -10,6 +10,7 @@ extension AppEvent {
         case .meetingRecordRequested(let event, let join):
             self = .meetingRecordRequested(event: CalendarEvent(event), join: join)
         case .callRecordRequested(let title): self = .callRecordRequested(title: title)
+        case .recordingStopRequested: self = .recordingStopRequested
         case .hexSyncChanged: self = .hexSyncChanged
         }
     }

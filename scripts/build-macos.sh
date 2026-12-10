@@ -38,7 +38,8 @@ APP_VERSION="$(workspace_version)"
 URL_SCHEME="$(printf '%s' "$DISPLAY_NAME" | tr '[:upper:]' '[:lower:]')"
 COPYRIGHT="$(identity copyright)"
 REPOSITORY_URL="$(workspace_package repository)"
-[[ -n "$BUNDLE_ID" && -n "$DISPLAY_NAME" && -n "$DEPLOYMENT_TARGET" ]] || { echo "macos: identity or target unset" >&2; exit 1; }
+SPARKLE_PUBLIC_KEY="$(identity sparkle_public_key)"
+[[ -n "$BUNDLE_ID" && -n "$DISPLAY_NAME" && -n "$DEPLOYMENT_TARGET" && -n "$SPARKLE_PUBLIC_KEY" ]] || { echo "macos: identity or target unset" >&2; exit 1; }
 
 # The minimum macOS is written once (.cargo/config.toml); the two places that can't read it must agree with it.
 MAJOR="${DEPLOYMENT_TARGET%%.*}"
@@ -56,7 +57,7 @@ scripts/build-llama-server.sh
 LLAMA_SERVER="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/llama-server-bin/llama-server-aarch64-apple-darwin"
 
 echo "macos: generating the Xcode project"
-export BUNDLE_ID DISPLAY_NAME DEPLOYMENT_TARGET APP_VERSION URL_SCHEME COPYRIGHT REPOSITORY_URL LLAMA_SERVER
+export BUNDLE_ID DISPLAY_NAME DEPLOYMENT_TARGET APP_VERSION URL_SCHEME COPYRIGHT REPOSITORY_URL SPARKLE_PUBLIC_KEY LLAMA_SERVER
 xcodegen generate --quiet --spec macos/project.yml
 if [[ "$PROJECT_ONLY" == 1 ]]; then
   echo "macos: ready: macos/Mac.xcodeproj"

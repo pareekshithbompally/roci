@@ -965,8 +965,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2395,6 +2397,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "reqwest-middleware"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07bc3f1384cffa4f274dad2d4ddd73aed32fed8f786d96c6be8aa4e5fd3c3b58"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "http",
+ "reqwest",
+ "serde",
+ "thiserror 2.0.21",
+ "tower-service",
+]
+
+[[package]]
+name = "reqwest-retry"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe2412db2af7d2268e7a5406be0431f37d9eb67ff390f35b395716f5f06c2eaa"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "getrandom 0.2.17",
+ "http",
+ "hyper",
+ "reqwest",
+ "reqwest-middleware",
+ "retry-policies",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wasmtimer",
+]
+
+[[package]]
+name = "retry-policies"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc05fbf560421a0357a750cbe78c7ca19d4923918490daabba313d5dbc871e47"
+dependencies = [
+ "rand 0.10.5",
+]
+
+[[package]]
 name = "rig-agent"
 version = "0.47.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2503,6 +2550,7 @@ dependencies = [
  "futures",
  "http",
  "reqwest",
+ "reqwest-middleware",
  "rig-http",
  "thiserror 2.0.21",
  "url",
@@ -2600,7 +2648,7 @@ dependencies = [
 
 [[package]]
 name = "roci-ai"
-version = "2.0.1"
+version = "2.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures",
@@ -2609,8 +2657,11 @@ dependencies = [
  "parking_lot 0.12.5",
  "regex",
  "reqwest",
+ "reqwest-middleware",
+ "reqwest-retry",
  "rig-agent",
  "rig-core",
+ "rig-reqwest",
  "rig-rmcp",
  "rmcp",
  "roci-core",
@@ -2627,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "roci-api"
-version = "2.0.1"
+version = "2.1.0"
 dependencies = [
  "futures",
  "jiff",
@@ -2647,7 +2698,7 @@ dependencies = [
 
 [[package]]
 name = "roci-cli"
-version = "2.0.1"
+version = "2.1.0"
 dependencies = [
  "clap",
  "jiff",
@@ -2661,7 +2712,7 @@ dependencies = [
 
 [[package]]
 name = "roci-core"
-version = "2.0.1"
+version = "2.1.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -2708,7 +2759,7 @@ dependencies = [
 
 [[package]]
 name = "roci-ffi"
-version = "2.0.1"
+version = "2.1.0"
 dependencies = [
  "async-compat",
  "roci-ai",
@@ -4074,6 +4125,20 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "wasmtimer"
+version = "0.4.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c62b7f338e4397a45d054c15a2b36a93d57cccdda7be11a7d7b045d47b5e70ce"
+dependencies = [
+ "futures",
+ "js-sys",
+ "parking_lot 0.12.5",
+ "pin-project-lite",
+ "slab",
+ "wasm-bindgen",
 ]
 
 [[package]]

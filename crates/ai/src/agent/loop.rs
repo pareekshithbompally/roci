@@ -763,7 +763,7 @@ fn map_prompt_error(error: PromptError) -> Error {
     match error {
         PromptError::Provider(error) => crate::providers::to_ai_error(error),
         PromptError::Cancelled { .. } => Error::Cancelled,
-        other => Error::Provider(other.to_string()),
+        other => crate::providers::unexplained(&other.to_string()),
     }
 }
 

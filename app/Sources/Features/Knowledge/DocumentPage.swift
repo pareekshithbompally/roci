@@ -12,6 +12,8 @@ public struct DocumentPage<Ask: View>: View {
     let onBack: () -> Void
     /// Starts the Ask chat the first time Ask is pressed.
     let onAsk: () -> Void
+    /// Starts it afresh (the panel's New Chat).
+    let onNewAsk: () -> Void
     let ask: Ask
     @State private var confirmingDelete = false
     @State private var asking = false
@@ -20,13 +22,14 @@ public struct DocumentPage<Ask: View>: View {
 
     public init(
         model: KnowledgeViewModel, path: String, page: Int?, onBack: @escaping () -> Void,
-        onAsk: @escaping () -> Void, @ViewBuilder ask: () -> Ask
+        onAsk: @escaping () -> Void, onNewAsk: @escaping () -> Void, @ViewBuilder ask: () -> Ask
     ) {
         self.model = model
         self.path = path
         self.page = page
         self.onBack = onBack
         self.onAsk = onAsk
+        self.onNewAsk = onNewAsk
         self.ask = ask()
     }
 
@@ -34,7 +37,9 @@ public struct DocumentPage<Ask: View>: View {
         content
             .floatingPanel(
                 KnowledgeCopy.ask, glyph: .mark, isPresented: $asking,
-                barTitle: model.item(path: path)?.name ?? KnowledgeCopy.title, closeLabel: KnowledgeCopy.closeAsk
+                barTitle: model.item(path: path)?.name ?? KnowledgeCopy.title,
+                barAction: PanelBarAction("plus", help: SharedCopy.newChat, action: onNewAsk),
+                closeLabel: KnowledgeCopy.closeAsk
             ) { ask }
             .onChange(of: asking) { _, open in if open { onAsk() } }
             .toolbar {
@@ -42,6 +47,13 @@ public struct DocumentPage<Ask: View>: View {
                     ToolbarItemGroup {
                         IconButton("arrow.up.forward.app", help: KnowledgeCopy.openWithApp) {
                             NSWorkspace.shared.open(model.fileURL(path))
+                        }
+                        if let file = model.item(path: path), URL(filePath: file.name).canBePictured {
+                            IconButton(
+                                "photo.on.rectangle",
+                                help: file.pictures ? KnowledgeCopy.picturesOn : KnowledgeCopy.picturesOff,
+                                tone: file.pictures ? .accent : .neutral
+                            ) { Task { await model.setPictures(file, on: !file.pictures) } }
                         }
                         IconButton("folder", help: KnowledgeCopy.showInFinder) {
                             NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(path)])

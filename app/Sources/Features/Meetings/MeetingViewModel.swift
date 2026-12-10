@@ -6,8 +6,9 @@ import UI
 /// A meeting's page (docs/plans/meetings.md): Rust's phase and next action, summary, turns, notes, to-dos, recording.
 @Observable @MainActor
 public final class MeetingViewModel {
+    /// The page's tabs: `meeting` is the summary, chapters and transcript in one (the live transcript while recording).
     public enum Tab: Hashable, Sendable {
-        case summary, transcript, notes, todos
+        case meeting, notes, todos
     }
 
     /// The corner panel the ＋ menu opens.
@@ -23,7 +24,15 @@ public final class MeetingViewModel {
     public let id: String
     private let client: any BackendClient
     public private(set) var detail: MeetingDetail?
-    public var tab = Tab.summary
+    public var tab = Tab.meeting
+    /// ⌘F's words, its matches on the page, and which of them is current.
+    public var findQuery = "" {
+        didSet { if findQuery != oldValue { scheduleFind() } }
+    }
+    /// The find waiting out the typing pause.
+    private var pendingFind: Task<Void, Never>?
+    public private(set) var matches = MeetingMatches()
+    public private(set) var currentMatch: Int?
     /// Transcription's n of total, while it runs.
     public private(set) var progress: (current: Int, total: Int)?
     public var failure: String?
@@ -90,8 +99,6 @@ public final class MeetingViewModel {
     public func load() async {
         await reload()
         await refreshRecorder()
-        // A meeting that is recording opens on its live transcript.
-        if recording != nil { tab = .transcript }
         await todos.load()
         guard listening == nil else { return }
         let events = client.events()
@@ -121,6 +128,53 @@ public final class MeetingViewModel {
         }
     }
 
+    /// The tabs to show: while it records only what fills as it's spoken; after, the meeting, notes and to-dos.
+    public var tabs: [Tab] { recording == nil ? [.meeting, .notes, .todos] : [.meeting, .notes] }
+
+    // MARK: Find
+
+    /// The places that match, in the page's order: chapters (`chapter-i`), then turns (`turn-i`); the scroll targets.
+    public var matchTargets: [String] {
+        let chapters = matches.chapters.indices.filter { matches.chapters[$0].isMatch }.map { "chapter-\($0)" }
+        let turns = matches.turns.indices.filter { !matches.turns[$0].isEmpty }.map { "turn-\($0)" }
+        return chapters + turns
+    }
+
+    /// The current match's scroll target.
+    public var currentTarget: String? { currentMatch.map { matchTargets[$0] } }
+
+    /// The next match (Return), or the one before (⇧Return, `step` −1), wrapping round; from none, the first or last.
+    public func stepMatch(_ step: Int = 1) {
+        let count = matchTargets.count
+        guard count > 0 else { return }
+        currentMatch = currentMatch.map { ($0 + step + count) % count } ?? (step < 0 ? count - 1 : 0)
+    }
+
+    /// Find runs only on the stored meeting: while it records, the page shows the live draft, which it doesn't search.
+    public var canFind: Bool { recording == nil }
+
+    /// Finds after the typing pause, as every search field does.
+    private func scheduleFind() {
+        pendingFind?.cancel()
+        pendingFind = Task { [weak self] in
+            try? await Task.sleep(for: Motion.searchDebounce)
+            guard !Task.isCancelled, let self else { return }
+            await find(typed: true)
+        }
+    }
+
+    /// Finds the query: typed, it shows the Meeting tab at the first match; again after a reload, it keeps its place.
+    private func find(typed: Bool = false) async {
+        let query = findQuery
+        let found =
+            query.isEmpty || !canFind ? MeetingMatches() : (try? await client.findInMeeting(id: id, query: query))
+        guard query == findQuery else { return }
+        if typed, !query.isEmpty { tab = .meeting }
+        matches = found ?? MeetingMatches()
+        let count = matchTargets.count
+        currentMatch = count == 0 ? nil : typed ? 0 : min(currentMatch ?? 0, count - 1)
+    }
+
     func reload() async {
         do {
             let detail = try await client.getMeeting(id: id)
@@ -132,8 +186,11 @@ public final class MeetingViewModel {
             }
             if failure == MeetingCopy.loadFailed { failure = nil }
             if detail.phase != .transcribing { progress = nil }
-            let recording = detail.audioRemovedAt == nil ? detail.recordings.first : nil
-            await playback.load(recording.map { client.fileURL(path: $0.path) })
+            // A file still being written isn't played: after Stop it is new to the player, so it loads whole.
+            let playable = detail.audioRemovedAt == nil && detail.phase != .recording
+            await playback.load(playable ? detail.recordings.first.map { client.fileURL(path: $0.path) } : nil)
+            // A changed meeting (chapters arriving, a re-transcribe) moves the matches; they're found again.
+            if !findQuery.isEmpty { await find() }
         } catch {
             failure = MeetingCopy.loadFailed
         }
@@ -155,6 +212,7 @@ public final class MeetingViewModel {
             recording = nil
             levels = []
         }
+        if !tabs.contains(tab) { tab = .meeting }
     }
 
     private func refreshLive() async {
@@ -232,6 +290,21 @@ public final class MeetingViewModel {
         case .done, .cancelled: failure = nil
         }
     }
+
+    /// `part` of the meeting written in `format` (Copy and Export); nil, with a failure note, when it can't be.
+    public func exportText(_ format: MeetingExport.Format, _ part: MeetingExport.Part) async -> String? {
+        do {
+            let text = try await client.exportMeeting(id: id, format: format, part: part)
+            failure = nil
+            return text
+        } catch {
+            failure = MeetingCopy.actionFailed
+            return nil
+        }
+    }
+
+    /// The meeting's recording on disk, when it has one.
+    public var recordingURL: URL? { detail?.recordings.first.map { client.fileURL(path: $0.path) } }
 
     private func attempt(_ work: @escaping () async throws -> Void) async {
         do {

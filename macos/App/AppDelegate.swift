@@ -16,10 +16,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let session else { return .terminateNow }
+        let recording = session.shell?.isRecording == true
+        if recording, !Self.confirmStopRecording() { return .terminateCancel }
         Task {
+            if recording { await session.shell?.stopRecording(saveForLater: false) }
             await session.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// Asks before quitting stops a meeting's recording (app-modal, so it shows with no window open).
+    private static func confirmStopRecording() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "A meeting is being recorded")
+        alert.informativeText = String(localized: "Quitting stops the recording and saves it.")
+        alert.addButton(withTitle: String(localized: "Stop and Quit"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }

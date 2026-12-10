@@ -184,7 +184,7 @@ public struct ChatView: View {
             .loading(model.isLoading)
         }
         .scrollPosition($position)
-        .scrollEdgeFade(top: Layout.pageScrollFade, bottom: Layout.scrollFade)
+        .scrollEdgeFade()
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.visibleRect.maxY >= geometry.contentSize.height - Layout.atBottomTolerance
         } action: { _, atEnd in
@@ -258,7 +258,7 @@ public struct ChatView: View {
     /// Every other turn takes its own height.
     private func room(after turn: ChatTurn) -> CGFloat {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
-        let below = viewportHeight - Layout.pageScrollFade - Spacing.large
+        let below = viewportHeight - Layout.sentQuestionTop - Spacing.large
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
     }
 

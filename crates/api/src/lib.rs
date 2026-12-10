@@ -29,6 +29,7 @@ mod notices;
 mod personalization;
 mod providers;
 mod recording;
+mod recording_check;
 mod search;
 mod secrets;
 mod sessions;
@@ -331,6 +332,7 @@ impl Backend {
                 &app_name,
             );
         }
+        recording_check::follow_recording_checks(&store, &notifications, &own_events);
         let todo_reminders = Arc::new(meetings::TodoReminders {
             store: store.clone(),
             notifications: notifications.clone(),

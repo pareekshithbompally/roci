@@ -35,6 +35,10 @@ public struct CalendarView: View {
             EmptyState(
                 CalendarCopy.offTitle, systemImage: "calendar", message: CalendarCopy.offMessage,
                 action: PageAction(CalendarCopy.openSettings, systemImage: "gearshape", action: openSettings))
+        case .needsAccess:
+            EmptyState(
+                CalendarCopy.needsAccessTitle, systemImage: "calendar", message: CalendarCopy.needsAccessMessage,
+                action: PageAction(CalendarCopy.allow, systemImage: "checkmark") { Task { await model.allowAccess() } })
         case .accessDenied:
             EmptyState(
                 CalendarCopy.deniedTitle, systemImage: "calendar.badge.exclamationmark",

@@ -151,7 +151,7 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     upgrade_to_v23(conn)
 }
 
-/// v22 → v23: picture pieces stay out of the keyword index, and vectors are remade with their `picture` column.
+/// v22 → v23: picture pieces skip the keyword index, vectors gain `picture`, and an existing user skips first-run setup.
 fn upgrade_to_v23(conn: &Connection) -> Result<()> {
     let tx = conn
         .unchecked_transaction()
@@ -168,6 +168,13 @@ fn upgrade_to_v23(conn: &Connection) -> Result<()> {
     )
     .map_err(|e| Error::Database(format!("v23 vectors: {}", e)))?;
     create_vectors(&tx)?;
+    // A database being upgraded belongs to someone already set up: first-run setup is for new ones.
+    tx.execute(
+        "INSERT INTO settings (key, value, updated_at) VALUES ('onboarding', '{\"completed\":true}', ?1)
+         ON CONFLICT(key) DO NOTHING",
+        [crate::now_ms()],
+    )
+    .map_err(|e| Error::Database(format!("v23 onboarding: {}", e)))?;
     write_schema_version(&tx, 23)?;
     tx.commit().map_err(|e| Error::Database(format!("commit v23: {}", e)))?;
     tracing::info!("Schema v22→v23 (picture pieces skip the keyword index)");

@@ -1,6 +1,6 @@
 # The Mac app's Xcode project (XcodeGen). Generate it with scripts/build-macos.sh, which supplies the values written
 # once elsewhere: BUNDLE_ID, DISPLAY_NAME, URL_SCHEME (docs/adr/0019), DEPLOYMENT_TARGET (docs/adr/0022),
-# APP_VERSION, COPYRIGHT, REPOSITORY_URL and LLAMA_SERVER. The generated Mac.xcodeproj is not committed.
+# APP_VERSION, COPYRIGHT, REPOSITORY_URL, SPARKLE_PUBLIC_KEY and LLAMA_SERVER. The generated Mac.xcodeproj is not committed.
 name: Mac
 options:
   deploymentTarget:
@@ -14,6 +14,10 @@ packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     exactVersion: 3.1.0
+  # In-app updates from the releases' signed appcast (docs/release.md).
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 settings:
   base:
     MACOSX_DEPLOYMENT_TARGET: "${DEPLOYMENT_TARGET}"
@@ -55,6 +59,7 @@ targets:
       - package: App
         product: Features
       - package: KeyboardShortcuts
+      - package: Sparkle
     settings:
       base:
         PRODUCT_NAME: "${DISPLAY_NAME}"
@@ -63,6 +68,7 @@ targets:
         URL_SCHEME: "${URL_SCHEME}"
         COPYRIGHT: "${COPYRIGHT}"
         REPOSITORY_URL: "${REPOSITORY_URL}"
+        SPARKLE_PUBLIC_KEY: "${SPARKLE_PUBLIC_KEY}"
         MARKETING_VERSION: "${APP_VERSION}"
         CURRENT_PROJECT_VERSION: "${APP_VERSION}"
         INFOPLIST_FILE: Resources/Info.plist

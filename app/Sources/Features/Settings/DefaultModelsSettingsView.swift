@@ -335,7 +335,7 @@ struct DefaultSetView: View {
                     }
                 }
             } else {
-                SettingsSection(String(localized: "Models")) { SettingsPlaceholderRows(count: 4) }
+                SettingsSection(String(localized: "Models")) { SettingsLoadingRow() }
             }
         }
         .task(id: defaults.needsKey) { await model.review(defaults, title: title) }

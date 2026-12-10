@@ -78,14 +78,22 @@ final class AppSession {
 
     /// The app came forward: the backend catches up with what changed outside it while it's due.
     func noteAppActive() {
-        guard let client else { return }
-        Task { await client.noteAppActive() }
+        guard let shell else { return }
+        Task {
+            await shell.client.noteAppActive()
+            await shell.noteAppActive()
+        }
     }
 
     /// Brings Roci in front with its main window.
     func showWindow() {
         NSApp.activate()
-        NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        Self.mainWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// The main window, when open (its scene id prefixes SwiftUI's window identifiers; Sparkle's windows don't match).
+    static var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(MacApp.mainWindow) == true }
     }
 
     func start() async {

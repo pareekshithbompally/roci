@@ -20,11 +20,13 @@ public struct GeneralSettings: Sendable, Hashable {
     public var maxImportsAtOnce: Int
     /// Document search reorders its passages with the reranker: one more model, a little slower.
     public var refineSearch: Bool
+    /// The first-run setup was finished or skipped.
+    public var onboarded: Bool
 
     public init(
         hideToolCalls: Bool = false, showModelAvatars: Bool = false,
         captureSource: CaptureSource = .systemAndMicrophone, transcribe: Transcribe = .after, importsAtOnce: Int = 1,
-        maxImportsAtOnce: Int = 5, refineSearch: Bool = false
+        maxImportsAtOnce: Int = 5, refineSearch: Bool = false, onboarded: Bool = true
     ) {
         self.hideToolCalls = hideToolCalls
         self.showModelAvatars = showModelAvatars
@@ -33,6 +35,7 @@ public struct GeneralSettings: Sendable, Hashable {
         self.importsAtOnce = importsAtOnce
         self.maxImportsAtOnce = maxImportsAtOnce
         self.refineSearch = refineSearch
+        self.onboarded = onboarded
     }
 }
 
@@ -43,6 +46,7 @@ public enum GeneralChange: Sendable, Hashable {
     case setTranscribe(Transcribe)
     case setRefineSearch(Bool)
     case setImportsAtOnce(Int)
+    case setOnboarded(Bool)
 }
 
 // MARK: Default Models

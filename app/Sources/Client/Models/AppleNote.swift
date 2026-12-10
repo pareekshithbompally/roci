@@ -20,24 +20,33 @@ public struct AppleNote: Sendable, Hashable {
     }
 }
 
-/// An Apple Notes note's headings, in the user's language (Rust renders the note with them).
+/// A meeting's section headings, in the user's language (Rust renders Apple Notes notes and exports with them).
 public struct NoteHeadings: Sendable, Hashable {
+    /// The app's own wording.
+    public static let standard = NoteHeadings(
+        summary: String(localized: "Summary"), keyPoints: String(localized: "Key points"),
+        decisions: String(localized: "Decisions"), actionItems: String(localized: "Action items"),
+        nextSteps: String(localized: "Next steps"), chapters: String(localized: "Chapters"),
+        transcript: String(localized: "Transcript"))
+
     public var summary: String
     public var keyPoints: String
     public var decisions: String
     public var actionItems: String
     public var nextSteps: String
+    public var chapters: String
     public var transcript: String
 
     public init(
         summary: String, keyPoints: String, decisions: String, actionItems: String, nextSteps: String,
-        transcript: String
+        chapters: String, transcript: String
     ) {
         self.summary = summary
         self.keyPoints = keyPoints
         self.decisions = decisions
         self.actionItems = actionItems
         self.nextSteps = nextSteps
+        self.chapters = chapters
         self.transcript = transcript
     }
 }

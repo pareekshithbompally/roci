@@ -8,7 +8,8 @@ import UI
 public final class CalendarViewModel {
     /// What the screen shows instead of the grid, when it can't show it.
     public enum Blocked: Equatable, Sendable {
-        case integrationOff, accessDenied, readFailed
+        /// `needsAccess`: never asked (Allow shows macOS's prompt); `accessDenied`: turned off in System Settings.
+        case integrationOff, needsAccess, accessDenied, readFailed
     }
 
     private let client: any BackendClient
@@ -99,7 +100,12 @@ public final class CalendarViewModel {
             schedule(read.nextChangeAt)
         } catch {
             guard current == generation else { return }
-            blocked = await system.access(.calendars) == .allowed ? .readFailed : .accessDenied
+            blocked =
+                switch await system.access(.calendars) {
+                case .allowed: .readFailed
+                case .askable: .needsAccess
+                default: .accessDenied
+                }
         }
     }
 
@@ -140,6 +146,17 @@ public final class CalendarViewModel {
 
     public func openSystemSettings() {
         system.openSettings(.calendars)
+    }
+
+    /// Shows macOS's calendar prompt (macOS lists the app in Privacy only once it has asked), then reads again.
+    public func allowAccess() async {
+        _ = await system.requestAccess(.calendars)
+        await reload()
+    }
+
+    /// Back in the app: a permission changed in System Settings meanwhile shows at once.
+    public func refreshIfBlocked() async {
+        if blocked != nil { await reload() }
     }
 
     /// Opens a call link in its app (Zoom, Meet in the browser).

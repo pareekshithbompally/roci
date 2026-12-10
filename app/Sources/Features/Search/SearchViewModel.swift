@@ -131,8 +131,8 @@ public final class SearchViewModel {
             case .dictation: .openDictation(id: hit.id)
             case .file: .open(.knowledge)
             }
-        let excerpt = (hit.excerpt, hit.ranges.map { $0.start..<$0.end })
-        let title = hit.title.isEmpty ? excerpt : (hit.title, hit.titleRanges.map { $0.start..<$0.end })
+        let excerpt = (hit.excerpt, hit.ranges.map(\.bytes))
+        let title = hit.title.isEmpty ? excerpt : (hit.title, hit.titleRanges.map(\.bytes))
         let detail = hit.title.isEmpty || hit.excerpt.isEmpty ? nil : excerpt
         return PaletteItem(
             id: hit.kind.rawValue + ":" + hit.id, title: title.0, titleRanges: title.1, detail: detail?.0,

@@ -522,6 +522,51 @@ impl Backend {
         self.start_reply(question, chosen).await
     }
 
+    /// Answers the chat's last question again, in place: the reply after it (failed or stopped) goes, the question stays.
+    pub async fn retry_reply(&self, session_id: String, reasoning_effort: ReasoningEffort) -> ApiResult<ChatStream> {
+        let question = self.repost_question(session_id, reasoning_effort).await?;
+        let input = ChatInput {
+            reasoning_effort,
+            ..ChatInput::default()
+        };
+        let chosen = self
+            .choose_chat_model(&input, &question.chat, &question.settings, &question.providers)
+            .await;
+        self.start_reply(question, chosen).await
+    }
+
+    /// The chat cut back to its last question, saved, for `retry_reply`.
+    async fn repost_question(
+        &self,
+        session_id: String,
+        reasoning_effort: ReasoningEffort,
+    ) -> ApiResult<PostedQuestion> {
+        let (settings, providers) = self.read_settings_and_providers().await?;
+        let input = ChatInput {
+            session_id: Some(session_id),
+            reasoning_effort,
+            ..ChatInput::default()
+        };
+        let mut chat = self.load_chat(&input, "").await?;
+        let Some(asked) = chat.messages.iter().rposition(|message| message.role == "user") else {
+            return Err(ApiError::new(
+                "invalid_input",
+                "the chat has no question to answer again",
+            ));
+        };
+        chat.messages.truncate(asked + 1);
+        let question_id = chat.messages[asked].id.clone();
+        sessions::save_chat(self.store(), chat.to_input()).await?;
+        Ok(PostedQuestion {
+            chat,
+            settings,
+            providers,
+            is_new: false,
+            question_id,
+            reply_id: roci_core::now_ms().to_string(),
+        })
+    }
+
     /// `stream_chat` on a model the caller gives (a test's mock).
     #[cfg(test)]
     async fn stream_chat_on(&self, input: ChatInput, chosen: ChatModel) -> ApiResult<ChatStream> {

@@ -58,7 +58,7 @@ import Testing
         #expect(model.panel == nil)
     }
 
-    // T4: a meeting that is recording opens on its live transcript with the recorder; Stop hands it to the pipeline.
+    // T4: a recording meeting shows only its live transcript and notes, with the recorder; Stop hands it to the pipeline.
     @Test func aRecordingOpensLiveAndStopHandsItOn() async throws {
         let client = MockClient.demo()
         guard case .started(let id) = try await client.startRecording(RecordInput(title: "Standup")) else {
@@ -67,7 +67,7 @@ import Testing
         }
         let model = MeetingViewModel(client: client, id: id)
         await model.load()
-        #expect(model.recording != nil && model.tab == .transcript)
+        #expect(model.recording != nil && model.tab == .meeting && model.tabs == [.meeting, .notes])
         await model.stopRecording(saveForLater: true)
         await until { model.recording == nil && model.detail?.phase == .captured }
         #expect(model.recording == nil)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A paged list's rows by `ListPhase`: placeholders only on first load and under the rows while more load.
+/// A paged list's rows by `ListPhase`: the loading indicator on first load, placeholder rows under the rows for more.
 public struct PhasedList<Rows: View>: View {
     private let phase: ListPhase
     private let empty: ListNote
@@ -17,7 +17,8 @@ public struct PhasedList<Rows: View>: View {
     @ViewBuilder public var body: some View {
         switch phase {
         case .firstLoad:
-            PlaceholderRows()
+            // As tall as the list's scroll view, so the spinner sits in the middle of what shows.
+            LoadingIndicator().containerRelativeFrame(.vertical)
         case .loaded, .refreshing:
             rows
         case .loadingMore:

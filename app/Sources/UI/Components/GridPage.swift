@@ -35,14 +35,13 @@ public struct GridPage<Content: View>: View {
         case .noMatch: noMatch.frame(maxWidth: .infinity, maxHeight: .infinity)
         default:
             DestinationPage(width: .wide, failure: failure ?? failedMessage, paging: paging) {
-                // A grid waits as tiles, not rows: the first page in their place, the next under the tiles shown.
-                if phase == .firstLoad {
-                    TileGrid { PlaceholderTiles() }
-                } else {
+                // The first page waits as the loading indicator; the next as tiles under those shown.
+                if phase != .firstLoad {
                     content
                     if phase == .loadingMore { TileGrid { PlaceholderTiles() } }
                 }
             }
+            .overlay { if phase == .firstLoad { LoadingIndicator() } }
             .measuresWidthClass()
         }
     }

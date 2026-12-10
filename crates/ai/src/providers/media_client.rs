@@ -20,14 +20,14 @@ pub(crate) enum MediaClient {
 }
 
 impl MediaClient {
-    /// The provider's client; a provider with no media client in Rig is refused.
+    /// The provider's client on Rig's own transport (a multipart upload can't be resent); no media client is refused.
     pub(crate) fn of(resolved: &ResolvedModel) -> Result<Self> {
         Ok(match get_provider_type(&resolved.provider) {
-            ProviderType::Gemini => MediaClient::Gemini(Box::new(gemini::client(resolved, None))),
-            ProviderType::Openai => MediaClient::Wire(Box::new(openai::client(resolved, None))),
-            ProviderType::Mistral => MediaClient::Wire(Box::new(mistral::client(resolved))),
-            ProviderType::Groq => MediaClient::Wire(Box::new(groq::client(resolved))),
-            ProviderType::OpenaiCompatible => MediaClient::Wire(Box::new(openai_compatible::client(resolved))),
+            ProviderType::Gemini => MediaClient::Gemini(Box::new(gemini::config(resolved, None).client())),
+            ProviderType::Openai => MediaClient::Wire(Box::new(openai::config(resolved, None).client())),
+            ProviderType::Mistral => MediaClient::Wire(Box::new(mistral::config(resolved).client())),
+            ProviderType::Groq => MediaClient::Wire(Box::new(groq::config(resolved).client())),
+            ProviderType::OpenaiCompatible => MediaClient::Wire(Box::new(openai_compatible::config(resolved).client())),
             ProviderType::Anthropic | ProviderType::AppleIntelligence | ProviderType::OnDevice => {
                 return Err(Error::InvalidInput(format!(
                     "{} has no image or audio API here.",
@@ -119,7 +119,7 @@ mod tests {
             aspect_ratio: ImageAspectRatio::Wide,
             session_id: None,
         };
-        let client = MediaClient::Wire(Box::new(openai::client(&resolved(), Some(&server.base_url()))));
+        let client = MediaClient::Wire(Box::new(openai::config(&resolved(), Some(&server.base_url())).client()));
         let image = client.image("gpt-image-1").call(client.image_request(&request)).await;
         assert!(image.is_ok(), "{:?}", image.err());
         let sent = server.requests().remove(0).json();

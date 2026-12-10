@@ -56,6 +56,12 @@ public final class GeneralSettingsViewModel {
         await save(.setImportsAtOnce(count))
     }
 
+    /// Shows the first-run setup again (the window opens it as the setting changes).
+    public func runSetupAgain() async {
+        settings.onboarded = false
+        await save(.setOnboarded(false))
+    }
+
     public func setRefineSearch(_ on: Bool) async {
         settings.refineSearch = on
         await save(.setRefineSearch(on))

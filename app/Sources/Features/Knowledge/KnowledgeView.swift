@@ -28,6 +28,9 @@ public struct KnowledgeView: View {
                 actions: [PageAction(KnowledgeCopy.add, systemImage: "plus") { isAdding = true }]
             )
             .task { await model.load() }
+            .sheet(item: $model.pendingAdd) { pending in
+                AddFilesSheet(model: model, pending: pending)
+            }
             .confirmationDialog(
                 KnowledgeCopy.deleteQuestion,
                 isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }),
@@ -100,7 +103,10 @@ public struct KnowledgeView: View {
             Text(KnowledgeCopy.added(item))
             // Every file says where it stands in the index, as the old app's state marks did.
             switch item.state {
-            case .pending: StatusBadge(KnowledgeCopy.indexing, tone: .active, systemImage: "circle.dotted")
+            case .pending:
+                StatusBadge(
+                    item.picturesTotal > 0 ? KnowledgeCopy.indexingPictures(item) : KnowledgeCopy.indexing,
+                    tone: .active, systemImage: "circle.dotted")
             case .ready: StatusBadge(KnowledgeCopy.ready, tone: .success, systemImage: "checkmark")
             case .failed:
                 StatusBadge(KnowledgeCopy.unreadable, tone: .failure, systemImage: "exclamationmark.triangle")

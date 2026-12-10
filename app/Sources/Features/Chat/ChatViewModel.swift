@@ -156,12 +156,39 @@ public final class ChatViewModel {
         sendWithComposerContext(text)
     }
 
-    /// Asks the question before a failed reply again, with the meetings it had (its files were the chat's already).
-    public func retry(_ reply: ChatTurn) {
-        guard !isStreaming, let index = turns.firstIndex(where: { $0.id == reply.id }),
-            let question = turns[..<index].last(where: \.isUser)
+    /// Answers `failed`'s question again (the reply, or the question if none was kept): the last saved one in place.
+    public func retry(_ failed: ChatTurn) {
+        guard !isStreaming, let index = turns.firstIndex(where: { $0.id == failed.id }),
+            let asked = failed.isUser ? index : turns[..<index].lastIndex(where: \.isUser)
         else { return }
-        send(question.text, mentions: question.mentions, attachments: [])
+        let question = turns[asked]
+        failure = nil
+        guard let sessionId, question.messageId != nil, asked == turns.lastIndex(where: \.isUser) else {
+            // Never saved (it failed before reaching the chat): it goes again as itself, not as a second copy.
+            if question.messageId == nil { turns.removeSubrange(asked...) }
+            send(question.text, mentions: question.mentions, attachments: [])
+            return
+        }
+        turns.removeSubrange((asked + 1)...)
+        let turnIds = (question: question.id, reply: startReplyTurn())
+        let effort = reasoningEffort
+        Task { [weak self] in
+            await self?.stream(turnIds: turnIds) { client in
+                try await client.retryReply(sessionId: sessionId, reasoningEffort: effort)
+            }
+        }
+    }
+
+    /// A new reply turn, streaming, at the end: the one the chat now waits on.
+    private func startReplyTurn() -> String {
+        var reply = ChatTurn(id: "reply-\(UUID().uuidString)", isUser: false, parts: [])
+        reply.isStreaming = true
+        turns.append(reply)
+        isStreaming = true
+        stopRequested = false
+        live = LiveReply()
+        replyTurn = reply.id
+        return reply.id
     }
 
     /// Sends a follow-up suggestion as the next message.
@@ -187,21 +214,16 @@ public final class ChatViewModel {
         question.parts += attachments.map {
             .file(AttachedFile(path: $0.path, filename: $0.filename, mediaType: $0.mediaType))
         }
-        var reply = ChatTurn(id: "reply-\(UUID().uuidString)", isUser: false, parts: [])
-        reply.isStreaming = true
         turns.append(question)
-        turns.append(reply)
         sentQuestion = question.id
         let input = ChatInput(
             sessionId: sessionId, text: text, meetingId: meetingId, mentionedMeetingIds: mentions.map(\.id),
             reasoningEffort: reasoningEffort, attachments: attachments)
-        isStreaming = true
-        stopRequested = false
-        let turnIds = (question: question.id, reply: reply.id)
-        live = LiveReply()
-        replyTurn = reply.id
+        let turnIds = (question: question.id, reply: startReplyTurn())
         Task { [weak self] in
-            await self?.stream(input, turnIds: turnIds)
+            await self?.stream(turnIds: turnIds, savesFiles: !attachments.isEmpty) { client in
+                try await client.streamChat(input)
+            }
         }
     }
 
@@ -369,10 +391,14 @@ public final class ChatViewModel {
         live?.showAll()
     }
 
-    private func stream(_ input: ChatInput, turnIds: (question: String, reply: String)) async {
+    /// Reads the reply `start` opens (a new question's, or a retried one's) into turn `turnIds.reply`.
+    private func stream(
+        turnIds: (question: String, reply: String), savesFiles: Bool = false,
+        start: @Sendable (any BackendClient) async throws -> ChatReply
+    ) async {
         defer { endReply(turnIds.reply) }
         do {
-            let reply = try await client.streamChat(input)
+            let reply = try await start(client)
             activeReply = reply
             if stopRequested { reply.stop() }
             if sessionId == nil {
@@ -381,7 +407,7 @@ public final class ChatViewModel {
             }
             setMessageId(reply.questionId, of: turnIds.question)
             setMessageId(reply.replyId, of: turnIds.reply)
-            if !input.attachments.isEmpty { await takeSavedQuestion(reply.questionId, of: turnIds.question) }
+            if savesFiles { await takeSavedQuestion(reply.questionId, of: turnIds.question) }
             for try await event in reply.events {
                 switch event {
                 case .finished(let message):

@@ -24,7 +24,8 @@ fn get_system_audio_state() -> PermissionState {
         return PermissionState::Ready;
     }
     match get_system_audio_authorization() {
-        SystemAudioAuthorization::NotDetermined => PermissionState::NeedsRequest,
+        // Never asked: capture's process tap makes macOS ask (and list the app), so recording goes ahead.
+        SystemAudioAuthorization::NotDetermined => PermissionState::Ready,
         _ => PermissionState::NeedsSettings,
     }
 }
@@ -94,7 +95,7 @@ struct Tcc {
     preflight: TccPreflight,
 }
 
-/// TCC's preflight. Its request symbol is checked too, as both were loaded together before; asking is the Mac app's.
+/// TCC's preflight (reading only; asking is the capture tap's). Its request symbol is checked, as before.
 fn load_tcc() -> Option<&'static Tcc> {
     static TCC: OnceLock<Option<Tcc>> = OnceLock::new();
     TCC.get_or_init(|| {

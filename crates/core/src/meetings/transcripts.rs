@@ -37,6 +37,20 @@ pub struct SummarySections<A> {
     /// Each note line with its filled-in text, paired when the summary was written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filled_notes: Vec<FilledNote>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<Chapter>,
+}
+
+/// One topic of a meeting, from its start to the next chapter's (written by the summary, or Hex's own on import).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chapter {
+    pub title: String,
+    /// One line on what it covers.
+    #[serde(default)]
+    pub summary: String,
+    #[serde(alias = "start_ms")]
+    pub start_ms: i64,
 }
 
 /// One line of the user's notes and the summary's filled-in text for it.
@@ -72,6 +86,7 @@ pub struct Summary {
     pub decisions: Vec<String>,
     pub next_steps: Vec<String>,
     pub filled_notes: Vec<FilledNote>,
+    pub chapters: Vec<Chapter>,
     pub updated_at: i64,
 }
 
@@ -87,6 +102,7 @@ impl crate::meetings::records::SummaryRow {
     /// The stored summary read into its typed sections; older ones without paired notes pair by line order.
     pub fn read(&self, note_lines: &[String]) -> Summary {
         let sections = SummarySections::<serde::de::IgnoredAny>::read(&self.data);
+        let chapters = sections.as_ref().map(|s| s.chapters.clone()).unwrap_or_default();
         let (key_points, decisions, next_steps, filled_notes) = match sections {
             Some(sections) => {
                 let filled = if sections.filled_notes.is_empty() {
@@ -109,6 +125,7 @@ impl crate::meetings::records::SummaryRow {
             decisions,
             next_steps,
             filled_notes,
+            chapters,
             updated_at: self.updated_at,
         }
     }

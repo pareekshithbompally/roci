@@ -11,6 +11,21 @@ pub fn format_clock(seconds: f64) -> String {
     format!("{}:{}", pad(seconds / 60.0), pad(seconds % 60.0))
 }
 
+/// Seconds from `mm:ss` or `h:mm:ss`, bracketed as a transcript line writes it or not; None for anything else.
+pub fn parse_clock(text: &str) -> Option<f64> {
+    let parts: Vec<f64> = text
+        .trim()
+        .trim_matches(['[', ']'])
+        .split(':')
+        .map(|part| part.parse::<f64>().ok())
+        .collect::<Option<_>>()?;
+    match parts[..] {
+        [minutes, seconds] => Some(minutes * 60.0 + seconds),
+        [hours, minutes, seconds] => Some(hours * 3600.0 + minutes * 60.0 + seconds),
+        _ => None,
+    }
+}
+
 /// The transcript text to save and its segments: one `[mm:ss] speaker: text` line per segment, or the plain text when
 /// the result has no segments.
 pub fn format_transcript(result: &TranscriptResult) -> (String, Vec<TranscriptSegment>) {
@@ -93,6 +108,23 @@ pub fn strip_non_speech(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A chapter's start, as the model copies a transcript time, reads back to the second; anything else is no time.
+    #[test]
+    fn a_transcript_time_reads_back_as_seconds() {
+        let cases = [
+            ("03:19", Some(199.0)),
+            ("75:02", Some(4502.0)),
+            ("1:02:03", Some(3723.0)),
+            ("[03:19]", Some(199.0)),
+            ("soon", None),
+            ("", None),
+        ];
+        for (text, seconds) in cases {
+            assert_eq!(parse_clock(text), seconds, "{text}");
+        }
+        assert_eq!(parse_clock(&format_clock(4502.0)), Some(4502.0));
+    }
 
     #[test]
     fn drops_a_lone_noise_marker() {

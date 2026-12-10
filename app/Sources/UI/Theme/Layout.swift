@@ -139,12 +139,11 @@ public enum Layout {
     public static let keyCapMinWidth: CGFloat = 18
     public static let toolOutputMaxHeight: CGFloat = 200
     public static let chartHeight: CGFloat = 220
-    /// How far content fades at a scroll view's edges: inside a view (sidebar), and at a page's edge (chat).
-    public static let scrollFade: CGFloat = 16
     /// A floating surface's shadow (`floatingSurface`): its blur and its drop.
     public static let floatShadowRadius: CGFloat = 12
     public static let floatShadowY: CGFloat = 4
-    public static let pageScrollFade: CGFloat = 40
+    /// The room a sent question keeps above it, clear of the chat's top edge.
+    public static let sentQuestionTop: CGFloat = 40
     /// Space between chat turns.
     public static let turnGap: CGFloat = 16
     public static let sectionGap: CGFloat = 24

@@ -14,6 +14,10 @@
     <string>$(COPYRIGHT)</string>
     <key>AppRepositoryURL</key>
     <string>$(REPOSITORY_URL)</string>
+    <key>SUFeedURL</key>
+    <string>$(REPOSITORY_URL)/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>$(SPARKLE_PUBLIC_KEY)</string>
     <key>CFBundleDisplayName</key>
     <string>$(DISPLAY_NAME)</string>
     <key>CFBundlePackageType</key>

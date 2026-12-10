@@ -27,7 +27,7 @@ public struct ShellView: View {
             .toolbar {
                 if model.settings == nil {
                     ToolbarItem {
-                        Button(String(localized: "New Chat"), systemImage: "square.and.pencil") { model.newChat() }
+                        Button(SharedCopy.newChat, systemImage: "square.and.pencil") { model.newChat() }
                             .help(String(localized: "New chat (⌘N)"))
                     }
                     // Record beside New Chat (design-system §7, Meeting page); red while a recording runs.
@@ -126,6 +126,9 @@ public struct ShellView: View {
         } message: { request in
             Text(request.reason)
         }
+        .sheet(item: Binding(get: { model.onboarding }, set: { _ in })) { onboarding in
+            OnboardingView(model: onboarding, appName: model.appName)
+        }
         .alert(
             VoiceCopy.permissionTitle,
             isPresented: Binding(
@@ -161,17 +164,14 @@ public struct ShellView: View {
 
     @ViewBuilder private func screen(_ destination: Destination?) -> some View {
         switch destination {
-        // A chat's view is its view model's: a new chat that gets its id keeps its view (and its reply) on screen.
-        case .newChat, nil:
-            let chatModel = model.chatModel(for: .newChat)
-            chat(chatModel).id(ObjectIdentifier(chatModel))
-        case .chat(let id):
-            let chatModel = model.chatModel(for: .chat(id: id))
+        // One branch for both: a new chat that gets its id stays the same view, so its first send glides like the rest.
+        case .newChat, .chat, nil:
+            let chatModel = model.chatModel(for: destination ?? .newChat)
             chat(chatModel).id(ObjectIdentifier(chatModel))
         case .meeting(let id):
             MeetingView(
                 model: model.meetingModel(id: id), openSettings: model.openSettings, onDelete: { deleting = $0 },
-                onAsk: { model.startMeetingAsk(id: id) }
+                onAsk: { model.startMeetingAsk(id: id) }, onNewAsk: { model.newMeetingAsk(id: id) }
             ) {
                 if let ask = model.meetingChat(id: id) { chat(ask) }
             }
@@ -220,7 +220,7 @@ public struct ShellView: View {
         Page(title: model.knowledge.item(path: route.path)?.name ?? KnowledgeCopy.title) {
             DocumentPage(
                 model: model.knowledge, path: route.path, page: route.page, onBack: model.closePage,
-                onAsk: { model.startAsk(about: route.path) }
+                onAsk: { model.startAsk(about: route.path) }, onNewAsk: { model.newAsk(about: route.path) }
             ) {
                 if let ask = model.askModel(about: route.path) { chat(ask) }
             }

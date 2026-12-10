@@ -2,16 +2,16 @@
 //! (`get_web_search_tools`).
 
 use rig_core::driver::Model;
+use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::wire::{Chat, GROQ};
-use rig_core::providers::openai::{OpenAI, OpenAIConfig};
 use roci_core::models::registry::sources::ResolvedModel;
 
-/// Rig's client on Groq's API.
-pub(crate) fn client(resolved: &ResolvedModel) -> OpenAI {
-    OpenAIConfig::with_key(&GROQ, resolved.api_key.clone()).client()
+/// The key for Groq's API: chat connects it through `http()`, media through Rig's own client.
+pub(crate) fn config(resolved: &ResolvedModel) -> OpenAIConfig {
+    OpenAIConfig::with_key(&GROQ, resolved.api_key.clone())
 }
 
 /// The resolved model on Groq's API.
 pub fn create_model(resolved: &ResolvedModel) -> Model<Chat> {
-    client(resolved).chat(resolved.model_id.clone())
+    config(resolved).connect(super::http()).chat(resolved.model_id.clone())
 }

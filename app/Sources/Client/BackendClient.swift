@@ -17,6 +17,8 @@ public protocol BackendClient: AnyObject, Sendable {
     // MARK: Chat
 
     func streamChat(_ input: ChatInput) async throws -> ChatReply
+    /// Answers the chat's last question again in place: its failed or stopped reply is replaced, the question stays.
+    func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply
     func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws
 
     // MARK: Sessions
@@ -252,6 +254,10 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws
     /// The Apple Notes note for a saved meeting, when the Notes switch exports it; nil otherwise.
     func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote?
+    /// Where `query` matches in a meeting's chapters and transcript turns (⌘F on its page).
+    func findInMeeting(id: String, query: String) async throws -> MeetingMatches
+    /// `part` of a meeting written in `format`, under the app's headings (Copy and Export).
+    func exportMeeting(id: String, format: MeetingExport.Format, part: MeetingExport.Part) async throws -> String
     /// One Reminders sync: Reminders' changes in `found` come back; then, unless `pullOnly`, the plan for the list.
     func syncReminders(found: [FoundReminder], scheme: String, pullOnly: Bool) async throws -> RemindersPlan?
     /// The reminder writes the app saved: their to-dos count as synced at the completion written.

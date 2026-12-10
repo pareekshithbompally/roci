@@ -30,7 +30,8 @@ extension GeneralSettings {
             transcribe: Transcribe(value.transcribe),
             importsAtOnce: Int(value.importsAtOnce),
             maxImportsAtOnce: Int(value.maxImportsAtOnce),
-            refineSearch: value.refineSearch
+            refineSearch: value.refineSearch,
+            onboarded: value.onboarded
         )
     }
 }
@@ -44,6 +45,7 @@ extension GeneralChange {
         case .setTranscribe(let when): .setTranscribe(when: when.bindings)
         case .setImportsAtOnce(let count): .setImportsAtOnce(count: UInt32(clamping: count))
         case .setRefineSearch(let on): .setRefineSearch(on: on)
+        case .setOnboarded(let done): .setOnboarded(done: done)
         }
     }
 }

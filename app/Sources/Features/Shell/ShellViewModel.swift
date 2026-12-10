@@ -88,7 +88,7 @@ public final class ShellViewModel {
         recorder = (try? await client.getRecorderState()) ?? .idle
         // Meetings a quit or crash stopped mid-step carry on (Rust resumes them).
         _ = try? await client.recoverMeetings()
-        showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
+        await readGeneral()
         await readCalendarSwitch()
         guard listening == nil else { return }
         let events = client.events()
@@ -125,6 +125,12 @@ public final class ShellViewModel {
             chats[chat] = model
         }
         meetingChats[id] = model
+    }
+
+    /// Starts the chat about meeting `id` afresh (Ask's New Chat); the one before stays in the history.
+    public func newMeetingAsk(id: String) {
+        meetingChats[id] = nil
+        startMeetingAsk(id: id)
     }
 
     /// Writes what is still on its way before the app quits: the open meeting's notes.
@@ -176,6 +182,12 @@ public final class ShellViewModel {
             chats[id] = model
         }
         documentChats[path] = model
+    }
+
+    /// Starts the chat about the Knowledge file at `path` afresh (Ask's New Chat); the one before stays in the history.
+    public func newAsk(about path: String) {
+        documentChats[path] = nil
+        startAsk(about: path)
     }
 
     public func open(_ destination: Destination) {
@@ -270,7 +282,7 @@ public final class ShellViewModel {
     var paletteCommands: [PaletteItem] {
         let actions = [
             PaletteItem(
-                id: "new-chat", title: String(localized: "New Chat"), systemImage: "square.and.pencil",
+                id: "new-chat", title: SharedCopy.newChat, systemImage: "square.and.pencil",
                 keys: ["⌘", "N"],
                 action: .newChat),
             PaletteItem(
@@ -354,6 +366,38 @@ public final class ShellViewModel {
         let title = event.title.trimmingCharacters(in: .whitespaces)
         await startRecording(
             title: title.isEmpty ? String(localized: "Meeting") : title, calendarEvent: event)
+    }
+
+    /// The first-run setup, while it shows (until finished or skipped; Settings › General runs it again).
+    public private(set) var onboarding: OnboardingViewModel?
+
+    /// The app came forward: screens blocked on a permission read again (it may have changed in System Settings).
+    public func noteAppActive() async {
+        await upcoming.refreshIfBlocked()
+    }
+
+    /// A meeting is recording (quitting asks first).
+    public var isRecording: Bool { recorder.meetingId != nil }
+
+    /// The switches the window follows: tool activity, and the first-run setup while it isn't done.
+    private func readGeneral() async {
+        guard let general = try? await client.getGeneral() else { return }
+        showToolActivity = !general.hideToolCalls
+        guard !general.onboarded, onboarding == nil else { return }
+        onboarding = OnboardingViewModel(client: client, system: system) { [weak self] pane in
+            self?.onboarding = nil
+            if let pane { self?.openSettings(pane) }
+        }
+    }
+
+    /// Pauses the running recording, or resumes it.
+    public func togglePause() async {
+        do {
+            if recorder.isPaused { try await client.resumeRecording() } else { await client.pauseRecording() }
+            recorder = (try? await client.getRecorderState()) ?? recorder
+        } catch let error as ClientError {
+            notice = error
+        } catch {}
     }
 
     public func stopRecording(saveForLater: Bool) async {
@@ -446,12 +490,14 @@ public final class ShellViewModel {
             }
         case .settingChanged(.calendarIntegration):
             await readCalendarSwitch()
-        case .settingChanged(.hideToolCalls):
-            showToolActivity = (try? await client.getGeneral())?.hideToolCalls != true
+        case .settingChanged(.hideToolCalls), .settingChanged(.onboarding):
+            await readGeneral()
         case .meetingRecordRequested(let event, let join):
             await record(event, join: join)
         case .callRecordRequested(let title):
             if recorder.meetingId == nil { await startRecording(title: title) }
+        case .recordingStopRequested:
+            if recorder.meetingId != nil { await stopRecording(saveForLater: false) }
         case .recordingStarted, .recordingStopped, .recordingPauseChanged:
             recorder = (try? await client.getRecorderState()) ?? recorder
         default:

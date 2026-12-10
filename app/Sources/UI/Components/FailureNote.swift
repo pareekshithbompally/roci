@@ -12,14 +12,28 @@ public struct FailureNote: View {
         self.action = action
     }
 
+    // The button after the line where it fits on one line; under it, the line wrapping, where it doesn't (a narrow pane).
     public var body: some View {
-        HStack(spacing: Spacing.small) {
-            Label(text, systemImage: "exclamationmark.triangle")
-                .font(Typography.callout)
-                .foregroundStyle(Palette.failure)
-            if let action { Button(action.title, action: action.run).buttonStyle(.chip) }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.small) {
+                label; button
+            }
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                label; button
+            }
         }
         .padding(.horizontal, Spacing.xSmall)
+    }
+
+    private var label: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(Typography.callout)
+            .foregroundStyle(Palette.failure)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var button: some View {
+        if let action { Button(action.title, action: action.run).buttonStyle(.chip) }
     }
 }
 

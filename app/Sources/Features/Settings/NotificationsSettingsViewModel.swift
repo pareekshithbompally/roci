@@ -25,11 +25,11 @@ public final class NotificationsSettingsViewModel {
 
     /// Reads the permission again (it may have changed in System Settings while Roci was in the background).
     public func refreshAccess() async {
-        access = Self.state(await client.getNotificationStatus())
+        access = PermissionAction.State(await client.getNotificationStatus())
     }
 
     public func requestAccess() async {
-        await saving.run { access = Self.state(try await client.requestNotificationPermission()) }
+        await saving.run { access = PermissionAction.State(try await client.requestNotificationPermission()) }
     }
 
     public func openSystemSettings() {
@@ -71,15 +71,6 @@ public final class NotificationsSettingsViewModel {
         case .chatReplies: String(localized: "Chat replies")
         case .todoReminders: String(localized: "To-do reminders")
         case .dictations: String(localized: "Dictations that couldn’t be pasted")
-        }
-    }
-
-    private static func state(_ status: NotificationStatus) -> PermissionAction.State {
-        switch status {
-        case .authorized: .allowed
-        case .notDetermined: .askable
-        case .denied: .deniedInSettings
-        case .unsupported: .unknown
         }
     }
 }

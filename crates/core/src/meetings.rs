@@ -10,6 +10,8 @@ pub mod call_detection;
 pub mod call_links;
 pub mod categories;
 pub mod due;
+pub mod export;
+pub mod find;
 pub mod imports;
 pub mod notes;
 pub mod records;

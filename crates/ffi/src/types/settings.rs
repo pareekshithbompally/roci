@@ -53,6 +53,8 @@ pub struct GeneralSettings {
     /// The most `imports_at_once` may be.
     pub max_imports_at_once: u32,
     pub refine_search: bool,
+    /// The first-run setup was finished or skipped.
+    pub onboarded: bool,
 }
 
 impl From<general::GeneralSettings> for GeneralSettings {
@@ -65,6 +67,7 @@ impl From<general::GeneralSettings> for GeneralSettings {
             imports_at_once: settings.imports_at_once(),
             max_imports_at_once: general::MAX_IMPORTS_AT_ONCE,
             refine_search: settings.refine_search,
+            onboarded: settings.onboarded,
         }
     }
 }
@@ -91,6 +94,9 @@ pub enum GeneralChange {
     SetRefineSearch {
         on: bool,
     },
+    SetOnboarded {
+        done: bool,
+    },
 }
 
 impl From<GeneralChange> for general::GeneralChange {
@@ -102,6 +108,7 @@ impl From<GeneralChange> for general::GeneralChange {
             GeneralChange::SetTranscribe { when } => Self::SetTranscribe(when.into()),
             GeneralChange::SetImportsAtOnce { count } => Self::SetImportsAtOnce(count),
             GeneralChange::SetRefineSearch { on } => Self::SetRefineSearch(on),
+            GeneralChange::SetOnboarded { done } => Self::SetOnboarded(done),
         }
     }
 }
@@ -1245,7 +1252,7 @@ pub struct UrlActionLink {
     pub link: String,
 }
 
-/// An Apple Notes note's headings, in the user's language.
+/// A meeting's section headings (Apple Notes, Copy and Export), in the user's language.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct NoteHeadings {
     pub summary: String,
@@ -1253,10 +1260,11 @@ pub struct NoteHeadings {
     pub decisions: String,
     pub action_items: String,
     pub next_steps: String,
+    pub chapters: String,
     pub transcript: String,
 }
 
-impl From<NoteHeadings> for roci_core::integrations::apple_notes::NoteHeadings {
+impl From<NoteHeadings> for roci_core::meetings::export::NoteHeadings {
     fn from(headings: NoteHeadings) -> Self {
         Self {
             summary: headings.summary,
@@ -1264,6 +1272,7 @@ impl From<NoteHeadings> for roci_core::integrations::apple_notes::NoteHeadings {
             decisions: headings.decisions,
             action_items: headings.action_items,
             next_steps: headings.next_steps,
+            chapters: headings.chapters,
             transcript: headings.transcript,
         }
     }

@@ -1,5 +1,6 @@
 import Client
 import Features
+import Sparkle
 import SwiftUI
 import UI
 
@@ -7,7 +8,13 @@ import UI
 struct MacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session: AppSession
+    /// In-app updates from the releases' appcast (Sparkle); checks on its standard schedule once the user agrees.
+    private let updates = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @AppStorage(MenuBarItem.storageKey) private var showsMenuBarItem = true
+    /// The main window's scene id, so the menu bar item can open it again once closed.
+    static let mainWindow = "main"
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -21,7 +28,7 @@ struct MacApp: App {
     }
 
     var body: some Scene {
-        WindowGroup(session.identity.displayName) {
+        WindowGroup(session.identity.displayName, id: Self.mainWindow) {
             RootView(session: session)
                 .preferredColorScheme(appearance.colorScheme)
                 // AppKit's own drawing (Markdown pages, formulas) follows the in-app choice too.
@@ -43,11 +50,20 @@ struct MacApp: App {
                 menuItem("Search…", .search)
                 menuItem("Jump to Chat Composer", .focusComposer)
             }
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesView(updater: updates.updater)
+            }
             CommandGroup(replacing: .appSettings) {
                 menuItem("Settings…", .openSettings)
             }
             // Format: the Markdown commands for notes (Apple Notes' names and keys).
             MarkdownFormatCommands()
+        }
+        MenuBarExtra(isInserted: $showsMenuBarItem) {
+            MenuBarMenu(session: session, updater: updates.updater)
+        } label: {
+            // The system's record mark while recording; the app's waveform otherwise.
+            Image(systemName: session.shell?.isRecording == true ? "record.circle.fill" : "waveform")
         }
     }
 

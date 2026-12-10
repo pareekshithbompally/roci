@@ -5,7 +5,7 @@ members = ["crates/core", "crates/ai", "crates/api", "crates/ffi", "crates/cli"]
 exclude = ["crates/core/vendor"]
 
 [workspace.package]
-version = "2.0.1"
+version = "2.1.0"
 edition = "2024"
 rust-version = "1.97.1"
 license = "MIT"
@@ -19,6 +19,8 @@ bundle_id = "ai.roci.roci"
 display_name = "Roci"
 # Shown in About and Finder's Get Info (NSHumanReadableCopyright).
 copyright = "Copyright © 2026 Pareekshith Bompally"
+# Sparkle's EdDSA public key (SUPublicEDKey): updates are verified against it; the private key is a release secret.
+sparkle_public_key = "/Dz2yaMaZBBa6lbJ1G9cxFESa9CC+UtB+1vdsd+iag8="
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -92,6 +94,10 @@ notify = "8"
 rig-core = { version = "=0.47.1", default-features = false, features = ["derive", "reqwest", "native-tls"] }
 rig-agent = { version = "=0.47.1", default-features = false, features = ["derive"] }
 rig-rmcp = "=0.47.1"
+# Rig's reqwest transport through reqwest-middleware, so a busy provider's request is retried (reqwest-retry).
+rig-reqwest = { version = "=0.47.1", default-features = false, features = ["reqwest-middleware-native-tls"] }
+reqwest-middleware = "0.5"
+reqwest-retry = "0.9"
 schemars = "1"
 # MCP
 rmcp = { version = "3.10.0", features = ["client", "server", "transport-streamable-http-client-reqwest", "reqwest-native-tls", "transport-child-process"] }

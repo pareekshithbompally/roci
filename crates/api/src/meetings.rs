@@ -16,15 +16,20 @@ use roci_core::library::assets;
 use roci_core::meetings::calendar_meta::CalendarMeta;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
 use roci_core::meetings::due::local_today;
+use roci_core::meetings::export::{ExportFormat, ExportPart, NoteHeadings, export_meeting, read_meeting_content};
+use roci_core::meetings::find::{MeetingMatches, find_in_meeting};
 use roci_core::meetings::notes;
 use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, MeetingUpsertInput, NewTranscript};
 use roci_core::meetings::reminders::{self, ReminderDueItem};
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::todos::{self, TodoQuery, TodoSearchResult, TodoUpsertInput, TodoWithReminder};
-use roci_core::meetings::transcripts::{ActionItemInput, FilledNote, SummarySaveInput, SummarySaved, SummarySections};
+use roci_core::meetings::transcripts::{
+    ActionItemInput, Chapter, FilledNote, SummarySaveInput, SummarySaved, SummarySections,
+};
 use roci_core::meetings::{self, MeetingId, TodoId};
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::summary::require_summary_model;
+use roci_core::transcription::format::parse_clock;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
 
@@ -135,6 +140,25 @@ impl Backend {
             .store()
             .read_blocking(move |conn| records::get_meeting(conn, &id))
             .await?)
+    }
+
+    /// Where `query` matches in a meeting's chapters and transcript turns (⌘F on its page).
+    pub async fn find_in_meeting(&self, id: String, query: String) -> ApiResult<MeetingMatches> {
+        let meeting = self.get_meeting(id).await?;
+        Ok(find_in_meeting(&meeting, &query))
+    }
+
+    /// `part` of a meeting written in `format` (Copy and Export), under the user's `headings`.
+    pub async fn export_meeting(
+        &self,
+        id: String,
+        headings: NoteHeadings,
+        format: ExportFormat,
+        part: ExportPart,
+    ) -> ApiResult<String> {
+        let meeting = self.get_meeting(id).await?;
+        let content = read_meeting_content(&meeting, &headings);
+        Ok(export_meeting(&content, &headings, format, part))
     }
 
     /// The ids among `ids` that are meetings still kept.
@@ -389,6 +413,18 @@ impl Backend {
             next_steps: summary.next_steps.clone(),
             enhanced_notes: summary.enhanced_notes.clone(),
             filled_notes: FilledNote::pair(&note_lines, summary.enhanced_notes.as_deref().unwrap_or_default()),
+            // A chapter whose start isn't a transcript time is left out: it could be shown nowhere.
+            chapters: summary
+                .chapters
+                .iter()
+                .filter_map(|chapter| {
+                    Some(Chapter {
+                        title: chapter.title.clone(),
+                        summary: chapter.summary.clone(),
+                        start_ms: (parse_clock(&chapter.start)? * 1000.0) as i64,
+                    })
+                })
+                .collect(),
         };
         let input = SummarySaveInput {
             meeting_id: id.clone(),

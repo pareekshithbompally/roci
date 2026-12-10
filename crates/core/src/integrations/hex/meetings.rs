@@ -1,6 +1,8 @@
 //! Hex meetings read through its versioned CLI JSON (`hex meetings list|show --json`); read-only.
 
 use serde::{Deserialize, Serialize};
+
+use crate::meetings::transcripts::Chapter;
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::process::Command;
@@ -52,6 +54,9 @@ pub struct HexMeetingDetail {
     pub meeting: HexMeeting,
     pub notes: Option<HexNotes>,
     pub entries: Vec<HexEntry>,
+    /// Hex's live chapters; omitted when the meeting has none.
+    #[serde(default)]
+    pub chapters: Vec<Chapter>,
 }
 
 #[derive(Deserialize)]

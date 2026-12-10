@@ -10,6 +10,8 @@ public enum AppEvent: Sendable, Hashable {
     case meetingRecordRequested(event: CalendarEvent, join: Bool)
     /// A detected call's Record was pressed and no calendar meeting matches it: record it under `title`.
     case callRecordRequested(title: String)
+    /// The hourly "still recording?" check went unanswered or was answered Stop: stop the recording.
+    case recordingStopRequested
     /// The Hex row's state changed: read `getHexSync` again.
     case hexSyncChanged
 

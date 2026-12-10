@@ -293,6 +293,7 @@ mod tests {
             (GeneralChange::SetHideToolCalls(true), &["hideToolCalls"]),
             (GeneralChange::SetShowModelAvatars(true), &["showModelAvatars"]),
             (GeneralChange::SetRefineSearch(true), &["refineSearch"]),
+            (GeneralChange::SetOnboarded(false), &["onboarding.completed"]),
             (
                 GeneralChange::SetCaptureSource(CaptureSource::Microphone),
                 &["defaultAudioSource"],
