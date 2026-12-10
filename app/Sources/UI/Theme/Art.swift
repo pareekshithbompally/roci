@@ -7,7 +7,7 @@ public enum Art {
     public static func logo(_ name: String) -> Image { Image("Logos/\(name)", bundle: .module) }
     /// A Settings pane's or a welcome step's art, in the current appearance (`providers`, `welcome-talk` …).
     public static func pane(_ name: String) -> Image { Image("Panes/\(name)", bundle: .module) }
-    /// A coding agent's mark (`claudecode`, `codex`, `opencode`).
+    /// A one-colour brand mark (`claudecode`, `codex`, `opencode`, `github`).
     public static func mark(_ name: String) -> Image { Image("Marks/\(name)", bundle: .module) }
     public static func picture(_ name: String) -> Image { Image("Pictures/\(name)", bundle: .module) }
 }

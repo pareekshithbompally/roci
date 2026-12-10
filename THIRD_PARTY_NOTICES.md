@@ -297,7 +297,7 @@ Roci downloads these from Hugging Face only when you choose to use them.
 
 Apple, the Apple logo, Apple Intelligence, Mac, macOS, iPhone, iPad, iOS and iPadOS are trademarks of Apple Inc., registered in the U.S. and other countries and regions.
 
-Google, Gemini and Gemma are trademarks of Google LLC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. Claude and Claude Code are trademarks of Anthropic, PBC. Meta and Llama are trademarks of Meta Platforms, Inc. NVIDIA and Nemotron are trademarks of NVIDIA Corporation. Qwen is a trademark of Alibaba Group. Mistral AI is a trademark of Mistral AI SAS. DeepSeek is a trademark of DeepSeek. Hugging Face is a trademark of Hugging Face, Inc.
+Google, Gemini and Gemma are trademarks of Google LLC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. Claude and Claude Code are trademarks of Anthropic, PBC. Meta and Llama are trademarks of Meta Platforms, Inc. NVIDIA and Nemotron are trademarks of NVIDIA Corporation. Qwen is a trademark of Alibaba Group. Mistral AI is a trademark of Mistral AI SAS. DeepSeek is a trademark of DeepSeek. Hugging Face is a trademark of Hugging Face, Inc. GitHub is a trademark of GitHub, Inc.
 
 All other product names, logos and brands are the property of their respective owners.
 

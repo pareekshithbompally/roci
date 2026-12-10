@@ -37,7 +37,8 @@ struct AboutSettingsView: View {
             art: pane.art, title: identity.displayName, description: pane.description(appName: identity.displayName),
             caption: String(localized: "Version \(identity.version)"),
             link: identity.repository.map {
-                PaneHeader.HeaderLink(String(localized: "\(identity.displayName) on GitHub"), url: $0)
+                PaneHeader.HeaderLink(
+                    String(localized: "\(identity.displayName) on GitHub"), url: $0, icon: Art.mark("github"))
             },
             footnote: identity.copyright.isEmpty ? nil : identity.copyright)
     }

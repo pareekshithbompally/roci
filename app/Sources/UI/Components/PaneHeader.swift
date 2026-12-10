@@ -8,10 +8,13 @@ public struct PaneHeader: View {
     public struct HeaderLink: Sendable {
         public let title: String
         public let url: URL
+        /// A mark drawn before the title in the link's colour (the site it opens, e.g. GitHub).
+        public let icon: Image?
 
-        public init(_ title: String, url: URL) {
+        public init(_ title: String, url: URL, icon: Image? = nil) {
             self.title = title
             self.url = url
+            self.icon = icon
         }
     }
 
@@ -47,7 +50,17 @@ public struct PaneHeader: View {
             }
             if link != nil || footnote != nil {
                 VStack(spacing: Spacing.xSmall) {
-                    if let link { Link(link.title, destination: link.url).font(Typography.callout) }
+                    if let link {
+                        Link(destination: link.url) {
+                            Label {
+                                Text(link.title)
+                            } icon: {
+                                link.icon?.renderingMode(.template).resizable().scaledToFit()
+                                    .frame(width: IconSize.xSmall, height: IconSize.xSmall)
+                            }
+                        }
+                        .font(Typography.callout)
+                    }
                     if let footnote {
                         Text(footnote).font(Typography.caption).foregroundStyle(Palette.tertiaryText)
                     }
@@ -63,7 +76,7 @@ public struct PaneHeader: View {
 }
 
 #Preview("Pane header: about") {
-    let link = PaneHeader.HeaderLink("App on GitHub", url: URL(filePath: "/"))
+    let link = PaneHeader.HeaderLink("App on GitHub", url: URL(filePath: "/"), icon: Art.mark("github"))
     PaneHeader(
         art: Art.pane("about"), title: "App", description: "What the app is, in a line.", caption: "Version 2.0.0",
         link: link, footnote: "Copyright © 2026 Its Author"
