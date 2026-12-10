@@ -347,7 +347,7 @@ mod tests {
     fn hybrid_search_fuses_keyword_and_vector_ranks_by_rrf() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 let query = axis_vector(0, 1, 0.0);
                 let q = SearchQuery::owners("meeting", "budget", Some(&query), 10);
@@ -381,7 +381,7 @@ mod tests {
     fn hybrid_search_keeps_to_its_owners_kind_and_the_library() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 let query = axis_vector(0, 1, 0.0);
                 let within = vec!["both".to_string(), "words".to_string()];
@@ -427,7 +427,7 @@ mod tests {
     fn a_vector_of_the_wrong_size_is_refused() {
         let store = open_test_store();
         let error = store
-            .run_now(|conn| hybrid_search(conn, &SearchQuery::owners("meeting", "x", Some(&[1.0, 0.0]), 5)))
+            .write_now(|conn| hybrid_search(conn, &SearchQuery::owners("meeting", "x", Some(&[1.0, 0.0]), 5)))
             .unwrap_err();
         assert_eq!(error.code(), "invalid_input");
     }

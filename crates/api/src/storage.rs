@@ -62,7 +62,7 @@ impl Backend {
         let retention = read_storage_retention(&read_settings(self.store()).await?);
         let (stats, counts) = self
             .store()
-            .run_blocking(|conn| Ok((get_index_stats(conn)?, items::count_items(conn)?)))
+            .read_blocking(|conn| Ok((get_index_stats(conn)?, items::count_items(conn)?)))
             .await?;
         let asset = |kind: &str| usage.assets.iter().find(|a| a.kind == kind);
         let rows = RetentionClass::ALL
@@ -221,7 +221,7 @@ mod tests {
         let (old, new) = (now_ms() - 40 * DAY_MS, now_ms() - 5 * DAY_MS);
         backend
             .store()
-            .run_now(|conn| {
+            .write_now(|conn| {
                 Ok(conn.execute_batch(&format!(
                     "INSERT INTO meetings (id, title, status, created_at, updated_at) VALUES
                          ('m-old', 'Old', 'ready', {old}, 0), ('m-new', 'New', 'ready', {new}, 0);
@@ -240,7 +240,7 @@ mod tests {
             let sql = format!("SELECT id FROM {table} ORDER BY id");
             backend
                 .store()
-                .run_now(|conn| {
+                .write_now(|conn| {
                     let mut query = conn.prepare(&sql)?;
                     let rows = query.query_map([], |r| r.get(0))?.collect::<Result<Vec<String>, _>>();
                     Ok(rows?)

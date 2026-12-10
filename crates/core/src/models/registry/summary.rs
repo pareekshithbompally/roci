@@ -60,7 +60,7 @@ pub async fn require_summary_model(store: &Store, models: &Models) -> Result<Res
         .iter()
         .map(ModelProvider::from_row)
         .collect();
-    let settings = store.run_blocking(|conn| read_setting_values(conn)).await?;
+    let settings = store.read_blocking(read_setting_values).await?;
     let local = models.list_models().await?;
     get_summary_model(&settings, &list_model_sources(&providers, &settings, &local))
 }

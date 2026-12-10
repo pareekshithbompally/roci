@@ -54,7 +54,7 @@ where
     T: Send + 'static,
     F: FnOnce(&mut Connection) -> Result<T> + Send + 'static,
 {
-    let written = store.run_blocking(write).await?;
+    let written = store.write_blocking(write).await?;
     announce_meeting(store, meeting_id);
     Ok(written)
 }
@@ -90,7 +90,7 @@ pub async fn delete_meeting(store: &Store, id: MeetingId) -> Result<()> {
     let root = store.paths().app_data.clone();
     let deleted = id.clone();
     let todo_ids = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let todos = todos::list_meeting_todos(conn, &deleted)?;
             records::delete_meeting(conn, &deleted)?;
             crate::library::assets::remove_queued_files(conn, &root);
@@ -159,7 +159,7 @@ pub async fn rename_meeting(store: &Store, id: MeetingId, title: String) -> Resu
 /// read them mid-step shows Retry.
 pub async fn recover_interrupted_meetings(store: &Store) -> Result<Vec<MeetingId>> {
     let (resumable, failed) = store
-        .run_blocking(|conn| steps::recover_interrupted_meetings(conn))
+        .write_blocking(|conn| steps::recover_interrupted_meetings(conn))
         .await?;
     failed.iter().for_each(|id| announce_meeting(store, id));
     Ok(resumable)
@@ -178,7 +178,7 @@ pub async fn save_todo(store: &Store, input: TodoUpsertInput) -> Result<()> {
     let meeting_id = input.meeting_id.clone();
     let todo_id = input.id.0.clone();
     let was_in = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let was_in = todos::find_todo_meeting(conn, &input.id)?;
             todos::save_todo(conn, &input)?;
             Ok(was_in)
@@ -196,7 +196,7 @@ pub async fn save_todo(store: &Store, input: TodoUpsertInput) -> Result<()> {
 pub async fn set_todo_completed(store: &Store, id: TodoId, completed: bool) -> Result<()> {
     let todo_id = id.0.clone();
     let meeting_id = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             todos::set_todo_completed(conn, &id, completed)?;
             todos::find_todo_meeting(conn, &id)
         })
@@ -212,7 +212,7 @@ pub async fn set_todo_completed(store: &Store, id: TodoId, completed: bool) -> R
 pub async fn delete_todo(store: &Store, id: TodoId) -> Result<()> {
     let todo_id = id.0.clone();
     let meeting_id = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let meeting_id = todos::find_todo_meeting(conn, &id)?;
             todos::delete_todo(conn, &id)?;
             Ok(meeting_id)
@@ -229,7 +229,7 @@ pub async fn delete_todo(store: &Store, id: TodoId) -> Result<()> {
 pub async fn save_todo_reminder(store: &Store, id: TodoId, notification_id: i32, fire_at: i64) -> Result<()> {
     let todo_id = id.0.clone();
     store
-        .run_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, fire_at))
+        .write_blocking(move |conn| reminders::save_reminder(conn, &id, notification_id, fire_at))
         .await?;
     announce_todos(store, vec![todo_id]);
     Ok(())
@@ -239,7 +239,7 @@ pub async fn save_todo_reminder(store: &Store, id: TodoId, notification_id: i32,
 pub async fn cancel_todo_reminder(store: &Store, id: TodoId) -> Result<()> {
     let todo_id = id.0.clone();
     store
-        .run_blocking(move |conn| reminders::cancel_reminder(conn, &id))
+        .write_blocking(move |conn| reminders::cancel_reminder(conn, &id))
         .await?;
     announce_todos(store, vec![todo_id]);
     Ok(())

@@ -222,7 +222,7 @@ impl Notifications {
 
     /// `load_muted_kinds` off the async runtime.
     pub async fn reload_muted_kinds(&self, store: &Store) -> Result<()> {
-        let kinds = store.run_blocking(|conn| read_muted_kinds(conn)).await?;
+        let kinds = store.read_blocking(read_muted_kinds).await?;
         self.set_muted_kinds(kinds);
         Ok(())
     }

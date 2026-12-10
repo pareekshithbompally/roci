@@ -59,7 +59,7 @@ impl Backend {
         let lookup = events.clone();
         let recorded = self
             .store()
-            .run_blocking(move |conn| find_recorded_meetings(conn, &lookup))
+            .read_blocking(move |conn| find_recorded_meetings(conn, &lookup))
             .await?;
         let now = roci_core::now_ms();
         let recording = is_recording();

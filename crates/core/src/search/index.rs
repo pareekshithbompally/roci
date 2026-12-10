@@ -535,7 +535,7 @@ mod tests {
     fn a_document_search_finds_passages_by_meaning_with_their_pages_in_the_library_or_one_attachment() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 conn.execute_batch(
                     "INSERT INTO assets (id, kind, path, meta, created_at, kept) VALUES
                          ('lib', 'file', 'assets/lib.pdf', '{\"name\":\"Q3 pricing.pdf\",\"mediaType\":\"application/pdf\"}', 0, 1),
@@ -593,7 +593,7 @@ mod tests {
     fn a_search_within_meetings_finds_their_words_only() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 let others: Vec<String> = (0..8).map(|n| format!("other{n}")).collect();
                 for id in ["m1", "m2", "m3"].into_iter().chain(others.iter().map(String::as_str)) {
                     insert_meeting(conn, id, "ready");
@@ -649,7 +649,7 @@ mod tests {
     fn appending_keeps_earlier_chunks_numbers_after_them_and_is_searchable_at_once() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 insert_meeting(conn, "m1", "recording");
                 append_chunks(conn, "m1", &[stretch("budget for the launch")]).unwrap();
                 append_chunks(conn, "m1", &[stretch("ship on friday"), stretch("hire two engineers")]).unwrap();
@@ -678,7 +678,7 @@ mod tests {
     fn a_search_limited_to_one_meeting_finds_its_chunks_however_close_other_meetings_are() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 insert_meeting(conn, "this", "recording");
                 insert_meeting(conn, "other", "recording");
                 let dim = DEFAULT_DIM as usize;
@@ -727,7 +727,7 @@ mod tests {
     fn a_meetings_pieces_keep_their_vectors_and_follow_their_positions() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 insert_meeting(conn, "m1", "ready");
                 let piece = |index: i32, text: &str, embedded: bool, start: i32| ChunkData {
                     start_pos: Some(start),
@@ -765,7 +765,7 @@ mod tests {
     fn a_chats_search_turns_keep_their_vectors_unless_they_change() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 conn.execute_batch(
                     "INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c1', 'Chat', 1, 1);
                      INSERT INTO chat_messages (id, chat_id, seq, role, text, created_at) VALUES ('a', 'c1', 0, 'user', 'hi', 1);",

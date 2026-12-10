@@ -115,7 +115,7 @@ pub fn measure_storage(rows: StorageRows, root: &Path, database: &Path) -> Stora
 pub async fn get_storage_usage(store: &Store) -> Result<StorageUsage> {
     let root = store.paths().app_data.clone();
     let database = store.paths().database.clone();
-    let rows = store.run_blocking(|conn| read_storage_rows(conn)).await?;
+    let rows = store.read_blocking(read_storage_rows).await?;
     Ok(tokio::task::spawn_blocking(move || measure_storage(rows, &root, &database)).await?)
 }
 

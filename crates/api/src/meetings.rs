@@ -132,7 +132,7 @@ impl Backend {
         let id = MeetingId(id);
         Ok(self
             .store()
-            .run_blocking(move |conn| records::get_meeting(conn, &id))
+            .read_blocking(move |conn| records::get_meeting(conn, &id))
             .await?)
     }
 
@@ -141,7 +141,7 @@ impl Backend {
         let ids: Vec<MeetingId> = ids.into_iter().map(MeetingId).collect();
         let kept = self
             .store()
-            .run_blocking(move |conn| records::list_existing_meetings(conn, &ids))
+            .read_blocking(move |conn| records::list_existing_meetings(conn, &ids))
             .await?;
         Ok(kept.into_iter().map(|id| id.0).collect())
     }
@@ -162,7 +162,7 @@ impl Backend {
     }
 
     pub async fn list_categories(&self) -> ApiResult<Vec<CategoryRow>> {
-        Ok(self.store().run_blocking(|conn| list_categories(conn)).await?)
+        Ok(self.store().read_blocking(list_categories).await?)
     }
 }
 
@@ -179,7 +179,7 @@ impl Backend {
         let today = local_today();
         Ok(self
             .store()
-            .run_blocking(move |conn| todos::search_todos(conn, &query, today, limit, offset))
+            .read_blocking(move |conn| todos::search_todos(conn, &query, today, limit, offset))
             .await?)
     }
 
@@ -187,7 +187,7 @@ impl Backend {
         let id = MeetingId(meeting_id);
         Ok(self
             .store()
-            .run_blocking(move |conn| todos::list_meeting_todos(conn, &id))
+            .read_blocking(move |conn| todos::list_meeting_todos(conn, &id))
             .await?)
     }
 
@@ -195,7 +195,7 @@ impl Backend {
         let ids: Vec<TodoId> = ids.into_iter().map(TodoId).collect();
         Ok(self
             .store()
-            .run_blocking(move |conn| todos::get_todos(conn, &ids))
+            .read_blocking(move |conn| todos::get_todos(conn, &ids))
             .await?)
     }
 
@@ -228,10 +228,7 @@ impl Backend {
 
     /// Reminders whose time has come.
     pub async fn list_due_reminders(&self) -> ApiResult<Vec<ReminderDueItem>> {
-        Ok(self
-            .store()
-            .run_blocking(|conn| reminders::list_due_reminders(conn))
-            .await?)
+        Ok(self.store().read_blocking(reminders::list_due_reminders).await?)
     }
 }
 
@@ -244,7 +241,7 @@ impl Backend {
         let lookup = id.clone();
         let meeting = self
             .store()
-            .run_blocking(move |conn| records::find_meeting(conn, &lookup))
+            .read_blocking(move |conn| records::find_meeting(conn, &lookup))
             .await?;
         let Some(step) = meeting.and_then(|m| find_next_step(&m.status)) else {
             return Ok(StepOutcome::Done);
@@ -337,7 +334,7 @@ impl Backend {
         let store = self.store();
         let lookup = id.clone();
         let (meeting, categories, notes, settings) = store
-            .run_blocking(move |conn| {
+            .read_blocking(move |conn| {
                 let meeting = records::get_meeting(conn, &lookup)?;
                 let categories = list_categories(conn)?;
                 let notes = notes::get_meeting_notes(conn, &lookup)?;
@@ -446,7 +443,7 @@ impl Backend {
         let lookup = id.clone();
         let Ok(meeting) = self
             .store()
-            .run_blocking(move |conn| records::get_meeting(conn, &lookup))
+            .read_blocking(move |conn| records::get_meeting(conn, &lookup))
             .await
         else {
             return;
@@ -478,7 +475,7 @@ impl TodoReminders {
         let ids = vec![TodoId(todo_id.clone())];
         let todo = self
             .store
-            .run_blocking(move |conn| todos::get_todos(conn, &ids))
+            .read_blocking(move |conn| todos::get_todos(conn, &ids))
             .await?
             .into_iter()
             .next()

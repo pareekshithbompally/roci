@@ -387,7 +387,7 @@ impl FindTool {
         Ok(self
             .data
             .store
-            .run_blocking(move |conn| list_items(conn, None, u32::MAX, &filter))
+            .read_blocking(move |conn| list_items(conn, None, u32::MAX, &filter))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?
             .into_iter()
@@ -406,7 +406,7 @@ impl FindTool {
         let found: Vec<(String, String, i64)> = self
             .data
             .store
-            .run_blocking(move |conn| list_items(conn, None, limit, &filter))
+            .read_blocking(move |conn| list_items(conn, None, limit, &filter))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?
             .into_iter()
@@ -519,7 +519,7 @@ impl FindTool {
         let chats: Vec<(String, String, i64)> = self
             .data
             .store
-            .run_blocking(move |conn| list_items(conn, None, limit, &filter))
+            .read_blocking(move |conn| list_items(conn, None, limit, &filter))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?
             .into_iter()
@@ -628,7 +628,7 @@ impl FindTool {
         let documents = self
             .data
             .store
-            .run_blocking(move |conn| list_assets(conn, "file", true, None, limit))
+            .read_blocking(move |conn| list_assets(conn, "file", true, None, limit))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         if documents.is_empty() {
@@ -660,7 +660,7 @@ impl FindTool {
         let meeting_id = input.meeting_id.clone();
         self.data
             .store
-            .run_blocking(move |conn| {
+            .read_blocking(move |conn| {
                 let Some(meeting_id) = meeting_id else {
                     let max = u32::try_from(MAX_TODOS_FOR_LLM).unwrap_or(u32::MAX);
                     let newest = list_todos(conn, completed, Some(max), Some(0))?;
@@ -734,7 +734,7 @@ impl FindTool {
         let graph = self
             .data
             .store
-            .run_blocking(|conn| get_memory_graph(conn))
+            .read_blocking(get_memory_graph)
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         let all = super::suggest_memory::list_memory_lines(&graph);
@@ -762,7 +762,7 @@ impl FindTool {
         let found = self
             .data
             .store
-            .run_blocking(move |conn| find_entities(conn, &text, limit))
+            .read_blocking(move |conn| find_entities(conn, &text, limit))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         if found.is_empty() {
@@ -898,7 +898,7 @@ mod tests {
             source: None,
             created_at: Some(at),
         };
-        data.store.run_now(|conn| save_todo(conn, &input)).unwrap();
+        data.store.write_now(|conn| save_todo(conn, &input)).unwrap();
     }
 
     #[tokio::test]
@@ -946,7 +946,7 @@ mod tests {
     fn index_passage(data: &ToolData, id: &'static str, text: &str) {
         let text = text.to_owned();
         data.store
-            .run_now(move |conn| {
+            .write_now(move |conn| {
                 roci_core::search::index::append_chunks(
                     conn,
                     id,

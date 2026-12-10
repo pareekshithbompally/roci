@@ -203,7 +203,7 @@ impl Backend {
     }
 
     async fn is_hex_on(&self) -> ApiResult<bool> {
-        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
+        let settings = self.store().read_blocking(read_setting_values).await?;
         Ok(is_integration_on(&settings, IntegrationKind::Hex))
     }
 

@@ -203,7 +203,7 @@ async fn follow_saves(
                         // Saves among the missed events must not wait for their next save or the next launch: every
                         // source not ready, or changed since it was indexed, is queued now.
                         tracing::warn!("the search indexer missed {missed} events; reconciling");
-                        match context.store.run_blocking(|conn| list_stale_sources(conn)).await {
+                        match context.store.read_blocking(list_stale_sources).await {
                             Ok(stale) => {
                                 if !stale.is_empty() {
                                     pending.extend(stale);
@@ -261,7 +261,7 @@ fn log_failure(result: Result<()>, owner: ItemKind, id: &str) {
 /// still waiting for its transcript. A source that can't be read is failed, with why.
 fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
     let store = &context.store;
-    let state = store.run_now(|conn| get_index_state(conn, owner, id))?;
+    let state = store.read_now(|conn| get_index_state(conn, owner, id))?;
     if owner == ItemKind::File && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
         return Ok(());
     }
@@ -271,14 +271,14 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
         Err(error) => return mark_failed(context, owner, id, error),
     };
     let have: BTreeSet<String> = store
-        .run_now(|conn| list_embedded_texts(conn, owner, id))?
+        .read_now(|conn| list_embedded_texts(conn, owner, id))?
         .into_iter()
         .collect();
     let missing = pieces.iter().filter(|p| !have.contains(&p.chunk_text)).count();
     if missing == 0 && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
         return Ok(());
     }
-    store.run_now(|conn| save_pieces(conn, owner, id, &pieces))?;
+    store.write_now(|conn| save_pieces(conn, owner, id, &pieces))?;
     if missing == 0 {
         record_state(context, owner, id, SourceState::Ready, None);
         return Ok(());
@@ -286,7 +286,7 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
     record_state(context, owner, id, SourceState::Pending, None);
     // No model yet: searchable by words, pending until it is downloaded. An embedding error leaves it pending too.
     if let Some(embedded) = add_new_vectors(context.embedder.as_ref(), &have, pieces, Priority::Background)? {
-        store.run_now(|conn| save_pieces(conn, owner, id, &embedded))?;
+        store.write_now(|conn| save_pieces(conn, owner, id, &embedded))?;
         record_state(context, owner, id, SourceState::Ready, None);
     }
     Ok(())
@@ -296,13 +296,13 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
 fn read_pieces(context: &Context, owner: ItemKind, id: &str) -> Result<Option<Vec<ChunkData>>> {
     let store = &context.store;
     let source = match owner {
-        ItemKind::Meeting => Source::Meeting(store.run_now(|conn| read_meeting_text(conn, id))?),
-        ItemKind::Chat => Source::Chat(store.run_now(|conn| read_chat_lines(conn, id))?),
-        ItemKind::File => match store.run_now(|conn| get_file_source(conn, id))? {
+        ItemKind::Meeting => Source::Meeting(store.read_now(|conn| read_meeting_text(conn, id))?),
+        ItemKind::Chat => Source::Chat(store.read_now(|conn| read_chat_lines(conn, id))?),
+        ItemKind::File => match store.read_now(|conn| get_file_source(conn, id))? {
             Some(file) => Source::File(Some(read_document_text(context, &file)?)),
             None => Source::File(None),
         },
-        ItemKind::Dictation => Source::Dictation(store.run_now(|conn| read_dictation_text(conn, id))?),
+        ItemKind::Dictation => Source::Dictation(store.read_now(|conn| read_dictation_text(conn, id))?),
     };
     split_source(source)
 }
@@ -414,7 +414,7 @@ fn describe_failure(error: &Error) -> String {
 fn record_state(context: &Context, owner: ItemKind, id: &str, state: SourceState, error: Option<&str>) {
     let kept = context
         .store
-        .run_now(|conn| set_index_state(conn, owner, id, INDEXER_VERSION, state, error, now_ms()));
+        .write_now(|conn| set_index_state(conn, owner, id, INDEXER_VERSION, state, error, now_ms()));
     if let Err(e) = kept {
         tracing::error!("{owner:?} {id} state not kept: {e}");
         return;
@@ -472,7 +472,7 @@ fn embed_in_batches(embedder: &dyn Embedder, texts: &[String], priority: Priorit
 fn retry_unindexed(context: &Context) {
     match context
         .store
-        .run_now(|conn| list_unindexed_sources(conn, INDEXER_VERSION))
+        .read_now(|conn| list_unindexed_sources(conn, INDEXER_VERSION))
     {
         Ok(sources) => sources
             .into_iter()
@@ -483,7 +483,7 @@ fn retry_unindexed(context: &Context) {
 
 /// The sources still pending (pieces without a vector: the model was missing, busy or failed), read from their states.
 fn catch_up_pending(context: &Context) {
-    match context.store.run_now(|conn| list_pending_sources(conn)) {
+    match context.store.read_now(list_pending_sources) {
         Ok(sources) => sources
             .into_iter()
             .for_each(|(owner, id)| log_failure(index_source(context, owner, &id), owner, &id)),
@@ -500,8 +500,8 @@ fn rebuild_scope(context: &Context, scope: Scope) -> Result<()> {
     };
     let events = context.store.events();
     for &owner in owners {
-        context.store.run_now(|conn| clear_index(conn, owner))?;
-        let ids = context.store.run_now(|conn| list_source_ids(conn, owner))?;
+        context.store.write_now(|conn| clear_index(conn, owner))?;
+        let ids = context.store.read_now(|conn| list_source_ids(conn, owner))?;
         for (i, id) in ids.iter().enumerate() {
             events.send_event(Event::IndexProgressed {
                 done: i as u64 + 1,
@@ -538,7 +538,9 @@ impl Indexer {
         let vector = self.embed_query(&query).await?;
         self.context
             .store
-            .run_blocking(move |conn| index::search_meetings(conn, &query, vector.as_deref(), limit, within.as_deref()))
+            .read_blocking(move |conn| {
+                index::search_meetings(conn, &query, vector.as_deref(), limit, within.as_deref())
+            })
             .await
     }
 
@@ -547,7 +549,7 @@ impl Indexer {
         let vector = self.embed_query(&query).await?;
         self.context
             .store
-            .run_blocking(move |conn| index::search_chats(conn, &query, vector.as_deref(), limit))
+            .read_blocking(move |conn| index::search_chats(conn, &query, vector.as_deref(), limit))
             .await
     }
 
@@ -570,7 +572,7 @@ impl Indexer {
         let hits = self
             .context
             .store
-            .run_blocking(move |conn| index::search_files(conn, &searched, vector.as_deref(), pool, paths.as_deref()))
+            .read_blocking(move |conn| index::search_files(conn, &searched, vector.as_deref(), pool, paths.as_deref()))
             .await?;
         Ok(match reranker {
             Some(reranker) => rerank_hits(reranker, query, hits, limit).await,
@@ -592,11 +594,11 @@ impl Indexer {
             let missing = || Error::NotFound(format!("No document at {path}"));
             let id = context
                 .store
-                .run_now(|conn| find_file_id(conn, &path))?
+                .read_now(|conn| find_file_id(conn, &path))?
                 .ok_or_else(missing)?;
             let file = context
                 .store
-                .run_now(|conn| get_file_source(conn, &id))?
+                .read_now(|conn| get_file_source(conn, &id))?
                 .ok_or_else(missing)?;
             Ok(DocumentPages {
                 pages: read_document_text(&context, &file)?.pages,
@@ -618,7 +620,7 @@ impl Indexer {
             }
             context
                 .store
-                .run_now(|conn| append_chunks(conn, &meeting_id, &pieces))?;
+                .write_now(|conn| append_chunks(conn, &meeting_id, &pieces))?;
             Ok(texts)
         })
         .await?
@@ -742,7 +744,7 @@ mod tests {
             None,
         );
         store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 insert_meeting(conn, "m1", "ready");
                 conn.execute(
                     "INSERT INTO transcripts (meeting_id, text, created_at) VALUES ('m1', 'We ship on Friday. Priya runs the launch.', 1)",
@@ -760,7 +762,7 @@ mod tests {
         assert!(saved_at.elapsed() >= SETTLE, "indexed once saves settled");
 
         let (pieces, embedded, state, error) = store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 let pieces: i64 = conn.query_row(
                     "SELECT COUNT(*) FROM chunks WHERE owner_kind = 'meeting' AND owner_id = 'm1'",
                     [],
@@ -800,7 +802,7 @@ mod tests {
             None,
         );
         store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 create_dictation(
                     conn,
                     &DictationRow {
@@ -823,12 +825,12 @@ mod tests {
             ..Default::default()
         };
         let page = store
-            .run_blocking(move |conn| search_text(conn, &params))
+            .write_blocking(move |conn| search_text(conn, &params))
             .await
             .unwrap();
         assert_eq!(page.hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["d1"]);
         let (pieces, states) = store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 delete_dictation(conn, &"d1".into())?;
                 let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0));
                 Ok((
@@ -856,7 +858,7 @@ mod tests {
             None,
         );
         store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 conn.execute(
                     "INSERT INTO assets (id, kind, path, meta, created_at, kept)
                      VALUES ('f1', 'file', 'assets/q3.pdf', '{\"name\":\"Q3.pdf\",\"mediaType\":\"application/pdf\"}', 1, 1)",
@@ -870,7 +872,7 @@ mod tests {
         wait_for_state(&mut seen, "f1", "failed").await;
 
         let (state, error, pieces) = store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 let (state, error): (String, Option<String>) = conn.query_row(
                     "SELECT state, error FROM index_state WHERE owner_kind = 'file' AND owner_id = 'f1'",
                     [],
@@ -927,7 +929,7 @@ mod tests {
         );
         indexer.follow_downloads(store.events().subscribe_events(), |id| id == "embedder");
         store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 insert_meeting(conn, "m1", "ready");
                 Ok(())
             })
@@ -965,7 +967,7 @@ mod tests {
         // Let the indexer reach its first wait on the event stream.
         tokio::task::yield_now().await;
         store
-            .run_blocking(|conn| {
+            .write_blocking(|conn| {
                 insert_meeting(conn, "lost", "ready");
                 conn.execute(
                     "INSERT INTO transcripts (meeting_id, text, created_at) VALUES ('lost', 'The budget moves to March.', 1)",
@@ -989,7 +991,7 @@ mod tests {
         let mut seen = store.events().subscribe_events();
         wait_for_state(&mut seen, "lost", "ready").await;
         let state = store
-            .run_blocking(|conn| get_index_state(conn, ItemKind::Meeting, "lost"))
+            .write_blocking(|conn| get_index_state(conn, ItemKind::Meeting, "lost"))
             .await
             .unwrap()
             .expect("the meeting has an index state");

@@ -478,7 +478,7 @@ mod tests {
     fn a_document_finds_what_is_about_the_same_thing_and_not_itself_or_what_is_not() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 let related = list_related_sources(conn, ItemKind::File, "f1", 0.5, 5).unwrap();
                 assert_eq!(
@@ -498,7 +498,7 @@ mod tests {
     fn launch_reads_documents_new_to_this_indexer_and_sources_indexed_before_states() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 let mut first = list_unindexed_sources(conn, 1).unwrap();
                 first.sort();
@@ -586,7 +586,7 @@ mod tests {
     fn pending_sources_are_found_without_reading_the_index() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 set_index_state(conn, ItemKind::Chat, "c1", 1, SourceState::Pending, None, 0).unwrap();
                 assert_eq!(
@@ -607,7 +607,7 @@ mod tests {
     fn a_long_document_still_finds_others_and_never_itself() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 let own: Vec<ChunkData> = (0..80)
                     .map(|i| ChunkData {

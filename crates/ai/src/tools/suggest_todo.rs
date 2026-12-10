@@ -145,7 +145,7 @@ pub async fn commit_todo_change(
                 .ok_or_else(|| Error::InvalidInput("No to-do to change".into()))?;
             let todo_id = TodoId(id.clone());
             let current = store
-                .run_blocking(move |conn| Ok(get_todos(conn, &[todo_id])?.pop()))
+                .read_blocking(move |conn| Ok(get_todos(conn, &[todo_id])?.pop()))
                 .await?
                 .ok_or_else(|| roci_core::Error::NotFound("This to-do no longer exists".into()))?;
             let input = TodoUpsertInput {
@@ -280,7 +280,7 @@ impl SuggestTodoTool {
         let id = TodoId(id.to_owned());
         self.data
             .store
-            .run_blocking(move |conn| Ok(get_todos(conn, &[id])?.pop()))
+            .read_blocking(move |conn| Ok(get_todos(conn, &[id])?.pop()))
             .await
             .map_err(|e| core_error(SUGGEST_TODO_TOOL, e))
     }
@@ -295,7 +295,7 @@ impl SuggestTodoTool {
                 let found = self
                     .data
                     .store
-                    .run_blocking(move |conn| Ok(find_meeting(conn, &id)?.map(|m| (m.id.0, m.title))))
+                    .read_blocking(move |conn| Ok(find_meeting(conn, &id)?.map(|m| (m.id.0, m.title))))
                     .await
                     .map_err(|e| core_error(SUGGEST_TODO_TOOL, e))?;
                 match found {
@@ -411,7 +411,7 @@ mod tests {
             panic!("a to-do proposal")
         };
         assert_eq!(change.meeting_id.as_deref(), Some("m1"));
-        let saved = data.store.run_now(|conn| list_todos(conn, None, None, None)).unwrap();
+        let saved = data.store.write_now(|conn| list_todos(conn, None, None, None)).unwrap();
         assert_eq!(saved.total, 0);
     }
 
@@ -431,7 +431,7 @@ mod tests {
             out.content,
             "Done: create to-do \"Book flights\" — not tied to a meeting."
         );
-        let saved = data.store.run_now(|conn| list_todos(conn, None, None, None)).unwrap();
+        let saved = data.store.write_now(|conn| list_todos(conn, None, None, None)).unwrap();
         assert_eq!(saved.items[0].text, "Book flights");
         let id = saved.items[0].id.0.clone();
         let out = run_tool(
@@ -446,13 +446,13 @@ mod tests {
             "{}",
             out.content
         );
-        let saved = data.store.run_now(|conn| list_todos(conn, None, None, None)).unwrap();
+        let saved = data.store.write_now(|conn| list_todos(conn, None, None, None)).unwrap();
         assert!(saved.items[0].completed);
         let out = run_tool(&tool, json!({"action": "delete", "todo_id": id}), &context, "c").await;
         assert_eq!(out.content, "Done: delete to-do \"Book flights\".");
         assert_eq!(
             data.store
-                .run_now(|conn| list_todos(conn, None, None, None))
+                .write_now(|conn| list_todos(conn, None, None, None))
                 .unwrap()
                 .total,
             0

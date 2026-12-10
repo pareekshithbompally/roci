@@ -43,7 +43,7 @@ pub async fn find_kept_copy(store: &Store, source: PathBuf) -> Result<(String, O
         .map_err(|e| crate::Error::Io(std::io::Error::other(e)))??;
     let key = hash.clone();
     let kept = store
-        .run_blocking(move |conn| assets::find_kept_by_hash(conn, &key))
+        .read_blocking(move |conn| assets::find_kept_by_hash(conn, &key))
         .await?;
     Ok((hash, kept))
 }
@@ -53,7 +53,7 @@ pub async fn find_kept_copy(store: &Store, source: PathBuf) -> Result<(String, O
 pub async fn create_asset(store: &Store, asset: NewAsset) -> Result<AssetId> {
     let kind = asset.kind.clone();
     let id = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let id = AssetId::new_random();
             assets::create_asset(conn, &id, &asset, now_ms())?;
             Ok(id)
@@ -122,7 +122,9 @@ fn file_extension(media_type: &str) -> &'static str {
 
 /// Keep in Knowledge: the attached file at `path` joins the library (and its index, if it isn't there yet).
 pub async fn keep_asset(store: &Store, path: String) -> Result<()> {
-    let id = store.run_blocking(move |conn| assets::keep_asset(conn, &path)).await?;
+    let id = store
+        .write_blocking(move |conn| assets::keep_asset(conn, &path))
+        .await?;
     store.events().send_event(Event::FileAdded {
         asset_id: id.to_string(),
     });
@@ -134,7 +136,7 @@ pub async fn keep_asset(store: &Store, path: String) -> Result<()> {
 pub async fn delete_asset(store: &Store, id: AssetId) -> Result<()> {
     let root = store.paths().app_data.clone();
     let deleted = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let kind = assets::delete_kept_asset(conn, &id)?;
             if kind.is_some() {
                 assets::remove_queued_files(conn, &root);

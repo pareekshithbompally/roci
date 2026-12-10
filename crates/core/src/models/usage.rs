@@ -486,31 +486,31 @@ pub fn get_usage_summary(conn: &Connection, q: &UsageQuery) -> Result<UsageSumma
 
 /// Records one AI call (on the store's blocking pool).
 pub async fn record_usage(store: &Store, record: UsageRecord) -> Result<()> {
-    store.run_blocking(move |conn| insert_usage(conn, &record)).await
+    store.write_blocking(move |conn| insert_usage(conn, &record)).await
 }
 
 /// The window's usage summary (on the store's blocking pool).
 pub async fn summarize_usage(store: &Store, query: UsageQuery) -> Result<UsageSummary> {
-    store.run_blocking(move |conn| get_usage_summary(conn, &query)).await
+    store.read_blocking(move |conn| get_usage_summary(conn, &query)).await
 }
 
 /// The AI calls made for `session_id`, newest first (on the store's blocking pool).
 pub async fn list_session_usage(store: &Store, session_id: String) -> Result<Vec<SessionUsageRow>> {
     store
-        .run_blocking(move |conn| get_session_usage(conn, &session_id))
+        .read_blocking(move |conn| get_session_usage(conn, &session_id))
         .await
 }
 
 /// The calls of one model saved without a price (on the store's blocking pool).
 pub async fn list_unpriced_usage(store: &Store, provider: String, model: String) -> Result<Vec<UnpricedUsageRow>> {
     store
-        .run_blocking(move |conn| get_unpriced_usage(conn, &provider, &model))
+        .read_blocking(move |conn| get_unpriced_usage(conn, &provider, &model))
         .await
 }
 
 /// Saves calls' costs, each only on a call still without a price; returns how many (on the store's blocking pool).
 pub async fn price_usage(store: &Store, costs: Vec<UsageCost>) -> Result<usize> {
-    store.run_blocking(move |conn| set_usage_costs(conn, &costs)).await
+    store.write_blocking(move |conn| set_usage_costs(conn, &costs)).await
 }
 
 /// One AI call to log: which model it ran on, for what (`category`: chat, image, transcription, summary, readAloud), its
@@ -653,7 +653,7 @@ mod tests {
     #[test]
     fn session_usage_lists_only_that_session_newest_first() {
         open_db()
-            .run_now(|conn| {
+            .write_now(|conn| {
                 for (id, session, category, ts) in [
                     ("u1", "m1", "transcription", 1),
                     ("u2", "m1", "summary", 2),
@@ -701,7 +701,7 @@ mod tests {
     #[test]
     fn unpriced_usage_lists_only_that_models_calls_without_a_price() {
         open_db()
-            .run_now(|conn| {
+            .write_now(|conn| {
                 let unpriced = |id: &str, model: &str| {
                     conn.execute(
                         "INSERT INTO usage_log (id, timestamp, category, provider, model, input_tokens, output_tokens, cache_read_tokens, estimated_cost, audio_seconds)
@@ -734,7 +734,7 @@ mod tests {
     #[test]
     fn usage_costs_fill_only_calls_still_without_a_price() {
         open_db()
-            .run_now(|conn| {
+            .write_now(|conn| {
                 conn.execute(
                     "INSERT INTO usage_log (id, timestamp, category, provider, model, estimated_cost) VALUES ('a', 1, 'chat', 'openrouter', 'm', NULL)",
                     [],
@@ -762,7 +762,7 @@ mod tests {
     #[test]
     fn usage_summary_counts_unknown_prices_apart_from_free() {
         open_db()
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed_usage(conn, "priced", 1, "gemini", "flash", "chat", 100, 0.10);
                 seed_usage(conn, "free", 2, "on-device", "gemma", "chat", 100, 0.0);
                 conn.execute(
@@ -784,7 +784,7 @@ mod tests {
     #[test]
     fn usage_summary_filters_windows_and_buckets_add_up() {
         open_db()
-            .run_now(|conn| {
+            .write_now(|conn| {
                 let noon = 20_000 * DAY_MS + DAY_MS / 2; // midday UTC, far from any local midnight
                 seed_usage(conn, "a", noon, "gemini", "flash", "chat", 100, 0.10);
                 seed_usage(conn, "b", noon + 60_000, "gemini", "flash", "summary", 50, 0.05);

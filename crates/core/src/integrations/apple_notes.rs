@@ -168,7 +168,7 @@ mod tests {
             knowledge: None,
         };
         meetings::save_summary(&store, summary).await.unwrap();
-        store.run_blocking(move |conn| get_meeting(conn, &id)).await.unwrap()
+        store.write_blocking(move |conn| get_meeting(conn, &id)).await.unwrap()
     }
 
     // T1: a meeting is exported only while the switch is on and when created after it went on; the note escapes its

@@ -203,7 +203,7 @@ impl ReadTool {
         let found: Option<(MeetingDetail, Vec<TodoWithReminder>)> = self
             .data
             .store
-            .run_blocking(move |conn| {
+            .read_blocking(move |conn| {
                 let Some(detail) = find_meeting(conn, &meeting_id)? else {
                     return Ok(None);
                 };
@@ -285,7 +285,7 @@ impl ReadTool {
         let session = self
             .data
             .store
-            .run_blocking(move |conn| Ok(get_chat(conn, &chat_id).ok()))
+            .read_blocking(move |conn| Ok(get_chat(conn, &chat_id).ok()))
             .await;
         let Some(session) = session.map_err(|e| core_error(READ_TOOL, e))? else {
             return Ok(fail(format!(
@@ -392,7 +392,7 @@ impl ReadTool {
         let detail = self
             .data
             .store
-            .run_blocking(move |conn| get_entity(conn, &entity_id))
+            .read_blocking(move |conn| get_entity(conn, &entity_id))
             .await
             .map_err(|e| core_error(READ_TOOL, e))?;
         let Some(detail) = detail else {

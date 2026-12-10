@@ -214,7 +214,7 @@ pub async fn sync_reminders(
     };
     let scheme = scheme.to_string();
     let decision = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let todos = read_all_todos(conn)?;
             let mut synced = read_synced(conn)?;
             let decision = decide_sync(&todos, &found, &synced, &scheme, &list_id, pull_only);
@@ -241,7 +241,7 @@ pub async fn sync_reminders(
 /// The writes the app saved to Reminders: their to-dos now count as synced, as written.
 pub async fn confirm_reminders_written(store: &Store, written: Vec<ReminderWrite>) -> Result<()> {
     store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let mut synced = read_synced(conn)?;
             synced.extend(written.into_iter().map(|write| {
                 let agreed = Agreed::Fields {
@@ -259,7 +259,7 @@ pub async fn confirm_reminders_written(store: &Store, written: Vec<ReminderWrite
 /// To-dos the Mac app had marked as sent (its old `UserDefaults` state), once: synced at their current completion.
 pub async fn import_sent_todos(store: &Store, ids: Vec<String>) -> Result<()> {
     store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let todos = read_all_todos(conn)?;
             let mut synced = read_synced(conn)?;
             for todo in todos.iter().filter(|todo| ids.contains(&todo.id.0)) {
@@ -334,7 +334,7 @@ mod tests {
     /// The app saved these to-dos' reminders as they are now.
     async fn confirm(store: &Store, ids: &[&str]) {
         let ids: Vec<TodoId> = ids.iter().map(|id| TodoId((*id).into())).collect();
-        let todos = store.run_blocking(move |conn| get_todos(conn, &ids)).await.unwrap();
+        let todos = store.write_blocking(move |conn| get_todos(conn, &ids)).await.unwrap();
         let writes = todos
             .iter()
             .map(|todo| make_write(todo, None, todo.text.clone(), DUE, todo.completed, "roci"))
@@ -354,7 +354,7 @@ mod tests {
 
     async fn completed(store: &Store, id: &str) -> bool {
         let id = TodoId(id.into());
-        store.run_blocking(move |conn| get_todos(conn, &[id])).await.unwrap()[0].completed
+        store.write_blocking(move |conn| get_todos(conn, &[id])).await.unwrap()[0].completed
     }
 
     // T1: open to-dos get a reminder once (not re-created after a delete there); gone to-dos lose theirs; off does nothing.
@@ -477,7 +477,7 @@ mod tests {
             .unwrap();
         let ids = vec![TodoId("a".into())];
         let a = store
-            .run_blocking(move |conn| get_todos(conn, &ids))
+            .write_blocking(move |conn| get_todos(conn, &ids))
             .await
             .unwrap()
             .remove(0);
@@ -493,7 +493,7 @@ mod tests {
         assert_eq!(writes, [("b", "App's b")]);
 
         store
-            .run_blocking(|conn| write_synced(conn, &HashMap::from([("b".to_string(), Agreed::Completed(false))])))
+            .write_blocking(|conn| write_synced(conn, &HashMap::from([("b".to_string(), Agreed::Completed(false))])))
             .await
             .unwrap();
         let mut renamed = found("r2", "b", false);

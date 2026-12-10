@@ -50,7 +50,7 @@ impl Backend {
     ) -> ApiResult<Vec<SessionItem>> {
         let items = self
             .store()
-            .run_blocking(move |conn| items::list_items(conn, before.as_ref(), limit, &filter))
+            .read_blocking(move |conn| items::list_items(conn, before.as_ref(), limit, &filter))
             .await?;
         Ok(to_session_items(items))
     }
@@ -59,13 +59,13 @@ impl Backend {
     pub async fn get_items(&self, kind: ItemKind, ids: Vec<String>) -> ApiResult<Vec<SessionItem>> {
         let items = self
             .store()
-            .run_blocking(move |conn| items::get_items(conn, kind, &ids))
+            .read_blocking(move |conn| items::get_items(conn, kind, &ids))
             .await?;
         Ok(to_session_items(items))
     }
 
     pub async fn count_items(&self) -> ApiResult<ItemCounts> {
-        Ok(self.store().run_blocking(|conn| items::count_items(conn)).await?)
+        Ok(self.store().read_blocking(items::count_items).await?)
     }
 
     /// A chat with its messages, as the chat shows them.
@@ -73,7 +73,7 @@ impl Backend {
         let id = SessionId(id);
         let mut thread = self
             .store()
-            .run_blocking(move |conn| {
+            .read_blocking(move |conn| {
                 let mut thread = ChatThread::from(chats::get_chat(conn, &id)?);
                 let present = assets::list_present_paths(conn, &thread.list_media_paths())?;
                 thread.mark_removed_media(&present);
@@ -93,7 +93,7 @@ impl Backend {
         let id = SessionId(id);
         Ok(self
             .store()
-            .run_blocking(move |conn| chats::rename_chat(conn, &id, &title))
+            .write_blocking(move |conn| chats::rename_chat(conn, &id, &title))
             .await?)
     }
 

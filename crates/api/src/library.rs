@@ -67,7 +67,7 @@ impl Backend {
     ) -> ApiResult<Vec<GalleryEntry>> {
         let items = self
             .store()
-            .run_blocking(move |conn| gallery::list_gallery(conn, kind, before.as_ref(), limit))
+            .read_blocking(move |conn| gallery::list_gallery(conn, kind, before.as_ref(), limit))
             .await?;
         self.credit_gallery(items).await
     }
@@ -76,7 +76,7 @@ impl Backend {
     pub async fn get_gallery_item(&self, path: String) -> ApiResult<Option<GalleryEntry>> {
         let item = self
             .store()
-            .run_blocking(move |conn| gallery::get_gallery_item(conn, &path))
+            .read_blocking(move |conn| gallery::get_gallery_item(conn, &path))
             .await?;
         Ok(self.credit_gallery(item.into_iter().collect()).await?.pop())
     }
@@ -101,7 +101,7 @@ impl Backend {
     pub async fn count_gallery(&self, kind: GalleryKind) -> ApiResult<i64> {
         Ok(self
             .store()
-            .run_blocking(move |conn| gallery::count_gallery(conn, kind))
+            .read_blocking(move |conn| gallery::count_gallery(conn, kind))
             .await?)
     }
 
@@ -114,7 +114,7 @@ impl Backend {
     ) -> ApiResult<Vec<KnowledgeFile>> {
         Ok(self
             .store()
-            .run_blocking(move |conn| list_knowledge(conn, show, before.as_ref(), limit))
+            .read_blocking(move |conn| list_knowledge(conn, show, before.as_ref(), limit))
             .await?)
     }
 
@@ -122,7 +122,7 @@ impl Backend {
     pub async fn count_knowledge(&self, show: KnowledgeShow) -> ApiResult<i64> {
         Ok(self
             .store()
-            .run_blocking(move |conn| count_knowledge(conn, show))
+            .read_blocking(move |conn| count_knowledge(conn, show))
             .await?)
     }
 
@@ -142,7 +142,7 @@ impl Backend {
         };
         Ok(self
             .store()
-            .run_blocking(move |conn| {
+            .read_blocking(move |conn| {
                 let page = search_text(conn, &params)?;
                 let ids: Vec<String> = page.hits.iter().map(|hit| hit.id.clone()).collect();
                 let mut ranges: HashMap<String, Vec<TextRange>> =
@@ -163,7 +163,7 @@ impl Backend {
     pub async fn get_knowledge_file(&self, path: String) -> ApiResult<Option<KnowledgeFile>> {
         Ok(self
             .store()
-            .run_blocking(move |conn| get_knowledge_file(conn, &path))
+            .read_blocking(move |conn| get_knowledge_file(conn, &path))
             .await?)
     }
 
@@ -171,7 +171,7 @@ impl Backend {
     pub async fn has_asset(&self, path: String) -> ApiResult<bool> {
         Ok(self
             .store()
-            .run_blocking(move |conn| assets::has_asset(conn, &path))
+            .read_blocking(move |conn| assets::has_asset(conn, &path))
             .await?)
     }
 

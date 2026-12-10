@@ -69,7 +69,7 @@ impl Backend {
     /// The chosen speech model and the spoken language Settings names; `SetupRequired` when none is chosen or its
     /// engine is off.
     async fn read_speech_choice(&self) -> roci_core::Result<(SpeechSelection, String)> {
-        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
+        let settings = self.store().read_blocking(read_setting_values).await?;
         let selection = require_speech_selection(&settings)?;
         Ok((selection, read_spoken_language(&settings, LANGUAGE)))
     }
@@ -124,7 +124,7 @@ impl Backend {
     pub async fn list_dictations(&self, cursor: Option<String>, limit: u32) -> ApiResult<DictationPage> {
         let page = self
             .store()
-            .run_blocking(move |conn| dictations::list_dictations(conn, cursor.as_deref(), limit))
+            .read_blocking(move |conn| dictations::list_dictations(conn, cursor.as_deref(), limit))
             .await?;
         let options = self.list_speech_models().await?;
         let items = page
@@ -141,7 +141,7 @@ impl Backend {
     pub async fn delete_dictation(&self, id: String) -> ApiResult<()> {
         let dictation = DictationId(id.clone());
         self.store()
-            .run_blocking(move |conn| dictations::delete_dictation(conn, &dictation))
+            .write_blocking(move |conn| dictations::delete_dictation(conn, &dictation))
             .await?;
         self.store().events().send_event(Event::DictationDeleted { id });
         Ok(())
@@ -175,7 +175,7 @@ impl Backend {
 
     /// Whether Apple speech can run for the spoken language.
     pub async fn get_apple_speech_status(&self) -> ApiResult<AppleSpeechStatus> {
-        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
+        let settings = self.store().read_blocking(read_setting_values).await?;
         let language = read_spoken_language(&settings, LANGUAGE);
         Ok(get_apple_speech_status(self.inner.apple_speech.as_ref(), &language).await?)
     }

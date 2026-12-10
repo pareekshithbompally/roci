@@ -373,7 +373,7 @@ impl Backend {
         let settings = roci_core::settings::read_settings(self.store()).await?;
         let memory_on = is_memory_on(&settings);
         let memories = if memory_on {
-            let graph = self.store().run_blocking(|conn| get_memory_graph(conn)).await?;
+            let graph = self.store().read_blocking(get_memory_graph).await?;
             Some(
                 list_memory_lines(&graph)
                     .into_iter()
@@ -394,7 +394,7 @@ impl Backend {
             apps: self.inner.mcp.client.list_connected_servers().await,
             memory: memory_on,
         };
-        let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
+        let meeting_count = self.store().read_blocking(count_items).await?.meetings;
         Ok(make_chat_system_prompt(&ChatPromptOptions {
             tools: &toolset,
             modalities: &ChatModalities {
@@ -628,7 +628,7 @@ impl Backend {
 
         let memory_on = is_memory_on(&settings);
         let memories = if memory_on {
-            let graph = self.store().run_blocking(|conn| get_memory_graph(conn)).await?;
+            let graph = self.store().write_blocking(|conn| get_memory_graph(conn)).await?;
             Some(
                 list_memory_lines(&graph)
                     .into_iter()
@@ -648,7 +648,7 @@ impl Backend {
                 sender.clone(),
             )
             .await?;
-        let meeting_count = self.store().run_blocking(|conn| count_items(conn)).await?.meetings;
+        let meeting_count = self.store().write_blocking(|conn| count_items(conn)).await?.meetings;
         let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
             tools: &toolset,
             modalities: &ChatModalities {
@@ -720,7 +720,7 @@ impl Backend {
         };
         let saved = self
             .store()
-            .run_blocking(move |conn| chats::get_chat(conn, &SessionId(id)))
+            .write_blocking(move |conn| chats::get_chat(conn, &SessionId(id)))
             .await?;
         Ok(Chat {
             id: saved.id.0,
@@ -1379,13 +1379,13 @@ async fn apply_extras(
 ) -> Option<Vec<String>> {
     let id = SessionId(session_id.to_string());
     let read = id.clone();
-    let Ok(saved) = store.run_blocking(move |conn| chats::get_chat(conn, &read)).await else {
+    let Ok(saved) = store.write_blocking(move |conn| chats::get_chat(conn, &read)).await else {
         return None;
     };
     if let Some(title) = title.filter(|_| saved.title == sent_title) {
         let rename = id.clone();
         if let Err(error) = store
-            .run_blocking(move |conn| chats::rename_chat(conn, &rename, &title))
+            .write_blocking(move |conn| chats::rename_chat(conn, &rename, &title))
             .await
         {
             tracing::error!("chat title not saved: {error}");
@@ -1398,7 +1398,7 @@ async fn apply_extras(
     if suggestions.is_empty() || saved.messages.last().map(|m| m.id.as_str()) != Some(reply_id) {
         return None;
     }
-    let Ok(saved) = store.run_blocking(move |conn| chats::get_chat(conn, &id)).await else {
+    let Ok(saved) = store.write_blocking(move |conn| chats::get_chat(conn, &id)).await else {
         return None;
     };
     let mut chat = Chat {

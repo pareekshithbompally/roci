@@ -310,14 +310,14 @@ impl Backend {
 impl Backend {
     /// Every saved setting, its value as JSON text (the developer CLI).
     pub async fn list_settings(&self) -> ApiResult<Vec<SettingsEntry>> {
-        Ok(self.store().run_blocking(|conn| values::list_settings(conn)).await?)
+        Ok(self.store().read_blocking(values::list_settings).await?)
     }
 
     /// A setting's value as JSON text (the developer CLI).
     pub async fn get_setting(&self, key: String) -> ApiResult<Option<String>> {
         Ok(self
             .store()
-            .run_blocking(move |conn| values::get_setting(conn, &key))
+            .read_blocking(move |conn| values::get_setting(conn, &key))
             .await?)
     }
 

@@ -21,7 +21,7 @@ define_id!(
 pub async fn save_chat(store: &Store, input: ChatsUpsertInput) -> Result<()> {
     let root = store.paths().app_data.clone();
     let id = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             chats::save_chat(conn, &input)?;
             crate::library::assets::remove_queued_files(conn, &root);
             Ok(input.id)
@@ -38,7 +38,7 @@ pub async fn delete_chat(store: &Store, id: SessionId) -> Result<()> {
     let root = store.paths().app_data.clone();
     let deleted = id.clone();
     store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             chats::delete_chat(conn, &deleted)?;
             crate::library::assets::remove_queued_files(conn, &root);
             Ok(())

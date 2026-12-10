@@ -163,7 +163,7 @@ mod tests {
         assert!(!keep_hex_notes(&store, &detail(false, None)).await.unwrap());
 
         let id = make_hex_meeting_id("h1");
-        let meeting = store.run_blocking(move |conn| get_meeting(conn, &id)).await.unwrap();
+        let meeting = store.write_blocking(move |conn| get_meeting(conn, &id)).await.unwrap();
         assert_eq!(meeting.title, "Pricing review");
         assert_eq!(meeting.input_source.as_deref(), Some(HEX_INPUT_SOURCE));
         let transcript = meeting.transcript.unwrap().text;

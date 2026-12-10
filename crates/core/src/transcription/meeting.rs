@@ -88,7 +88,7 @@ pub fn find_waiting_step(status: &MeetingStatus) -> Option<Step> {
 async fn get_meeting_or_fail(store: &Store, id: &MeetingId) -> Result<MeetingDetail> {
     let target = id.clone();
     store
-        .run_blocking(move |conn| find_meeting(conn, &target))
+        .read_blocking(move |conn| find_meeting(conn, &target))
         .await?
         .ok_or_else(|| Error::NotFound("This meeting no longer exists.".into()))
 }
@@ -339,7 +339,7 @@ mod tests {
     }
 
     fn stored(fixture: &Fixture) -> MeetingDetail {
-        fixture.store.run_now(|conn| get_meeting(conn, &fixture.id)).unwrap()
+        fixture.store.write_now(|conn| get_meeting(conn, &fixture.id)).unwrap()
     }
 
     #[tokio::test]

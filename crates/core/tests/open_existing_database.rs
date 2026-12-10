@@ -130,7 +130,7 @@ async fn an_existing_v18_database_opens_with_its_schema_and_rows_unchanged() {
     .await
     .unwrap();
     let (schema_after, rows_after, key) = store
-        .run_blocking(|conn| {
+        .write_blocking(|conn| {
             let sealed: Vec<u8> = conn.query_row("SELECT api_key FROM providers", [], |r| r.get(0))?;
             Ok((read_schema(conn), read_rows(conn), sealed))
         })
@@ -215,7 +215,7 @@ async fn a_copy_of_a_real_database_opens_unchanged() {
     .await
     .unwrap();
     let (schema_after, counts_after) = store
-        .run_blocking(move |conn| Ok((read_schema(conn), count_rows(conn))))
+        .write_blocking(move |conn| Ok((read_schema(conn), count_rows(conn))))
         .await
         .unwrap();
 

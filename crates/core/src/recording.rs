@@ -458,7 +458,7 @@ pub async fn recover_recordings(store: &Store) -> Result<Vec<MeetingId>> {
         let active = lock_recorder();
         let running = active.as_ref().map(|current| current.meeting_id.clone());
         let recordings = create_recordings_dir(&store.paths().app_data)?;
-        let left = store.run_now(|conn| list_meetings_with_status(conn, "recording"))?;
+        let left = store.read_now(|conn| list_meetings_with_status(conn, "recording"))?;
         for id in left {
             if Some(&id) == running.as_ref() {
                 continue;

@@ -9,7 +9,7 @@ impl Backend {
     pub async fn find_entities(&self, query: String, limit: i64) -> ApiResult<Vec<EntityHit>> {
         Ok(self
             .store()
-            .run_blocking(move |conn| knowledge::find_entities(conn, &query, limit))
+            .read_blocking(move |conn| knowledge::find_entities(conn, &query, limit))
             .await?)
     }
 
@@ -18,7 +18,7 @@ impl Backend {
         let id = EntityId(id);
         Ok(self
             .store()
-            .run_blocking(move |conn| knowledge::get_entity(conn, &id))
+            .read_blocking(move |conn| knowledge::get_entity(conn, &id))
             .await?)
     }
 
@@ -26,7 +26,7 @@ impl Backend {
     pub async fn get_knowledge_graph(&self, focus: Option<String>, limit: i64) -> ApiResult<GraphView> {
         Ok(self
             .store()
-            .run_blocking(move |conn| knowledge::get_knowledge_graph(conn, focus.as_deref(), limit))
+            .read_blocking(move |conn| knowledge::get_knowledge_graph(conn, focus.as_deref(), limit))
             .await?)
     }
 }

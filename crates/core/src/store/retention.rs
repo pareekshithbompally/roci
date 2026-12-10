@@ -135,7 +135,7 @@ pub fn purge_expired(
 pub async fn purge_storage(store: &Store, keep_days: HashMap<String, u32>) -> Result<PurgeResult> {
     let root = store.paths().app_data.clone();
     let (result, deleted_meetings) = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let purged = purge_expired(conn, &keep_days, now_ms())?;
             remove_queued_files(conn, &root);
             Ok(purged)

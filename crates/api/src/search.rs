@@ -26,7 +26,7 @@ impl Backend {
         };
         Ok(self
             .store()
-            .run_blocking(move |conn| search_text(conn, &params))
+            .read_blocking(move |conn| search_text(conn, &params))
             .await?)
     }
 
@@ -73,19 +73,19 @@ impl Backend {
     ) -> ApiResult<Vec<RelatedSource>> {
         Ok(self
             .store()
-            .run_blocking(move |conn| list_related_sources(conn, kind, &id, min_score, to_usize(limit)))
+            .read_blocking(move |conn| list_related_sources(conn, kind, &id, min_score, to_usize(limit)))
             .await?)
     }
 
     pub async fn get_index_stats(&self) -> ApiResult<IndexStats> {
-        Ok(self.store().run_blocking(|conn| get_index_stats(conn)).await?)
+        Ok(self.store().read_blocking(get_index_stats).await?)
     }
 
     /// Each source of `kind` with its index state.
     pub async fn list_index_states(&self, kind: ItemKind) -> ApiResult<Vec<SourceStatus>> {
         Ok(self
             .store()
-            .run_blocking(move |conn| list_index_states(conn, kind))
+            .read_blocking(move |conn| list_index_states(conn, kind))
             .await?)
     }
 

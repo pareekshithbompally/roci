@@ -124,7 +124,7 @@ pub async fn load_meeting_references(
     fields: Vec<MeetingField>,
 ) -> Result<Vec<MeetingReference>> {
     let references = store
-        .run_blocking(move |conn| {
+        .read_blocking(move |conn| {
             let mut references = Vec::new();
             for id in &ids {
                 let detail = match get_meeting(conn, id) {

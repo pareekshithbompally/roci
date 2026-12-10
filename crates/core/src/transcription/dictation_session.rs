@@ -582,7 +582,7 @@ impl DictationSession {
         match self
             .inner
             .store
-            .run_blocking(move |conn| create_dictation(conn, &row))
+            .write_blocking(move |conn| create_dictation(conn, &row))
             .await
         {
             Ok(()) => self
@@ -846,7 +846,7 @@ mod tests {
 
     async fn count_kept(store: &Store) -> i64 {
         store
-            .run_blocking(|conn| list_dictations(conn, None, u32::MAX))
+            .write_blocking(|conn| list_dictations(conn, None, u32::MAX))
             .await
             .unwrap()
             .items
@@ -921,7 +921,7 @@ mod tests {
         );
         driver.await.unwrap();
         let kept = store
-            .run_blocking(|conn| list_dictations(conn, None, u32::MAX))
+            .write_blocking(|conn| list_dictations(conn, None, u32::MAX))
             .await
             .unwrap();
         assert_eq!(kept.items.len(), 1);

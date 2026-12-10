@@ -583,7 +583,7 @@ pub(crate) async fn read_settings_and_providers(
     store: &roci_core::store::Store,
 ) -> Result<(SettingValues, Vec<ModelProvider>)> {
     let settings = store
-        .run_blocking(|conn| roci_core::models::registry::read_setting_values(conn))
+        .write_blocking(|conn| roci_core::models::registry::read_setting_values(conn))
         .await?;
     let providers = roci_core::settings::list_providers(store)
         .await?

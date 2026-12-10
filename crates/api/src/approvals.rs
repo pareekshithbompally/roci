@@ -278,7 +278,7 @@ mod tests {
         backend.answer_approval(request.approval_id, true, None).await.unwrap();
         let (todos, _) = backend
             .store()
-            .run_blocking(|conn| list_todos_with_reminders(conn, None, None, None, None))
+            .write_blocking(|conn| list_todos_with_reminders(conn, None, None, None, None))
             .await
             .unwrap();
         assert!(todos[0].reminder.is_some());

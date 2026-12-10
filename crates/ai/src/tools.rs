@@ -1078,7 +1078,7 @@ pub(crate) mod testing {
             transcript: None,
         };
         store
-            .run_now(|conn| roci_core::meetings::records::create_meeting(conn, &input))
+            .write_now(|conn| roci_core::meetings::records::create_meeting(conn, &input))
             .unwrap();
     }
 }

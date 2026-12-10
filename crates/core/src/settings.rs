@@ -35,7 +35,7 @@ use values::{SettingValues, SettingsSetInput, read_setting_values};
 
 /// Every saved setting, each value's JSON read.
 pub async fn read_settings(store: &Store) -> Result<SettingValues> {
-    store.run_blocking(|conn| read_setting_values(conn)).await
+    store.read_blocking(read_setting_values).await
 }
 
 /// Writes the patches `build` makes from the settings saved now, in one transaction (nothing else writes between the
@@ -45,7 +45,7 @@ pub async fn update_settings(
     build: impl FnOnce(&SettingValues) -> Result<Vec<Patch>> + Send + 'static,
 ) -> Result<Vec<SettingKey>> {
     let changed = store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             let patches = build(&read_setting_values(conn)?)?;
             write_patches(conn, &patches)
         })
@@ -93,7 +93,7 @@ pub async fn update_integration(store: &Store, kind: IntegrationKind, change: In
 pub async fn set_setting(store: &Store, input: SettingsSetInput) -> Result<()> {
     let key = SettingKey::parse(&input.key);
     store
-        .run_blocking(move |conn| values::set_setting(conn, &input))
+        .write_blocking(move |conn| values::set_setting(conn, &input))
         .await?;
     if let Some(key) = key {
         store.events().send_event(Event::SettingChanged { key });
@@ -105,7 +105,7 @@ pub async fn set_setting(store: &Store, input: SettingsSetInput) -> Result<()> {
 pub async fn list_providers(store: &Store) -> Result<Vec<ProviderRow>> {
     let sealer = store.clone();
     store
-        .run_blocking(move |conn| providers::list_providers(conn, sealer.secrets()))
+        .read_blocking(move |conn| providers::list_providers(conn, sealer.secrets()))
         .await
 }
 
@@ -126,7 +126,7 @@ pub async fn edit_provider(
     let sealer = store.clone();
     let name = provider.clone();
     let changed = store
-        .run_blocking(move |conn| providers::edit_provider(conn, sealer.secrets(), &name, edit))
+        .write_blocking(move |conn| providers::edit_provider(conn, sealer.secrets(), &name, edit))
         .await?;
     if changed {
         store.events().send_event(Event::ProvidersChanged { provider });
@@ -138,7 +138,7 @@ pub async fn edit_provider(
 pub async fn delete_provider(store: &Store, provider: String) -> Result<()> {
     let name = provider.clone();
     store
-        .run_blocking(move |conn| providers::delete_provider(conn, &name))
+        .write_blocking(move |conn| providers::delete_provider(conn, &name))
         .await?;
     store.events().send_event(Event::ProvidersChanged { provider });
     Ok(())
@@ -148,7 +148,7 @@ pub async fn delete_provider(store: &Store, provider: String) -> Result<()> {
 pub async fn save_provider(store: &Store, input: ProviderUpsertInput) -> Result<()> {
     let sealer = store.clone();
     store
-        .run_blocking(move |conn| providers::save_provider(conn, sealer.secrets(), input))
+        .write_blocking(move |conn| providers::save_provider(conn, sealer.secrets(), input))
         .await
 }
 
@@ -221,7 +221,7 @@ mod tests {
 
     fn seed(store: &Store, fixture: &Value) {
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 for (key, value) in fixture.as_object().unwrap() {
                     values::set_setting(
                         conn,
@@ -237,7 +237,7 @@ mod tests {
     }
 
     fn saved(store: &Store) -> SettingValues {
-        store.run_now(|conn| read_setting_values(conn)).unwrap()
+        store.write_now(|conn| read_setting_values(conn)).unwrap()
     }
 
     /// The paths (`key` or `key.field`) at which two sets of settings differ.
@@ -515,7 +515,7 @@ mod tests {
         let store = open_test_store();
         seed(&store, &json!({ "jobProcessing": [1, 2] }));
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 values::set_setting(
                     conn,
                     &SettingsSetInput {
@@ -541,7 +541,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        let text = |key| store.run_now(|conn| get_setting(conn, key)).unwrap();
+        let text = |key| store.write_now(|conn| get_setting(conn, key)).unwrap();
         assert_eq!(text("notifications").as_deref(), Some("{broken"));
         assert_eq!(text("jobProcessing").as_deref(), Some("[1,2]"));
         assert!(events.try_recv().is_err());
@@ -588,7 +588,7 @@ mod tests {
         );
         // Text the old app saved without JSON quotes.
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 values::set_setting(
                     conn,
                     &SettingsSetInput {

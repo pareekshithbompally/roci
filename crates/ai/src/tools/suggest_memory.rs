@@ -93,7 +93,7 @@ pub fn list_memory_lines(graph: &MemoryGraph) -> Vec<(String, String)> {
 pub async fn commit_memory_change(store: &Store, change: &MemoryChange) -> Result<()> {
     let change = change.clone();
     store
-        .run_blocking(move |conn| {
+        .write_blocking(move |conn| {
             if change.action == MemoryAction::Forget {
                 return match &change.memory_id {
                     Some(id) => delete_memory(conn, &MemoryId(id.clone())),
@@ -224,7 +224,7 @@ impl SuggestMemoryTool {
         let graph = self
             .data
             .store
-            .run_blocking(|conn| get_memory_graph(conn))
+            .read_blocking(get_memory_graph)
             .await
             .map_err(|e| core_error(SUGGEST_MEMORY_TOOL, e))?;
         Ok(graph.memories)
@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(change.about, Some(("Priya Raman".into(), "person".into())));
 
         commit_memory_change(&data.store, &change).await.unwrap();
-        let graph = data.store.run_now(|conn| get_memory_graph(conn)).unwrap();
+        let graph = data.store.write_now(|conn| get_memory_graph(conn)).unwrap();
         assert_eq!(
             list_memory_lines(&graph)[0].1,
             "Priya Raman (person): Leads the Q3 launch"
@@ -373,7 +373,7 @@ mod tests {
             session_id: None,
         };
         run_tool(&tool, json!({"action": "save", "text": "Likes tea"}), &context, "c").await;
-        let graph = data.store.run_now(|conn| get_memory_graph(conn)).unwrap();
+        let graph = data.store.write_now(|conn| get_memory_graph(conn)).unwrap();
         let id = graph.memories[0].id.0.clone();
         let out = run_tool(&tool, json!({"action": "forget", "memory_id": "nope"}), &context, "c").await;
         assert_eq!(
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(out.content, "Done: forget \"Likes tea\".");
         assert!(
             data.store
-                .run_now(|conn| get_memory_graph(conn))
+                .write_now(|conn| get_memory_graph(conn))
                 .unwrap()
                 .memories
                 .is_empty()

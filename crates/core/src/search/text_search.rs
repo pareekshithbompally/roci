@@ -380,7 +380,7 @@ mod tests {
     fn ranges_land_on_the_matched_words_in_non_ascii_text() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 let page = search(conn, "ZOË frei", None, 10);
                 let d1 = page.hits.iter().find(|h| h.id == "d1").expect("d1 found");
@@ -401,7 +401,7 @@ mod tests {
     fn search_pages_join_with_no_gaps_or_repeats() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 let whole: Vec<String> = search(conn, "launch", None, 100)
                     .hits
@@ -432,7 +432,7 @@ mod tests {
     fn an_empty_query_returns_nothing() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 seed(conn);
                 for query in ["", "   ", "?! -"] {
                     let page = search(conn, query, None, 10);
@@ -448,7 +448,7 @@ mod tests {
     fn a_file_is_found_by_its_name_and_by_its_words() {
         let store = open_test_store();
         store
-            .run_now(|conn| {
+            .write_now(|conn| {
                 conn.execute_batch(
                     "INSERT INTO assets (id, kind, path, meta, created_at, kept) VALUES
                          ('f1', 'file', 'assets/f1.md', '{\"name\":\"Meter pricing.md\"}', 10, 1);",

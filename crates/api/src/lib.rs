@@ -251,7 +251,7 @@ impl Backend {
         let store = Store::open_store(paths.clone(), events.clone(), Secrets::new(keychain)).await?;
         // Before anything lists, loads or indexes a model.
         store
-            .run_blocking(|conn| roci_core::models::apply_saved_model_directory(conn))
+            .write_blocking(|conn| roci_core::models::apply_saved_model_directory(conn))
             .await?;
         let models = Models::new(paths.clone(), events.clone());
         let indexer = roci_core::search::start_search(store.clone(), indexer_events, &models, document_reader.clone());
@@ -449,7 +449,7 @@ impl Backend {
 
     /// The saved settings (each value parsed) and providers, as the model registry reads them.
     pub(crate) async fn read_settings_and_providers(&self) -> roci_core::Result<(SettingValues, Vec<ModelProvider>)> {
-        let settings = self.store().run_blocking(|conn| read_setting_values(conn)).await?;
+        let settings = self.store().read_blocking(read_setting_values).await?;
         let providers = roci_core::settings::list_providers(self.store())
             .await?
             .iter()
