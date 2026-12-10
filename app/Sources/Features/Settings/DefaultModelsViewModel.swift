@@ -16,6 +16,8 @@ public final class DefaultModelsViewModel {
     public private(set) var speechChoices: [SpeechModelOption] = []
     public private(set) var voices: [Voice] = []
     public private(set) var sets: [DefaultSetRow] = []
+    /// The open set page's jobs, for the set with this id; nil while it loads.
+    public private(set) var review: (set: String, jobs: [JobReview])?
     public private(set) var models = DefaultModels()
     /// The set being applied.
     public private(set) var applying: String?
@@ -156,18 +158,39 @@ public final class DefaultModelsViewModel {
         playing = false
     }
 
-    /// Applies a set; the sentence for a failure names the provider (the set's title, as the row shows it).
-    public func apply(_ set: DefaultSetRow, title: String) async {
-        guard !set.inUse, applying == nil else { return }
+    /// A set's page: its jobs, a cloud provider's from its live list (a set waiting on a key has none to show).
+    public func review(_ set: DefaultSetRow, title: String) async {
+        guard !set.needsKey else { return }
+        review = nil
+        await saving.run(failing: nil) {
+            do {
+                review = (set.id, try await client.reviewDefaultSet(provider: set.provider, set: set.set).jobs)
+            } catch let error as ClientError where error.code == .network {
+                throw SetFailure(String(localized: "Couldn’t reach \(title). Check the key and your connection."))
+            }
+        }
+    }
+
+    /// A cloud set's API key; the set's page then loads its models.
+    public func setKey(_ key: String, for set: DefaultSetRow) async {
+        guard !key.isEmpty else { return }
+        if await saving.run({ try await client.updateProviders(.setApiKey(provider: set.provider, key: key)) }) {
+            sets = (try? await client.listDefaultSets()) ?? sets
+        }
+    }
+
+    /// Applies a set with the user's `choices` in place of its defaults; the sentence for a failure names the provider
+    /// (the set's title, as the row shows it).
+    public func apply(_ set: DefaultSetRow, title: String, choices: [JobChoice]) async {
+        guard applying == nil else { return }
         applying = set.id
         await saving.run(failing: nil) {
             do {
-                try await client.applyDefaultSet(provider: set.provider, set: set.set)
+                try await client.applyDefaultSet(provider: set.provider, set: set.set, choices: choices)
             } catch let error as ClientError where error.code == .network {
                 throw SetFailure(String(localized: "Couldn’t reach \(title). Nothing was changed."))
             } catch let error as ClientError where error.code == .notFound {
-                throw SetFailure(
-                    String(localized: "\(title) doesn’t list its default chat model. Nothing was changed."))
+                throw SetFailure(String(localized: "Choose a chat model for \(title). Nothing was changed."))
             }
         }
         applying = nil

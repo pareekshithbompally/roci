@@ -902,9 +902,31 @@ impl Backend {
         Ok(convert_all(self.inner.list_default_sets().await?))
     }
 
-    /// Makes `provider`'s default models (this device's `set`, where it has several) the default for every job.
-    pub async fn apply_default_set(&self, provider: String, set: Option<OnDeviceSet>) -> Result<(), ApiError> {
-        Ok(self.inner.apply_default_set(provider, set.map(Into::into)).await?)
+    /// A set's page: each job's model, a default gone from the provider, and the provider's own models for the job.
+    pub async fn review_default_set(
+        &self,
+        provider: String,
+        set: Option<OnDeviceSet>,
+    ) -> Result<DefaultSetReview, ApiError> {
+        Ok(self
+            .inner
+            .review_default_set(provider, set.map(Into::into))
+            .await?
+            .into())
+    }
+
+    /// Makes `provider`'s set (this device's `set`, where it has several) the default for every job, `choices` in place
+    /// of its defaults.
+    pub async fn apply_default_set(
+        &self,
+        provider: String,
+        set: Option<OnDeviceSet>,
+        choices: Vec<JobChoice>,
+    ) -> Result<(), ApiError> {
+        Ok(self
+            .inner
+            .apply_default_set(provider, set.map(Into::into), convert_all(choices))
+            .await?)
     }
 
     /// Settings › Notifications.

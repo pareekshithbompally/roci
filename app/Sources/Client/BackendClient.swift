@@ -235,10 +235,13 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateGeneral(_ change: GeneralChange) async throws
     func getDefaultModels() async throws -> DefaultModels
     func updateDefaultModels(_ change: DefaultModelsChange) async throws
-    /// Default Models › Provider defaults, in order.
+    /// Default Models › Set up: cloud sets, then this Mac's, in order.
     func listDefaultSets() async throws -> [DefaultSetRow]
-    /// Makes a set the default for every job (`set`: this device's, where it has several).
-    func applyDefaultSet(provider: String, set: OnDeviceSet?) async throws
+    /// A set's page: each job's model, a default gone from the provider, the provider's own models for the job.
+    func reviewDefaultSet(provider: String, set: OnDeviceSet?) async throws -> DefaultSetReview
+    /// Makes a set the default for every job (`set`: this device's, where it has several), `choices` in place of its
+    /// defaults.
+    func applyDefaultSet(provider: String, set: OnDeviceSet?, choices: [JobChoice]) async throws
     func getNotifications() async throws -> NotificationSettings
     func updateNotifications(_ change: NotificationsChange) async throws
     func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting

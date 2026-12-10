@@ -68,6 +68,16 @@ extension ModelChoiceJob {
         case .readAloud: self = .readAloud
         }
     }
+
+    var bindings: Bindings.ModelChoiceJob {
+        switch self {
+        case .chat: .chat
+        case .summary: .summary
+        case .transcription: .transcription
+        case .image: .image
+        case .readAloud: .readAloud
+        }
+    }
 }
 
 extension ReadAloudEngine {
@@ -420,13 +430,38 @@ extension OnDeviceSet {
     }
 }
 
+extension SetGroup {
+    init(_ value: Bindings.SetGroup) {
+        switch value {
+        case .cloud: self = .cloud
+        case .thisMac: self = .thisMac
+        }
+    }
+}
+
 extension DefaultSetRow {
     init(_ value: Bindings.DefaultSetRow) {
         self.init(
-            provider: value.provider, title: value.title, set: value.set.map(OnDeviceSet.init), inUse: value.inUse,
+            provider: value.provider, title: value.title, set: value.set.map(OnDeviceSet.init),
+            group: SetGroup(value.group), needsKey: value.needsKey, inUse: value.inUse,
             needsDownload: value.needsDownload, chat: value.chat, transcription: value.transcription,
             readAloud: value.readAloud, images: value.images)
     }
+}
+
+extension DefaultSetReview {
+    init(_ value: Bindings.DefaultSetReview) {
+        self.init(
+            jobs: value.jobs.map { job in
+                JobReview(
+                    job: ModelChoiceJob(job.job), model: job.model, name: job.name, gone: job.gone,
+                    options: job.options.map { JobOption(id: $0.id, name: $0.name) })
+            })
+    }
+}
+
+extension JobChoice {
+    var bindings: Bindings.JobChoice { .init(job: job.bindings, model: model) }
 }
 
 // MARK: Storage

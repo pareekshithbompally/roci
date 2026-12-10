@@ -737,8 +737,17 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.listDefaultSets().map(DefaultSetRow.init) }
     }
 
-    @concurrent public func applyDefaultSet(provider: String, set: OnDeviceSet?) async throws {
-        try await ClientError.mapping { try await backend.applyDefaultSet(provider: provider, set: set?.bindings) }
+    @concurrent public func reviewDefaultSet(provider: String, set: OnDeviceSet?) async throws -> DefaultSetReview {
+        try await ClientError.mapping {
+            DefaultSetReview(try await backend.reviewDefaultSet(provider: provider, set: set?.bindings))
+        }
+    }
+
+    @concurrent public func applyDefaultSet(provider: String, set: OnDeviceSet?, choices: [JobChoice]) async throws {
+        try await ClientError.mapping {
+            try await backend.applyDefaultSet(
+                provider: provider, set: set?.bindings, choices: choices.map(\.bindings))
+        }
     }
 
     @concurrent public func getModelDirectory() async throws -> String? {

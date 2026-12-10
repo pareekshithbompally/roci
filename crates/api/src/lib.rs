@@ -14,6 +14,7 @@ mod chat_wait;
 mod engine;
 mod error;
 pub mod events;
+mod excerpt;
 mod hex;
 mod knowledge;
 mod library;
@@ -94,7 +95,10 @@ pub use providers::{
 };
 pub use recording::RecordInput;
 pub use sessions::SessionItem;
-pub use settings::{DefaultSetRow, NotificationKindOffer, NotificationSettings};
+pub use settings::{
+    DefaultSetReview, DefaultSetRow, JobChoice, JobOption, JobReview, NotificationKindOffer, NotificationSettings,
+    SetGroup,
+};
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
 pub use tool_activity::{ToolActivity, ToolArgument};
 pub use transcription::{DictationItem, DictationLevelsStream, DictationPage};

@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::keys::{ModelRef, make_model_key};
+use super::keys::{ModelRef, make_model_key, parse_model_key};
 use super::profile::read_profile;
 use super::records::fits_job;
 use super::report::ListedModel;
@@ -13,6 +13,7 @@ use super::spine::ModelJob;
 use super::{SavedModel, SettingValues};
 use crate::models::facts::Catalog;
 use crate::settings::SettingKey;
+use crate::settings::default_models::{ModelChoiceJob, ReadAloudEngine, read_default_models};
 use crate::speech::SYSTEM_VOICES;
 
 /// Apple's own speech recognition, offered by the Apple Intelligence integration.
@@ -65,23 +66,33 @@ pub fn get_on_device_set(set: OnDeviceSet) -> ProviderDefaultModels {
     }
 }
 
-/// Each provider's low-cost model per job, offered together once it connects (onboarding's Go with Defaults). A job left
-/// out has no model of the provider's: Apple Speech, the system voices and no images stand in. Model facts stay in
-/// models.dev. No cloud provider offers a speech model: transcription runs on this Mac only (docs/adr/0016).
+/// Each provider's low-cost model per job, offered together once it connects. A job left out has no model of the
+/// provider's: Apple Speech, the system voices and no images stand in. Each id is checked against the provider's live
+/// list before it's used (`find_defaults`); one it no longer lists is reported gone, for the user to replace.
 pub fn get_provider_defaults(provider: &str) -> Option<ProviderDefaultModels> {
     let of = ProviderDefaultModels::of;
     Some(match provider {
-        "openai" => of("gpt-6-luna", None, Some("gpt-4o-mini-tts"), None),
+        "openai" => of("gpt-6-luna", None, Some("gpt-4o-mini-tts"), Some("gpt-image-2")),
         "anthropic" => of("claude-haiku-5-5", None, None, None),
         "gemini" => of(
-            "gemini-3.1-flash-lite",
+            "gemini-flash-lite-latest",
             None,
-            Some("gemini-2.5-flash-preview-tts"),
+            Some("gemini-3.1-flash-tts-preview"),
             Some("gemini-3.1-flash-lite-image"),
         ),
         "openrouter" => of("openai/gpt-6-luna", None, None, None),
-        "mistral" => of("mistral-small-latest", None, None, None),
-        "groq" => of("openai/gpt-oss-20b", None, None, None),
+        "mistral" => of(
+            "mistral-small-latest",
+            Some("voxtral-mini-latest"),
+            Some("voxtral-mini-tts-latest"),
+            None,
+        ),
+        "groq" => of(
+            "openai/gpt-oss-20b",
+            Some("whisper-large-v3-turbo"),
+            Some("canopylabs/orpheus-v1-english"),
+            None,
+        ),
         APPLE_INTELLIGENCE_PROVIDER => of(APPLE_INTELLIGENCE_MODEL, None, None, None),
         "on-device" => get_on_device_set(OnDeviceSet::Western),
         _ => return None,
@@ -96,9 +107,60 @@ pub struct SetupDefaults {
     pub transcription: Option<ModelRef>,
     pub read_aloud: Option<ModelRef>,
     pub images: Option<ModelRef>,
+    /// The provider's defaults it no longer lists, by job: the user picks another.
+    pub gone: Vec<GoneDefault>,
+}
+
+/// A default model the provider's live list no longer has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoneDefault {
+    pub job: ModelChoiceJob,
+    pub model: String,
 }
 
 impl SetupDefaults {
+    /// The model `job` runs on in this set.
+    pub fn get(&self, job: ModelChoiceJob) -> Option<&ModelRef> {
+        match job {
+            ModelChoiceJob::Chat | ModelChoiceJob::Summary => self.chat.as_ref(),
+            ModelChoiceJob::Transcription => self.transcription.as_ref(),
+            ModelChoiceJob::ReadAloud => self.read_aloud.as_ref(),
+            ModelChoiceJob::Image => self.images.as_ref(),
+        }
+    }
+
+    /// The user's pick for `job` in place of the offered one (or a gone one).
+    pub fn choose(&mut self, job: ModelChoiceJob, model: ModelRef) {
+        let slot = match job {
+            ModelChoiceJob::Chat | ModelChoiceJob::Summary => &mut self.chat,
+            ModelChoiceJob::Transcription => &mut self.transcription,
+            ModelChoiceJob::ReadAloud => &mut self.read_aloud,
+            ModelChoiceJob::Image => &mut self.images,
+        };
+        *slot = Some(model);
+        self.gone.retain(|gone| gone.job != job);
+    }
+
+    /// The set as the user applied it: a job the settings hold on another of `provider`'s models counts as the set's.
+    pub fn adopt_saved(&mut self, provider: &str, settings: &SettingValues) {
+        let saved = read_default_models(settings);
+        let read_aloud = match &saved.read_aloud.engine {
+            ReadAloudEngine::Model { id } => parse_model_key(id),
+            ReadAloudEngine::SystemVoices => None,
+        };
+        let held = [
+            (ModelChoiceJob::Chat, parse_model_key(&saved.chat_model)),
+            (ModelChoiceJob::Transcription, saved.transcription),
+            (ModelChoiceJob::ReadAloud, read_aloud),
+            (ModelChoiceJob::Image, saved.image),
+        ];
+        for (job, model) in held {
+            if let Some(model) = model.filter(|m| m.provider == provider) {
+                self.choose(job, model);
+            }
+        }
+    }
+
     /// The models it names, in job order.
     pub fn list_models(&self) -> impl Iterator<Item = &ModelRef> {
         self.list_refs()
@@ -119,27 +181,41 @@ pub fn is_apple_speech(model: Option<&ModelRef>) -> bool {
     model.is_some_and(|m| m.provider == APPLE_SPEECH_PROVIDER && m.model == APPLE_SPEECH_MODEL)
 }
 
-/// A server's own models, by what each can do: its first chat model (a server's speech models aren't offered: they ran
-/// through the deleted OpenAI-compatible speech adapter, docs/adr/0016).
-fn find_server_models(catalog: &Catalog, provider: &str, listed: &[ListedModel]) -> ProviderDefaultModels {
-    let profiles: Vec<(&str, _)> = listed
+/// The models of `provider`'s list that can do `job`, by their declared modalities, in the list's order.
+pub fn list_job_models<'a>(
+    catalog: &Catalog,
+    provider: &str,
+    listed: &'a [ListedModel],
+    job: ModelChoiceJob,
+) -> Vec<&'a str> {
+    let job = match job {
+        ModelChoiceJob::Chat | ModelChoiceJob::Summary => ModelJob::Chat,
+        ModelChoiceJob::Transcription => ModelJob::Transcribe,
+        ModelChoiceJob::ReadAloud => ModelJob::Speak,
+        ModelChoiceJob::Image => ModelJob::Image,
+    };
+    listed
         .iter()
-        .map(|m| {
+        .filter(|m| {
             let model = SavedModel {
                 reported: Some(m.report.clone()),
                 ..SavedModel::new(&m.id)
             };
-            (m.id.as_str(), read_profile(catalog, provider, &model))
+            let profile = read_profile(catalog, provider, &model);
+            fits_job(&profile.input, &profile.output, job)
         })
-        .collect();
+        .map(|m| m.id.as_str())
+        .collect()
+}
+
+/// A server's own models, by what each can do: its first chat model (a server's speech models aren't offered: they ran
+/// through the deleted OpenAI-compatible speech adapter, docs/adr/0016).
+fn find_server_models(catalog: &Catalog, provider: &str, listed: &[ListedModel]) -> ProviderDefaultModels {
     ProviderDefaultModels {
-        chat: profiles
-            .iter()
-            .find(|(_, p)| fits_job(&p.input, &p.output, ModelJob::Chat))
-            .map(|(id, _)| id.to_string()),
-        transcription: None,
-        read_aloud: None,
-        images: None,
+        chat: list_job_models(catalog, provider, listed, ModelChoiceJob::Chat)
+            .first()
+            .map(|id| id.to_string()),
+        ..ProviderDefaultModels::default()
     }
 }
 
@@ -157,16 +233,32 @@ pub fn find_defaults(
         None if is_local_provider(provider) => find_server_models(catalog, provider, listed),
         None => get_provider_defaults(provider).unwrap_or_default(),
     };
+    let is_listed = |id: &str| listed.iter().any(|m| m.id == id);
     let pick = |id: &Option<String>| {
         id.as_deref()
-            .filter(|id| listed.iter().any(|m| m.id == *id))
+            .filter(|id| is_listed(id))
             .map(|id| ModelRef::new(provider, id))
     };
+    let jobs = [
+        (ModelChoiceJob::Chat, &models.chat),
+        (ModelChoiceJob::Transcription, &models.transcription),
+        (ModelChoiceJob::ReadAloud, &models.read_aloud),
+        (ModelChoiceJob::Image, &models.images),
+    ];
+    let gone = jobs
+        .into_iter()
+        .filter_map(|(job, id)| id.as_deref().filter(|id| !is_listed(id)).map(|id| (job, id)))
+        .map(|(job, id)| GoneDefault {
+            job,
+            model: id.to_string(),
+        })
+        .collect();
     SetupDefaults {
         chat: pick(&models.chat),
         transcription: pick(&models.transcription).or_else(|| has_apple_speech.then(apple_speech)),
         read_aloud: pick(&models.read_aloud),
         images: pick(&models.images),
+        gone,
     }
 }
 
@@ -341,7 +433,7 @@ mod tests {
             ),
             ("openai", &["something-else"], false, None, false),
             ("anthropic", &["claude-haiku-5-5"], true, Some("claude-haiku-5-5"), true),
-            ("groq", &["whisper-large-v3-turbo"], true, None, true),
+            ("groq", &["openai/gpt-oss-20b"], true, Some("openai/gpt-oss-20b"), true),
             (
                 "local:ollama",
                 &["nomic-embed-text", "whisper-1", "gemma4"],
@@ -367,16 +459,52 @@ mod tests {
         let openai = defaults_for("openai", &["gpt-6-luna", "gpt-4o-mini-tts"], false);
         assert_eq!(openai.read_aloud, Some(ModelRef::new("openai", "gpt-4o-mini-tts")));
         assert_eq!(openai.images, None);
+        // A provider's own speech models are its defaults when it lists them.
+        let mistral = defaults_for("mistral", &["mistral-small-latest", "voxtral-mini-latest"], true);
+        assert_eq!(
+            mistral.transcription,
+            Some(ModelRef::new("mistral", "voxtral-mini-latest"))
+        );
+    }
+
+    // T7: a default the provider stopped listing is dropped silently, or reported for a job it wasn't offered for; the
+    // user's pick doesn't replace it.
+    #[test]
+    fn a_default_no_longer_listed_is_reported_gone_until_the_user_picks_another() {
+        let mut openai = defaults_for("openai", &["gpt-6-luna", "gpt-image-2"], false);
+        assert_eq!(
+            openai.gone,
+            vec![GoneDefault {
+                job: ModelChoiceJob::ReadAloud,
+                model: "gpt-4o-mini-tts".into()
+            }]
+        );
+        openai.choose(ModelChoiceJob::ReadAloud, ModelRef::new("openai", "tts-2"));
+        assert!(openai.gone.is_empty());
+        assert_eq!(openai.get(ModelChoiceJob::ReadAloud).unwrap().model, "tts-2");
+        assert!(defaults_for("anthropic", &["claude-haiku-5-5"], false).gone.is_empty());
+    }
+
+    // T8: a set applied with the user's pick from the same provider no longer shows in use, or another provider's
+    // model is taken as the pick.
+    #[test]
+    fn a_set_applied_with_a_pick_from_its_provider_stays_in_use() {
+        let mut picked = defaults_for("openai", &["gpt-6-luna", "gpt-image-2"], false);
+        picked.choose(ModelChoiceJob::ReadAloud, ModelRef::new("openai", "tts-2"));
+        let settings = settings_of(&picked);
+        let mut offered = defaults_for("openai", &["gpt-6-luna", "gpt-image-2"], false);
+        assert!(!is_defaults_in_use(&settings, &offered));
+        offered.adopt_saved("openai", &settings);
+        assert!(is_defaults_in_use(&settings, &offered));
+        let mut other = defaults_for("gemini", &["gemini-flash-lite-latest"], false);
+        other.adopt_saved("gemini", &settings);
+        assert!(!is_defaults_in_use(&settings, &other));
     }
 
     // T2: accepting a set misses chat or summaries, or clears a speech model Apple Speech can't yet replace.
     #[test]
     fn accepting_sets_chat_and_summaries_the_system_voices_and_no_images() {
-        let settings = make_default_settings(&defaults_for(
-            "groq",
-            &["openai/gpt-oss-20b", "whisper-large-v3-turbo"],
-            false,
-        ));
+        let settings = make_default_settings(&defaults_for("groq", &["openai/gpt-oss-20b"], false));
         assert_eq!(settings["chatModel"], json!("groq::openai/gpt-oss-20b"));
         assert_eq!(settings["analyzeModel"], json!("groq::openai/gpt-oss-20b"));
         assert_eq!(settings["transcriptionProvider"], Value::Null);
@@ -391,12 +519,12 @@ mod tests {
     // T3: accepting a set drops the user's saved models, adds one twice, or saves overrides nobody set.
     #[test]
     fn adds_each_model_once_and_keeps_the_saved_ones() {
-        let listed = list(&["gemini-3.1-flash-lite"]);
+        let listed = list(&["gemini-flash-lite-latest"]);
         let defaults = find_defaults(&Catalog::empty(), "gemini", &listed, false, None);
         let models = add_default_models(&[SavedModel::new("mine")], &defaults, "gemini", &listed);
         assert_eq!(
             models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-            vec!["mine", "gemini-3.1-flash-lite"]
+            vec!["mine", "gemini-flash-lite-latest"]
         );
         assert!(models.iter().all(|m| m.overrides.is_none()));
     }

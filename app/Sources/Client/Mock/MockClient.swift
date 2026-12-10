@@ -1488,7 +1488,17 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.defaultSets }
     }
 
-    public func applyDefaultSet(provider: String, set: OnDeviceSet?) async throws {
+    public func reviewDefaultSet(provider: String, set: OnDeviceSet?) async throws -> DefaultSetReview {
+        try enter()
+        let row = store.withLock { $0.defaultSets.first { $0.provider == provider && $0.set == set } }
+        let names: [(ModelChoiceJob, String?)] = [
+            (.chat, row?.chat), (.transcription, row?.transcription), (.readAloud, row?.readAloud),
+            (.image, row?.images),
+        ]
+        return DefaultSetReview(jobs: names.map { JobReview(job: $0.0, model: $0.1, name: $0.1) })
+    }
+
+    public func applyDefaultSet(provider: String, set: OnDeviceSet?, choices: [JobChoice]) async throws {
         try enter()
         store.withLock { state in
             for i in state.defaultSets.indices {

@@ -153,6 +153,18 @@ impl From<default_models::ModelChoiceJob> for ModelChoiceJob {
     }
 }
 
+impl From<ModelChoiceJob> for default_models::ModelChoiceJob {
+    fn from(job: ModelChoiceJob) -> Self {
+        match job {
+            ModelChoiceJob::Chat => Self::Chat,
+            ModelChoiceJob::Summary => Self::Summary,
+            ModelChoiceJob::Transcription => Self::Transcription,
+            ModelChoiceJob::Image => Self::Image,
+            ModelChoiceJob::ReadAloud => Self::ReadAloud,
+        }
+    }
+}
+
 /// What reads replies aloud.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ReadAloudEngine {
@@ -856,13 +868,32 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
     }
 }
 
-/// A set of default models the user can apply in one step (Default Models › Provider defaults).
+/// Where a set's models run: a cloud provider's, or this Mac's (its own models, Apple Intelligence, a local server).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SetGroup {
+    Cloud,
+    ThisMac,
+}
+
+impl From<roci_api::SetGroup> for SetGroup {
+    fn from(group: roci_api::SetGroup) -> Self {
+        match group {
+            roci_api::SetGroup::Cloud => Self::Cloud,
+            roci_api::SetGroup::ThisMac => Self::ThisMac,
+        }
+    }
+}
+
+/// A set of default models the user can apply in one step (Default Models › Set up).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct DefaultSetRow {
     pub provider: String,
     /// The provider's name; this device's sets are worded by the app from `set`.
     pub title: String,
     pub set: Option<OnDeviceSet>,
+    pub group: SetGroup,
+    /// A cloud provider with no API key yet.
+    pub needs_key: bool,
     /// The settings hold it now.
     pub in_use: bool,
     /// One of this device's models in it isn't downloaded yet.
@@ -879,12 +910,74 @@ impl From<roci_api::DefaultSetRow> for DefaultSetRow {
             provider: row.provider,
             title: row.title,
             set: row.set.map(Into::into),
+            group: row.group.into(),
+            needs_key: row.needs_key,
             in_use: row.in_use,
             needs_download: row.needs_download,
             chat: row.chat,
             transcription: row.transcription,
             read_aloud: row.read_aloud,
             images: row.images,
+        }
+    }
+}
+
+/// A set's page: each job's model, a default gone from the provider, and the provider's own models for the job.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DefaultSetReview {
+    pub jobs: Vec<JobReview>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct JobReview {
+    pub job: ModelChoiceJob,
+    pub model: Option<String>,
+    pub name: Option<String>,
+    /// The default's id when the provider no longer lists it.
+    pub gone: Option<String>,
+    pub options: Vec<JobOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct JobOption {
+    pub id: String,
+    pub name: String,
+}
+
+/// The user's pick for one job of a set, in place of its default.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct JobChoice {
+    pub job: ModelChoiceJob,
+    pub model: String,
+}
+
+impl From<roci_api::DefaultSetReview> for DefaultSetReview {
+    fn from(review: roci_api::DefaultSetReview) -> Self {
+        Self {
+            jobs: review
+                .jobs
+                .into_iter()
+                .map(|job| JobReview {
+                    job: job.job.into(),
+                    model: job.model,
+                    name: job.name,
+                    gone: job.gone,
+                    options: job
+                        .options
+                        .into_iter()
+                        .map(|o| JobOption { id: o.id, name: o.name })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<JobChoice> for roci_api::JobChoice {
+    fn from(choice: JobChoice) -> Self {
+        Self {
+            job: choice.job.into(),
+            model: choice.model,
         }
     }
 }

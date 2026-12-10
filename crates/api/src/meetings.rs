@@ -30,6 +30,7 @@ use roci_core::transcription::pipeline::CancelToken;
 
 use crate::chat::read_personalization;
 use crate::error::describe_failure;
+use crate::excerpt::{NOTICE_CHARS, make_excerpt};
 use crate::{ApiError, ApiResult, Backend};
 use serde::Deserialize;
 
@@ -451,7 +452,7 @@ impl Backend {
         let body = meeting
             .summary
             .as_ref()
-            .map(|summary| crate::notices::make_excerpt(&summary.overview))
+            .map(|summary| make_excerpt(&summary.overview, NOTICE_CHARS))
             .filter(|excerpt| !excerpt.is_empty())
             .unwrap_or_else(|| "Its transcript and summary are ready.".into());
         self.inner.notifications.post_notice(&crate::notices::make_notice(

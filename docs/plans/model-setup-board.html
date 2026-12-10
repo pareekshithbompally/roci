@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roci · Model setup — design board</title>
+<style>
+  :root {
+    --page: #f5f5f7; --raised: #ffffff; --text: #1d1d1f; --secondary: #6e6e73; --tertiary: #a1a1a6;
+    --hairline: rgba(0,0,0,.08); --accent: #b4532a; --warn: #c27a00; --ok: #2e7d32; --sheet-shadow: 0 20px 60px rgba(0,0,0,.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #1e1e1e; --raised: #2a2a2c; --text: #f5f5f7; --secondary: #a1a1a6; --tertiary: #6e6e73;
+      --hairline: rgba(255,255,255,.1); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px; background: var(--page); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 48px 0 6px; }
+  .lede { color: var(--secondary); max-width: 900px; margin: 0 0 8px; }
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 28px; align-items: start; }
+  .frame { background: var(--page); border: 1px solid var(--hairline); border-radius: 12px; padding: 18px; }
+  .frame > .cap { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tertiary); margin-bottom: 10px; }
+  .sec { font-weight: 600; margin: 14px 4px 6px; }
+  .group { background: var(--raised); border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--hairline); min-height: 44px; }
+  .row:first-child { border-top: 0; }
+  .row .t { flex: 1; } .row .t small { display: block; color: var(--secondary); font-size: 11px; }
+  .logo { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-size: 11px; color: #fff; flex: none; }
+  .chev { color: var(--tertiary); } .val { color: var(--secondary); }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 9px; background: var(--hairline); color: var(--secondary); }
+  .badge.ok { background: rgba(46,125,50,.14); color: var(--ok); } .badge.warn { background: rgba(194,122,0,.15); color: var(--warn); }
+  .foot { color: var(--secondary); font-size: 11px; margin: 6px 4px 0; }
+  .btn { display: inline-block; padding: 4px 12px; border-radius: 6px; background: var(--raised); border: 1px solid var(--hairline); font-size: 13px; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .btn.link { border: 0; background: none; color: var(--accent); padding: 0; }
+  .sheet { background: var(--raised); border-radius: 12px; box-shadow: var(--sheet-shadow); padding: 18px; }
+  .sheet h3 { margin: 0 0 4px; font-size: 15px; } .sheet p { margin: 0 0 12px; color: var(--secondary); }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .field { border: 1px solid var(--hairline); border-radius: 6px; padding: 5px 8px; background: var(--page); color: var(--secondary); flex: 1; }
+  .empty { text-align: center; padding: 26px 10px; color: var(--secondary); }
+  .empty .glyph { font-size: 30px; color: var(--tertiary); }
+  .empty b { display: block; color: var(--text); font-size: 15px; margin: 6px 0 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--hairline); border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
+  .seg span { padding: 3px 12px; } .seg .on { background: var(--hairline); font-weight: 600; }
+  .bar { height: 4px; background: var(--hairline); border-radius: 2px; overflow: hidden; width: 90px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .flow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 0; }
+  .flow span { background: var(--raised); border: 1px solid var(--hairline); border-radius: 14px; padding: 3px 10px; }
+  .flow em { color: var(--tertiary); font-style: normal; }
+  table { border-collapse: collapse; background: var(--raised); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 6px 12px; border-top: 1px solid var(--hairline); font-size: 12px; }
+  th { color: var(--secondary); font-weight: 600; border-top: 0; }
+  td.gone { color: var(--warn); }
+  .note { color: var(--secondary); font-size: 12px; max-width: 900px; }
+  .g { background: linear-gradient(135deg,#4285f4,#9b72cb); } .m { background: #f05a28; } .o { background: #111; }
+  .a { background: #c96442; } .q { background: #f55036; } .mac { background: #b9733a; } .ai { background: #333; } .srv { background: #5e5e63; }
+</style>
+</head>
+<body>
+
+<h1>Model setup — design board</h1>
+<p class="lede">One way to get Roci working: pick where models run, give what that place needs (a key, or a download), and Roci sets
+every job at once from the provider's <b>live</b> list. A default the provider no longer lists is never written: you search and pick.
+Native macOS parts only: Form sections, NavigationLink rows, sheets, SecureField, searchable List, ProgressView, ContentUnavailableView.</p>
+
+<h2>1 · Flows</h2>
+<div class="frame">
+  <div class="cap">Zero state → working</div>
+  <div class="flow"><span>No model</span><em>→</em><span>Set Up Models</span><em>→</em><span>Cloud</span><em>→</em><span>Provider</span><em>→</em><span>API key · Verify</span><em>→</em><span>Pull live list</span><em>→</em><span>Review jobs (gone → Search &amp; pick)</span><em>→</em><span>Use These Models</span></div>
+  <div class="flow"><span>No model</span><em>→</em><span>Set Up Models</span><em>→</em><span>On this Mac</span><em>→</em><span>Western · Indic · Apple Intelligence · Server</span><em>→</em><span>Review (sizes)</span><em>→</em><span>Download and Use</span><em>→</em><span>applied when ready</span></div>
+  <div class="flow"><span>Later: a default disappears from the provider</span><em>→</em><span>Row shows “No longer offered”</span><em>→</em><span>Choose… (search &amp; pick)</span></div>
+</div>
+
+<h2>2 · Settings › Default Models</h2>
+<div class="board">
+  <div class="frame">
+    <div class="cap">A · Zero state (nothing set up)</div>
+    <div class="group"><div class="empty"><div class="glyph">✦</div><b>No model set up</b>Pick where Roci’s models run. You can change any job later.<br><br>
+      <span class="btn primary">Set Up Models…</span></div></div>
+    <div class="foot">Same card in chat’s empty state when no chat model is set (opens the same sheet).</div>
+  </div>
+
+  <div class="frame">
+    <div class="cap">B · Set up: grouped, connected first</div>
+    <div class="sec">Cloud</div>
+    <div class="group">
+      <div class="row"><div class="logo g">G</div><div class="t">Gemini<small>Chat · Read aloud · Images</small></div><span class="badge ok">In Use</span><span class="chev">›</span></div>
+      <div class="row"><div class="logo m">M</div><div class="t">Mistral AI<small>Chat · Transcription · Read aloud</small></div><span class="chev">›</span></div>
+      <div class="row"><div class="logo o">O</div><div class="t">OpenAI<small>Chat · Read aloud · Images</small></div><span class="chev">›</span></div>
+      <div class="row"><div class="logo a">A</div><div class="t">Anthropic<small>Add API key</small></div><span class="chev">›</span></div>
+    </div>
+    <div class="sec">On this Mac</div>
+    <div class="group">
+      <div class="row"><div class="logo ai">✦</div><div class="t">Apple Intelligence<small>Chat · Transcription · Read aloud — nothing to download</small></div><span class="chev">›</span></div>
+      <div class="row"><div class="logo mac">▭</div><div class="t">Western languages<small>Gemma 4 E2B · Whisper Small — 3.1 GB</small></div><span class="chev">›</span></div>
+      <div class="row"><div class="logo mac">▭</div><div class="t">Indian languages<small>Gemma 4 E4B · Indic Transcribe — 4.6 GB</small></div><span class="chev">›</span></div>
+      <div class="row"><div class="logo srv">▣</div><div class="t">Ollama<small>localhost:11434 · Chat</small></div><span class="chev">›</span></div>
+      <div class="row"><div class="logo srv">▣</div><div class="t">llama.cpp<small>127.0.0.1:1976 · Chat · Read aloud</small></div><span class="chev">›</span></div>
+    </div>
+    <div class="foot">Each sets every job it can in one step. Subtitle = the jobs it covers (from its models’ modalities), or what it needs. A server shows its name; its address is the subtitle. Sizes are placeholders: they come from the catalog.</div>
+  </div>
+
+  <div class="frame">
+    <div class="cap">C · A default that is gone</div>
+    <div class="sec">Speech</div>
+    <div class="group">
+      <div class="row"><div class="t">Transcription</div><span class="val">Apple Speech ⌄</span></div>
+      <div class="row"><div class="t">Read aloud<small style="color:var(--warn)">gemini-2.5-flash-preview-tts is no longer offered</small></div><span class="btn">Choose…</span></div>
+    </div>
+    <div class="foot">Checked when the provider’s list is pulled (setup, Rescan, app start). Nothing is silently swapped.</div>
+  </div>
+</div>
+
+<h2>3 · Cloud sheet</h2>
+<div class="board">
+  <div class="frame"><div class="cap">Step 1 · Key</div>
+    <div class="sheet"><h3>Set Up Mistral AI</h3><p>Paste your API key. It stays in your Keychain.</p>
+      <div class="group"><div class="row"><div class="t">API Key</div><div class="field">••••••••••••••••</div></div></div>
+      <div class="foot"><span class="btn link">Get a key at console.mistral.ai ↗</span></div>
+      <div class="actions"><span class="btn">Cancel</span><span class="btn primary">Continue</span></div></div>
+    <div class="foot">Continue verifies the key and pulls the provider’s live list (the existing list call); busy title “Checking…”. A bad key shows inline under the field.</div>
+  </div>
+
+  <div class="frame"><div class="cap">Step 2 · Review jobs</div>
+    <div class="sheet"><h3>Mistral AI Models</h3><p>Roci picked one per job from what Mistral offers now.</p>
+      <div class="group">
+        <div class="row"><div class="t">Chat</div><span class="val">mistral-small-latest ⌄</span></div>
+        <div class="row"><div class="t">Summaries</div><span class="val">Same as Chat</span></div>
+        <div class="row"><div class="t">Transcription</div><span class="val">voxtral-mini-latest ⌄</span></div>
+        <div class="row"><div class="t">Read aloud</div><span class="val">voxtral-mini-tts-latest ⌄</span></div>
+        <div class="row"><div class="t">Images<small>Mistral has no image model</small></div><span class="val">Keep current</span></div>
+      </div>
+      <div class="actions"><span class="btn">Back</span><span class="btn primary">Use These Models</span></div></div>
+    <div class="foot">Each ⌄ is the job’s picker, limited to this provider’s models that fit the job. A job it can’t do keeps what’s set (never cleared).</div>
+  </div>
+
+  <div class="frame"><div class="cap">Step 2b · Default gone → search &amp; pick</div>
+    <div class="sheet"><h3>Choose a Read Aloud Model</h3><p>OpenAI no longer lists gpt-4o-mini-tts.</p>
+      <div class="group">
+        <div class="row"><div class="field">⌕ Search OpenAI models</div></div>
+        <div class="row"><div class="t">gpt-6-tts<small>Text → Audio</small></div></div>
+        <div class="row"><div class="t">tts-2-hd<small>Text → Audio</small></div></div>
+      </div>
+      <div class="actions"><span class="btn">Skip</span><span class="btn primary">Choose</span></div></div>
+    <div class="foot">The existing Add Models search, filtered to models whose modalities fit the job. Ids shown are illustrative only. Skip keeps the current model.</div>
+  </div>
+</div>
+
+<h2>4 · On this Mac sheet</h2>
+<div class="board">
+  <div class="frame"><div class="cap">Review</div>
+    <div class="sheet"><h3>Run on This Mac</h3><p>Private and offline. Models download once.</p>
+      <div class="seg"><span class="on">Western</span><span>Indian</span></div>
+      <div class="group">
+        <div class="row"><div class="t">Chat · Summaries<small>Gemma 4 E2B</small></div><span class="val">2.6 GB</span></div>
+        <div class="row"><div class="t">Transcription<small>Whisper Small</small></div><span class="val">0.5 GB</span></div>
+        <div class="row"><div class="t">Read aloud<small>macOS voices</small></div><span class="val">Built in</span></div>
+      </div>
+      <div class="foot">3.1 GB · 48 GB free</div>
+      <div class="actions"><span class="btn">Cancel</span><span class="btn primary">Download and Use</span></div></div>
+  </div>
+  <div class="frame"><div class="cap">Downloading</div>
+    <div class="sheet"><h3>Run on This Mac</h3><p>You can close this; downloads continue and Roci switches when they finish.</p>
+      <div class="group">
+        <div class="row"><div class="t">Gemma 4 E2B</div><div class="bar"><i style="width:62%"></i></div></div>
+        <div class="row"><div class="t">Whisper Small</div><span class="badge ok">Ready</span></div>
+      </div>
+      <div class="actions"><span class="btn">Done</span></div></div>
+    <div class="foot">Jobs switch as each model lands (a ready model is used at once). The download notice posts when all are done. Apple Intelligence unavailable → the row says why and offers Open System Settings.</div>
+  </div>
+</div>
+
+<h2>5 · Defaults per provider (curated, verified live)</h2>
+<p class="note">Rule: one curated id per job per provider (Rust, <code>registry/defaults.rs</code>). At setup the id is checked against the provider’s live list. If it’s listed, it’s used; if not, step 2b. Ids below are from the bundled models.dev catalog (fetched for this board). “Not in catalog” means the catalog doesn’t list it; the live list decides.</p>
+<table>
+  <tr><th>Provider</th><th>Chat</th><th>Transcription</th><th>Read aloud</th><th>Images</th></tr>
+  <tr><td>Gemini</td><td>gemini-flash-lite-latest</td><td>— (Apple Speech)</td><td>gemini-3.1-flash-tts-preview <small>(was 2.5)</small></td><td>gemini-3.1-flash-lite-image</td></tr>
+  <tr><td>Mistral</td><td>mistral-small-latest</td><td>voxtral-mini-latest <small>(new)</small></td><td>voxtral-mini-tts-latest <small>(new)</small></td><td>—</td></tr>
+  <tr><td>OpenAI</td><td>gpt-6-luna</td><td>—</td><td class="gone">gpt-4o-mini-tts (not in catalog)</td><td>gpt-image-2 <small>(new)</small></td></tr>
+  <tr><td>Anthropic</td><td>claude-haiku-5-5</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Groq</td><td>openai/gpt-oss-20b</td><td>whisper-large-v3-turbo <small>(new)</small></td><td>canopylabs/orpheus-v1-english <small>(new)</small></td><td>—</td></tr>
+  <tr><td>OpenRouter</td><td>openai/gpt-6-luna</td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td>Western (Mac)</td><td>gemma-4-e2b</td><td>whisper-small</td><td>macOS voices</td><td>—</td></tr>
+  <tr><td>Indian (Mac)</td><td>gemma-4-e4b</td><td>indic-transcribe-flex</td><td>macOS voices</td><td>—</td></tr>
+</table>
+<p class="note">Also fixed with this: the stale comment “no cloud provider offers a speech model (ADR 0016)”. Cloud transcription exists now.</p>
+
+<h2>6 · What changes in code</h2>
+<table>
+  <tr><th>Layer</th><th>Change</th></tr>
+  <tr><td>Rust core</td><td><code>defaults.rs</code>: the curated table above; <code>find_defaults</code> reports each job as <i>picked</i> / <i>gone (id)</i> / <i>none</i>, using the live list it already takes. Each set carries its group (cloud or this Mac) and its jobs from modalities.</td></tr>
+  <tr><td>Rust api/ffi</td><td>The existing default-set rows gain <code>group</code>, <code>jobs</code>, per-job status; one call verifies a key and returns the set (reuses key test + model list).</td></tr>
+  <tr><td>Swift</td><td>Default Models: two sections from <code>group</code>; zero-state card; a <code>ModelSetupSheet</code> (key → review → pick) and the On this Mac sheet, both from kit parts (SettingsSection, SettingsRow, SearchField, ModelMenu). Chat’s empty state links to the same sheet.</td></tr>
+</table>
+
+</body>
+</html>

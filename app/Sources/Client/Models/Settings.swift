@@ -250,13 +250,21 @@ public enum OnDeviceSet: Sendable, Hashable {
     case western, indic
 }
 
-/// A set of default models the user can apply in one step (Default Models › Provider defaults).
+/// Where a set's models run: a cloud provider's, or this Mac's (its own models, Apple Intelligence, a local server).
+public enum SetGroup: Sendable, Hashable {
+    case cloud, thisMac
+}
+
+/// A set of default models the user can apply in one step (Default Models › Set up).
 public struct DefaultSetRow: Sendable, Hashable, Identifiable {
     public var id: String { provider + (set.map { "\($0)" } ?? "") }
     public var provider: String
     /// The provider's name; this device's sets are worded from `set`.
     public var title: String
     public var set: OnDeviceSet?
+    public var group: SetGroup
+    /// A cloud provider with no API key yet.
+    public var needsKey: Bool
     /// The settings hold it now.
     public var inUse: Bool
     /// One of this device's models in it isn't downloaded yet.
@@ -268,18 +276,72 @@ public struct DefaultSetRow: Sendable, Hashable, Identifiable {
     public var images: String?
 
     public init(
-        provider: String, title: String, set: OnDeviceSet? = nil, inUse: Bool = false, needsDownload: Bool = false,
-        chat: String? = nil, transcription: String? = nil, readAloud: String? = nil, images: String? = nil
+        provider: String, title: String, set: OnDeviceSet? = nil, group: SetGroup = .cloud, needsKey: Bool = false,
+        inUse: Bool = false, needsDownload: Bool = false, chat: String? = nil, transcription: String? = nil,
+        readAloud: String? = nil, images: String? = nil
     ) {
         self.provider = provider
         self.title = title
         self.set = set
+        self.group = group
+        self.needsKey = needsKey
         self.inUse = inUse
         self.needsDownload = needsDownload
         self.chat = chat
         self.transcription = transcription
         self.readAloud = readAloud
         self.images = images
+    }
+}
+
+/// A set's page: each job's model, a default gone from the provider, and the provider's own models for the job.
+public struct DefaultSetReview: Sendable, Hashable {
+    public var jobs: [JobReview]
+
+    public init(jobs: [JobReview]) {
+        self.jobs = jobs
+    }
+}
+
+/// One job of a set: its model (id and name; nil: none), the default's id when the provider no longer lists it, and the
+/// provider's own models that can do the job.
+public struct JobReview: Sendable, Hashable, Identifiable {
+    public var id: ModelChoiceJob { job }
+    public var job: ModelChoiceJob
+    public var model: String?
+    public var name: String?
+    public var gone: String?
+    public var options: [JobOption]
+
+    public init(
+        job: ModelChoiceJob, model: String? = nil, name: String? = nil, gone: String? = nil, options: [JobOption] = []
+    ) {
+        self.job = job
+        self.model = model
+        self.name = name
+        self.gone = gone
+        self.options = options
+    }
+}
+
+public struct JobOption: Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// The user's pick for one job of a set, in place of its default.
+public struct JobChoice: Sendable, Hashable {
+    public var job: ModelChoiceJob
+    public var model: String
+
+    public init(job: ModelChoiceJob, model: String) {
+        self.job = job
+        self.model = model
     }
 }
 

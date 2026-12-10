@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::ApiError;
 use crate::approvals::ApprovalRequest;
+use crate::excerpt::{SOURCE_CHARS, make_excerpt};
 use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pretty_output, read_activity};
 
 /// What a tool call stopped before it finished is saved with (`output-error`): the model reads it on the next turn, and
@@ -122,7 +123,7 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
                         id: c.meeting_id.clone(),
                         title: c.meeting_title.clone(),
                         at: c.meeting_at,
-                        excerpt: c.excerpt.clone(),
+                        excerpt: make_excerpt(&c.excerpt, SOURCE_CHARS),
                     };
                     add(format!("meeting:{}", c.meeting_id), c.score, source);
                 }
@@ -131,7 +132,7 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
                         path: c.path.clone(),
                         name: c.name.clone(),
                         page: c.page,
-                        excerpt: c.excerpt.clone(),
+                        excerpt: make_excerpt(&c.excerpt, SOURCE_CHARS),
                     };
                     add(format!("document:{}", c.path), c.score, source);
                 }
@@ -139,7 +140,7 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
                     let source = ReplySource::Chat {
                         id: c.chat_id.clone(),
                         title: c.chat_title.clone(),
-                        excerpt: c.excerpt.clone(),
+                        excerpt: make_excerpt(&c.excerpt, SOURCE_CHARS),
                     };
                     add(format!("chat:{}", c.chat_id), c.score, source);
                 }

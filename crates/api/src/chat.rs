@@ -60,6 +60,7 @@ use crate::chat_parts::{
 };
 use crate::chat_tools::read_tool_choices;
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
+use crate::excerpt::{NOTICE_CHARS, make_excerpt};
 use crate::mcp::ReplyApprover;
 use crate::tool_activity::{ToolActivity, read_preparing};
 use crate::{ApiError, ApiResult, Backend};
@@ -1302,7 +1303,7 @@ async fn run_reply(reply: Reply) {
         } else {
             chat.title.clone()
         },
-        crate::notices::make_excerpt(&answer),
+        make_excerpt(&answer, NOTICE_CHARS),
         Some(format!("chat:{}", chat.id)),
     ));
     let _ = sender.send(ChatEvent::Finished { message }).await;

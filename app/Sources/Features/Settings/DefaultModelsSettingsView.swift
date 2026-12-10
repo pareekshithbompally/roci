@@ -2,7 +2,8 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Default Models: provider default sets, then each job's model under "Pick your own".
+/// Settings › Default Models: where the models run (cloud providers, then this Mac), each a set that sets every job in
+/// one step, then each job's model under "Pick your own".
 struct DefaultModelsSettingsView: View {
     @Bindable var model: DefaultModelsViewModel
     let onDevice: OnDeviceViewModel
@@ -11,20 +12,14 @@ struct DefaultModelsSettingsView: View {
 
     var body: some View {
         SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
+            if model.chatModel.isEmpty && model.saving.isLoaded {
+                EmptyState(
+                    String(localized: "No model set up"), systemImage: "sparkles",
+                    message: String(localized: "Choose where Roci’s models run. You can change any job later."))
+            }
+            setSection(.cloud, String(localized: "Cloud"))
+            setSection(.thisMac, String(localized: "On this Mac"))
             if !model.sets.isEmpty {
-                SettingsSection(
-                    String(localized: "Provider defaults"),
-                    footer: String(localized: "Each sets every job below in one step. Add providers in Providers.")
-                ) {
-                    ForEach(model.sets) { set in
-                        SettingsLink(
-                            DefaultSetWords.title(set), glyph: .logo(BrandLogo.provider(set.provider)),
-                            value: DefaultSetRoute(id: set.id)
-                        ) {
-                            if set.inUse { SettingsValue(String(localized: "In Use")) }
-                        }
-                    }
-                }
                 Text("Pick your own").font(Typography.heading).padding(.horizontal, Spacing.xSmall)
             }
             SettingsSection(
@@ -201,6 +196,23 @@ struct DefaultModelsSettingsView: View {
 }
 
 extension DefaultModelsSettingsView {
+    /// One group's sets: each opens its page, which sets every job in one step.
+    @ViewBuilder fileprivate func setSection(_ group: SetGroup, _ title: String) -> some View {
+        let sets = model.sets.filter { $0.group == group }
+        if !sets.isEmpty {
+            SettingsSection(title, footer: DefaultSetWords.footer(group)) {
+                ForEach(sets) { set in
+                    SettingsLink(
+                        DefaultSetWords.title(set), detail: DefaultSetWords.detail(set),
+                        glyph: .logo(BrandLogo.provider(set.provider)), value: DefaultSetRoute(id: set.id)
+                    ) {
+                        if set.inUse { SettingsValue(String(localized: "In Use")) }
+                    }
+                }
+            }
+        }
+    }
+
     /// A chat model menu (Chat, Summaries): `none` first, saved as "".
     fileprivate func chatMenu(
         _ title: String, _ value: String, none: String, choose: @escaping @MainActor (String) async -> Void
@@ -237,53 +249,175 @@ struct DefaultSetRoute: Hashable {
 enum DefaultSetWords {
     static func title(_ set: DefaultSetRow) -> String {
         switch set.set {
-        case .western: String(localized: "On this Mac · Western")
-        case .indic: String(localized: "On this Mac · Indic")
+        case .western: String(localized: "Western languages")
+        case .indic: String(localized: "Indian languages")
         case nil: set.title
+        }
+    }
+
+    /// Under the name: what it still needs, else the jobs it covers.
+    static func detail(_ set: DefaultSetRow) -> String {
+        if set.needsKey { return String(localized: "Add API key") }
+        let jobs = [
+            set.chat.map { _ in String(localized: "Chat") },
+            set.readAloud.map { _ in String(localized: "Read aloud") },
+            set.images.map { _ in String(localized: "Images") },
+        ]
+        return jobs.compactMap { $0 }.joined(separator: MenuOption.factSeparator)
+    }
+
+    static func footer(_ group: SetGroup) -> String {
+        switch group {
+        case .cloud: String(localized: "Your own API key, paid to the provider per use.")
+        case .thisMac: String(localized: "Private and offline. Models download once.")
+        }
+    }
+
+    static func job(_ job: ModelChoiceJob) -> String {
+        switch job {
+        case .chat, .summary: String(localized: "Chat")
+        case .transcription: String(localized: "Transcription")
+        case .readAloud: String(localized: "Read aloud")
+        case .image: String(localized: "Images")
+        }
+    }
+
+    /// What a job runs on when the set has no model for it: what's set now stays.
+    static func none(_ job: ModelChoiceJob) -> String {
+        switch job {
+        case .chat, .summary: String(localized: "Choose…")
+        case .transcription: String(localized: "Keep current")
+        case .readAloud: String(localized: "macOS voices")
+        case .image: String(localized: "Off")
         }
     }
 }
 
-/// A set's page: what it holds per job, and the action that makes it the default.
+/// A set's page: its key while it has none, then each job's model (a gone default named, any job changed from the
+/// provider's own models), and the action that makes it the default.
 struct DefaultSetView: View {
     let model: DefaultModelsViewModel
     let defaults: DefaultSetRow
+    /// The user's picks, by job, in place of the set's.
+    @State private var choices: [ModelChoiceJob: JobOption] = [:]
+    @State private var choosing: JobReview?
 
     var body: some View {
         let title = DefaultSetWords.title(defaults)
         SettingsPage(title, failure: model.saving.failure) {
-            SettingsSection(String(localized: "Defaults"), footer: footer) {
-                row(String(localized: "Chat"), defaults.chat, none: String(localized: "Not set up"))
-                row(String(localized: "Summaries"), defaults.chat, none: String(localized: "Not set up"))
-                row(String(localized: "Transcription"), defaults.transcription, none: String(localized: "Not set up"))
-                row(String(localized: "Speech"), defaults.readAloud, none: String(localized: "macOS voices"))
-                row(String(localized: "Image generation"), defaults.images, none: String(localized: "Off"))
-            }
-            SettingsSection(
-                footer: defaults.needsDownload && !defaults.inUse
-                    ? String(localized: "The models download in the background.") : nil
-            ) {
-                if defaults.inUse {
-                    SettingsRow(String(localized: "In Use"))
-                } else {
-                    SettingsAction(
-                        defaults.needsDownload
-                            ? String(localized: "Download and Use") : String(localized: "Use \(title) Defaults"),
-                        isBusy: model.applying == defaults.id
-                    ) { Task { await model.apply(defaults, title: title) } }
-                    .disabled(defaults.chat == nil)
+            if defaults.needsKey {
+                SettingsSection(
+                    String(localized: "Connection"),
+                    footer: String(localized: "Paste your \(title) API key. It stays encrypted on this Mac.")
+                ) {
+                    SettingsRow(String(localized: "API Key")) {
+                        CommitField(String(localized: "Insert API Key"), text: "", secure: true) { key in
+                            Task { await model.setKey(key, for: defaults) }
+                        }
+                        .frame(width: Layout.settingsField)
+                    }
                 }
+            } else if let jobs = model.review.flatMap({ $0.set == defaults.id ? $0.jobs : nil }) {
+                SettingsSection(String(localized: "Models"), footer: String(localized: "Summaries use the chat model."))
+                {
+                    ForEach(jobs) { row($0) }
+                }
+                SettingsSection(footer: footer(jobs)) {
+                    if defaults.inUse && choices.isEmpty {
+                        SettingsRow(String(localized: "In Use"))
+                    } else {
+                        SettingsAction(
+                            defaults.needsDownload
+                                ? String(localized: "Download and Use") : String(localized: "Use These Models"),
+                            isBusy: model.applying == defaults.id
+                        ) { Task { await model.apply(defaults, title: title, choices: picks) } }
+                        .disabled(!hasChat(jobs))
+                    }
+                }
+            } else {
+                SettingsSection(String(localized: "Models")) { SettingsPlaceholderRows(count: 4) }
+            }
+        }
+        .task(id: defaults.needsKey) { await model.review(defaults, title: title) }
+        .sheet(item: $choosing) { job in
+            JobModelSheet(job: job, selected: choices[job.job]?.id ?? job.model) { option in
+                if let option { choices[job.job] = option }
+                choosing = nil
             }
         }
     }
 
-    private var footer: String {
-        defaults.chat == nil
-            ? String(localized: "No default available: no chat model Roci can start with was found.")
-            : String(localized: "Change any one later under Pick your own.")
+    private var picks: [JobChoice] {
+        choices.map { JobChoice(job: $0.key, model: $0.value.id) }
     }
 
-    private func row(_ title: String, _ value: String?, none: String) -> some View {
-        SettingsRow(title) { SettingsValue(value ?? none) }
+    private func hasChat(_ jobs: [JobReview]) -> Bool {
+        choices[.chat] != nil || jobs.contains { $0.job == .chat && $0.model != nil }
+    }
+
+    /// A job's model; one the provider has others for opens the search to change it.
+    private func row(_ job: JobReview) -> some View {
+        let name = choices[job.job]?.name ?? job.name
+        let gone = choices[job.job] == nil ? job.gone : nil
+        return SettingsRow(
+            DefaultSetWords.job(job.job),
+            detail: gone.map { String(localized: "\($0) is no longer offered") }
+        ) {
+            if job.options.isEmpty {
+                SettingsValue(name ?? DefaultSetWords.none(job.job))
+            } else {
+                Button(name ?? String(localized: "Choose…")) { choosing = job }
+            }
+        }
+    }
+
+    private func footer(_ jobs: [JobReview]) -> String? {
+        if !hasChat(jobs) { return String(localized: "Choose a chat model to use this set.") }
+        if defaults.needsDownload && !defaults.inUse {
+            return String(localized: "The models download in the background.")
+        }
+        return String(localized: "Change any one later under Pick your own.")
+    }
+}
+
+/// Search the provider's own models that can do a job, and pick one.
+private struct JobModelSheet: View {
+    let job: JobReview
+    let done: (JobOption?) -> Void
+    @State private var query = ""
+    @State private var selection: String?
+
+    init(job: JobReview, selected: String?, done: @escaping (JobOption?) -> Void) {
+        self.job = job
+        self.done = done
+        _selection = State(initialValue: selected)
+    }
+
+    var body: some View {
+        FormSheet(
+            String(localized: "Choose a \(DefaultSetWords.job(job.job)) Model"), action: String(localized: "Choose"),
+            canSubmit: selection != nil, onCancel: { done(nil) },
+            onSubmit: { done(job.options.first { $0.id == selection }) }
+        ) {
+            SearchList(
+                String(localized: "Search models"), query: $query, items: shown,
+                empty: String(localized: "No models found"), loading: String(localized: "Loading models…")
+            ) { option in
+                Button {
+                    selection = option.id
+                } label: {
+                    Row(option.name, isSelected: selection == option.id)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var shown: [JobOption] {
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return job.options }
+        return job.options.filter {
+            $0.name.localizedCaseInsensitiveContains(typed) || $0.id.localizedCaseInsensitiveContains(typed)
+        }
     }
 }
