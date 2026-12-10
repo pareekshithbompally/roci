@@ -2,4 +2,3 @@
 crates/core/vendor/
 crates/core/resources/
 app/Sources/Bindings/
-legacy/

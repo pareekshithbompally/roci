@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="legacy/swift/app/icons/128x128@2x.png" width="128" height="128" alt="Roci app icon">
+  <img src=".github/assets/icon.png" width="128" height="128" alt="Roci app icon">
 </p>
 
 <h1 align="center">Roci</h1>
@@ -82,8 +82,7 @@ choose.
 A Rust backend (`crates/`) holds the database, recording through Core Audio taps, transcription, search, the knowledge
 graph, every model call and the MCP host and server. A native SwiftUI app (`app/`, `macos/`) calls it through UniFFI
 and uses Apple's frameworks for the calendar, reminders, notifications, Apple Intelligence, Apple Speech and Quick Look.
-The database is SQLite, with sqlite-vec and GraphQLite for search and the graph. The previous Tauri app is kept in
-`legacy/` for reference only.
+The database is SQLite, with sqlite-vec and GraphQLite for search and the graph.
 
 Roci is built with the help of AI coding agents. Portions of the code are ported from [Jan](https://github.com/janhq/jan) and [Hex](https://github.com/anomalyco/hex),
 under their licences (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).

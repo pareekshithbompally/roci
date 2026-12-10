@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's colours: the old app's tokens (legacy/web/src/styles/tokens.css), primitives then roles, each role with
+/// The app's colours: the old app's tokens (tokens.css, in git history), primitives then roles, each role with
 /// its light and dark value. Views use the role names, never a literal colour.
 public enum Palette {
     // MARK: Grounds
