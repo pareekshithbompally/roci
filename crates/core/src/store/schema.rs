@@ -1,4 +1,4 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::meetings::due::normalize_due;
 use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
@@ -46,7 +46,7 @@ pub fn register_extensions() {
 /// Creates the schema in a new database, or brings a v10–v21 database to the current version with its data. Any other
 /// version is refused, not upgraded: pre-release, there is nothing else to carry forward.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
-    match read_schema_version(conn) {
+    match read_schema_version(conn)? {
         0 => create_schema(conn)?,
         version @ 10..=21 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
@@ -636,12 +636,25 @@ const DICTATIONS_DDL: &str = "
     );
     CREATE INDEX IF NOT EXISTS idx_dictations_created ON dictations(created_at DESC);";
 
-fn read_schema_version(conn: &Connection) -> u32 {
-    conn.query_row("SELECT value FROM meta WHERE key = 'schema_version'", [], |row| {
-        let v: String = row.get(0)?;
-        Ok(v.parse::<u32>().unwrap_or(0))
-    })
-    .unwrap_or(0)
+/// The schema version: 0 only when `meta` is absent (a new database); anything unreadable fails, never skipping upgrades.
+fn read_schema_version(conn: &Connection) -> Result<u32> {
+    let has_meta: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_meta {
+        return Ok(0);
+    }
+    let value: Option<String> = conn
+        .query_row("SELECT value FROM meta WHERE key = 'schema_version'", [], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    let value = value.ok_or_else(|| Error::Database("the database has no schema version".to_string()))?;
+    value
+        .parse::<u32>()
+        .map_err(|_| Error::Database(format!("the database's schema version {value:?} isn't a number")))
 }
 
 fn write_schema_version(conn: &Connection, version: u32) -> Result<()> {
@@ -955,7 +968,7 @@ mod tests {
             .expect("v14 providers");
         upgrade_to_v15(&older).expect("v15");
         assert!(has_api_key_column(&older));
-        assert_eq!(read_schema_version(&older), 15);
+        assert_eq!(read_schema_version(&older).unwrap(), 15);
         upgrade_to_v15(&older).expect("v15 again keeps the column");
     }
 
@@ -1012,7 +1025,7 @@ mod tests {
             data.contains(r#""path":"assets/x.png""#) && data.contains("see images/ folder"),
             "{data}"
         );
-        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
     /// v21 → v22: the RTF column goes; the old editor's list markers become Markdown's; other lines and endings stay.
@@ -1032,7 +1045,7 @@ mod tests {
         let text: String = conn.query_row("SELECT text FROM notes", [], |r| r.get(0)).unwrap();
         assert_eq!(text, "Plan\n- ask Aisha\n1. meters\n");
         assert!(!has_column(&conn, "notes", "formatting").unwrap());
-        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
     /// v20 → v21: a meeting's old notes join into one document in the order written; nothing is lost.
@@ -1132,7 +1145,7 @@ mod tests {
                 .is_err(),
             "a kept file can't have a parent"
         );
-        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
     #[test]
@@ -1263,7 +1276,7 @@ mod tests {
         .unwrap();
         write_schema_version(&conn, 13).unwrap();
         migrate_schema(&conn, &test_secrets()).expect("v13 upgrades");
-        assert_eq!(read_schema_version(&conn), SCHEMA_VERSION);
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
         let seconds: f64 = conn
             .query_row("SELECT audio_seconds FROM usage_log WHERE id = 'old'", [], |r| r.get(0))
             .unwrap();
@@ -1507,6 +1520,30 @@ mod tests {
             params!["nonexistent", 0, "text"],
         );
         assert!(err.is_err(), "should reject chunk with nonexistent meeting_id");
+    }
+
+    #[test]
+    fn a_version_that_cannot_be_read_fails_the_open_instead_of_skipping_upgrades() {
+        let conn = open_test_db();
+        assert_eq!(read_schema_version(&conn).unwrap(), 0, "a new database");
+        conn.execute_batch("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
+            .unwrap();
+        assert!(
+            migrate_schema(&conn, &test_secrets()).is_err(),
+            "meta without a version"
+        );
+        conn.execute("INSERT INTO meta (key, value) VALUES ('schema_version', 'v?')", [])
+            .unwrap();
+        assert!(
+            migrate_schema(&conn, &test_secrets()).is_err(),
+            "a version that isn't a number"
+        );
+        let tables: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'meetings'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(tables, 0, "nothing created over it");
     }
 
     #[test]
