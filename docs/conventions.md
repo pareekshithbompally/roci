@@ -10,7 +10,6 @@ crates/        Rust
   api/         the one API the apps call (combines core + ai)
   ffi/         UniFFI exports of api. No logic.
   cli/         developer CLI over api
-  server/      PLACEHOLDER (iOS pairing, last). Do not create yet.
 app/           Swift package: shared client, UI and features
   Sources/
     FFI/       binary target FFI: BackendFFI.xcframework (C module BackendFFI), built from crates/ffi
@@ -18,7 +17,10 @@ app/           Swift package: shared client, UI and features
                path: "Sources/FFI/BackendFFI.xcframework").
     Bindings/  target Bindings: UniFFI-generated Bindings.swift (imports BackendFFI). Generated only,
                never edited.
-    Client/    BackendClient protocol, LocalClient, domain models
+    Client/    BackendClient protocol, domain models, MockClient. macOS and iOS.
+    LocalClient/ LocalClient: BackendClient over Bindings. Mac only.
+    Pairing/   wire frames, PairingServer (generic over BackendClient), RemoteClient, pairing
+               codes and tokens. macOS and iOS (ADR 0030).
     UI/        theme and components. Imports nothing else from this repo.
     Features/  Chat/, Meetings/, Knowledge/, Library/, Memories/, Models/,
                Settings/, Onboarding/, Shell/, Search/, Todos/, Calendar/, Dictations/ (ADR 0023)
@@ -28,7 +30,7 @@ macos/         Mac app shell (XcodeGen project.yml)
   Platform/    MenuBar/, Shortcuts/, Notifications/, Calendar/, Notes/,
                Spotlight/, AppIntents/, AppleIntelligence/, Permissions/, Updates/
   Resources/   Info.plist, assets
-ios/           PLACEHOLDER (last). Contains only README.md.
+ios/           iPhone app shell (XcodeGen project.yml): App/, Keyboard/ (ADR 0030)
 scripts/       build scripts, named verb-noun.sh
 docs/          conventions.md, architecture.md, migration.md, parity.md, adr/
 
@@ -43,7 +45,8 @@ Never in folders, Swift targets, types, functions, files or comments.
 
 ## Dependency direction (enforced)
 Rust:  cli, ffi → api → ai → core.  Never upward. Only ffi depends on uniffi.
-Swift: macos → Features → (UI, Client);  Client → Bindings → FFI.
+Swift: macos → Features → (UI, Client);  macos → (LocalClient, Pairing);  LocalClient → Bindings → FFI.
+       ios → Features → (UI, Client);  ios → Pairing → Client.  ios never imports LocalClient.
 Views use BackendClient only, never Bindings or FFI. macos never imports Bindings: it implements
 Client's platform protocols, which LocalClient adapts (ADR 0020).
 
@@ -51,7 +54,7 @@ Client's platform protocols, which LocalClient adapts (ADR 0020).
 - Rust api::Backend: the API object. UniFFI exports it as Swift class Backend.
 - Swift protocol BackendClient (in Client): what features use.
 - Swift LocalClient: BackendClient, which wraps Backend in-process.
-- Reserved for iOS: RemoteClient: BackendClient (over crates/server).
+- Swift RemoteClient: BackendClient, over the Mac's PairingServer (ADR 0030).
 
 ## crates/core modules (these names only)
 store, search, knowledge, memories, sessions, meetings, recording,

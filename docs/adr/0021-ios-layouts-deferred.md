@@ -1,6 +1,6 @@
 # 0021. iPhone and iPad layouts are deferred to iOS
 
-Status: accepted, 2026-12-03
+Status: superseded by ADR 0030, 2026-12-10
 
 ## Context
 The old app ran on iPhone and iPad too, and `legacy/web` has iPhone-only shells, sheets and controls. Phase 2 builds
