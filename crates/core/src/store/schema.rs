@@ -15,7 +15,7 @@ unsafe extern "C" {
     /// GraphQLite's entry point, compiled in by build.rs.
     fn sqlite3_graphqlite_init(
         db: *mut rusqlite::ffi::sqlite3,
-        err: *mut *const std::os::raw::c_char,
+        err: *mut *mut std::os::raw::c_char,
         api: *const rusqlite::ffi::sqlite3_api_routines,
     ) -> std::os::raw::c_int;
 }
@@ -23,7 +23,7 @@ unsafe extern "C" {
 /// The entry point every SQLite extension has.
 type ExtensionEntry = unsafe extern "C" fn(
     *mut rusqlite::ffi::sqlite3,
-    *mut *const std::os::raw::c_char,
+    *mut *mut std::os::raw::c_char,
     *const rusqlite::ffi::sqlite3_api_routines,
 ) -> std::os::raw::c_int;
 
