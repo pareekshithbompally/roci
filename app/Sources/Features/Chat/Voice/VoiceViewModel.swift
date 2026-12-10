@@ -319,7 +319,7 @@ public final class VoiceViewModel {
 
     /// Open System Settings: its pane for the missing permission.
     public func openPermissionSettings() {
-        if let pane = permissionOffer.flatMap(SystemSettingsPane.init) { system.openSettings(pane) }
+        if let pane = permissionOffer.map(SystemSettingsPane.init) { system.openSettings(pane) }
         permissionOffer = nil
     }
 
@@ -507,11 +507,11 @@ extension SystemPermission {
 }
 
 extension SystemSettingsPane {
-    /// Where System Settings turns a backend permission on; nil where the app has no link for it (system audio).
-    init?(_ kind: PermissionKind) {
+    /// Where System Settings turns a backend permission on.
+    init(_ kind: PermissionKind) {
         switch kind {
         case .microphone: self = .microphone
-        case .systemAudio: return nil
+        case .systemAudio: self = .systemAudio
         }
     }
 }

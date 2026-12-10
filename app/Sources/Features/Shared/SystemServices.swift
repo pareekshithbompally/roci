@@ -69,6 +69,8 @@ public enum SystemSettingsPane: Sendable {
     case speechRecognition
     /// Apple Intelligence & Siri.
     case appleIntelligence
+    /// Screen & System Audio Recording (its audio-only list holds a recording's system audio).
+    case systemAudio
 }
 
 /// A Reminders list to sync to-dos with.

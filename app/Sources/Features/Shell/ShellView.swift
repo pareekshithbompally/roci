@@ -131,10 +131,8 @@ public struct ShellView: View {
             isPresented: Binding(
                 get: { model.voice.permissionOffer != nil }, set: { if !$0 { model.voice.dismissPermissionOffer() } }),
             presenting: model.voice.permissionOffer
-        ) { kind in
-            if SystemSettingsPane(kind) != nil {
-                Button(VoiceCopy.openSystemSettings) { model.voice.openPermissionSettings() }
-            }
+        ) { _ in
+            Button(VoiceCopy.openSystemSettings) { model.voice.openPermissionSettings() }
             Button("Cancel", role: .cancel) { model.voice.dismissPermissionOffer() }
         } message: { kind in
             Text(VoiceCopy.permissionMessage(kind))

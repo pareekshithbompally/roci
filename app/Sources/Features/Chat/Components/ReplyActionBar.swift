@@ -32,6 +32,7 @@ struct ReplyActionBar: View {
             HStack(spacing: Spacing.small) {
                 if !suggestions.isEmpty {
                     Text("Suggestions").font(Typography.label).foregroundStyle(Palette.tertiaryText)
+                        .transition(.opacity)
                 }
                 if !turn.sources.isEmpty { SourcesBar(sources: turn.sources) }
                 Spacer(minLength: 0)
@@ -63,8 +64,11 @@ struct ReplyActionBar: View {
                 }
                 // The rows' text sits on the column's edge; their hover ground hangs outside it.
                 .padding(.horizontal, -Spacing.snug)
+                .transition(.opacity)
             }
         }
+        // Suggestions arrive after the reply: they open like any section, not in one frame.
+        .motion(Motion.disclosure, value: suggestions)
     }
 
     /// A saved answer's title: its first line, without Markdown's marks, cut to a title's length.

@@ -127,5 +127,6 @@ final class MacSystemServices: SystemServices {
         .accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
         .notifications: "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
         .speechRecognition: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition",
+        .systemAudio: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
     ]
 }
