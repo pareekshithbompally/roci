@@ -6,6 +6,8 @@ use super::tracks::AudioPacket;
 use crate::events::{Event, Events};
 
 const LEVEL_BARS: usize = 48;
+/// A frame this loud (RMS) is speech; quieter is silence (the recording check, the live mic mark).
+pub const SPEECH_LEVEL: f32 = 0.01;
 const SEND_INTERVAL: Duration = Duration::from_millis(80);
 
 /// Collects written packets and sends one level frame per interval.
@@ -50,7 +52,12 @@ fn measure_level(samples: &[f32]) -> Event {
         })
         .collect();
     levels.resize(LEVEL_BARS, 0);
-    Event::LevelFrameMeasured { levels, level, peak }
+    Event::LevelFrameMeasured {
+        levels,
+        level,
+        peak,
+        speaking: level >= SPEECH_LEVEL,
+    }
 }
 
 #[cfg(test)]
@@ -59,7 +66,9 @@ mod tests {
 
     fn frame(samples: &[f32]) -> (Vec<u8>, f32, f32) {
         match measure_level(samples) {
-            Event::LevelFrameMeasured { levels, level, peak } => (levels, level, peak),
+            Event::LevelFrameMeasured {
+                levels, level, peak, ..
+            } => (levels, level, peak),
             other => panic!("not a level frame: {other:?}"),
         }
     }

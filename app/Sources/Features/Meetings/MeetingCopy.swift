@@ -65,11 +65,47 @@ enum MeetingCopy {
         String(localized: "\(Duration.milliseconds(ms).formatted(.time(pattern: .minuteSecond))) pause")
     }
 
-    static let audioRemoved = String(localized: "The recording’s audio was removed.")
-
     /// The live transcript while recording.
-    static let listening = String(localized: "Listening for Speech")
+    static let listening = String(localized: "Listening…")
     static let listeningMessage = String(localized: "What’s said appears here as it’s heard.")
+    /// A recording with no live transcript: written at Stop, or (Manual) when Transcribe is chosen.
+    static let recording = String(localized: "Recording")
+    static func notLiveMessage(manual: Bool) -> String {
+        manual
+            ? String(localized: "The transcript is written when you choose Transcribe.")
+            : String(localized: "The transcript is written when you stop.")
+    }
+
+    /// A capture source dropped: what stopped, and whether the other keeps recording.
+    static func sourceStopped(_ source: MeetingSource) -> String {
+        source == .system ? String(localized: "System audio stopped") : String(localized: "Microphone stopped")
+    }
+    static func sourceStoppedMessage(_ source: MeetingSource, othersRecording: Bool) -> String {
+        guard othersRecording else { return String(localized: "Trying again.") }
+        return source == .system
+            ? String(localized: "Recording the microphone; trying again.")
+            : String(localized: "Recording system audio; trying again.")
+    }
+
+    /// The recording check, on the page while notifications are off, and its automatic stop.
+    static let stillRecording = String(localized: "Still recording?")
+    static func nothingHeard(_ minutes: Int) -> String {
+        minutes == 1
+            ? String(localized: "Nothing heard for 1 minute.")
+            : String(localized: "Nothing heard for \(minutes) minutes.")
+    }
+    static let keep = String(localized: "Keep")
+    static let stopRecording = String(localized: "Stop")
+    static func stoppedBySilence(_ minutes: Int) -> String {
+        minutes == 1
+            ? String(localized: "Stopped after 1 minute with nothing heard")
+            : String(localized: "Stopped after \(minutes) minutes with nothing heard")
+    }
+    static func stoppedBySilenceMessage(_ phase: MeetingPhase) -> String {
+        phase == .transcribed
+            ? String(localized: "The transcript is saved. Summarize it when you’re ready.")
+            : String(localized: "The recording is saved. Transcribe it when you’re ready.")
+    }
     static let liveStopped = String(localized: "Live transcript unavailable")
     static let liveStoppedMessage = String(
         localized: "Audio is still recording safely. The transcript is written when you stop.")

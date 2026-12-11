@@ -10,7 +10,7 @@ extension AppEvent {
         case .meetingRecordRequested(let event, let join):
             self = .meetingRecordRequested(event: CalendarEvent(event), join: join)
         case .callRecordRequested(let title): self = .callRecordRequested(title: title)
-        case .recordingStopRequested: self = .recordingStopRequested
+        case .recordingCheck(let id, let asking): self = .recordingCheck(meetingId: id, asking: asking.map(Int.init))
         case .hexSyncChanged: self = .hexSyncChanged
         }
     }
@@ -42,8 +42,10 @@ extension AppEvent {
         case .recordingStarted(let id): self = .recordingStarted(meetingId: id)
         case .recordingStopped(let id): self = .recordingStopped(meetingId: id)
         case .recordingPauseChanged(let id, let paused): self = .recordingPauseChanged(meetingId: id, paused: paused)
-        case .levelFrameMeasured(let levels, let level, let peak):
-            self = .levelFrameMeasured(levels: levels, level: level, peak: peak)
+        case .recordingSourceChanged(let id, let source, let state):
+            self = .recordingSourceChanged(meetingId: id, source: MeetingSource(source), state: CaptureState(state))
+        case .levelFrameMeasured(let levels, let level, let peak, let speaking):
+            self = .levelFrameMeasured(levels: levels, level: level, peak: peak, speaking: speaking)
         case .callOfferWithdrawn(let bundleId): self = .callOfferWithdrawn(bundleId: bundleId)
         case .liveTextUpdated(let id, let committed, let tentative):
             self = .liveTextUpdated(meetingId: id, committed: committed, tentative: tentative)

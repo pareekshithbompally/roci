@@ -10,8 +10,8 @@ public enum AppEvent: Sendable, Hashable {
     case meetingRecordRequested(event: CalendarEvent, join: Bool)
     /// A detected call's Record was pressed and no calendar meeting matches it: record it under `title`.
     case callRecordRequested(title: String)
-    /// The hourly "still recording?" check went unanswered or was answered Stop: stop the recording.
-    case recordingStopRequested
+    /// The recording check asked on the meeting's page (notifications off): `asking` minutes heard nothing, or nil.
+    case recordingCheck(meetingId: String, asking: Int?)
     /// The Hex row's state changed: read `getHexSync` again.
     case hexSyncChanged
 
@@ -42,8 +42,10 @@ public enum AppEvent: Sendable, Hashable {
     case recordingStarted(meetingId: String)
     case recordingStopped(meetingId: String)
     case recordingPauseChanged(meetingId: String, paused: Bool)
+    /// A recording's capture source dropped (the other keeps recording) or came back.
+    case recordingSourceChanged(meetingId: String, source: MeetingSource, state: CaptureState)
     /// `levels` is the frame's bands as little-endian f32.
-    case levelFrameMeasured(levels: Data, level: Float, peak: Float)
+    case levelFrameMeasured(levels: Data, level: Float, peak: Float, speaking: Bool)
     case liveTextUpdated(meetingId: String?, committed: String, tentative: String)
     case transcriptionProgressed(meetingId: String, current: Int, total: Int)
     /// A dictation moved to `state` at `changedAt`. Its band levels have their own stream (`dictationLevels()`).

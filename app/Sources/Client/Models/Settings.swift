@@ -20,13 +20,20 @@ public struct GeneralSettings: Sendable, Hashable {
     public var maxImportsAtOnce: Int
     /// Document search reorders its passages with the reranker: one more model, a little slower.
     public var refineSearch: Bool
+    /// Minutes with nothing heard before the recording check asks; nil is Off.
+    public var silenceCheckMinutes: Int?
+    /// The minutes the check offers, as Rust allows them (Off besides).
+    public var silenceCheckOptions: [Int]
+    /// Minutes the check waits for an answer before it stops the recording and saves it for later.
+    public var silenceAnswerMinutes: Int
     /// The first-run setup was finished or skipped.
     public var onboarded: Bool
 
     public init(
         hideToolCalls: Bool = false, showModelAvatars: Bool = false,
         captureSource: CaptureSource = .systemAndMicrophone, transcribe: Transcribe = .after, importsAtOnce: Int = 1,
-        maxImportsAtOnce: Int = 5, refineSearch: Bool = false, onboarded: Bool = true
+        maxImportsAtOnce: Int = 5, refineSearch: Bool = false, silenceCheckMinutes: Int? = 5,
+        silenceCheckOptions: [Int] = [1, 2, 5, 10], silenceAnswerMinutes: Int = 2, onboarded: Bool = true
     ) {
         self.hideToolCalls = hideToolCalls
         self.showModelAvatars = showModelAvatars
@@ -35,6 +42,9 @@ public struct GeneralSettings: Sendable, Hashable {
         self.importsAtOnce = importsAtOnce
         self.maxImportsAtOnce = maxImportsAtOnce
         self.refineSearch = refineSearch
+        self.silenceCheckMinutes = silenceCheckMinutes
+        self.silenceCheckOptions = silenceCheckOptions
+        self.silenceAnswerMinutes = silenceAnswerMinutes
         self.onboarded = onboarded
     }
 }
@@ -46,6 +56,8 @@ public enum GeneralChange: Sendable, Hashable {
     case setTranscribe(Transcribe)
     case setRefineSearch(Bool)
     case setImportsAtOnce(Int)
+    /// One of the check's minutes options, or nil for Off.
+    case setSilenceCheckMinutes(Int?)
     case setOnboarded(Bool)
 }
 

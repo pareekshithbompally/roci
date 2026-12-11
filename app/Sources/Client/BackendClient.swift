@@ -77,6 +77,10 @@ public protocol BackendClient: AnyObject, Sendable {
     func resumeRecording() async throws
     func getRecorderState() async throws -> RecorderState
     func getLiveDraft() async -> LiveDraft
+    /// The recording's notices now (its dropped sources, the in-app question), for a page opened at any time.
+    func getRecordingNotices(meetingId: String) async -> RecordingNotices
+    /// Keep or Stop on the page's recording check: the same answer as the notification's buttons.
+    func answerRecordingCheck(keep: Bool)
     func recoverMeetings() async throws -> [String]
     func getPermissionState(_ kind: PermissionKind) async -> PermissionState
 

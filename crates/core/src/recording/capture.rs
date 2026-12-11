@@ -6,10 +6,13 @@ use std::sync::mpsc::{SyncSender, TrySendError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 use super::SAMPLE_RATE;
 use super::microphone::{self, AudioInputEvent, Opened};
 use super::resample::StreamingResampler;
 use super::tracks::{AudioPacket, MeetingSource};
+use crate::events::{Event, Events};
 use crate::{Error, Result};
 
 const RETRY_INITIAL: Duration = Duration::from_millis(500);
@@ -25,9 +28,29 @@ pub(super) struct PacketSink {
     pub(super) sender: SyncSender<AudioPacket>,
     pub(super) drops: Arc<AtomicU64>,
     pub(super) clock: Instant,
+    /// Where a source dropping or returning is announced, for the meeting it records.
+    pub(super) events: Events,
+    pub(super) meeting_id: String,
+}
+
+/// Whether a recording's capture source stopped delivering audio or came back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureState {
+    Dropped,
+    Restored,
 }
 
 impl PacketSink {
+    /// Announces that this source dropped or came back.
+    fn announce_state(&self, state: CaptureState) {
+        self.events.send_event(Event::RecordingSourceChanged {
+            meeting_id: self.meeting_id.clone(),
+            source: self.source,
+            state,
+        });
+    }
+
     pub(super) fn send(&self, sample_rate: u32, samples: Vec<f32>, pts_us: Option<i64>) {
         if samples.is_empty() {
             return;
@@ -119,6 +142,9 @@ fn supervise(sink: &PacketSink, stop: &AtomicBool, open: &mut dyn FnMut() -> Res
                 );
                 delay = RETRY_INITIAL;
                 last_open_error = None;
+                if interrupted {
+                    sink.announce_state(CaptureState::Restored);
+                }
                 let failure = loop {
                     if stop.load(Ordering::Relaxed) {
                         break None;
@@ -132,6 +158,7 @@ fn supervise(sink: &PacketSink, stop: &AtomicBool, open: &mut dyn FnMut() -> Res
                     return;
                 };
                 interrupted = true;
+                sink.announce_state(CaptureState::Dropped);
                 tracing::warn!(
                     ?source,
                     %error,
@@ -260,5 +287,70 @@ impl LiveSource for MicrophoneSource {
 
     fn describe(&self) -> &'static str {
         "cpal"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    /// A source that fails at its first poll (`fails`), or one that keeps delivering.
+    struct ScriptedSource {
+        fails: bool,
+    }
+
+    impl LiveSource for ScriptedSource {
+        fn poll(&mut self, _sink: &PacketSink) -> std::result::Result<(), String> {
+            if self.fails {
+                return Err("stopped delivering audio".into());
+            }
+            thread::sleep(POLL_INTERVAL);
+            Ok(())
+        }
+
+        fn describe(&self) -> &'static str {
+            "scripted"
+        }
+    }
+
+    #[test]
+    fn a_source_that_drops_and_reopens_is_announced_both_ways() {
+        let events = Events::new();
+        let mut announced = events.subscribe_events();
+        let (sender, _packets) = mpsc::sync_channel(1);
+        let sink = PacketSink {
+            source: MeetingSource::System,
+            sender,
+            drops: Arc::default(),
+            clock: Instant::now(),
+            events,
+            meeting_id: "m-drop".into(),
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = stop.clone();
+        let supervisor = thread::spawn(move || {
+            let mut opens = 0;
+            supervise(&sink, &thread_stop, &mut || {
+                opens += 1;
+                Ok(Box::new(ScriptedSource { fails: opens == 1 }) as Box<dyn LiveSource>)
+            });
+        });
+        let mut states = Vec::new();
+        while states.len() < 2 {
+            if let Event::RecordingSourceChanged {
+                meeting_id,
+                source,
+                state,
+            } = announced.blocking_recv().unwrap()
+            {
+                assert_eq!((meeting_id.as_str(), source), ("m-drop", MeetingSource::System));
+                states.push(state);
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        supervisor.join().unwrap();
+        assert_eq!(states, [CaptureState::Dropped, CaptureState::Restored]);
     }
 }

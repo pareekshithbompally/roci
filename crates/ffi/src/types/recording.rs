@@ -163,11 +163,43 @@ pub enum MeetingSource {
     Microphone,
 }
 
+/// What a recording's page shows besides its words: the sources that dropped, and the in-app question's minutes.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RecordingNotices {
+    pub dropped: Vec<MeetingSource>,
+    pub asking: Option<u8>,
+}
+
+impl From<roci_api::RecordingNotices> for RecordingNotices {
+    fn from(notices: roci_api::RecordingNotices) -> Self {
+        Self {
+            dropped: notices.dropped.into_iter().map(Into::into).collect(),
+            asking: notices.asking,
+        }
+    }
+}
+
 impl From<core_recording::MeetingSource> for MeetingSource {
     fn from(source: core_recording::MeetingSource) -> Self {
         match source {
             core_recording::MeetingSource::System => Self::System,
             core_recording::MeetingSource::Microphone => Self::Microphone,
+        }
+    }
+}
+
+/// Whether a recording's capture source dropped or came back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CaptureState {
+    Dropped,
+    Restored,
+}
+
+impl From<core_recording::CaptureState> for CaptureState {
+    fn from(state: core_recording::CaptureState) -> Self {
+        match state {
+            core_recording::CaptureState::Dropped => Self::Dropped,
+            core_recording::CaptureState::Restored => Self::Restored,
         }
     }
 }

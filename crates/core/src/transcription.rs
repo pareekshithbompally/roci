@@ -109,6 +109,22 @@ impl Transcription {
         segments
     }
 
+    /// Loads the downloaded speech model `model` ahead of its first run; it unloads once idle, as after a run.
+    pub async fn warm_model(&self, paths: &Paths, model: &ModelId) -> Result<()> {
+        let model = find_model_of_kind(model.as_str(), Kind::Speech)?;
+        let path = storage::get_installed_path(paths, model, model.main_file())?;
+        let engine = Arc::clone(&self.inner.engine);
+        let warmed = tokio::task::spawn_blocking(move || {
+            engine.touch();
+            engine.warm(model.id, &path)
+        })
+        .await
+        .map_err(Error::from)
+        .and_then(|result| result);
+        self.schedule_idle_unload();
+        warmed
+    }
+
     /// The speech spans in one WAV (16 kHz mono 16-bit), by the bundled speech detector.
     pub async fn find_speech_spans(&self, paths: &Paths, wav: &[u8]) -> Result<Vec<SpeechSpan>> {
         let pcm = engine::decode_wav(wav)?;

@@ -50,6 +50,8 @@ public enum Motion {
     public static let searchDebounce = Duration.milliseconds(300)
     /// How long writing pauses before it is saved (notes).
     public static let saveDebounce = Duration.milliseconds(600)
+    /// How long a recording's live mic mark stays after the voice was last heard, so a pause between words keeps it.
+    public static let micMarkHold: TimeInterval = 2
 
     /// `animation`, or none when the user asked for reduced motion.
     public static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {

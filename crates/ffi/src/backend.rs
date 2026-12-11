@@ -765,6 +765,16 @@ impl Backend {
         Ok(self.inner.get_recorder_state().await?.into())
     }
 
+    /// The recording's notices now (its dropped sources, the in-app question), for a page opened at any time.
+    pub fn get_recording_notices(&self, meeting_id: String) -> RecordingNotices {
+        self.inner.get_recording_notices(&meeting_id).into()
+    }
+
+    /// Keep or Stop on the page's recording check: the same answer as the notification's buttons.
+    pub fn answer_recording_check(&self, keep: bool) {
+        self.inner.answer_recording_check(keep);
+    }
+
     /// The in-call transcript as the screen shows it.
     pub fn get_live_draft(&self) -> LiveDraft {
         let _runtime = self.runtime.enter();

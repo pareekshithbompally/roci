@@ -1,5 +1,5 @@
-//! Settings › General: tool activity, model icons, the capture source, when recordings are transcribed and how many
-//! imports run at once; and the first-run and haptics flags, read as stored. Defaults are the old app's.
+//! Settings › General: tool activity, model icons, the capture source, when recordings are transcribed, the recording
+//! check and how many imports run at once; and the first-run and haptics flags, read as stored. Defaults are the old app's.
 
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +13,14 @@ use crate::{Error, Result};
 pub const MAX_IMPORTS_AT_ONCE: u32 = 5;
 /// The old app's `maxConcurrent` while imports run one at a time (`IMPORT_CONFIG.jobProcessing.defaultMaxConcurrent`).
 const DEFAULT_MAX_CONCURRENT: u32 = 2;
+/// The recording check's choices: minutes with nothing heard before it asks (Off is none).
+pub const SILENCE_CHECK_OPTIONS: [u8; 4] = [1, 2, 5, 10];
+/// Minutes the recording check waits for an answer before it stops the recording and saves it for later.
+pub const SILENCE_ANSWER_MINUTES: u8 = 2;
+/// The recording check's minutes until one is chosen.
+const DEFAULT_SILENCE_CHECK_MINUTES: u8 = 5;
+/// How Off is stored (unset reads as the default).
+const SILENCE_CHECK_OFF: u8 = 0;
 
 /// When a recording is transcribed: one choice over `liveTranscription` and `autoTranscribe`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -95,6 +103,8 @@ pub struct GeneralSettings {
     pub job_processing: JobProcessing,
     /// Document search reorders its passages with the reranker (Refine results): one more model, a little slower.
     pub refine_search: bool,
+    /// Minutes with nothing heard before the recording check asks; None is Off.
+    pub silence_check_minutes: Option<u8>,
     /// The first-run setup was finished or skipped (`onboarding.completed`).
     pub onboarded: bool,
 }
@@ -116,6 +126,8 @@ pub enum GeneralChange {
     /// 1 runs imports one at a time; 2…5 in parallel.
     SetImportsAtOnce(u32),
     SetRefineSearch(bool),
+    /// One of `SILENCE_CHECK_OPTIONS`, or None for Off.
+    SetSilenceCheckMinutes(Option<u8>),
     /// First-run setup finished or skipped (false runs it again).
     SetOnboarded(bool),
 }
@@ -127,6 +139,17 @@ impl GeneralChange {
             GeneralChange::SetShowModelAvatars(on) => vec![Patch::set(SettingKey::ShowModelAvatars, on)],
             GeneralChange::SetRefineSearch(on) => vec![Patch::set(SettingKey::RefineSearch, on)],
             GeneralChange::SetOnboarded(done) => vec![Patch::set_at(SettingKey::Onboarding, &["completed"], done)],
+            GeneralChange::SetSilenceCheckMinutes(minutes) => {
+                if minutes.is_some_and(|minutes| !SILENCE_CHECK_OPTIONS.contains(&minutes)) {
+                    return Err(Error::InvalidInput(format!(
+                        "the recording check must be off or one of {SILENCE_CHECK_OPTIONS:?} minutes"
+                    )));
+                }
+                vec![Patch::set(
+                    SettingKey::SilenceCheckMinutes,
+                    minutes.unwrap_or(SILENCE_CHECK_OFF),
+                )]
+            }
             GeneralChange::SetCaptureSource(source) => {
                 vec![Patch::set(
                     SettingKey::DefaultAudioSource,
@@ -167,7 +190,17 @@ pub fn read_general(settings: &SettingValues) -> GeneralSettings {
         transcribe: Transcribe::from_switches(flag(SettingKey::LiveTranscription), flag(SettingKey::AutoTranscribe)),
         job_processing: read_object(get_value(settings, SettingKey::JobProcessing)),
         refine_search: flag(SettingKey::RefineSearch),
+        silence_check_minutes: read_silence_check(settings),
         onboarded: read_onboarding(settings).completed,
+    }
+}
+
+/// The recording check's minutes as stored: unset is the default, 0 is Off.
+fn read_silence_check(settings: &SettingValues) -> Option<u8> {
+    match read_scalar::<u8>(get_value(settings, SettingKey::SilenceCheckMinutes)) {
+        Some(SILENCE_CHECK_OFF) => None,
+        Some(minutes) => Some(minutes),
+        None => Some(DEFAULT_SILENCE_CHECK_MINUTES),
     }
 }
 

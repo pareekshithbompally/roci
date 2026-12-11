@@ -1,0 +1,178 @@
+import SwiftUI
+
+/// A meeting page's bottom (design-system §5): one Liquid Glass capsule, the recorder's pill that morphs into the player.
+public struct MeetingDock: View {
+    /// What the dock shows: the recorder's pill, the player, or a quiet line once the audio was removed.
+    public enum State: Equatable {
+        /// `levels`: the live mic mark's bars (0…1), empty while it's silent.
+        case recording(clock: Clock, isPaused: Bool, isLive: Bool, hasWords: Bool, levels: [Float])
+        case playing(AudioPlayback)
+        case audioRemoved
+
+        public static func == (lhs: State, rhs: State) -> Bool {
+            switch (lhs, rhs) {
+            case (.recording(let a, let b, let c, let d, let e), .recording(let f, let g, let h, let i, let j)):
+                (a, b, c, d, e) == (f, g, h, i, j)
+            case (.playing(let lhs), .playing(let rhs)): lhs === rhs
+            case (.audioRemoved, .audioRemoved): true
+            default: false
+            }
+        }
+
+        /// Which shape shows: the one value the morph follows.
+        fileprivate var kind: Kind {
+            switch self {
+            case .recording: .pill
+            case .playing: .player
+            case .audioRemoved: .line
+            }
+        }
+    }
+
+    /// The recording's time: recorded as of `since`, when it last ran on (nil while paused).
+    public struct Clock: Equatable {
+        public let recorded: Duration
+        public let since: Date?
+
+        public init(recorded: Duration, since: Date?) {
+            self.recorded = recorded
+            self.since = since
+        }
+
+        /// The time recorded by `date`: what was recorded, plus the time since it last ran on.
+        fileprivate func elapsed(at date: Date) -> TimeInterval {
+            let base = Double(recorded.components.seconds) + Double(recorded.components.attoseconds) / 1e18
+            return base + (since.map { date.timeIntervalSince($0) } ?? 0)
+        }
+    }
+
+    /// The dock's shapes, morphing one into the other.
+    fileprivate enum Kind {
+        case pill, player, line
+    }
+
+    /// How many bars the live mic mark draws.
+    public static let micBars = 3
+    /// The mic mark's bars held still under Reduce Motion.
+    private static let stillLevel: Float = 0.5
+    /// The one glass identity the pill and the player share, so one morphs into the other.
+    private static let glassID = "dock"
+    private static let more = String(localized: "More")
+    private static let audioRemoved = String(localized: "The recording’s audio was removed.")
+
+    private let state: State
+    private let onPause: () -> Void
+    private let onResume: () -> Void
+    private let onStop: () -> Void
+    private let onSaveForLater: () -> Void
+    @Namespace private var namespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.motionHeld) private var motionHeld
+    @Environment(\.widthClass) private var widthClass
+
+    public init(
+        _ state: State, onPause: @escaping () -> Void, onResume: @escaping () -> Void, onStop: @escaping () -> Void,
+        onSaveForLater: @escaping () -> Void
+    ) {
+        self.state = state
+        self.onPause = onPause
+        self.onResume = onResume
+        self.onStop = onStop
+        self.onSaveForLater = onSaveForLater
+    }
+
+    public var body: some View {
+        GlassEffectContainer {
+            switch state {
+            case .recording(let clock, let isPaused, let isLive, let hasWords, let levels):
+                // The mic mark only while words are written live and the voice is heard.
+                let showsMic = isLive && hasWords && !isPaused && !levels.isEmpty
+                pill(clock: clock, isPaused: isPaused, micLevels: showsMic ? levels : nil)
+                    .glassEffect(.regular, in: .capsule)
+                    .glassEffectID(Self.glassID, in: namespace)
+                    .motion(Motion.quick, value: showsMic)
+            case .playing(let playback):
+                AudioPlayerControls(playback)
+                    .padding(.horizontal, Spacing.large)
+                    .padding(.vertical, Spacing.small)
+                    .frame(maxWidth: Layout.pageColumn)
+                    .glassEffect(.regular, in: .capsule)
+                    .glassEffectID(Self.glassID, in: namespace)
+            case .audioRemoved:
+                Text(Self.audioRemoved)
+                    .font(Typography.callout)
+                    .foregroundStyle(Palette.secondaryText)
+            }
+        }
+        .padding(.horizontal, widthClass.gutter)
+        .padding(.vertical, Spacing.medium)
+        .frame(maxWidth: .infinity)
+        // Stop: the pill morphs into the player, the one glass shape (docs/UI.md §7).
+        .motion(Motion.standard, value: state.kind)
+    }
+
+    /// The recorder: its dot (the pause mark while paused), the clock, the mic mark, Pause or Resume, Stop and ⋯.
+    private func pill(clock: Clock, isPaused: Bool, micLevels: [Float]?) -> some View {
+        HStack(spacing: Spacing.snug) {
+            Image(systemName: isPaused ? "pause.circle.fill" : "record.circle.fill")
+                .foregroundStyle(isPaused ? Palette.secondaryText : Palette.recording)
+                .font(Typography.prose)
+                .symbolActivity(.none)
+            TimelineView(.periodic(from: .now, by: Motion.clockTick)) { context in
+                Text(ClockText.format(clock.elapsed(at: context.date)))
+                    .font(Typography.figure)
+                    .foregroundStyle(Palette.primaryText)
+            }
+            if let micLevels {
+                let still = Array(repeating: Self.stillLevel, count: Self.micBars)
+                LevelMeter(levels: reduceMotion || motionHeld ? still : micLevels, tint: Palette.recording)
+                    .frame(width: IconSize.xSmall, height: IconSize.xSmall)
+                    .transition(.opacity)
+            }
+            Button(
+                isPaused ? String(localized: "Resume") : String(localized: "Pause"),
+                systemImage: isPaused ? "play.fill" : "pause.fill",
+                action: isPaused ? onResume : onPause
+            )
+            .action(.secondary)
+            .help(isPaused ? String(localized: "Resume") : String(localized: "Pause"))
+            Button(String(localized: "Stop"), systemImage: "stop.fill", action: onStop)
+                .action(.destructive)
+                .help(String(localized: "Stop"))
+                .contextMenu { saveForLater }
+            Menu {
+                saveForLater
+            } label: {
+                Label(Self.more, systemImage: "ellipsis")
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(Self.more)
+        }
+        .labelStyle(.iconOnly)
+        .buttonBorderShape(.circle)
+        .padding(.leading, Spacing.medium)
+        .padding(.trailing, Spacing.small)
+        .padding(.vertical, Spacing.compact)
+        .fixedSize()
+    }
+
+    /// Stops and keeps the recording to transcribe later.
+    private var saveForLater: some View {
+        Button(String(localized: "Save for Later"), systemImage: "tray.and.arrow.down", action: onSaveForLater)
+            .labelStyle(.titleAndIcon)
+    }
+}
+
+#Preview("Meeting dock", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewShort)) {
+    VStack {
+        Spacer()
+        MeetingDock(
+            .recording(
+                clock: .init(recorded: .seconds(724), since: .now), isPaused: false, isLive: true, hasWords: true,
+                levels: [0.3, 0.9, 0.5]),
+            onPause: {}, onResume: {}, onStop: {}, onSaveForLater: {})
+        MeetingDock(.playing(AudioPlayback()), onPause: {}, onResume: {}, onStop: {}, onSaveForLater: {})
+    }
+    .background(Palette.page)
+}

@@ -583,8 +583,6 @@ public final class ShellViewModel {
             await record(event, join: join)
         case .callRecordRequested(let title):
             if recorder.meetingId == nil { await startRecording(title: title) }
-        case .recordingStopRequested:
-            if recorder.meetingId != nil { await stopRecording(saveForLater: false) }
         case .recordingStarted, .recordingStopped, .recordingPauseChanged:
             recorder = (try? await client.getRecorderState()) ?? recorder
         default:

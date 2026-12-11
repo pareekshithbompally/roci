@@ -127,6 +127,17 @@ impl SpeechJob {
         &self.language
     }
 
+    /// Loads an on-device model ahead of its first run; the other engines need nothing.
+    pub async fn warm_model(&self) -> Result<()> {
+        match self.adapter {
+            SpeechAdapter::OnDevice => {
+                let model = ModelId(self.model.clone());
+                self.engines.transcription.warm_model(&self.paths, &model).await
+            }
+            SpeechAdapter::Hex | SpeechAdapter::AppleSpeech | SpeechAdapter::Cloud => Ok(()),
+        }
+    }
+
     /// The language without its region (`en-IN` → `en`), as Hex and the providers take it.
     fn base_language(&self) -> &str {
         self.language.split('-').next().unwrap_or_default()

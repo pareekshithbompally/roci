@@ -120,6 +120,13 @@ pub enum MeetingPhase {
     },
 }
 
+/// Why a recording stopped by itself: the recording check went unanswered after `minutes` with nothing heard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopReason {
+    Silence { minutes: u8 },
+}
+
 /// The pipeline step a meeting failed at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -182,6 +189,8 @@ pub struct MeetingDetail {
     pub updated_at: i64,
     pub categories: Vec<String>,
     pub audio_removed_at: Option<i64>,
+    /// Why its recording stopped by itself, when it did.
+    pub stop_reason: Option<StopReason>,
     pub transcript: Option<TranscriptRow>,
     pub summary: Option<SummaryRow>,
     pub recordings: Vec<RecordingRow>,
@@ -265,11 +274,12 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
         i64,
         i64,
         Option<i64>,
+        Option<String>,
     );
     let meeting: DetailRow = conn
         .query_row(
             "SELECT id, title, input_source, status, failed_step, error, needs_setup,
-                    calendar_event_id, calendar_meta, created_at, updated_at, audio_removed_at
+                    calendar_event_id, calendar_meta, created_at, updated_at, audio_removed_at, stop_reason
              FROM meetings WHERE id = ?1",
             [id],
             |row| {
@@ -283,6 +293,7 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
                     row.get(9)?,
                     row.get(10)?,
                     row.get(11)?,
+                    row.get(12)?,
                 ))
             },
         )
@@ -338,6 +349,7 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
         updated_at: meeting.7,
         categories,
         audio_removed_at: meeting.8,
+        stop_reason: meeting.9.and_then(|reason| serde_json::from_str(&reason).ok()),
         transcript,
         summary,
         recordings,
@@ -476,6 +488,18 @@ pub fn set_meeting_status(conn: &Connection, id: &MeetingId, status: &MeetingSta
             i32::from(status.needs_setup),
             now_ms()
         ],
+    )?;
+    if changed == 0 {
+        return Err(Error::NotFound("Meeting not found".into()));
+    }
+    Ok(())
+}
+
+/// Saves why a meeting's recording stopped by itself.
+pub fn set_stop_reason(conn: &Connection, id: &MeetingId, reason: StopReason) -> Result<()> {
+    let changed = conn.execute(
+        "UPDATE meetings SET stop_reason = ?2, updated_at = ?3 WHERE id = ?1",
+        rusqlite::params![id, serde_json::to_string(&reason)?, now_ms()],
     )?;
     if changed == 0 {
         return Err(Error::NotFound("Meeting not found".into()));
@@ -728,6 +752,19 @@ pub(crate) mod tests {
         assert_eq!(
             get_meeting(&conn, &"nope".into()).unwrap_err().to_string(),
             "not found: Meeting not found"
+        );
+    }
+
+    #[test]
+    fn a_stop_reason_is_saved_with_the_meeting() {
+        let conn = open_test_db();
+        create_recording(&conn, "m-silent");
+        assert_eq!(get_meeting(&conn, &"m-silent".into()).unwrap().stop_reason, None);
+        let reason = StopReason::Silence { minutes: 5 };
+        set_stop_reason(&conn, &"m-silent".into(), reason).unwrap();
+        assert_eq!(
+            get_meeting(&conn, &"m-silent".into()).unwrap().stop_reason,
+            Some(reason)
         );
     }
 

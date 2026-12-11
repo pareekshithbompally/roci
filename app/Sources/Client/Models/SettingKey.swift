@@ -33,4 +33,5 @@ public enum SettingKey: Sendable, Hashable {
     case storageRetention
     case onboarding
     case haptics
+    case silenceCheckMinutes
 }

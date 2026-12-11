@@ -93,7 +93,19 @@ pub enum Event {
     RecordingPauseChanged { meeting_id: String, paused: bool },
     /// One level-meter frame of what the recording writes, about every 80 ms; also the capture's heartbeat. `levels`
     /// is 48 bars (0–255), `level` the RMS and `peak` the loudest sample (each 0.0–1.0).
-    LevelFrameMeasured { levels: Vec<u8>, level: f32, peak: f32 },
+    LevelFrameMeasured {
+        levels: Vec<u8>,
+        level: f32,
+        peak: f32,
+        /// Loud enough to be speech (`SPEECH_LEVEL`): the one rule the check and the apps both read.
+        speaking: bool,
+    },
+    /// A recording's capture source stopped delivering audio (the other keeps recording) or came back.
+    RecordingSourceChanged {
+        meeting_id: String,
+        source: crate::recording::MeetingSource,
+        state: crate::recording::CaptureState,
+    },
     /// The call offered by `CallDetected` (same `bundle_id`) ended, was muted or its snooze ran out: withdraw the offer.
     CallOfferWithdrawn { bundle_id: String },
 

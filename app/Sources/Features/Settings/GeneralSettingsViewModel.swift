@@ -2,8 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › General: tool activity, model icons, capture source, when recordings are transcribed, imports. Rust owns
-/// each value and its default; every change is one typed `GeneralChange`.
+/// Settings › General: tool activity, model icons, recording, transcription, imports; Rust owns each value and default.
 @Observable @MainActor
 public final class GeneralSettingsViewModel {
     public typealias Transcribe = Client.Transcribe
@@ -26,6 +25,12 @@ public final class GeneralSettingsViewModel {
     public var importsAtOnce: Int { settings.importsAtOnce }
     public var maxImportsAtOnce: Int { settings.maxImportsAtOnce }
     public var refineSearch: Bool { settings.refineSearch }
+    /// Minutes with nothing heard before the recording check asks; nil is Off.
+    public var silenceCheckMinutes: Int? { settings.silenceCheckMinutes }
+    /// The check's choices in minutes as Rust offers them, Off (nil) first.
+    public var silenceCheckOptions: [Int?] { [nil] + settings.silenceCheckOptions }
+    /// How long the check's question waits before the recording stops and is saved for later, minutes (Rust's).
+    public var silenceAnswerMinutes: Int { settings.silenceAnswerMinutes }
 
     public func load() async {
         await saving.load { settings = try await client.getGeneral() }
@@ -54,6 +59,12 @@ public final class GeneralSettingsViewModel {
     public func setImportsAtOnce(_ count: Int) async {
         settings.importsAtOnce = count
         await save(.setImportsAtOnce(count))
+    }
+
+    /// Sets the recording check: one of `silenceCheckOptions`.
+    public func setSilenceCheckMinutes(_ minutes: Int?) async {
+        settings.silenceCheckMinutes = minutes
+        await save(.setSilenceCheckMinutes(minutes))
     }
 
     /// Shows the first-run setup again (the window opens it as the setting changes).

@@ -74,20 +74,20 @@ impl Backend {
             return Ok(RecordingStart::MissingPermission { kind, state });
         }
         let live = &self.inner.meeting_live;
-        let transcriber: Option<Arc<dyn ChunkTranscriber>> = if plan.transcribe.is_live() {
-            match self.prepare_speech_job().await {
-                Ok(job) => Some(Arc::new(JobTranscriber {
-                    job,
-                    store: self.store().clone(),
-                })),
-                Err(error) => {
-                    tracing::info!("recording without an in-call transcript: {error}");
-                    None
-                }
-            }
+        let job = if plan.transcribe.is_live() {
+            self.prepare_speech_job()
+                .await
+                .inspect_err(|error| tracing::info!("recording without an in-call transcript: {error}"))
+                .ok()
         } else {
             None
         };
+        let transcriber: Option<Arc<dyn ChunkTranscriber>> = job.clone().map(|job| {
+            Arc::new(JobTranscriber {
+                job,
+                store: self.store().clone(),
+            }) as Arc<dyn ChunkTranscriber>
+        });
         let streaming = match &transcriber {
             Some(transcriber) => {
                 live.prepare_live_streams(transcriber.as_ref(), list_sides(plan.source))
@@ -116,6 +116,14 @@ impl Backend {
         match (&started, transcriber, receiver) {
             (Ok(meeting_id), Some(transcriber), Some(receiver)) => {
                 live.start_live_transcript(meeting_id.as_str(), transcriber, receiver, streaming);
+                // Chunks: the model loads in the background so the first finds it warm (streams opened it already).
+                if let Some(job) = job.filter(|_| !streaming) {
+                    tokio::spawn(async move {
+                        if let Err(error) = job.warm_model().await {
+                            tracing::info!("the speech model didn't load ahead: {error}");
+                        }
+                    });
+                }
             }
             _ => live.release_live_streams(),
         }

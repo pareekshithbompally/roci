@@ -1,6 +1,6 @@
 import Foundation
 
-/// A speaker's words a streaming model is still revising: who (You or Others) and the words, drawn faint.
+/// A speaker's words a streaming model is still revising: who (You or Others) and the words, still settling.
 public struct SidePartial: Sendable, Hashable {
     public var speaker: String
     public var text: String

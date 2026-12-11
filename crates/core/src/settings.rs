@@ -318,6 +318,24 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn the_recording_check_is_five_minutes_until_chosen_and_off_reads_as_none() {
+        let store = open_test_store();
+        let minutes = |store: &Store| read_general(&saved(store)).silence_check_minutes;
+        assert_eq!(minutes(&store), Some(5));
+        update_general(&store, GeneralChange::SetSilenceCheckMinutes(Some(10)))
+            .await
+            .unwrap();
+        assert_eq!(minutes(&store), Some(10));
+        update_general(&store, GeneralChange::SetSilenceCheckMinutes(None))
+            .await
+            .unwrap();
+        assert_eq!(minutes(&store), None);
+        let unoffered = GeneralChange::SetSilenceCheckMinutes(Some(3));
+        assert!(update_general(&store, unoffered).await.is_err());
+        assert_eq!(minutes(&store), None);
+    }
+
     // T2: a Default Models change clobbers another job's model or a sibling chat tool.
     #[tokio::test]
     async fn each_default_models_change_touches_only_its_paths() {

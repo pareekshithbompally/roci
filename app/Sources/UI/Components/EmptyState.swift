@@ -1,20 +1,23 @@
 import SwiftUI
 
-/// The one empty state (docs/design-system.md §5): a symbol, a title and an optional line, sized for the space it
-/// fills and centred across its width (a page, a list, the palette), quiet. Wraps the system's `ContentUnavailableView`
-/// in the app's type.
+/// The one empty state (docs/design-system.md §5): the system's `ContentUnavailableView` in the app's type, centred.
 public struct EmptyState: View {
     private let title: String
     private let systemImage: String
     private let message: String?
     private let action: PageAction?
+    private let tint: Color
 
-    /// `action`: the one way out it offers (Open Settings, Try Again), as the system's actions slot shows it.
-    public init(_ title: String, systemImage: String, message: String? = nil, action: PageAction? = nil) {
+    /// `action`: the one way out it offers (Open Settings, Try Again); `tint`: the symbol's colour (recording's red).
+    public init(
+        _ title: String, systemImage: String, message: String? = nil, action: PageAction? = nil,
+        tint: Color = Palette.secondaryText
+    ) {
         self.title = title
         self.systemImage = systemImage
         self.message = message
         self.action = action
+        self.tint = tint
     }
 
     public var body: some View {
@@ -22,7 +25,7 @@ public struct EmptyState: View {
             Label {
                 Text(title).font(Typography.title3)
             } icon: {
-                Image(systemName: systemImage).fontWeight(SymbolWeight.line)
+                Image(systemName: systemImage).fontWeight(SymbolWeight.line).foregroundStyle(tint)
             }
         } description: {
             if let message { Text(message).font(Typography.body) }

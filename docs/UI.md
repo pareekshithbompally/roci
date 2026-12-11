@@ -110,7 +110,8 @@ The rules behind the table:
   system's own motion; frequent interactions get none of ours.
 - **One animation per change,** scoped to the view that changes, through the kit's `.motion(_:value:)`, keyed to the
   one value that changes. Never a page-wide animation keyed on a state, and never two animations on one change.
-- **Content swaps crossfade** (`Motion.standard`): placeholders → content, recorder → player, a phase's body. No
+- **Content swaps crossfade** (`Motion.standard`): placeholders → content, a phase's body. The meeting's dock morphs
+  its one glass shape from pill to player instead. No
   springs or slides for layout swaps; springs only where the user moves something directly. A sent message moving
   into place uses `Motion.messageSend`; small state (hover, toggles) uses `Motion.quick`.
 - **Durations and curves come only from `Motion`;** there are no inline `withAnimation` durations.
@@ -124,7 +125,9 @@ Every changed screen is checked against this table:
 | Opening a screen from the sidebar | None: it appears at once |
 | First load, placeholders → content | Crossfade, `Motion.standard` |
 | List ↔ empty or no-match note | Crossfade, `Motion.standard` |
-| A screen's state swap (recorder → player, a meeting's phase) | Crossfade, `Motion.standard` |
+| A screen's state swap (a meeting's phase) | Crossfade, `Motion.standard` |
+| The meeting's dock morphs (Liquid Glass) from pill to player | One glass shape morphing (`glassEffectID`), `Motion.standard` |
+| The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
 | Reply text streaming | Words fading in at the end |
 | A page arriving (older messages, more turns or rows) | None: rows insert in place; the view doesn't move |

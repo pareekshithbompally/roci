@@ -37,6 +37,7 @@ extension SettingKey {
             case .storageRetention: .storageRetention
             case .onboarding: .onboarding
             case .haptics: .haptics
+            case .silenceCheckMinutes: .silenceCheckMinutes
             }
     }
 }

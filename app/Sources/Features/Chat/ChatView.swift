@@ -19,7 +19,6 @@ public struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Where the conversation is scrolled: by the reader, the jump-to-end button, and once per question sent.
     @State private var position = ScrollPosition(idType: String.self)
-    @State private var isAtEnd = true
     /// The conversation's visible height and the sent question's height: the newest turn's room is made from them.
     /// Neither changes while a reply streams.
     @State private var viewportHeight: CGFloat = 0
@@ -190,17 +189,11 @@ public struct ChatView: View {
             .padding(.vertical, Spacing.large)
             .frame(maxWidth: .infinity)
         }
-        .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         // The latest message as the position's own id from the start, so older pages added above keep the view still.
         .onAppear { if let last = model.turns.last?.id { position.scrollTo(id: last, anchor: .bottom) } }
         .loadsMore(model.olderPaging, edge: .top)
         .scrollEdgeFade()
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.visibleRect.maxY >= geometry.contentSize.height - Layout.atBottomTolerance
-        } action: { _, atEnd in
-            isAtEnd = atEnd
-        }
         .onScrollGeometryChange(for: CGFloat.self) {
             $0.containerSize.height
         } action: { _, height in
@@ -212,20 +205,7 @@ public struct ChatView: View {
                 position.scrollTo(id: question, anchor: .top)
             }
         }
-        .overlay(alignment: .bottom) {
-            // Only the button fades: the messages never animate as a chat loads or scrolls.
-            ZStack {
-                if !isAtEnd {
-                    RoundButton(
-                        systemImage: "arrow.down", role: .overlay,
-                        help: String(localized: "Scroll to bottom"), action: scrollToEnd
-                    )
-                    .padding(.bottom, Spacing.medium)
-                    .transition(.opacity)
-                }
-            }
-            .motion(Motion.quick, value: isAtEnd)
-        }
+        .followsEnd($position)
     }
 
     private func reply(_ turn: ChatTurn) -> some View {
@@ -271,12 +251,6 @@ public struct ChatView: View {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
         let below = viewportHeight - Layout.sentQuestionTop - Spacing.large
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
-    }
-
-    private func scrollToEnd() {
-        withAnimation(Motion.animation(Motion.standard, reduceMotion: reduceMotion)) {
-            position.scrollTo(edge: .bottom)
-        }
     }
 
     @ViewBuilder private var approvals: some View {

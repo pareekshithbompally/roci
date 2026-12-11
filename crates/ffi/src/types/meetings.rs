@@ -25,6 +25,8 @@ pub struct MeetingDetail {
     pub updated_at: i64,
     pub categories: Vec<String>,
     pub audio_removed_at: Option<i64>,
+    /// Why its recording stopped by itself, when it did.
+    pub stop_reason: Option<StopReason>,
     /// The transcript's first turns (`FIRST_TURNS`); the rest: `get_meeting_turns`.
     pub turns: Vec<Turn>,
     /// How many turns the transcript has in all.
@@ -55,8 +57,23 @@ impl From<records::MeetingDetail> for MeetingDetail {
             updated_at: meeting.updated_at,
             categories: meeting.categories,
             audio_removed_at: meeting.audio_removed_at,
+            stop_reason: meeting.stop_reason.map(Into::into),
             recordings: convert_all(meeting.recordings),
             notes: meeting.notes.into(),
+        }
+    }
+}
+
+/// Why a recording stopped by itself: the recording check went unanswered after `minutes` with nothing heard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum StopReason {
+    Silence { minutes: u8 },
+}
+
+impl From<records::StopReason> for StopReason {
+    fn from(reason: records::StopReason) -> Self {
+        match reason {
+            records::StopReason::Silence { minutes } => Self::Silence { minutes },
         }
     }
 }

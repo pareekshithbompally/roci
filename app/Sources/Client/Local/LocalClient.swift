@@ -284,6 +284,14 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func getLiveDraft() async -> LiveDraft { LiveDraft(backend.getLiveDraft()) }
 
+    @concurrent public func getRecordingNotices(meetingId: String) async -> RecordingNotices {
+        RecordingNotices(backend.getRecordingNotices(meetingId: meetingId))
+    }
+
+    public func answerRecordingCheck(keep: Bool) {
+        backend.answerRecordingCheck(keep: keep)
+    }
+
     @concurrent public func recoverMeetings() async throws -> [String] {
         try await ClientError.mapping { try await backend.recoverMeetings() }
     }

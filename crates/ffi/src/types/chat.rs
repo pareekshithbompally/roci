@@ -385,8 +385,8 @@ pub enum ApiEvent {
     },
     /// A detected call's Record was pressed and no calendar meeting matches it: record it under `title`.
     CallRecordRequested { title: String },
-    /// The hourly check went unanswered or was answered Stop: stop the recording.
-    RecordingStopRequested,
+    /// The recording check asked in the app (notifications off): `minutes` with nothing heard, or withdrawn (None).
+    RecordingCheck { meeting_id: String, asking: Option<u8> },
     /// The Hex row's state changed: read `get_hex_sync` again.
     HexSyncChanged,
 }
@@ -399,7 +399,7 @@ impl From<roci_api::ApiEvent> for ApiEvent {
             Api::Lagged { missed } => Self::Lagged { missed },
             Api::CalendarChanged => Self::CalendarChanged,
             Api::CallRecordRequested { title } => Self::CallRecordRequested { title },
-            Api::RecordingStopRequested => Self::RecordingStopRequested,
+            Api::RecordingCheck { meeting_id, asking } => Self::RecordingCheck { meeting_id, asking },
             Api::MeetingRecordRequested { event, join } => Self::MeetingRecordRequested {
                 event: (*event).into(),
                 join,
@@ -511,11 +511,18 @@ pub enum Event {
         meeting_id: String,
         paused: bool,
     },
-    /// One level-meter frame, about every 80 ms: 48 bars (0–255), the RMS and the peak (0.0–1.0).
+    /// One level-meter frame, about every 80 ms: 48 bars (0–255), the RMS, the peak (0.0–1.0), and whether it's speech.
     LevelFrameMeasured {
         levels: Vec<u8>,
         level: f32,
         peak: f32,
+        speaking: bool,
+    },
+    /// A recording's capture source dropped (the other keeps recording) or came back.
+    RecordingSourceChanged {
+        meeting_id: String,
+        source: super::MeetingSource,
+        state: super::CaptureState,
     },
     /// The call offered by `CallDetected` (same `bundle_id`) ended, was muted or its snooze ran out.
     CallOfferWithdrawn {
@@ -665,7 +672,26 @@ impl From<core_events::Event> for Event {
             Core::RecordingStarted { meeting_id } => Self::RecordingStarted { meeting_id },
             Core::RecordingStopped { meeting_id } => Self::RecordingStopped { meeting_id },
             Core::RecordingPauseChanged { meeting_id, paused } => Self::RecordingPauseChanged { meeting_id, paused },
-            Core::LevelFrameMeasured { levels, level, peak } => Self::LevelFrameMeasured { levels, level, peak },
+            Core::LevelFrameMeasured {
+                levels,
+                level,
+                peak,
+                speaking,
+            } => Self::LevelFrameMeasured {
+                levels,
+                level,
+                peak,
+                speaking,
+            },
+            Core::RecordingSourceChanged {
+                meeting_id,
+                source,
+                state,
+            } => Self::RecordingSourceChanged {
+                meeting_id,
+                source: source.into(),
+                state: state.into(),
+            },
             Core::CallOfferWithdrawn { bundle_id } => Self::CallOfferWithdrawn { bundle_id },
             Core::LiveTextUpdated {
                 meeting_id,

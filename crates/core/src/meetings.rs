@@ -125,6 +125,12 @@ pub async fn set_meeting_status(
     .await
 }
 
+/// Saves why the meeting's recording stopped by itself.
+pub async fn save_stop_reason(store: &Store, id: MeetingId, reason: records::StopReason) -> Result<()> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| records::set_stop_reason(conn, &target, reason)).await
+}
+
 /// Saves a finished transcript; the meeting moves to `transcribed`.
 pub async fn save_transcript(store: &Store, input: TranscriptSaveInput) -> Result<()> {
     let id = input.meeting_id.clone();

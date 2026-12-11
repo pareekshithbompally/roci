@@ -5,8 +5,10 @@ import UI
 /// The transcript as Rust's turns, as Hex shows it: "Speaker · time" (a click plays from there) over the words, no box.
 struct TranscriptTab: View {
     let turns: [Turn]
-    /// While recording: each speaker's words still being revised, after the turns, faint.
+    /// While recording: each speaker's words still settling, after the turns; new ones fade in (`RevealFade`).
     var drafts: [SidePartial] = []
+    /// While recording: the newest turn's words fade in as they land.
+    var settlesNewest = false
     /// The turn the player is in, marked.
     let playing: Int?
     let canPlay: Bool
@@ -27,40 +29,74 @@ struct TranscriptTab: View {
                             .frame(maxWidth: .infinity)
                     }
                     turnView(
-                        turn, ranges: row.index < matches.count ? matches[row.index] : [],
-                        isPlaying: row.index == playing)
+                        speaker: turn.speaker, startMs: turn.startMs, isPlaying: row.index == playing
+                    ) {
+                        // While recording, the newest turn's words fade in as they land (a chunk's, a new speaker's).
+                        if settlesNewest && row.index == turns.count - 1 {
+                            SettlingText(text: turn.text)
+                        } else {
+                            HighlightedText(
+                                text: turn.text,
+                                ranges: row.index < matches.count ? matches[row.index].map(\.bytes) : [])
+                        }
+                    }
                 }
                 .padding(.bottom, Layout.turnGap)
             }
             ForEach(Array(drafts.enumerated()), id: \.offset) { _, draft in
-                turnView(Turn(speaker: draft.speaker, startMs: 0, text: draft.text), faint: true)
+                turnView(speaker: draft.speaker) { SettlingText(text: draft.text) }
                     .padding(.bottom, Layout.turnGap)
             }
         }
     }
 
-    /// A turn: its speaker (accent while playing) and time, then its words; `faint` ones are still being revised.
-    private func turnView(_ turn: Turn, ranges: [Client.TextRange] = [], isPlaying: Bool = false, faint: Bool = false)
-        -> some View
-    {
+    /// A turn: its speaker (accent while playing) and its time (none while settling), then its words.
+    private func turnView<Words: View>(
+        speaker: String?, startMs: Int? = nil, isPlaying: Bool = false, @ViewBuilder words: () -> Words
+    ) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
             HStack(spacing: Spacing.small) {
-                Text(turn.speaker ?? "")
+                Text(speaker ?? "")
                     .font(Typography.label)
                     .foregroundStyle(isPlaying ? Palette.accent : Palette.secondaryText)
-                if !faint {
-                    Button(MeetingCopy.time(turn.startMs)) { onPlay(turn.startMs) }
+                if let startMs {
+                    Button(MeetingCopy.time(startMs)) { onPlay(startMs) }
                         .buttonStyle(.link)
                         .font(Typography.figure)
                         .foregroundStyle(Palette.tertiaryText)
                         .disabled(!canPlay)
                 }
             }
-            HighlightedText(text: turn.text, ranges: ranges.map(\.bytes))
+            words()
                 .font(Typography.prose)
-                .foregroundStyle(faint ? Palette.tertiaryText : Palette.primaryText)
+                .foregroundStyle(Palette.primaryText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Words still settling, at full strength: those just arrived fade in through `RevealFade`, as a chat reply's do.
+private struct SettlingText: View {
+    let text: String
+    /// How many of the newest characters arrived last, and when; none once they have faded in.
+    @State private var arrived = (count: 0, at: Date.distantPast)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: arrived.count == 0 || reduceMotion)) { context in
+            let age = context.date.timeIntervalSince(arrived.at)
+            let fading = reduceMotion || age >= Motion.Reveal.fadeDuration ? 0 : arrived.count
+            Text(text).textRenderer(RevealFade(ages: Array(repeating: age, count: fading)))
+        }
+        // Its first words fade in as it appears; later only the words after what still reads the same.
+        .onAppear { arrived = (text.count, Date()) }
+        .onChange(of: text) { old, new in
+            arrived = (new.count - old.commonPrefix(with: new).count, Date())
+        }
+        .task(id: arrived.at) {
+            try? await Task.sleep(for: .seconds(Motion.Reveal.fadeDuration))
+            if !Task.isCancelled { arrived.count = 0 }
         }
     }
 }

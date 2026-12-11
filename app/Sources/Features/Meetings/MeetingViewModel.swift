@@ -21,6 +21,16 @@ public final class MeetingViewModel {
         case run, cancel, setUpAI
     }
 
+    /// What the page's body shows, the one value its crossfade follows (docs/UI.md §6-7).
+    public enum BodyStage: Equatable, Sendable {
+        case opening, transcribing, summarizing, content, empty
+        /// Recording live, before the first words; then the words.
+        case listening, live
+        /// Recording with no live transcript: written at Stop, or (`manual`) when Transcribe is chosen.
+        case notLive(manual: Bool)
+    }
+
+
     public let id: String
     private let client: any BackendClient
     public private(set) var detail: MeetingDetail?
@@ -66,10 +76,20 @@ public final class MeetingViewModel {
     public let playback = AudioPlayback()
     /// While this meeting records: the time recorded as of `since`, when it last ran on (nil while paused).
     public private(set) var recording: (recorded: Duration, since: Date?)?
-    /// The recording's level bars (0…1), while it records.
-    public private(set) var levels: [Float] = []
+    /// The live mic mark's bars (0…1), while it records.
+    private var levels: [Float] = []
+    /// When the voice was last heard, so the mic mark stays through a pause between words.
+    private var lastHeard: Date?
+    /// The voice was heard within `Motion.micMarkHold`: the mic mark shows.
+    private var isHearing = false
     /// The live transcript: its turns so far, the words still being revised, and why it stopped if it did.
     public private(set) var live = LiveDraft()
+    /// The capture sources that dropped and haven't come back, while it records.
+    private var droppedSources: [MeetingSource] = []
+    /// The recording check's question on the page (notifications off): minutes with nothing heard.
+    private var askingMinutes: Int?
+    /// Settings › General transcribes only when asked: a recording that isn't live waits for Transcribe.
+    private var transcribesManually = false
     /// The meeting's chat is open in the corner panel.
     private var isAsking = false
     private var listening: Task<Void, Never>?
@@ -137,8 +157,12 @@ public final class MeetingViewModel {
                     await self.refreshRecorder()
                 case .liveTextUpdated(let id, _, _) where id == self.id:
                     await self.refreshLive()
-                case .levelFrameMeasured(let levels, _, _) where self.recording != nil:
-                    self.levels = levels.map { Float($0) / Float(UInt8.max) }
+                case .levelFrameMeasured(let levels, _, _, let speaking) where self.recording != nil:
+                    self.hear(levels: levels, speaking: speaking)
+                case .recordingSourceChanged(let id, _, _) where id == self.id,
+                    .recordingCheck(let id, _) where id == self.id:
+                    // Rust keeps the notices; the event only says to read them again.
+                    await self.refreshNotices()
                 case .lagged:
                     await self.reload()
                     await self.refreshRecorder()
@@ -297,16 +321,95 @@ public final class MeetingViewModel {
 
     // MARK: Recording
 
-    /// The recorder's state for this meeting, and its live transcript while it records.
+    /// The recorder's state for this meeting and its live transcript, set together so no stage shows between them.
     func refreshRecorder() async {
         if case .recording(let id, let recorded, let paused, _)? = try? await client.getRecorderState(), id == self.id {
+            let draft = await client.getLiveDraft()
+            if recording == nil, let general = try? await client.getGeneral() {
+                transcribesManually = general.transcribe == .manual
+            }
+            if draft.meetingId == self.id { live = draft }
+            await refreshNotices()
             recording = (recorded, paused ? nil : Date())
-            await refreshLive()
         } else {
             recording = nil
             levels = []
+            lastHeard = nil
+            isHearing = false
+            droppedSources = []
+            askingMinutes = nil
         }
         if !tabs.contains(tab) { tab = .meeting }
+    }
+
+    /// A level frame: the mic mark's few bars, and whether the voice is heard (held through short pauses).
+    private func hear(levels frame: Data, speaking: Bool) {
+        let bars = frame.map { Float($0) / Float(UInt8.max) }
+        let size = max(bars.count / MeetingDock.micBars, 1)
+        levels = stride(from: 0, to: min(bars.count, size * MeetingDock.micBars), by: size).map { start in
+            let band = bars[start..<min(start + size, bars.count)]
+            return band.reduce(0, +) / Float(band.count)
+        }
+        let now = Date()
+        if speaking { lastHeard = now }
+        let hearing = lastHeard.map { now.timeIntervalSince($0) < Motion.micMarkHold } ?? false
+        if hearing != isHearing { isHearing = hearing }
+    }
+
+    /// Keep, on the page's recording check: answered in Rust, as the notification's Keep is; its event clears the notice.
+    public func keepRecording() {
+        client.answerRecordingCheck(keep: true)
+    }
+
+    /// The recording's notices as Rust keeps them, so a page opened at any time shows them.
+    private func refreshNotices() async {
+        let notices = await client.getRecordingNotices(meetingId: id)
+        droppedSources = notices.dropped
+        askingMinutes = notices.asking
+    }
+
+    // MARK: What the page shows
+
+    private var hasWords: Bool { !live.turns.isEmpty || !live.partial.isEmpty }
+
+    /// The body's stage: recording (listening, live or not live), Rust writing, the content, or nothing yet.
+    public var bodyStage: BodyStage {
+        guard let detail else { return .opening }
+        if recording != nil || detail.phase == .recording {
+            guard live.live else { return .notLive(manual: transcribesManually) }
+            return hasWords ? .live : .listening
+        }
+        if detail.summary == nil && detail.phase == .summarizing { return .summarizing }
+        if detail.summary != nil || detail.turnCount > 0 { return .content }
+        return detail.phase == .transcribing ? .transcribing : .empty
+    }
+
+    /// The recording's notes for the page, in order: the live transcript, dropped sources, the check; after, its stop.
+    public var notices: [MeetingNotice] {
+        guard recording != nil else {
+            guard case .silence(let minutes)? = detail?.stopReason, let phase = detail?.phase,
+                phase == .captured || phase == .transcribed
+            else { return [] }
+            return [.stoppedBySilence(minutes: minutes, phase: phase)]
+        }
+        let both = detail?.inputSource.flatMap(CaptureSource.init(rawValue:)) == .systemAndMicrophone
+        var notices: [MeetingNotice] = live.reason.isEmpty ? [] : [.liveStopped]
+        notices += droppedSources.map { .sourceDropped($0, othersRecording: both && droppedSources.count == 1) }
+        if let askingMinutes { notices.append(.stillRecording(minutes: askingMinutes)) }
+        return notices
+    }
+
+    /// The page's bottom: the recorder's pill, then the player once there is a whole recording, or the removed line.
+    public var dock: MeetingDock.State? {
+        if let recording {
+            let clock = MeetingDock.Clock(recorded: recording.recorded, since: recording.since)
+            return .recording(
+                clock: clock, isPaused: recording.since == nil, isLive: live.live, hasWords: hasWords,
+                levels: isHearing ? levels : [])
+        }
+        guard let detail, detail.phase != .recording else { return nil }
+        if detail.audioRemovedAt != nil { return .audioRemoved }
+        return detail.recordings.isEmpty ? nil : .playing(playback)
     }
 
     private func refreshLive() async {

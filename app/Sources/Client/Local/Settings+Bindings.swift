@@ -31,6 +31,9 @@ extension GeneralSettings {
             importsAtOnce: Int(value.importsAtOnce),
             maxImportsAtOnce: Int(value.maxImportsAtOnce),
             refineSearch: value.refineSearch,
+            silenceCheckMinutes: value.silenceCheckMinutes.map(Int.init),
+            silenceCheckOptions: value.silenceCheckOptions.map(Int.init),
+            silenceAnswerMinutes: Int(value.silenceAnswerMinutes),
             onboarded: value.onboarded
         )
     }
@@ -45,6 +48,7 @@ extension GeneralChange {
         case .setTranscribe(let when): .setTranscribe(when: when.bindings)
         case .setImportsAtOnce(let count): .setImportsAtOnce(count: UInt32(clamping: count))
         case .setRefineSearch(let on): .setRefineSearch(on: on)
+        case .setSilenceCheckMinutes(let minutes): .setSilenceCheckMinutes(minutes: minutes.map { UInt8(clamping: $0) })
         case .setOnboarded(let done): .setOnboarded(done: done)
         }
     }

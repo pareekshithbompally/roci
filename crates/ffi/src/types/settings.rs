@@ -42,7 +42,7 @@ impl From<Transcribe> for general::Transcribe {
 }
 
 /// Settings › General.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct GeneralSettings {
     pub hide_tool_calls: bool,
     pub show_model_avatars: bool,
@@ -53,6 +53,12 @@ pub struct GeneralSettings {
     /// The most `imports_at_once` may be.
     pub max_imports_at_once: u32,
     pub refine_search: bool,
+    /// Minutes with nothing heard before the recording check asks; None is Off.
+    pub silence_check_minutes: Option<u8>,
+    /// The minutes the recording check offers (Off is None, besides these).
+    pub silence_check_options: Vec<u8>,
+    /// Minutes the check waits for an answer before it stops the recording and saves it for later.
+    pub silence_answer_minutes: u8,
     /// The first-run setup was finished or skipped.
     pub onboarded: bool,
 }
@@ -67,6 +73,9 @@ impl From<general::GeneralSettings> for GeneralSettings {
             imports_at_once: settings.imports_at_once(),
             max_imports_at_once: general::MAX_IMPORTS_AT_ONCE,
             refine_search: settings.refine_search,
+            silence_check_minutes: settings.silence_check_minutes,
+            silence_check_options: general::SILENCE_CHECK_OPTIONS.to_vec(),
+            silence_answer_minutes: general::SILENCE_ANSWER_MINUTES,
             onboarded: settings.onboarded,
         }
     }
@@ -94,6 +103,10 @@ pub enum GeneralChange {
     SetRefineSearch {
         on: bool,
     },
+    /// One of the check's minutes options, or None for Off.
+    SetSilenceCheckMinutes {
+        minutes: Option<u8>,
+    },
     SetOnboarded {
         done: bool,
     },
@@ -108,6 +121,7 @@ impl From<GeneralChange> for general::GeneralChange {
             GeneralChange::SetTranscribe { when } => Self::SetTranscribe(when.into()),
             GeneralChange::SetImportsAtOnce { count } => Self::SetImportsAtOnce(count),
             GeneralChange::SetRefineSearch { on } => Self::SetRefineSearch(on),
+            GeneralChange::SetSilenceCheckMinutes { minutes } => Self::SetSilenceCheckMinutes(minutes),
             GeneralChange::SetOnboarded { done } => Self::SetOnboarded(done),
         }
     }
@@ -832,6 +846,7 @@ pub enum SettingKey {
     StorageRetention,
     Onboarding,
     Haptics,
+    SilenceCheckMinutes,
 }
 
 impl From<roci_core::settings::SettingKey> for SettingKey {
@@ -871,6 +886,7 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
             K::StorageRetention => Self::StorageRetention,
             K::Onboarding => Self::Onboarding,
             K::Haptics => Self::Haptics,
+            K::SilenceCheckMinutes => Self::SilenceCheckMinutes,
         }
     }
 }

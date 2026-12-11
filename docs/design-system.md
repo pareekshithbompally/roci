@@ -110,14 +110,16 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `CheckCircle` | A to-do's tick, as Reminders draws it: an open circle, filled copper with a check once done |
 | `ActionRole`, `.action(_:)` | An action button's prominence, one rule app-wide: one `.primary` per surface (filled copper), others `.secondary` (bordered), `.destructive` (filled red); always regular size — `small` is for dense lists only |
 | `PermissionAction` | Where a macOS permission stands, one rule everywhere: not yet asked → **Allow** (macOS's own prompt; macOS lists an app in Privacy only once it asked); denied → **Open System Settings** at its pane; read again when the app comes forward. System audio asks through capture's process tap |
-| `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one action as `.action(.primary)` (so its ground shows on the tint); its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
+| `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one action as `.action(.primary)` and optionally a second as `.action(.secondary)` (Keep and Stop) (so its ground shows on the tint); its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
 | `SectionHeading` | A content section's heading: an SF Symbol and the title in `section` type, secondary, with its count after it in tertiary; never coloured |
 | `pageColumn()` | Centres content in the page column (680) with the page's gutter: every part of an item page, its bars' controls too |
 | `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
 | `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
 | `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens), in its own scroll at the window's edge with the text in the page column, so a long file lays out only what shows: a Markdown document in Knowledge |
-| `AudioPlayerBar`, `AudioPlayback` | The page's player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×); centred in the page column (`pageColumn()`) on the `raised` bar with a top hairline; it stops at the end and when the page is left |
-| `RecorderBar` | Recording, in the same slot as the player: red dot, clock (paused time not counted), level meter, Pause or Resume (`.action(.secondary)`, ⏸/▶︎), Stop (`.action(.destructive)`, ■), ⋯ with Save for Later (also Stop's context menu); regular size |
+| `MeetingDock`, `AudioPlayback` | A meeting page's bottom: one Liquid Glass capsule (`glassEffect` in a `GlassEffectContainer`, one `glassEffectID`), floating and centred above the bottom edge, never edge to edge. `.recording(clock, isPaused, isLive, hasWords, levels)` is a small pill: the red dot, the clock (paused time not counted), the live mic mark (`LevelMeter`'s three red bars, only while words are written live and the voice is heard; still under Reduce Motion), Pause or Resume (`.action(.secondary)`), Stop (`.action(.destructive)`), ⋯ with Save for Later (also Stop's context menu); no level meter. `.playing(AudioPlayback)` is the player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×), capped at the page column; it stops at the end and when the page is left. `.audioRemoved` is a quiet line. Stop morphs the pill into the player (`Motion.standard`); notices never sit on it. Spec `docs/plans/recording-ux.md` |
+| `followsEnd(_:newest:)` (`FollowsEnd`) | The one at-end owner of a scroll view (chat, a live transcript): keeps to the newest content as `newest` changes unless the reader scrolled up, and shows the ↓ button (`RoundButton` `.overlay`, fading on `Motion.quick`) until the end is back in view |
+| `symbolActivity(_:)` (`SymbolActivity`) | What a symbol does while its work runs, with SF Symbols' own effects: `.pulse` (the sidebar's recording mark; the dock's dot stays still), `.variableColor` (listening, transcribing, summarizing), `.none`; held still under Reduce Motion |
+| `EmptyState` | The system's empty view centred on the page: a symbol (its `tint`, secondary by default; red for a recording, `Palette.recording`), a title, one line, an optional action |
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
 | `SearchList` | A sheet's searchable list: `SearchField` over a fixed-height card of rows with dividers, a note when none match, a spinner while loading. Add Models and a set's Choose a Model sheet |
 | `ExpandableText` | Long text shown to `Layout.collapsedLines` (6) lines; below it Show more ⌄ (callout, secondary), unfolding in place; Show less ⌃ folds it back. Only when the clamp hides text. The sent-message bubble; any long text block reuses it |
@@ -151,8 +153,23 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
 - **Sidebar:** header row (mark sm, name in body semibold, new-chat icon button); Search row with ⌘K caps; destinations
   as `Row`s; "Recents" label; recents as `Row`s, each with its kind's symbol from `SessionSymbol` (chat `bubble.left`,
-  meeting `waveform`; the one source for every list), a meeting's phase symbol while it works, a red mark when it failed. Settings `Row` sits in a footer on the
-  `sidebar` ground below the list; the list ends above it, so nothing scrolls under it. Ground `sidebar`, no system tint.
+  meeting `waveform`; the one source for every list), a meeting its phase's mark (the state-mark table below). Settings
+  `Row` sits in a footer on the `sidebar` ground below the list; the list ends above it, so nothing scrolls under it.
+  Ground `sidebar`, no system tint.
+- **State marks:** one mark per meeting phase, the same in the sidebar and on the meeting page, from
+  `MeetingPhase+Presentation` (the one owner; symbol, tint, `symbolActivity`, words). Red only for recording and
+  failure; activity only while work runs; under Reduce Motion every effect holds still. Paused is not a phase: it shows
+  only on the page's pill, and the sidebar keeps Recording.
+
+  | Phase | Symbol | Colour | Activity | Words |
+  |---|---|---|---|---|
+  | Recording | `record.circle.fill` | `Palette.recording` | `pulse` | Recording |
+  | Transcribing | `text.bubble` | accent | `variableColor` | Transcribing |
+  | Summarizing | `sparkles` | accent | `variableColor` | Summarizing |
+  | Not transcribed (`captured`) | `waveform` | secondary | none | Not transcribed (a normal state, no ⚠) |
+  | Not summarized (`transcribed`) | `doc.text` | secondary | none | Not summarized |
+  | Ready | the kind's own (`waveform`) | secondary | none | — |
+  | Failed | `exclamationmark.triangle` | `Palette.failure` | none | Couldn't record / transcribe / summarize |
 - **Settings:** in the main window. The sidebar swaps to Back to App (Esc) and the panes in their groups (AI, Data,
   App) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
@@ -233,14 +250,22 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       Next steps, Your notes, filled in); **Chapters**: start (plays from there), title, one line; **Transcript**: per
       turn "Speaker · time" (time plays from there; the playing speaker in the accent) over its words, a pause as a
       centred caption. ⌘F's matches marked with `HighlightedText`, the current one scrolled to.
-    - While recording, the first tab is the live transcript (each side's words still being revised, faint).
+    - While recording (spec `docs/plans/recording-ux.md`, mock `recording-ux-mock.html`), the first tab's body is one of:
+      **Listening…** (`EmptyState` with the waveform's variable-colour effect) until the first words; the live
+      transcript, following its newest line (`followsEnd`), each side's words still settling at full strength with the
+      newest fading in (`RevealFade`); or, with no live transcript (After, Manual, or no model), the red recording
+      symbol, "Recording" and "The transcript is written when you stop" (Manual: "…when you choose Transcribe"). The
+      stage comes from Rust's `LiveDraft.live`, crossfading once per stage. Notices above it, in the page, crossfading
+      in once: live transcript unavailable, a source stopped (gone once it's back), and the recording check when
+      notifications are off ("Still recording?", Keep and Stop). After a stop by the check, "Stopped after N minutes
+      with nothing heard" takes the phase notice's place, with its Run action (Rust's saved stop reason).
     - Notes: the `NotesEditor`, growing in the frame; its text on the column's edges.
     - To-dos: the To-dos screen's own list (`ColumnList` + `TodoList`: To-do, Due, Owner, Reminder, its groups, the
       whole width), filtered to the meeting: what the summary found and what was added here.
     - Empty tabs: the system's empty view centred, under the notice.
-    - Bottom: `RecorderBar` while recording, else `AudioPlayerBar`, else (audio removed) a quiet centred line. Stop
-      crossfades the bar alone (recorder → player) and the body once per phase (docs/UI.md §6–7, `docs/plans/page-skeleton.md`
-      §4); nothing slides or springs; the player gets the file only once it is whole.
+    - Bottom: `MeetingDock`: the glass pill while recording, the player once the file is whole, else (audio removed) a
+      quiet centred line. Stop morphs the pill into the player and crossfades the body once per phase
+      (docs/UI.md §6–7); the player gets the file only once it is whole.
     - ＋ (floating, above the bar): a menu of Ask (the meeting's chat in the corner panel) and New To-do (the to-do
       form, filed under the meeting).
   - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its

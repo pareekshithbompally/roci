@@ -16,6 +16,8 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
     public var updatedAt: Date
     public var categories: [String]
     public var audioRemovedAt: Date?
+    /// Why its recording stopped by itself, when it did.
+    public var stopReason: StopReason?
     /// The transcript's first turns; the rest: `getMeetingTurns`.
     public var turns: [Turn]
     /// How many turns the transcript has in all.
@@ -37,6 +39,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         updatedAt: Date,
         categories: [String],
         audioRemovedAt: Date? = nil,
+        stopReason: StopReason? = nil,
         turns: [Turn] = [],
         turnCount: Int? = nil,
         summary: MeetingSummary? = nil,
@@ -55,6 +58,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         self.updatedAt = updatedAt
         self.categories = categories
         self.audioRemovedAt = audioRemovedAt
+        self.stopReason = stopReason
         self.turns = turns
         self.turnCount = turnCount ?? turns.count
         self.summary = summary

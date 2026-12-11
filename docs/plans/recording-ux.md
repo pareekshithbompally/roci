@@ -1,6 +1,6 @@
 # Recording: clear states, focused page, reliable feedback (increment 2)
 
-Status: **mock approved by the owner on 2026-12-11; spec audited for consistency; on hold until the owner's go**
+Status: **mock approved by the owner on 2026-12-11; the owner's go given; implemented 2026-12-11 (no app build yet)**
 (mock: `recording-ux-mock.html`). It runs after `detail-paging.md` lands (it touches the same
 `MeetingView` and `TranscriptTab`). Rules: `docs/UI.md` (§5 state colours, §6 states, §7 motion) and
 `docs/conventions.md`.

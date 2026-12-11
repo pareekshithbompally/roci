@@ -151,6 +151,11 @@ impl Engine {
         )
     }
 
+    /// Loads the model at `path` if another (or none) is warm, so the next run finds it ready.
+    pub(super) fn warm(&self, id: &'static str, path: &Path) -> Result<()> {
+        self.with_loaded(id, path, |_| Ok(()))
+    }
+
     /// Transcribes 16 kHz mono samples with the model at `path`, holding the engine and the GPU one window at a time, so a
     /// meeting's live chunks get in between the windows of a long file (always engine, then GPU: dictation holds both that
     /// way). Mac: memory is the system's to manage (no per-app limit), so the model just loads.

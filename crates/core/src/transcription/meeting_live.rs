@@ -372,12 +372,10 @@ impl MeetingLive {
 
     /// One chunk through the one transcription entry, joined into its side's transcript.
     async fn transcribe_chunk(&self, session: &Arc<Session>, transcriber: &dyn ChunkTranscriber, chunk: LiveChunk) {
+        let (source, span) = (chunk.source, to_span(&chunk));
+        // The chunk's audio moves to the transcriber; only its source and span stay.
         let result = transcriber
-            .transcribe_chunk(
-                chunk.samples.clone(),
-                session.meeting_id.clone(),
-                session.cancel.clone(),
-            )
+            .transcribe_chunk(chunk.samples, session.meeting_id.clone(), session.cancel.clone())
             .await;
         match result {
             Ok(result) => {
@@ -386,20 +384,16 @@ impl MeetingLive {
                 }
                 {
                     let mut state = session.state.lock();
-                    let index = match state.tracks.iter().position(|t| t.source == chunk.source) {
+                    let index = match state.tracks.iter().position(|t| t.source == source) {
                         Some(index) => index,
                         None => {
-                            let kept: Vec<LiveEntry> = state
-                                .entries
-                                .iter()
-                                .filter(|e| e.source == chunk.source)
-                                .cloned()
-                                .collect();
-                            state.tracks.push(TrackTranscript::new(chunk.source, kept));
+                            let kept: Vec<LiveEntry> =
+                                state.entries.iter().filter(|e| e.source == source).cloned().collect();
+                            state.tracks.push(TrackTranscript::new(source, kept));
                             state.tracks.len() - 1
                         }
                     };
-                    accept_chunk(&mut state.tracks[index], to_span(&chunk), &result);
+                    accept_chunk(&mut state.tracks[index], span, &result);
                     let track = state.tracks[index].clone();
                     show_track(&mut state, &track);
                 }
@@ -651,6 +645,12 @@ impl MeetingLive {
         } else {
             Vec::new()
         }
+    }
+
+    /// Whether `meeting_id` is being recorded with an in-call transcript now; reads no text.
+    pub fn is_recording(&self, meeting_id: &str) -> bool {
+        let draft = self.inner.draft.lock();
+        draft.live && draft.meeting_id.as_deref() == Some(meeting_id)
     }
 
     /// The transcript so far of the meeting being recorded now, as a model reads it (`chars`: only its newest part); None

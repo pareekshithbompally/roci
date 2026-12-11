@@ -5,7 +5,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 23;
+pub const SCHEMA_VERSION: u32 = 24;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -45,11 +45,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v22 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v23 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=22 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=23 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -148,7 +148,25 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 21 {
         upgrade_to_v22(conn)?;
     }
-    upgrade_to_v23(conn)
+    if version <= 22 {
+        upgrade_to_v23(conn)?;
+    }
+    upgrade_to_v24(conn)
+}
+
+/// v23 → v24: a meeting keeps why its recording stopped by itself (the recording check).
+fn upgrade_to_v24(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v24: {}", e)))?;
+    if !has_column(&tx, "meetings", "stop_reason")? {
+        tx.execute_batch("ALTER TABLE meetings ADD COLUMN stop_reason TEXT;")
+            .map_err(|e| Error::Database(format!("v24 stop_reason: {}", e)))?;
+    }
+    write_schema_version(&tx, 24)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v24: {}", e)))?;
+    tracing::info!("Schema v23→v24 (a meeting's stop reason)");
+    Ok(())
 }
 
 /// v22 → v23: picture pieces skip the keyword index, vectors gain `picture`, and an existing user skips first-run setup.
@@ -718,6 +736,7 @@ fn create_baseline(conn: &Connection) -> Result<()> {
             title_source          TEXT    NOT NULL DEFAULT 'default' CHECK(title_source IN ('default','calendar','user','ai')),
             step_attempts         INTEGER NOT NULL DEFAULT 0,
             audio_removed_at      INTEGER,
+            stop_reason           TEXT,
             calendar_event_id     TEXT,
             calendar_meta         TEXT,
             created_at            INTEGER NOT NULL,

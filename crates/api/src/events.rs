@@ -28,8 +28,8 @@ pub enum ApiEvent {
     },
     /// A detected call's Record was pressed and no calendar meeting matches it: the app records it under `title`.
     CallRecordRequested { title: String },
-    /// The hourly check went unanswered or was answered Stop: the app stops the recording.
-    RecordingStopRequested,
+    /// The recording check asked in the app (notifications off): `minutes` with nothing heard, or withdrawn (None).
+    RecordingCheck { meeting_id: String, asking: Option<u8> },
     /// The Hex row's state changed (the watcher, a catch-up): read `get_hex_sync` again.
     HexSyncChanged,
 }

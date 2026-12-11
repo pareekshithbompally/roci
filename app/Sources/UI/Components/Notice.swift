@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A page's callout about where something stands: symbol or spinner, title, a line, one action, on its tone's tint.
+/// A page's callout about where something stands: symbol or spinner, title, a line, its actions, on its tone's tint.
 public struct Notice: View {
     private let title: String
     private let message: String?
@@ -8,10 +8,12 @@ public struct Notice: View {
     private let tone: StatusBadge.Tone
     private let isWorking: Bool
     private let action: PageAction?
+    private let secondaryAction: PageAction?
 
+    /// `secondaryAction`: a second choice before `action` (the recording check's Stop beside Keep).
     public init(
         _ title: String, message: String? = nil, systemImage: String, tone: StatusBadge.Tone = .neutral,
-        isWorking: Bool = false, action: PageAction? = nil
+        isWorking: Bool = false, action: PageAction? = nil, secondaryAction: PageAction? = nil
     ) {
         self.title = title
         self.message = message
@@ -19,6 +21,7 @@ public struct Notice: View {
         self.tone = tone
         self.isWorking = isWorking
         self.action = action
+        self.secondaryAction = secondaryAction
     }
 
     public var body: some View {
@@ -38,6 +41,10 @@ public struct Notice: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let secondaryAction {
+                Button(action: secondaryAction.action) { Text(secondaryAction.title) }
+                    .action(.secondary)
+            }
             if let action {
                 Button(action: action.action) { Text(action.title) }
                     .action(.primary)

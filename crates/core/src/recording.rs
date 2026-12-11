@@ -37,6 +37,7 @@ use parking_lot::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
 
+pub use capture::CaptureState;
 pub use echo::Signal;
 pub use live::{LiveAudioSender, LiveChunk, get_echo_signals};
 pub use mic_holder::MicHolder;
@@ -264,6 +265,7 @@ fn start_capture(
     tracing::info!(output = %output.display(), "audio capture starting");
     let started = open_session().and_then(|()| {
         Recorder::start(
+            meeting_id.as_str(),
             options.source.to_sources(),
             output,
             store.events().clone(),

@@ -651,6 +651,11 @@ public final class MockClient: BackendClient {
 
     public func getLiveDraft() async -> LiveDraft { store.withLock { $0.liveDraft } }
 
+    /// The mock records with no dropped source and no question.
+    public func getRecordingNotices(meetingId: String) async -> RecordingNotices { RecordingNotices() }
+
+    public func answerRecordingCheck(keep: Bool) {}
+
     public func recoverMeetings() async throws -> [String] {
         try enter()
         return []
@@ -1495,6 +1500,9 @@ public final class MockClient: BackendClient {
             case .setRefineSearch(let on):
                 state.general.refineSearch = on
                 return .refineSearch
+            case .setSilenceCheckMinutes(let minutes):
+                state.general.silenceCheckMinutes = minutes
+                return .silenceCheckMinutes
             case .setOnboarded(let done):
                 state.general.onboarded = done
                 return .onboarding

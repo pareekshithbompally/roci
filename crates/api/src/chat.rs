@@ -812,7 +812,7 @@ impl Backend {
         let live = &self.inner.meeting_live;
         let mut ids: Vec<String> = input.mentioned_meeting_ids.clone();
         if let Some(own) = &chat.meeting_id
-            && live.get_running_transcript(own, None).is_some()
+            && live.is_recording(own)
             && !ids.contains(own)
         {
             ids.push(own.clone());

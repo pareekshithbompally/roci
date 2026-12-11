@@ -96,9 +96,10 @@ pub(super) struct Recorder {
 }
 
 impl Recorder {
-    /// Starts capturing `sources` into tracks beside `output`, which `stop` writes. Level frames go out on `events`;
-    /// live chunks (frames when `live_streaming`) on `live`.
+    /// Starts capturing `sources` into tracks beside `output`, which `stop` writes. Level frames and sources dropping or
+    /// returning go out on `events`; live chunks (frames when `live_streaming`) on `live`.
     pub(super) fn start(
+        meeting_id: &str,
         sources: Sources,
         output: PathBuf,
         events: Events,
@@ -112,7 +113,7 @@ impl Recorder {
         let pause = Arc::new(Pause::default());
         let writer_dir = directory.clone();
         let writer_pause = pause.clone();
-        let mut meter = LevelMeter::new(events);
+        let mut meter = LevelMeter::new(events.clone());
         // The in-call transcript hears what is written: each packet also feeds its live chunks.
         let mut live = LiveChunker::new(live, live_streaming);
         let writer = thread::Builder::new()
@@ -132,6 +133,8 @@ impl Recorder {
             sender: sender.clone(),
             drops: drops.clone(),
             clock: capture_clock,
+            events: events.clone(),
+            meeting_id: meeting_id.to_string(),
         };
         // Each source recovers on its own, so losing system audio never stops the microphone.
         let microphone_capture = sources

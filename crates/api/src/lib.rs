@@ -95,6 +95,7 @@ pub use providers::{
     ServerAppOption,
 };
 pub use recording::RecordInput;
+pub use recording_check::RecordingNotices;
 pub use sessions::SessionItem;
 pub use settings::{
     DefaultSetReview, DefaultSetRow, JobChoice, JobOption, JobReview, NotificationKindOffer, NotificationSettings,
@@ -220,6 +221,8 @@ pub(crate) struct Inner {
     pub(crate) mcp: mcp::McpParts,
     /// Imported meetings waiting for and running their pipeline (Settings › General › Imports).
     pub(crate) imports: ImportQueue,
+    /// The recording's notices now (its dropped sources, the in-app question), kept by the recording check.
+    pub(crate) recording_notices: recording_check::NoticeState,
     /// Calendar meeting reminders, while there is a calendar to read: held so they run as long as the backend.
     #[expect(dead_code, reason = "held only to keep the reminders running")]
     pub(crate) meeting_reminders: Option<Arc<meeting_reminders::MeetingReminders>>,
@@ -332,7 +335,6 @@ impl Backend {
                 &app_name,
             );
         }
-        recording_check::follow_recording_checks(&store, &notifications, &own_events);
         let todo_reminders = Arc::new(meetings::TodoReminders {
             store: store.clone(),
             notifications: notifications.clone(),
@@ -381,9 +383,11 @@ impl Backend {
                 mcp,
                 imports,
                 meeting_reminders,
+                recording_notices: recording_check::NoticeState::default(),
             }),
         };
         hex::follow_hex(&backend);
+        recording_check::follow_recording_check(&backend);
         Ok(backend)
     }
 
