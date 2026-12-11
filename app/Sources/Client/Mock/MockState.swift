@@ -7,6 +7,8 @@ public struct MockState: Sendable {
         callDetection: true, llamaServer: true, localEmbeddingModel: true, systemAudio: true, mcp: true)
     public var meetings: [String: MeetingDetail] = [:]
     public var chats: [String: Chat] = [:]
+    /// Each chat's messages, in order (a message's index is its `seq`), by chat id.
+    public var chatMessages: [String: [ChatMessage]] = [:]
     public var todos: [String: TodoItem] = [:]
     public var memories: [String: Memory] = [:]
     public var memoryEntities: [MemoryEntity] = []

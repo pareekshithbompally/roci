@@ -59,7 +59,9 @@ import UI
         await model.start()
         await send("hi", on: model)
         let shown = try! #require(model.turns.last)
-        let saved = try! await client.getChat(id: try! #require(model.sessionId)).messages.last
+        let saved = try! await client.getChatMessages(
+            id: try! #require(model.sessionId), beforeSeq: nil, limit: Paging.pageSize
+        ).messages.last
         #expect(shown.messageId == saved?.id)
         #expect(shown.text == saved?.text)
         await model.load(try! #require(model.sessionId))

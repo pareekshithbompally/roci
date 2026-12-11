@@ -68,6 +68,12 @@ public final class KnowledgeViewModel {
     /// The count is the hits read so far, more still to come.
     public var countIsPartial: Bool { isSearching && found.hasMore }
 
+    /// Memory pressure: each list cut back to its first page.
+    func trimToFirstPage() {
+        listed.trimToFirstPage()
+        found.trimToFirstPage()
+    }
+
     /// Where the list stands: loading, nothing kept yet, nothing matching, or its rows.
     public var phase: ListPhase { isSearching ? found.phase(matching: true) : listed.phase(matching: show != .all) }
     public var paging: Paging { isSearching ? found.paging(matching: true) : listed.paging(matching: show != .all) }

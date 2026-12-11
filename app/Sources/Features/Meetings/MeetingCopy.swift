@@ -15,6 +15,7 @@ enum MeetingCopy {
     static let meeting = String(localized: "Meeting")
     static let chapters = String(localized: "Chapters")
     static let find = String(localized: "Find in Meeting")
+    static let turnsFailed = String(localized: "The rest of the transcript couldn't load.")
     static let findNext = String(localized: "Find Next")
     static let findPrevious = String(localized: "Find Previous")
     static func matches(_ current: Int?, of count: Int) -> String {

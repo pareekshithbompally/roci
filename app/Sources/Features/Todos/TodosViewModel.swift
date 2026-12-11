@@ -80,6 +80,17 @@ public final class TodosViewModel {
     public var openCount: Int { list.summary?.open ?? 0 }
     public var doneCount: Int { list.summary?.done ?? 0 }
 
+    /// Stops following the backend's changes (its meeting page released).
+    func stop() {
+        listening?.cancel()
+        listening = nil
+    }
+
+    /// Memory pressure: the list cut back to its first page.
+    func trimToFirstPage() {
+        list.trimToFirstPage()
+    }
+
     /// The rows under their sections, in Rust's section order.
     public var groups: [Group] {
         let bySection = Dictionary(grouping: items, by: \.section)

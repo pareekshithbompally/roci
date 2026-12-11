@@ -65,6 +65,12 @@ public final class GalleryViewModel {
     public var phase: ListPhase { shown.phase() }
     public var paging: Paging { shown.paging() }
 
+    /// Memory pressure: each folder cut back to its first page.
+    func trimToFirstPage() {
+        images.trimToFirstPage()
+        audio.trimToFirstPage()
+    }
+
     public func item(id: String) -> GalleryItem? { items.first { $0.id == id } }
 
     /// The item at app path `path`: a loaded one, or one looked up for a page (an image a chat shows).

@@ -146,11 +146,12 @@ public final class MockClient: BackendClient {
     /// The chat cut back before its last question, then that question asked again, as the backend answers it in place.
     public func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply {
         let question = store.withLock { state -> ChatMessage? in
-            guard var chat = state.chats[sessionId], let asked = chat.messages.lastIndex(where: { $0.role == "user" })
+            guard var messages = state.chatMessages[sessionId],
+                let asked = messages.lastIndex(where: { $0.role == "user" })
             else { return nil }
-            let question = chat.messages[asked]
-            chat.messages.removeSubrange(asked...)
-            state.chats[sessionId] = chat
+            let question = messages[asked]
+            messages.removeSubrange(asked...)
+            state.chatMessages[sessionId] = messages
             return question
         }
         guard let question else { throw ClientError(code: .invalidInput, detail: "no question to answer again") }
@@ -192,9 +193,8 @@ public final class MockClient: BackendClient {
             var chat =
                 state.chats[sessionId]
                 ?? Chat(
-                    id: sessionId, title: String(input.text.prefix(40)), meetingId: input.meetingId, lastMessageAt: now,
-                    messages: [])
-            chat.messages += [question, reply]
+                    id: sessionId, title: String(input.text.prefix(40)), meetingId: input.meetingId, lastMessageAt: now)
+            state.chatMessages[sessionId, default: []] += [question, reply]
             chat.lastMessageAt = now
             state.chats[sessionId] = chat
         }
@@ -237,8 +237,8 @@ public final class MockClient: BackendClient {
     /// Saves a reply in place of the one with its id.
     private func saveReply(_ reply: ChatMessage, in sessionId: String) {
         store.withLock { state in
-            guard let index = state.chats[sessionId]?.messages.firstIndex(where: { $0.id == reply.id }) else { return }
-            state.chats[sessionId]?.messages[index] = reply
+            guard let index = state.chatMessages[sessionId]?.firstIndex(where: { $0.id == reply.id }) else { return }
+            state.chatMessages[sessionId]?[index] = reply
         }
     }
 
@@ -250,7 +250,7 @@ public final class MockClient: BackendClient {
         try enter()
         let all = store.withLock { state -> [SessionItem] in
             let meetings = state.meetings.values.map { SessionItem.meeting($0.row) }
-            let chats = state.chats.values.map { SessionItem.chat($0.summary) }
+            let chats = state.chats.values.map { SessionItem.chat(Self.summary($0, in: state)) }
             return meetings + chats
         }
         let words = filter.words?.map { $0.lowercased() } ?? []
@@ -275,7 +275,7 @@ public final class MockClient: BackendClient {
             ids.compactMap { id in
                 switch kind {
                 case .meeting: state.meetings[id].map { .meeting($0.row) }
-                case .chat: state.chats[id].map { .chat($0.summary) }
+                case .chat: state.chats[id].map { .chat(Self.summary($0, in: state)) }
                 case .file, .dictation: nil
                 }
             }
@@ -297,7 +297,8 @@ public final class MockClient: BackendClient {
             }
                 + state.chats.values.map {
                     MockSearch.Source(
-                        kind: .chat, id: $0.id, title: $0.title, text: $0.messages.map(\.text).joined(separator: " "),
+                        kind: .chat, id: $0.id, title: $0.title,
+                        text: (state.chatMessages[$0.id] ?? []).map(\.text).joined(separator: " "),
                         at: $0.lastMessageAt)
                 }
                 + state.dictations.values.map {
@@ -316,7 +317,7 @@ public final class MockClient: BackendClient {
         guard var chat = store.withLock({ $0.chats[id] }) else { throw notFound("chat") }
         // The backend's rule: the model of the first reply that didn't fail.
         chat.model =
-            chat.messages.lazy.compactMap { message -> ModelRef? in
+            (store.withLock { $0.chatMessages[id] } ?? []).lazy.compactMap { message -> ModelRef? in
                 guard !message.isUser, message.error == nil, let provider = message.provider, let model = message.model
                 else { return nil }
                 return ModelRef(provider: provider, model: model)
@@ -324,16 +325,31 @@ public final class MockClient: BackendClient {
         return chat
     }
 
+    /// The backend's paging: up to `limit` messages before `beforeSeq` (the latest when nil), oldest first.
+    public func getChatMessages(id: String, beforeSeq: Int64?, limit: Int) async throws -> ChatMessagePage {
+        try enter()
+        let messages = store.withLock { $0.chatMessages[id] } ?? []
+        let end = beforeSeq.map { min(max(Int($0), 0), messages.count) } ?? messages.count
+        let start = max(end - limit, 0)
+        return ChatMessagePage(
+            messages: Array(messages[start..<end]), oldestSeq: start < end ? Int64(start) : nil, hasOlder: start > 0)
+    }
+
+    /// The list row of `chat`, with its message count.
+    private static func summary(_ chat: Chat, in state: MockState) -> ChatSummary {
+        chat.summary(messageCount: state.chatMessages[chat.id]?.count ?? 0)
+    }
+
     public func saveChat(_ input: ChatSaveInput) async throws {
         try enter()
         store.withLock { state in
             state.chats[input.id] = Chat(
-                id: input.id, title: input.title, meetingId: input.meetingId, lastMessageAt: input.lastMessageAt,
-                messages: input.messages.map { message in
-                    ChatMessage(
-                        id: message.id, role: message.role, text: message.text, provider: message.provider,
-                        model: message.model, createdAt: message.createdAt)
-                })
+                id: input.id, title: input.title, meetingId: input.meetingId, lastMessageAt: input.lastMessageAt)
+            state.chatMessages[input.id] = input.messages.map { message in
+                ChatMessage(
+                    id: message.id, role: message.role, text: message.text, provider: message.provider,
+                    model: message.model, createdAt: message.createdAt)
+            }
         }
         send(.chatSaved(sessionId: input.id))
     }
@@ -349,16 +365,36 @@ public final class MockClient: BackendClient {
 
     public func deleteChat(id: String) async throws {
         try enter()
-        _ = store.withLock { $0.chats.removeValue(forKey: id) }
+        store.withLock { state in
+            state.chats[id] = nil
+            state.chatMessages[id] = nil
+        }
         send(.chatDeleted(sessionId: id))
     }
 
     // MARK: Meetings
 
-    public func getMeeting(id: String) async throws -> MeetingDetail {
-        try enter()
+    /// The turns a meeting's detail carries, as the backend's (`FIRST_TURNS`).
+    static let firstTurns = 100
+
+    /// The meeting as held, every turn in it.
+    private func storedMeeting(id: String) throws -> MeetingDetail {
         guard let meeting = store.withLock({ $0.meetings[id] }) else { throw notFound("meeting") }
         return meeting
+    }
+
+    public func getMeeting(id: String) async throws -> MeetingDetail {
+        try enter()
+        var meeting = try storedMeeting(id: id)
+        meeting.turnCount = meeting.turns.count
+        meeting.turns = Array(meeting.turns.prefix(Self.firstTurns))
+        return meeting
+    }
+
+    public func getMeetingTurns(id: String, from: Int, limit: Int) async throws -> MeetingTurns {
+        try enter()
+        let turns = try storedMeeting(id: id).turns
+        return MeetingTurns(turns: Array(turns.dropFirst(from).prefix(limit)), total: turns.count)
     }
 
     public func listExistingMeetings(ids: [String]) async throws -> [String] {
@@ -803,7 +839,8 @@ public final class MockClient: BackendClient {
         let needle = query.lowercased()
         return store.withLock { state in
             state.chats.values.compactMap { chat -> ChatHit? in
-                guard let message = chat.messages.first(where: { $0.text.lowercased().contains(needle) }) else {
+                let messages = state.chatMessages[chat.id] ?? []
+                guard let message = messages.first(where: { $0.text.lowercased().contains(needle) }) else {
                     return nil
                 }
                 return ChatHit(
@@ -1576,7 +1613,7 @@ public final class MockClient: BackendClient {
 
     /// The mock's find: each turn holding the query, any case, as one range over its first occurrence.
     public func findInMeeting(id: String, query: String) async throws -> MeetingMatches {
-        let meeting = try await getMeeting(id: id)
+        let meeting = try storedMeeting(id: id)
         let turns = meeting.turns.map { turn -> [TextRange] in
             guard !query.isEmpty, let range = turn.text.range(of: query, options: .caseInsensitive) else { return [] }
             let start = turn.text.utf8.distance(from: turn.text.startIndex, to: range.lowerBound)
@@ -1588,7 +1625,7 @@ public final class MockClient: BackendClient {
     /// The mock's export: the meeting's title and transcript text, whatever the format.
     public func exportMeeting(id: String, format: MeetingExport.Format, part: MeetingExport.Part) async throws -> String
     {
-        let meeting = try await getMeeting(id: id)
+        let meeting = try storedMeeting(id: id)
         return ([meeting.title] + meeting.turns.map(\.text)).joined(separator: "\n\n")
     }
 

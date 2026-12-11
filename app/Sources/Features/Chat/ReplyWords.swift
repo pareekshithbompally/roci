@@ -25,6 +25,7 @@ enum ReplyWords {
     }
 
     /// The answer's Save to Knowledge button, by how its save went, and a saved answer's title when it has no words.
+    static let olderFailed = String(localized: "Earlier messages couldn't load.")
     static let saveToKnowledge = String(localized: "Save to Knowledge")
     static let savedToKnowledge = String(localized: "Saved to Knowledge")
     static let saveFailed = String(localized: "Couldn’t save it to Knowledge. Try again.")
@@ -46,7 +47,7 @@ enum ReplyWords {
     static func recoveryTitle(_ recovery: Recovery) -> String? {
         switch recovery {
         case .openSettings: String(localized: "Open Settings")
-        case .retry: String(localized: "Try Again")
+        case .retry: SharedCopy.tryAgain
         case .none, .downloadAgain, .allowKeychain: nil
         }
     }

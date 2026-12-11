@@ -28,7 +28,7 @@ public struct ColumnList<Rows: View>: View {
         self.rows = rows()
     }
 
-    // The page or a note, one crossfade; the page's own skeleton-to-rows swap is `DestinationPage`'s.
+    // The page or a note, one crossfade; the page's own placeholder-to-rows swap is `DestinationPage`'s.
     public var body: some View {
         ZStack {
             switch phase.stage {
@@ -39,10 +39,12 @@ public struct ColumnList<Rows: View>: View {
                     header
                     DestinationPage(
                         width: width, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,
-                        paging: paging
+                        placeholder: .rows(columns), paging: paging
                     ) {
                         rows
-                        if phase == .loadingMore { Skeleton(count: Layout.skeletonMoreLines) }
+                        if phase == .loadingMore {
+                            PlaceholderRows(.columns(columns), count: Layout.placeholderMoreRows)
+                        }
                     }
                 }
                 .measuresWidthClass($widthClass)

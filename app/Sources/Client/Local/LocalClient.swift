@@ -136,6 +136,13 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { Chat(try await backend.getChat(id: id)) }
     }
 
+    @concurrent public func getChatMessages(id: String, beforeSeq: Int64?, limit: Int) async throws -> ChatMessagePage {
+        try await ClientError.mapping {
+            ChatMessagePage(
+                try await backend.getChatMessages(id: id, beforeSeq: beforeSeq, limit: UInt32(clamping: limit)))
+        }
+    }
+
     @concurrent public func saveChat(_ input: ChatSaveInput) async throws {
         try await ClientError.mapping { try await backend.saveChat(input: input.bindings) }
     }
@@ -152,6 +159,13 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func getMeeting(id: String) async throws -> MeetingDetail {
         try await ClientError.mapping { MeetingDetail(try await backend.getMeeting(id: id)) }
+    }
+
+    @concurrent public func getMeetingTurns(id: String, from: Int, limit: Int) async throws -> MeetingTurns {
+        try await ClientError.mapping {
+            MeetingTurns(
+                try await backend.getMeetingTurns(id: id, from: UInt32(clamping: from), limit: UInt32(clamping: limit)))
+        }
     }
 
     @concurrent public func listExistingMeetings(ids: [String]) async throws -> [String] {

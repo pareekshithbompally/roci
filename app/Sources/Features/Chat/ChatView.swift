@@ -61,6 +61,9 @@ public struct ChatView: View {
                 VStack(spacing: 0) {
                     if model.turns.isEmpty && !model.isLoading {
                         compactStart
+                    } else if model.turns.isEmpty {
+                        // A saved chat still loading: no scroll view yet, so it opens at its latest message.
+                        Color.clear
                     } else {
                         conversation.transition(firstQuestionRise)
                     }
@@ -151,12 +154,17 @@ public struct ChatView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The messages, from the top. Sending a question moves it to the top of the view, once; its reply writes into the
-    /// room below and is never followed, and nothing else scrolls by itself (a chat opening, a reply growing). The
-    /// reader scrolls; a button jumps to the end whenever they're above it.
+    /// The messages, opening at the latest, older pages arriving above in place; a sent question rises to the top once.
     private var conversation: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
+                if model.olderFailed {
+                    FailureNote(ReplyWords.olderFailed, action: (SharedCopy.tryAgain, { Task { await model.retryOlder() } }))
+                } else if model.olderPaging.hasMore {
+                    LoadingGate(isLoading: model.isLoadingOlder) { show in
+                        if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderOlderTurns) }
+                    }
+                }
                 ForEach(model.turns) { turn in
                     Group {
                         if turn.isUser {
@@ -181,9 +189,12 @@ public struct ChatView: View {
             .padding(.horizontal, widthClass.gutter)
             .padding(.vertical, Spacing.large)
             .frame(maxWidth: .infinity)
-            .loading(model.isLoading)
         }
         .scrollPosition($position)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        // The latest message as the position's own id from the start, so older pages added above keep the view still.
+        .onAppear { if let last = model.turns.last?.id { position.scrollTo(id: last, anchor: .bottom) } }
+        .loadsMore(model.olderPaging, edge: .top)
         .scrollEdgeFade()
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.visibleRect.maxY >= geometry.contentSize.height - Layout.atBottomTolerance

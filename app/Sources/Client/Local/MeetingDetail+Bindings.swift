@@ -9,7 +9,8 @@ extension MeetingDetail {
             calendarEventId: value.calendarEventId, participants: value.participants,
             createdAt: Date(unixMs: value.createdAt), updatedAt: Date(unixMs: value.updatedAt),
             categories: value.categories, audioRemovedAt: value.audioRemovedAt.map { Date(unixMs: $0) },
-            turns: value.turns.map(Turn.init), summary: value.summary.map(MeetingSummary.init),
+            turns: value.turns.map(Turn.init), turnCount: Int(value.turnCount),
+            summary: value.summary.map(MeetingSummary.init),
             recordings: value.recordings.map(Recording.init), notes: MeetingNotes(value.notes))
     }
 }

@@ -32,6 +32,7 @@ use roci_core::models::registry::summary::require_summary_model;
 use roci_core::transcription::format::parse_clock;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
+use roci_core::transcription::turns::TurnPage;
 
 use crate::chat::read_personalization;
 use crate::error::describe_failure;
@@ -139,6 +140,15 @@ impl Backend {
         Ok(self
             .store()
             .read_blocking(move |conn| records::get_meeting(conn, &id))
+            .await?)
+    }
+
+    /// Turns `from..from + limit` of a meeting's transcript, with how many it has.
+    pub async fn get_meeting_turns(&self, id: String, from: u32, limit: u32) -> ApiResult<TurnPage> {
+        let id = MeetingId(id);
+        Ok(self
+            .store()
+            .read_blocking(move |conn| records::get_meeting_turns(conn, &id, from as usize, limit as usize))
             .await?)
     }
 

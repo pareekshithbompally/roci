@@ -31,15 +31,13 @@ struct ProvidersSettingsView: View {
                         "Hosted models, reached with your own API key and paid to the provider per use. The fastest and most capable; your key stays encrypted on this device."
                 )
             ) {
-                if model.cloud.isEmpty { Skeleton(count: Layout.skeletonSectionLines) }
                 ForEach(model.cloud) { row($0) }
             }
-            // The rows crossfade in over the skeleton, once, in this section alone.
-            .motion(Motion.standard, value: model.cloud.isEmpty)
-            SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
-                // The second part of the data: a skeleton line until this device's scan, then the servers.
-                if !model.scanned { Skeleton(count: 1) }
-                ForEach(model.scanned ? model.settings.servers : []) { server in
+            // The second part of the data, this device's scan: the section gated as a first load is (docs/UI.md §6).
+            LoadingGate(isLoading: !model.scanned) { show in
+                SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
+                    if show == .placeholder { SettingsPlaceholderRows(count: 1) }
+                    ForEach(show == .content ? model.settings.servers : []) { server in
                     Button {
                         Task { if let id = await model.save(server: server) { onOpen(.provider(id)) } }
                     } label: {
@@ -53,14 +51,14 @@ struct ProvidersSettingsView: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    }
+                    SettingsAction(String(localized: "Add Server")) { addingServer = true }
+                    SettingsAction(
+                        String(localized: "Rescan"), isBusy: model.rescanning || !model.scanned,
+                        busyTitle: String(localized: "Rescanning…")
+                    ) { Task { await model.rescan() } }
                 }
-                SettingsAction(String(localized: "Add Server")) { addingServer = true }
-                SettingsAction(
-                    String(localized: "Rescan"), isBusy: model.rescanning || !model.scanned,
-                    busyTitle: String(localized: "Rescanning…")
-                ) { Task { await model.rescan() } }
             }
-            .motion(Motion.standard, value: model.scanned)
         }
         .navigationDestination(for: ProvidersViewModel.Route.self) { route in
             switch route {

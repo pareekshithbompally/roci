@@ -16,7 +16,10 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
     public var updatedAt: Date
     public var categories: [String]
     public var audioRemovedAt: Date?
+    /// The transcript's first turns; the rest: `getMeetingTurns`.
     public var turns: [Turn]
+    /// How many turns the transcript has in all.
+    public var turnCount: Int
     public var summary: MeetingSummary?
     public var recordings: [Recording]
     public var notes: MeetingNotes
@@ -35,6 +38,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         categories: [String],
         audioRemovedAt: Date? = nil,
         turns: [Turn] = [],
+        turnCount: Int? = nil,
         summary: MeetingSummary? = nil,
         recordings: [Recording] = [],
         notes: MeetingNotes = MeetingNotes()
@@ -52,6 +56,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         self.categories = categories
         self.audioRemovedAt = audioRemovedAt
         self.turns = turns
+        self.turnCount = turnCount ?? turns.count
         self.summary = summary
         self.recordings = recordings
         self.notes = notes

@@ -1,11 +1,11 @@
 import Foundation
 
+/// A chat's header: its row, the model it keeps and its waiting proposals; its messages come a page at a time.
 public struct Chat: Sendable, Hashable, Identifiable {
     public var id: String
     public var title: String
     public var meetingId: String?
     public var lastMessageAt: Date
-    public var messages: [ChatMessage]
     /// The model the chat keeps, as Rust decides it; nil until a reply has gone through.
     public var model: ModelRef?
     /// The writes its replies proposed that still wait for an answer.
@@ -16,7 +16,6 @@ public struct Chat: Sendable, Hashable, Identifiable {
         title: String,
         meetingId: String? = nil,
         lastMessageAt: Date,
-        messages: [ChatMessage],
         model: ModelRef? = nil,
         proposals: [ApprovalRequest] = []
     ) {
@@ -24,7 +23,6 @@ public struct Chat: Sendable, Hashable, Identifiable {
         self.title = title
         self.meetingId = meetingId
         self.lastMessageAt = lastMessageAt
-        self.messages = messages
         self.model = model
         self.proposals = proposals
     }

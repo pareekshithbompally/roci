@@ -13,7 +13,9 @@ public final class ShellViewModel {
     public let system: any SystemServices
     public let capabilities: Capabilities
 
-    public var destination: Destination? = .newChat
+    public var destination: Destination? = .newChat {
+        didSet { bringOpenDetailForward() }
+    }
     /// The ⌘K palette, while it is open.
     public private(set) var search: SearchViewModel?
     /// Recents: meetings and chats, newest first, a page at a time.
@@ -36,10 +38,6 @@ public final class ShellViewModel {
     public let gallery: GalleryViewModel
     public let upcoming: CalendarViewModel
     public let todos: TodosViewModel
-    /// The meeting page shown, if any.
-    private var meeting: MeetingViewModel?
-    /// Each meeting's Ask chat, by meeting id.
-    private var meetingChats: [String: ChatViewModel] = [:]
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel?
@@ -50,11 +48,11 @@ public final class ShellViewModel {
     public private(set) var showsUpcoming = false
 
     private var listening: Task<Void, Never>?
-    /// Chats kept while the window runs, so leaving and coming back keeps a streaming reply.
-    private var chats: [String: ChatViewModel] = [:]
+    /// The detail screens kept in memory, the one opened last first: chats, Ask chats and meeting pages.
+    private var details: [Detail] = []
+    /// How many details stay in memory; opening one more releases the oldest that may go.
+    public static let detailLimit = 10
     private var draftChat: ChatViewModel?
-    /// Each document's Ask chat, by its app path: the same one each time its page shows.
-    private var documentChats: [String: ChatViewModel] = [:]
     /// The screen a pushed page (a document, an image) was opened from, where its Back goes.
     private var pushedFrom: Destination?
     /// The screen under a pushed page: where it was opened from, else its sidebar row's screen.
@@ -113,53 +111,52 @@ public final class ShellViewModel {
     }
 
     /// The chat about meeting `id` (its ＋ › Ask), once it was started.
-    public func meetingChat(id: String) -> ChatViewModel? { meetingChats[id] }
+    public func meetingChat(id: String) -> ChatViewModel? { chat(.meetingChat(id)) }
 
     /// Starts the chat about meeting `id`, unless it has one.
     public func startMeetingAsk(id: String) {
-        guard meetingChats[id] == nil else { return }
+        guard chat(.meetingChat(id)) == nil else { return }
         let model = ChatViewModel(client: client, meetingId: id)
         model.placeholder = MeetingCopy.askPlaceholder
-        model.onCreated = { [weak self, weak model] chat in
-            guard let self, let model else { return }
-            chats[chat] = model
-        }
-        meetingChats[id] = model
+        keep(.meetingChat(id), .chat(model))
     }
 
     /// Starts the chat about meeting `id` afresh (Ask's New Chat); the one before stays in the history.
     public func newMeetingAsk(id: String) {
-        meetingChats[id] = nil
+        release { $0.key == .meetingChat(id) }
         startMeetingAsk(id: id)
     }
 
-    /// Writes what is still on its way before the app quits: the open meeting's notes.
+    /// Writes what is still on its way before the app quits: every kept meeting's notes.
     public func finishWrites() async {
-        await meeting?.saveNotes()
+        for meeting in details.compactMap(\.meeting) { await meeting.saveNotes() }
     }
 
-    /// The page of meeting `id`, kept while it is the one shown.
+    /// The page of meeting `id`: the same instance while it is kept.
     public func meetingModel(id: String) -> MeetingViewModel {
-        if let meeting, meeting.id == id { return meeting }
+        if let model = details.first(where: { $0.key == .meeting(id) })?.meeting { return model }
         let model = MeetingViewModel(client: client, id: id)
-        meeting = model
+        keep(.meeting(id), .meeting(model))
         return model
     }
 
-    /// The chat for `destination` (`.newChat` or `.chat`): the same instance each time it is shown.
+    /// The chat for `destination` (`.newChat` or `.chat`): the same instance each time it is shown while it is kept.
     public func chatModel(for destination: Destination) -> ChatViewModel {
         if case .chat(let id) = destination {
-            if let model = chats[id] { return model }
+            // A chat started from a meeting's or document's Ask is that same chat.
+            if let model = details.first(where: { $0.key == .chat(id) || $0.chat?.sessionId == id })?.chat {
+                return model
+            }
             let model = ChatViewModel(client: client, sessionId: id)
-            chats[id] = model
+            keep(.chat(id), .chat(model))
             return model
         }
         if let draftChat { return draftChat }
         let model = ChatViewModel(client: client)
         model.onCreated = { [weak self, weak model] id in
             guard let self, let model else { return }
-            chats[id] = model
             draftChat = nil
+            keep(.chat(id), .chat(model))
             if self.destination == .newChat { self.destination = .chat(id: id) }
         }
         draftChat = model
@@ -168,26 +165,117 @@ public final class ShellViewModel {
 
     /// The chat about the Knowledge file at `path`, once Ask started it; nil when it is no longer kept.
     public func askModel(about path: String) -> ChatViewModel? {
-        knowledge.item(path: path) == nil ? nil : documentChats[path]
+        knowledge.item(path: path) == nil ? nil : chat(.documentChat(path))
     }
 
     /// Starts the chat about the Knowledge file at `path` (Ask), the file attached as Search, unless it has one.
     public func startAsk(about path: String) {
-        guard documentChats[path] == nil, let item = knowledge.item(path: path) else { return }
+        guard chat(.documentChat(path)) == nil, let item = knowledge.item(path: path) else { return }
         let model = ChatViewModel(client: client)
         model.scope = ChatAttachment(path: item.path, mediaType: item.mediaType, filename: item.name)
         model.placeholder = KnowledgeCopy.askPlaceholder
-        model.onCreated = { [weak self, weak model] id in
-            guard let self, let model else { return }
-            chats[id] = model
-        }
-        documentChats[path] = model
+        keep(.documentChat(path), .chat(model))
     }
 
     /// Starts the chat about the Knowledge file at `path` afresh (Ask's New Chat); the one before stays in the history.
     public func newAsk(about path: String) {
-        documentChats[path] = nil
+        release { $0.key == .documentChat(path) }
         startAsk(about: path)
+    }
+
+    // MARK: Retention
+
+    /// A detail kept in memory: which screen it is, and its model.
+    private struct Detail {
+        /// A chat by id, a meeting's or a document's Ask chat, or a meeting page.
+        enum Key: Equatable {
+            case chat(String), meetingChat(String), documentChat(String), meeting(String)
+        }
+
+        enum Model {
+            case chat(ChatViewModel), meeting(MeetingViewModel)
+        }
+
+        let key: Key
+        let model: Model
+
+        var chat: ChatViewModel? { if case .chat(let chat) = model { chat } else { nil } }
+        var meeting: MeetingViewModel? { if case .meeting(let meeting) = model { meeting } else { nil } }
+    }
+
+    /// The kept chat under `key`.
+    private func chat(_ key: Detail.Key) -> ChatViewModel? {
+        details.first { $0.key == key }?.chat
+    }
+
+    /// Keeps a new detail as the one opened last, then releases the oldest beyond `detailLimit`.
+    private func keep(_ key: Detail.Key, _ model: Detail.Model) {
+        details.insert(Detail(key: key, model: model), at: .zero)
+        releaseDetails(beyond: Self.detailLimit)
+    }
+
+    /// The details now on screen (a page and its Ask) move to the front, the ones opened last.
+    private func bringOpenDetailForward() {
+        details = details.filter(isShown) + details.filter { !isShown($0) }
+        releaseDetails(beyond: Self.detailLimit)
+    }
+
+    /// Releases the oldest details until at most `limit` are kept, never one that must stay (`mustStay`).
+    private func releaseDetails(beyond limit: Int) {
+        var index = details.count - 1
+        while details.count > limit, index >= .zero {
+            if !mustStay(details[index]) { release(at: index) }
+            index -= 1
+        }
+    }
+
+    /// Releases the details `matching` (a fresh Ask, a deleted chat); panels stay as they are.
+    private func release(where matching: (Detail) -> Bool) {
+        for index in details.indices.reversed() where matching(details[index]) {
+            release(at: index, closingAsk: false)
+        }
+    }
+
+    /// Lets a detail go (its listeners stop); `closingAsk`: retention dropped an Ask chat, so its panel closes.
+    private func release(at index: Int, closingAsk: Bool = true) {
+        let detail = details.remove(at: index)
+        detail.chat?.stop()
+        detail.meeting?.stop()
+        if closingAsk, case .meetingChat(let id) = detail.key,
+            let meeting = details.first(where: { $0.key == .meeting(id) })?.meeting,
+            meeting.panel == .ask
+        {
+            meeting.panel = nil
+        }
+    }
+
+    /// Never released: the detail on screen, a chat streaming, a meeting recording or with notes not saved (saved now).
+    private func mustStay(_ detail: Detail) -> Bool {
+        if isShown(detail) { return true }
+        if let chat = detail.chat { return chat.isStreaming }
+        guard let meeting = detail.meeting else { return false }
+        if meeting.hasUnsavedNotes { Task { await meeting.saveNotes() } }
+        return meeting.id == recorder.meetingId || meeting.hasUnsavedNotes
+    }
+
+    /// Whether `detail` is on screen: its chat or meeting page, or the page its Ask sits on.
+    private func isShown(_ detail: Detail) -> Bool {
+        if let id = detail.chat?.sessionId, destination == .chat(id: id) { return true }
+        switch (detail.key, destination) {
+        case (.meeting(let id), .meeting(let open)?), (.meetingChat(let id), .meeting(let open)?): return id == open
+        case (.documentChat(let path), .document(let open, _)?): return path == open
+        default: return false
+        }
+    }
+
+    /// The system is short of memory: every detail released but those that must stay; lists off screen cut back.
+    public func releaseMemory() {
+        releaseDetails(beyond: .zero)
+        let shown = destination?.section
+        if shown != .dictations { dictations.trimToFirstPage() }
+        if shown != .knowledge { knowledge.trimToFirstPage() }
+        if shown != .library { gallery.trimToFirstPage() }
+        if shown != .todos { todos.trimToFirstPage() }
     }
 
     public func open(_ destination: Destination) {
@@ -471,8 +559,7 @@ public final class ShellViewModel {
             if destination == .meeting(id: id) { destination = .newChat }
             recents.remove { $0.id == SessionItem.meetingId(id) }
         case .chatDeleted(let id):
-            chats[id] = nil
-            documentChats = documentChats.filter { $0.value.sessionId != id }
+            release { $0.key == .chat(id) || $0.chat?.sessionId == id }
             if destination == .chat(id: id) { destination = .newChat }
             recents.remove { $0.id == SessionItem.chatId(id) }
         case .notificationAnswered(_, "open", let userInfo):

@@ -13,6 +13,12 @@ public final class ChatViewModel {
     public private(set) var title = ""
     public private(set) var turns: [ChatTurn] = []
     public private(set) var isLoading = false
+    /// A page of older messages is being read, above the ones shown.
+    public private(set) var isLoadingOlder = false
+    /// An older page failed: none is asked for again until Try Again or a reload, so a failing read never repeats.
+    public private(set) var olderFailed = false
+    /// The `seq` older messages are read before; nil when the first message is shown.
+    private var olderCursor: Int64?
     public private(set) var isStreaming = false
     /// The reply failed: shown under the conversation with its recovery.
     public private(set) var failure: ClientError?
@@ -464,8 +470,9 @@ public final class ChatViewModel {
 
     /// The question as saved: its files at their app paths (copied in), so its chips open what was kept.
     private func takeSavedQuestion(_ messageId: String, of turnId: String) async {
-        guard let sessionId, let chat = try? await client.getChat(id: sessionId),
-            let saved = chat.messages.first(where: { $0.id == messageId }),
+        guard let sessionId,
+            let latest = try? await client.getChatMessages(id: sessionId, beforeSeq: nil, limit: Paging.pageSize),
+            let saved = latest.messages.first(where: { $0.id == messageId }),
             let index = turns.firstIndex(where: { $0.id == turnId })
         else { return }
         turns[index].apply(saved)
@@ -494,38 +501,79 @@ public final class ChatViewModel {
 
     // MARK: Loading
 
-    /// Loads the chat; turns already on screen take on their saved message in place, keeping their identity.
+    /// Loads the chat and its latest messages, as many as show (at least a page); shown turns keep their identity.
     func load(_ id: String) async {
         // The turns and the end of loading land in one update, so they fade in together.
         defer { isLoading = false }
         do {
             let chat = try await client.getChat(id: id)
+            let shown = max(turns.count(where: { $0.messageId != nil }), Paging.pageSize)
+            let page = try await client.getChatMessages(id: id, beforeSeq: nil, limit: shown)
             title = chat.title
             chatModel = chat.model
             approvals =
                 chat.proposals + approvals.filter { [.saving, .saved].contains(approvalProgress[$0.approvalId]) }
-            var loaded = chat.messages.map { message in
-                guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
-                turn.apply(message)
-                return turn
-            }
-            let ids = Array(Set(loaded.filter { $0.mentions.isEmpty }.flatMap(\.mentionIds)))
-            if !ids.isEmpty {
-                let found = (try? await client.getItems(kind: .meeting, ids: ids)) ?? []
-                let meetings = found.compactMap { if case .meeting(let meeting) = $0 { meeting } else { nil } }
-                for index in loaded.indices where loaded[index].mentions.isEmpty {
-                    loaded[index].mentions = meetings.filter { loaded[index].mentionIds.contains($0.id) }
-                }
-            }
-            // A question just sent and its reply under way aren't saved yet: they stay, after the saved ones.
+            let loaded = await makeTurns(page.messages)
             let saved = Set(loaded.compactMap(\.messageId))
-            let pending = turns.filter { turn in
+            // Older pages read while this one was on its way stay above it, with their own (older) cursor.
+            let older = Array(turns.prefix { $0.messageId.map { !saved.contains($0) } ?? false })
+            // A question just sent and its reply under way aren't saved yet: they stay, after the saved ones.
+            let pending = turns.dropFirst(older.count).filter { turn in
                 !(turn.messageId.map(saved.contains) ?? false) && (turn.messageId == nil || turn.isStreaming)
             }
-            turns = loaded + pending
+            turns = older + loaded + pending
+            if older.isEmpty { olderCursor = page.olderCursor }
+            olderFailed = false
         } catch let error as ClientError {
             if turns.isEmpty { failure = error }
         } catch {}
+    }
+
+    /// The paging the conversation follows upward: the page before the oldest message shown, once its top is near.
+    public var olderPaging: Paging {
+        Paging(hasMore: olderCursor != nil && !olderFailed, isLoading: isLoading || isLoadingOlder) { [weak self] in
+            Task { await self?.loadOlder() }
+        }
+    }
+
+    /// The failed older page, read again (the failure line's Try Again).
+    public func retryOlder() async {
+        olderFailed = false
+        await loadOlder()
+    }
+
+    /// Reads the page of messages before the oldest shown and puts it above them; the view keeps its place.
+    func loadOlder() async {
+        guard let sessionId, let before = olderCursor, !isLoadingOlder else { return }
+        isLoadingOlder = true
+        defer { isLoadingOlder = false }
+        guard let page = try? await client.getChatMessages(id: sessionId, beforeSeq: before, limit: Paging.pageSize)
+        else {
+            olderFailed = true
+            return
+        }
+        // A reload in the meantime read its own pages and cursor.
+        guard olderCursor == before else { return }
+        let shown = Set(turns.compactMap(\.messageId))
+        turns = await makeTurns(page.messages.filter { !shown.contains($0.id) }) + turns
+        olderCursor = page.olderCursor
+    }
+
+    /// Saved messages as turns: one already on screen keeps its identity; the meetings they mention are looked up.
+    private func makeTurns(_ messages: [ChatMessage]) async -> [ChatTurn] {
+        var made = messages.map { message in
+            guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
+            turn.apply(message)
+            return turn
+        }
+        let ids = Array(Set(made.filter { $0.mentions.isEmpty }.flatMap(\.mentionIds)))
+        guard !ids.isEmpty else { return made }
+        let found = (try? await client.getItems(kind: .meeting, ids: ids)) ?? []
+        let meetings = found.compactMap { if case .meeting(let meeting) = $0 { meeting } else { nil } }
+        for index in made.indices where made[index].mentions.isEmpty {
+            made[index].mentions = meetings.filter { made[index].mentionIds.contains($0.id) }
+        }
+        return made
     }
 
     // MARK: Models

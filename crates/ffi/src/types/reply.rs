@@ -8,14 +8,13 @@ use roci_ai::tools::show as ai_show;
 use super::{ApprovalRequest, ModelRef, TokenUsage, WebSource, convert_all};
 use crate::ApiError;
 
-/// A chat with its messages.
+/// A chat's header: its row, the model it keeps and its waiting proposals (its messages: `get_chat_messages`).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ChatThread {
     pub id: String,
     pub title: String,
     pub meeting_id: Option<String>,
     pub last_message_at: i64,
-    pub messages: Vec<ChatMessageView>,
     /// The model the chat keeps; None until a reply has gone through.
     pub model: Option<ModelRef>,
     /// The cards its replies proposed that still wait for an answer.
@@ -29,9 +28,27 @@ impl From<roci_api::ChatThread> for ChatThread {
             title: chat.title,
             meeting_id: chat.meeting_id,
             last_message_at: chat.last_message_at,
-            messages: convert_all(chat.messages),
             model: chat.model.map(Into::into),
             proposals: convert_all(chat.proposals),
+        }
+    }
+}
+
+/// A stretch of a chat's messages, oldest first, and where older ones resume.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChatMessagePage {
+    pub messages: Vec<ChatMessageView>,
+    /// The first message's `seq`, the next older page's `before_seq`; None when the page is empty.
+    pub oldest_seq: Option<i64>,
+    pub has_older: bool,
+}
+
+impl From<roci_api::ChatMessagePage> for ChatMessagePage {
+    fn from(page: roci_api::ChatMessagePage) -> Self {
+        Self {
+            messages: convert_all(page.messages),
+            oldest_seq: page.oldest_seq,
+            has_older: page.has_older,
         }
     }
 }

@@ -30,15 +30,15 @@ extension MockClient {
             recordings: [Recording(id: "rec-review", filename: "review.wav", durationSeconds: 900, createdAt: now)])
         state.meetings[review.id] = review
         state.chats["chat-launch"] = Chat(
-            id: "chat-launch", title: "Launch checklist", lastMessageAt: now.addingTimeInterval(-3 * hour),
-            messages: [
-                ChatMessage(
-                    id: "m1", role: "user", text: "What's left before launch?",
-                    createdAt: now.addingTimeInterval(-3 * hour)),
-                ChatMessage(
-                    id: "m2", role: "model", text: "The docs are still open; the beta ships Friday.",
-                    provider: "mock", model: "mock", createdAt: now.addingTimeInterval(-3 * hour)),
-            ])
+            id: "chat-launch", title: "Launch checklist", lastMessageAt: now.addingTimeInterval(-3 * hour))
+        state.chatMessages["chat-launch"] = [
+            ChatMessage(
+                id: "m1", role: "user", text: "What's left before launch?",
+                createdAt: now.addingTimeInterval(-3 * hour)),
+            ChatMessage(
+                id: "m2", role: "model", text: "The docs are still open; the beta ships Friday.",
+                provider: "mock", model: "mock", createdAt: now.addingTimeInterval(-3 * hour)),
+        ]
         state.todos["todo-docs"] = TodoItem(
             id: "todo-docs", meetingId: standup.id, meetingTitle: standup.title, meetingCreatedAt: standup.createdAt,
             text: "Finish the docs", owner: "Sam", completed: false, source: "ai",

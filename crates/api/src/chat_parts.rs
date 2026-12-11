@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
 use roci_ai::tools::{ToolMedia, ToolResultMeta};
 use roci_core::models::registry::keys::ModelRef;
-use roci_core::sessions::chats::{ChatMessageRow, ChatSessionResult};
+use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -213,36 +213,53 @@ pub struct ToolOutput {
     pub meta: Option<ToolResultMeta>,
 }
 
-/// A chat with its messages as the chat shows them.
+/// A chat's header: its row, the model it keeps and its waiting proposals; its messages come a page at a time.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChatThread {
     pub id: String,
     pub title: String,
     pub meeting_id: Option<String>,
     pub last_message_at: i64,
-    pub messages: Vec<ChatMessageView>,
     /// The model the chat keeps (`fixes_model`); None until a reply has gone through.
     pub model: Option<ModelRef>,
     /// The cards its replies proposed that still wait for an answer.
     pub proposals: Vec<ApprovalRequest>,
 }
 
-impl From<ChatSessionResult> for ChatThread {
-    fn from(chat: ChatSessionResult) -> Self {
+impl ChatThread {
+    /// The header of `chat`, which keeps `model`.
+    pub(crate) fn new(chat: ChatRow, model: Option<ModelRef>) -> Self {
         Self {
             id: chat.id.0,
             title: chat.title,
             meeting_id: chat.meeting_id.map(|id| id.0),
             last_message_at: chat.last_message_at,
-            model: None,
+            model,
             proposals: Vec::new(),
-            messages: chat.messages.iter().map(read_row).collect(),
         }
-        .with_model()
     }
 }
 
-impl ChatThread {
+/// A stretch of a chat's messages as the chat shows them, oldest first, and where older ones resume.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ChatMessagePage {
+    pub messages: Vec<ChatMessageView>,
+    /// The first message's `seq`, the next older page's `before_seq`; None when the page is empty.
+    pub oldest_seq: Option<i64>,
+    pub has_older: bool,
+}
+
+impl From<CoreMessagePage> for ChatMessagePage {
+    fn from(page: CoreMessagePage) -> Self {
+        Self {
+            oldest_seq: page.messages.first().map(|m| i64::from(m.seq)),
+            messages: page.messages.iter().map(read_row).collect(),
+            has_older: page.has_older,
+        }
+    }
+}
+
+impl ChatMessagePage {
     /// Every file its tools made, by app path.
     pub(crate) fn list_media_paths(&self) -> Vec<String> {
         self.media().map(|media| media.path.clone()).collect()
@@ -281,14 +298,17 @@ impl ChatThread {
                 _ => Vec::new(),
             })
     }
+}
 
-    fn with_model(mut self) -> Self {
-        self.model = self
-            .messages
-            .iter()
-            .find_map(|m| fixes_model(&m.role, m.error.is_some(), m.provider.as_deref(), m.model.as_deref()));
-        self
-    }
+/// The model a saved reply fixes for its chat, if it does (`fixes_model`).
+pub(crate) fn fixes_model_of(row: &ChatMessageRow) -> Option<ModelRef> {
+    let message = read_row(row);
+    fixes_model(
+        &message.role,
+        message.error.is_some(),
+        message.provider.as_deref(),
+        message.model.as_deref(),
+    )
 }
 
 /// The model a message fixes for its chat, if it does: a chat keeps the model of its first reply that didn't fail.

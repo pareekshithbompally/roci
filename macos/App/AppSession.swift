@@ -26,6 +26,8 @@ final class AppSession {
     private var calendarObservers: [any NSObjectProtocol] = []
     private(set) var integrations: Integrations?
     private var network: NetworkMonitor?
+    /// The system's memory-pressure warnings, while the backend runs.
+    private var memoryPressure: (any DispatchSourceMemoryPressure)?
     private var dictationPanel: DictationPanel?
 
     init(identity: AppIdentity) {
@@ -138,6 +140,7 @@ final class AppSession {
             // Dictating into other apps: the HUD's panel, and the app's window for what it must ask there.
             shell.voice.showWindow = { [weak self] in self?.showWindow() }
             dictationPanel = DictationPanel(voice: shell.voice)
+            watchMemoryPressure(shell)
             state = .ready(shell)
         } catch let error as ClientError {
             state = .failed(error)
@@ -186,7 +189,19 @@ final class AppSession {
         }
     #endif
 
+    /// On a memory-pressure warning (or a critical one) the shell releases what it can spare.
+    private func watchMemoryPressure(_ shell: ShellViewModel) {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak shell] in
+            MainActor.assumeIsolated { shell?.releaseMemory() }
+        }
+        source.resume()
+        memoryPressure = source
+    }
+
     func shutdown() async {
+        memoryPressure?.cancel()
+        memoryPressure = nil
         await shell?.finishWrites()
         await client?.shutdown()
     }

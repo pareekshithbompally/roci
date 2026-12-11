@@ -2,8 +2,8 @@
 
 use serde::Serialize;
 
-use crate::meetings::records::MeetingDetail;
-use crate::transcription::meeting::read_stored_segments;
+use crate::meetings::records::{MeetingDetail, TranscriptRow};
+use crate::transcription::meeting::read_row_segments;
 use crate::transcription::types::TranscriptSegment;
 
 /// Lines of one speaker closer than this join into one turn.
@@ -51,11 +51,43 @@ pub fn make_turns(segments: &[TranscriptSegment]) -> Vec<Turn> {
     turns
 }
 
+/// The turns a meeting's detail carries; the rest are read a page at a time (`get_meeting_turns`).
+pub const FIRST_TURNS: usize = 100;
+
+/// A stretch of a transcript's turns and how many it has in all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct TurnPage {
+    pub turns: Vec<Turn>,
+    pub total: usize,
+}
+
+impl TurnPage {
+    /// Turns `from..from + limit` of `turns`, and their count.
+    pub fn new(turns: Vec<Turn>, from: usize, limit: usize) -> Self {
+        let total = turns.len();
+        Self {
+            turns: turns.into_iter().skip(from).take(limit).collect(),
+            total,
+        }
+    }
+}
+
 impl MeetingDetail {
     /// Its transcript as turns; a transcript with no timings (an import) is one turn of its text.
     pub fn read_turns(&self) -> Vec<Turn> {
-        let turns = make_turns(&read_stored_segments(self));
-        let text = self.transcript.as_ref().map(|t| t.text.trim()).unwrap_or_default();
+        self.transcript
+            .as_ref()
+            .map(TranscriptRow::read_turns)
+            .unwrap_or_default()
+    }
+}
+
+impl TranscriptRow {
+    /// The transcript as turns; one with no timings (an import) is one turn of its text.
+    pub fn read_turns(&self) -> Vec<Turn> {
+        let turns = make_turns(&read_row_segments(self));
+        let text = self.text.trim();
         if turns.is_empty() && !text.is_empty() {
             return vec![Turn {
                 speaker: None,

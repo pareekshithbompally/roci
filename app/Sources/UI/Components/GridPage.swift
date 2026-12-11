@@ -29,7 +29,7 @@ public struct GridPage<Content: View>: View {
         page.listChrome(count: count, filters: filters)
     }
 
-    // The page or a note, one crossfade; the page's own skeleton-to-tiles swap is `DestinationPage`'s.
+    // The page or a note, one crossfade; the page's own placeholder-to-tiles swap is `DestinationPage`'s.
     private var page: some View {
         ZStack {
             switch phase.stage {
@@ -38,10 +38,10 @@ public struct GridPage<Content: View>: View {
             case .loading, .content:
                 DestinationPage(
                     width: .wide, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,
-                    skeleton: .tiles, paging: paging
+                    placeholder: .tiles, paging: paging
                 ) {
                     content
-                    if phase == .loadingMore { Skeleton(.tiles, count: Layout.skeletonMoreTiles) }
+                    if phase == .loadingMore { TileGrid { PlaceholderTiles(count: Layout.placeholderMoreTiles) } }
                 }
                 .measuresWidthClass()
                 .transition(.opacity)

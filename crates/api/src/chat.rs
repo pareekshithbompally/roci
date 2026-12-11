@@ -1529,7 +1529,7 @@ mod tests {
         };
         assert_eq!(message.text, "Hello there.");
         // The reply as it ended is the reply as the chat reloads it, under the id the stream gave from the start.
-        let saved = backend.get_chat(stream.session_id()).await.unwrap();
+        let saved = backend.get_chat_messages(stream.session_id(), None, 10).await.unwrap();
         assert_eq!(saved.messages.len(), 2);
         assert_eq!(saved.messages[0].id, stream.question_id());
         assert_eq!(saved.messages[1], *message);
@@ -1561,7 +1561,7 @@ mod tests {
             message.parts.iter().any(|p| matches!(p, MessagePart::Reasoning { .. })),
             "{message:?}"
         );
-        let saved = backend.get_chat(stream.session_id()).await.unwrap();
+        let saved = backend.get_chat_messages(stream.session_id(), None, 10).await.unwrap();
         assert_eq!(saved.messages[1], *message);
     }
 

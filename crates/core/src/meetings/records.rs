@@ -12,6 +12,7 @@ use crate::meetings::categories::{
 use crate::meetings::notes::{MeetingNotes, get_meeting_notes};
 use crate::meetings::transcripts::write_transcript;
 use crate::meetings::{MeetingId, collect_readable_rows};
+use crate::transcription::turns::TurnPage;
 use crate::{Error, Result, now_ms};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -227,6 +228,31 @@ fn read_status(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<Meetin
     })
 }
 
+/// A meeting's transcript row, by its key; none before it is transcribed.
+fn get_transcript(conn: &Connection, id: &MeetingId) -> Result<Option<TranscriptRow>> {
+    Ok(conn
+        .query_row(
+            "SELECT text, language, model, segments, created_at FROM transcripts WHERE meeting_id = ?1",
+            [id],
+            |row| {
+                Ok(TranscriptRow {
+                    text: row.get(0)?,
+                    language: row.get(1)?,
+                    model: row.get(2)?,
+                    segments: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Turns `from..from + limit` of a meeting's transcript and their count, from its transcript row alone.
+pub fn get_meeting_turns(conn: &Connection, id: &MeetingId, from: usize, limit: usize) -> Result<TurnPage> {
+    let turns = get_transcript(conn, id)?.map(|t| t.read_turns()).unwrap_or_default();
+    Ok(TurnPage::new(turns, from, limit))
+}
+
 /// A meeting with its transcript, summary, recordings and notes (its to-dos come from `list_meeting_todos`).
 pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
     type DetailRow = (
@@ -264,21 +290,7 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
 
     let categories = list_meeting_categories(conn, id)?;
 
-    let transcript: Option<TranscriptRow> = conn
-        .query_row(
-            "SELECT text, language, model, segments, created_at FROM transcripts WHERE meeting_id = ?1",
-            [id],
-            |row| {
-                Ok(TranscriptRow {
-                    text: row.get(0)?,
-                    language: row.get(1)?,
-                    model: row.get(2)?,
-                    segments: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            },
-        )
-        .optional()?;
+    let transcript = get_transcript(conn, id)?;
 
     let summary: Option<SummaryRow> = conn
         .query_row(
@@ -883,5 +895,27 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(chat_exists, 1, "chat must survive");
         assert!(mid.is_none(), "chat.meeting_id must be NULL");
+    }
+
+    // Turns page in order from `from`, at most `limit`, with the transcript's count; past the end, none.
+    #[test]
+    fn meeting_turns_page_through_the_transcript() {
+        let conn = open_test_db();
+        seed_meeting(&conn, "m1");
+        let mut input = transcript("m1");
+        // Five speakers in turn, so each line is its own turn.
+        input.transcript.segments = Some(
+            r#"[{"text":"a","startSecond":0,"endSecond":1,"speaker":"1"},{"text":"b","startSecond":1,"endSecond":2,"speaker":"2"},{"text":"c","startSecond":2,"endSecond":3,"speaker":"1"},{"text":"d","startSecond":3,"endSecond":4,"speaker":"2"},{"text":"e","startSecond":4,"endSecond":5,"speaker":"1"}]"#.into(),
+        );
+        save_transcript(&conn, &input).unwrap();
+        let texts = |page: &TurnPage| page.turns.iter().map(|t| t.text.clone()).collect::<Vec<_>>();
+        let m1 = MeetingId::from("m1");
+
+        let first = get_meeting_turns(&conn, &m1, 0, 2).unwrap();
+        assert_eq!((texts(&first), first.total), (vec!["a".into(), "b".into()], 5));
+        let last = get_meeting_turns(&conn, &m1, 4, 2).unwrap();
+        assert_eq!((texts(&last), last.total), (vec!["e".into()], 5));
+        let past = get_meeting_turns(&conn, &m1, 5, 2).unwrap();
+        assert_eq!((texts(&past), past.total), (Vec::<String>::new(), 5));
     }
 }

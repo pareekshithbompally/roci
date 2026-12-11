@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A paged list's rows by `ListPhase`: the skeleton on first load and under the rows while more load.
+/// A paged list's rows by `ListPhase`: placeholders on a first load (docs/UI.md §6) and under the rows for more.
 public struct PhasedList<Rows: View>: View {
     private let phase: ListPhase
     private let empty: ListNote
@@ -14,21 +14,23 @@ public struct PhasedList<Rows: View>: View {
         self.rows = rows()
     }
 
-    // A group, not a stack: the rows stay the parent's own (a lazy stack keeps them lazy); one crossfade per stage.
     public var body: some View {
-        Group {
-            switch phase.stage {
-            case .loading: Skeleton()
-            case .empty: empty
-            case .noMatch: noMatch
-            case .content:
-                if case .failed(let message) = phase { FailureNote(message) }
-                rows
-                if phase == .loadingMore { Skeleton(count: Layout.skeletonMoreLines) }
-            }
+        LoadingGate(isLoading: phase.stage == .loading) { show in
+            if show == .placeholder { PlaceholderRows() } else { loaded }
         }
-        .transition(.opacity)
-        .motion(Motion.standard, value: phase.stage)
+        // The rows and the empty or no-match note crossfade, once per change between them.
+        .motion(Motion.standard, value: phase.note)
+    }
+
+    @ViewBuilder private var loaded: some View {
+        switch phase.stage {
+        case .empty: empty
+        case .noMatch: noMatch
+        default:
+            if case .failed(let message) = phase { FailureNote(message) }
+            rows
+            if phase == .loadingMore { PlaceholderRows(count: Layout.placeholderMoreRows) }
+        }
     }
 }
 

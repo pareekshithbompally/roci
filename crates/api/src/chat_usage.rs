@@ -2,7 +2,10 @@
 
 use roci_ai::structured::find_context_tokens;
 use roci_core::models::usage::list_session_usage;
+use roci_core::sessions::SessionId;
+use roci_core::sessions::chats;
 
+use crate::chat_parts::read_row;
 use crate::{ApiResult, Backend};
 
 /// From this share of the window the ring warns.
@@ -42,7 +45,12 @@ impl Backend {
     /// The context ring for chat `chat_id`; none until a reply has measured the window, or when its size is unknown.
     pub async fn get_chat_usage(&self, chat_id: String) -> ApiResult<Option<ChatUsage>> {
         let chat = self.get_chat(chat_id.clone()).await?;
-        let Some(context) = chat.messages.iter().rev().find_map(|m| m.context) else {
+        let id = SessionId(chat_id.clone());
+        let saved = self
+            .store()
+            .read_blocking(move |conn| chats::get_chat(conn, &id))
+            .await?;
+        let Some(context) = saved.messages.iter().rev().find_map(|row| read_row(row).context) else {
             return Ok(None);
         };
         let (settings, providers) = self.read_settings_and_providers().await?;

@@ -63,6 +63,12 @@ public final class DictationsViewModel {
     public var paging: Paging { shown.paging(matching: isSearching) }
     public var hasMore: Bool { shown.hasMore }
 
+    /// Memory pressure: each list cut back to its first page.
+    func trimToFirstPage() {
+        listed.trimToFirstPage()
+        found.trimToFirstPage()
+    }
+
     /// Loads the first page, then follows the dictations kept and deleted after.
     public func load() async {
         await reload()

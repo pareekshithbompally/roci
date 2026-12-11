@@ -26,6 +26,8 @@ where Item.ID: Sendable {
     /// The latest summary a page brought.
     public private(set) var summary: Summary?
     private var next: Cursor?
+    /// Where the first page ends, so the list can be cut back to it.
+    private var firstNext: Cursor?
     private var fetch: Fetch
     private let failureText: String
     private var hasLoaded = false
@@ -84,6 +86,13 @@ where Item.ID: Sendable {
         items.removeAll(where: gone)
     }
 
+    /// Memory pressure: only the first page's rows kept; the rest are read again as the list scrolls.
+    public func trimToFirstPage() {
+        guard !isLoading, items.count > Paging.pageSize else { return }
+        items = Array(items.prefix(Paging.pageSize))
+        next = firstNext
+    }
+
     /// A row changed here (ticked, its state known from an event): in place, without a read.
     public func update(_ id: Item.ID, _ change: (inout Item) -> Void) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
@@ -119,9 +128,11 @@ where Item.ID: Sendable {
         } else if refreshing, items.count > Paging.pageSize {
             let fresh = Set(page.items.map(\.id))
             items = page.items + items.dropFirst(Paging.pageSize).filter { !fresh.contains($0.id) }
+            firstNext = page.next
         } else {
             items = page.items
             next = page.next
+            firstNext = page.next
         }
     }
 }

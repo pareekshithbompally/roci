@@ -1,6 +1,6 @@
 # Loading skeleton and state transitions: spec and plan
 
-Status: **approved 2026-12-11; coded and linted, not yet built** (mock: `page-skeleton-mock.html`).
+Status: **superseded on 2026-12-11 by `docs/UI.md` §6–7.** The generic full-page `Skeleton` was reverted: it flashed on fast local loads and didn't match each screen's layout. The meeting lifecycle (§4) and the one-animation-per-change rule still hold; the placeholders are now the screen's own layout, gated by `LoadingGate`.
 
 ## 1. The rule
 

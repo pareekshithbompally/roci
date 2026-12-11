@@ -9,7 +9,7 @@ public struct SettingsPage<Content: View>: View {
     private let isLoading: Bool
     private let content: Content
 
-    /// A pane's top level, under its header; `failure` under the header; while `isLoading` the skeleton (`loading(_:)`).
+    /// A pane's top level, under its header; `failure` under the header; a first load as placeholders (`LoadingGate`).
     public init(
         header: PaneHeader, failure: String? = nil, isLoading: Bool = false, @ViewBuilder content: () -> Content
     ) {
@@ -35,15 +35,20 @@ public struct SettingsPage<Content: View>: View {
                 if let header { header }
                 if let title { Text(title).font(Typography.title2) }
                 if let failure { FailureNote(failure) }
-                VStack(alignment: .leading, spacing: Layout.sectionGap) { content }
-                    .loading(isLoading)
+                // A first load: one placeholder section, then the content, inserted fresh so no control animates.
+                LoadingGate(isLoading: isLoading) { show in
+                    if show == .placeholder {
+                        SettingsSection { SettingsPlaceholderRows() }
+                    } else {
+                        VStack(alignment: .leading, spacing: Layout.sectionGap) { content }
+                    }
+                }
             }
             .frame(maxWidth: Layout.settingsColumn, alignment: .leading)
             .padding(Layout.sectionGap)
             .frame(maxWidth: .infinity)
         }
         .scrollEdgeFade()
-        .scrollDisabled(isLoading)
         .background(Palette.page)
     }
 }

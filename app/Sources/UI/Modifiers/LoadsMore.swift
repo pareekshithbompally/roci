@@ -4,6 +4,8 @@ import SwiftUI
 public struct Paging {
     /// How many rows one page reads, on every paged list.
     public static let pageSize = 30
+    /// How many turns one page of a meeting's transcript reads.
+    public static let transcriptPageSize = 100
 
     public let hasMore: Bool
     public let isLoading: Bool
@@ -17,27 +19,30 @@ public struct Paging {
 }
 
 extension View {
-    /// On a scroll view: asks for the next page once the end of the content comes within `Layout.loadMoreDistance` of
-    /// the visible part, while there is more and nothing is loading; asks again after a page that still leaves the
-    /// end in view.
-    public func loadsMore(_ paging: Paging) -> some View {
-        modifier(LoadsMore(paging: paging))
+    /// On a scroll view: asks for the next page once its `edge` (the end, or the top for older messages) comes within
+    /// one screen's height of the visible part, while there is more and nothing is loading; again while it stays near.
+    public func loadsMore(_ paging: Paging, edge: VerticalEdge = .bottom) -> some View {
+        modifier(LoadsMore(paging: paging, edge: edge))
     }
 }
 
 private struct LoadsMore: ViewModifier {
     let paging: Paging
-    @State private var nearEnd = false
+    let edge: VerticalEdge
+    @State private var nearEdge = false
 
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                let visibleEnd = geometry.contentOffset.y + geometry.containerSize.height
-                return geometry.contentSize.height - visibleEnd < Layout.loadMoreDistance
+                let screen = geometry.containerSize.height
+                switch edge {
+                case .top: return geometry.contentOffset.y < screen
+                case .bottom: return geometry.contentSize.height - (geometry.contentOffset.y + screen) < screen
+                }
             } action: { _, now in
-                nearEnd = now
+                nearEdge = now
             }
-            .onChange(of: nearEnd && paging.hasMore && !paging.isLoading, initial: true) { _, wants in
+            .onChange(of: nearEdge && paging.hasMore && !paging.isLoading, initial: true) { _, wants in
                 if wants { paging.loadMore() }
             }
     }

@@ -34,7 +34,7 @@ public struct MeetingView<Ask: View>: View {
 
     public var body: some View {
         VStack(spacing: .zero) {
-            // The body crossfades once per stage (spec docs/plans/page-skeleton.md §4), never on each change inside it.
+            // The body crossfades once per stage (docs/UI.md §6-7), never on each change inside it.
             tab.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .motion(Motion.standard, value: bodyStage)
                 // The ＋ floats over the page, above the bottom bar, never over the player.
@@ -110,7 +110,7 @@ public struct MeetingView<Ask: View>: View {
                 .disabled(model.matchTargets.isEmpty)
             Divider()
             Button(MeetingCopy.copySummary) { copy(.summary) }.disabled(model.detail?.summary == nil)
-            Button(MeetingCopy.copyTranscript) { copy(.transcript) }.disabled(model.detail?.turns.isEmpty != false)
+            Button(MeetingCopy.copyTranscript) { copy(.transcript) }.disabled(model.turnCount == 0)
             Menu(MeetingCopy.export) {
                 ForEach(MeetingExport.Format.allCases, id: \.self) { format in
                     Button(MeetingCopy.exportAs(format)) {
@@ -185,17 +185,20 @@ public struct MeetingView<Ask: View>: View {
                 emptyOrLoading(MeetingCopy.listening, systemImage: "waveform", message: MeetingCopy.listeningMessage)
             } else {
                 page {
-                    TranscriptTab(
-                        turns: model.live.turns, drafts: model.live.partial, playing: nil, canPlay: false,
-                        onPlay: { _ in })
+                    // Its own stack, so the turns sit a turn's gap apart, not the page's section gap.
+                    VStack(alignment: .leading, spacing: .zero) {
+                        TranscriptTab(
+                            turns: model.live.turns, drafts: model.live.partial, playing: nil, canPlay: false,
+                            onPlay: { _ in })
+                    }
                 }
             }
         case .meeting:
-            if let detail = model.detail, detail.summary != nil || !detail.turns.isEmpty {
-                page { meetingContent(detail) }
+            if let detail = model.detail, detail.summary != nil || detail.turnCount > 0 {
+                meetingPage(detail)
             } else if model.detail?.phase == .transcribing {
-                // Rust is writing the transcript: the page's skeleton under the notice until it lands; it doesn't scroll.
-                page { Skeleton() }.scrollDisabled(true)
+                // Rust is writing the transcript: turn-shaped placeholders under the notice's progress until it lands.
+                page { PlaceholderRows(.turn) }
             } else {
                 emptyOrLoading(
                     MeetingCopy.noTranscriptTitle, systemImage: "text.bubble", message: MeetingCopy.noTranscript)
@@ -226,53 +229,68 @@ public struct MeetingView<Ask: View>: View {
         }
     }
 
-    /// The meeting in one scroll, as Hex shows it: the summary, its chapters, then the transcript; ⌘F scrolls to a match.
-    private func meetingContent(_ detail: MeetingDetail) -> some View {
+    /// The meeting in one scroll (summary, chapters, transcript); the turns are the page's own lazy rows, for ⌘F.
+    private func meetingPage(_ detail: MeetingDetail) -> some View {
         let canPlay = model.playback.duration > 0
         return ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: Layout.sectionGap) {
-                if detail.summary == nil && detail.phase == .summarizing {
-                    // Rust is writing the summary: its section's skeleton above the transcript until it lands.
-                    VStack(alignment: .leading, spacing: Spacing.small) {
-                        SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
-                        Skeleton(count: Layout.skeletonSectionLines)
-                    }
+            DestinationPage(paging: model.turnPaging) {
+                VStack(alignment: .leading, spacing: Layout.sectionGap) {
+                    notices
+                    summarySections(detail, canPlay: canPlay)
+                    if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript, systemImage: "text.bubble") }
                 }
-                if let summary = detail.summary {
-                    VStack(alignment: .leading, spacing: Spacing.small) {
-                        SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
-                        SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos }
-                    }
-                    if !summary.chapters.isEmpty {
-                        ChaptersSection(
-                            chapters: summary.chapters, matches: model.matches.chapters, canPlay: canPlay,
-                            onPlay: model.play(fromMs:))
-                    }
-                }
-                if !detail.turns.isEmpty {
-                    VStack(alignment: .leading, spacing: Spacing.small) {
-                        SectionHeading(MeetingCopy.transcript, systemImage: "text.bubble")
-                        TranscriptTab(
-                            turns: detail.turns, playing: model.playingTurn, canPlay: canPlay,
-                            onPlay: model.play(fromMs:), matches: model.matches.turns)
+                .padding(.bottom, Spacing.small)
+                TranscriptTab(
+                    turns: model.turns, playing: model.playingTurn, canPlay: canPlay,
+                    onPlay: model.play(fromMs:), matches: model.matches.turns)
+                if model.turnsFailed {
+                    FailureNote(
+                        MeetingCopy.turnsFailed, action: (SharedCopy.tryAgain, { Task { await model.retryTurns() } }))
+                } else if model.turnPaging.hasMore {
+                    // The next turns' placeholders, under the transcript, only if their page is slow.
+                    LoadingGate(isLoading: model.isLoadingTurns) { show in
+                        if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderMoreTurns) }
                     }
                 }
             }
-            .onChange(of: model.currentTarget, initial: true) { _, target in
-                guard let target else { return }
+            // A match: its pages read first (`revealCurrentMatch`), then the scroll, once the rows exist.
+            .task(id: model.currentTarget) { await model.revealCurrentMatch() }
+            .onChange(of: model.revealed) { _, reveal in
+                guard let reveal else { return }
                 withAnimation(Motion.animation(Motion.messageSend, reduceMotion: reduceMotion)) {
-                    proxy.scrollTo(target, anchor: .center)
+                    proxy.scrollTo(reveal.target, anchor: .center)
                 }
             }
         }
     }
 
-    /// The meeting still loading: the page frame with its skeleton.
-    private var loading: some View {
-        DestinationPage(isLoading: true) { EmptyView() }
+    /// The summary (or its placeholders while Rust writes it) and the chapters.
+    @ViewBuilder private func summarySections(_ detail: MeetingDetail, canPlay: Bool) -> some View {
+        if detail.summary == nil && detail.phase == .summarizing {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
+                PlaceholderRows(.turn, count: Layout.placeholderSectionRows)
+            }
+        }
+        if let summary = detail.summary {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
+                SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos }
+            }
+            if !summary.chapters.isEmpty {
+                ChaptersSection(
+                    chapters: summary.chapters, matches: model.matches.chapters, canPlay: canPlay,
+                    onPlay: model.play(fromMs:))
+            }
+        }
     }
 
-    /// What the body shows, the one value its crossfade follows (spec docs/plans/page-skeleton.md §4).
+    /// The meeting still loading: the page frame, with placeholders only if it takes a while (docs/UI.md §6).
+    private var loading: some View {
+        DestinationPage(isLoading: true, placeholder: .turns) { EmptyView() }
+    }
+
+    /// What the body shows, the one value its crossfade follows (docs/UI.md §6-7).
     private enum BodyStage: Equatable {
         case opening, live, transcribing, summarizing, content, empty
     }
@@ -281,11 +299,11 @@ public struct MeetingView<Ask: View>: View {
         guard let detail = model.detail else { return .opening }
         if model.recording != nil || detail.phase == .recording { return .live }
         if detail.summary == nil && detail.phase == .summarizing { return .summarizing }
-        if detail.summary != nil || !detail.turns.isEmpty { return .content }
+        if detail.summary != nil || detail.turnCount > 0 { return .content }
         return detail.phase == .transcribing ? .transcribing : .empty
     }
 
-    /// A tab in the page's one frame: its notices, then its content, a section gap apart.
+    /// A tab in the page's one frame: its notices, then its content, a section gap apart; `paging` pages its end.
     private func page(@ViewBuilder content: () -> some View) -> some View {
         DestinationPage {
             VStack(alignment: .leading, spacing: Layout.sectionGap) {

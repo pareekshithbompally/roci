@@ -147,17 +147,18 @@ public enum Layout {
     /// Space between chat turns.
     public static let turnGap: CGFloat = 16
     public static let sectionGap: CGFloat = 24
-    /// A paged list asks for its next page once the end of its content is this close below the visible part.
-    public static let loadMoreDistance: CGFloat = 200
-    /// A `Skeleton` line's pitch (a list row's height) and its bar's height.
-    public static let skeletonPitch: CGFloat = 36
-    public static let skeletonBar: CGFloat = 10
-    /// Skeleton lines under the rows while a list's next page loads (the old app's three).
-    public static let skeletonMoreLines = 3
-    /// Skeleton lines standing in for one section (a meeting's summary still being written, a settings list loading).
-    public static let skeletonSectionLines = 6
-    /// Skeleton tiles: more than the widest grid shows at once, so the page is full; the scroll view clips the rest.
-    public static let skeletonTiles = 30
-    /// Skeleton tiles under a grid while its next page loads: one row of the widest grid.
-    public static let skeletonMoreTiles = 6
+    /// Placeholder rows standing in for a list's first page (about a screen's worth, never three thin lines).
+    public static let placeholderRows = 8
+    /// Placeholder rows under a list while its next page loads (the old app's three).
+    public static let placeholderMoreRows = 3
+    /// Placeholder rows standing in for one section (a settings list, a meeting's summary still being written).
+    public static let placeholderSectionRows = 6
+    /// Placeholder tiles standing in for a grid's first page (`PlaceholderTiles`): three rows of the widest grid.
+    public static let placeholderTiles = 18
+    /// Placeholder tiles under a grid while its next page loads: one row of the widest grid.
+    public static let placeholderMoreTiles = 6
+    /// Placeholder turns above a chat while its older messages load.
+    public static let placeholderOlderTurns = 2
+    /// Placeholder turns under a transcript while its next turns load.
+    public static let placeholderMoreTurns = 3
 }

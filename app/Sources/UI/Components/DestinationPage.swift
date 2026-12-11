@@ -4,24 +4,32 @@ import SwiftUI
 /// at the chat's width (or the wide one, for grids), the section gap around it, groups the chat's turn gap apart with
 /// their labels pinned while they scroll, the scroll's edges fading, and the screen's loading and failed states. A
 /// screen supplies its groups and rows, nothing else.
+/// A page's placeholder on its first load, in its own shape: rows (under a list's columns, if it has them) or tiles.
+public enum PagePlaceholder {
+    case rows(ListColumns?)
+    case tiles
+    /// A meeting's or chat's turns.
+    case turns
+}
+
 public struct DestinationPage<Content: View>: View {
     private let width: PageWidth
     private let failure: String?
     private let isLoading: Bool
-    private let skeleton: Skeleton.Style
+    private let placeholder: PagePlaceholder
     private let paging: Paging?
     private let content: Content
     @Environment(\.widthClass) private var widthClass
 
-    /// `failure` over the content; while `isLoading` the `skeleton` stands in for it; `paging` loads more near the end.
+    /// `failure` over the content; on a first load (`isLoading`) its `placeholder` (docs/UI.md §6); `paging` pages.
     public init(
         width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
-        skeleton: Skeleton.Style = .lines, paging: Paging? = nil, @ViewBuilder content: () -> Content
+        placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, @ViewBuilder content: () -> Content
     ) {
         self.width = width
         self.failure = failure
         self.isLoading = isLoading
-        self.skeleton = skeleton
+        self.placeholder = placeholder
         self.paging = paging
         self.content = content()
     }
@@ -38,12 +46,9 @@ public struct DestinationPage<Content: View>: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.hairline, pinnedViews: .sectionHeaders) {
                 if let failure { FailureNote(failure) }
-                // The skeleton, then the content crossfading in once; a group keeps the content lazy.
-                Group {
-                    if isLoading { Skeleton(skeleton) } else { content }
+                LoadingGate(isLoading: isLoading) { show in
+                    if show == .placeholder { placeholderView } else { content }
                 }
-                .transition(.opacity)
-                .motion(Motion.standard, value: isLoading)
             }
             .frame(maxWidth: maxWidth, alignment: .leading)
             .padding(width == .full ? [.horizontal, .bottom] : .all, widthClass.gutter)
@@ -52,7 +57,14 @@ public struct DestinationPage<Content: View>: View {
         }
         .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})
         .scrollEdgeFade()
-        .scrollDisabled(isLoading)
+    }
+
+    @ViewBuilder private var placeholderView: some View {
+        switch placeholder {
+        case .rows(let columns): PlaceholderRows(columns.map(PlaceholderShape.columns) ?? .row)
+        case .tiles: TileGrid { PlaceholderTiles() }
+        case .turns: PlaceholderRows(.turn)
+        }
     }
 }
 

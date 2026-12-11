@@ -29,14 +29,20 @@ public protocol BackendClient: AnyObject, Sendable {
     /// Meetings, chats and dictations of `kinds` (all when empty) matching every word of `query`, newest first, a page
     /// of `limit` after `cursor` (a page's `next`).
     func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws -> SearchPage
+    /// A chat's header (title, model, waiting proposals), without its messages.
     func getChat(id: String) async throws -> Chat
+    /// Up to `limit` of a chat's messages before `beforeSeq` (the latest when nil), oldest first.
+    func getChatMessages(id: String, beforeSeq: Int64?, limit: Int) async throws -> ChatMessagePage
     func saveChat(_ input: ChatSaveInput) async throws
     func renameChat(id: String, title: String) async throws
     func deleteChat(id: String) async throws
 
     // MARK: Meetings
 
+    /// A meeting with its summary, notes and recordings, and its transcript's first turns and their count.
     func getMeeting(id: String) async throws -> MeetingDetail
+    /// Turns `from..<from + limit` of a meeting's transcript, with how many it has.
+    func getMeetingTurns(id: String, from: Int, limit: Int) async throws -> MeetingTurns
     func listExistingMeetings(ids: [String]) async throws -> [String]
     func saveMeeting(_ input: MeetingInput) async throws
     /// Creates a meeting from a WAV file or a transcript and starts its pipeline; returns its id.

@@ -21,7 +21,6 @@ enum CalendarCopy {
     static let deniedMessage = String(localized: "Allow access to your calendars in System Settings.")
     static let openSystemSettings = String(localized: "Open System Settings")
     static let failedTitle = String(localized: "Couldn’t read your calendar")
-    static let tryAgain = String(localized: "Try Again")
 
     static let join = String(localized: "Join")
     static let noCallLink = String(localized: "No call link")

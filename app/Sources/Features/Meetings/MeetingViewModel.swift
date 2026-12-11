@@ -24,6 +24,24 @@ public final class MeetingViewModel {
     public let id: String
     private let client: any BackendClient
     public private(set) var detail: MeetingDetail?
+    /// The transcript's turns read so far, from the first; the rest page in as the page scrolls down.
+    public private(set) var turns: [Turn] = []
+    /// How many turns the transcript has in all.
+    public private(set) var turnCount = 0
+    /// A page of turns is being read, under those shown.
+    public private(set) var isLoadingTurns = false
+    /// The reads of turns, each after the one before (the page's scroll, a find's match).
+    private var turnsLoad: Task<Void, Never>?
+    /// A read of turns failed: no more are asked for until Try Again or a reload, so a failing read never repeats.
+    public private(set) var turnsFailed = false
+    /// The match the page scrolls to, set once its turn is read (a new value each time, so the same match scrolls again).
+    public private(set) var revealed: Reveal?
+
+    /// A match ready on the page: its scroll target, and a count so a repeat of the same target is still a change.
+    public struct Reveal: Equatable {
+        public let target: String
+        public let count: Int
+    }
     public var tab = Tab.meeting
     /// ⌘F's words, its matches on the page, and which of them is current.
     public var findQuery = "" {
@@ -80,9 +98,11 @@ public final class MeetingViewModel {
 
     /// The transcript turn the player is in while it plays: the last one that started at or before where it is.
     public var playingTurn: Int? {
-        guard playback.isPlaying, let turns = detail?.turns else { return nil }
+        guard playback.isPlaying else { return nil }
         let ms = Int(playback.position * 1000)
-        return turns.lastIndex { $0.startMs <= ms }
+        let index = turns.lastIndex { $0.startMs <= ms }
+        // Past the turns read so far, the turn playing isn't on the page yet: nothing is marked.
+        return index == turns.count - 1 && turns.count < turnCount ? nil : index
     }
 
     /// The notice's button: Cancel while a step runs, Set up AI when Rust says so, Run while Rust names a next step.
@@ -135,13 +155,31 @@ public final class MeetingViewModel {
 
     /// The places that match, in the page's order: chapters (`chapter-i`), then turns (`turn-i`); the scroll targets.
     public var matchTargets: [String] {
-        let chapters = matches.chapters.indices.filter { matches.chapters[$0].isMatch }.map { "chapter-\($0)" }
-        let turns = matches.turns.indices.filter { !matches.turns[$0].isEmpty }.map { "turn-\($0)" }
-        return chapters + turns
+        matchedChapters.map { "chapter-\($0)" } + matchedTurns.map { "turn-\($0)" }
     }
+
+    /// The chapters and the turns (by their index in the whole transcript) that match.
+    private var matchedChapters: [Int] { matches.chapters.indices.filter { matches.chapters[$0].isMatch } }
+    private var matchedTurns: [Int] { matches.turns.indices.filter { !matches.turns[$0].isEmpty } }
 
     /// The current match's scroll target.
     public var currentTarget: String? { currentMatch.map { matchTargets[$0] } }
+
+    /// Reads the turns up to the current match's, then marks it revealed, so the page scrolls once its rows exist.
+    public func revealCurrentMatch() async {
+        guard let currentMatch, let target = currentTarget else { return }
+        if currentMatch >= matchedChapters.count {
+            await loadTurns(through: matchedTurns[currentMatch - matchedChapters.count])
+        }
+        guard target == currentTarget else { return }
+        revealed = Reveal(target: target, count: (revealed?.count ?? 0) + 1)
+    }
+
+    /// The failed page of turns, read again (the failure line's Try Again).
+    public func retryTurns() async {
+        turnsFailed = false
+        await loadTurns()
+    }
 
     /// The next match (Return), or the one before (⇧Return, `step` −1), wrapping round; from none, the first or last.
     public func stepMatch(_ step: Int = 1) {
@@ -179,6 +217,10 @@ public final class MeetingViewModel {
         do {
             let detail = try await client.getMeeting(id: id)
             self.detail = detail
+            // The first page as Rust has it now; later pages read stay while the transcript keeps its length.
+            turns = detail.turnCount == turnCount ? detail.turns + turns.dropFirst(detail.turns.count) : detail.turns
+            turnCount = detail.turnCount
+            turnsFailed = false
             // Notes with no edit on its way take Rust's copy, which may have changed elsewhere.
             if notes == savedNotes {
                 notes = detail.notes.text
@@ -195,6 +237,58 @@ public final class MeetingViewModel {
             failure = MeetingCopy.loadFailed
         }
     }
+
+    /// The paging the transcript follows: the next turns once its end is near.
+    public var turnPaging: Paging {
+        Paging(hasMore: turns.count < turnCount && !turnsFailed, isLoading: isLoadingTurns) { [weak self] in
+            Task { await self?.loadTurns() }
+        }
+    }
+
+    /// Reads the turns after those shown: the next page, or every page through turn `index`; one read at a time.
+    public func loadTurns(through index: Int? = nil) async {
+        let previous = turnsLoad
+        let load = Task { [weak self] in
+            await previous?.value
+            await self?.readTurns(through: index)
+        }
+        turnsLoad = load
+        isLoadingTurns = true
+        await load.value
+        if turnsLoad == load { isLoadingTurns = false }
+    }
+
+    /// Pages of turns until turn `index` is read (nil: one page), or the transcript ends.
+    private func readTurns(through index: Int?) async {
+        let last = index ?? turns.count
+        while turns.count <= last, turns.count < turnCount, !turnsFailed, !Task.isCancelled {
+            let from = turns.count
+            guard
+                let page = try? await client.getMeetingTurns(id: id, from: from, limit: Paging.transcriptPageSize),
+                !page.turns.isEmpty
+            else {
+                turnsFailed = true
+                return
+            }
+            // A reload in the meantime read its own first page.
+            guard turns.count == from else { return }
+            turns += page.turns
+            turnCount = page.total
+        }
+    }
+
+    /// Released from memory: its listeners, reads and player stop (the shell saves its notes first).
+    func stop() {
+        listening?.cancel()
+        listening = nil
+        pendingFind?.cancel()
+        turnsLoad?.cancel()
+        playback.pause()
+        todos.stop()
+    }
+
+    /// Whether notes written here haven't reached Rust yet.
+    var hasUnsavedNotes: Bool { notes != savedNotes }
 
     /// Stops the step that runs; what was saved stays, and the notice offers it again.
     public func cancel() {

@@ -197,7 +197,6 @@ struct SystemPromptSheet: View {
                     .font(Typography.code)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .loading(text.isEmpty)
             }
             .padding(Spacing.small)
             .background(Palette.raised, in: .rect(cornerRadius: Radius.card))

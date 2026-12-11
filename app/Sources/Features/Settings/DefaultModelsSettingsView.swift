@@ -328,11 +328,7 @@ struct DefaultSetView: View {
     var body: some View {
         let title = DefaultSetWords.title(defaults)
         let jobs = model.review.flatMap { $0.set == defaults.id ? $0.jobs : nil }
-        // The page's skeleton until the provider's models arrive, then they crossfade in (the kit's `loading`).
-        SettingsPage(
-            title, failure: model.saving.failure,
-            isLoading: !defaults.needsKey && jobs == nil && model.saving.failure == nil
-        ) {
+        SettingsPage(title, failure: model.saving.failure) {
             if defaults.needsKey {
                 SettingsSection(
                     String(localized: "Connection"),
@@ -345,21 +341,13 @@ struct DefaultSetView: View {
                         .frame(width: Layout.settingsField)
                     }
                 }
-            } else if let jobs {
-                SettingsSection(String(localized: "Models"), footer: String(localized: "Summaries use the chat model."))
-                {
-                    ForEach(jobs) { row($0) }
-                }
-                SettingsSection(footer: footer(jobs)) {
-                    if defaults.inUse && choices.isEmpty {
-                        SettingsRow(String(localized: "In Use"))
-                    } else {
-                        SettingsAction(
-                            defaults.needsDownload
-                                ? String(localized: "Download and Use") : String(localized: "Use These Models"),
-                            isBusy: model.applying == defaults.id
-                        ) { Task { await model.apply(defaults, title: title, choices: picks) } }
-                        .disabled(!hasChat(jobs))
+            } else {
+                // The kit's first load (docs/UI.md §6): placeholder rows only if the provider takes a while.
+                LoadingGate(isLoading: jobs == nil && model.saving.failure == nil) { show in
+                    if show == .placeholder {
+                        SettingsSection(String(localized: "Models")) { SettingsPlaceholderRows(count: Self.jobCount) }
+                    } else if let jobs {
+                        models(jobs, title: title)
                     }
                 }
             }
@@ -369,6 +357,28 @@ struct DefaultSetView: View {
             JobModelSheet(job: job, selected: choices[job.job]?.id ?? job.model) { option in
                 if let option { choices[job.job] = option }
                 choosing = nil
+            }
+        }
+    }
+
+    /// A set's jobs, as its page lists them: chat, transcription, read aloud, images.
+    private static let jobCount = 4
+
+    /// The set's models and the action that makes it the default.
+    @ViewBuilder private func models(_ jobs: [JobReview], title: String) -> some View {
+        SettingsSection(String(localized: "Models"), footer: String(localized: "Summaries use the chat model.")) {
+            ForEach(jobs) { row($0) }
+        }
+        SettingsSection(footer: footer(jobs)) {
+            if defaults.inUse && choices.isEmpty {
+                SettingsRow(String(localized: "In Use"))
+            } else {
+                SettingsAction(
+                    defaults.needsDownload
+                        ? String(localized: "Download and Use") : String(localized: "Use These Models"),
+                    isBusy: model.applying == defaults.id
+                ) { Task { await model.apply(defaults, title: title, choices: picks) } }
+                .disabled(!hasChat(jobs))
             }
         }
     }

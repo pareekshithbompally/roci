@@ -1,0 +1,174 @@
+# UI: how UI work is done in Roci
+
+The top of the UI rules. Read it before any UI change. Each section builds on the one before:
+principles → process → layout → components → colour and type → states and loading → motion → interaction →
+accessibility → done.
+
+**Order of authority:**
+1. Apple's Human Interface Guidelines.
+2. This guide.
+3. `docs/design-system.md`, the catalogue of tokens, kit components and per-screen layouts.
+4. The code.
+
+When they disagree, the higher one wins, and the lower one is fixed to match.
+
+## 1. Principles
+
+1. **Native first.** Use the platform's own control, behaviour and motion before building anything: SwiftUI and
+   AppKit controls, `searchable`, menus, popovers, `fileExporter`, `scrollEdgeEffectStyle`, `ViewThatFits`, the
+   system's edge effects and keyboard conventions. Hand-rolled versions of things the system does are rejected.
+2. **Content first, chrome quiet.** Hierarchy comes from type, SF Symbols, spacing and one quiet card, never from
+   new colours or boxes. Nothing decorative competes with the content.
+3. **One shared kit.** Every view is composed from `app/Sources/UI` (components and theme tokens). A screen never
+   defines its own popover, row, chip, panel or loading look. A new need goes into the kit first, then the screen uses it.
+4. **One owner per rule.** A behaviour (loading, a transition, an error line) is decided in one place and every
+   screen inherits it. Fixing a rule means fixing its owner, never patching screens.
+5. **Consistency over cleverness.** The same object looks and moves the same way on every screen. A change to a
+   shared pattern changes it everywhere, so it needs a spec and approval first (§2).
+6. **Works at every width.** A component is correct in the narrow corner panel and the full window. Layouts adapt in
+   the kit (`WidthClass`, `ViewThatFits`), never per screen.
+
+## 2. Process
+
+1. **Understand the ask.** Restate what changes, on which screens, and what must not change.
+2. **Find the existing owner.** Look in `docs/design-system.md` and `app/Sources/UI` for the component or rule that
+   already does this. Extend it; don't add a parallel one.
+3. **Check the guidance.** Apple's HIG for the pattern (loading, motion, popovers, buttons…), and research when the
+   HIG is silent. Cite what you rely on.
+4. **Spec and mock before code**, for a new screen, a new kit component, or any change to a shared pattern:
+   - The spec names every state and transition and its code radius: which files and screens change.
+   - The mock shows every state, and its motion where motion matters.
+   - The owner approves before any code is written.
+5. **Build in the kit, then the screens.** The kit change first, then each screen's call site, nothing inline.
+6. **Check:** swift-format and SwiftLint on the changed files. Build only when the owner says to.
+7. **Verify against the mock** in light and dark, narrow and wide, with Reduce Motion on and off.
+8. **Keep docs in step:** `design-system.md`, the spec and this guide in the same commit as the code.
+
+## 3. Layout
+
+- **Page column:** item pages centre in `Layout.pageColumn`; list screens use the full width with the page gutter;
+  grids use `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
+- **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
+- **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
+  page's actions in its ⋯ menu.
+- **Create** is the floating button opening a corner panel, never a header button.
+- **Narrow widths:** text wraps rather than clips; a line with an action moves the action under it when the line
+  doesn't fit (`ViewThatFits`, as `FailureNote` does).
+
+## 4. Components
+
+- Compose from the kit; the catalogue and each component's rules are in `design-system.md` §5.
+- **Buttons:** one role each, through `.action(_:)`: `.primary` (the one main action), `.secondary`, `.destructive`.
+  One primary per view.
+- **Popovers** anchor at the control that opened them (a row's ⓘ owns its details through `RowDetails`); Esc and a
+  click outside close them; an action that opens something else closes them first.
+- **Menus** for choices; a control shows its current value as text, sized to that value, not to its longest option.
+- **Lists:** one shape for every list screen (column rows, day groups, ⓘ, Return, double-click).
+
+## 5. Colour, type and state
+
+- **Colour:** only `Palette` roles, never literals. Copper (`Palette.accent`) marks the action and the current item.
+  Red (`Palette.failure`, `Palette.recording`) is for failures, destructive actions and recording only.
+- **States are colour-coded the same everywhere:**
+  - `StatusBadge` tones: success, active, warning, failure, neutral.
+  - `Notice` tones for a page's phase.
+
+  Colour is never the only signal; each state also has a symbol and words.
+- **Type:** only `Typography` roles. Body text is the chat's style; figures use `Typography.figure`, with tabular
+  digits.
+- **Words:** sentence case, short, from the screen's copy enum. An error says what happened and what to do, in the
+  app's words or the provider's own words, never a log string.
+
+## 6. States and loading
+
+Every surface that loads has the same states. The kit's container owns them; a screen never draws its own.
+
+| State | Shows | When |
+|---|---|---|
+| Waiting, first 300 ms | Nothing new: the page frame and header only | Any first load; most local loads finish here, so no placeholder ever shows |
+| Loading, past 300 ms | The screen's **own layout as placeholders**: its real rows or sections redacted (`.redacted(reason: .placeholder)`), the bars shimmering inline | First load only; once shown it stays at least 400 ms so it never blinks |
+| Content | The content; one crossfade from the placeholders | Data arrived |
+| Refreshing | The content stays; values change in place, with no placeholder and no animation | A reload of a screen already shown |
+| Loading more | The content and a short tail of placeholder rows under it (one row or a few) | Paging |
+| Empty / no match | The screen's empty note (`EmptyState`, `ListNote`) | No data |
+| Failed | `FailureNote` above what loaded | A load failed; never a placeholder left showing |
+| Long work, seconds to minutes | A `Notice` with progress words ("Transcribing 3 of 12") and its spinner | Work Rust runs (transcription, summaries) |
+
+The rules behind the table:
+- Show something as soon as possible (HIG, Loading), but don't flash a placeholder for a load that finishes at once.
+  A placeholder that appears for a moment reads as a glitch.
+- Placeholders mirror the real layout, so nothing shifts when content replaces them.
+- Already-loaded data shows at once: a screen opened again shows its content, not a placeholder.
+- No placeholders for transient UI (menus, popovers, sheets) or for what loads instantly from the local database
+  (chat history).
+- Which state shows comes from data or Rust's phase, so nothing gets stuck; the only timers are `LoadingGate`'s
+  display delay and minimum, which never decide what the data is.
+
+## 7. Motion
+
+- **Purposeful and brief** (HIG, Motion): motion explains a change; it never decorates. Standard controls keep the
+  system's own motion; frequent interactions get none of ours.
+- **One animation per change,** scoped to the view that changes, through the kit's `.motion(_:value:)`, keyed to the
+  one value that changes. Never a page-wide animation keyed on a state, and never two animations on one change.
+- **Content swaps crossfade** (`Motion.standard`): placeholders → content, recorder → player, a phase's body. No
+  springs or slides for layout swaps; springs only where the user moves something directly. A sent message moving
+  into place uses `Motion.messageSend`; small state (hover, toggles) uses `Motion.quick`.
+- **Durations and curves come only from `Motion`;** there are no inline `withAnimation` durations.
+- **Reduce Motion:** swaps become instant or a dissolve, the shimmer holds still, and nothing moves along an axis
+  (HIG, Accessibility).
+
+Every changed screen is checked against this table:
+
+| Kind of change | Motion |
+|---|---|
+| Opening a screen from the sidebar | None: it appears at once |
+| First load, placeholders → content | Crossfade, `Motion.standard` |
+| List ↔ empty or no-match note | Crossfade, `Motion.standard` |
+| A screen's state swap (recorder → player, a meeting's phase) | Crossfade, `Motion.standard` |
+| A sent message moving into place | `Motion.messageSend` |
+| Reply text streaming | Words fading in at the end |
+| A page arriving (older messages, more turns or rows) | None: rows insert in place; the view doesn't move |
+| Hover and selection | `Motion.quick` |
+| A corner panel opening or closing | Scale and fade from its corner, `Motion.standard` |
+| Popovers, menus, sheets, alerts | macOS's own |
+| Refresh, or values changing in place | None |
+| Reduce Motion | Crossfades instant; nothing moves |
+
+## 8. Interaction
+
+- **Keyboard:**
+  - ↑↓ select, Return opens, Esc closes, ⌘C copies, Delete deletes after a confirmation.
+  - ⌘F finds; Return and ⌘G go to the next match, ⇧⌘G to the previous.
+  - Each command has one shortcut, owned by one menu.
+- **Confirmation** only for destructive or irreversible actions, with the action named ("Delete Meeting").
+- **Feedback** comes from the control's own state (a busy title, a disabled button), not from extra views.
+
+## 9. Accessibility
+
+- Every control has a label, and icon-only buttons have a tooltip (`help`).
+- Placeholders are one element labelled "Loading", hidden from VoiceOver as content.
+- Text meets contrast in light and dark; nothing relies on colour alone; Reduce Motion is respected (§7).
+
+## 10. Done when
+
+A UI change is done when all of these hold:
+- [ ] It builds on an existing kit owner or adds one to the kit, with no screen-local look.
+- [ ] Only tokens are used (no literal sizes, colours, fonts or durations), and comments are one line.
+- [ ] Every state in §6 is handled and none can stick.
+- [ ] Each change has one animation, scoped, from `Motion`, and Reduce Motion is handled.
+- [ ] It works in the narrow panel and the full window, in light and dark.
+- [ ] It matches the approved spec and mock, and the docs are updated in the same commit.
+- [ ] swift-format and SwiftLint pass. The build happens on the owner's go.
+
+## References
+
+- Apple HIG: [Loading](https://developer.apple.com/design/human-interface-guidelines/loading) ·
+  [Motion](https://developer.apple.com/design/human-interface-guidelines/motion) ·
+  [Progress indicators](https://developer.apple.com/design/human-interface-guidelines/progress-indicators) ·
+  [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) ·
+  [Reduced Motion criteria](https://developer.apple.com/help/app-store-connect/manage-app-accessibility/reduced-motion-evaluation-criteria/)
+- Skeleton timing and placement: [NN/g, Skeleton Screens 101](https://nngroup.com/articles/skeleton-screens/) ·
+  [SAP Fiori for iOS, Skeleton loading](https://www.sap.com/design-system/fiori-design-ios/v24-12/components/progress-indicators/skeleton-loading/usage) ·
+  [Skeleton loading: the evidence](https://theplusaddons.com/blog/skeleton-loading-screen/)
+- SwiftUI placeholders: [`redacted(reason:)`](https://developer.apple.com/documentation/swiftui/redactionreasons/placeholder) ·
+  [Swift with Majid, redacted](https://swiftwithmajid.com/2020/10/22/the-magic-of-redacted-modifier-in-swiftui/)

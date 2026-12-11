@@ -59,46 +59,117 @@ pub struct ChatsUpsertInput {
     pub asset_paths: Vec<String>,
 }
 
+/// A chat's own row, without its messages: what its header shows.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ChatRow {
+    pub id: SessionId,
+    pub title: String,
+    pub meeting_id: Option<MeetingId>,
+    pub last_message_at: i64,
+}
+
+/// A stretch of a chat's messages, oldest first, and whether older ones exist before it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ChatMessagePage {
+    pub messages: Vec<ChatMessageRow>,
+    pub has_older: bool,
+}
+
+/// The columns a message is read from, in `read_message_row`'s order.
+const MESSAGE_COLUMNS: &str = "id, seq, role, text, provider, model, data, created_at";
+
+/// A stored message from a row of `MESSAGE_COLUMNS`.
+fn read_message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatMessageRow> {
+    Ok(ChatMessageRow {
+        id: row.get(0)?,
+        seq: row.get(1)?,
+        role: row.get(2)?,
+        text: row.get(3)?,
+        provider: row.get(4)?,
+        model: row.get(5)?,
+        data: row.get(6)?,
+        created_at: row.get(7)?,
+    })
+}
+
+/// A chat's row alone.
+pub fn get_chat_row(conn: &Connection, id: &SessionId) -> Result<ChatRow> {
+    conn.query_row(
+        "SELECT id, title, meeting_id, last_message_at FROM chats WHERE id = ?1",
+        [id],
+        |row| {
+            Ok(ChatRow {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                meeting_id: row.get(2)?,
+                last_message_at: row.get(3)?,
+            })
+        },
+    )
+    .map_err(|_| Error::NotFound("Chat session not found".into()))
+}
+
 /// A chat with its messages, in order.
 pub fn get_chat(conn: &Connection, id: &SessionId) -> Result<ChatSessionResult> {
-    let chat: (SessionId, String, Option<MeetingId>, i64) = conn
-        .query_row(
-            "SELECT id, title, meeting_id, last_message_at FROM chats WHERE id = ?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-        )
-        .map_err(|_| Error::NotFound("Chat session not found".into()))?;
-
-    let mut stmt = conn.prepare(
-        "SELECT id, seq, role, text, provider, model, data, created_at
-         FROM chat_messages
-         WHERE chat_id = ?1
-         ORDER BY seq",
-    )?;
-
+    let chat = get_chat_row(conn, id)?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {MESSAGE_COLUMNS} FROM chat_messages WHERE chat_id = ?1 ORDER BY seq"
+    ))?;
     let messages: Vec<ChatMessageRow> = stmt
-        .query_map([id], |row| {
-            Ok(ChatMessageRow {
-                id: row.get(0)?,
-                seq: row.get(1)?,
-                role: row.get(2)?,
-                text: row.get(3)?,
-                provider: row.get(4)?,
-                model: row.get(5)?,
-                data: row.get(6)?,
-                created_at: row.get(7)?,
-            })
-        })?
+        .query_map([id], read_message_row)?
         // A message that can't be read fails the load: skipping it would lose it for good on the next save.
         .collect::<rusqlite::Result<_>>()?;
 
     Ok(ChatSessionResult {
-        id: chat.0,
-        title: chat.1,
-        meeting_id: chat.2,
-        last_message_at: chat.3,
+        id: chat.id,
+        title: chat.title,
+        meeting_id: chat.meeting_id,
+        last_message_at: chat.last_message_at,
         messages,
     })
+}
+
+/// Up to `limit` messages before `before_seq` (the latest when none), oldest first, read by `(chat_id, seq)`.
+pub fn get_chat_messages(
+    conn: &Connection,
+    id: &SessionId,
+    before_seq: Option<i64>,
+    limit: u32,
+) -> Result<ChatMessagePage> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {MESSAGE_COLUMNS} FROM chat_messages
+         WHERE chat_id = ?1 AND seq < ?2 ORDER BY seq DESC LIMIT ?3"
+    ))?;
+    // One more than asked: whether it came back says if older ones exist.
+    let mut messages: Vec<ChatMessageRow> = stmt
+        .query_map(
+            rusqlite::params![id, before_seq.unwrap_or(i64::MAX), i64::from(limit) + 1],
+            read_message_row,
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    let has_older = messages.len() > limit as usize;
+    messages.truncate(limit as usize);
+    messages.reverse();
+    Ok(ChatMessagePage { messages, has_older })
+}
+
+/// The first of a chat's replies, in order, that `pick` takes something from; replies after it are not read.
+pub fn find_chat_reply<T>(
+    conn: &Connection,
+    id: &SessionId,
+    mut pick: impl FnMut(&ChatMessageRow) -> Option<T>,
+) -> Result<Option<T>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {MESSAGE_COLUMNS} FROM chat_messages WHERE chat_id = ?1 AND role = 'model' ORDER BY seq"
+    ))?;
+    for row in stmt.query_map([id], read_message_row)? {
+        if let Some(found) = pick(&row?) {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
 }
 
 /// Saves a chat: its row, its messages by change, its tool calls and the files its messages reference; files it let go
@@ -352,6 +423,33 @@ pub(crate) mod tests {
                 ("notion:search".into(), false, None),
             ]
         );
+    }
+
+    // One page of the latest messages, oldest first; the next page before its first; the start ends the paging.
+    #[test]
+    fn chat_messages_page_back_from_the_latest() {
+        let conn = open_test_db();
+        save_chat(
+            &conn,
+            &chat(vec![
+                msg("a", "1"),
+                msg("b", "2"),
+                msg("c", "3"),
+                msg("d", "4"),
+                msg("e", "5"),
+            ]),
+        )
+        .unwrap();
+        let ids = |page: &ChatMessagePage| page.messages.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+
+        let latest = get_chat_messages(&conn, &"c1".into(), None, 2).unwrap();
+        assert_eq!((ids(&latest), latest.has_older), (vec!["d".into(), "e".into()], true));
+
+        let older = get_chat_messages(&conn, &"c1".into(), Some(i64::from(latest.messages[0].seq)), 2).unwrap();
+        assert_eq!((ids(&older), older.has_older), (vec!["b".into(), "c".into()], true));
+
+        let first = get_chat_messages(&conn, &"c1".into(), Some(i64::from(older.messages[0].seq)), 2).unwrap();
+        assert_eq!((ids(&first), first.has_older), (vec!["a".into()], false));
     }
 
     #[test]

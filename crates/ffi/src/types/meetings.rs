@@ -25,7 +25,10 @@ pub struct MeetingDetail {
     pub updated_at: i64,
     pub categories: Vec<String>,
     pub audio_removed_at: Option<i64>,
+    /// The transcript's first turns (`FIRST_TURNS`); the rest: `get_meeting_turns`.
     pub turns: Vec<Turn>,
+    /// How many turns the transcript has in all.
+    pub turn_count: u32,
     pub summary: Option<Summary>,
     pub recordings: Vec<RecordingRow>,
     pub notes: MeetingNotes,
@@ -33,8 +36,10 @@ pub struct MeetingDetail {
 
 impl From<records::MeetingDetail> for MeetingDetail {
     fn from(meeting: records::MeetingDetail) -> Self {
+        let first = turns::TurnPage::new(meeting.read_turns(), 0, turns::FIRST_TURNS);
         Self {
-            turns: convert_all(meeting.read_turns()),
+            turns: convert_all(first.turns),
+            turn_count: u32::try_from(first.total).unwrap_or(u32::MAX),
             summary: meeting.read_summary().map(Into::into),
             phase: meeting.status.phase().into(),
             next_step: find_waiting_step(&meeting.status).map(Into::into),
@@ -52,6 +57,22 @@ impl From<records::MeetingDetail> for MeetingDetail {
             audio_removed_at: meeting.audio_removed_at,
             recordings: convert_all(meeting.recordings),
             notes: meeting.notes.into(),
+        }
+    }
+}
+
+/// A stretch of a meeting's transcript turns and how many it has in all.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MeetingTurns {
+    pub turns: Vec<Turn>,
+    pub total: u32,
+}
+
+impl From<turns::TurnPage> for MeetingTurns {
+    fn from(page: turns::TurnPage) -> Self {
+        Self {
+            turns: convert_all(page.turns),
+            total: u32::try_from(page.total).unwrap_or(u32::MAX),
         }
     }
 }

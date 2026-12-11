@@ -2,12 +2,12 @@ import SwiftUI
 
 /// Where a paged list stands, for `PhasedList` to draw: the same phases on every list (sidebar, Dictations, ⌘K).
 public enum ListPhase: Equatable, Sendable {
-    /// The first page is loading: the skeleton stands in for the rows.
+    /// The first page is loading: placeholder rows stand in for the rows (docs/UI.md §6).
     case firstLoad
     case loaded
-    /// The rows are reloading (a new query, an update): they stay until the new ones replace them, no skeleton.
+    /// The rows are reloading (a new query, an update): they stay until the new ones replace them, no placeholders.
     case refreshing
-    /// The next page is loading: skeleton lines stand under the rows.
+    /// The next page is loading: placeholder rows stand under the rows.
     case loadingMore
     /// Nothing exists yet.
     case empty
@@ -22,7 +22,7 @@ public enum ListPhase: Equatable, Sendable {
     }
 
     /// The note shown in place of the page (empty, no match), the outer containers' crossfade key; nil while the page
-    /// shows, so its own skeleton-to-content swap is the only animation then.
+    /// shows, so its own placeholder-to-content swap is the only animation then.
     public var note: Stage? {
         stage == .empty || stage == .noMatch ? stage : nil
     }

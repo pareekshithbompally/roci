@@ -49,7 +49,7 @@ public struct CalendarView: View {
         case .readFailed:
             EmptyState(
                 CalendarCopy.failedTitle, systemImage: "exclamationmark.triangle",
-                action: PageAction(CalendarCopy.tryAgain, systemImage: "arrow.clockwise") {
+                action: PageAction(SharedCopy.tryAgain, systemImage: "arrow.clockwise") {
                     Task { await model.reload() }
                 })
         case nil:

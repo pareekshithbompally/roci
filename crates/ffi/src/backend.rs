@@ -415,6 +415,11 @@ impl Backend {
         Ok(self.inner.get_meeting(id).await?.into())
     }
 
+    /// Turns `from..from + limit` of a meeting's transcript, with how many it has.
+    pub async fn get_meeting_turns(&self, id: String, from: u32, limit: u32) -> Result<MeetingTurns, ApiError> {
+        Ok(self.inner.get_meeting_turns(id, from, limit).await?.into())
+    }
+
     /// Where `query` matches in a meeting's chapters and transcript turns (⌘F on its page).
     pub async fn find_in_meeting(&self, id: String, query: String) -> Result<MeetingMatches, ApiError> {
         Ok(self.inner.find_in_meeting(id, query).await?.into())
@@ -896,9 +901,19 @@ impl Backend {
             .into())
     }
 
-    /// A chat with its messages.
+    /// A chat's header (its row, its model, its waiting proposals), without its messages.
     pub async fn get_chat(&self, id: String) -> Result<ChatThread, ApiError> {
         Ok(self.inner.get_chat(id).await?.into())
+    }
+
+    /// Up to `limit` of a chat's messages before `before_seq` (the latest when None), oldest first.
+    pub async fn get_chat_messages(
+        &self,
+        id: String,
+        before_seq: Option<i64>,
+        limit: u32,
+    ) -> Result<ChatMessagePage, ApiError> {
+        Ok(self.inner.get_chat_messages(id, before_seq, limit).await?.into())
     }
 
     /// Saves a chat whole (its messages replace the stored ones).

@@ -4,6 +4,10 @@ import SwiftUI
 public enum Motion {
     public static let quick = Animation.snappy(duration: 0.18)
     public static let standard = Animation.smooth(duration: 0.28)
+    /// A first load shows nothing this long (most local loads finish sooner), then its placeholders (docs/UI.md §6).
+    public static let placeholderDelay = Duration.milliseconds(300)
+    /// Placeholders, once shown, stay at least this long, so they never blink.
+    public static let placeholderMinimum = Duration.milliseconds(400)
     /// How small a floating panel starts as it grows out of its button.
     public static let panelScale: CGFloat = 0.92
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)

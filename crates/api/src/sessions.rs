@@ -7,7 +7,7 @@ use roci_core::sessions::items::{self, ChatIndexRow, Item, ItemCounts, ItemCurso
 use roci_core::sessions::{self, SessionId};
 use serde::Serialize;
 
-use crate::chat_parts::ChatThread;
+use crate::chat_parts::{ChatMessagePage, ChatThread, fixes_model_of};
 use crate::{ApiResult, Backend};
 
 /// One sidebar row: a meeting or a chat (the other is None), name, time and status only.
@@ -68,20 +68,37 @@ impl Backend {
         Ok(self.store().read_blocking(items::count_items).await?)
     }
 
-    /// A chat with its messages, as the chat shows them.
+    /// A chat's header (its row, its model, its waiting proposals), without its messages.
     pub async fn get_chat(&self, id: String) -> ApiResult<ChatThread> {
         let id = SessionId(id);
         let mut thread = self
             .store()
             .read_blocking(move |conn| {
-                let mut thread = ChatThread::from(chats::get_chat(conn, &id)?);
-                let present = assets::list_present_paths(conn, &thread.list_media_paths())?;
-                thread.mark_removed_media(&present);
-                Ok(thread)
+                let model = chats::find_chat_reply(conn, &id, fixes_model_of)?;
+                Ok(ChatThread::new(chats::get_chat_row(conn, &id)?, model))
             })
             .await?;
         thread.proposals = self.inner.approvals.list_waiting(&thread.id);
         Ok(thread)
+    }
+
+    /// Up to `limit` of a chat's messages before `before_seq` (the latest when None), oldest first, as the chat shows them.
+    pub async fn get_chat_messages(
+        &self,
+        id: String,
+        before_seq: Option<i64>,
+        limit: u32,
+    ) -> ApiResult<ChatMessagePage> {
+        let id = SessionId(id);
+        Ok(self
+            .store()
+            .read_blocking(move |conn| {
+                let mut page = ChatMessagePage::from(chats::get_chat_messages(conn, &id, before_seq, limit)?);
+                let present = assets::list_present_paths(conn, &page.list_media_paths())?;
+                page.mark_removed_media(&present);
+                Ok(page)
+            })
+            .await?)
     }
 
     /// Saves a chat whole (its messages replace the stored ones).

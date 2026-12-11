@@ -1,5 +1,8 @@
 # Design system: the Mac app
 
+How UI work is done (HIG, process, layout, states and loading, motion, the done checklist) is in `docs/UI.md`: read it
+first. This file is the catalogue it points to.
+
 The old app's design (`legacy/web/src/styles/tokens.css`, `tailwind.config.js`, `shared/ui/*`), ported value for value
 to Swift. Every view takes its colours, sizes, type and motion from `app/Sources/UI/Theme` and is built from
 `app/Sources/UI/Components`; no literal value appears in a view. A screen is built from components, never styled in
@@ -131,7 +134,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
 | State | When | What shows | Motion |
 |---|---|---|---|
-| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; the content's place holds the one `Skeleton` (lines filling the visible height, `count` lines in a settings section, tiles in a grid), placed by the kit's containers (`PhasedList`, `ColumnList`, `GridPage`, `DestinationPage`, `SettingsPage` / `loading`); the page doesn't scroll | Every bar shimmers on one beat (`shimmering()` masked to the bars; still under Reduce Motion); the content crossfades in once (`Motion.standard`), one animation per change, owned by the container (spec `docs/plans/page-skeleton.md`); no spinner |
+| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; nothing more for `Motion.placeholderDelay` (300 ms; most local loads finish first). Then the screen's own shape as placeholders: list rows in the list's own columns (`PlaceholderRows`, whose shape is one value: `.row` for the sidebar and ⌘K, `.columns` for list screens, `.turn` — a short name bar over two text lines, a turn's gap apart — for chat and a transcript), a settings page's placeholder section and settings lists (`SettingsPlaceholderRows`, drawn by `SettingsPage`), grids (`PlaceholderTiles`); placeholders are inert and one element for VoiceOver; shown at least `Motion.placeholderMinimum` (400 ms). Never in transient UI; in chat only while a page of older messages loads (two `.turn`s at the top), and under a transcript while its next turns load (three at the bottom). Timing owned by `LoadingGate` (docs/UI.md §6) | The kit's shimmer inline on the placeholders (still under Reduce Motion); one crossfade to the content |
 | 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One fade in (standard); no control animates from a default to its value |
 | 2: reload | The screen shows again, a refresh or an event, same session | The content stays | None: values change in place |
 | User change | A switch, menu, add or remove | The control's own system animation | System's |
@@ -184,7 +187,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   - **The surface** every sidebar screen is built from, top to bottom (mock: `docs/plans/screens-mock.html`):
     `Page` (title, count as subtitle, filter menu and `.searchable` in the toolbar) → body (column
     rows in `PageGroup`s, a grid, a time grid, or a document) → the floating button's slot at the bottom right.
-    Loading, empty and failed are `Skeleton`, `ListNote`/`EmptyState` and `FailureNote` on every screen.
+    Loading, empty and failed are the screen's placeholders (docs/UI.md §6), `ListNote`/`EmptyState` and `FailureNote` on every screen.
     Nothing yet or no match is the system's empty view (`EmptyState`) centred on the page, with no column titles over
     it (`ColumnList` does this for every list; a meeting's empty tab keeps its notice above it).
   - **Floating button:** one look everywhere: a copper circle (`Palette.copper`) with its glyph in `Palette.onAccent`
@@ -236,7 +239,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       whole width), filtered to the meeting: what the summary found and what was added here.
     - Empty tabs: the system's empty view centred, under the notice.
     - Bottom: `RecorderBar` while recording, else `AudioPlayerBar`, else (audio removed) a quiet centred line. Stop
-      crossfades the bar alone (recorder → player) and the body once per phase (spec `docs/plans/page-skeleton.md`
+      crossfades the bar alone (recorder → player) and the body once per phase (docs/UI.md §6–7, `docs/plans/page-skeleton.md`
       §4); nothing slides or springs; the player gets the file only once it is whole.
     - ＋ (floating, above the bar): a menu of Ask (the meeting's chat in the corner panel) and New To-do (the to-do
       form, filed under the meeting).
@@ -244,7 +247,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.
   - **Rows:** `ColumnRow` (`AudioRow` for recordings): the name on one line, facts in their columns, hover and
     selected grounds, `Radius.small`, its ⓘ. A row never opens in place: its details show in its `DetailsPopover`.
-  - **States:** loading is `Skeleton`, nothing yet is `EmptyState`, a failed action is `FailureNote` at the
+  - **States:** loading is the placeholders of docs/UI.md §6, nothing yet is `EmptyState`, a failed action is `FailureNote` at the
     top of the column; the same on every screen.
   - **Keys:** ↑↓ move the selection, Return opens or closes it, ⌘C copies it, Delete deletes it after a confirm. The
     same actions are in the row's context menu.

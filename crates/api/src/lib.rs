@@ -75,7 +75,7 @@ pub use approvals::{ApprovalRequest, ProposalAction, ProposalKind, ProposalView}
 pub use calendar::{UpcomingEvent, UpcomingWeek};
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use chat_attachments::{AttachItem, AttachOptions, AttachmentKind};
-pub use chat_parts::{ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
+pub use chat_parts::{ChatMessagePage, ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
 pub use chat_tools::{BuiltInTool, ChatToolsMenu, McpServerTools, McpToolSwitch};
 pub use chat_usage::{ChatUsage, ContextLevel};
 pub use error::{ApiError, ApiResult};

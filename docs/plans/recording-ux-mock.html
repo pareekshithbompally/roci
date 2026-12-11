@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recording UX mock</title>
+<style>
+  :root { --page:#161616; --sidebar:#0b0b0b; --raised:#242424; --layer2:#2E2E2E; --text1:#FAFAFA; --text2:#AEAEAE;
+    --text3:#808080; --hair:rgba(255,255,255,.10); --pressed:rgba(255,255,255,.08); --copper:#E39B4A; --red:#F17471;
+    --noticeBg:rgba(255,255,255,.05); }
+  @media (prefers-color-scheme: light) { :root { --page:#FFFFFF; --sidebar:#F6F6F6; --raised:#FAFAFA; --layer2:#F2F2F2;
+    --text1:#161616; --text2:#5C5C5C; --text3:#808080; --hair:rgba(0,0,0,.10); --pressed:rgba(0,0,0,.06);
+    --copper:#B4532A; --red:#F1484F; --noticeBg:rgba(0,0,0,.04); } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px; font:13px/18px -apple-system, sans-serif; color:var(--text1); background:#000;
+    display:flex; flex-direction:column; gap:40px; align-items:center; }
+  @media (prefers-color-scheme: light) { body { background:#ddd; } }
+  .cap { width:1040px; font-size:11px; color:#999; text-transform:uppercase; letter-spacing:.04em; margin-bottom:-28px; }
+  .note { width:1040px; color:#bbb; font-size:12px; line-height:19px; }
+  .win { width:1040px; height:520px; border-radius:12px; overflow:hidden; display:flex; background:var(--page);
+    box-shadow:0 0 0 .5px var(--hair), 0 20px 50px rgba(0,0,0,.4); position:relative; }
+  .side { width:200px; flex:none; background:var(--sidebar); border-right:.5px solid var(--hair); padding:44px 10px; font-size:12px; }
+  .side .r { padding:5px 8px; border-radius:6px; display:flex; gap:8px; align-items:center; } .side .on { background:var(--pressed); }
+  .side .lbl { color:var(--text3); font-size:11px; padding:14px 8px 4px; }
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .tb { height:52px; flex:none; display:flex; align-items:center; padding:0 14px; gap:10px; }
+  .tb b { width:200px; } .seg { margin:0 auto; display:flex; background:var(--layer2); border-radius:8px; padding:2px; }
+  .seg span { padding:4px 16px; border-radius:6px; font-size:12.5px; } .seg .on { background:var(--raised); box-shadow:0 0 0 .5px var(--hair); }
+  .tb .sp { width:200px; }
+  .body { flex:1; overflow:hidden; display:flex; justify-content:center; position:relative; }
+  .col { width:700px; padding:16px 24px; }
+  .center { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:var(--text2); text-align:center; }
+  .center .sym { font-size:34px; } .center b { color:var(--text1); font-size:15px; }
+  .wave { display:flex; gap:3px; align-items:center; height:34px; }
+  .wave i { width:4px; border-radius:2px; background:var(--text2); animation:vc 1.2s ease-in-out infinite; }
+  .wave i:nth-child(1){height:12px} .wave i:nth-child(2){height:22px;animation-delay:.15s} .wave i:nth-child(3){height:30px;animation-delay:.3s}
+  .wave i:nth-child(4){height:22px;animation-delay:.45s} .wave i:nth-child(5){height:12px;animation-delay:.6s}
+  @keyframes vc { 0%,100%{opacity:.35} 50%{opacity:1} }
+  .turn { display:grid; grid-template-columns:70px 1fr; gap:14px; margin:12px 0; font-size:14px; line-height:22px; }
+  .turn .who b { display:block; font-size:12.5px; color:var(--text2); } .turn .who span { font-size:12px; color:var(--text3); }
+  .faint { color:var(--text3); }
+  .settle { animation:settle 1.6s ease-out infinite alternate; } @keyframes settle { from{color:var(--text3)} to{color:var(--text1)} }
+  .notice { display:flex; gap:12px; align-items:center; background:var(--noticeBg); border-radius:12px; padding:10px 14px; margin-bottom:14px; }
+  .notice .g { flex:1; } .notice b { display:block; } .notice span { font-size:12px; color:var(--text2); }
+  .btn { border:.5px solid var(--hair); border-radius:6px; padding:3px 12px; background:var(--layer2); font-size:12px; }
+  .btn.pri { background:var(--copper); color:#fff; border:0; }
+  .bar { flex:none; height:56px; border-top:.5px solid var(--hair); background:var(--raised); display:flex; justify-content:center; }
+  .barin { width:700px; padding:0 24px; display:flex; align-items:center; gap:12px; }
+  .dot { width:12px; height:12px; border-radius:50%; background:var(--red); animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.45} }
+  .clock { font-variant-numeric:tabular-nums; }
+  .lv { flex:1; display:flex; gap:2px; align-items:center; height:20px; } .lv i { flex:1; background:var(--text3); border-radius:1px; }
+  .rb { border-radius:7px; padding:5px 12px; font-size:12.5px; display:flex; gap:6px; align-items:center; }
+  .rb.sec { background:var(--layer2); border:.5px solid var(--hair); } .rb.stop { background:var(--red); color:#fff; }
+  .more { width:26px; text-align:center; color:var(--text2); }
+  /* the bottom: one floating Liquid Glass capsule, centred, never edge to edge */
+  .dock { flex:none; height:72px; display:flex; justify-content:center; align-items:center; }
+  .glass { background:rgba(255,255,255,.07); backdrop-filter:blur(18px) saturate(160%); -webkit-backdrop-filter:blur(18px) saturate(160%);
+    box-shadow:0 0 0 .5px rgba(255,255,255,.18) inset, 0 8px 28px rgba(0,0,0,.35); border-radius:999px; }
+  @media (prefers-color-scheme: light) { .glass { background:rgba(255,255,255,.65); box-shadow:0 0 0 .5px rgba(0,0,0,.08) inset, 0 8px 24px rgba(0,0,0,.12); } }
+  .pill { display:flex; align-items:center; gap:10px; padding:6px 8px 6px 14px; transition:width .28s; }
+  .pill .ic { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:12px; }
+  .pill .ic.stop { background:var(--red); color:#fff; } .pill .ic.sec { background:var(--layer2); color:var(--text1); }
+  .mic { display:flex; gap:2px; align-items:center; height:12px; width:14px; }
+  .mic i { width:2px; border-radius:1px; background:var(--red); animation:vc 1s ease-in-out infinite; }
+  .mic i:nth-child(1){height:5px} .mic i:nth-child(2){height:11px;animation-delay:.2s} .mic i:nth-child(3){height:7px;animation-delay:.4s}
+  .player { width:520px; display:flex; align-items:center; gap:12px; padding:8px 16px; color:var(--text2); font-size:12px; }
+  .player .track { flex:1; height:4px; background:var(--layer2); border-radius:2px; }
+  .down { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); width:30px; height:30px; border-radius:50%;
+    background:var(--raised); box-shadow:0 0 0 .5px var(--hair); display:grid; place-items:center; color:var(--text2); }
+  .marks { width:1040px; border-collapse:collapse; font-size:12.5px; color:#ccc; }
+  .marks td, .marks th { border-bottom:.5px solid #333; padding:7px 10px; text-align:left; } .marks th { color:#999; font-weight:500; }
+  .sym { font-style:normal; }
+  .red { color:var(--red); } .acc { color:var(--copper); } .sec { color:var(--text2); }
+  .anim { animation:pulse 1.6s ease-in-out infinite; }
+  .banner { position:absolute; top:12px; right:12px; width:340px; background:rgba(40,40,40,.92); color:#eee; border-radius:14px; padding:12px 14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.5); font-size:12.5px; }
+  .banner b { display:block; } .banner .acts { display:flex; gap:8px; margin-top:10px; } .banner .acts span { flex:1; text-align:center; background:rgba(255,255,255,.12); border-radius:7px; padding:4px; }
+  .set { width:620px; margin:20px auto; } .set h4 { margin:0 0 6px 4px; color:var(--text2); font-weight:600; }
+  .sect { background:var(--raised); border-radius:12px; box-shadow:0 0 0 .5px var(--hair); padding:2px 14px; }
+  .srow { display:flex; justify-content:space-between; align-items:center; height:40px; } .srow + .srow { border-top:.5px solid var(--hair); }
+  .menu { color:var(--text1); } .foot { font-size:12px; color:var(--text2); margin:6px 4px; }
+</style>
+</head>
+<body>
+
+<div class="cap">1 · Live, before the first words: the centre waveform is the only thing moving; the bottom is a small glass pill (clock, Pause, Stop, ⋯), no meter</div>
+<div class="win">
+  <div class="side"><div class="r">New Chat</div><div class="lbl">Recents</div><div class="r on"><span class="red anim">●</span> Weekly standup</div><div class="r">Q3 planning</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><div class="seg"><span class="on">Transcript</span><span>Notes</span></div><div class="sp"></div></div>
+    <div class="body center"><div class="wave"><i></i><i></i><i></i><i></i><i></i></div><b>Listening…</b><span>What's said appears here as it's heard.</span></div>
+    <div class="dock"><div class="glass pill"><div class="dot"></div><span class="clock">00:12</span><span class="ic sec">⏸</span><span class="ic stop">■</span><span class="ic">⋯</span></div></div>
+  </div>
+</div>
+
+<div class="cap">2 · Words landed: the centre waveform is gone; the pill shows a tiny live mic mark (three red bars) so you know it's still listening</div>
+<div class="win">
+  <div class="side"><div class="r">New Chat</div><div class="lbl">Recents</div><div class="r on"><span class="red anim">●</span> Weekly standup</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><div class="seg"><span class="on">Transcript</span><span>Notes</span></div><div class="sp"></div></div>
+    <div class="body"><div class="col">
+      <div class="turn"><div class="who"><b>You</b><span>00:04</span></div><div>Morning, quick update on the meter shipment before we start.</div></div>
+      <div class="turn"><div class="who"><b>Others</b><span>00:11</span></div><div>Sounds good. Crestline confirmed Thursday for delivery.</div></div>
+      <div class="turn"><div class="who"><b>You</b><span>00:19</span></div><div>Great, then the pilot can start next Monday <span class="settle">and we'll brief the clinic on</span></div></div>
+    </div></div>
+    <div class="dock"><div class="glass pill"><div class="dot"></div><span class="clock">00:24</span><div class="mic"><i></i><i></i><i></i></div><span class="ic sec">⏸</span><span class="ic stop">■</span><span class="ic">⋯</span></div></div>
+  </div>
+</div>
+
+<div class="cap">3 · Not live (Transcribe After recording): a quiet centre state; the pill without the mic mark (nothing is being written live)</div>
+<div class="win">
+  <div class="side"><div class="r">New Chat</div><div class="lbl">Recents</div><div class="r on"><span class="red anim">●</span> Weekly standup</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><div class="seg"><span class="on">Transcript</span><span>Notes</span></div><div class="sp"></div></div>
+    <div class="body center"><span class="sym red">●</span><b>Recording</b><span>The transcript is written when you stop.</span></div>
+    <div class="dock"><div class="glass pill"><div class="dot"></div><span class="clock">14:03</span><span class="ic sec">⏸</span><span class="ic stop">■</span><span class="ic">⋯</span></div></div>
+  </div>
+</div>
+
+<div class="cap">4 · Something went wrong, said quietly: a source dropped (goes away when it's back)</div>
+<div class="win">
+  <div class="side"><div class="r">New Chat</div><div class="lbl">Recents</div><div class="r on"><span class="red anim">●</span> Weekly standup</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><div class="seg"><span class="on">Transcript</span><span>Notes</span></div><div class="sp"></div></div>
+    <div class="body"><div class="col">
+      <div class="notice"><span class="sec">⚠︎</span><div class="g"><b>System audio stopped</b><span>Recording the microphone; trying again.</span></div></div>
+      <div class="turn"><div class="who"><b>You</b><span>08:40</span></div><div>Let's take the budget question offline.</div></div>
+    </div></div>
+    <div class="dock"><div class="glass pill"><div class="dot"></div><span class="clock">08:52</span><div class="mic"><i></i><i></i><i></i></div><span class="ic sec">⏸</span><span class="ic stop">■</span><span class="ic">⋯</span></div></div>
+  </div>
+</div>
+
+<div class="cap">5 · The one check: nothing heard for the chosen time → a notification; the pill has no mic mark while it's silent (withdraws itself if sound comes back)</div>
+<div class="win">
+  <div class="side"><div class="r">New Chat</div><div class="lbl">Recents</div><div class="r on"><span class="red anim">●</span> Weekly standup</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><div class="seg"><span class="on">Transcript</span><span>Notes</span></div><div class="sp"></div></div>
+    <div class="body"><div class="col">
+      <div class="turn"><div class="who"><b>Others</b><span>41:02</span></div><div>Thanks everyone, talk next week.</div></div>
+    </div>
+      <div class="banner"><b>Still recording?</b>Nothing heard for 5 minutes in "Weekly standup".<div class="acts"><span>Keep</span><span>Stop</span></div></div>
+    </div>
+    <div class="dock"><div class="glass pill"><div class="dot"></div><span class="clock">46:05</span><span class="ic sec">⏸</span><span class="ic stop">■</span><span class="ic">⋯</span></div></div>
+  </div>
+</div>
+
+<div class="cap">6 · After Stop: the pill grows into the player, the same glass capsule morphing wider (Liquid Glass glassEffectID), centred, never edge to edge</div>
+<div class="win">
+  <div class="side"><div class="r">New Chat</div><div class="lbl">Recents</div><div class="r on"><span class="sec">〰︎</span> Weekly standup</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><div class="seg"><span class="on">Meeting</span><span>Notes</span><span>To-dos</span></div><div class="sp"></div></div>
+    <div class="body"><div class="col">
+      <div class="notice"><span class="sec">〰︎</span><div class="g"><b>Stopped after 5 minutes with nothing heard</b><span>The recording is saved. Transcribe it when you're ready.</span></div><span class="btn pri">Transcribe</span></div>
+      <div class="turn"><div class="who"><b>Others</b><span>41:02</span></div><div>Thanks everyone, talk next week.</div></div>
+    </div></div>
+    <div class="dock"><div class="glass player">⏪ ▶ ⏩ <span class="clock">0:00</span><div class="track"></div><span class="clock">−48:07</span><span>1×</span></div></div>
+  </div>
+</div>
+
+<div class="cap">7 · The setting: Settings › General › Recording</div>
+<div class="win" style="height:220px">
+  <div class="side"><div class="r on">General</div><div class="r">Default Models</div><div class="r">Providers</div></div>
+  <div class="main"><div class="set"><h4>Recording</h4><div class="sect">
+    <div class="srow"><span>Capture</span><span class="menu">System Audio and Microphone ⌃</span></div>
+    <div class="srow"><span>Ask when nothing is heard for</span><span class="menu">5 minutes ⌃</span></div>
+  </div><div class="foot">Off · 1 · 2 · 5 · 10 minutes. With no answer in 2 minutes, the recording stops and is saved for later.</div></div></div>
+</div>
+
+<div class="cap">8 · State marks: one table for the sidebar and the page</div>
+<table class="marks">
+  <tr><th>Phase</th><th>Mark</th><th>Colour</th><th>Activity</th><th>Words</th></tr>
+  <tr><td>Recording</td><td><span class="red anim">●</span></td><td>Red (as the recorder's dot)</td><td>Pulse</td><td>Recording</td></tr>
+  <tr><td>Paused</td><td><span class="sec">⏸</span></td><td>Secondary</td><td>—</td><td>Paused</td></tr>
+  <tr><td>Transcribing</td><td><span class="acc anim">💬</span></td><td>Accent</td><td>Variable colour</td><td>Transcribing</td></tr>
+  <tr><td>Summarizing</td><td><span class="acc anim">✦</span></td><td>Accent</td><td>Variable colour</td><td>Summarizing</td></tr>
+  <tr><td>Not transcribed</td><td><span class="sec">〰︎</span></td><td>Secondary</td><td>— (normal, no ⚠)</td><td>Not transcribed</td></tr>
+  <tr><td>Not summarized</td><td><span class="sec">▤</span></td><td>Secondary</td><td>—</td><td>Not summarized</td></tr>
+  <tr><td>Ready</td><td><span class="sec">◻︎</span> its kind</td><td>Secondary</td><td>—</td><td>—</td></tr>
+  <tr><td>Failed</td><td><span class="red">⚠︎</span></td><td>Red</td><td>—</td><td>Couldn't record / transcribe / summarize</td></tr>
+</table>
+<div class="note">Red only for recording and failure. Activity only while work runs. Under Reduce Motion every effect holds still. The mock's glyphs stand in for SF Symbols (record.circle.fill, pause.circle.fill, text.bubble, sparkles, waveform, doc.text, exclamationmark.triangle).</div>
+
+</body>
+</html>

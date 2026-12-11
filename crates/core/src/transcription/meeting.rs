@@ -18,7 +18,7 @@ use super::speakers::label_speakers;
 use super::types::{StoredSegment, TranscriptResult, TranscriptSegment, TranscriptionProgress};
 use crate::events::Event;
 use crate::library::assets::build_recording_path;
-use crate::meetings::records::{MeetingDetail, MeetingStatus, find_meeting};
+use crate::meetings::records::{MeetingDetail, MeetingStatus, TranscriptRow, find_meeting};
 use crate::meetings::steps::{Step, StepEnd};
 use crate::meetings::transcripts::TranscriptSaveInput;
 use crate::meetings::{self, MeetingId};
@@ -115,10 +115,14 @@ async fn read_recording(app_data: &Path, meeting: &MeetingDetail) -> Result<(Vec
 
 /// The meeting's own labelled transcript segments, as stored.
 pub(crate) fn read_stored_segments(meeting: &MeetingDetail) -> Vec<TranscriptSegment> {
-    meeting
-        .transcript
-        .as_ref()
-        .and_then(|t| t.segments.as_deref())
+    meeting.transcript.as_ref().map(read_row_segments).unwrap_or_default()
+}
+
+/// A transcript row's labelled segments, as stored.
+pub(crate) fn read_row_segments(transcript: &TranscriptRow) -> Vec<TranscriptSegment> {
+    transcript
+        .segments
+        .as_deref()
         .and_then(|json| serde_json::from_str::<Vec<StoredSegment>>(json).ok())
         .map(|segments| segments.into_iter().map(TranscriptSegment::from).collect())
         .unwrap_or_default()
