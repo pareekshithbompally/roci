@@ -792,6 +792,11 @@ impl Backend {
         self.inner.get_permission_state(kind.into()).into()
     }
 
+    /// Asks for `kind` if it was never decided (macOS's own prompt) and waits for the answer; how it stands then.
+    pub async fn request_permission(&self, kind: PermissionKind) -> PermissionState {
+        self.inner.request_permission(kind.into()).await.into()
+    }
+
     // ── Search ──
 
     /// Meeting passages matching `query`, best first.

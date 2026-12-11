@@ -665,6 +665,14 @@ public final class MockClient: BackendClient {
         store.withLock { $0.permissions[kind] ?? .needsRequest }
     }
 
+    /// The mock grants what is asked, as a person tapping Allow would.
+    public func requestPermission(_ kind: PermissionKind) async -> PermissionState {
+        store.withLock { state in
+            if state.permissions[kind] != .needsSettings { state.permissions[kind] = .ready }
+            return state.permissions[kind] ?? .ready
+        }
+    }
+
     // MARK: Transcription
 
     /// A scripted dictation, in the real backend's order: `starting` (then the answer, held while

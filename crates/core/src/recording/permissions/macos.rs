@@ -1,8 +1,9 @@
-//! The Mac's consent reads: the microphone through AVCaptureDevice, System Audio Recording through TCC, Screen Recording
-//! through CoreGraphics. None of them prompts.
+//! The Mac's consent reads (the microphone through AVCaptureDevice, System Audio Recording through TCC, Screen Recording
+//! through CoreGraphics), none of which prompts, and System Audio Recording's ask.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use objc2::msg_send;
 use objc2::runtime::AnyClass;
@@ -24,10 +25,29 @@ fn get_system_audio_state() -> PermissionState {
         return PermissionState::Ready;
     }
     match get_system_audio_authorization() {
-        // Never asked: capture's process tap makes macOS ask (and list the app), so recording goes ahead.
-        SystemAudioAuthorization::NotDetermined => PermissionState::Ready,
+        // Never asked: asked first (onboarding, or the first Record), as every permission is.
+        SystemAudioAuthorization::NotDetermined => PermissionState::NeedsRequest,
         _ => PermissionState::NeedsSettings,
     }
+}
+
+/// How long an ask waits for the person's answer to macOS's prompt, and how often it looks.
+const ANSWER_WAIT: Duration = Duration::from_secs(60);
+const ANSWER_POLL: Duration = Duration::from_millis(250);
+
+/// Asks for `kind` when it was never decided, waits for the answer, and says how it stands. The microphone is asked by
+/// the app (AVCaptureDevice), so here it is only read.
+pub(super) fn request_permission(kind: PermissionKind) -> PermissionState {
+    if kind == PermissionKind::SystemAudio
+        && get_system_audio_authorization() == SystemAudioAuthorization::NotDetermined
+    {
+        super::super::system_audio::request_system_audio();
+        let deadline = Instant::now() + ANSWER_WAIT;
+        while get_system_audio_authorization() == SystemAudioAuthorization::NotDetermined && Instant::now() < deadline {
+            std::thread::sleep(ANSWER_POLL);
+        }
+    }
+    get_permission_state(kind)
 }
 
 // MARK: Microphone

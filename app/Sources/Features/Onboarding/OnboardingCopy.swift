@@ -20,7 +20,7 @@ enum OnboardingCopy {
     static let microphoneDetail = String(localized: "Your voice in meetings and dictation.")
     static let systemAudio = String(localized: "System Audio")
     static let systemAudioDetail = String(
-        localized: "The other people on a call. macOS asks the first time you record.")
+        localized: "The other people on a call.")
     static let calendar = String(localized: "Calendar")
     static let calendarDetail = String(localized: "Upcoming meetings, with a reminder and Record.")
     static let notifications = String(localized: "Notifications")

@@ -84,21 +84,38 @@ struct ProcessTapSource {
 // SAFETY: The object IDs and IOProc handle are plain identifiers used only by the owning supervisor thread.
 unsafe impl Send for ProcessTapSource {}
 
+/// The tap every capture and every ask makes: mono, the whole system minus this app's own sounds, private, unmuted.
+fn describe_tap() -> Retained<CATapDescription> {
+    let excluded = find_own_audio_object()
+        .map(|object| vec![NSNumber::new_u32(object)])
+        .unwrap_or_default();
+    let excluded = NSArray::from_retained_slice(&excluded);
+    // SAFETY: Standard CATapDescription initialization and setters.
+    unsafe {
+        let description = CATapDescription::initMonoGlobalTapButExcludeProcesses(CATapDescription::alloc(), &excluded);
+        description.setName(&NSString::from_str("Meeting system audio"));
+        description.setPrivate(true);
+        description.setMuteBehavior(CATapMuteBehavior::Unmuted);
+        description
+    }
+}
+
+/// Asks for System Audio Recording the way Apple documents it: creating a process tap shows macOS's prompt the first
+/// time; the tap is destroyed at once.
+pub(crate) fn request_system_audio() {
+    let description = describe_tap();
+    let mut tap: AudioObjectID = 0;
+    // SAFETY: `description` is a valid tap description; `tap` is writable, and destroyed only once it was made.
+    unsafe {
+        if AudioHardwareCreateProcessTap(Some(&description), &mut tap) == 0 {
+            AudioHardwareDestroyProcessTap(tap);
+        }
+    }
+}
+
 impl ProcessTapSource {
     fn start() -> Result<Self> {
-        let excluded = find_own_audio_object()
-            .map(|object| vec![NSNumber::new_u32(object)])
-            .unwrap_or_default();
-        let excluded = NSArray::from_retained_slice(&excluded);
-        // SAFETY: Standard CATapDescription initialization and setters.
-        let description = unsafe {
-            let description =
-                CATapDescription::initMonoGlobalTapButExcludeProcesses(CATapDescription::alloc(), &excluded);
-            description.setName(&NSString::from_str("Meeting system audio"));
-            description.setPrivate(true);
-            description.setMuteBehavior(CATapMuteBehavior::Unmuted);
-            description
-        };
+        let description = describe_tap();
         let mut tap: AudioObjectID = 0;
         // SAFETY: `description` is a valid tap description; `tap` is writable.
         check_status(

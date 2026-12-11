@@ -83,6 +83,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func answerRecordingCheck(keep: Bool)
     func recoverMeetings() async throws -> [String]
     func getPermissionState(_ kind: PermissionKind) async -> PermissionState
+    /// Asks for `kind` if it was never decided (macOS's own prompt) and waits for the answer; how it stands then.
+    func requestPermission(_ kind: PermissionKind) async -> PermissionState
 
     // MARK: Transcription
 

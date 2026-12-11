@@ -54,6 +54,18 @@ pub fn get_permission_state(kind: PermissionKind) -> PermissionState {
     system::get_permission_state(kind)
 }
 
+/// Asks for `kind` if it was never decided and waits for the answer; how it stands then. Blocks: call off the runtime.
+#[cfg(target_os = "macos")]
+pub fn request_permission(kind: PermissionKind) -> PermissionState {
+    macos::request_permission(kind)
+}
+
+/// No ask on this OS from here: how `kind` stands.
+#[cfg(not(target_os = "macos"))]
+pub fn request_permission(kind: PermissionKind) -> PermissionState {
+    get_permission_state(kind)
+}
+
 /// The first of `needs` that isn't ready as `read` tells it (`get_permission_state`, or a test's), in checklist order,
 /// and how it stands.
 pub fn find_missing_permission(

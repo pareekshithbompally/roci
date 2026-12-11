@@ -15,15 +15,18 @@ final class MacSystemServices: SystemServices {
     private let eventKit: EventKitStore
     private let updates: SoftwareUpdate
     private let reminders: () -> RemindersSync?
+    /// Rust, which owns System Audio Recording: its read and its ask.
+    private let backend: any BackendClient
 
     init(
         dataFolder: URL, identity: AppIdentity, eventKit: EventKitStore, updates: SoftwareUpdate,
-        reminders: @escaping () -> RemindersSync?
+        backend: any BackendClient, reminders: @escaping () -> RemindersSync?
     ) {
         self.dataFolder = dataFolder
         self.identity = identity
         self.eventKit = eventKit
         self.updates = updates
+        self.backend = backend
         self.reminders = reminders
     }
 
@@ -39,6 +42,7 @@ final class MacSystemServices: SystemServices {
         case .reminders: state(eventKit.access(to: .reminder))
         case .notesAutomation: state(await NotesAutomation.access(ask: false))
         case .microphone: state(AVCaptureDevice.authorizationStatus(for: .audio))
+        case .systemAudio: state(await backend.getPermissionState(.systemAudio))
         // macOS doesn't say whether these were refused or never asked: either way, Allow shows its request.
         case .accessibility: InsertionAccess.accessibility ? .allowed : .askable
         case .postEvents: InsertionAccess.postingIsSeparate ? (InsertionAccess.posting ? .allowed : .askable) : .unknown
@@ -51,6 +55,7 @@ final class MacSystemServices: SystemServices {
         case .reminders: _ = try? await eventKit.requestAccess(to: .reminder)
         case .notesAutomation: _ = await NotesAutomation.access(ask: true)
         case .microphone: _ = await AVCaptureDevice.requestAccess(for: .audio)
+        case .systemAudio: _ = await backend.requestPermission(.systemAudio)
         case .accessibility: InsertionAccess.requestAccessibility()
         case .postEvents: InsertionAccess.requestPosting()
         }
@@ -117,6 +122,14 @@ final class MacSystemServices: SystemServices {
         case .authorized: .allowed
         case .notDetermined: .askable
         case .denied: .deniedInSettings
+        }
+    }
+
+    private func state(_ state: PermissionState) -> PermissionAction.State {
+        switch state {
+        case .ready: .allowed
+        case .needsRequest: .askable
+        case .needsSettings: .deniedInSettings
         }
     }
 

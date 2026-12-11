@@ -8,7 +8,7 @@ use roci_core::meetings::MeetingId;
 use roci_core::meetings::calendar_meta::make_calendar_meta;
 use roci_core::meetings::steps::Step;
 use roci_core::recording::permissions::{
-    PermissionKind, PermissionRow, PermissionState, find_missing_permission, get_permission_state,
+    PermissionKind, PermissionRow, PermissionState, find_missing_permission, get_permission_state, request_permission,
 };
 use roci_core::recording::{self, CaptureSource, MeetingSource, RecorderState, RecordingOptions, RecordingStart};
 use roci_core::settings::general::{Transcribe, read_general};
@@ -207,6 +207,13 @@ impl Backend {
 
     pub fn get_permission_state(&self, kind: PermissionKind) -> PermissionState {
         get_permission_state(kind)
+    }
+
+    /// Asks for `kind` if it was never decided (macOS's own prompt) and waits for the answer; how it stands then.
+    pub async fn request_permission(&self, kind: PermissionKind) -> PermissionState {
+        tokio::task::spawn_blocking(move || request_permission(kind))
+            .await
+            .unwrap_or_else(|_| get_permission_state(kind))
     }
 }
 

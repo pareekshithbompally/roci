@@ -11,6 +11,7 @@ public final class OnboardingViewModel: Identifiable {
 
     public private(set) var step = Step.welcome
     public private(set) var microphone: PermissionAction.State = .unknown
+    public private(set) var systemAudio: PermissionAction.State = .unknown
     public private(set) var calendar: PermissionAction.State = .unknown
     public private(set) var notifications: PermissionAction.State = .unknown
 
@@ -40,6 +41,7 @@ public final class OnboardingViewModel: Identifiable {
     /// Reads where each permission stands (they may change in System Settings while the setup is open).
     public func readPermissions() async {
         microphone = await system.access(.microphone)
+        systemAudio = await system.access(.systemAudio)
         calendar = await system.access(.calendars)
         notifications = PermissionAction.State(await client.getNotificationStatus())
     }

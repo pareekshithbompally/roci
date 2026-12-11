@@ -43,6 +43,8 @@ public enum SystemPermission: Sendable, CaseIterable {
     case notesAutomation
     /// Dictation and recording.
     case microphone
+    /// A meeting's other side: System Audio Recording (Rust reads and asks for it).
+    case systemAudio
     /// Dictating into other apps: reading which app is in front and posting ⌘V (posting too, before macOS 27.3).
     case accessibility
     /// Posting ⌘V into other apps on macOS 27.3 and later, where it moved out of Accessibility into System & App
@@ -56,6 +58,7 @@ public enum SystemPermission: Sendable, CaseIterable {
         case .reminders: .reminders
         case .notesAutomation: .automation
         case .microphone: .microphone
+        case .systemAudio: .systemAudio
         case .accessibility, .postEvents: .accessibility
         }
     }

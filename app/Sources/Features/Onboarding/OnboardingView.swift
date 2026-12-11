@@ -52,7 +52,11 @@ public struct OnboardingView: View {
                     } settings: {
                         model.openSettings(.microphone)
                     }
-                    SettingsRow(OnboardingCopy.systemAudio, detail: OnboardingCopy.systemAudioDetail) { EmptyView() }
+                    permissionRow(OnboardingCopy.systemAudio, OnboardingCopy.systemAudioDetail, model.systemAudio) {
+                        await model.ask(.systemAudio)
+                    } settings: {
+                        model.openSettings(.systemAudio)
+                    }
                 }
                 SettingsSection(OnboardingCopy.optional) {
                     permissionRow(OnboardingCopy.calendar, OnboardingCopy.calendarDetail, model.calendar) {

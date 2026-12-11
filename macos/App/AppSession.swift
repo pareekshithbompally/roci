@@ -134,7 +134,8 @@ final class AppSession {
             self.integrations = integrations
             let system = MacSystemServices(
                 dataFolder: URL(filePath: setup.appData, directoryHint: .isDirectory), identity: identity,
-                eventKit: eventKit, updates: updates, reminders: { [weak self] in self?.integrations?.reminders })
+                eventKit: eventKit, updates: updates, backend: client,
+                reminders: { [weak self] in self?.integrations?.reminders })
             let shell = ShellViewModel(
                 client: client, appName: identity.displayName, system: system, inserter: MacTextInserter())
             // Dictating into other apps: the HUD's panel, and the app's window for what it must ask there.

@@ -307,8 +307,8 @@ public final class VoiceViewModel {
     public func askForPermission(
         _ kind: PermissionKind, _ state: PermissionState, retry: @escaping @MainActor () async -> Void
     ) async {
-        if state == .needsRequest, !retryingAfterPrompt, let permission = SystemPermission(kind) {
-            guard await system.requestAccess(permission) == .allowed else { return }
+        if state == .needsRequest, !retryingAfterPrompt {
+            guard await system.requestAccess(SystemPermission(kind)) == .allowed else { return }
             retryingAfterPrompt = true
             await retry()
             retryingAfterPrompt = false
@@ -497,11 +497,11 @@ public final class VoiceViewModel {
 }
 
 extension SystemPermission {
-    /// What macOS prompts for a backend permission; nil where the app has no prompt of its own (system audio).
-    fileprivate init?(_ kind: PermissionKind) {
+    /// The app's permission for a backend one: asked through the one `SystemServices.requestAccess`.
+    fileprivate init(_ kind: PermissionKind) {
         switch kind {
         case .microphone: self = .microphone
-        case .systemAudio: return nil
+        case .systemAudio: self = .systemAudio
         }
     }
 }

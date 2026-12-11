@@ -55,6 +55,8 @@ public struct MeetingDock: View {
     public static let micBars = 3
     /// The mic mark's bars held still under Reduce Motion.
     private static let stillLevel: Float = 0.5
+    /// The mic mark's bars while it waits (before the first words, in silence, paused): low and flat.
+    private static let quietLevel: Float = 0.15
     /// The one glass identity the pill and the player share, so one morphs into the other.
     private static let glassID = "dock"
     private static let more = String(localized: "More")
@@ -85,12 +87,11 @@ public struct MeetingDock: View {
         GlassEffectContainer {
             switch state {
             case .recording(let clock, let isPaused, let isLive, let hasWords, let levels):
-                // The mic mark only while words are written live and the voice is heard.
-                let showsMic = isLive && hasWords && !isPaused && !levels.isEmpty
-                pill(clock: clock, isPaused: isPaused, micLevels: showsMic ? levels : nil)
+                // The mic mark is always there; it comes alive once words land (live) and the voice is heard.
+                let micActive = !isPaused && !levels.isEmpty && (hasWords || !isLive)
+                pill(clock: clock, isPaused: isPaused, micLevels: micActive ? levels : nil)
                     .glassEffect(.regular, in: .capsule)
                     .glassEffectID(Self.glassID, in: namespace)
-                    .motion(Motion.quick, value: showsMic)
             case .playing(let playback):
                 AudioPlayerControls(playback)
                     .padding(.horizontal, Spacing.large)
@@ -111,24 +112,32 @@ public struct MeetingDock: View {
         .motion(Motion.standard, value: state.kind)
     }
 
+    /// The live mic mark: `levels` while active (held still under Reduce Motion), else flat quiet bars.
+    private func micMark(_ levels: [Float]?) -> some View {
+        let quiet = Array(repeating: Self.quietLevel, count: Self.micBars)
+        let still = Array(repeating: Self.stillLevel, count: Self.micBars)
+        let shown = levels.map { reduceMotion || motionHeld ? still : $0 } ?? quiet
+        return LevelMeter(levels: shown, tint: levels == nil ? Palette.tertiaryText : Palette.recording)
+            .frame(width: IconSize.small, height: IconSize.xSmall)
+            .padding(.trailing, Spacing.xSmall)
+            .accessibilityHidden(true)
+    }
+
     /// The recorder: its dot (the pause mark while paused), the clock, the mic mark, Pause or Resume, Stop and ⋯.
     private func pill(clock: Clock, isPaused: Bool, micLevels: [Float]?) -> some View {
         HStack(spacing: Spacing.snug) {
-            Image(systemName: isPaused ? "pause.circle.fill" : "record.circle.fill")
+            // A plain status dot, never a button: red while recording, grey while paused (Stop is the red button).
+            Image(systemName: "circle.fill")
                 .foregroundStyle(isPaused ? Palette.secondaryText : Palette.recording)
-                .font(Typography.prose)
-                .symbolActivity(.none)
+                .font(Typography.caption)
+                .accessibilityLabel(isPaused ? String(localized: "Paused") : String(localized: "Recording"))
             TimelineView(.periodic(from: .now, by: Motion.clockTick)) { context in
                 Text(ClockText.format(clock.elapsed(at: context.date)))
                     .font(Typography.figure)
                     .foregroundStyle(Palette.primaryText)
             }
-            if let micLevels {
-                let still = Array(repeating: Self.stillLevel, count: Self.micBars)
-                LevelMeter(levels: reduceMotion || motionHeld ? still : micLevels, tint: Palette.recording)
-                    .frame(width: IconSize.xSmall, height: IconSize.xSmall)
-                    .transition(.opacity)
-            }
+            // Always in the pill at one size, so nothing shifts; quiet and grey until active, then red with the voice.
+            micMark(micLevels)
             Button(
                 isPaused ? String(localized: "Resume") : String(localized: "Pause"),
                 systemImage: isPaused ? "play.fill" : "pause.fill",

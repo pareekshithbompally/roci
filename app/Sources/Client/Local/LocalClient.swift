@@ -300,6 +300,10 @@ public final class LocalClient: BackendClient {
         PermissionState(backend.getPermissionState(kind: kind.bindings))
     }
 
+    @concurrent public func requestPermission(_ kind: PermissionKind) async -> PermissionState {
+        PermissionState(await backend.requestPermission(kind: kind.bindings))
+    }
+
     // MARK: Transcription
 
     @concurrent public func startDictation() async throws -> DictationStart {
