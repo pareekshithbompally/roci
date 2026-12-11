@@ -158,7 +158,8 @@ public struct ChatView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
                 if model.olderFailed {
-                    FailureNote(ReplyWords.olderFailed, action: (SharedCopy.tryAgain, { Task { await model.retryOlder() } }))
+                    FailureNote(
+                        ReplyWords.olderFailed, action: (SharedCopy.tryAgain, { Task { await model.retryOlder() } }))
                 } else if model.olderPaging.hasMore {
                     LoadingGate(isLoading: model.isLoadingOlder) { show in
                         if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderOlderTurns) }

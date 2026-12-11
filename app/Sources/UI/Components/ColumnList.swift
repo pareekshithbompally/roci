@@ -43,7 +43,8 @@ public struct ColumnList<Rows: View>: View {
                     ) {
                         rows
                         if phase == .loadingMore {
-                            PlaceholderRows(.columns(columns), count: Layout.placeholderMoreRows)
+                            PlaceholderRows(
+                                columns.map(PlaceholderShape.columns) ?? .row, count: Layout.placeholderMoreRows)
                         }
                     }
                 }

@@ -151,9 +151,12 @@ public struct MeetingView<Ask: View>: View {
     @ViewBuilder private var notices: some View {
         // A stop by the recording check says so in the phase notice's place.
         let stoppedBySilence = model.notices.contains { if case .stoppedBySilence = $0 { true } else { false } }
-        let notice = stoppedBySilence ? nil : model.detail.flatMap { detail in
-            MeetingCopy.notice(detail.phase, progress: model.progress).map { (detail.phase, $0.0, $0.1) }
-        }
+        let notice =
+            stoppedBySilence
+            ? nil
+            : model.detail.flatMap { detail in
+                MeetingCopy.notice(detail.phase, progress: model.progress).map { (detail.phase, $0.0, $0.1) }
+            }
         // To-do failures show on the To-dos tab's own list; elsewhere here.
         let todoFailure = model.tab == .todos ? nil : model.todos.failure
         // A group, so the notices' own crossfade covers the block appearing too, and no block adds no gap.
@@ -179,7 +182,7 @@ public struct MeetingView<Ask: View>: View {
     }
 
     /// One of the recording's notices (spec recording-ux §2): quiet, in the page, never on the dock.
-    private func recordingNotice(_ notice: MeetingNotice) -> Notice {
+    private func recordingNotice(_ notice: MeetingNotice) -> UI.Notice {
         switch notice {
         case .liveStopped:
             // The reassurance, never a raw model error (Rust logs the reason).
@@ -232,7 +235,8 @@ public struct MeetingView<Ask: View>: View {
                     // Its own stack, so the turns sit a turn's gap apart, not the page's section gap.
                     VStack(alignment: .leading, spacing: .zero) {
                         TranscriptTab(
-                            turns: model.live.turns, drafts: model.live.partial, settlesNewest: true, playing: nil, canPlay: false,
+                            turns: model.live.turns, drafts: model.live.partial, settlesNewest: true, playing: nil,
+                            canPlay: false,
                             onPlay: { _ in })
                     }
                 }

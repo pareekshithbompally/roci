@@ -12,7 +12,8 @@ struct UsagePartView: View {
     private var part: UsagePart? { model.report.parts.first { $0.key == key } }
 
     var body: some View {
-        SettingsPage(title, failure: model.saving.failure, isLoading: model.part == nil && model.saving.failure == nil) {
+        SettingsPage(title, failure: model.saving.failure, isLoading: model.part == nil && model.saving.failure == nil)
+        {
             if let page = model.part { content(page) }
         }
         .task(id: key) { await model.loadPart(key) }

@@ -38,19 +38,19 @@ struct ProvidersSettingsView: View {
                 SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
                     if show == .placeholder { SettingsPlaceholderRows(count: 1) }
                     ForEach(show == .content ? model.settings.servers : []) { server in
-                    Button {
-                        Task { if let id = await model.save(server: server) { onOpen(.provider(id)) } }
-                    } label: {
-                        SettingsRow(
-                            server.title, detail: server.serverApp == nil ? nil : server.host,
-                            glyph: .provider(logo: server.logo)
-                        ) {
-                            StatusBadge(ProviderWords.status(server), tone: ProviderWords.tone(server))
-                            Chevron()
+                        Button {
+                            Task { if let id = await model.save(server: server) { onOpen(.provider(id)) } }
+                        } label: {
+                            SettingsRow(
+                                server.title, detail: server.serverApp == nil ? nil : server.host,
+                                glyph: .provider(logo: server.logo)
+                            ) {
+                                StatusBadge(ProviderWords.status(server), tone: ProviderWords.tone(server))
+                                Chevron()
+                            }
+                            .contentShape(.rect)
                         }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                        .buttonStyle(.plain)
                     }
                     SettingsAction(String(localized: "Add Server")) { addingServer = true }
                     SettingsAction(

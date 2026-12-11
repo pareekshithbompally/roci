@@ -30,7 +30,6 @@ public final class MeetingViewModel {
         case notLive(manual: Bool)
     }
 
-
     public let id: String
     private let client: any BackendClient
     public private(set) var detail: MeetingDetail?
