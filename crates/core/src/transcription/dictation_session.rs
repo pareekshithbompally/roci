@@ -336,7 +336,7 @@ impl DictationSession {
                 Box::pin(async move { transcribe_dictation_clip(&job, &store, &clip, &id).await })
             })
         };
-        if !runs_live(job.adapter, 1) {
+        if !runs_live(&job, 1) {
             return DictationCapture::record(transcribe, cancelled);
         }
         self.stream_capture(

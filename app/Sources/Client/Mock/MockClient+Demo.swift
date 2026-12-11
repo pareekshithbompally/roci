@@ -59,7 +59,7 @@ extension MockClient {
         }
         state.gallery["speech-1"] = GalleryItem(
             id: "speech-1", kind: .audio, path: "assets/speech-1.wav",
-            chatId: "chat-launch", durationSeconds: 42, createdAt: now.addingTimeInterval(-hour), deletable: true,
+            chatId: "chat-launch", durationSeconds: 42, createdAt: now.addingTimeInterval(-hour),
             text: "The docs are still open; the beta ships Friday.", voice: "Soprano 1.1", chatTitle: "Launch checklist"
         )
         state.integrations[.calendar] = IntegrationSetting(enabled: true)

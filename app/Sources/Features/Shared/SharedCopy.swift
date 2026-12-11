@@ -6,4 +6,29 @@ enum SharedCopy {
     static let yesterday = String(localized: "Yesterday")
     static let newChat = String(localized: "New Chat")
     static let tryAgain = String(localized: "Try Again")
+    static let delete = String(localized: "Delete")
+    static let renameEllipsis = String(localized: "Rename…")
+
+    /// The add sheet (Knowledge's Add, a chat's attach).
+    static func addTitle(_ purpose: PendingFiles.Purpose) -> String {
+        switch purpose {
+        case .knowledge: String(localized: "Add to Knowledge")
+        case .chat: String(localized: "Attach Files")
+        }
+    }
+    static func addAction(_ purpose: PendingFiles.Purpose) -> String {
+        switch purpose {
+        case .knowledge: String(localized: "Add")
+        case .chat: String(localized: "Attach")
+        }
+    }
+    static let keep = String(localized: "Keep in Knowledge")
+    static let keepFootnote = String(localized: "Off, it stays with this chat and is deleted with it.")
+    static let pictures = String(localized: "Search pages as pictures")
+    static let picturesFootnote = String(localized: "Also finds charts, diagrams and scans.")
+    static func pageCount(_ pages: Int) -> String {
+        String(AttributedString(localized: "^[\(pages) page](inflect: true)").characters)
+    }
+    /// Delete that asks first.
+    static let deleteEllipsis = String(localized: "Delete…")
 }

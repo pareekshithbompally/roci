@@ -51,7 +51,9 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 - **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
 - **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
   page's actions in its ⋯ menu.
-- **Create** is the floating button opening a corner panel, never a header button.
+- **Create** is the floating button opening a corner panel, never a header button. On a page with a bottom bar (a
+  meeting's player or recording pill), the button ends that bar in the page column and its panels open above it
+  (`floatingPanels(bar:)`); it never floats over the bar.
 - **Narrow widths:** text wraps rather than clips; a line with an action moves the action under it when the line
   doesn't fit (`ViewThatFits`, as `FailureNote` does).
 
@@ -130,6 +132,9 @@ Every changed screen is checked against this table:
 | The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
 | Reply text streaming | Words fading in at the end |
+| A status line's words changing (a reply's wait → its model, the work line's step) | Rolls like a dial: the old lifts out, the new rises (`Rolling`, `Motion.roll`); the line never moves |
+| A reply's part arriving (its work, text, a card) | Fades in as the rest make room, `Motion.standard` |
+| Paging between images (a swipe, ←→, the ‹ › over its sides) | The system's paging scroll (`scrollTargetBehavior(.paging)`); arrows `Motion.quick` on hover (`PagerArrows`) |
 | A page arriving (older messages, more turns or rows) | None: rows insert in place; the view doesn't move |
 | Hover and selection | `Motion.quick` |
 | A corner panel opening or closing | Scale and fade from its corner, `Motion.standard` |
@@ -143,7 +148,13 @@ Every changed screen is checked against this table:
   - ↑↓ select, Return opens, Esc closes, ⌘C copies, Delete deletes after a confirmation.
   - ⌘F finds; Return and ⌘G go to the next match, ⇧⌘G to the previous.
   - Each command has one shortcut, owned by one menu.
-- **Confirmation** only for destructive or irreversible actions, with the action named ("Delete Meeting").
+- **Confirmation** only for destructive or irreversible actions, with the action named ("Delete Meeting"). Every delete
+  asks through `deleteConfirmation`: its question, what goes, and Delete.
+- **Every item's actions are one view** (`TodoActions`, `GalleryActions`, `SessionActions`), used by its context menu,
+  its ⋯ menu and its ⓘ alike, so each place offers the same actions, Delete last ("Delete…", it asks first). Anything a
+  person sees they can delete; something another item owns says what happens there (a chat's image shows as removed).
+- **An overlay over the window** (the search palette) makes the window under it inert: no hover, clicks or VoiceOver.
+- **Copy** says it worked in place: `CopyButton` turns to a ✓, or reads "Copied", for a moment.
 - **Feedback** comes from the control's own state (a busy title, a disabled button), not from extra views.
 
 ## 9. Accessibility

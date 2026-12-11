@@ -11,4 +11,6 @@ public struct AttachedFile: Sendable, Hashable {
     }
 
     public var isImage: Bool { mediaType.hasPrefix("image/") }
+    /// Copied into the app (a saved message's), not a file on disk still being sent.
+    public var isSaved: Bool { !path.hasPrefix("/") }
 }

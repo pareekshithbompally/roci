@@ -1,7 +1,6 @@
-//! Live transcription, one rule: try real-time, and go live in chunks (a few seconds behind) when it can't. The engines
-//! that stream on-device (the on-device models whose catalog says so, Apple speech) say how many streams they run at
-//! once (dictation needs one; a meeting one per side); the model says, by taking or refusing the stream, whether it
-//! streams.
+//! Live transcription, one rule: try real-time, and go live in chunks (a few seconds behind) when it can't. Real-time
+//! runs on the engines that stream (Apple speech, and the on-device models whose catalog says so), as many streams at
+//! once as the engine runs (dictation needs one; a meeting one per side).
 
 use std::future::Future;
 use std::sync::Arc;
@@ -18,6 +17,7 @@ use super::apple::{
 use super::audio::SAMPLE_RATE;
 use super::catalog::SpeechAdapter;
 use crate::models::ModelId;
+use crate::models::catalog::find_model;
 use crate::store::Store;
 use crate::{Error, Result};
 
@@ -33,20 +33,20 @@ pub trait LiveStream: Send + Sync {
     fn cancel(&self) -> BoxFuture<'_, ()>;
 }
 
-/// Streams the engine runs at once: a meeting needs two (you and the call), dictation one. None: it doesn't stream.
-fn count_concurrent_streams(adapter: SpeechAdapter) -> Option<usize> {
+/// Streams `model` runs at once: a meeting needs two (you and the call), dictation one. None: it doesn't stream.
+fn count_concurrent_streams(adapter: SpeechAdapter, model: &str) -> Option<usize> {
     match adapter {
         // The engine holds its one loaded model for the whole stream, so one stream runs at a time.
-        SpeechAdapter::OnDevice => Some(1),
+        SpeechAdapter::OnDevice => find_model(model).is_ok_and(|m| m.streams).then_some(1),
         // Each stream is its own analyzer under its own id.
         SpeechAdapter::AppleSpeech => Some(2),
         SpeechAdapter::Hex | SpeechAdapter::Cloud => None,
     }
 }
 
-/// Whether the engine runs `count` streams at once: worth trying real-time.
-pub fn runs_live(adapter: SpeechAdapter, count: usize) -> bool {
-    count_concurrent_streams(adapter).is_some_and(|concurrent| concurrent >= count)
+/// Whether `job`'s model runs `count` streams at once: worth trying real-time.
+pub fn runs_live(job: &SpeechJob, count: usize) -> bool {
+    count_concurrent_streams(job.adapter, &job.model).is_some_and(|concurrent| concurrent >= count)
 }
 
 /// The on-device engine's one stream is taken (a meeting or a dictation holds it until it finishes or is cancelled).
@@ -274,7 +274,7 @@ pub async fn try_live_streams(
     count: usize,
     session_of: Option<SessionOf>,
 ) -> Option<Vec<Arc<dyn LiveStream>>> {
-    if !runs_live(job.adapter, count) {
+    if !runs_live(job, count) {
         return None;
     }
     open_all_streams(count, || open_live_stream(job, store, session_of.clone())).await
@@ -335,13 +335,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn worth_trying_only_when_the_engine_runs_a_stream_per_side() {
-        assert!(runs_live(SpeechAdapter::AppleSpeech, 2));
-        assert!(!runs_live(SpeechAdapter::AppleSpeech, 3));
-        assert!(runs_live(SpeechAdapter::OnDevice, 1));
-        assert!(!runs_live(SpeechAdapter::OnDevice, 2));
-        // no streaming engine (Hex) goes live in chunks
-        assert!(!runs_live(SpeechAdapter::Hex, 1));
+    fn worth_trying_only_when_the_model_runs_a_stream_per_side() {
+        let runs = |adapter, model: &str| count_concurrent_streams(adapter, model);
+        assert_eq!(runs(SpeechAdapter::AppleSpeech, ""), Some(2));
+        assert_eq!(runs(SpeechAdapter::OnDevice, "parakeet-unified-en"), Some(1));
+        // an on-device model its catalog says doesn't stream, and an engine that doesn't (Hex), go live in chunks
+        assert_eq!(runs(SpeechAdapter::OnDevice, "indic-transcribe-flex"), None);
+        assert_eq!(runs(SpeechAdapter::Hex, ""), None);
     }
 
     #[tokio::test]

@@ -48,7 +48,7 @@ pub struct AudioFacts {
     pub marks: Vec<crate::speech::SpeechMark>,
 }
 
-/// One Gallery item: its file, preview, chat and facts; `deletable` when kept (a chat's goes with its chat).
+/// One Gallery item: its file, preview, chat and facts.
 #[derive(Debug, Clone)]
 pub struct GalleryItem {
     pub id: AssetId,
@@ -58,7 +58,6 @@ pub struct GalleryItem {
     pub chat_id: Option<SessionId>,
     pub duration_seconds: Option<f64>,
     pub created_at: i64,
-    pub deletable: bool,
     /// An image's prompt, model and aspect ratio; None for audio, or an image whose meta can't be read.
     pub image: Option<ImageFacts>,
     /// Audio's words, and the voice it was spoken in.
@@ -96,8 +95,7 @@ impl GalleryItem {
             chat_id: row.get(4)?,
             duration_seconds: row.get(5)?,
             created_at: row.get(6)?,
-            deletable: row.get(8)?,
-            chat_title: row.get(9)?,
+            chat_title: row.get(8)?,
             image,
             text: audio.text,
             voice: audio.voice,
@@ -108,7 +106,7 @@ impl GalleryItem {
 
 /// An item's columns, with its chat's title (`a`: the asset, `c`: its chat).
 const COLUMNS: &str =
-    "a.id, a.kind, a.path, a.preview_path, a.chat_id, a.duration_seconds, a.created_at, a.meta, a.kept, c.title";
+    "a.id, a.kind, a.path, a.preview_path, a.chat_id, a.duration_seconds, a.created_at, a.meta, c.title";
 const FROM: &str = "assets a LEFT JOIN chats c ON c.id = a.chat_id";
 
 /// One page of a folder, newest first, after `before` (the last item of the page before).
@@ -185,12 +183,9 @@ mod tests {
 
         let audio = list_gallery(&conn, GalleryKind::Audio, None, 10).unwrap();
         assert_eq!(
-            audio
-                .iter()
-                .map(|i| (i.text.as_deref(), i.deletable))
-                .collect::<Vec<_>>(),
-            [(Some("made"), false), (Some("hello"), true)],
-            "a chat's audio goes with its chat; saved speech is deletable"
+            audio.iter().map(|i| i.text.as_deref()).collect::<Vec<_>>(),
+            [Some("made"), Some("hello")],
+            "a chat's audio and saved speech, newest first"
         );
         assert_eq!(count_gallery(&conn, GalleryKind::Audio).unwrap(), 2);
         assert_eq!(

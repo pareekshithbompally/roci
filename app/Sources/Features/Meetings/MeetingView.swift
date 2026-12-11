@@ -7,12 +7,11 @@ import UI
 public struct MeetingView<Ask: View>: View {
     @Bindable var model: MeetingViewModel
     private let openSettings: (SettingsPane) -> Void
+    private let onRename: (SessionItem) -> Void
     private let onDelete: (SessionItem) -> Void
     private let onAsk: () -> Void
     private let onNewAsk: () -> Void
     private let ask: Ask
-    @State private var renaming = false
-    @State private var newTitle = ""
     @State private var widthClass = WidthClass.regular
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text the save panel is writing, while it is open.
@@ -20,14 +19,16 @@ public struct MeetingView<Ask: View>: View {
     /// Where the live transcript is scrolled: at its newest line unless the reader scrolled up.
     @State private var livePosition = ScrollPosition(edge: .bottom)
 
-    /// `onAsk` starts the meeting's chat as Ask opens, `onNewAsk` afresh (the panel's New Chat); `ask` is its view.
+    /// `onRename` and `onDelete` are the shell's (they ask first); `onAsk` starts the meeting's chat as Ask opens,
+    /// `onNewAsk` afresh (the panel's New Chat); `ask` is its view.
     public init(
         model: MeetingViewModel, openSettings: @escaping (SettingsPane) -> Void,
-        onDelete: @escaping (SessionItem) -> Void, onAsk: @escaping () -> Void, onNewAsk: @escaping () -> Void,
-        @ViewBuilder ask: () -> Ask
+        onRename: @escaping (SessionItem) -> Void, onDelete: @escaping (SessionItem) -> Void,
+        onAsk: @escaping () -> Void, onNewAsk: @escaping () -> Void, @ViewBuilder ask: () -> Ask
     ) {
         self.model = model
         self.openSettings = openSettings
+        self.onRename = onRename
         self.onDelete = onDelete
         self.onAsk = onAsk
         self.onNewAsk = onNewAsk
@@ -35,57 +36,55 @@ public struct MeetingView<Ask: View>: View {
     }
 
     public var body: some View {
-        VStack(spacing: .zero) {
-            // The body crossfades once per stage (docs/UI.md §6-7); the notices own their crossfade.
-            tab.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .motion(Motion.standard, value: model.bodyStage)
-                // The ＋ floats over the page, above the bottom bar, never over the player.
-                .floatingPanels(
-                    MeetingCopy.add, glyph: .symbol("plus"), items: panels, open: $model.panel,
-                    closeLabel: MeetingCopy.close
-                ) { panel in
-                    switch panel {
-                    case .ask: ask
-                    case .newTodo: TodoFormContent(model: model.todos)
-                    }
+        // The body crossfades once per stage (docs/UI.md §6-7); the notices own their crossfade.
+        tab.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .motion(Motion.standard, value: model.bodyStage)
+            // The bottom bar: the player (or the recording pill) and ＋ in the page column; its panels open above it.
+            .floatingPanels(
+                MeetingCopy.add, glyph: .symbol("plus"), items: panels, open: $model.panel,
+                closeLabel: MeetingCopy.close, bar: AnyView(dock)
+            ) { panel in
+                switch panel {
+                case .ask: ask
+                case .newTodo: TodoFormContent(model: model.todos)
                 }
-                .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
-                .modifier(TodoDeleteConfirmation(model: model.todos))
-            if let dock = model.dock {
-                MeetingDock(
-                    dock, onPause: { Task { await model.pauseRecording() } },
-                    onResume: { Task { await model.resumeRecording() } },
-                    onStop: { Task { await model.stopRecording(saveForLater: false) } },
-                    onSaveForLater: { Task { await model.stopRecording(saveForLater: true) } })
             }
+            .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
+            .modifier(TodoDeleteConfirmation(model: model.todos))
+            .measuresWidthClass($widthClass)
+            .fileExporter(
+                isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
+                document: exporting,
+                contentType: exporting?.contentType ?? .plainText, defaultFilename: model.detail?.title
+            ) { result in
+                exporting = nil
+                if case .failure = result { model.failure = MeetingCopy.actionFailed }
+            }
+            // While finding, the subtitle counts the matches ("3 of 12"); Return or ⌘G steps to the next, ⇧⌘G back.
+            .navigationSubtitle(
+                model.findQuery.isEmpty || !model.canFind
+                    ? model.detail.map(MeetingCopy.subtitle) ?? ""
+                    : MeetingCopy.matches(model.currentMatch, of: model.matchTargets.count)
+            )
+            .searchable(text: $model.findQuery, placement: .toolbar, prompt: MeetingCopy.find)
+            .onSubmit(of: .search) { model.stepMatch() }
+            .toolbar {
+                ToolbarItem(placement: .principal) { tabPicker }
+                ToolbarItem { moreMenu }
+            }
+            .task { await model.load() }
+            .onDisappear { model.playback.pause() }
+    }
+
+    /// The recording pill or the player; nothing for a meeting with neither.
+    @ViewBuilder private var dock: some View {
+        if let dock = model.dock {
+            MeetingDock(
+                dock, onPause: { Task { await model.pauseRecording() } },
+                onResume: { Task { await model.resumeRecording() } },
+                onStop: { Task { await model.stopRecording(saveForLater: false) } },
+                onSaveForLater: { Task { await model.stopRecording(saveForLater: true) } })
         }
-        .measuresWidthClass($widthClass)
-        .fileExporter(
-            isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }), document: exporting,
-            contentType: exporting?.contentType ?? .plainText, defaultFilename: model.detail?.title
-        ) { result in
-            exporting = nil
-            if case .failure = result { model.failure = MeetingCopy.actionFailed }
-        }
-        // While finding, the subtitle counts the matches ("3 of 12"); Return or ⌘G steps to the next, ⇧⌘G back.
-        .navigationSubtitle(
-            model.findQuery.isEmpty || !model.canFind
-                ? model.detail.map(MeetingCopy.subtitle) ?? ""
-                : MeetingCopy.matches(model.currentMatch, of: model.matchTargets.count)
-        )
-        .searchable(text: $model.findQuery, placement: .toolbar, prompt: MeetingCopy.find)
-        .onSubmit(of: .search) { model.stepMatch() }
-        .toolbar {
-            ToolbarItem(placement: .principal) { tabPicker }
-            ToolbarItem { moreMenu }
-        }
-        .alert(MeetingCopy.renameTitle, isPresented: $renaming) {
-            TextField(MeetingCopy.renameTitle, text: $newTitle)
-            Button(MeetingCopy.cancel, role: .cancel) {}
-            Button(MeetingCopy.save) { Task { await model.rename(to: newTitle) } }
-        }
-        .task { await model.load() }
-        .onDisappear { model.playback.pause() }
     }
 
     private var tabPicker: some View {
@@ -101,9 +100,8 @@ public struct MeetingView<Ask: View>: View {
 
     private var moreMenu: some View {
         Menu {
-            Button(MeetingCopy.rename) {
-                newTitle = model.detail?.title ?? ""
-                renaming = true
+            Button(SharedCopy.renameEllipsis) {
+                if let detail = model.detail { onRename(.meeting(detail.row)) }
             }
             Button(MeetingCopy.retranscribe) { Task { await model.run() } }
                 .disabled(model.detail?.canRetranscribe != true)
@@ -133,7 +131,7 @@ public struct MeetingView<Ask: View>: View {
                 Button(MeetingCopy.showRecording) { NSWorkspace.shared.activateFileViewerSelecting([recording]) }
             }
             Divider()
-            Button(MeetingCopy.delete, role: .destructive) {
+            Button(SharedCopy.deleteEllipsis, role: .destructive) {
                 if let detail = model.detail { onDelete(.meeting(detail.row)) }
             }
         } label: {
@@ -395,7 +393,7 @@ public struct MeetingView<Ask: View>: View {
     Page(title: "Weekly standup") {
         MeetingView(
             model: MeetingViewModel(client: MockClient.demo(), id: "meeting-standup"), openSettings: { _ in },
-            onDelete: { _ in }, onAsk: {}, onNewAsk: {}
+            onRename: { _ in }, onDelete: { _ in }, onAsk: {}, onNewAsk: {}
         ) { EmptyView() }
     }
 }

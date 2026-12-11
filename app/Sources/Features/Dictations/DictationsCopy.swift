@@ -9,7 +9,6 @@ enum DictationsCopy {
     static let search = String(localized: "Search dictations")
     static let noMatch = String(localized: "No dictations match")
     static let copy = String(localized: "Copy")
-    static let delete = String(localized: "Delete")
     static let deleteQuestion = String(localized: "Delete this dictation?")
     static let deleteMessage = String(localized: "Its words are deleted from this Mac.")
     static let deleteFailed = String(localized: "Couldn’t delete the dictation")

@@ -36,6 +36,10 @@ pub struct ChatAttachment {
     pub filename: String,
     /// A document goes whole instead of being looked up as needed.
     pub send_whole: bool,
+    /// Kept in Knowledge; else the chat's own.
+    pub keep: bool,
+    /// Its pages (or the image) are also searched as pictures.
+    pub pictures: bool,
 }
 
 impl From<ChatAttachment> for roci_api::ChatAttachment {
@@ -45,6 +49,8 @@ impl From<ChatAttachment> for roci_api::ChatAttachment {
             media_type: attachment.media_type,
             filename: attachment.filename,
             send_whole: attachment.send_whole,
+            keep: attachment.keep,
+            pictures: attachment.pictures,
         }
     }
 }

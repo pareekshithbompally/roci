@@ -434,12 +434,6 @@ public final class MeetingViewModel {
         await attempt { self.report(try await self.client.runMeeting(id: self.id)) }
     }
 
-    public func rename(to title: String) async {
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty, title != detail?.title else { return }
-        await attempt { try await self.client.renameMeeting(id: self.id, title: title) }
-    }
-
     /// Takes an edit to the notes; they save once writing pauses.
     public func editNotes(_ text: String) {
         notes = text

@@ -221,9 +221,8 @@ public final class TodosViewModel {
         return choices
     }
 
-    /// Deletes the to-do asked about at once; a failure brings the list back, with a note.
-    public func confirmDelete() async {
-        guard let item = deleting else { return }
+    /// Deletes `item` at once; a failure brings the list back, with a note.
+    public func delete(_ item: TodoItem) async {
         deleting = nil
         list.remove { $0.id == item.id }
         selection.forget(item.id)

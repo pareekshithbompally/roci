@@ -41,6 +41,12 @@ public final class ChatViewModel {
     public var mentions: [Meeting] = []
     /// Files to send with the next question.
     public var attachments: [ChatAttachment] = []
+    /// Documents picked, waiting on the add sheet.
+    public var pendingAttach: PendingFiles?
+    /// Each sent document's index state by its app path (one not reached yet is pending); its chip shows it.
+    public private(set) var fileStates: [String: SourceState] = [:]
+    /// The documents followed: their id to their app path, for the index's events.
+    private var followedFiles: [String: String] = [:]
     public var reasoningEffort: ReasoningEffort = .providerDefault
     public private(set) var modelChoices = ModelChoices(groups: [])
     /// The chat model setting: what a new chat runs on.
@@ -234,15 +240,16 @@ public final class ChatViewModel {
     }
 
     /// Adds files picked or dropped to the next message: the kinds and number Rust allows, saying what was left out.
+    /// Images go at once; documents wait on the add sheet (keep them in Knowledge, search their pages as pictures).
     public func attach(_ urls: [URL]) {
         let options = composer.attach
         let fresh = urls.filter { url in !attachments.contains { $0.path == url.path } }
         let taken = fresh.filter { options?.accepts($0.lastPathComponent) ?? true }
         let room = max((options?.maxFiles ?? .max) - attachments.count, 0)
-        for url in taken.prefix(room) {
-            attachments.append(
-                ChatAttachment(path: url.path, mediaType: url.mediaType, filename: url.lastPathComponent))
-        }
+        let fitting = Array(taken.prefix(room))
+        fitting.filter(\.isImage).forEach { add($0) }
+        let documents = fitting.filter { !$0.isImage }
+        if !documents.isEmpty { pendingAttach = PendingFiles(documents, purpose: .chat) }
         if taken.count < fresh.count {
             failure = ClientError(
                 code: .invalidInput, detail: String(localized: "This model can’t read that kind of file."))
@@ -251,6 +258,20 @@ public final class ChatViewModel {
                 code: .invalidInput,
                 detail: String(localized: "A message takes at most \(options?.maxFiles ?? room) files."))
         }
+    }
+
+    /// The add sheet's answer for the documents waiting on it.
+    public func confirmAttach(keep: Bool, pictures: Bool) {
+        guard let pending = pendingAttach else { return }
+        pendingAttach = nil
+        pending.files.forEach { add($0.url, keep: keep, pictures: pictures) }
+    }
+
+    private func add(_ url: URL, keep: Bool = false, pictures: Bool = false) {
+        attachments.append(
+            ChatAttachment(
+                path: url.path, mediaType: url.mediaType, filename: url.lastPathComponent, keep: keep,
+                pictures: pictures))
     }
 
     /// Where an attachment's file is: a file from disk where it is, a file already in the app (Ask's) in the app's files.
@@ -476,6 +497,16 @@ public final class ChatViewModel {
             let index = turns.firstIndex(where: { $0.id == turnId })
         else { return }
         turns[index].apply(saved)
+        await follow(turns[index].files)
+    }
+
+    /// Reads where each saved document stands in the index; the index's events move it on from there.
+    private func follow(_ files: [AttachedFile]) async {
+        for file in files where file.isSaved && !file.isImage && fileStates[file.path] == nil {
+            guard let found = try? await client.getKnowledgeFile(path: file.path) else { continue }
+            followedFiles[found.id] = file.path
+            fileStates[file.path] = found.state ?? .pending
+        }
     }
 
     private func setMessageId(_ messageId: String, of turnId: String) {
@@ -497,6 +528,11 @@ public final class ChatViewModel {
         guard let index = turns.firstIndex(where: { $0.id == turnId }) else { return }
         let shown = live?.parts ?? []
         if shown.isEmpty { turns.remove(at: index) } else { turns[index].parts = shown }
+    }
+
+    /// Takes the title it was renamed to (the shell's Rename), as the backend sends no word of it.
+    public func rename(to title: String) {
+        self.title = title
     }
 
     // MARK: Loading
@@ -522,6 +558,7 @@ public final class ChatViewModel {
                 !(turn.messageId.map(saved.contains) ?? false) && (turn.messageId == nil || turn.isStreaming)
             }
             turns = older + loaded + pending
+            await follow(loaded.flatMap(\.files))
             if older.isEmpty { olderCursor = page.olderCursor }
             olderFailed = false
         } catch let error as ClientError {
@@ -726,6 +763,8 @@ public final class ChatViewModel {
             reach(mark)
         case .speechFinished(let request) where request == speechRequest:
             endSpeech()
+        case .sourceIndexed(ownerKind: "file", let id, let state):
+            if let path = followedFiles[id] { fileStates[path] = SourceState(rawValue: state) }
         case .lagged:
             if let sessionId, !isStreaming { Task { await load(sessionId) } }
         default:

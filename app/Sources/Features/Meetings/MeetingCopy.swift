@@ -38,17 +38,12 @@ enum MeetingCopy {
 
     /// The ⋯ menu.
     static let more = String(localized: "Meeting Actions")
-    static let rename = String(localized: "Rename…")
-    static let renameTitle = String(localized: "Rename Meeting")
     static let retranscribe = String(localized: "Re-transcribe")
-    static let delete = String(localized: "Delete…")
     static let copySummary = String(localized: "Copy Summary")
     static let copyTranscript = String(localized: "Copy Transcript")
     static let export = String(localized: "Export")
     static func exportAs(_ format: MeetingExport.Format) -> String { String(localized: "\(format.title)…") }
     static let showRecording = String(localized: "Show Recording in Finder")
-    static let save = String(localized: "Save")
-    static let cancel = String(localized: "Cancel")
 
     /// The Summary tab.
     static let keyPoints = String(localized: "Key points")

@@ -30,8 +30,6 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
     public var chatId: String?
     public var durationSeconds: Double?
     public var createdAt: Date
-    /// Kept, so it can be deleted on its own; a chat's goes with its chat.
-    public var deletable: Bool
     public var image: ImageFacts?
     /// The model that made an image, named as Default Models names it.
     public var model: ModelCredit?
@@ -51,7 +49,6 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         chatId: String? = nil,
         durationSeconds: Double? = nil,
         createdAt: Date,
-        deletable: Bool = false,
         image: ImageFacts? = nil,
         model: ModelCredit? = nil,
         text: String? = nil,
@@ -66,7 +63,6 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         self.chatId = chatId
         self.durationSeconds = durationSeconds
         self.createdAt = createdAt
-        self.deletable = deletable
         self.image = image
         self.model = model
         self.text = text

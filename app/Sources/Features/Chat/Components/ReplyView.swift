@@ -46,6 +46,8 @@ struct ReplyView: View {
                     ForEach(files, id: \.path) { ReplyMedia(media: $0, url: fileURL($0.path)) }
                 }
             }
+            // A part arriving eases in and the rest make room, rather than jumping.
+            .transition(.opacity)
             // A failed reply shows what it did, then why it stopped: the same live and reloaded.
             if let error = turn.error {
                 FailureNote(error.text, action: recoveryAction(error.recovery))
@@ -60,6 +62,7 @@ struct ReplyView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .motion(Motion.standard, value: segments.map(\.id))
     }
 
     /// Why the reply stopped short, when it hit a limit.
@@ -75,10 +78,13 @@ struct ReplyView: View {
         HStack(spacing: Spacing.small) {
             LogoTile(model.logo, size: IconSize.small, working: turn.isStreaming)
                 .frame(width: IconSize.rowGlyph)
-            if waiting {
-                status
-            } else {
-                Text(model.title).lineLimit(1)
+            // What it waits on, then the model's name once the reply starts: one line rolling over.
+            Rolling(waiting) {
+                if waiting {
+                    HStack(spacing: Spacing.small) { status }
+                } else {
+                    Text(model.title).lineLimit(1)
+                }
             }
         }
         .font(Typography.callout)

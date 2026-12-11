@@ -16,7 +16,7 @@ use tokio::sync::broadcast;
 pub use crate::store::schema::{DEFAULT_DIM, DEFAULT_MODEL};
 pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_search};
 pub use index::{ChunkData, FileHit, IndexStats, get_index_stats};
-pub use indexer::{DocumentPages, Indexer, PICTURE_SECONDS_PER_PAGE, Scope};
+pub use indexer::{DocumentPages, Indexer, Scope};
 pub use sources::{
     IndexState, KnowledgeFile, KnowledgeShow, RelatedSource, SourceState, SourceStatus, count_knowledge,
     get_knowledge_file, list_index_states, list_knowledge, list_knowledge_files, list_related_sources,

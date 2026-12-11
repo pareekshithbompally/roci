@@ -144,13 +144,13 @@ pub async fn set_file_pictures(store: &Store, path: String, on: bool) -> Result<
     Ok(())
 }
 
-/// Deletes a kept file (a library document, saved speech; its file after commit); files a meeting or chat owns go with
-/// their parent.
+/// Deletes a file the person sees (a library document, a Gallery image or audio; its file after commit); a meeting's
+/// recording goes with its meeting.
 pub async fn delete_asset(store: &Store, id: AssetId) -> Result<()> {
     let root = store.paths().app_data.clone();
     let deleted = store
         .write_blocking(move |conn| {
-            let kind = assets::delete_kept_asset(conn, &id)?;
+            let kind = assets::delete_shown_asset(conn, &id)?;
             if kind.is_some() {
                 assets::remove_queued_files(conn, &root);
             }

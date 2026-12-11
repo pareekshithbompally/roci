@@ -16,7 +16,6 @@ enum KnowledgeCopy {
     static let openWithApp = String(localized: "Open with its app")
     static let showInFinder = String(localized: "Show in Finder")
 
-    static let delete = String(localized: "Delete")
     static let deleteQuestion = String(localized: "Delete this file?")
     static let deleteMessage = String(localized: "Chats that used it keep their answers; it won’t be searched again.")
     static let deleteFailed = String(localized: "Couldn’t delete it. Nothing was removed.")
@@ -33,18 +32,8 @@ enum KnowledgeCopy {
     }
 
     /// Searching a file's pages as pictures: the add sheet and the document's switch.
-    static let addTitle = String(localized: "Add to Knowledge")
-    static let addAction = String(localized: "Add")
-    static let pictures = String(localized: "Search pages as pictures")
-    static func picturesFootnote(_ estimate: Duration) -> String {
-        let time = estimate.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1))
-        return String(localized: "Also finds charts, diagrams and scans. About \(time) of background work.")
-    }
     static let picturesOn = String(localized: "Stop searching pages as pictures")
     static let picturesOff = String(localized: "Search pages as pictures")
-    static func pageCount(_ pages: Int) -> String {
-        String(AttributedString(localized: "^[\(pages) page](inflect: true)").characters)
-    }
 
     static let scopeLabel = String(localized: "Show")
     static let loadFailed = String(localized: "Couldn’t load Knowledge.")
@@ -54,7 +43,7 @@ enum KnowledgeCopy {
     static let kindColumn = String(localized: "Kind")
     static let pagesColumn = String(localized: "Pages")
     static let addedColumn = String(localized: "Added")
-    static let stateColumn = String(localized: "State")
+    static let stateColumn = String(localized: "Index Status")
     /// A fact the file doesn't have (a spreadsheet's pages).
     static let none = "—"
 

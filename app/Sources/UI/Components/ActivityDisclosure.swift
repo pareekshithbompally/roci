@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A reply's work as one secondary line: glyph, title (shimmering while it runs), facts; a new step cross-fades in place.
+/// A reply's work as one secondary line: glyph, title (shimmering while it runs), facts; a new step rolls its words in.
 public struct ActivityLabel<Meta: View>: View {
     private let title: String
     private let glyph: Glyph?
@@ -18,14 +18,13 @@ public struct ActivityLabel<Meta: View>: View {
         HStack(spacing: Spacing.small) {
             glyph?.view(style: .line, tint: Palette.tertiaryText)
                 .contentTransition(.symbolEffect(.replace))
-            Group {
+            Rolling(title) {
                 if running {
                     ShimmerText(title).transition(.opacity)
                 } else {
                     Text(title).foregroundStyle(Palette.secondaryText).transition(.opacity)
                 }
             }
-            .contentTransition(.opacity)
             .lineLimit(1)
             .truncationMode(.tail)
             .layoutPriority(1)
@@ -39,7 +38,7 @@ public struct ActivityLabel<Meta: View>: View {
                 .transition(.opacity)
         }
         .font(Typography.callout)
-        // One step handing over to the next (its words, symbol and facts) or finishing: a quick cross-fade in place.
+        // The symbol and facts follow a new step, and finishing settles the shimmer: a quick cross-fade in place.
         .motion(Motion.quick, value: title)
         .motion(Motion.quick, value: running)
     }

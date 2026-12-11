@@ -70,7 +70,6 @@ public struct MeetingDock: View {
     @Namespace private var namespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
-    @Environment(\.widthClass) private var widthClass
 
     public init(
         _ state: State, onPause: @escaping () -> Void, onResume: @escaping () -> Void, onStop: @escaping () -> Void,
@@ -96,7 +95,7 @@ public struct MeetingDock: View {
                 AudioPlayerControls(playback)
                     .padding(.horizontal, Spacing.large)
                     .padding(.vertical, Spacing.small)
-                    .frame(maxWidth: Layout.pageColumn)
+                    .frame(maxWidth: .infinity)
                     .glassEffect(.regular, in: .capsule)
                     .glassEffectID(Self.glassID, in: namespace)
             case .audioRemoved:
@@ -105,9 +104,6 @@ public struct MeetingDock: View {
                     .foregroundStyle(Palette.secondaryText)
             }
         }
-        .padding(.horizontal, widthClass.gutter)
-        .padding(.vertical, Spacing.medium)
-        .frame(maxWidth: .infinity)
         // Stop: the pill morphs into the player, the one glass shape (docs/UI.md §7).
         .motion(Motion.standard, value: state.kind)
     }

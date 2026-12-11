@@ -505,7 +505,9 @@ public final class ShellViewModel {
         do {
             switch item {
             case .meeting(let meeting): try await client.renameMeeting(id: meeting.id, title: title)
-            case .chat(let chat): try await client.renameChat(id: chat.id, title: title)
+            case .chat(let chat):
+                try await client.renameChat(id: chat.id, title: title)
+                details.first { $0.chat?.sessionId == chat.id }?.chat?.rename(to: title)
             }
             recents.update(item.id) { $0 = $0.renamed(title) }
         } catch let error as ClientError {
@@ -527,6 +529,13 @@ public final class ShellViewModel {
             notice = error
             await reloadHistory()
         } catch {}
+    }
+
+    /// `chat` as a Recents item, once it is saved: its row, or for one not paged in yet, its id and title.
+    public func session(of chat: ChatViewModel) -> SessionItem? {
+        guard let id = chat.sessionId else { return nil }
+        return history.first { $0.id == SessionItem.chatId(id) }
+            ?? .chat(ChatSummary(id: id, title: chat.title, lastMessageAt: .now, messageCount: chat.turns.count))
     }
 
     public func isOpen(_ item: SessionItem) -> Bool {

@@ -251,15 +251,17 @@ const KNOWLEDGE_ROW: &str = "SELECT a.id, a.path, a.name, a.media_type, a.note, 
         (SELECT COUNT(*) FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id
            WHERE c.owner_kind = 'file' AND c.owner_id = a.id AND v.picture = 1)
      FROM knowledge a LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id";
-/// `query` over the kept files (`knowledge`), their name, type and note flag read out of `meta`.
-fn knowledge_sql(query: &str) -> String {
+/// `query` over the files (`knowledge`): the kept ones, or with `any` a chat's own too; name, type and note flag read
+/// out of `meta`.
+fn knowledge_sql(query: &str, any: bool) -> String {
+    let kept = if any { "" } else { "AND kept = 1" };
     format!(
         "WITH knowledge AS (
             SELECT id, path, created_at, {FILE_NAME} AS name, COALESCE(json_extract(meta, '$.mediaType'), '') AS media_type,
                    COALESCE(json_extract(meta, '$.note'), 0) AS note, COALESCE(json_extract(meta, '$.pictures'), 0) AS pictures,
                    (SELECT COUNT(*) FROM chunks c
                     WHERE c.owner_kind = 'file' AND c.owner_id = assets.id AND c.chunk_type = '{PICTURE_PIECE}') AS pictures_total
-            FROM assets WHERE kind = 'file' AND kept = 1)
+            FROM assets WHERE kind = 'file' {kept})
          {query}"
     )
 }
@@ -291,10 +293,13 @@ pub fn list_knowledge(
     limit: u32,
 ) -> Result<Vec<KnowledgeFile>> {
     let (at, id) = before.map_or((i64::MAX, String::new()), |c| (c.at, c.id.clone()));
-    let sql = knowledge_sql(&format!(
+    let sql = knowledge_sql(
+        &format!(
         "{KNOWLEDGE_ROW} WHERE (?1 IS NULL OR a.note = ?1) AND (a.created_at < ?2 OR (a.created_at = ?2 AND a.id < ?3))
          ORDER BY a.created_at DESC, a.id DESC LIMIT ?4"
-    ));
+    ),
+        false,
+    );
     Ok(conn
         .prepare(&sql)?
         .query_map(rusqlite::params![show.note(), at, id, limit], read_knowledge_file)?
@@ -304,17 +309,17 @@ pub fn list_knowledge(
 /// How many files `show` picks (Knowledge's "24 files").
 pub fn count_knowledge(conn: &Connection, show: KnowledgeShow) -> Result<i64> {
     Ok(conn.query_row(
-        &knowledge_sql("SELECT COUNT(*) FROM knowledge WHERE ?1 IS NULL OR note = ?1"),
+        &knowledge_sql("SELECT COUNT(*) FROM knowledge WHERE ?1 IS NULL OR note = ?1", false),
         [show.note()],
         |row| row.get(0),
     )?)
 }
 
-/// The kept file at `path`, however old; None when it isn't kept.
+/// The file at `path`, kept in Knowledge or a chat's own (its page, its index state), however old; None when it's gone.
 pub fn get_knowledge_file(conn: &Connection, path: &str) -> Result<Option<KnowledgeFile>> {
     Ok(conn
         .query_row(
-            &knowledge_sql(&format!("{KNOWLEDGE_ROW} WHERE a.path = ?1")),
+            &knowledge_sql(&format!("{KNOWLEDGE_ROW} WHERE a.path = ?1"), true),
             [path],
             read_knowledge_file,
         )
@@ -323,9 +328,10 @@ pub fn get_knowledge_file(conn: &Connection, path: &str) -> Result<Option<Knowle
 
 /// The kept files with these ids that `show` picks, in `ids`' order (a search's hits as rows).
 pub fn list_knowledge_files(conn: &Connection, show: KnowledgeShow, ids: &[String]) -> Result<Vec<KnowledgeFile>> {
-    let sql = knowledge_sql(&format!(
-        "{KNOWLEDGE_ROW} WHERE a.id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR a.note = ?2)"
-    ));
+    let sql = knowledge_sql(
+        &format!("{KNOWLEDGE_ROW} WHERE a.id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR a.note = ?2)"),
+        false,
+    );
     let mut found: HashMap<String, KnowledgeFile> = conn
         .prepare(&sql)?
         .query_map(
@@ -588,6 +594,10 @@ mod tests {
         assert_eq!(
             get_knowledge_file(&conn, "assets/n.md").unwrap().map(|f| f.name),
             Some("n.md".into())
+        );
+        assert!(
+            get_knowledge_file(&conn, "assets/x.png").unwrap().is_some(),
+            "a chat's own file is found by path too"
         );
         let hits = ["d2".to_string(), "x".into(), "d1".into()];
         assert_eq!(

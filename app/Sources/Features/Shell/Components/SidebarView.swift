@@ -61,11 +61,7 @@ struct SidebarView: View {
         PhasedList(model.historyPhase, empty: none, noMatch: none) {
             ForEach(model.history) { item in
                 button(HistoryRow(item: item, isSelected: model.isOpen(item))) { model.open(destination(of: item)) }
-                    .contextMenu {
-                        Button("Rename…") { onRename(item) }
-                        Divider()
-                        Button("Delete…", role: .destructive) { onDelete(item) }
-                    }
+                    .contextMenu { SessionActions(item: item, onRename: onRename, onDelete: onDelete) }
             }
         }
     }

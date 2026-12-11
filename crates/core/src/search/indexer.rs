@@ -39,8 +39,6 @@ use crate::{Error, Result, now_ms};
 const SETTLE: Duration = Duration::from_secs(2);
 /// Texts per embedding call (bounds the memory one call takes).
 const EMBED_BATCH: usize = 8;
-/// Seconds one picture takes to embed (measured on an M2, docs/investigations/multimodal-retrieval.md), for estimates.
-pub const PICTURE_SECONDS_PER_PAGE: f64 = 1.6;
 /// The longer side, in pixels, a page or image is drawn at for its picture (the model reads it at 280 image tokens).
 const PICTURE_MAX_SIDE: u32 = 1024;
 /// The indexer's version: raise it when how sources are read or split changes, and every library file is indexed again.

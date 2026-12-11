@@ -5,6 +5,8 @@ import UI
 /// A sent question: a bubble on the right, its meetings and files as chips above it, 6 lines until Show more.
 struct QuestionView: View {
     let turn: ChatTurn
+    /// Each sent document's index state by its app path.
+    var fileStates: [String: SourceState] = [:]
     @Environment(\.openDestination) private var openDestination
     @State private var columnWidth: CGFloat = 0
 
@@ -39,8 +41,9 @@ struct QuestionView: View {
                 }
             }
             ForEach(turn.files, id: \.path) { file in
-                let chip = ContextChip(file.filename, systemImage: SessionSymbol.of(mediaType: file.mediaType))
-                // A sent document is kept in Knowledge: its chip opens it there. An image stays the chat's.
+                let chip = ContextChip(
+                    file.filename, systemImage: SessionSymbol.of(mediaType: file.mediaType), status: status(of: file))
+                // A sent document opens on its own page (Knowledge's, or the chat's own); an image stays in the chat.
                 if file.isImage {
                     chip
                 } else {
@@ -52,6 +55,15 @@ struct QuestionView: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    /// A document still being read, or one that couldn't be, on its chip; nothing once it can be searched.
+    private func status(of file: AttachedFile) -> ContextChip.Status? {
+        switch fileStates[file.path] {
+        case .pending: .working(KnowledgeCopy.indexing)
+        case .failed: .failed(KnowledgeCopy.unreadable)
+        case .ready, nil: nil
         }
     }
 }

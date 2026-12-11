@@ -15,7 +15,8 @@ public struct DocumentPage<Ask: View>: View {
     /// Starts it afresh (the panel's New Chat).
     let onNewAsk: () -> Void
     let ask: Ask
-    @State private var confirmingDelete = false
+    /// The file Delete is asking about; its own question, as the page sits over Knowledge.
+    @State private var deleting: KnowledgeFile?
     @State private var asking = false
     /// The path looked up last; until it is, a missing file isn't said to be missing.
     @State private var lookedUp: String?
@@ -58,8 +59,8 @@ public struct DocumentPage<Ask: View>: View {
                         IconButton("folder", help: KnowledgeCopy.showInFinder) {
                             NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(path)])
                         }
-                        IconButton("trash", help: KnowledgeCopy.delete, tone: .destructive) {
-                            confirmingDelete = true
+                        IconButton("trash", help: SharedCopy.delete, tone: .destructive) {
+                            deleting = model.item(path: path)
                         }
                     }
                 }
@@ -68,16 +69,13 @@ public struct DocumentPage<Ask: View>: View {
                 await model.find(path: path)
                 lookedUp = path
             }
-            .confirmationDialog(KnowledgeCopy.deleteQuestion, isPresented: $confirmingDelete) {
-                Button(KnowledgeCopy.delete, role: .destructive) {
-                    model.deleting = model.item(path: path)
-                    Task {
-                        await model.confirmDelete()
-                        onBack()
-                    }
+            .deleteConfirmation(
+                $deleting, title: { _ in KnowledgeCopy.deleteQuestion }, message: { _ in KnowledgeCopy.deleteMessage }
+            ) { item in
+                Task {
+                    await model.delete(item)
+                    onBack()
                 }
-            } message: {
-                Text(KnowledgeCopy.deleteMessage)
             }
     }
 

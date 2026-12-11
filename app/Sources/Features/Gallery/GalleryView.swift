@@ -27,15 +27,10 @@ public struct GalleryView: View {
             }
             .task { await model.load() }
             .quickLookPreview($quickLook)
-            .confirmationDialog(
-                GalleryCopy.deleteQuestion,
-                isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }),
-                presenting: model.deleting
-            ) { _ in
-                Button(GalleryCopy.delete, role: .destructive) { Task { await model.confirmDelete() } }
-            } message: { _ in
-                Text(GalleryCopy.deleteMessage)
-            }
+            .deleteConfirmation($model.deleting, title: GalleryCopy.deleteQuestion, message: GalleryCopy.deleteMessage)
+        { item in
+            Task { await model.delete(item) }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -83,6 +78,11 @@ public struct GalleryView: View {
             quickLook = model.fileURL(selected)
             return .handled
         }
+        .onKeyPress(.delete) {
+            guard let selected = model.selected else { return .ignored }
+            model.deleting = selected
+            return .handled
+        }
         .onCopyCommand { model.selected.flatMap { NSItemProvider(contentsOf: model.fileURL($0)) }.map { [$0] } ?? [] }
     }
 
@@ -93,7 +93,9 @@ public struct GalleryView: View {
         .onTapGesture(count: 2) { open(item) }
         .onTapGesture { model.select(item.id) }
         .draggable(model.fileURL(item))
-        .contextMenu { ImageActions(chatId: item.chatId, url: model.fileURL(item), quickLook: $quickLook) }
+        .contextMenu {
+            GalleryActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
+        }
     }
 
     private func open(_ item: GalleryItem) {
@@ -128,7 +130,7 @@ public struct GalleryView: View {
             model.playSelected(); return .handled
         }
         .onKeyPress(.delete) {
-            guard let selected = model.selected, selected.deletable else { return .ignored }
+            guard let selected = model.selected else { return .ignored }
             model.deleting = selected
             return .handled
         }
@@ -144,7 +146,11 @@ public struct GalleryView: View {
             DetailsPopover(text: item.text, highlight: model.spoken(in: item), facts: GalleryCopy.facts(item)) {
                 AudioPlayerControls(model.playback)
             } actions: {
-                if let text = item.text { Button(GalleryCopy.copyText) { Clipboard.copy(text) } }
+                if let text = item.text { CopyButton(text, title: GalleryCopy.copyText) }
+                Button(SharedCopy.deleteEllipsis, role: .destructive) {
+                    model.closeDetails()
+                    model.deleting = item
+                }
             }
         }
     }
@@ -157,7 +163,7 @@ public struct GalleryView: View {
             isLoaded: model.loadedId == item.id, isSelected: model.selection.selectedId == item.id,
             onPlay: { Task { await model.play(item.id) } }, details: details(item)
         ) {
-            RecordingActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
+            GalleryActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
         }
         .onTapGesture(count: 2) { model.toggleDetails(item.id) }
         .onTapGesture { model.select(item.id) }
@@ -165,8 +171,9 @@ public struct GalleryView: View {
     }
 }
 
-/// A recording's actions, the same in its ⋯ menu and its context menu: its words, its chat, the file's, then Delete.
-struct RecordingActions: View {
+/// An image's or a recording's actions, the same in its context menu and its ⋯ menu: its words, its chat, the file's,
+/// then Delete (it asks first).
+struct GalleryActions: View {
     let item: GalleryItem
     let url: URL
     @Binding var quickLook: URL?
@@ -175,33 +182,15 @@ struct RecordingActions: View {
 
     var body: some View {
         if let text = item.text {
-            Button(GalleryCopy.copyText) { Clipboard.copy(text) }
+            CopyButton(text, title: GalleryCopy.copyText)
         }
         if let chatId = item.chatId {
             Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
         }
         Divider()
         FileMenuItems(url: url, quickLook: $quickLook)
-        if item.deletable {
-            Divider()
-            Button(GalleryCopy.deleteEllipsis, role: .destructive, action: onDelete)
-        }
-    }
-}
-
-/// A Gallery image's actions, the same in a tile's context menu and on its page's ⋯ menu: its chat, then the file's.
-struct ImageActions: View {
-    /// The chat it came from, if any.
-    let chatId: String?
-    let url: URL
-    @Binding var quickLook: URL?
-    @Environment(\.openDestination) private var openDestination
-
-    var body: some View {
-        if let chatId {
-            Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
-        }
-        FileMenuItems(url: url, quickLook: $quickLook)
+        Divider()
+        Button(SharedCopy.deleteEllipsis, role: .destructive, action: onDelete)
     }
 }
 

@@ -139,9 +139,8 @@ public final class DictationsViewModel {
 
     public var selected: Entry? { entries.first { $0.id == selection.selectedId } }
 
-    /// Deletes the dictation asked about; when that fails the list comes back from the backend, with a note (P435).
-    public func confirmDelete() async {
-        guard let entry = deleting else { return }
+    /// Deletes `entry`; when that fails the list comes back from the backend, with a note (P435).
+    public func delete(_ entry: Entry) async {
         deleting = nil
         drop(entry.id)
         do {

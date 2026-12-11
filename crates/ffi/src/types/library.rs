@@ -60,8 +60,6 @@ pub struct GalleryItem {
     pub chat_id: Option<String>,
     pub duration_seconds: Option<f64>,
     pub created_at: i64,
-    /// Kept, so it can be deleted on its own; a chat's goes with its chat.
-    pub deletable: bool,
     pub image: Option<ImageFacts>,
     /// The model that made an image.
     pub model: Option<ModelCredit>,
@@ -85,7 +83,6 @@ impl From<roci_api::GalleryEntry> for GalleryItem {
             chat_id: item.chat_id.map(|id| id.0),
             duration_seconds: item.duration_seconds,
             created_at: item.created_at,
-            deletable: item.deletable,
             image: item.image.map(Into::into),
             model: entry.model.map(Into::into),
             text: item.text,

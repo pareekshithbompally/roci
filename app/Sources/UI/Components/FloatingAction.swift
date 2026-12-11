@@ -44,48 +44,77 @@ public struct FloatingAction: View {
 }
 
 /// The corner panels a floating action opens in its place: the open one's bar (title, ⌄), then what it holds; Esc closes.
+/// With a page's bottom bar (a meeting's player), the action ends that bar in the page column and its panels open above it.
 private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
     let title: String
     let glyph: Glyph
     let items: [FloatingItem<ID>]
     @Binding var open: ID?
     let closeLabel: String
+    /// The page's bottom bar the action ends, if it has one.
+    let bottomBar: AnyView?
     let panel: (ID) -> Panel
     @State private var widthClass = WidthClass.regular
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .bottomTrailing) {
-            Group {
-                if let id = open, let item = items.first(where: { $0.id == id }) {
-                    VStack(spacing: 0) {
-                        bar(item)
-                        Divider()
-                        panel(id).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    // As large as it may be, never more than the page it floats over.
-                    .frame(maxWidth: Layout.floatingPanelWidth, maxHeight: Layout.floatingPanelHeight)
-                    .measuresWidthClass($widthClass)
-                    .background(Palette.page)
-                    .clipShape(.rect(cornerRadius: Radius.card))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
-                    .shadow(color: Palette.shadow, radius: Spacing.large, y: Spacing.xSmall)
-                    .onKeyPress(.escape) {
-                        open = nil
-                        return .handled
-                    }
-                    .transition(.scale(scale: Motion.panelScale, anchor: .bottomTrailing).combined(with: .opacity))
-                } else {
-                    FloatingAction(
-                        title, glyph: glyph,
-                        actions: items.map { item in
-                            PageAction(item.title, glyph: item.glyph) { open = item.id }
-                        }
-                    )
-                    .transition(.opacity)
+        if let bottomBar {
+            VStack(spacing: .zero) {
+                // Over the page, never over the bar: the open panel's trailing edge on the column's, above the action.
+                content.overlay(alignment: .bottom) {
+                    openPanel
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .pageColumn()
+                        .padding(.bottom, Spacing.medium)
+                        .motion(Motion.standard, value: open)
                 }
+                HStack(spacing: Spacing.medium) {
+                    bottomBar.frame(maxWidth: .infinity)
+                    action
+                }
+                .pageColumn()
+                .padding(.vertical, Spacing.medium)
             }
-            .padding(Layout.sectionGap)
-            .motion(Motion.standard, value: open)
+        } else {
+            content.overlay(alignment: .bottomTrailing) {
+                Group {
+                    if open == nil { action.transition(.opacity) } else { openPanel }
+                }
+                .padding(Layout.sectionGap)
+                .motion(Motion.standard, value: open)
+            }
+        }
+    }
+
+    /// The action: one item opens its panel, more open a menu of them.
+    private var action: some View {
+        FloatingAction(
+            title, glyph: glyph,
+            actions: items.map { item in
+                PageAction(item.title, glyph: item.glyph) { open = item.id }
+            }
+        )
+    }
+
+    /// The open panel, grown from the action's corner; nothing while none is open.
+    @ViewBuilder private var openPanel: some View {
+        if let id = open, let item = items.first(where: { $0.id == id }) {
+            VStack(spacing: 0) {
+                bar(item)
+                Divider()
+                panel(id).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            // As large as it may be, never more than the page it floats over.
+            .frame(maxWidth: Layout.floatingPanelWidth, maxHeight: Layout.floatingPanelHeight)
+            .measuresWidthClass($widthClass)
+            .background(Palette.page)
+            .clipShape(.rect(cornerRadius: Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
+            .shadow(color: Palette.shadow, radius: Spacing.large, y: Spacing.xSmall)
+            .onKeyPress(.escape) {
+                open = nil
+                return .handled
+            }
+            .transition(.scale(scale: Motion.panelScale, anchor: .bottomTrailing).combined(with: .opacity))
         }
     }
 
@@ -129,17 +158,19 @@ extension View {
                 items: [FloatingItem(true, title: title, glyph: glyph, barTitle: barTitle, barAction: barAction)],
                 open: Binding(
                     get: { isPresented.wrappedValue ? true : nil }, set: { isPresented.wrappedValue = $0 != nil }),
-                closeLabel: closeLabel, panel: { _ in content }))
+                closeLabel: closeLabel, bottomBar: nil, panel: { _ in content }))
     }
 
     /// Floats `FloatingAction` at the page's bottom right as a menu of `items`; each opens its corner panel in its place.
+    /// Given the page's bottom `bar`, the action ends that bar instead, and the panels open above it.
     public func floatingPanels<ID: Hashable, Panel: View>(
         _ title: String, glyph: Glyph, items: [FloatingItem<ID>], open: Binding<ID?>, closeLabel: String,
-        @ViewBuilder panel: @escaping (ID) -> Panel
+        bar: AnyView? = nil, @ViewBuilder panel: @escaping (ID) -> Panel
     ) -> some View {
         modifier(
             FloatingPanels(
-                title: title, glyph: glyph, items: items, open: open, closeLabel: closeLabel, panel: panel))
+                title: title, glyph: glyph, items: items, open: open, closeLabel: closeLabel, bottomBar: bar,
+                panel: panel))
     }
 }
 

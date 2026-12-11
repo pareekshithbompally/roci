@@ -155,8 +155,6 @@ public protocol BackendClient: AnyObject, Sendable {
     func addToKnowledge(source: URL, mediaType: String, pictures: Bool) async throws -> String
     /// Turns searching a kept file's pages (or the image) as pictures on or off.
     func setFilePictures(path: String, on: Bool) async throws
-    /// Seconds one page takes to be searched as a picture, for estimates.
-    func pictureSecondsPerPage() -> Double
     /// Saves text (an answer) as a note in Knowledge; returns its app path.
     func saveToKnowledge(title: String, text: String) async throws -> String
     /// An app path (`assets/…`) as the file on disk.

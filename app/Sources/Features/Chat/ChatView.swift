@@ -50,6 +50,11 @@ public struct ChatView: View {
 
     public var body: some View {
         page.measuresWidthClass($widthClass)
+            .sheet(item: $model.pendingAttach) { pending in
+                AddFilesSheet(pending, onCancel: { model.pendingAttach = nil }) { keep, pictures in
+                    model.confirmAttach(keep: keep, pictures: pictures)
+                }
+            }
     }
 
     private var page: some View {
@@ -168,7 +173,7 @@ public struct ChatView: View {
                 ForEach(model.turns) { turn in
                     Group {
                         if turn.isUser {
-                            QuestionView(turn: turn)
+                            QuestionView(turn: turn, fileStates: model.fileStates)
                                 .onGeometryChange(for: CGFloat.self) {
                                     $0.size.height
                                 } action: { height in

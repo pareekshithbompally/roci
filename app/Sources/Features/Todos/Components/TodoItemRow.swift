@@ -11,34 +11,35 @@ struct TodoItemRow: View {
 
     var body: some View {
         TodoRow(
-            item: item, columns: columns, showsOwner: model.meetingId != nil, isSelected: isSelected,
-            reminderChoices: model.reminderChoices(for: item),
-            onDone: { done in Task { await model.setDone(item, done) } },
-            onRemind: remind,
-            details: details,
-            onEdit: { model.startEdit(item) },
-            onDelete: { model.deleting = item }
-        )
+            item: item, columns: columns, showsOwner: model.meetingId != nil, isSelected: isSelected, onDone: setDone,
+            details: details, actions: actions)
     }
 
-    /// The to-do's details, as its ⓘ shows them: its words, facts, Remind Me and Edit.
+    /// The to-do's actions, for its context menu and its details popover alike.
+    private var actions: TodoActions {
+        TodoActions(
+            item: item, reminderChoices: model.reminderChoices(for: item), onDone: setDone,
+            onEdit: { model.startEdit(item) }, onRemind: remind,
+            onDelete: {
+                model.closeDetails()
+                model.deleting = item
+            })
+    }
+
+    /// The to-do's details, as its ⓘ shows them: its words, facts and actions.
     private var details: RowDetails {
         RowDetails(
             isPresented: model.selection.details(of: item.id, close: model.closeDetails),
             toggle: { model.toggleDetails(item.id) }
         ) {
             DetailsPopover(title: item.text, facts: TodosCopy.facts(item, showsOwner: model.meetingId != nil)) {
-                if !item.completed {
-                    Menu {
-                        TodoRemindItems(item: item, choices: model.reminderChoices(for: item), onRemind: remind)
-                    } label: {
-                        Label(TodosCopy.remindMe, systemImage: item.reminder == nil ? "bell" : "bell.fill")
-                    }
-                    .fixedSize()
-                    Button(TodosCopy.editEllipsis) { model.startEdit(item) }
-                }
+                actions
             }
         }
+    }
+
+    private func setDone(_ done: Bool) {
+        Task { await model.setDone(item, done) }
     }
 
     private func remind(_ at: Date?) {

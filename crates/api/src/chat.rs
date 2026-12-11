@@ -111,6 +111,12 @@ pub struct ChatAttachment {
     /// A document goes to the model whole instead of being looked up as needed (Search, the default).
     #[serde(default)]
     pub send_whole: bool,
+    /// Kept in Knowledge; else the chat's own, deleted with it.
+    #[serde(default)]
+    pub keep: bool,
+    /// Its pages (or the image) are also searched as pictures.
+    #[serde(default)]
+    pub pictures: bool,
 }
 
 /// One event of a reply, in order (`ai::agent::AgentEvent`, one for one).
@@ -776,21 +782,21 @@ impl Backend {
         })
     }
 
-    /// Each attachment as its message part: a file from disk is copied in (a document kept in Knowledge, an image left
-    /// to the chat); a file already in the app (Knowledge's, for Ask) is used as is.
+    /// Each attachment as its message part: a file from disk is copied in, kept in Knowledge or the chat's own as it
+    /// says; a file already in the app (Knowledge's, for Ask) is used as is.
     async fn save_attachments(&self, attachments: &[ChatAttachment]) -> ApiResult<Vec<Value>> {
         let mut parts = Vec::with_capacity(attachments.len());
         for attachment in attachments {
             let path = if self.has_asset(attachment.path.clone()).await? {
                 attachment.path.clone()
             } else {
-                let kept = !attachment.media_type.starts_with("image/");
                 let (source, name, media_type) = (
                     attachment.path.clone(),
                     attachment.filename.clone(),
                     attachment.media_type.clone(),
                 );
-                self.copy_file(source, name, media_type, kept, false).await?
+                self.copy_file(source, name, media_type, attachment.keep, attachment.pictures)
+                    .await?
             };
             let mut part = json!({
                 "type": "file",
@@ -1579,6 +1585,7 @@ mod tests {
                 media_type: "text/markdown".into(),
                 filename: "notes.md".into(),
                 send_whole: true,
+                ..ChatAttachment::default()
             }],
             ..ChatInput::default()
         };

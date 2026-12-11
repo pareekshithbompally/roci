@@ -17,15 +17,10 @@ public struct DictationsView: View {
         content
             .searchable(text: $model.query, placement: .toolbar, prompt: DictationsCopy.search)
             .task { await model.load() }
-            .confirmationDialog(
-                DictationsCopy.deleteQuestion,
-                isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }),
-                presenting: model.deleting
-            ) { _ in
-                Button(DictationsCopy.delete, role: .destructive) { Task { await model.confirmDelete() } }
-            } message: { _ in
-                Text(DictationsCopy.deleteMessage)
-            }
+            .deleteConfirmation(
+                $model.deleting, title: { _ in DictationsCopy.deleteQuestion },
+                message: { _ in DictationsCopy.deleteMessage }
+            ) { entry in Task { await model.delete(entry) } }
     }
 
     @ViewBuilder private var content: some View {
@@ -70,15 +65,24 @@ public struct DictationsView: View {
             .init(DictationsCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
         ])
 
-    /// A dictation's details, as its ⓘ shows them: its words in full, its facts, Copy.
+    /// A dictation's details, as its ⓘ shows them: its words in full, its facts and actions.
     private func details(_ entry: DictationsViewModel.Entry) -> RowDetails {
         RowDetails(
             isPresented: model.selection.details(of: entry.id, close: model.closeDetails),
             toggle: { model.toggleDetails(entry.id) }
         ) {
             DetailsPopover(text: entry.dictation?.text ?? entry.text, facts: DictationsCopy.facts(entry)) {
-                if let dictation = entry.dictation { Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) } }
+                actions(entry)
             }
+        }
+    }
+
+    /// A dictation's actions, the same in its context menu and its details popover: Copy, then Delete (it asks first).
+    @ViewBuilder private func actions(_ entry: DictationsViewModel.Entry) -> some View {
+        if let dictation = entry.dictation { CopyButton(dictation.text, title: DictationsCopy.copy) }
+        Button(SharedCopy.deleteEllipsis, role: .destructive) {
+            model.closeDetails()
+            model.deleting = entry
         }
     }
 
@@ -94,12 +98,7 @@ public struct DictationsView: View {
         }
         .onTapGesture(count: 2) { model.toggleDetails(entry.id) }
         .onTapGesture { model.select(entry.id) }
-        .contextMenu {
-            if let dictation = entry.dictation {
-                Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) }
-            }
-            Button(DictationsCopy.delete, role: .destructive) { model.deleting = entry }
-        }
+        .contextMenu { actions(entry) }
         .accessibilityAddTraits(.isButton)
     }
 }

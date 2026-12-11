@@ -15,36 +15,32 @@ public struct ShellView: View {
 
     public var body: some View {
         NavigationSplitView {
-            SidebarView(
-                model: model,
-                onRename: { item in
-                    newTitle = item.title
-                    renaming = item
-                },
-                onDelete: { deleting = $0 }
-            )
-            .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax)
-            .toolbar {
-                if model.settings == nil {
-                    ToolbarItem {
-                        Button(SharedCopy.newChat, systemImage: "square.and.pencil") { model.newChat() }
-                            .help(String(localized: "New chat (⌘N)"))
-                    }
-                    // Record beside New Chat (design-system §7, Meeting page); red while a recording runs.
-                    ToolbarItem {
-                        let isRecording = model.recorder.meetingId != nil
-                        Button(
-                            isRecording ? String(localized: "Stop Recording") : String(localized: "Record"),
-                            systemImage: isRecording ? "stop.circle.fill" : "record.circle"
-                        ) {
-                            Task { await model.toggleRecording() }
+            SidebarView(model: model, onRename: rename, onDelete: { deleting = $0 })
+                .navigationSplitViewColumnWidth(
+                    min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax
+                )
+                .toolbar {
+                    if model.settings == nil {
+                        ToolbarItem {
+                            Button(SharedCopy.newChat, systemImage: "square.and.pencil") { model.newChat() }
+                                .help(String(localized: "New chat (⌘N)"))
                         }
-                        .foregroundStyle(isRecording ? Palette.recording : Palette.secondaryText)
-                        .help(
-                            isRecording ? String(localized: "Stop recording (⌥⇧R)") : String(localized: "Record (⌥⇧R)"))
+                        // Record beside New Chat (design-system §7, Meeting page); red while a recording runs.
+                        ToolbarItem {
+                            let isRecording = model.recorder.meetingId != nil
+                            Button(
+                                isRecording ? String(localized: "Stop Recording") : String(localized: "Record"),
+                                systemImage: isRecording ? "stop.circle.fill" : "record.circle"
+                            ) {
+                                Task { await model.toggleRecording() }
+                            }
+                            .foregroundStyle(isRecording ? Palette.recording : Palette.secondaryText)
+                            .help(
+                                isRecording
+                                    ? String(localized: "Stop recording (⌥⇧R)") : String(localized: "Record (⌥⇧R)"))
+                        }
                     }
                 }
-            }
         } detail: {
             // One navigation stack for the detail: a settings pane drills into its pages on it, and it starts over when
             // the pane changes.
@@ -70,6 +66,9 @@ public struct ShellView: View {
         }
         .environment(\.saveSpeech) { text in await model.gallery.saveSpeech(text) }
         .task { await model.start() }
+        // Under the open palette the window is inert: no hover, clicks or VoiceOver reach it.
+        .allowsHitTesting(model.search == nil)
+        .accessibilityHidden(model.search != nil)
         .overlay(alignment: .top) {
             if let search = model.search {
                 ZStack(alignment: .top) {
@@ -100,20 +99,15 @@ public struct ShellView: View {
             Text(sentence)
         }
         .alert(
-            "Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
-            presenting: renaming
+            renaming.map(renameTitle) ?? "",
+            isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming
         ) { item in
-            TextField("Title", text: $newTitle)
-            Button("Rename") { Task { await model.rename(item, to: newTitle) } }
-            Button("Cancel", role: .cancel) {}
+            TextField(String(localized: "Title"), text: $newTitle)
+            Button(String(localized: "Cancel"), role: .cancel) {}
+            Button(String(localized: "Rename")) { Task { await model.rename(item, to: newTitle) } }
         }
-        .confirmationDialog(
-            deleteTitle, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            presenting: deleting
-        ) { item in
-            Button("Delete", role: .destructive) { Task { await model.delete(item) } }
-        } message: { item in
-            Text(deleteMessage(item))
+        .deleteConfirmation($deleting, title: deleteTitle, message: deleteMessage) { item in
+            Task { await model.delete(item) }
         }
         .confirmationDialog(
             model.voice.micSwitch.map { VoiceCopy.switchQuestion($0.holder) } ?? "",
@@ -168,9 +162,23 @@ public struct ShellView: View {
         case .newChat, .chat, nil:
             let chatModel = model.chatModel(for: destination ?? .newChat)
             chat(chatModel).id(ObjectIdentifier(chatModel))
+                .toolbar {
+                    // A saved chat's own actions, as a meeting's page has them.
+                    if let item = model.session(of: chatModel) {
+                        ToolbarItem {
+                            Menu {
+                                SessionActions(item: item, onRename: rename, onDelete: { deleting = $0 })
+                            } label: {
+                                Label(String(localized: "Chat Actions"), systemImage: "ellipsis")
+                            }
+                            .help(String(localized: "Chat Actions"))
+                        }
+                    }
+                }
         case .meeting(let id):
             MeetingView(
-                model: model.meetingModel(id: id), openSettings: model.openSettings, onDelete: { deleting = $0 },
+                model: model.meetingModel(id: id), openSettings: model.openSettings, onRename: rename,
+                onDelete: { deleting = $0 },
                 onAsk: { model.startMeetingAsk(id: id) }, onNewAsk: { model.newMeetingAsk(id: id) }
             ) {
                 if let ask = model.meetingChat(id: id) { chat(ask) }
@@ -229,8 +237,9 @@ public struct ShellView: View {
 
     /// An open image, as a page pushed on the detail's stack.
     @ViewBuilder private func image(_ route: ImageRoute) -> some View {
-        Page(title: model.gallery.item(path: route.path).map(GalleryCopy.name) ?? GalleryCopy.title) {
-            ImagePage(model: model.gallery, path: route.path)
+        let shown = model.gallery.viewing ?? route.path
+        Page(title: model.gallery.item(path: shown).map(GalleryCopy.name) ?? GalleryCopy.title) {
+            ImagePage(model: model.gallery, path: route.path, onBack: model.closePage)
         }
     }
 
@@ -260,11 +269,23 @@ public struct ShellView: View {
         }
     }
 
-    private var deleteTitle: String {
-        if case .meeting = deleting {
-            String(localized: "Delete this meeting?")
-        } else {
-            String(localized: "Delete this chat?")
+    /// Asks for `item`'s new title, starting from its own.
+    private func rename(_ item: SessionItem) {
+        newTitle = item.title
+        renaming = item
+    }
+
+    private func renameTitle(_ item: SessionItem) -> String {
+        switch item {
+        case .meeting: String(localized: "Rename Meeting")
+        case .chat: String(localized: "Rename Chat")
+        }
+    }
+
+    private func deleteTitle(_ item: SessionItem) -> String {
+        switch item {
+        case .meeting: String(localized: "Delete this meeting?")
+        case .chat: String(localized: "Delete this chat?")
         }
     }
 

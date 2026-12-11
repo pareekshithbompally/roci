@@ -91,8 +91,6 @@ public final class MockClient: BackendClient {
         return chunks
     }()
     static let demoChunkGap: Duration = .milliseconds(100)
-    /// Seconds per page the mock estimates pictures at.
-    static let mockPictureSeconds = 1.6
     /// The demo reply's follow-ups.
     static let demoSuggestions = [
         "Draft the beta invite", "Turn the open items into to-dos", "What happens if the docs slip?",
@@ -1059,9 +1057,6 @@ public final class MockClient: BackendClient {
 
     public func setFilePictures(path: String, on: Bool) async throws { try enter() }
 
-    /// The mock's estimate per page (the real one comes from the backend).
-    public func pictureSecondsPerPage() -> Double { Self.mockPictureSeconds }
-
     public func saveToKnowledge(title: String, text: String) async throws -> String {
         let path = "assets/\(UUID().uuidString).md"
         let meta = #"{"name":"\#(title).md","mediaType":"text/markdown","note":true}"#
@@ -1197,8 +1192,7 @@ public final class MockClient: BackendClient {
     public func saveSpeech(text: String) async throws -> String {
         try enter()
         let item = GalleryItem(
-            id: UUID().uuidString, kind: .audio, path: "assets/\(UUID().uuidString).wav", createdAt: Date(),
-            deletable: true, text: text)
+            id: UUID().uuidString, kind: .audio, path: "assets/\(UUID().uuidString).wav", createdAt: Date(), text: text)
         store.withLock { $0.gallery[item.id] = item }
         send(.assetsChanged(kind: "speech"))
         return item.path

@@ -43,8 +43,7 @@ import UI
         let model = DictationsViewModel(client: client)
         await model.load()
         client.update { $0.failures["deleteDictation"] = ClientError(code: .database, detail: "x") }
-        model.deleting = model.entries.first
-        await model.confirmDelete()
+        await model.delete(model.entries[0])
         #expect(model.entries.map(\.id) == ["x"])
         #expect(model.failure != nil)
     }

@@ -29,17 +29,14 @@ public struct KnowledgeView: View {
             )
             .task { await model.load() }
             .sheet(item: $model.pendingAdd) { pending in
-                AddFilesSheet(model: model, pending: pending)
+                AddFilesSheet(pending, onCancel: { model.pendingAdd = nil }) { _, pictures in
+                    Task { await model.confirmAdd(pictures: pictures) }
+                }
             }
-            .confirmationDialog(
-                KnowledgeCopy.deleteQuestion,
-                isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }),
-                presenting: model.deleting
-            ) { _ in
-                Button(KnowledgeCopy.delete, role: .destructive) { Task { await model.confirmDelete() } }
-            } message: { _ in
-                Text(KnowledgeCopy.deleteMessage)
-            }
+            .deleteConfirmation(
+                $model.deleting, title: { _ in KnowledgeCopy.deleteQuestion },
+                message: { _ in KnowledgeCopy.deleteMessage }
+            ) { item in Task { await model.delete(item) } }
     }
 
     @ViewBuilder private var content: some View {
@@ -123,7 +120,7 @@ public struct KnowledgeView: View {
             Button(KnowledgeCopy.showInFinder) {
                 NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(item.path)])
             }
-            Button(KnowledgeCopy.delete, role: .destructive) { model.deleting = item }
+            Button(SharedCopy.deleteEllipsis, role: .destructive) { model.deleting = item }
         }
         .accessibilityAddTraits(.isButton)
     }

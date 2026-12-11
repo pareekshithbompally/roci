@@ -7,19 +7,30 @@ enum GalleryCopy {
     static let title = String(localized: "Gallery")
     static let kindLabel = String(localized: "Kind")
     static let loadFailed = String(localized: "Couldn’t load the gallery")
-    static let deleteFailed = String(localized: "Couldn’t delete the recording")
+    static let deleteFailed = String(localized: "Couldn’t delete it. Nothing was removed.")
     static let noMatch = String(localized: "Nothing here")
     static let openChat = String(localized: "Open Chat")
     static let copyText = String(localized: "Copy Text")
     static let share = String(localized: "Share…")
     static let more = String(localized: "More")
-    static let delete = String(localized: "Delete")
-    static let deleteEllipsis = String(localized: "Delete…")
     static let from = String(localized: "From")
     static let voice = String(localized: "Voice")
     static let made = String(localized: "Made")
-    static let deleteQuestion = String(localized: "Delete this recording?")
-    static let deleteMessage = String(localized: "Its audio is deleted from this Mac.")
+
+    /// Delete's question: an image or a recording.
+    static func deleteQuestion(_ item: GalleryItem) -> String {
+        switch item.kind {
+        case .image: String(localized: "Delete this image?")
+        case .audio: String(localized: "Delete this recording?")
+        }
+    }
+
+    /// What Delete takes: the file, and where it came from in a chat, that it shows as removed there.
+    static func deleteMessage(_ item: GalleryItem) -> String {
+        item.chatId == nil
+            ? String(localized: "It’s deleted from this Mac.")
+            : String(localized: "It’s deleted from this Mac, and its chat shows it as removed.")
+    }
 
     /// A folder's name on the toolbar's Images | Audio switch.
     static func kind(_ kind: GalleryKind) -> String {

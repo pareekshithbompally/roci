@@ -76,6 +76,16 @@ public final class GalleryViewModel {
     /// The item at app path `path`: a loaded one, or one looked up for a page (an image a chat shows).
     public func item(path: String) -> GalleryItem? { items.first { $0.path == path } ?? found[path] }
 
+    /// The image its page shows now (it pages through its neighbours), so the page's title follows it.
+    public var viewing: String?
+
+    /// The images an image's page pages through: the folder's loaded images it is among, else itself alone.
+    public func pages(around path: String) -> [GalleryItem] {
+        let images = items.filter { $0.kind == .image }
+        if images.contains(where: { $0.path == path }) { return images }
+        return item(path: path).map { [$0] } ?? []
+    }
+
     /// Looks up the item at `path` when the folder hasn't loaded it (an image opened from a chat, or on a later page).
     public func find(path: String) async {
         guard item(path: path) == nil, let item = try? await client.getGalleryItem(path: path) else { return }
@@ -161,22 +171,13 @@ public final class GalleryViewModel {
         selection.move(step, in: items.map(\.id))
     }
 
-    /// The image `step` away from the one at `path` among those loaded (the image page's ←→); nil at either end.
-    public func neighbor(of path: String, step: Int) -> GalleryItem? {
-        guard let index = items.firstIndex(where: { $0.path == path }), items.indices.contains(index + step) else {
-            return nil
-        }
-        return items[index + step]
-    }
-
     /// Save audio from a reply: speaks `text` in the read-aloud voice and keeps it here; whether it was saved.
     public func saveSpeech(_ text: String) async -> Bool {
         (try? await client.saveSpeech(text: text)) != nil
     }
 
-    /// Deletes the recording asked about; when that fails the folder comes back from the backend, with a note.
-    public func confirmDelete() async {
-        guard let item = deleting else { return }
+    /// Deletes `item` (an image or a recording); when that fails the folder comes back from the backend, with a note.
+    public func delete(_ item: GalleryItem) async {
         deleting = nil
         shown.remove { $0.id == item.id }
         selection.forget(item.id)

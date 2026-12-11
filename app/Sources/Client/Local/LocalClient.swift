@@ -515,10 +515,6 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.setFilePictures(path: path, on: on) }
     }
 
-    public func pictureSecondsPerPage() -> Double {
-        Bindings.pictureSecondsPerPage()
-    }
-
     @concurrent public func saveToKnowledge(title: String, text: String) async throws -> String {
         try await ClientError.mapping { try await backend.saveToKnowledge(title: title, text: text) }
     }

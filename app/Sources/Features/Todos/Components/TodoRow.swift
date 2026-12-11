@@ -2,19 +2,16 @@ import Client
 import SwiftUI
 import UI
 
-/// One to-do on a list: the tick, the to-do, due, meeting (or owner), reminder, and its ⓘ; right-click for the rest.
+/// One to-do on a list: the tick, the to-do, due, meeting (or owner), reminder, and its ⓘ; right-click for its actions.
 struct TodoRow: View {
     let item: TodoItem
     let columns: ListColumns
     /// A meeting's own list shows the owner in the meeting's place.
     let showsOwner: Bool
     let isSelected: Bool
-    let reminderChoices: [(title: String, at: Date)]
     let onDone: (Bool) -> Void
-    let onRemind: (Date?) -> Void
     let details: RowDetails
-    let onEdit: () -> Void
-    let onDelete: () -> Void
+    let actions: TodoActions
 
     var body: some View {
         ColumnRow(item.text, columns: columns, isSelected: isSelected, details: details) {
@@ -30,15 +27,32 @@ struct TodoRow: View {
             }
         }
         .opacity(item.completed ? Palette.hoverDim : 1)
-        .contextMenu {
-            Button(item.completed ? TodosCopy.show(.open) : TodosCopy.done) { onDone(!item.completed) }
-            if !item.completed {
-                Button(TodosCopy.editEllipsis, action: onEdit)
-                Menu(TodosCopy.remindMe) { TodoRemindItems(item: item, choices: reminderChoices, onRemind: onRemind) }
+        .contextMenu { actions }
+    }
+}
+
+/// A to-do's actions, the same in its context menu and its details popover: Mark as Done, Edit, Remind Me, then Delete
+/// (it asks first).
+struct TodoActions: View {
+    let item: TodoItem
+    let reminderChoices: [(title: String, at: Date)]
+    let onDone: (Bool) -> Void
+    let onEdit: () -> Void
+    let onRemind: (Date?) -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        Button(item.completed ? TodosCopy.markNotDone : TodosCopy.markDone) { onDone(!item.completed) }
+        if !item.completed {
+            Button(TodosCopy.editEllipsis, action: onEdit)
+            Menu {
+                TodoRemindItems(item: item, choices: reminderChoices, onRemind: onRemind)
+            } label: {
+                Label(TodosCopy.remindMe, systemImage: item.reminder == nil ? "bell" : "bell.fill")
             }
-            Divider()
-            Button(TodosCopy.deleteEllipsis, role: .destructive, action: onDelete)
+            .fixedSize()
         }
+        Button(SharedCopy.deleteEllipsis, role: .destructive, action: onDelete)
     }
 }
 

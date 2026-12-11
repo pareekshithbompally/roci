@@ -27,7 +27,6 @@ extension GalleryItem {
             chatId: value.chatId,
             durationSeconds: value.durationSeconds,
             createdAt: Date(unixMs: value.createdAt),
-            deletable: value.deletable,
             image: value.image.map {
                 ImageFacts(prompt: $0.prompt, provider: $0.provider, model: $0.model, aspectRatio: $0.aspectRatio)
             },

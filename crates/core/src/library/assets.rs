@@ -226,12 +226,13 @@ pub fn has_asset(conn: &Connection, path: &str) -> Result<bool> {
     Ok(conn.prepare("SELECT 1 FROM assets WHERE path = ?1")?.exists([path])?)
 }
 
-/// Deletes a file kept in the library: its row goes, and the triggers queue the file and take its passages and index
-/// state. A file a meeting or chat owns goes only with its parent, so it is left alone here. Returns the kind that went.
-pub fn delete_kept_asset(conn: &Connection, id: &AssetId) -> Result<Option<String>> {
+/// Deletes a file the person sees (a library document, a Gallery image or audio, a chat's too): its row goes, and the
+/// triggers queue the file and take its passages and index state; a chat shows "removed" in its place. A meeting's
+/// recording goes only with its meeting, so it is left alone here. Returns the kind that went.
+pub fn delete_shown_asset(conn: &Connection, id: &AssetId) -> Result<Option<String>> {
     Ok(conn
         .query_row(
-            "DELETE FROM assets WHERE id = ?1 AND kept = 1 RETURNING kind",
+            "DELETE FROM assets WHERE id = ?1 AND meeting_id IS NULL RETURNING kind",
             [id],
             |row| row.get(0),
         )
@@ -755,7 +756,7 @@ mod tests {
     }
 
     /// The library lists only kept documents (not kept speech); deleting one takes its file, passages and index state,
-    /// and leaves a chat's file be.
+    /// and leaves a meeting's recording be.
     #[test]
     fn a_library_file_is_listed_and_deleted_with_its_index() {
         let conn = open_test_db();
@@ -764,6 +765,8 @@ mod tests {
         std::fs::write(root.join("assets/k.pdf"), b"x").unwrap();
         conn.execute_batch(
             "INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c1', 'Chat', 0, 0);
+             INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m1', 'Standup', 0, 0);
+             INSERT INTO assets (id, kind, path, meeting_id, created_at) VALUES ('m', 'audio', 'assets/m.wav', 'm1', 0);
              INSERT INTO assets (id, kind, path, created_at, kept) VALUES ('k', 'file', 'assets/k.pdf', 0, 1);
              INSERT INTO assets (id, kind, path, chat_id, created_at) VALUES ('a', 'file', 'assets/a.pdf', 'c1', 0);
              INSERT INTO assets (id, kind, path, created_at, kept) VALUES ('s', 'speech', 'assets/s.wav', 0, 1);
@@ -785,10 +788,10 @@ mod tests {
         assert_eq!(listed, vec![AssetId::from("k")]);
 
         assert!(
-            delete_kept_asset(&conn, &"a".into()).unwrap().is_none(),
-            "a chat's file goes only with its chat"
+            delete_shown_asset(&conn, &"m".into()).unwrap().is_none(),
+            "a meeting's recording goes only with its meeting"
         );
-        assert!(delete_kept_asset(&conn, &"k".into()).unwrap().is_some());
+        assert!(delete_shown_asset(&conn, &"k".into()).unwrap().is_some());
         drain_files(&conn, root).unwrap();
 
         let left = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
@@ -801,8 +804,8 @@ mod tests {
         assert_eq!(left("SELECT COUNT(*) FROM index_state"), 0);
         assert_eq!(
             left("SELECT COUNT(*) FROM assets"),
-            2,
-            "the chat's file and the kept speech stay"
+            3,
+            "the meeting's recording, the chat's file and the kept speech stay"
         );
         assert!(!root.join("assets/k.pdf").exists());
     }

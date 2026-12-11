@@ -162,15 +162,7 @@ public final class KnowledgeViewModel {
     }
 
     /// PDFs and images picked to add, with each one's picture count, waiting on the add sheet's pictures choice.
-    public struct PendingAdd: Identifiable, Sendable {
-        public let id = UUID()
-        public let files: [(url: URL, pictures: Int)]
-        public var pictures: Int { files.reduce(0) { $0 + $1.pictures } }
-        /// Every file is an image (a photo has no text to find it by): pictures start on.
-        public var allImages: Bool { files.allSatisfy { $0.url.isImage } }
-    }
-
-    public var pendingAdd: PendingAdd?
+    public var pendingAdd: PendingFiles?
 
     /// Adds files: recordings as meetings, other files at once, PDFs and images after the add sheet's pictures choice.
     public func add(_ urls: [URL]) async {
@@ -179,7 +171,7 @@ public final class KnowledgeViewModel {
         await copyIn(files.filter { !$0.canBePictured }, pictures: false)
         let pictured = files.filter(\.canBePictured)
         if !pictured.isEmpty {
-            pendingAdd = PendingAdd(files: pictured.map { ($0, $0.pictureCount) })
+            pendingAdd = PendingFiles(pictured, purpose: .knowledge)
         }
     }
 
@@ -188,11 +180,6 @@ public final class KnowledgeViewModel {
         guard let pending = pendingAdd else { return }
         pendingAdd = nil
         await copyIn(pending.files.map(\.url), pictures: pictures)
-    }
-
-    /// About how long `count` pictures take to embed in the background.
-    public func pictureEstimate(_ count: Int) -> Duration {
-        .seconds(Double(count) * client.pictureSecondsPerPage())
     }
 
     /// Turns searching a file's pages (or the image) as pictures on or off.
@@ -250,9 +237,8 @@ public final class KnowledgeViewModel {
 
     public var selected: KnowledgeFile? { selectedId.flatMap(item(id:)) }
 
-    /// Deletes the file asked about at once; a failure brings the list back, with a note.
-    public func confirmDelete() async {
-        guard let item = deleting else { return }
+    /// Deletes `item` at once; a failure brings the list back, with a note.
+    public func delete(_ item: KnowledgeFile) async {
         deleting = nil
         listed.remove { $0.id == item.id }
         found.remove { $0.id == item.id }
