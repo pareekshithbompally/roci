@@ -166,7 +166,7 @@ pub async fn generate_structured(call: &StructuredCall<'_>, log: Option<&UsageLo
 
 /// The output of the titles & follow-ups call, defined once: only the fields a call asks for.
 pub fn make_chat_extras_schema(want: ChatExtrasWant) -> Field {
-    let title = Field::text().describe("2 to 6 words naming the conversation's specific subject, not the kind of request; sentence case, in the user's language; no quotes, no emoji, no ending punctuation.");
+    let title = Field::text().describe("At most 7 words naming the conversation's specific subject, a complete phrase, not the kind of request; sentence case, in the user's language; no quotes, no emoji, no ending punctuation.");
     let suggestions = Field::list(Field::line().describe("One follow-up, written as the user would type it."))
         .describe(&format!(
             "Exactly {} follow-ups.",

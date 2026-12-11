@@ -16,6 +16,7 @@ public struct ShellView: View {
     public var body: some View {
         NavigationSplitView {
             SidebarView(model: model, onRename: rename, onDelete: { deleting = $0 })
+                .inert(model.search != nil)
                 .navigationSplitViewColumnWidth(
                     min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax
                 )
@@ -58,6 +59,7 @@ public struct ShellView: View {
                 .navigationDestination(for: ImageRoute.self) { image($0) }
             }
             .id(model.settings?.pane)
+            .inert(model.search != nil)
         }
         .tint(Palette.copper)
         // The shell's actions every screen may ask for: open a screen, save an answer to Knowledge.
@@ -66,9 +68,6 @@ public struct ShellView: View {
         }
         .environment(\.saveSpeech) { text in await model.gallery.saveSpeech(text) }
         .task { await model.start() }
-        // Under the open palette the window is inert: no hover, clicks or VoiceOver reach it.
-        .allowsHitTesting(model.search == nil)
-        .accessibilityHidden(model.search != nil)
         .overlay(alignment: .top) {
             if let search = model.search {
                 ZStack(alignment: .top) {
@@ -161,20 +160,10 @@ public struct ShellView: View {
         // One branch for both: a new chat that gets its id stays the same view, so its first send glides like the rest.
         case .newChat, .chat, nil:
             let chatModel = model.chatModel(for: destination ?? .newChat)
-            chat(chatModel).id(ObjectIdentifier(chatModel))
-                .toolbar {
-                    // A saved chat's own actions, as a meeting's page has them.
-                    if let item = model.session(of: chatModel) {
-                        ToolbarItem {
-                            Menu {
-                                SessionActions(item: item, onRename: rename, onDelete: { deleting = $0 })
-                            } label: {
-                                Label(String(localized: "Chat Actions"), systemImage: "ellipsis")
-                            }
-                            .help(String(localized: "Chat Actions"))
-                        }
-                    }
-                }
+            let actions = model.session(of: chatModel).map {
+                SessionActions(item: $0, onRename: rename, onDelete: { deleting = $0 })
+            }
+            chat(chatModel, actions: actions).id(ObjectIdentifier(chatModel))
         case .meeting(let id):
             MeetingView(
                 model: model.meetingModel(id: id), openSettings: model.openSettings, onRename: rename,
@@ -259,11 +248,12 @@ public struct ShellView: View {
         }
     }
 
-    private func chat(_ chat: ChatViewModel) -> some View {
+    /// A chat; on its own page (not an Ask panel) with its ⋯ `actions`.
+    private func chat(_ chat: ChatViewModel, actions: SessionActions? = nil) -> some View {
         ChatView(
             model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
             recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice,
-            openSettings: model.openSettings
+            actions: actions, openSettings: model.openSettings
         ) {
             Task { await model.toggleRecording() }
         }

@@ -1029,6 +1029,11 @@ public final class MockClient: BackendClient {
             mediaType: "application/octet-stream", addedAt: asset.createdAt)
     }
 
+    public func findKeptFile(source: URL) async throws -> String? {
+        try enter()
+        return nil
+    }
+
     public func hasAsset(path: String) async throws -> Bool {
         try enter()
         return store.withLock { $0.assets.values.contains { $0.path == path } }

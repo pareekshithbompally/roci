@@ -132,7 +132,7 @@ Every changed screen is checked against this table:
 | The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
 | Reply text streaming | Words fading in at the end |
-| A status line's words changing (a reply's wait → its model, the work line's step) | Turns like a picker wheel: the old tips back rising away, the new turns up from below (`Rolling`, `Motion.roll`); the line never moves |
+| A status line's words changing (a reply's wait → its model, the work line's step) | Slides over with no crossfade: the old moves up and out, the new up in from below (`Rolling`, `Motion.roll`); the line never moves |
 | Indexing progress (a sent document's chip, Knowledge's Index Status) | The ring fills and the percent counts over (`numericText`); the words go once it is read |
 | A reply's part arriving (its work, text, a card) | Fades in as the rest make room, `Motion.standard` |
 | Paging between images (a swipe, ←→, the ‹ › over its sides) | The system's paging scroll (`scrollTargetBehavior(.paging)`); arrows `Motion.quick` on hover (`PagerArrows`) |
@@ -154,7 +154,8 @@ Every changed screen is checked against this table:
 - **Every item's actions are one view** (`TodoActions`, `GalleryActions`, `SessionActions`), used by its context menu,
   its ⋯ menu and its ⓘ alike, so each place offers the same actions, Delete last ("Delete…", it asks first). Anything a
   person sees they can delete; something another item owns says what happens there (a chat's image shows as removed).
-- **An overlay over the window** (the search palette) makes the window under it inert: no hover, clicks or VoiceOver.
+- **An overlay over the window** (the search palette) makes the columns under it inert (`inert`): no hover, clicks or VoiceOver; the toolbar stays as it is.
+- **A page owns its toolbar:** its ⋯ (a chat's, a meeting's) is built inside the page from shared actions (`SessionActions`), never attached from outside.
 - **Copy** says it worked in place: `CopyButton` turns to a ✓, or reads "Copied", for a moment.
 - **Feedback** comes from the control's own state (a busy title, a disabled button), not from extra views.
 

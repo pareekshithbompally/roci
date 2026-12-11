@@ -224,6 +224,11 @@ impl Backend {
         Ok(self.inner.get_knowledge_file(path).await?.map(Into::into))
     }
 
+    /// The copy in Knowledge of the file at `source`, by its content; None when it has none.
+    pub async fn find_kept_file(&self, source: String) -> Result<Option<String>, ApiError> {
+        Ok(self.inner.find_kept_file(source).await?)
+    }
+
     /// Whether a file is still kept.
     pub async fn has_asset(&self, path: String) -> Result<bool, ApiError> {
         Ok(self.inner.has_asset(path).await?)

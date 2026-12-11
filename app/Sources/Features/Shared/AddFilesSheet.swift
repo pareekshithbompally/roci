@@ -12,15 +12,24 @@ public struct PendingFiles: Identifiable, Sendable {
     public let purpose: Purpose
     /// Each file, with how many pictures it makes (a PDF's pages, one for an image).
     public let files: [(url: URL, pictures: Int)]
+    /// The files Knowledge already has, by content, with whether their pages are searched as pictures; a chat uses
+    /// that copy.
+    public let kept: [URL: Bool]
 
-    public init(_ urls: [URL], purpose: Purpose) {
+    public init(_ urls: [URL], purpose: Purpose, kept: [URL: Bool] = [:]) {
         self.purpose = purpose
         self.files = urls.map { ($0, $0.pictureCount) }
+        self.kept = kept
     }
 
-    /// Every file is an image (a photo has no text to find it by): pictures start on.
-    var allImages: Bool { files.allSatisfy { $0.url.isImage } }
+    /// Pictures start on when every file is an image (a photo has no text to find it by), or every one is already
+    /// searched so.
+    var picturesOn: Bool {
+        files.allSatisfy { $0.url.isImage } || (allKept && kept.values.allSatisfy { $0 })
+    }
     var canBePictured: Bool { files.contains { $0.url.canBePictured } }
+    var allKept: Bool { files.allSatisfy { kept[$0.url] != nil } }
+    var anyKept: Bool { !kept.isEmpty }
 }
 
 /// The add sheet, the same for Knowledge and a chat: the files, whether a chat's are kept in Knowledge, and whether
@@ -39,7 +48,7 @@ struct AddFilesSheet: View {
         self.pending = pending
         self.onCancel = onCancel
         self.onAdd = onAdd
-        _pictures = State(initialValue: pending.allImages)
+        _pictures = State(initialValue: pending.picturesOn)
     }
 
     var body: some View {
@@ -50,15 +59,21 @@ struct AddFilesSheet: View {
             SettingsSection {
                 ForEach(pending.files, id: \.url) { file in
                     SettingsRow(
-                        file.url.lastPathComponent, detail: file.url.isPDF ? SharedCopy.pageCount(file.pictures) : nil
+                        file.url.lastPathComponent,
+                        detail: SharedCopy.fileFacts(
+                            pages: file.url.isPDF ? file.pictures : nil, kept: pending.kept[file.url] != nil)
                     ) {
                         FileTypeIcon(name: file.url.lastPathComponent)
                     }
                 }
             }
             if pending.purpose == .chat {
-                SettingsSection(footer: SharedCopy.keepFootnote) {
-                    SettingsRow(SharedCopy.keep) { Toggle(SharedCopy.keep, isOn: $keep).settingsSwitch() }
+                SettingsSection(footer: SharedCopy.keepFootnote(all: pending.allKept, some: pending.anyKept)) {
+                    SettingsRow(SharedCopy.keep) {
+                        Toggle(SharedCopy.keep, isOn: pending.allKept ? .constant(true) : $keep)
+                            .settingsSwitch()
+                            .disabled(pending.allKept)
+                    }
                 }
             }
             if pending.canBePictured {

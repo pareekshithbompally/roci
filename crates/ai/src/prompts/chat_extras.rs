@@ -19,7 +19,7 @@ pub struct ChatExtrasWant {
 }
 
 /// How a chat is named: the Chat Titles template's default.
-pub const TITLE_RULES: &str = r#""title" names this conversation for a list of chats: 2 to 6 words naming its specific subject (a meeting, person, product, place or task), not the kind of request.
+pub const TITLE_RULES: &str = r#""title" names this conversation for a list of chats: at most 7 words naming its specific subject, a complete phrase (a meeting, person, product, place or task), not the kind of request.
 - "Q3 budget review", not "Question about the budget"; "Trip to Lisbon", not "Travel help".
 - No filler words: Chat, Conversation, Question, Help, Discussion, Request.
 - Sentence case, in the language the user writes in. No quotes, no emoji, no ending punctuation."#;

@@ -1571,6 +1571,46 @@ mod tests {
         assert_eq!(saved.messages[1], *message);
     }
 
+    /// A file already in Knowledge is that copy in the chat, kept or not this time: no second copy, nothing read twice.
+    #[tokio::test]
+    async fn a_file_already_in_knowledge_is_used_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let source = dir.path().join("paper.md");
+        std::fs::write(&source, "# Attention").unwrap();
+        let source = source.display().to_string();
+        let kept = backend
+            .add_to_knowledge(source.clone(), "paper.md".into(), "text/markdown".into(), false)
+            .await
+            .unwrap();
+        assert_eq!(
+            backend.find_kept_file(source.clone()).await.unwrap(),
+            Some(kept.clone())
+        );
+        let input = ChatInput {
+            text: "Summarize it".into(),
+            attachments: vec![ChatAttachment {
+                path: source,
+                media_type: "text/markdown".into(),
+                filename: "paper.md".into(),
+                ..ChatAttachment::default()
+            }],
+            ..ChatInput::default()
+        };
+        let posted = backend.post_question(&input).await.unwrap();
+        let file = posted
+            .chat
+            .messages
+            .last()
+            .unwrap()
+            .parts
+            .iter()
+            .find(|p| p["type"] == "file")
+            .unwrap()
+            .clone();
+        assert_eq!(file["url"], json!(kept));
+    }
+
     #[tokio::test]
     async fn a_question_keeps_its_attachments_and_mentioned_meeting_ids() {
         let dir = tempfile::tempdir().unwrap();

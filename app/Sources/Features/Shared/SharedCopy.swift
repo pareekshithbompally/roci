@@ -1,4 +1,5 @@
 import Foundation
+import UI
 
 /// Words more than one screen shows.
 enum SharedCopy {
@@ -8,6 +9,7 @@ enum SharedCopy {
     static let tryAgain = String(localized: "Try Again")
     static let delete = String(localized: "Delete")
     static let renameEllipsis = String(localized: "Rename…")
+    static let chatActions = String(localized: "Chat Actions")
 
     /// A source being read into the index: "Indexing", then how far once its first passages are in ("Indexing 42%").
     static func indexing(_ fraction: Double?) -> String {
@@ -30,7 +32,17 @@ enum SharedCopy {
         }
     }
     static let keep = String(localized: "Keep in Knowledge")
-    static let keepFootnote = String(localized: "Off, it stays with this chat and is deleted with it.")
+    /// What Keep does: for files Knowledge already has (`all`, or `some` of them), that copy is used.
+    static func keepFootnote(all: Bool, some: Bool) -> String {
+        if all { return String(localized: "Already in Knowledge. This chat uses that copy.") }
+        if some { return String(localized: "Applies to the new files; the others are already in Knowledge.") }
+        return String(localized: "Off, it stays with this chat and is deleted with it.")
+    }
+    /// A file's line in the add sheet: its pages, and whether Knowledge already has it.
+    static func fileFacts(pages: Int?, kept: Bool) -> String? {
+        let facts = [pages.map(pageCount), kept ? String(localized: "Already in Knowledge") : nil].compactMap { $0 }
+        return facts.isEmpty ? nil : facts.joined(separator: MenuOption.factSeparator)
+    }
     static let pictures = String(localized: "Search pages as pictures")
     static let picturesFootnote = String(localized: "Also finds charts, diagrams and scans.")
     static func pageCount(_ pages: Int) -> String {

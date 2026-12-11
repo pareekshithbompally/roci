@@ -15,9 +15,6 @@ use crate::prompts::chat_extras::build_chat_extras_prompt;
 pub use crate::prompts::chat_extras::{ChatExtrasWant, SUGGESTION_COUNT, TITLE_RULES};
 use crate::prompts::personalization::PromptPersonalization;
 
-/// A new chat's title is at most this many characters.
-pub const CHAT_TITLE_MAX_CHARS: usize = 30;
-
 /// A reply's title and follow-ups.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,21 +31,9 @@ pub fn build_extras_schema(want: ChatExtrasWant) -> Value {
     crate::structured::make_json_schema(&crate::structured::make_chat_extras_schema(want))
 }
 
-/// At most `CHAT_TITLE_MAX_CHARS`, cut at a word; trailing punctuation dropped.
+/// The title as the model wrote it (its length is the prompt's to keep), trailing punctuation dropped.
 pub fn tidy_title(title: &str) -> String {
-    let cut: String = if title.chars().count() > CHAT_TITLE_MAX_CHARS {
-        let head: String = title.chars().take(CHAT_TITLE_MAX_CHARS).collect();
-        // The last word goes with the blanks before it (it may have been cut through).
-        let without_last = head.trim_end_matches(|c: char| !c.is_whitespace());
-        if without_last.len() < head.len() && without_last.ends_with(char::is_whitespace) {
-            without_last.trim_end().to_owned()
-        } else {
-            head
-        }
-    } else {
-        title.to_owned()
-    };
-    cut.trim_end_matches(['.', '!', '?', '…']).trim().to_owned()
+    title.trim_end_matches(['.', '!', '?', '…']).trim().to_owned()
 }
 
 /// What the model sends back.
@@ -137,7 +122,7 @@ mod tests {
         };
         assert!(
             crate::prompts::chat_extras::make_chat_extras_instructions(title_only, None)
-                .contains("2 to 6 words naming its specific subject")
+                .contains("at most 7 words naming its specific subject")
         );
         assert!(
             !crate::prompts::chat_extras::make_chat_extras_instructions(title_only, None).contains("\"suggestions\"")
@@ -179,14 +164,12 @@ mod tests {
     }
 
     #[test]
-    fn a_title_is_cut_to_thirty_characters_at_a_word() {
+    fn a_title_keeps_its_words_and_loses_its_ending_punctuation() {
         assert_eq!(tidy_title("Q3 launch plan."), "Q3 launch plan");
         assert_eq!(
             tidy_title("Planning the quarterly offsite in Lisbon"),
-            "Planning the quarterly"
+            "Planning the quarterly offsite in Lisbon"
         );
-        assert!(tidy_title("Planning the quarterly offsite in Lisbon").chars().count() <= CHAT_TITLE_MAX_CHARS);
-        assert_eq!(tidy_title(&"x".repeat(40)), "x".repeat(30));
     }
 
     #[tokio::test]

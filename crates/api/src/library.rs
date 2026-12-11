@@ -167,6 +167,11 @@ impl Backend {
             .await?)
     }
 
+    /// The copy in Knowledge of the file at `source` (anywhere on disk), by its content; None when it has none.
+    pub async fn find_kept_file(&self, source: String) -> ApiResult<Option<String>> {
+        Ok(library::find_kept_copy(self.store(), PathBuf::from(source)).await?.1)
+    }
+
     /// Whether a file is still kept; a chat shows "removed" where it isn't.
     pub async fn has_asset(&self, path: String) -> ApiResult<bool> {
         Ok(self
@@ -220,18 +225,15 @@ impl Backend {
         kept: bool,
         pictures: bool,
     ) -> ApiResult<String> {
-        let mut meta = json!({ "name": filename, "mediaType": media_type, "pictures": pictures });
-        if kept {
-            let (hash, copy) = library::find_kept_copy(self.store(), PathBuf::from(&source)).await?;
-            // Added again: the kept copy stands, its pictures turned on when asked this time.
-            if let Some(path) = copy {
-                if pictures {
-                    library::set_file_pictures(self.store(), path.clone(), true).await?;
-                }
-                return Ok(path);
+        let (hash, copy) = library::find_kept_copy(self.store(), PathBuf::from(&source)).await?;
+        // Already in Knowledge: that one copy is used, kept or not this time, its pictures turned on when asked.
+        if let Some(path) = copy {
+            if pictures {
+                library::set_file_pictures(self.store(), path.clone(), true).await?;
             }
-            meta["sha256"] = json!(hash);
+            return Ok(path);
         }
+        let meta = json!({ "name": filename, "mediaType": media_type, "pictures": pictures, "sha256": hash });
         let path = make_asset_path(&filename);
         let target = self.store().paths().app_data.join(&path);
         write_file(target, move |to| std::fs::copy(source, to).map(|_| ())).await?;

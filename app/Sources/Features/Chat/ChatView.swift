@@ -27,12 +27,15 @@ public struct ChatView: View {
     @State private var pageHeight: CGFloat = 0
     /// The composer's height, so the first question can rise from its edge as later ones are pushed from it.
     @State private var composerHeight: CGFloat = 0
+    /// A saved chat's own Rename and Delete, on its page's ⋯; none in an Ask panel.
+    private let actions: SessionActions?
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
-        focusRequest: Int = 0, voice: VoiceViewModel? = nil,
+        focusRequest: Int = 0, voice: VoiceViewModel? = nil, actions: SessionActions? = nil,
         openSettings: @escaping (SettingsPane) -> Void = { _ in }, onRecord: @escaping () -> Void = {}
     ) {
+        self.actions = actions
         self.openSettings = openSettings
         self.model = model
         self.appName = appName
@@ -50,6 +53,18 @@ public struct ChatView: View {
 
     public var body: some View {
         page.measuresWidthClass($widthClass)
+            .toolbar {
+                if let actions {
+                    ToolbarItem {
+                        Menu {
+                            actions
+                        } label: {
+                            Label(SharedCopy.chatActions, systemImage: "ellipsis")
+                        }
+                        .help(SharedCopy.chatActions)
+                    }
+                }
+            }
             .sheet(item: $model.pendingAttach) { pending in
                 AddFilesSheet(pending, onCancel: { model.pendingAttach = nil }) { keep, pictures in
                     model.confirmAttach(keep: keep, pictures: pictures)

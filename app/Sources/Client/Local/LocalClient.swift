@@ -488,6 +488,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.hasAsset(path: path) }
     }
 
+    @concurrent public func findKeptFile(source: URL) async throws -> String? {
+        try await ClientError.mapping { try await backend.findKeptFile(source: source.path) }
+    }
+
     @concurrent public func createAsset(_ asset: NewAsset) async throws -> String {
         try await ClientError.mapping { try await backend.createAsset(asset: asset.bindings) }
     }

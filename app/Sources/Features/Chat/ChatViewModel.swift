@@ -251,7 +251,9 @@ public final class ChatViewModel {
         let fitting = Array(taken.prefix(room))
         fitting.filter(\.isImage).forEach { add($0) }
         let documents = fitting.filter { !$0.isImage }
-        if !documents.isEmpty { pendingAttach = PendingFiles(documents, purpose: .chat) }
+        if !documents.isEmpty {
+            Task { pendingAttach = PendingFiles(documents, purpose: .chat, kept: await findKept(documents)) }
+        }
         if taken.count < fresh.count {
             failure = ClientError(
                 code: .invalidInput, detail: String(localized: "This model can’t read that kind of file."))
@@ -260,6 +262,16 @@ public final class ChatViewModel {
                 code: .invalidInput,
                 detail: String(localized: "A message takes at most \(options?.maxFiles ?? room) files."))
         }
+    }
+
+    /// Which of `urls` Knowledge already has, by content, with whether its copy's pages are searched as pictures.
+    private func findKept(_ urls: [URL]) async -> [URL: Bool] {
+        var kept: [URL: Bool] = [:]
+        for url in urls {
+            guard let path = try? await client.findKeptFile(source: url) else { continue }
+            kept[url] = (try? await client.getKnowledgeFile(path: path))?.pictures ?? false
+        }
+        return kept
     }
 
     /// The add sheet's answer for the documents waiting on it.

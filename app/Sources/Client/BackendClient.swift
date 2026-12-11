@@ -147,6 +147,8 @@ public protocol BackendClient: AnyObject, Sendable {
     /// The file kept in Knowledge at `path`; nil when it isn't kept.
     func getKnowledgeFile(path: String) async throws -> KnowledgeFile?
     func hasAsset(path: String) async throws -> Bool
+    /// The copy in Knowledge of the file at `source`, by its content; nil when it has none.
+    func findKeptFile(source: URL) async throws -> String?
     func createAsset(_ asset: NewAsset) async throws -> String
     func keepAsset(path: String) async throws
     func deleteAsset(id: String) async throws
