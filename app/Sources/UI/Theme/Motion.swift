@@ -17,8 +17,14 @@ public enum Motion {
     public static let clockTick: TimeInterval = 1
     /// A section opening or closing (thinking, a tool call): its height and fade, as layout moves.
     public static let disclosure = standard
-    /// One line rolling to its next words, like a dial (`Rolling`).
-    public static let roll = standard
+    /// One line turning to its next words on a drum, as a picker wheel turns (`Rolling`): a soft spring that settles
+    /// without overshoot, each line tipped this far (degrees) as it leaves upward or arrives from below, seen in this
+    /// perspective.
+    public static let roll = Animation.spring(duration: 0.42, bounce: 0)
+    public static let rollTilt: Double = 70
+    /// The drum's axis: across the line, so lines turn up and over.
+    public static let rollAxis: (x: CGFloat, y: CGFloat, z: CGFloat) = (1, 0, 0)
+    public static let rollPerspective: CGFloat = 0.5
     /// One sweep of the shimmer across running work's label, seconds.
     public static let shimmerPeriod: Double = 2
     /// One turn of the light round a working model's logo, seconds.

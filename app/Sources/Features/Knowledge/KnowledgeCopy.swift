@@ -20,8 +20,6 @@ enum KnowledgeCopy {
     static let deleteMessage = String(localized: "Chats that used it keep their answers; it won’t be searched again.")
     static let deleteFailed = String(localized: "Couldn’t delete it. Nothing was removed.")
     static let missing = String(localized: "This file isn’t in Knowledge any more.")
-    static let indexing = String(localized: "Indexing")
-    static let unreadable = String(localized: "Couldn’t read")
     static let ready = String(localized: "Ready")
     /// The Ask chat's field hint, and the control that puts its panel away.
     public static let askPlaceholder = String(localized: "Ask about this document")

@@ -473,6 +473,13 @@ pub enum Event {
         done: u64,
         total: u64,
     },
+    /// One source's vectors came on: `done` of `total` passages.
+    SourceProgressed {
+        owner_kind: String,
+        owner_id: String,
+        done: u64,
+        total: u64,
+    },
     /// One source's index state changed.
     SourceIndexed {
         owner_kind: String,
@@ -643,6 +650,17 @@ impl From<core_events::Event> for Event {
             Core::FileAdded { asset_id } => Self::FileAdded { asset_id },
             Core::AssetsChanged { kind } => Self::AssetsChanged { kind },
             Core::IndexProgressed { done, total } => Self::IndexProgressed { done, total },
+            Core::SourceProgressed {
+                owner_kind,
+                owner_id,
+                done,
+                total,
+            } => Self::SourceProgressed {
+                owner_kind,
+                owner_id,
+                done,
+                total,
+            },
             Core::SourceIndexed {
                 owner_kind,
                 owner_id,

@@ -102,11 +102,13 @@ public struct KnowledgeView: View {
             switch item.state {
             case .pending:
                 StatusBadge(
-                    item.picturesTotal > 0 ? KnowledgeCopy.indexingPictures(item) : KnowledgeCopy.indexing,
+                    item.picturesTotal > 0
+                        ? KnowledgeCopy.indexingPictures(item)
+                        : SharedCopy.indexing(model.indexing.fraction(of: item.id)),
                     tone: .active, systemImage: "circle.dotted")
             case .ready: StatusBadge(KnowledgeCopy.ready, tone: .success, systemImage: "checkmark")
             case .failed:
-                StatusBadge(KnowledgeCopy.unreadable, tone: .failure, systemImage: "exclamationmark.triangle")
+                StatusBadge(SharedCopy.unreadable, tone: .failure, systemImage: "exclamationmark.triangle")
                     .help(item.error ?? "")
             case nil: StatusBadge(KnowledgeCopy.notSearched, systemImage: "minus")
             }

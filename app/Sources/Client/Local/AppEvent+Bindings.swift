@@ -29,6 +29,8 @@ extension AppEvent {
         case .fileAdded(let id): self = .fileAdded(assetId: id)
         case .assetsChanged(let kind): self = .assetsChanged(kind: kind)
         case .indexProgressed(let done, let total): self = .indexProgressed(done: Int(done), total: Int(total))
+        case .sourceProgressed(let kind, let id, let done, let total):
+            self = .sourceProgressed(ownerKind: kind, ownerId: id, done: Int(done), total: Int(total))
         case .sourceIndexed(let kind, let id, let state):
             self = .sourceIndexed(ownerKind: kind, ownerId: id, state: state)
         case .indexRebuilt: self = .indexRebuilt

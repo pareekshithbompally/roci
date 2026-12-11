@@ -31,6 +31,8 @@ public enum AppEvent: Sendable, Hashable {
     /// A kept file of `kind` (image, speech, file …) was added or deleted.
     case assetsChanged(kind: String)
     case indexProgressed(done: Int, total: Int)
+    /// One source's passages came on: `done` of `total`.
+    case sourceProgressed(ownerKind: String, ownerId: String, done: Int, total: Int)
     case sourceIndexed(ownerKind: String, ownerId: String, state: String)
     case indexRebuilt
     case modelDownloadProgressed(modelId: String, downloadedBytes: Int, totalBytes: Int)

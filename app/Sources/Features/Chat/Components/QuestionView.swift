@@ -5,8 +5,9 @@ import UI
 /// A sent question: a bubble on the right, its meetings and files as chips above it, 6 lines until Show more.
 struct QuestionView: View {
     let turn: ChatTurn
-    /// Each sent document's index state by its app path.
+    /// Each sent document's index state, and how far one being read has come, by its app path.
     var fileStates: [String: SourceState] = [:]
+    var fileProgress = IndexProgress()
     @Environment(\.openDestination) private var openDestination
     @State private var columnWidth: CGFloat = 0
 
@@ -60,9 +61,10 @@ struct QuestionView: View {
 
     /// A document still being read, or one that couldn't be, on its chip; nothing once it can be searched.
     private func status(of file: AttachedFile) -> ContextChip.Status? {
-        switch fileStates[file.path] {
-        case .pending: .working(KnowledgeCopy.indexing)
-        case .failed: .failed(KnowledgeCopy.unreadable)
+        let fraction = fileProgress.fraction(of: file.path)
+        return switch fileStates[file.path] {
+        case .pending: .working(SharedCopy.indexing(fraction), fraction: fraction)
+        case .failed: .failed(SharedCopy.unreadable)
         case .ready, nil: nil
         }
     }

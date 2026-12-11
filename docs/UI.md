@@ -132,7 +132,8 @@ Every changed screen is checked against this table:
 | The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
 | Reply text streaming | Words fading in at the end |
-| A status line's words changing (a reply's wait → its model, the work line's step) | Rolls like a dial: the old lifts out, the new rises (`Rolling`, `Motion.roll`); the line never moves |
+| A status line's words changing (a reply's wait → its model, the work line's step) | Turns like a picker wheel: the old tips back rising away, the new turns up from below (`Rolling`, `Motion.roll`); the line never moves |
+| Indexing progress (a sent document's chip, Knowledge's Index Status) | The ring fills and the percent counts over (`numericText`); the words go once it is read |
 | A reply's part arriving (its work, text, a card) | Fades in as the rest make room, `Motion.standard` |
 | Paging between images (a swipe, ←→, the ‹ › over its sides) | The system's paging scroll (`scrollTargetBehavior(.paging)`); arrows `Motion.quick` on hover (`PagerArrows`) |
 | A page arriving (older messages, more turns or rows) | None: rows insert in place; the view doesn't move |

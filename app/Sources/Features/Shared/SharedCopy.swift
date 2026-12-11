@@ -9,6 +9,13 @@ enum SharedCopy {
     static let delete = String(localized: "Delete")
     static let renameEllipsis = String(localized: "Rename…")
 
+    /// A source being read into the index: "Indexing", then how far once its first passages are in ("Indexing 42%").
+    static func indexing(_ fraction: Double?) -> String {
+        guard let fraction else { return String(localized: "Indexing") }
+        return String(localized: "Indexing \(fraction.formatted(.percent.precision(.fractionLength(0))))")
+    }
+    static let unreadable = String(localized: "Couldn’t read")
+
     /// The add sheet (Knowledge's Add, a chat's attach).
     static func addTitle(_ purpose: PendingFiles.Purpose) -> String {
         switch purpose {

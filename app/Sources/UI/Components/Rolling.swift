@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Content that rolls to its next state like a dial, within its own line: the old lifts out as the new rises from below.
-/// Instant under Reduce Motion.
+/// Content that turns to its next state like a picker wheel, within its own line: the old tips back as it rises away and
+/// the new turns up into place from below. Instant under Reduce Motion.
 public struct Rolling<Value: Hashable, Content: View>: View {
     private let value: Value
     private let content: Content
@@ -14,10 +14,18 @@ public struct Rolling<Value: Hashable, Content: View>: View {
 
     public var body: some View {
         ZStack(alignment: .leading) {
-            content.id(value).transition(.push(from: .bottom))
+            content.id(value).transition(DrumTurn().combined(with: .push(from: .bottom)))
         }
         .clipped()
         .motion(Motion.roll, value: value)
+    }
+}
+
+/// A line on a turning drum: tipped as it comes up from below, upright in place, tipped the other way as it rises away.
+private struct DrumTurn: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.rotation3DEffect(
+            .degrees(phase.value * Motion.rollTilt), axis: Motion.rollAxis, perspective: Motion.rollPerspective)
     }
 }
 

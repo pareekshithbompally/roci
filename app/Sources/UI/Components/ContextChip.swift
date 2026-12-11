@@ -1,12 +1,19 @@
 import SwiftUI
 
-/// A meeting or file a message is about: its thumbnail or symbol (or what it is going through, in the symbol's place),
-/// its name, and a ✕ when it can be removed.
+/// A meeting or file a message is about: its thumbnail or symbol, its name, what it is going through (its progress in the
+/// symbol's place, its words beside the name), and a ✕ when it can be removed.
 public struct ContextChip: View {
-    /// What the chip's item is going through; `label` names it for the pointer and VoiceOver.
+    /// What the chip's item is going through, in words beside its name.
     public enum Status: Sendable, Equatable {
-        case working(String)
+        /// Being worked on: how far (`fraction`; nil before it starts).
+        case working(String, fraction: Double?)
         case failed(String)
+
+        var label: String {
+            switch self {
+            case .working(let label, _), .failed(let label): label
+            }
+        }
     }
 
     private let title: String
@@ -28,24 +35,27 @@ public struct ContextChip: View {
 
     public var body: some View {
         HStack(spacing: Spacing.xSmall) {
-            // One slot, so the chip never changes width as its status comes and goes.
             ZStack {
                 switch status {
-                case .working(let label):
-                    ProgressView().controlSize(.mini).help(label).accessibilityLabel(label).transition(.opacity)
-                case .failed(let label):
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Palette.failure)
-                        .help(label)
-                        .accessibilityLabel(label)
+                case .working(_, let fraction): ProgressRing(fraction ?? 0).transition(.opacity)
+                case .failed:
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.failure)
                         .transition(.opacity)
-                case nil:
-                    symbol.transition(.opacity)
+                case nil: symbol.transition(.opacity)
                 }
             }
             .frame(width: IconSize.small, height: IconSize.small)
-            .motion(Motion.quick, value: status)
+            .accessibilityHidden(true)
             Text(title).lineLimit(1).truncationMode(.middle)
+            // Its numbers count over as they change; the words go once it is done.
+            if let status {
+                Text(status.label)
+                    .foregroundStyle(Palette.tertiaryText)
+                    .contentTransition(.numericText())
+                    .fixedSize()
+                    .layoutPriority(1)
+                    .transition(.opacity)
+            }
             if let onRemove {
                 Button(String(localized: "Remove \(title)"), systemImage: "xmark", action: onRemove)
                     .labelStyle(.iconOnly)
@@ -60,6 +70,7 @@ public struct ContextChip: View {
         .padding(.horizontal, Spacing.small)
         .padding(.vertical, Spacing.hairline)
         .background(Palette.layer2, in: .rect(cornerRadius: Radius.small))
+        .motion(Motion.quick, value: status)
     }
 
     @ViewBuilder private var symbol: some View {
@@ -79,7 +90,7 @@ public struct ContextChip: View {
         ContextChip("Weekly standup", systemImage: "waveform")
         ContextChip("A meeting with a very long title that truncates", systemImage: "waveform")
         ContextChip("budget.pdf", systemImage: "doc") {}
-        ContextChip("report.pdf", systemImage: "doc", status: .working("Indexing"))
+        ContextChip("report.pdf", systemImage: "doc", status: .working("Indexing 42%", fraction: 0.42))
         ContextChip("scan.pdf", systemImage: "doc", status: .failed("Couldn’t read"))
     }
     .padding(Spacing.large)

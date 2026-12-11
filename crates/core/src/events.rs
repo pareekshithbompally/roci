@@ -49,6 +49,13 @@ pub enum Event {
     // search
     /// The indexer moved on: `done` of `total` sources indexed.
     IndexProgressed { done: u64, total: u64 },
+    /// One source's vectors came on: `done` of `total` passages, after each batch.
+    SourceProgressed {
+        owner_kind: String,
+        owner_id: String,
+        done: u64,
+        total: u64,
+    },
     /// One source's index state changed.
     SourceIndexed {
         owner_kind: String,

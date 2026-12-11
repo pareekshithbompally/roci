@@ -349,7 +349,14 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
     }
     record_state(context, owner, id, SourceState::Pending, None);
     // No model yet: searchable by words, pending until it is downloaded. An embedding error leaves it pending too.
-    if let Some(embedded) = add_new_vectors(context.embedder.as_ref(), &have, pieces, Priority::Background)? {
+    let progress = |done, total| send_progress(context, owner, id, done, total);
+    if let Some(embedded) = add_new_vectors(
+        context.embedder.as_ref(),
+        &have,
+        pieces,
+        Priority::Background,
+        &progress,
+    )? {
         store.write_now(|conn| save_pieces(conn, owner, id, &embedded))?;
         // Pictures still waiting keep it pending: the picture pass embeds them one per turn.
         if store.read_now(|conn| count_missing_vectors(conn, owner, id))? == 0 {
@@ -486,6 +493,16 @@ fn describe_failure(error: &Error) -> String {
     }
 }
 
+/// Tells the apps how far a source's vectors have come: `done` of `total` passages.
+fn send_progress(context: &Context, owner: ItemKind, id: &str, done: usize, total: usize) {
+    context.store.events().send_event(Event::SourceProgressed {
+        owner_kind: owner.index_kind().into(),
+        owner_id: id.into(),
+        done: done as u64,
+        total: total as u64,
+    });
+}
+
 /// Keeps how indexing the source went and tells the apps.
 fn record_state(context: &Context, owner: ItemKind, id: &str, state: SourceState, error: Option<&str>) {
     let kept = context
@@ -509,18 +526,20 @@ fn mark_failed(context: &Context, owner: ItemKind, id: &str, error: Error) -> Re
     Err(error)
 }
 
-/// The pieces with vectors for the texts that had none (pictures excepted); `None` while the model isn't downloaded.
+/// The pieces with vectors for the texts that had none (pictures excepted), `progress` told after each batch; `None`
+/// while the model isn't downloaded.
 fn add_new_vectors(
     embedder: &dyn Embedder,
     have: &BTreeSet<String>,
     mut pieces: Vec<ChunkData>,
     priority: Priority,
+    progress: &dyn Fn(usize, usize),
 ) -> Result<Option<Vec<ChunkData>>> {
     let missing: Vec<usize> = (0..pieces.len())
         .filter(|&i| pieces[i].chunk_type != PICTURE_PIECE && !have.contains(&pieces[i].chunk_text))
         .collect();
     let texts: Vec<String> = missing.iter().map(|&i| pieces[i].chunk_text.clone()).collect();
-    let Some(vectors) = embed_in_batches(embedder, &texts, priority)? else {
+    let Some(vectors) = embed_in_batches(embedder, &texts, priority, progress)? else {
         return Ok(None);
     };
     for (i, vector) in missing.into_iter().zip(vectors) {
@@ -529,12 +548,21 @@ fn add_new_vectors(
     Ok(Some(pieces))
 }
 
-/// Vectors for `texts` in batches, each a GPU turn at `priority`; `None` while search's model isn't downloaded.
-fn embed_in_batches(embedder: &dyn Embedder, texts: &[String], priority: Priority) -> Result<Option<Vec<Vec<f32>>>> {
+/// Vectors for `texts` in batches, each a GPU turn at `priority`, `progress` told how many are done after each; `None`
+/// while search's model isn't downloaded.
+fn embed_in_batches(
+    embedder: &dyn Embedder,
+    texts: &[String],
+    priority: Priority,
+    progress: &dyn Fn(usize, usize),
+) -> Result<Option<Vec<Vec<f32>>>> {
     let mut vectors = Vec::with_capacity(texts.len());
     for batch in texts.chunks(EMBED_BATCH) {
         match embedder.embed_passages(batch, priority) {
-            Ok(v) => vectors.extend(v),
+            Ok(v) => {
+                vectors.extend(v);
+                progress(vectors.len(), texts.len());
+            }
             Err(Error::Unavailable(_)) => return Ok(None),
             Err(error) => return Err(error),
         }
@@ -690,7 +718,8 @@ impl Indexer {
         tokio::task::spawn_blocking(move || {
             let mut pieces = split_transcript(&text);
             let texts: Vec<String> = pieces.iter().map(|p| p.chunk_text.clone()).collect();
-            if let Some(vectors) = embed_in_batches(context.embedder.as_ref(), &texts, Priority::Background)? {
+            let quiet = |_, _| {};
+            if let Some(vectors) = embed_in_batches(context.embedder.as_ref(), &texts, Priority::Background, &quiet)? {
                 pieces.iter_mut().zip(vectors).for_each(|(p, v)| p.embedding = Some(v));
             }
             context
@@ -790,6 +819,20 @@ mod tests {
                 })
                 .collect())
         }
+    }
+
+    /// Embedding tells how far it got after each batch: what the apps show as a source's progress.
+    #[test]
+    fn embedding_reports_progress_after_each_batch() {
+        let texts: Vec<String> = (0..20).map(|i| format!("passage {i}")).collect();
+        let told = std::sync::Mutex::new(Vec::new());
+        let vectors = embed_in_batches(&FakeEmbedder, &texts, Priority::Background, &|done, total| {
+            told.lock().unwrap().push((done, total));
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(vectors.len(), 20);
+        assert_eq!(*told.lock().unwrap(), [(8, 20), (16, 20), (20, 20)]);
     }
 
     /// Waits for the source's index state to become `state`, as `Event::SourceIndexed` says.

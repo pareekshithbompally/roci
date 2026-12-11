@@ -45,6 +45,8 @@ public final class ChatViewModel {
     public var pendingAttach: PendingFiles?
     /// Each sent document's index state by its app path (one not reached yet is pending); its chip shows it.
     public private(set) var fileStates: [String: SourceState] = [:]
+    /// How far each sent document being read has come, by its app path.
+    public private(set) var fileProgress = IndexProgress()
     /// The documents followed: their id to their app path, for the index's events.
     private var followedFiles: [String: String] = [:]
     public var reasoningEffort: ReasoningEffort = .providerDefault
@@ -764,7 +766,11 @@ public final class ChatViewModel {
         case .speechFinished(let request) where request == speechRequest:
             endSpeech()
         case .sourceIndexed(ownerKind: "file", let id, let state):
-            if let path = followedFiles[id] { fileStates[path] = SourceState(rawValue: state) }
+            guard let path = followedFiles[id] else { break }
+            fileStates[path] = SourceState(rawValue: state)
+            fileProgress.finish(path)
+        case .sourceProgressed(ownerKind: "file", let id, let done, let total):
+            if let path = followedFiles[id] { fileProgress.update(path, done: done, total: total) }
         case .lagged:
             if let sessionId, !isStreaming { Task { await load(sessionId) } }
         default:

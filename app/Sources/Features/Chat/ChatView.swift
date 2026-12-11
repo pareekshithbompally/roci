@@ -173,7 +173,7 @@ public struct ChatView: View {
                 ForEach(model.turns) { turn in
                     Group {
                         if turn.isUser {
-                            QuestionView(turn: turn, fileStates: model.fileStates)
+                            QuestionView(turn: turn, fileStates: model.fileStates, fileProgress: model.fileProgress)
                                 .onGeometryChange(for: CGFloat.self) {
                                     $0.size.height
                                 } action: { height in

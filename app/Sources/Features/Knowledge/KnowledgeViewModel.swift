@@ -130,7 +130,11 @@ public final class KnowledgeViewModel {
             for await event in events {
                 switch event {
                 case .fileAdded, .indexRebuilt: await self?.reload()
-                case .sourceIndexed(ownerKind: "file", let id, _): await self?.reread(id)
+                case .sourceProgressed(ownerKind: "file", let id, let done, let total):
+                    self?.indexing.update(id, done: done, total: total)
+                case .sourceIndexed(ownerKind: "file", let id, _):
+                    self?.indexing.finish(id)
+                    await self?.reread(id)
                 default: break
                 }
             }
@@ -163,6 +167,8 @@ public final class KnowledgeViewModel {
 
     /// PDFs and images picked to add, with each one's picture count, waiting on the add sheet's pictures choice.
     public var pendingAdd: PendingFiles?
+    /// How far each file being read has come, by its id.
+    public private(set) var indexing = IndexProgress()
 
     /// Adds files: recordings as meetings, other files at once, PDFs and images after the add sheet's pictures choice.
     public func add(_ urls: [URL]) async {
