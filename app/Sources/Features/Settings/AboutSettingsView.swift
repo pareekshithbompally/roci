@@ -22,9 +22,8 @@ struct AboutSettingsView: View {
         SettingsPage(header: header) {
             SettingsSection {
                 SettingsRow(String(localized: "Version")) { SettingsValue(identity.version) }
-                SettingsAction(
-                    String(localized: "Check for Updates…"), isBusy: !system.canCheckForUpdates,
-                    busyTitle: String(localized: "Checking for Updates…"), action: system.checkForUpdates)
+                SettingsAction(String(localized: "Check for Updates…"), action: system.checkForUpdates)
+                    .disabled(!system.canCheckForUpdates)
                 SettingsAction(String(localized: "Run Setup Again…")) { Task { await runSetupAgain() } }
                 SettingsLink(String(localized: "Acknowledgements"), value: Page.acknowledgements)
             }

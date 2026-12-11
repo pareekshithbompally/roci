@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A paged list's rows by `ListPhase`: the loading indicator on first load, placeholder rows under the rows for more.
+/// A paged list's rows by `ListPhase`: the skeleton on first load and under the rows while more load.
 public struct PhasedList<Rows: View>: View {
     private let phase: ListPhase
     private let empty: ListNote
@@ -14,24 +14,21 @@ public struct PhasedList<Rows: View>: View {
         self.rows = rows()
     }
 
-    @ViewBuilder public var body: some View {
-        switch phase {
-        case .firstLoad:
-            // As tall as the list's scroll view, so the spinner sits in the middle of what shows.
-            LoadingIndicator().containerRelativeFrame(.vertical)
-        case .loaded, .refreshing:
-            rows
-        case .loadingMore:
-            rows
-            PlaceholderRows()
-        case .empty:
-            empty
-        case .noMatch:
-            noMatch
-        case .failed(let message):
-            FailureNote(message)
-            rows
+    // A group, not a stack: the rows stay the parent's own (a lazy stack keeps them lazy); one crossfade per stage.
+    public var body: some View {
+        Group {
+            switch phase.stage {
+            case .loading: Skeleton()
+            case .empty: empty
+            case .noMatch: noMatch
+            case .content:
+                if case .failed(let message) = phase { FailureNote(message) }
+                rows
+                if phase == .loadingMore { Skeleton(count: Layout.skeletonMoreLines) }
+            }
         }
+        .transition(.opacity)
+        .motion(Motion.standard, value: phase.stage)
     }
 }
 

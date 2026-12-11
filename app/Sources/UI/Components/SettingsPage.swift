@@ -9,8 +9,7 @@ public struct SettingsPage<Content: View>: View {
     private let isLoading: Bool
     private let content: Content
 
-    /// A pane's top level, under its header; `failure` is the pane's last failed action, shown under the header. While
-    /// `isLoading` the header shows and the content waits as placeholders (`loading(_:)`).
+    /// A pane's top level, under its header; `failure` under the header; while `isLoading` the skeleton (`loading(_:)`).
     public init(
         header: PaneHeader, failure: String? = nil, isLoading: Bool = false, @ViewBuilder content: () -> Content
     ) {
@@ -44,6 +43,7 @@ public struct SettingsPage<Content: View>: View {
             .frame(maxWidth: .infinity)
         }
         .scrollEdgeFade()
+        .scrollDisabled(isLoading)
         .background(Palette.page)
     }
 }

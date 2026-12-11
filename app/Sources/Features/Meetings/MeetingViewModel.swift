@@ -110,9 +110,9 @@ public final class MeetingViewModel {
                 case .transcriptionProgressed(let id, let current, let total) where id == self.id:
                     self.progress = (current, total)
                 case .recordingStarted(let id) where id == self.id, .recordingStopped(let id) where id == self.id:
-                    // Starting and stopping move the meeting's phase too.
-                    await self.refreshRecorder()
+                    // The meeting's new phase first, then the recorder, so the page never shows neither.
                     await self.reload()
+                    await self.refreshRecorder()
                 case .recordingPauseChanged(let id, _) where id == self.id:
                     await self.refreshRecorder()
                 case .liveTextUpdated(let id, _, _) where id == self.id:

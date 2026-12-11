@@ -31,12 +31,14 @@ struct ProvidersSettingsView: View {
                         "Hosted models, reached with your own API key and paid to the provider per use. The fastest and most capable; your key stays encrypted on this device."
                 )
             ) {
-                if model.cloud.isEmpty { SettingsLoadingRow() }
+                if model.cloud.isEmpty { Skeleton(count: Layout.skeletonSectionLines) }
                 ForEach(model.cloud) { row($0) }
             }
+            // The rows crossfade in over the skeleton, once, in this section alone.
+            .motion(Motion.standard, value: model.cloud.isEmpty)
             SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
-                // The second part of the data: one loading row until this device's scan, then the servers.
-                if !model.scanned { SettingsLoadingRow() }
+                // The second part of the data: a skeleton line until this device's scan, then the servers.
+                if !model.scanned { Skeleton(count: 1) }
                 ForEach(model.scanned ? model.settings.servers : []) { server in
                     Button {
                         Task { if let id = await model.save(server: server) { onOpen(.provider(id)) } }
@@ -58,6 +60,7 @@ struct ProvidersSettingsView: View {
                     busyTitle: String(localized: "Rescanning…")
                 ) { Task { await model.rescan() } }
             }
+            .motion(Motion.standard, value: model.scanned)
         }
         .navigationDestination(for: ProvidersViewModel.Route.self) { route in
             switch route {

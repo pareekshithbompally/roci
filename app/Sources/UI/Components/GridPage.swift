@@ -29,21 +29,25 @@ public struct GridPage<Content: View>: View {
         page.listChrome(count: count, filters: filters)
     }
 
-    @ViewBuilder private var page: some View {
-        switch phase {
-        case .empty: empty.frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .noMatch: noMatch.frame(maxWidth: .infinity, maxHeight: .infinity)
-        default:
-            DestinationPage(width: .wide, failure: failure ?? failedMessage, paging: paging) {
-                // The first page waits as the loading indicator; the next as tiles under those shown.
-                if phase != .firstLoad {
+    // The page or a note, one crossfade; the page's own skeleton-to-tiles swap is `DestinationPage`'s.
+    private var page: some View {
+        ZStack {
+            switch phase.stage {
+            case .empty: empty.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            case .noMatch: noMatch.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            case .loading, .content:
+                DestinationPage(
+                    width: .wide, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,
+                    skeleton: .tiles, paging: paging
+                ) {
                     content
-                    if phase == .loadingMore { TileGrid { PlaceholderTiles() } }
+                    if phase == .loadingMore { Skeleton(.tiles, count: Layout.skeletonMoreTiles) }
                 }
+                .measuresWidthClass()
+                .transition(.opacity)
             }
-            .overlay { if phase == .firstLoad { LoadingIndicator() } }
-            .measuresWidthClass()
         }
+        .motion(Motion.standard, value: phase.note)
     }
 
     private var failedMessage: String? {

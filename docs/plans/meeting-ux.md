@@ -7,8 +7,8 @@ Status: coded, 2026-12-11, not yet built; audited (one background pass). Owner's
 | # | Standard | Rule | Owner |
 |---|---|---|---|
 | S1 | **Action prominence** | One prominent action per surface (`borderedProminent`, the role's tint); others bordered; destructive red. Actions are regular size: `small` is for dense lists only, never for a page's or a bar's main action. A button on a tinted callout is prominent, so its ground never vanishes. | `Theme/Control.swift`: `ActionRole` (`.primary`, `.secondary`, `.destructive`) + `.action(_:)` modifier; `Notice`, `RecorderBar`, `FormSheet`, `EmptyState` use it |
-| S2 | **Motion** | A content change animates on one curve by kind: things moving into place (a send, a bar swap, a section opening) on `Motion.messageSend`; small state (hover, toggles) `Motion.quick`; insert/remove crossfade. Through the kit's `.motion(_:value:)` only (instant under Reduce Motion). No inline `withAnimation` durations. | `Theme/Motion.swift` |
-| S3 | **Loading** | Nothing for a load under `Motion.loadingDelay` (0.4 s, the delay macOS apps wait before showing progress); after it, a small centred `ProgressView`; content fades in once. No placeholder bars. | `Loading.swift`, `DestinationPage`, `SettingsPage` |
+| S2 | **Motion** | One animation per change, scoped to the view that changes, through the kit's `.motion(_:value:)` (instant under Reduce Motion). Content swaps (loading → content, recorder → player, a phase's body) crossfade on `Motion.standard`, never a spring or slide; a send moving into place uses `Motion.messageSend`; small state (hover, toggles) `Motion.quick`. No page-wide animation keyed on a state. | `Theme/Motion.swift` |
+| S3 | **Loading** | One `Skeleton` everywhere, each bar shimmering; the content crossfades in once; one animation per change, owned by the kit container. Spec: `docs/plans/page-skeleton.md`. | `Skeleton.swift`, `Loading.swift`, the kit's page containers |
 | S4 | **Permissions** | Not yet asked → **Allow**, which shows macOS's own prompt (macOS lists an app in Privacy only after it asks). Denied → **Open System Settings** at the pane. Re-read on return to the app. Never Settings for an undecided permission. | `SystemServices` + `PermissionAction` (rows), one `PermissionGate` view for blocked screens |
 
 ## The ten items
@@ -19,7 +19,7 @@ Status: coded, 2026-12-11, not yet built; audited (one background pass). Owner's
 | 2 | Motion after Stop | The recorder → player bar swap, the tab content change and the "Transcribing" notice move in on S2's curve. | `MeetingView` |
 | 3 | Transcript | Hex's way: a small header line "Speaker · 0:04" (time plays from there, `link` style), the words below in prose, `turnGap` between turns. No card, no dividers. | `TranscriptTab` |
 | 4 | Summary | Overview paragraph, then each list as a `SectionHeading` and plain bullets (Markdown). The to-do preview keeps its rows, no card. | `SummaryTab` |
-| 5 | Recorder bar | Pause/Resume and Stop as `RoundButton`s at full size (Stop `.record` red ■, Pause `.secondary` ⏸/▶︎), Save for Later in Stop's context menu and a ⋯ beside it; dot, clock and levels at body size. | `RecorderBar` (kit) |
+| 5 | Recorder bar | Pause/Resume as `.action(.secondary)` (⏸/▶︎) and Stop as `.action(.destructive)` (■), regular size (S1); Save for Later in Stop's context menu and a ⋯ beside it; dot, clock and levels at body size. | `RecorderBar` (kit) |
 | 6 | Tabs | Recording: **Transcript** (live), **Notes**. Done: **Meeting** (item 10), **Notes**, **To-dos (n)**. | `MeetingViewModel.Tab` |
 | 7 | Player after processing | The player gets no file while the meeting records; after Stop the file is new to it and loads whole. | `MeetingViewModel.reload` |
 | 8 | Loading flash | S3 everywhere. | kit |

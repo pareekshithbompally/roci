@@ -48,8 +48,19 @@ impl From<roci_ai::Error> for ApiError {
     fn from(error: roci_ai::Error) -> Self {
         Self {
             recovery: error.recovery(),
-            ..Self::new(error.code(), error.to_string())
+            ..Self::new(
+                error.code(),
+                read_provider_words(&error).unwrap_or_else(|| error.to_string()),
+            )
         }
+    }
+}
+
+/// A provider's refusal as the app shows it: its own words, or empty so the app says its own sentence.
+fn read_provider_words(error: &roci_ai::Error) -> Option<String> {
+    match error {
+        roci_ai::Error::Provider(words) | roci_ai::Error::RateLimited(words) => Some(words.clone()),
+        _ => None,
     }
 }
 
@@ -57,7 +68,7 @@ impl From<roci_ai::Error> for ApiError {
 pub(crate) fn describe_reply_failure(error: &roci_ai::Error) -> ApiError {
     ApiError {
         code: error.code().into(),
-        message: describe_failure(error),
+        message: read_provider_words(error).unwrap_or_else(|| describe_failure(error)),
         recovery: error.recovery(),
     }
 }

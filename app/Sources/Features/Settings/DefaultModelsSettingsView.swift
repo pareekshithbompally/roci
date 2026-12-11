@@ -328,8 +328,11 @@ struct DefaultSetView: View {
     var body: some View {
         let title = DefaultSetWords.title(defaults)
         let jobs = model.review.flatMap { $0.set == defaults.id ? $0.jobs : nil }
-        // The kit's first load (S3): nothing, then the spinner, then the models fade in together.
-        SettingsPage(title, failure: model.saving.failure, isLoading: !defaults.needsKey && jobs == nil) {
+        // The page's skeleton until the provider's models arrive, then they crossfade in (the kit's `loading`).
+        SettingsPage(
+            title, failure: model.saving.failure,
+            isLoading: !defaults.needsKey && jobs == nil && model.saving.failure == nil
+        ) {
             if defaults.needsKey {
                 SettingsSection(
                     String(localized: "Connection"),

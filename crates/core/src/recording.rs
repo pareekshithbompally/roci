@@ -317,16 +317,18 @@ fn finish_recording(store: &Store, runtime: &Handle, active: Active) -> Result<M
     } = active;
     let (status, duration) = decide_outcome(recorder.stop());
     close_session();
-    store.events().send_event(Event::RecordingStopped {
-        meeting_id: meeting_id.to_string(),
-    });
     let label = status.status.clone();
-    runtime.block_on(meetings::set_meeting_status(
+    let saved = runtime.block_on(meetings::set_meeting_status(
         store,
         meeting_id.clone(),
         status,
         duration,
-    ))?;
+    ));
+    // After the status is saved (or failed to save), so a page that reloads on it never reads the meeting as recording.
+    store.events().send_event(Event::RecordingStopped {
+        meeting_id: meeting_id.to_string(),
+    });
+    saved?;
     tracing::info!(%meeting_id, status = label, "audio capture stopped");
     Ok(meeting_id)
 }

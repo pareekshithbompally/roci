@@ -34,7 +34,9 @@ public struct MeetingView<Ask: View>: View {
 
     public var body: some View {
         VStack(spacing: .zero) {
+            // The body crossfades once per stage (spec docs/plans/page-skeleton.md §4), never on each change inside it.
             tab.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .motion(Motion.standard, value: bodyStage)
                 // The ＋ floats over the page, above the bottom bar, never over the player.
                 .floatingPanels(
                     MeetingCopy.add, glyph: .symbol("plus"), items: panels, open: $model.panel,
@@ -47,11 +49,9 @@ public struct MeetingView<Ask: View>: View {
                 }
                 .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
                 .modifier(TodoDeleteConfirmation(model: model.todos))
-            bottomBar.transition(.opacity)
+            // Stop: the recorder crossfades to the player, in the bar alone.
+            bottomBar.motion(Motion.standard, value: model.recording == nil)
         }
-        // Stop hands the page over (recorder to player, live to finished) on the send's curve; notices on a section's.
-        .motion(Motion.messageSend, value: model.recording == nil)
-        .motion(Motion.disclosure, value: model.detail?.phase)
         .measuresWidthClass($widthClass)
         .fileExporter(
             isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }), document: exporting,
@@ -193,6 +193,9 @@ public struct MeetingView<Ask: View>: View {
         case .meeting:
             if let detail = model.detail, detail.summary != nil || !detail.turns.isEmpty {
                 page { meetingContent(detail) }
+            } else if model.detail?.phase == .transcribing {
+                // Rust is writing the transcript: the page's skeleton under the notice until it lands; it doesn't scroll.
+                page { Skeleton() }.scrollDisabled(true)
             } else {
                 emptyOrLoading(
                     MeetingCopy.noTranscriptTitle, systemImage: "text.bubble", message: MeetingCopy.noTranscript)
@@ -228,6 +231,13 @@ public struct MeetingView<Ask: View>: View {
         let canPlay = model.playback.duration > 0
         return ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: Layout.sectionGap) {
+                if detail.summary == nil && detail.phase == .summarizing {
+                    // Rust is writing the summary: its section's skeleton above the transcript until it lands.
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
+                        Skeleton(count: Layout.skeletonSectionLines)
+                    }
+                }
                 if let summary = detail.summary {
                     VStack(alignment: .leading, spacing: Spacing.small) {
                         SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
@@ -257,9 +267,22 @@ public struct MeetingView<Ask: View>: View {
         }
     }
 
-    /// The meeting still loading: the page frame with the loading indicator.
+    /// The meeting still loading: the page frame with its skeleton.
     private var loading: some View {
         DestinationPage(isLoading: true) { EmptyView() }
+    }
+
+    /// What the body shows, the one value its crossfade follows (spec docs/plans/page-skeleton.md §4).
+    private enum BodyStage: Equatable {
+        case opening, live, transcribing, summarizing, content, empty
+    }
+
+    private var bodyStage: BodyStage {
+        guard let detail = model.detail else { return .opening }
+        if model.recording != nil || detail.phase == .recording { return .live }
+        if detail.summary == nil && detail.phase == .summarizing { return .summarizing }
+        if detail.summary != nil || !detail.turns.isEmpty { return .content }
+        return detail.phase == .transcribing ? .transcribing : .empty
     }
 
     /// A tab in the page's one frame: its notices, then its content, a section gap apart.

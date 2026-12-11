@@ -28,22 +28,28 @@ public struct ColumnList<Rows: View>: View {
         self.rows = rows()
     }
 
+    // The page or a note, one crossfade; the page's own skeleton-to-rows swap is `DestinationPage`'s.
     public var body: some View {
-        switch phase {
-        case .empty: empty.frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .noMatch: noMatch.frame(maxWidth: .infinity, maxHeight: .infinity)
-        default:
-            VStack(spacing: .zero) {
-                header
-                DestinationPage(
-                    width: width, failure: failure ?? failedMessage, isLoading: phase == .firstLoad, paging: paging
-                ) {
-                    rows
-                    if phase == .loadingMore { PlaceholderRows() }
+        ZStack {
+            switch phase.stage {
+            case .empty: empty.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            case .noMatch: noMatch.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            case .loading, .content:
+                VStack(spacing: .zero) {
+                    header
+                    DestinationPage(
+                        width: width, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,
+                        paging: paging
+                    ) {
+                        rows
+                        if phase == .loadingMore { Skeleton(count: Layout.skeletonMoreLines) }
+                    }
                 }
+                .measuresWidthClass($widthClass)
+                .transition(.opacity)
             }
-            .measuresWidthClass($widthClass)
         }
+        .motion(Motion.standard, value: phase.note)
     }
 
     /// The columns' titles: across the page, or in the page column.

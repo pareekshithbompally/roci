@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page skeleton mock</title>
+<style>
+  :root { --page:#161616; --sidebar:#0b0b0b; --raised:#242424; --layer2:#2E2E2E; --text1:#FAFAFA; --text2:#AEAEAE;
+    --text3:#808080; --hair:rgba(255,255,255,.10); --pressed:rgba(255,255,255,.08); --copper:#E39B4A; --fail:#F17471;
+    --activeBg:rgba(227,155,74,.14); --bar:rgba(255,255,255,.08); --sweep:rgba(255,255,255,.10); }
+  @media (prefers-color-scheme: light) { :root { --page:#FFFFFF; --sidebar:#F6F6F6; --raised:#FAFAFA; --layer2:#F2F2F2;
+    --text1:#161616; --text2:#5C5C5C; --text3:#808080; --hair:rgba(0,0,0,.10); --pressed:rgba(0,0,0,.06);
+    --copper:#B4532A; --fail:#F1484F; --activeBg:rgba(180,83,42,.10); --bar:rgba(0,0,0,.07); --sweep:rgba(255,255,255,.7); } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px; font:13px/18px -apple-system, sans-serif; color:var(--text1); background:#000;
+    display:flex; flex-direction:column; gap:40px; align-items:center; }
+  @media (prefers-color-scheme: light) { body { background:#ddd; } }
+  .cap { width:1120px; font-size:11px; color:#999; text-transform:uppercase; letter-spacing:.04em; margin-bottom:-28px; }
+  .note { width:1120px; color:#bbb; font-size:12px; line-height:19px; }
+  .win { width:1120px; height:620px; border-radius:12px; overflow:hidden; display:flex; background:var(--page);
+    box-shadow:0 0 0 .5px var(--hair), 0 20px 50px rgba(0,0,0,.4); position:relative; }
+  .side { width:210px; flex:none; background:var(--sidebar); border-right:.5px solid var(--hair); padding:44px 10px; font-size:12px; }
+  .side div { padding:5px 8px; border-radius:6px; } .side .on { background:var(--pressed); }
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .tb { height:52px; flex:none; display:flex; align-items:center; padding:0 14px; gap:10px; }
+  .tb b { font-size:13px; } .tb span { font-size:11px; color:var(--text2); margin-left:8px; }
+  .col { width:768px; max-width:100%; margin:0 auto; padding:16px 24px; flex:1; overflow:hidden; }
+  .wide { width:100%; }
+  /* the skeleton: grey bars; the shimmer is a light running through each bar (the app's shimmer is masked to the
+     bars), all bars on one beat, the gaps between them still */
+  .sk { height:100%; }
+  .b, .tile { background-color:var(--bar);
+    background-image:linear-gradient(100deg, transparent 40%, var(--sweep) 50%, transparent 60%);
+    background-size:200vw 100%; background-attachment:fixed; background-repeat:no-repeat;
+    animation:shimmer 2s linear infinite; }
+  @keyframes shimmer { from { background-position:-100vw 0; } to { background-position:100vw 0; } }
+  .b { border-radius:4px; height:10px; }
+  .row { display:grid; grid-template-columns:22px 1fr 60px 90px 70px; gap:14px; align-items:center; height:36px; padding:0 8px; }
+  .row .g { width:16px; height:16px; border-radius:50%; }
+  .grp { width:70px; height:9px; margin:14px 8px 8px; }
+  .tiles { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; }
+  .tile { aspect-ratio:1; border-radius:10px; }
+  .h { height:13px; width:120px; margin:22px 0 12px; } .p { margin:8px 0; }
+  .turn { display:grid; grid-template-columns:76px 1fr; gap:14px; margin:12px 0; }
+  .sect { background:var(--raised); border-radius:12px; box-shadow:0 0 0 .5px var(--hair); padding:4px 14px; margin-bottom:18px; }
+  .srow { display:flex; justify-content:space-between; align-items:center; height:40px; }
+  .srow + .srow { border-top:.5px solid var(--hair); }
+  .notice { display:flex; gap:12px; align-items:center; background:var(--activeBg); border-radius:12px; padding:12px 14px; margin-bottom:18px; }
+  .notice .g { flex:1; } .notice b { display:block; } .notice span { font-size:12px; color:var(--text2); }
+  .spin { width:14px; height:14px; border:2px solid var(--text3); border-top-color:transparent; border-radius:50%; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .btn { border:.5px solid var(--hair); border-radius:6px; padding:3px 12px; background:var(--layer2); font-size:12px; }
+  .bar { flex:none; height:56px; border-top:.5px solid var(--hair); background:var(--raised); display:flex; justify-content:center; }
+  .barin { width:768px; padding:0 24px; display:flex; align-items:center; gap:14px; color:var(--text2); font-size:12px; }
+  .track { flex:1; height:4px; border-radius:2px; background:var(--layer2); }
+  table { width:1120px; border-collapse:collapse; font-size:12px; color:#ccc; }
+  td, th { border-bottom:.5px solid #333; padding:6px 8px; text-align:left; vertical-align:top; } th { color:#999; font-weight:500; }
+</style>
+</head>
+<body>
+
+<div class="cap">1 · List page loading (Dictations, To-dos, Search, Knowledge): fills the page, the list's own columns</div>
+<div class="win">
+  <div class="side"><div>New Chat</div><div class="on">Dictations</div><div>To-dos</div><div>Knowledge</div></div>
+  <div class="main">
+    <div class="tb"><b>Dictations</b></div>
+    <div class="col sk" style="width:100%;max-width:none;padding:16px 32px">
+      <div class="b grp"></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:78%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:62%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:86%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:55%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="b grp"></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:70%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:82%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:48%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:74%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:66%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="b grp"></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:80%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+      <div class="row"><div class="b g"></div><div class="b" style="width:58%"></div><div class="b"></div><div class="b"></div><div class="b"></div></div>
+    </div>
+  </div>
+</div>
+<div class="note">Rows are counted from the visible height, so the page is full at any window size. Each bar shimmers: a light runs through the bars themselves, all on one beat, while the gaps stay still. When the data arrives the real rows crossfade in, once.</div>
+
+<div class="cap">2 · Grid page loading (Gallery): tiles fill the grid</div>
+<div class="win">
+  <div class="side"><div>New Chat</div><div class="on">Gallery</div></div>
+  <div class="main">
+    <div class="tb"><b>Gallery</b></div>
+    <div class="col sk" style="width:100%;max-width:none;padding:16px 32px">
+      <div class="tiles">
+        <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+        <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+        <div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cap">3 · Meeting after Stop: "Transcribing 3 of 12", the page's full shape shimmering, the player already in place</div>
+<div class="win">
+  <div class="side"><div>New Chat</div><div class="on">Standup</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><span>Today, 10:02</span></div>
+    <div class="col">
+      <div class="notice"><div class="spin"></div><div class="g"><b>Transcribing… 3 of 12</b><span>The summary and chapters follow.</span></div><div class="btn">Cancel</div></div>
+      <div class="sk" style="height:auto">
+        <div class="b h"></div>
+        <div class="b p" style="width:96%"></div><div class="b p" style="width:92%"></div><div class="b p" style="width:64%"></div>
+        <div class="b h"></div>
+        <div class="b p" style="width:40%"></div><div class="b p" style="width:52%"></div><div class="b p" style="width:36%"></div>
+        <div class="b h"></div>
+        <div class="turn"><div class="b"></div><div><div class="b p" style="width:94%"></div><div class="b p" style="width:70%"></div></div></div>
+        <div class="turn"><div class="b"></div><div><div class="b p" style="width:88%"></div><div class="b p" style="width:58%"></div></div></div>
+        <div class="turn"><div class="b"></div><div><div class="b p" style="width:90%"></div></div></div>
+      </div>
+    </div>
+    <div class="bar"><div class="barin">⏪ ▶ ⏩ <span>0:00</span><div class="track"></div><span>−24:10</span><span>1×</span></div></div>
+  </div>
+</div>
+<div class="note">Stop: the recorder bar crossfades to the player, and the live transcript crossfades to this skeleton. Nothing slides, there's no spring, and nothing else on the page moves.</div>
+
+<div class="cap">4 · Meeting summarizing: the transcript is real, the summary and chapters still shimmer</div>
+<div class="win">
+  <div class="side"><div>New Chat</div><div class="on">Standup</div></div>
+  <div class="main">
+    <div class="tb"><b>Weekly standup</b><span>Today, 10:02</span></div>
+    <div class="col">
+      <div class="notice"><div class="spin"></div><div class="g"><b>Writing the summary…</b><span>Gemini · gemini-4-hydrogen</span></div><div class="btn">Cancel</div></div>
+      <div class="sk" style="height:auto">
+        <div class="b h"></div>
+        <div class="b p" style="width:96%"></div><div class="b p" style="width:90%"></div><div class="b p" style="width:60%"></div>
+        <div class="b h"></div>
+        <div class="b p" style="width:40%"></div><div class="b p" style="width:52%"></div>
+      </div>
+      <div style="color:var(--text2);font-weight:600;margin:22px 0 8px">Transcript</div>
+      <div class="turn" style="font-size:14px;line-height:22px"><div><b style="font-size:12.5px">You</b><br><span style="color:var(--copper);font-size:12px">00:04</span></div><div>Morning, quick update on the meter shipment before we start.</div></div>
+    </div>
+    <div class="bar"><div class="barin">⏪ ▶ ⏩ <span>0:00</span><div class="track"></div><span>−24:10</span><span>1×</span></div></div>
+  </div>
+</div>
+
+<div class="cap">5 · Settings page loading (Providers, Default Models › a provider): its sections, filled with rows</div>
+<div class="win">
+  <div class="side"><div>General</div><div class="on">Default Models</div><div>Providers</div></div>
+  <div class="main">
+    <div class="tb"><b>Gemini</b></div>
+    <div class="col sk">
+      <div class="b" style="width:60px;height:11px;margin:6px 4px 10px"></div>
+      <div class="sect"><div class="srow"><div class="b" style="width:90px"></div><div class="b" style="width:160px"></div></div><div class="srow"><div class="b" style="width:110px"></div><div class="b" style="width:140px"></div></div><div class="srow"><div class="b" style="width:80px"></div><div class="b" style="width:170px"></div></div><div class="srow"><div class="b" style="width:70px"></div><div class="b" style="width:150px"></div></div></div>
+      <div class="sect"><div class="srow"><div class="b" style="width:130px"></div><div></div></div></div>
+    </div>
+  </div>
+</div>
+
+<table>
+  <tr><th>Meeting phase (Rust's)</th><th>Top</th><th>Body</th><th>Bottom bar</th></tr>
+  <tr><td>recording</td><td>—</td><td>Live transcript</td><td>Recorder</td></tr>
+  <tr><td>captured (just stopped)</td><td>Saving the recording… (spinner)</td><td>Meeting skeleton</td><td>Player</td></tr>
+  <tr><td>transcribing</td><td>Transcribing… n of m (spinner, Cancel)</td><td>Meeting skeleton</td><td>Player</td></tr>
+  <tr><td>summarizing</td><td>Writing the summary… (spinner, Cancel)</td><td>Transcript; summary and chapters as skeleton</td><td>Player</td></tr>
+  <tr><td>ready</td><td>—</td><td>Summary, chapters, transcript</td><td>Player</td></tr>
+  <tr><td>failed</td><td>The reason, Retry or Set Up AI</td><td>Whatever exists, no skeleton</td><td>Player</td></tr>
+  <tr><td>cancelled</td><td>Stopped, Run again</td><td>Whatever exists, no skeleton</td><td>Player</td></tr>
+</table>
+<div class="note">The page follows Rust's phase only, with no client timers, so it can't stay in a state Rust has left; relaunching mid-step shows the same state.</div>
+
+</body>
+</html>

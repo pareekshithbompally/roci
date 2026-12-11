@@ -131,7 +131,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
 | State | When | What shows | Motion |
 |---|---|---|---|
-| 0: not loaded | First time the screen's data is needed this session | Nothing for `Motion.loadingDelay` (0.4 s); still loading after it, `LoadingIndicator` (a small spinner, centred); settings lists one `SettingsLoadingRow`. No placeholder bars | The spinner fades in |
+| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; the content's place holds the one `Skeleton` (lines filling the visible height, `count` lines in a settings section, tiles in a grid), placed by the kit's containers (`PhasedList`, `ColumnList`, `GridPage`, `DestinationPage`, `SettingsPage` / `loading`); the page doesn't scroll | Every bar shimmers on one beat (`shimmering()` masked to the bars; still under Reduce Motion); the content crossfades in once (`Motion.standard`), one animation per change, owned by the container (spec `docs/plans/page-skeleton.md`); no spinner |
 | 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One fade in (standard); no control animates from a default to its value |
 | 2: reload | The screen shows again, a refresh or an event, same session | The content stays | None: values change in place |
 | User change | A switch, menu, add or remove | The control's own system animation | System's |
@@ -184,7 +184,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   - **The surface** every sidebar screen is built from, top to bottom (mock: `docs/plans/screens-mock.html`):
     `Page` (title, count as subtitle, filter menu and `.searchable` in the toolbar) → body (column
     rows in `PageGroup`s, a grid, a time grid, or a document) → the floating button's slot at the bottom right.
-    Loading, empty and failed are `PlaceholderRows`, `ListNote`/`EmptyState` and `FailureNote` on every screen.
+    Loading, empty and failed are `Skeleton`, `ListNote`/`EmptyState` and `FailureNote` on every screen.
     Nothing yet or no match is the system's empty view (`EmptyState`) centred on the page, with no column titles over
     it (`ColumnList` does this for every list; a meeting's empty tab keeps its notice above it).
   - **Floating button:** one look everywhere: a copper circle (`Palette.copper`) with its glyph in `Palette.onAccent`
@@ -236,14 +236,15 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       whole width), filtered to the meeting: what the summary found and what was added here.
     - Empty tabs: the system's empty view centred, under the notice.
     - Bottom: `RecorderBar` while recording, else `AudioPlayerBar`, else (audio removed) a quiet centred line. Stop
-      hands the page over (bar, content, notices) on `Motion.messageSend`; the player gets the file only once it is whole.
+      crossfades the bar alone (recorder → player) and the body once per phase (spec `docs/plans/page-skeleton.md`
+      §4); nothing slides or springs; the player gets the file only once it is whole.
     - ＋ (floating, above the bar): a menu of Ask (the meeting's chat in the corner panel) and New To-do (the to-do
       form, filed under the meeting).
   - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its
     rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.
   - **Rows:** `ColumnRow` (`AudioRow` for recordings): the name on one line, facts in their columns, hover and
     selected grounds, `Radius.small`, its ⓘ. A row never opens in place: its details show in its `DetailsPopover`.
-  - **States:** loading is `PlaceholderRows`, nothing yet is `EmptyState`, a failed action is `FailureNote` at the
+  - **States:** loading is `Skeleton`, nothing yet is `EmptyState`, a failed action is `FailureNote` at the
     top of the column; the same on every screen.
   - **Keys:** ↑↓ move the selection, Return opens or closes it, ⌘C copies it, Delete deletes it after a confirm. The
     same actions are in the row's context menu.

@@ -240,9 +240,13 @@ pub const SERVER_APPS: &[ServerApp] = &[
 /// The server apps that get a default set when set up and running: llama.cpp's llama-server, Ollama, LM Studio.
 pub const DEFAULT_SET_SERVER_APPS: &[&str] = &["llamacpp", "ollama", "lmstudio"];
 
-/// Whether a saved local server is one of `DEFAULT_SET_SERVER_APPS`, by its known port or the app the user named.
+/// Whether a saved server runs on this Mac and is one of `DEFAULT_SET_SERVER_APPS` (by its known port or named app).
 pub fn is_default_set_server(provider: &ModelProvider) -> bool {
-    find_server_app(&provider.provider, provider.server_app.as_deref())
+    let here = Url::parse(&read_provider_credentials(provider).1)
+        .ok()
+        .and_then(|url| url.host_str().map(is_loopback))
+        .unwrap_or(false);
+    here && find_server_app(&provider.provider, provider.server_app.as_deref())
         .is_some_and(|app| DEFAULT_SET_SERVER_APPS.contains(&app.id))
 }
 
