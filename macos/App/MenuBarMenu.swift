@@ -1,11 +1,9 @@
 import Features
-import Sparkle
 import SwiftUI
 
 /// The menu bar item's menu: recording first (the app's main job), then the window, Settings and Quit.
 struct MenuBarMenu: View {
     let session: AppSession
-    let updater: SPUUpdater
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -27,7 +25,7 @@ struct MenuBarMenu: View {
             open()
             session.run(.openSettings)
         }
-        CheckForUpdatesView(updater: updater)
+        CheckForUpdatesButton(updates: session.updates)
         Divider()
         Button(String(localized: "Quit \(session.identity.displayName)")) { NSApp.terminate(nil) }
             .keyboardShortcut("q")

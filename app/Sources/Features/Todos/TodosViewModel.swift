@@ -236,6 +236,8 @@ public final class TodosViewModel {
 
     /// Opens the ＋ form on `item`.
     public func startEdit(_ item: TodoItem) {
+        // The form takes over from the details: they close as it opens.
+        selection.closeDetails()
         draft = TodoDraft(item)
         formOpen = true
         onFormOpen?()

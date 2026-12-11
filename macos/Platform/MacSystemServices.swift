@@ -13,13 +13,24 @@ final class MacSystemServices: SystemServices {
     let dataFolder: URL
     let identity: AppIdentity
     private let eventKit: EventKitStore
+    private let updates: SoftwareUpdate
     private let reminders: () -> RemindersSync?
 
-    init(dataFolder: URL, identity: AppIdentity, eventKit: EventKitStore, reminders: @escaping () -> RemindersSync?) {
+    init(
+        dataFolder: URL, identity: AppIdentity, eventKit: EventKitStore, updates: SoftwareUpdate,
+        reminders: @escaping () -> RemindersSync?
+    ) {
         self.dataFolder = dataFolder
         self.identity = identity
         self.eventKit = eventKit
+        self.updates = updates
         self.reminders = reminders
+    }
+
+    var canCheckForUpdates: Bool { updates.canCheck }
+
+    func checkForUpdates() {
+        updates.check()
     }
 
     func access(_ permission: SystemPermission) async -> PermissionAction.State {

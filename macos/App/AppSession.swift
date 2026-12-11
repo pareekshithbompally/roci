@@ -19,6 +19,8 @@ final class AppSession {
         didSet { runWaitingActions() }
     }
     let identity: AppIdentity
+    /// In-app updates from the releases' appcast (Sparkle): the app menu, the menu bar and Settings › About use it.
+    let updates = SoftwareUpdate()
     let notificationDelegate = NotificationDelegate()
     private let eventKit = EventKitStore()
     private var calendarObservers: [any NSObjectProtocol] = []
@@ -130,7 +132,7 @@ final class AppSession {
             self.integrations = integrations
             let system = MacSystemServices(
                 dataFolder: URL(filePath: setup.appData, directoryHint: .isDirectory), identity: identity,
-                eventKit: eventKit, reminders: { [weak self] in self?.integrations?.reminders })
+                eventKit: eventKit, updates: updates, reminders: { [weak self] in self?.integrations?.reminders })
             let shell = ShellViewModel(
                 client: client, appName: identity.displayName, system: system, inserter: MacTextInserter())
             // Dictating into other apps: the HUD's panel, and the app's window for what it must ask there.

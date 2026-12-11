@@ -20,19 +20,30 @@ public struct AudioPlayerControls: View {
             Text(ClockText.format(playback.position)).modifier(TimeLabel())
             PlayerScrubber(playback: playback)
             RemainingTime(playback: playback)
-            Picker(selection: $playback.rate) {
-                ForEach(AudioPlayback.rates, id: \.self) { rate in
-                    Text(rate.formatted() + "×").tag(rate)
+            // The speed as its own text, opening the choices with a tick, as Voice Memos and QuickTime show it.
+            Menu {
+                Picker(selection: $playback.rate) {
+                    ForEach(AudioPlayback.rates, id: \.self) { Text(Self.speed($0)).tag($0) }
+                } label: {
+                    Text("Speed")
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             } label: {
-                Text("Speed")
+                Text(Self.speed(playback.rate)).modifier(TimeLabel())
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
             .fixedSize()
             .help(String(localized: "Playback Speed"))
         }
         .disabled(playback.duration == 0)
+    }
+
+    /// A speed as the player writes it: "1×", "1.25×".
+    private static func speed(_ rate: Float) -> String {
+        rate.formatted() + "×"
     }
 }
 

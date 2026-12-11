@@ -1,29 +1,31 @@
-import Combine
 import Sparkle
 import SwiftUI
 
-/// Whether the updater can check now (Sparkle's `canCheckForUpdates`), for the menu item's enabled state.
-@MainActor
-final class CheckForUpdatesViewModel: ObservableObject {
-    @Published var canCheckForUpdates = false
+/// The app's one software updater (Sparkle's standard controller): whether a check can start now, and the check.
+@Observable @MainActor
+final class SoftwareUpdate {
+    @ObservationIgnored private let controller = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    @ObservationIgnored private var watch: NSKeyValueObservation?
+    /// Sparkle's `canCheckForUpdates`: false while a check or an update is under way.
+    private(set) var canCheck = false
 
-    init(updater: SPUUpdater) {
-        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheckForUpdates)
+    init() {
+        watch = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
+            MainActor.assumeIsolated { self?.canCheck = updater.canCheckForUpdates }
+        }
+    }
+
+    func check() {
+        controller.updater.checkForUpdates()
     }
 }
 
-/// "Check for Updates…", as Sparkle's SwiftUI guide builds it (in the app menu and the menu bar item).
-struct CheckForUpdatesView: View {
-    @ObservedObject private var model: CheckForUpdatesViewModel
-    private let updater: SPUUpdater
-
-    init(updater: SPUUpdater) {
-        self.updater = updater
-        model = CheckForUpdatesViewModel(updater: updater)
-    }
+/// "Check for Updates…" in the app menu and the menu bar item.
+struct CheckForUpdatesButton: View {
+    let updates: SoftwareUpdate
 
     var body: some View {
-        Button(String(localized: "Check for Updates…"), action: updater.checkForUpdates)
-            .disabled(!model.canCheckForUpdates)
+        Button(String(localized: "Check for Updates…"), action: updates.check).disabled(!updates.canCheck)
     }
 }

@@ -1,6 +1,5 @@
 import Client
 import Features
-import Sparkle
 import SwiftUI
 import UI
 
@@ -8,9 +7,6 @@ import UI
 struct MacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var session: AppSession
-    /// In-app updates from the releases' appcast (Sparkle); checks on its standard schedule once the user agrees.
-    private let updates = SPUStandardUpdaterController(
-        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @AppStorage(MenuBarItem.storageKey) private var showsMenuBarItem = true
     /// The main window's scene id, so the menu bar item can open it again once closed.
@@ -51,7 +47,7 @@ struct MacApp: App {
                 menuItem("Jump to Chat Composer", .focusComposer)
             }
             CommandGroup(after: .appInfo) {
-                CheckForUpdatesView(updater: updates.updater)
+                CheckForUpdatesButton(updates: session.updates)
             }
             CommandGroup(replacing: .appSettings) {
                 menuItem("Settings…", .openSettings)
@@ -60,7 +56,7 @@ struct MacApp: App {
             MarkdownFormatCommands()
         }
         MenuBarExtra(isInserted: $showsMenuBarItem) {
-            MenuBarMenu(session: session, updater: updates.updater)
+            MenuBarMenu(session: session)
         } label: {
             // The system's record mark while recording; the app's waveform otherwise.
             Image(systemName: session.shell?.isRecording == true ? "record.circle.fill" : "waveform")

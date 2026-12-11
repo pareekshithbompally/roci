@@ -70,20 +70,27 @@ public struct DictationsView: View {
             .init(DictationsCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
         ])
 
+    /// A dictation's details, as its ⓘ shows them: its words in full, its facts, Copy.
+    private func details(_ entry: DictationsViewModel.Entry) -> RowDetails {
+        RowDetails(
+            isPresented: model.selection.details(of: entry.id, close: model.closeDetails),
+            toggle: { model.toggleDetails(entry.id) }
+        ) {
+            DetailsPopover(text: entry.dictation?.text ?? entry.text, facts: DictationsCopy.facts(entry)) {
+                if let dictation = entry.dictation { Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) } }
+            }
+        }
+    }
+
     /// A dictation's row (a hit shows its excerpt, matched words strong); ⓘ, Return or a double-click shows its details.
     private func row(_ entry: DictationsViewModel.Entry) -> some View {
         ColumnRow(
             entry.text, ranges: entry.ranges, columns: Self.columns,
-            isSelected: model.selection.selectedId == entry.id, onInfo: { model.toggleDetails(entry.id) }
+            isSelected: model.selection.selectedId == entry.id, details: details(entry)
         ) {
             Text(DictationsCopy.length(entry))
             if let credit = entry.dictation?.model { ModelBadge(credit) } else { Text(verbatim: "") }
             Text(entry.at.formatted(date: .omitted, time: .shortened))
-        }
-        .detailsPopover(isPresented: model.selection.details(of: entry.id, close: model.closeDetails)) {
-            DetailsPopover(text: entry.dictation?.text ?? entry.text, facts: DictationsCopy.facts(entry)) {
-                if let dictation = entry.dictation { Button(DictationsCopy.copy) { Clipboard.copy(dictation.text) } }
-            }
         }
         .onTapGesture(count: 2) { model.toggleDetails(entry.id) }
         .onTapGesture { model.select(entry.id) }

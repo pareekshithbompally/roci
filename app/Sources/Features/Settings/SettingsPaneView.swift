@@ -28,7 +28,7 @@ public struct SettingsPaneView: View {
         case .usage: AnalyticsSettingsView(model: model.analytics, header: header)
         case .integrations: IntegrationsSettingsView(model: model.integrations, system: model.system, header: header)
         case .shortcuts: ShortcutsSettingsView(appName: model.appName, system: model.system, header: header)
-        case .about: AboutSettingsView(system: model.system, pane: .about)
+        case .about: AboutSettingsView(system: model.system, pane: .about, runSetupAgain: model.general.runSetupAgain)
         }
     }
 }

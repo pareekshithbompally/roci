@@ -33,17 +33,19 @@ transcription, summaries, speech and images." Group AI.
 - No value chosen: placeholder "None". No choices at all: the text "None" in place of the picker (`ModelSelect.tsx:26,
   57-59`).
 
-## Section "Provider defaults" (first; hidden when it has no rows)
-`ProviderDefaultsSection.tsx:41-60`, copy `defaultModels.config.ts:24-41`.
-- Title "Provider defaults"; footer "Each sets every job below in one step. Add providers in Providers."
-- Rows, in order (`useProviderDefaultRows.ts:65-88`):
-  1. Each saved provider that is on and has a set: a cloud provider in the defaults table with an API key, or any local
-     server (`local:*`) (`:62-63`).
-  2. Mac: this device's two sets, titled "On this Mac · Western" and "On this Mac · Indic" (`deviceRow`,
-     `defaultModels.config.ts:33`; "On this Mac" from `onboarding.config.ts:111`).
-  3. Apple Intelligence, when its access is ready (`:86`).
-- Row: provider logo, title, value "In Use" on the set the settings hold now; opens the set's page.
-- Below the section, a heading "Pick your own" (`ProviderDefaultsSection.tsx:57`) over the job sections.
+## Layout (owner, 2026-12-11)
+In order, each group hidden when it has no rows:
+1. **Pick your own**: one row (glyph, "Choose each job’s model", the chat model's name) opening its own page with the
+   job sections (Conversation, Titles & follow-ups, Speech, Images, Meetings, Search).
+2. **Cloud**: each saved provider that is on and in the defaults table (`get_provider_defaults`); one without a key says
+   "Add API key". Footer "Your own API key, paid to the provider per use."
+3. **Local**: a standard server set up here and running now: llama.cpp (llama-server), Ollama, LM Studio
+   (`DEFAULT_SET_SERVER_APPS`), named by its app, never by its address or port; any other server is picked under Pick
+   your own. Footer "A server running on this Mac: llama.cpp, Ollama or LM Studio."
+4. **On Device**: this Mac's Western and Indian language sets, and Apple Intelligence when it's available. Footer
+   "Private and offline. Models download once."
+- Row: logo, title, the jobs it covers (Chat · Transcription · Read aloud · Images), "In Use" on the set the settings
+  hold now; opens the set's page, which loads with the kit's first-load (S3).
 
 ### A set's page (`ProviderDefaultsSection.tsx:22-39`, `DefaultsList.tsx:42-57`)
 - Title: the row's title.

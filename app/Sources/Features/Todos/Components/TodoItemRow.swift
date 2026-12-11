@@ -15,11 +15,18 @@ struct TodoItemRow: View {
             reminderChoices: model.reminderChoices(for: item),
             onDone: { done in Task { await model.setDone(item, done) } },
             onRemind: remind,
-            onInfo: { model.toggleDetails(item.id) },
+            details: details,
             onEdit: { model.startEdit(item) },
             onDelete: { model.deleting = item }
         )
-        .detailsPopover(isPresented: model.selection.details(of: item.id, close: model.closeDetails)) {
+    }
+
+    /// The to-do's details, as its ⓘ shows them: its words, facts, Remind Me and Edit.
+    private var details: RowDetails {
+        RowDetails(
+            isPresented: model.selection.details(of: item.id, close: model.closeDetails),
+            toggle: { model.toggleDetails(item.id) }
+        ) {
             DetailsPopover(title: item.text, facts: TodosCopy.facts(item, showsOwner: model.meetingId != nil)) {
                 if !item.completed {
                     Menu {

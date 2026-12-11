@@ -12,12 +12,12 @@ struct TodoRow: View {
     let reminderChoices: [(title: String, at: Date)]
     let onDone: (Bool) -> Void
     let onRemind: (Date?) -> Void
-    let onInfo: () -> Void
+    let details: RowDetails
     let onEdit: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
-        ColumnRow(item.text, columns: columns, isSelected: isSelected, onInfo: onInfo) {
+        ColumnRow(item.text, columns: columns, isSelected: isSelected, details: details) {
             CheckCircle(isOn: item.completed, label: TodosCopy.done) { onDone(!item.completed) }
         } cells: {
             Text(TodosCopy.due(item))

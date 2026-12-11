@@ -61,21 +61,21 @@ public struct ColumnRow<Leading: View, Cells: View>: View {
     private let ranges: [Range<Int>]
     private let columns: ListColumns
     private let isSelected: Bool
-    private let onInfo: (() -> Void)?
+    private let details: RowDetails?
     private let leading: Leading
     private let cells: Cells
     @State private var isHovered = false
 
-    /// `onInfo`: the row's ⓘ, opening its details popover; nil for a row whose item opens elsewhere.
+    /// `details`: what the row's ⓘ shows; nil for a row whose item opens elsewhere.
     public init(
         _ name: String, ranges: [Range<Int>] = [], columns: ListColumns, isSelected: Bool = false,
-        onInfo: (() -> Void)? = nil, @ViewBuilder leading: () -> Leading, @ViewBuilder cells: () -> Cells
+        details: RowDetails? = nil, @ViewBuilder leading: () -> Leading, @ViewBuilder cells: () -> Cells
     ) {
         self.name = name
         self.ranges = ranges
         self.columns = columns
         self.isSelected = isSelected
-        self.onInfo = onInfo
+        self.details = details
         self.leading = leading()
         self.cells = cells()
     }
@@ -101,7 +101,7 @@ public struct ColumnRow<Leading: View, Cells: View>: View {
             .font(Typography.figure)
             .foregroundStyle(Palette.secondaryText)
             .lineLimit(1)
-            if let onInfo { InfoButton(isVisible: isHovered || isSelected, action: onInfo) }
+            if let details { InfoButton(isVisible: isHovered || isSelected, details: details) }
         }
         .padding(.horizontal, Spacing.snug)
         .padding(.vertical, Spacing.small)
@@ -119,11 +119,11 @@ extension ColumnRow where Leading == EmptyView {
     /// A row with no glyph column.
     public init(
         _ name: String, ranges: [Range<Int>] = [], columns: ListColumns, isSelected: Bool = false,
-        onInfo: (() -> Void)? = nil, @ViewBuilder cells: () -> Cells
+        details: RowDetails? = nil, @ViewBuilder cells: () -> Cells
     ) {
         self.init(
-            name, ranges: ranges, columns: columns, isSelected: isSelected, onInfo: onInfo, leading: { EmptyView() },
-            cells: cells)
+            name, ranges: ranges, columns: columns, isSelected: isSelected, details: details,
+            leading: { EmptyView() }, cells: cells)
     }
 }
 

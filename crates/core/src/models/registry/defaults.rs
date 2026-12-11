@@ -72,19 +72,24 @@ pub fn get_on_device_set(set: OnDeviceSet) -> ProviderDefaultModels {
 pub fn get_provider_defaults(provider: &str) -> Option<ProviderDefaultModels> {
     let of = ProviderDefaultModels::of;
     Some(match provider {
-        "openai" => of("gpt-6-luna", None, Some("gpt-4o-mini-tts"), Some("gpt-image-2")),
+        "openai" => of(
+            "gpt-6-luna",
+            Some("gpt-transcribe"),
+            Some("gpt-4o-mini-tts"),
+            Some("gpt-image-2.6-flare"),
+        ),
         "anthropic" => of("claude-haiku-5-5", None, None, None),
         "gemini" => of(
-            "gemini-flash-lite-latest",
-            None,
-            Some("gemini-3.1-flash-tts-preview"),
+            "gemini-4-hydrogen",
+            Some("gemini-3.5-transcribe"),
+            Some("gemini-3.8-flash-lite-tts"),
             Some("gemini-3.1-flash-lite-image"),
         ),
         "openrouter" => of("openai/gpt-6-luna", None, None, None),
         "mistral" => of(
             "mistral-small-latest",
-            Some("voxtral-mini-latest"),
-            Some("voxtral-mini-tts-latest"),
+            Some("voxtral-mini-transcribe-3"),
+            Some("voxtral-mini-tts-3"),
             None,
         ),
         "groq" => of(
@@ -460,10 +465,15 @@ mod tests {
         assert_eq!(openai.read_aloud, Some(ModelRef::new("openai", "gpt-4o-mini-tts")));
         assert_eq!(openai.images, None);
         // A provider's own speech models are its defaults when it lists them.
-        let mistral = defaults_for("mistral", &["mistral-small-latest", "voxtral-mini-latest"], true);
+        let mistral = defaults_for("mistral", &["mistral-small-latest", "voxtral-mini-transcribe-3"], true);
         assert_eq!(
             mistral.transcription,
-            Some(ModelRef::new("mistral", "voxtral-mini-latest"))
+            Some(ModelRef::new("mistral", "voxtral-mini-transcribe-3"))
+        );
+        let gemini = defaults_for("gemini", &["gemini-4-hydrogen", "gemini-3.5-transcribe"], true);
+        assert_eq!(
+            gemini.transcription,
+            Some(ModelRef::new("gemini", "gemini-3.5-transcribe"))
         );
     }
 
@@ -471,7 +481,11 @@ mod tests {
     // user's pick doesn't replace it.
     #[test]
     fn a_default_no_longer_listed_is_reported_gone_until_the_user_picks_another() {
-        let mut openai = defaults_for("openai", &["gpt-6-luna", "gpt-image-2"], false);
+        let mut openai = defaults_for(
+            "openai",
+            &["gpt-6-luna", "gpt-transcribe", "gpt-image-2.6-flare"],
+            false,
+        );
         assert_eq!(
             openai.gone,
             vec![GoneDefault {
@@ -489,14 +503,22 @@ mod tests {
     // model is taken as the pick.
     #[test]
     fn a_set_applied_with_a_pick_from_its_provider_stays_in_use() {
-        let mut picked = defaults_for("openai", &["gpt-6-luna", "gpt-image-2"], false);
+        let mut picked = defaults_for(
+            "openai",
+            &["gpt-6-luna", "gpt-transcribe", "gpt-image-2.6-flare"],
+            false,
+        );
         picked.choose(ModelChoiceJob::ReadAloud, ModelRef::new("openai", "tts-2"));
         let settings = settings_of(&picked);
-        let mut offered = defaults_for("openai", &["gpt-6-luna", "gpt-image-2"], false);
+        let mut offered = defaults_for(
+            "openai",
+            &["gpt-6-luna", "gpt-transcribe", "gpt-image-2.6-flare"],
+            false,
+        );
         assert!(!is_defaults_in_use(&settings, &offered));
         offered.adopt_saved("openai", &settings);
         assert!(is_defaults_in_use(&settings, &offered));
-        let mut other = defaults_for("gemini", &["gemini-flash-lite-latest"], false);
+        let mut other = defaults_for("gemini", &["gemini-4-hydrogen"], false);
         other.adopt_saved("gemini", &settings);
         assert!(!is_defaults_in_use(&settings, &other));
     }
@@ -519,12 +541,12 @@ mod tests {
     // T3: accepting a set drops the user's saved models, adds one twice, or saves overrides nobody set.
     #[test]
     fn adds_each_model_once_and_keeps_the_saved_ones() {
-        let listed = list(&["gemini-flash-lite-latest"]);
+        let listed = list(&["gemini-4-hydrogen"]);
         let defaults = find_defaults(&Catalog::empty(), "gemini", &listed, false, None);
         let models = add_default_models(&[SavedModel::new("mine")], &defaults, "gemini", &listed);
         assert_eq!(
             models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-            vec!["mine", "gemini-flash-lite-latest"]
+            vec!["mine", "gemini-4-hydrogen"]
         );
         assert!(models.iter().all(|m| m.overrides.is_none()));
     }

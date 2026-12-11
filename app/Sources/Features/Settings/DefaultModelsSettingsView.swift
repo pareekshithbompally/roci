@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Default Models: where the models run (cloud providers, then this Mac), each a set that sets every job in
-/// one step, then each job's model under "Pick your own".
+/// Settings › Default Models: Pick your own (each job's model), then the sets that set every job in one step.
 struct DefaultModelsSettingsView: View {
     @Bindable var model: DefaultModelsViewModel
     let onDevice: OnDeviceViewModel
@@ -17,11 +16,33 @@ struct DefaultModelsSettingsView: View {
                     String(localized: "No model set up"), systemImage: "sparkles",
                     message: String(localized: "Choose where Roci’s models run. You can change any job later."))
             }
-            setSection(.cloud, String(localized: "Cloud"))
-            setSection(.thisMac, String(localized: "On this Mac"))
-            if !model.sets.isEmpty {
-                Text("Pick your own").font(Typography.heading).padding(.horizontal, Spacing.xSmall)
+            SettingsSection {
+                SettingsLink(
+                    String(localized: "Pick your own"), detail: String(localized: "Choose each job’s model"),
+                    glyph: .symbol("slider.horizontal.3"), value: PickYourOwnRoute()
+                ) {
+                    SettingsValue(chatName)
+                }
             }
+            setSection(.cloud, String(localized: "Cloud"))
+            setSection(.local, String(localized: "Local"))
+            setSection(.onDevice, String(localized: "On Device"))
+        }
+        .navigationDestination(for: PickYourOwnRoute.self) { _ in pickYourOwn }
+        .navigationDestination(for: DefaultSetRoute.self) { route in
+            if let set = model.sets.first(where: { $0.id == route.id }) { DefaultSetView(model: model, defaults: set) }
+        }
+        .task { await model.load() }
+        .onChange(of: onDevice.models) { Task { await model.reloadSpeech() } }
+        // Access granted in System Settings shows on return.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.reloadSpeech() } }
+        }
+    }
+
+    /// Pick your own: each job's model on its own, beside the sets that set them all at once.
+    private var pickYourOwn: some View {
+        SettingsPage(String(localized: "Pick your own"), failure: model.saving.failure) {
             SettingsSection(
                 String(localized: "Conversation"), footer: String(localized: "The model new chats start with.")
             ) {
@@ -67,15 +88,12 @@ struct DefaultModelsSettingsView: View {
             meetingsSection
             searchSection
         }
-        .navigationDestination(for: DefaultSetRoute.self) { route in
-            if let set = model.sets.first(where: { $0.id == route.id }) { DefaultSetView(model: model, defaults: set) }
-        }
-        .task { await model.load() }
-        .onChange(of: onDevice.models) { Task { await model.reloadSpeech() } }
-        // Access granted in System Settings shows on return.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.reloadSpeech() } }
-        }
+    }
+
+    /// The chat model's name, as Pick your own's row shows it.
+    private var chatName: String {
+        model.chatModel.isEmpty
+            ? String(localized: "None") : model.chatChoices.choice(model.chatModel)?.label ?? model.chatModel
     }
 
     private var speechSection: some View {
@@ -245,6 +263,9 @@ struct DefaultSetRoute: Hashable {
     let id: String
 }
 
+/// The Pick your own page.
+struct PickYourOwnRoute: Hashable {}
+
 /// The words of a default set (Rust sends the facts).
 enum DefaultSetWords {
     static func title(_ set: DefaultSetRow) -> String {
@@ -260,6 +281,7 @@ enum DefaultSetWords {
         if set.needsKey { return String(localized: "Add API key") }
         let jobs = [
             set.chat.map { _ in String(localized: "Chat") },
+            set.transcription.map { _ in String(localized: "Transcription") },
             set.readAloud.map { _ in String(localized: "Read aloud") },
             set.images.map { _ in String(localized: "Images") },
         ]
@@ -269,7 +291,8 @@ enum DefaultSetWords {
     static func footer(_ group: SetGroup) -> String {
         switch group {
         case .cloud: String(localized: "Your own API key, paid to the provider per use.")
-        case .thisMac: String(localized: "Private and offline. Models download once.")
+        case .local: String(localized: "A server running on this Mac: llama.cpp, Ollama or LM Studio.")
+        case .onDevice: String(localized: "Private and offline. Models download once.")
         }
     }
 
@@ -304,7 +327,9 @@ struct DefaultSetView: View {
 
     var body: some View {
         let title = DefaultSetWords.title(defaults)
-        SettingsPage(title, failure: model.saving.failure) {
+        let jobs = model.review.flatMap { $0.set == defaults.id ? $0.jobs : nil }
+        // The kit's first load (S3): nothing, then the spinner, then the models fade in together.
+        SettingsPage(title, failure: model.saving.failure, isLoading: !defaults.needsKey && jobs == nil) {
             if defaults.needsKey {
                 SettingsSection(
                     String(localized: "Connection"),
@@ -317,7 +342,7 @@ struct DefaultSetView: View {
                         .frame(width: Layout.settingsField)
                     }
                 }
-            } else if let jobs = model.review.flatMap({ $0.set == defaults.id ? $0.jobs : nil }) {
+            } else if let jobs {
                 SettingsSection(String(localized: "Models"), footer: String(localized: "Summaries use the chat model."))
                 {
                     ForEach(jobs) { row($0) }
@@ -334,8 +359,6 @@ struct DefaultSetView: View {
                         .disabled(!hasChat(jobs))
                     }
                 }
-            } else {
-                SettingsSection(String(localized: "Models")) { SettingsLoadingRow() }
             }
         }
         .task(id: defaults.needsKey) { await model.review(defaults, title: title) }

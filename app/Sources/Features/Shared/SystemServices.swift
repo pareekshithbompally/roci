@@ -26,6 +26,10 @@ public protocol SystemServices: AnyObject {
     func isRunning(bundleId: String) -> Bool
     /// The app's own icon, for an integration's row; nil when it isn't installed.
     func icon(bundleId: String) -> Image?
+    /// Software Update can start a check now (false while one runs).
+    var canCheckForUpdates: Bool { get }
+    /// Checks for a newer version and offers it (Sparkle on the Mac).
+    func checkForUpdates()
     func reminderLists() async -> [ReminderList]
     /// The id of the Reminders list titled `title`, made when missing.
     func ensureReminderList(titled title: String) async throws -> String

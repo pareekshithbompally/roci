@@ -135,22 +135,29 @@ public struct GalleryView: View {
         .onCopyCommand { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
     }
 
+    /// A recording's details, as its ⓘ shows them: its words, player and where it came from.
+    private func details(_ item: GalleryItem) -> RowDetails {
+        RowDetails(
+            isPresented: model.selection.details(of: item.id, close: model.closeDetails),
+            toggle: { model.toggleDetails(item.id) }
+        ) {
+            DetailsPopover(text: item.text, highlight: model.spoken(in: item), facts: GalleryCopy.facts(item)) {
+                AudioPlayerControls(model.playback)
+            } actions: {
+                if let text = item.text { Button(GalleryCopy.copyText) { Clipboard.copy(text) } }
+            }
+        }
+    }
+
     /// A recording: play on the row; ⓘ, Return or a double-click shows its words, player and where it came from.
     private func row(_ item: GalleryItem) -> some View {
         AudioRow(
             item.text ?? GalleryCopy.kind(.audio), length: GalleryCopy.length(item),
             time: item.createdAt.formatted(date: .omitted, time: .shortened), playback: model.playback,
             isLoaded: model.loadedId == item.id, isSelected: model.selection.selectedId == item.id,
-            onPlay: { Task { await model.play(item.id) } }, onInfo: { model.toggleDetails(item.id) }
+            onPlay: { Task { await model.play(item.id) } }, details: details(item)
         ) {
             RecordingActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
-        }
-        .detailsPopover(isPresented: model.selection.details(of: item.id, close: model.closeDetails)) {
-            DetailsPopover(text: item.text, highlight: model.spoken(in: item), facts: GalleryCopy.facts(item)) {
-                AudioPlayerControls(model.playback)
-            } actions: {
-                if let text = item.text { Button(GalleryCopy.copyText) { Clipboard.copy(text) } }
-            }
         }
         .onTapGesture(count: 2) { model.toggleDetails(item.id) }
         .onTapGesture { model.select(item.id) }

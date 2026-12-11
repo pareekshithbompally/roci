@@ -45,6 +45,8 @@ public final class PreviewSystemServices: SystemServices {
 
     public func isRunning(bundleId: String) -> Bool { running.contains(bundleId) }
     public func icon(bundleId: String) -> Image? { nil }
+    public var canCheckForUpdates = true
+    public func checkForUpdates() {}
     public func reminderLists() async -> [ReminderList] { lists }
 
     public func ensureReminderList(titled title: String) async throws -> String {

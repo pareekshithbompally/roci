@@ -254,9 +254,9 @@ public enum OnDeviceSet: Sendable, Hashable {
     case western, indic
 }
 
-/// Where a set's models run: a cloud provider's, or this Mac's (its own models, Apple Intelligence, a local server).
+/// Where a set's models run, in the screen's order: a cloud provider, a server running here, this Mac's own models.
 public enum SetGroup: Sendable, Hashable {
-    case cloud, thisMac
+    case cloud, local, onDevice
 }
 
 /// A set of default models the user can apply in one step (Default Models › Set up).

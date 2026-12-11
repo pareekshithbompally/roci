@@ -70,29 +70,48 @@ extension DetailsPopover where Content == EmptyView {
 }
 
 extension View {
-    /// Shows `details` from this view's trailing end, where a row's ⓘ sits, in the system's popover (a sheet on iPhone).
+    /// Shows `details` beside this view in the system's popover (its glass and its motion; a sheet on iPhone).
     public func detailsPopover<Details: View>(
         isPresented: Binding<Bool>, arrowEdge: Edge = .trailing, @ViewBuilder details: @escaping () -> Details
     ) -> some View {
-        anchoredPopover(isPresented: isPresented, anchor: .point(.trailing), arrowEdge: arrowEdge, panel: details)
+        anchoredPopover(isPresented: isPresented, arrowEdge: arrowEdge, panel: details)
     }
 }
 
-/// A row's ⓘ, as Reminders shows it: opens the row's details; it fades in while its row is hovered or selected.
+/// A row's details for its ⓘ: whether they show, the ⓘ's toggle, and the popover's content.
+public struct RowDetails {
+    let isPresented: Binding<Bool>
+    let toggle: () -> Void
+    let content: AnyView
+
+    public init<Content: View>(
+        isPresented: Binding<Bool>, toggle: @escaping () -> Void, @ViewBuilder content: () -> Content
+    ) {
+        self.isPresented = isPresented
+        self.toggle = toggle
+        self.content = AnyView(content())
+    }
+
+    /// Closed details with nothing in them, for previews.
+    static var preview: RowDetails { RowDetails(isPresented: .constant(false), toggle: {}) { EmptyView() } }
+}
+
+/// A row's ⓘ, as Reminders shows it: its details pop out from it; it fades in while its row is hovered or selected.
 public struct InfoButton: View {
     private let isVisible: Bool
-    private let action: () -> Void
+    private let details: RowDetails
 
-    public init(isVisible: Bool, action: @escaping () -> Void) {
+    public init(isVisible: Bool, details: RowDetails) {
         self.isVisible = isVisible
-        self.action = action
+        self.details = details
     }
 
     public var body: some View {
-        IconButton("info.circle", help: String(localized: "Show Details"), tone: .accent, action: action)
+        IconButton("info.circle", help: String(localized: "Show Details"), tone: .accent, action: details.toggle)
             .opacity(isVisible ? 1 : 0)
             .allowsHitTesting(isVisible)
             .motion(Motion.quick, value: isVisible)
+            .detailsPopover(isPresented: details.isPresented) { details.content }
     }
 }
 
@@ -110,7 +129,7 @@ public struct InfoButton: View {
         ) {
             Button("Copy") {}
         }
-        InfoButton(isVisible: true) {}
+        InfoButton(isVisible: true, details: .preview)
     }
     .padding(Spacing.large)
     .background(Palette.raised)

@@ -89,11 +89,6 @@ struct GeneralSettingsView: View {
                     .settingsMenu()
                 }
             }
-            SettingsSection(String(localized: "Setup")) {
-                SettingsRow(String(localized: "First-Run Setup")) {
-                    Button(String(localized: "Run Setup Again")) { Task { await model.runSetupAgain() } }
-                }
-            }
         }
         .task { await model.load() }
     }

@@ -6,6 +6,8 @@ import UI
 struct AboutSettingsView: View {
     let system: any SystemServices
     let pane: SettingsPane
+    /// Shows the first-run setup again (General's onboarded setting).
+    let runSetupAgain: () async -> Void
 
     /// The pages About opens.
     enum Page: Hashable {
@@ -20,6 +22,10 @@ struct AboutSettingsView: View {
         SettingsPage(header: header) {
             SettingsSection {
                 SettingsRow(String(localized: "Version")) { SettingsValue(identity.version) }
+                SettingsAction(
+                    String(localized: "Check for Updates…"), isBusy: !system.canCheckForUpdates,
+                    busyTitle: String(localized: "Checking for Updates…"), action: system.checkForUpdates)
+                SettingsAction(String(localized: "Run Setup Again…")) { Task { await runSetupAgain() } }
                 SettingsLink(String(localized: "Acknowledgements"), value: Page.acknowledgements)
             }
             SettingsProse(String(localized: "Trademarks"), paragraphs: acknowledgements.trademarks)
@@ -74,6 +80,6 @@ struct AboutSettingsView: View {
 
 #Preview("About", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
     NavigationStack {
-        AboutSettingsView(system: PreviewSystemServices(), pane: .about)
+        AboutSettingsView(system: PreviewSystemServices(), pane: .about, runSetupAgain: {})
     }
 }

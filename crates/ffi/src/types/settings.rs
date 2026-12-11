@@ -875,18 +875,20 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
     }
 }
 
-/// Where a set's models run: a cloud provider's, or this Mac's (its own models, Apple Intelligence, a local server).
+/// Where a set's models run, in the screen's order: a cloud provider, a server running here, this Mac's own models.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SetGroup {
     Cloud,
-    ThisMac,
+    Local,
+    OnDevice,
 }
 
 impl From<roci_api::SetGroup> for SetGroup {
     fn from(group: roci_api::SetGroup) -> Self {
         match group {
             roci_api::SetGroup::Cloud => Self::Cloud,
-            roci_api::SetGroup::ThisMac => Self::ThisMac,
+            roci_api::SetGroup::Local => Self::Local,
+            roci_api::SetGroup::OnDevice => Self::OnDevice,
         }
     }
 }

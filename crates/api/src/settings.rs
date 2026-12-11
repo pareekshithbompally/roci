@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::fetch_provider_models;
+use roci_ai::providers::openai_compatible::detect_local_servers;
 use roci_core::integrations::apple_notes::{AppleNote, NoteHeadings, make_apple_note};
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexStatus};
@@ -26,7 +27,7 @@ use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, ProviderKind, get_provider_kind, get_provider_title,
-    is_local_provider, needs_api_key, read_provider_credentials,
+    is_default_set_server, is_local_provider, needs_api_key, read_provider_credentials,
 };
 use roci_core::models::status::ModelStatus;
 use roci_core::settings::default_models::{
@@ -45,11 +46,12 @@ use roci_core::store::usage::{StorageUsage, get_storage_usage};
 use crate::events::ApiEvent;
 use crate::{ApiError, ApiResult, Backend, Capabilities};
 
-/// Where a set's models run: a cloud provider's, or this Mac's (its own models, Apple Intelligence, a local server).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Where a set's models run, in the screen's order: a cloud provider, a server running here, this Mac's own models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SetGroup {
     Cloud,
-    ThisMac,
+    Local,
+    OnDevice,
 }
 
 /// A set of default models the user can apply in one step (Default Models › Set up).
@@ -209,6 +211,18 @@ impl Backend {
         let catalog = self.inner.models_dev.get_catalog();
         let has_apple_speech = self.inner.apple_speech.is_some();
         let name_of = |model: &ModelRef| name_model(model, &local, &providers, &catalog);
+        // The standard servers set up here that answer now; any other server is picked under Pick your own.
+        let servers: Vec<ModelProvider> = providers
+            .iter()
+            .filter(|p| p.active && is_local_provider(&p.provider) && is_default_set_server(p))
+            .cloned()
+            .collect();
+        let running: Vec<String> = detect_local_servers(&servers, false)
+            .await
+            .into_iter()
+            .filter(|server| server.running)
+            .map(|server| server.id)
+            .collect();
         let make_row = |provider: &str, set: Option<OnDeviceSet>, saved: &[ListedModel], needs_key: bool| {
             let own = set.map(get_on_device_set);
             let cloud = is_cloud_set(provider, set);
@@ -224,7 +238,13 @@ impl Backend {
                 provider: provider.to_string(),
                 title: get_provider_title(provider, &providers),
                 set,
-                group: if cloud { SetGroup::Cloud } else { SetGroup::ThisMac },
+                group: if cloud {
+                    SetGroup::Cloud
+                } else if is_local_provider(provider) {
+                    SetGroup::Local
+                } else {
+                    SetGroup::OnDevice
+                },
                 needs_key,
                 in_use: is_defaults_in_use(&settings, &defaults),
                 needs_download: missing,
@@ -236,9 +256,12 @@ impl Backend {
         };
         let mut rows = Vec::new();
         for provider in providers.iter().filter(|p| p.active) {
-            let local = is_local_provider(&provider.provider);
-            if provider.provider == ON_DEVICE_PROVIDER || !local && get_provider_defaults(&provider.provider).is_none()
-            {
+            let offered = if is_local_provider(&provider.provider) {
+                running.contains(&provider.provider)
+            } else {
+                provider.provider != ON_DEVICE_PROVIDER && get_provider_defaults(&provider.provider).is_some()
+            };
+            if !offered {
                 continue;
             }
             let needs_key = needs_api_key(&provider.provider) && read_provider_credentials(provider).0.is_empty();
@@ -253,8 +276,8 @@ impl Backend {
         if read_status(self.inner.apple_on_device.as_deref()).availability == AppleAvailability::Available {
             rows.push(make_row(APPLE_INTELLIGENCE_PROVIDER, None, &[], false));
         }
-        // Cloud first, then this Mac; within each, the ones ready to use before those waiting on a key.
-        rows.sort_by_key(|row| (row.group == SetGroup::ThisMac, row.needs_key));
+        // Cloud, local servers, this Mac; within each, the ones ready to use before those waiting on a key.
+        rows.sort_by_key(|row| (row.group, row.needs_key));
         Ok(rows)
     }
 
@@ -677,8 +700,8 @@ mod tests {
             .unwrap();
         backend.apply_default_set("gemini".into(), None, vec![]).await.unwrap();
         let models = backend.get_default_models().await.unwrap();
-        assert_eq!(models.chat_model, "gemini::gemini-flash-lite-latest");
-        assert_eq!(models.analyze_model, "gemini::gemini-flash-lite-latest");
+        assert_eq!(models.chat_model, "gemini::gemini-4-hydrogen");
+        assert_eq!(models.analyze_model, "gemini::gemini-4-hydrogen");
         assert_eq!(
             models.image,
             Some(roci_core::models::registry::keys::ModelRef::new(

@@ -237,6 +237,15 @@ pub const SERVER_APPS: &[ServerApp] = &[
     server_app("sglang", "SGLang", Some("sglang")),
 ];
 
+/// The server apps that get a default set when set up and running: llama.cpp's llama-server, Ollama, LM Studio.
+pub const DEFAULT_SET_SERVER_APPS: &[&str] = &["llamacpp", "ollama", "lmstudio"];
+
+/// Whether a saved local server is one of `DEFAULT_SET_SERVER_APPS`, by its known port or the app the user named.
+pub fn is_default_set_server(provider: &ModelProvider) -> bool {
+    find_server_app(&provider.provider, provider.server_app.as_deref())
+        .is_some_and(|app| DEFAULT_SET_SERVER_APPS.contains(&app.id))
+}
+
 /// A known server app on its default port, scanned on this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LocalServerEntry {

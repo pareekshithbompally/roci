@@ -436,7 +436,8 @@ extension SetGroup {
     init(_ value: Bindings.SetGroup) {
         switch value {
         case .cloud: self = .cloud
-        case .thisMac: self = .thisMac
+        case .local: self = .local
+        case .onDevice: self = .onDevice
         }
     }
 }

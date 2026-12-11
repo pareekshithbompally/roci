@@ -10,14 +10,14 @@ public struct AudioRow<Actions: View>: View {
     private let isLoaded: Bool
     private let isSelected: Bool
     private let onPlay: () -> Void
-    private let onInfo: () -> Void
+    private let details: RowDetails
     private let actions: Actions
     @State private var isHovered = false
 
     /// `onPlay`: play or pause this recording (loading it into `playback` when it isn't); `actions`: its menu items.
     public init(
         _ words: String, length: String, time: String, playback: AudioPlayback, isLoaded: Bool,
-        isSelected: Bool = false, onPlay: @escaping () -> Void, onInfo: @escaping () -> Void,
+        isSelected: Bool = false, onPlay: @escaping () -> Void, details: RowDetails,
         @ViewBuilder actions: () -> Actions
     ) {
         self.words = words
@@ -27,7 +27,7 @@ public struct AudioRow<Actions: View>: View {
         self.isLoaded = isLoaded
         self.isSelected = isSelected
         self.onPlay = onPlay
-        self.onInfo = onInfo
+        self.details = details
         self.actions = actions()
     }
 
@@ -58,7 +58,7 @@ public struct AudioRow<Actions: View>: View {
             .font(Typography.figure)
             .foregroundStyle(Palette.secondaryText)
             .padding(.top, Spacing.compact)
-            InfoButton(isVisible: isHovered || isSelected, action: onInfo)
+            InfoButton(isVisible: isHovered || isSelected, details: details)
                 .padding(.top, Spacing.xSmall)
         }
         .padding(.horizontal, Spacing.snug)
@@ -78,13 +78,13 @@ public struct AudioRow<Actions: View>: View {
     VStack(spacing: Spacing.hairline) {
         AudioRow(
             "The docs are still open; the beta ships Friday, and the pricing review moves to Monday.", length: "0:42",
-            time: "11:20 AM", playback: playback, isLoaded: false, onPlay: {}, onInfo: {}
+            time: "11:20 AM", playback: playback, isLoaded: false, onPlay: {}, details: .preview
         ) {
             Button("Copy Text") {}
         }
         AudioRow(
             "A selected recording shows its ⓘ.", length: "1:05", time: "9:02 AM", playback: playback, isLoaded: true,
-            isSelected: true, onPlay: {}, onInfo: {}
+            isSelected: true, onPlay: {}, details: .preview
         ) {
             Button("Copy Text") {}
         }

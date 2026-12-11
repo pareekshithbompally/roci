@@ -104,7 +104,7 @@ public struct PageSectionLabel: View {
                 }
                 ColumnRow(
                     "Ask Priya whether the meter shipment can move to Thursday.", columns: columns, isSelected: true,
-                    onInfo: {}
+                    details: .preview
                 ) {
                     Text("11:02 AM")
                 }
