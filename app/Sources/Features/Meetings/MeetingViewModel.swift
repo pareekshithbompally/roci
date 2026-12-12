@@ -75,6 +75,8 @@ public final class MeetingViewModel {
     public let playback = AudioPlayback()
     /// While this meeting records: the time recorded as of `since`, when it last ran on (nil while paused).
     public private(set) var recording: (recorded: Duration, since: Date?)?
+    /// The speech model the recording runs on, read as it starts.
+    public private(set) var speechModel: ModelCredit?
     /// The live mic mark's bars (0…1), while it records.
     private var levels: [Float] = []
     /// When the voice was last heard, so the mic mark stays through a pause between words.
@@ -324,14 +326,16 @@ public final class MeetingViewModel {
     func refreshRecorder() async {
         if case .recording(let id, let recorded, let paused, _)? = try? await client.getRecorderState(), id == self.id {
             let draft = await client.getLiveDraft()
-            if recording == nil, let general = try? await client.getGeneral() {
-                transcribesManually = general.transcribe == .manual
+            if recording == nil {
+                transcribesManually = (try? await client.getGeneral())?.transcribe == .manual
+                speechModel = await client.chosenSpeechModel()
             }
             if draft.meetingId == self.id { live = draft }
             await refreshNotices()
             recording = (recorded, paused ? nil : Date())
         } else {
             recording = nil
+            speechModel = nil
             levels = []
             lastHeard = nil
             isHearing = false

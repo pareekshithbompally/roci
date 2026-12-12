@@ -155,6 +155,7 @@ struct ChatComposer: View {
             VoicePill(
                 phase: voice.phase, levels: voice.levels, committed: voice.committed, tentative: voice.tentative,
                 liveLost: voice.liveLost, elapsed: voice.elapsed(at: context.date), label: voice.label,
+                model: voice.model.map(ModelBadge.init),
                 words: VoiceCopy.words(failure: voice.failureReason), onCancel: voice.cancel,
                 onStop: { voice.stop(.box) },
                 onSend: model.isStreaming ? nil : { voice.stop(.send) })

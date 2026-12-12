@@ -60,6 +60,8 @@ public struct VoicePill: View {
     private let liveLost: Bool
     private let elapsed: TimeInterval
     private let label: String
+    /// The speech model transcribing it, named beside the words.
+    private let model: ModelBadge?
     private let words: Words
     private let onCancel: () -> Void
     private let onStop: () -> Void
@@ -77,10 +79,11 @@ public struct VoicePill: View {
 
     /// `levels`: each voice band's newest loudness, read by the line as it draws; `committed` / `tentative`: the live words, firm and still settling;
     /// `liveLost`: the live words stopped and the recording will be transcribed instead; `elapsed`: seconds recorded;
-    /// `label`: what the pill is doing, for VoiceOver; `onSend`: nil while a message can't go out.
+    /// `label`: what the pill is doing, for VoiceOver; `model`: the speech model transcribing it; `onSend`: nil while a
+    /// message can't go out.
     public init(
         phase: Phase, levels: HorizonLevels, committed: String, tentative: String, liveLost: Bool = false,
-        elapsed: TimeInterval, label: String, words: Words, onCancel: @escaping () -> Void,
+        elapsed: TimeInterval, label: String, model: ModelBadge? = nil, words: Words, onCancel: @escaping () -> Void,
         onStop: @escaping () -> Void, onSend: (() -> Void)?
     ) {
         self.phase = phase
@@ -90,6 +93,7 @@ public struct VoicePill: View {
         self.liveLost = liveLost
         self.elapsed = elapsed
         self.label = label
+        self.model = model
         self.words = words
         self.onCancel = onCancel
         self.onStop = onStop
@@ -108,7 +112,13 @@ public struct VoicePill: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
-            liveText
+            // The model on the words' line at the end, fading in as it is known; alone, it keeps to the end.
+            HStack(alignment: .top, spacing: Spacing.small) {
+                liveText
+                Spacer(minLength: .zero)
+                if let model { model.transition(.opacity) }
+            }
+            .motion(Motion.quick, value: model != nil)
             HStack(spacing: Spacing.small) {
                 // A fixed slot, so the line never moves as ✕ comes and goes.
                 ZStack {

@@ -52,8 +52,8 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 - **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
   page's actions in its ⋯ menu.
 - **Create** is the floating button opening a corner panel, never a header button. On a page with a bottom bar (a
-  meeting's player or recording pill), the button ends that bar in the page column and its panels open above it
-  (`floatingPanels(bar:)`); it never floats over the bar.
+  meeting's player or recording pill), the bar sits centred in the page column and the button in the page's
+  bottom-right corner on the bar's line; its panels open above it (`floatingPanels(bar:)`). It never covers the bar.
 - **Narrow widths:** text wraps rather than clips; a line with an action moves the action under it when the line
   doesn't fit (`ViewThatFits`, as `FailureNote` does).
 

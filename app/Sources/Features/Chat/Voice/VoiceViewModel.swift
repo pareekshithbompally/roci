@@ -49,6 +49,8 @@ public final class VoiceViewModel {
     public private(set) var committed = ""
     public private(set) var tentative = ""
     public private(set) var liveLost = false
+    /// The speech model this dictation runs on, read as it starts.
+    public private(set) var model: ModelCredit?
     /// When the dictation started recording (its first `recording` state's `changedAt`); the pill's clock counts from
     /// it.
     public private(set) var startedAt: Date?
@@ -184,12 +186,18 @@ public final class VoiceViewModel {
         tentative = ""
         liveLost = false
         startedAt = nil
+        model = nil
         isActive = true
         awaitingStart = true
         early = []
         earlyStop = nil
         attempt += 1
         let mine = attempt
+        // Read beside the start, never holding it up; a later dictation's start leaves this one's answer unused.
+        Task {
+            let chosen = await client.chosenSpeechModel()
+            if mine == attempt { model = chosen }
+        }
         do {
             let started: String
             switch try await client.startDictation() {

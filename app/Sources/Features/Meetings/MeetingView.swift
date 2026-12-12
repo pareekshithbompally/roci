@@ -80,7 +80,7 @@ public struct MeetingView<Ask: View>: View {
     @ViewBuilder private var dock: some View {
         if let dock = model.dock {
             MeetingDock(
-                dock, onPause: { Task { await model.pauseRecording() } },
+                dock, model: model.speechModel.map(ModelBadge.init), onPause: { Task { await model.pauseRecording() } },
                 onResume: { Task { await model.resumeRecording() } },
                 onStop: { Task { await model.stopRecording(saveForLater: false) } },
                 onSaveForLater: { Task { await model.stopRecording(saveForLater: true) } })

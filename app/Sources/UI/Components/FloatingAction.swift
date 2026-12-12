@@ -44,7 +44,8 @@ public struct FloatingAction: View {
 }
 
 /// The corner panels a floating action opens in its place: the open one's bar (title, ⌄), then what it holds; Esc closes.
-/// With a page's bottom bar (a meeting's player), the action ends that bar in the page column and its panels open above it.
+/// With a page's bottom bar (a meeting's player), the bar sits centred in the page column and the action in the page's
+/// corner on the bar's line; its panels open above it.
 private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
     let title: String
     let glyph: Glyph
@@ -59,19 +60,20 @@ private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
     func body(content: Content) -> some View {
         if let bottomBar {
             VStack(spacing: .zero) {
-                // Over the page, never over the bar: the open panel's trailing edge on the column's, above the action.
-                content.overlay(alignment: .bottom) {
+                // Over the page, never over the bar: the open panel in the corner, above the action.
+                content.overlay(alignment: .bottomTrailing) {
                     openPanel
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .pageColumn()
+                        .padding(.horizontal, Layout.sectionGap)
                         .padding(.bottom, Spacing.medium)
                         .motion(Motion.standard, value: open)
                 }
                 HStack(spacing: Spacing.medium) {
-                    bottomBar.frame(maxWidth: .infinity)
+                    // As wide as the action, so the bar stays centred on the page and never runs under the action.
+                    Color.clear.frame(width: Layout.floatingActionSize)
+                    bottomBar.frame(maxWidth: Layout.pageColumn).frame(maxWidth: .infinity)
                     action
                 }
-                .pageColumn()
+                .padding(.horizontal, Layout.sectionGap)
                 .padding(.vertical, Spacing.medium)
             }
         } else {

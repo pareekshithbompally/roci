@@ -63,6 +63,7 @@ public struct MeetingDock: View {
     private static let audioRemoved = String(localized: "The recording’s audio was removed.")
 
     private let state: State
+    private let model: ModelBadge?
     private let onPause: () -> Void
     private let onResume: () -> Void
     private let onStop: () -> Void
@@ -71,11 +72,13 @@ public struct MeetingDock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
 
+    /// `model`: the speech model transcribing the recording, named in its pill.
     public init(
-        _ state: State, onPause: @escaping () -> Void, onResume: @escaping () -> Void, onStop: @escaping () -> Void,
-        onSaveForLater: @escaping () -> Void
+        _ state: State, model: ModelBadge? = nil, onPause: @escaping () -> Void, onResume: @escaping () -> Void,
+        onStop: @escaping () -> Void, onSaveForLater: @escaping () -> Void
     ) {
         self.state = state
+        self.model = model
         self.onPause = onPause
         self.onResume = onResume
         self.onStop = onStop
@@ -134,6 +137,7 @@ public struct MeetingDock: View {
             }
             // Always in the pill at one size, so nothing shifts; quiet and grey until active, then red with the voice.
             micMark(micLevels)
+            if let model { model }
             Button(
                 isPaused ? String(localized: "Resume") : String(localized: "Pause"),
                 systemImage: isPaused ? "play.fill" : "pause.fill",
