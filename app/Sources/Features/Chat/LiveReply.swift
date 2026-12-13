@@ -27,9 +27,8 @@ final class LiveReply {
     @ObservationIgnored private var lastRelease: Date?
     /// The model is done: a word still arriving may show whole.
     @ObservationIgnored private var finished = false
-    /// When each run of text's words showed: each step's range of the run, and when it showed. Only the steps still
-    /// fading in are kept.
-    @ObservationIgnored private var steps: [Int: [(shown: Range<Int>, at: Date)]] = [:]
+    /// When each run of text's words showed, by the index of its first part, while they still fade in.
+    @ObservationIgnored private var steps: [Int: TextReveal] = [:]
     /// The beat, while anything moves; none when the caller advances it (tests).
     @ObservationIgnored private var beat: Task<Void, Never>?
     @ObservationIgnored private let keepsTime: Bool
@@ -93,13 +92,7 @@ final class LiveReply {
 
     /// The newest characters' ages in text run `run` at `now`, newest first: those still fading in.
     func ages(of run: Int, at now: Date) -> [Double] {
-        var ages: [Double] = []
-        for step in (steps[run] ?? []).reversed() {
-            let age = now.timeIntervalSince(step.at)
-            guard age < Motion.Reveal.fadeDuration else { break }
-            ages += Array(repeating: age, count: step.shown.count)
-        }
-        return ages
+        steps[run]?.ages(at: now) ?? []
     }
 
     // MARK: Revealing
@@ -126,7 +119,7 @@ final class LiveReply {
             case .textDelta(let text), .reasoningDelta(let text):
                 let isReasoning = if case .reasoningDelta = event { true } else { false }
                 let more = waiting.count > 1 || finishing
-                let take = Self.wholeWords(of: text, within: budget - Double(shown), complete: more)
+                let take = TextReveal.wholeWords(of: text, within: budget - Double(shown), complete: more)
                 guard take > 0 || text.isEmpty else { break events }
                 append(String(text.prefix(take)), reasoning: isReasoning, at: now)
                 shown += take
@@ -151,20 +144,6 @@ final class LiveReply {
         }
     }
 
-    /// How many characters of `text` to show within `budget`: up to the end of its last whole word, or all of it when
-    /// it is `complete` and fits. A first word longer than the budget (a long link) shows whole once it has ended. None
-    /// while the first word is still arriving.
-    static func wholeWords(of text: String, within budget: Double, complete: Bool) -> Int {
-        guard budget >= 1 else { return 0 }
-        if complete, Double(text.count) <= budget { return text.count }
-        let window = text.prefix(Int(min(budget, Double(text.count))))
-        if let lastSpace = window.lastIndex(where: \.isWhitespace) {
-            return window.distance(from: window.startIndex, to: lastSpace) + 1
-        }
-        if let end = text.firstIndex(where: \.isWhitespace) { return text.distance(from: text.startIndex, to: end) + 1 }
-        return complete ? text.count : 0
-    }
-
     private func append(_ text: String, reasoning: Bool, at now: Date?) {
         guard !text.isEmpty else { return }
         load = nil
@@ -174,9 +153,7 @@ final class LiveReply {
         let shown = runText(from: run)
         documents[run, default: MarkdownDocument()].update(shown, streaming: true)
         guard let now else { return }
-        var log = steps[run, default: []].filter { now.timeIntervalSince($0.at) < Motion.Reveal.fadeDuration }
-        log.append((shown: (shown.count - text.count)..<shown.count, at: now))
-        steps[run] = log
+        steps[run, default: TextReveal()].record(text.count, at: now)
     }
 
     /// The first part of the run of text ending at `index`: text parts with only sources between them.

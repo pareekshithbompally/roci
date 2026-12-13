@@ -16,7 +16,9 @@ public final class SettingsViewModel {
     public static let groups = [
         Group(title: String(localized: "AI"), panes: [.providers, .defaultModels, .personalization, .mcp]),
         Group(title: String(localized: "Data"), panes: [.storage, .usage]),
-        Group(title: String(localized: "App"), panes: [.general, .notifications, .integrations, .shortcuts, .about]),
+        Group(
+            title: String(localized: "App"),
+            panes: [.general, .recording, .notifications, .integrations, .shortcuts, .about]),
     ]
 
     public var pane: SettingsPane {
@@ -86,6 +88,7 @@ extension SettingsPane {
         case .storage: String(localized: "Storage")
         case .usage: String(localized: "Analytics")
         case .general: String(localized: "General")
+        case .recording: String(localized: "Recording & Dictation")
         case .notifications: String(localized: "Notifications")
         case .integrations: String(localized: "Integrations")
         case .shortcuts: String(localized: "Shortcuts")
@@ -108,7 +111,8 @@ extension SettingsPane {
         case .mcp: String(localized: "Give chat tools from other apps and services.")
         case .storage: String(localized: "What \(appName) keeps on this device, for how long, and the space it takes.")
         case .usage: String(localized: "What your AI requests used and cost, and what each model charges.")
-        case .general: String(localized: "How \(appName) records, imports and looks.")
+        case .general: String(localized: "How \(appName) looks and searches.")
+        case .recording: String(localized: "How \(appName) records, transcribes and dictates.")
         case .notifications: String(localized: "Meeting reminders and alerts, and when \(appName) sends them.")
         case .integrations:
             String(localized: "Connect \(appName) to Calendar, Reminders, Notes, Spotlight and your coding agents.")
@@ -118,7 +122,7 @@ extension SettingsPane {
     }
 
     /// The pane's art (sidebar, header), in the current appearance.
-    public var art: Image { Art.pane(rawValue) }
+    public var art: Image { Art.pane(self == .recording ? "welcome-talk" : rawValue) }
 
     /// The header that leads the pane.
     @MainActor public func header(appName: String) -> PaneHeader {
@@ -134,6 +138,7 @@ extension SettingsPane {
         case .storage: "internaldrive"
         case .usage: "chart.bar"
         case .general: "gearshape"
+        case .recording: "waveform"
         case .notifications: "bell"
         case .integrations: "square.grid.2x2"
         case .shortcuts: "command"

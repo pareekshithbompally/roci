@@ -15,6 +15,8 @@ public struct SettingsPaneView: View {
         let header = model.pane.header(appName: model.appName)
         switch model.pane {
         case .general: GeneralSettingsView(model: model.general, onDevice: model.onDevice, header: header)
+        case .recording:
+            RecordingSettingsView(model: model.general, appName: model.appName, system: model.system, header: header)
         case .providers:
             ProvidersSettingsView(model: model.providers, onDevice: model.onDevice, header: header) {
                 model.path.append($0)
@@ -27,7 +29,7 @@ public struct SettingsPaneView: View {
         case .notifications: NotificationsSettingsView(model: model.notifications, header: header)
         case .usage: AnalyticsSettingsView(model: model.analytics, header: header)
         case .integrations: IntegrationsSettingsView(model: model.integrations, system: model.system, header: header)
-        case .shortcuts: ShortcutsSettingsView(appName: model.appName, system: model.system, header: header)
+        case .shortcuts: ShortcutsSettingsView(appName: model.appName, header: header)
         case .about: AboutSettingsView(system: model.system, pane: .about, runSetupAgain: model.general.runSetupAgain)
         }
     }
