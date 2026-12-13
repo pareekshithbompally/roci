@@ -112,6 +112,9 @@ extension Motion {
         public static let morphDuration = 0.3
         public static let morphBounce = 0.15
         public static let morph = Animation.spring(duration: morphDuration, bounce: morphBounce)
+        /// The HUD's live words: a new word comes in at the line's end and the line slides along to make room, with no
+        /// bounce, short enough that the next word's push takes over from it smoothly.
+        public static let push = Animation.smooth(duration: 0.25)
         /// Reduce Motion: the one short fade, seconds.
         public static let reducedDuration = 0.16
         public static let reduced = Animation.easeInOut(duration: reducedDuration)

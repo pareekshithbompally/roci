@@ -789,7 +789,7 @@ public final class MockClient: BackendClient {
         return stream
     }
 
-    public func noteDictationUnpasted(id: String, text: String) {
+    public func noteDictationUnpasted(id: String, text: String) async {
         log()
     }
 

@@ -27,6 +27,8 @@ final class DictationPanel {
     private let layout = OverlayLayout()
     /// Watching the pointer while the panel shows, so only the pill takes it.
     private var pointerWatch: [Any] = []
+    /// Watching the panel move while it shows, so a dragged pill's words keep to the side and ends that fit.
+    private var moveWatch: NSObjectProtocol?
     /// The HUD's phase as last heard, for its tones.
     private var heard: VoicePill.Phase?
 
@@ -80,12 +82,15 @@ final class DictationPanel {
         place()
         panel.orderFrontRegardless()
         watchPointer()
+        watchMoves()
     }
 
     private func hide() {
         panel.orderOut(nil)
         pointerWatch.forEach(NSEvent.removeMonitor)
         pointerWatch = []
+        moveWatch.map(NotificationCenter.default.removeObserver)
+        moveWatch = nil
     }
 
     /// Where Overlay Position puts the pill on the screen with the pointer: its visible frame already ends below the menu
@@ -119,14 +124,45 @@ final class DictationPanel {
 
     /// The pill's centre at `centre`, held inside the screen's usable area, the words on the side and ends that fit.
     private func put(_ centre: CGPoint, on screen: NSScreen) {
-        let area = screen.visibleFrame.insetBy(dx: Layout.dictationHUDTop, dy: Layout.dictationHUDTop)
+        let area = Self.usable(screen)
         let x = min(max(centre.x, area.minX + Self.pill.width / 2), area.maxX - Self.pill.width / 2)
         let y = min(max(centre.y, area.minY + Self.pill.height / 2), area.maxY - Self.pill.height / 2)
-        // Centred words would cross an edge: line up the ends on that side instead.
-        let reach = Layout.dictationHUDTextWidth / 2
-        layout.wordsAlignment = x - reach < area.minX ? .leading : x + reach > area.maxX ? .trailing : .center
-        layout.wordsAbove = y < screen.visibleFrame.midY
+        arrange(CGPoint(x: x, y: y), on: screen)
         panel.setFrameOrigin(NSPoint(x: x - Self.size.width / 2, y: y - Self.size.height / 2))
+    }
+
+    /// The words on the side and ends that fit for the pill centred at `centre`: below it in the screen's top half, above
+    /// it in the bottom half; centred, unless they would cross an edge, when the ends on that side line up instead.
+    private func arrange(_ centre: CGPoint, on screen: NSScreen) {
+        let area = Self.usable(screen)
+        let reach = Layout.dictationHUDTextWidth / 2
+        let alignment: HorizontalAlignment =
+            centre.x - reach < area.minX ? .leading : centre.x + reach > area.maxX ? .trailing : .center
+        let above = centre.y < screen.visibleFrame.midY
+        // Set only on a change: a drag moves the panel many times a second.
+        if layout.wordsAlignment != alignment { layout.wordsAlignment = alignment }
+        if layout.wordsAbove != above { layout.wordsAbove = above }
+    }
+
+    /// The part of `screen` the pill and its words keep inside.
+    private static func usable(_ screen: NSScreen) -> NSRect {
+        screen.visibleFrame.insetBy(dx: Layout.dictationHUDTop, dy: Layout.dictationHUDTop)
+    }
+
+    /// Re-arranges the words each time the panel moves, as the pill is dragged.
+    private func watchMoves() {
+        // Posted on the main thread, from the panel's own moves.
+        let moved: @Sendable () -> Void = { [weak self] in MainActor.assumeIsolated { self?.arrangeWhereItIs() } }
+        moveWatch = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: panel, queue: .main
+        ) { _ in moved() }
+    }
+
+    private func arrangeWhereItIs() {
+        let centre = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(centre, $0.frame, false) }) ?? panel.screen
+        else { return }
+        arrange(centre, on: screen)
     }
 
     /// Lets the pointer through everywhere but the pill, as it moves over any app or this one.

@@ -19,12 +19,12 @@ enum KeyPoster {
             // Explicit flags, so a modifier still held from the shortcut never turns ⌘V into another command.
             event.flags = flags
             event.post(tap: .cghidEventTap)
-            try? await Task.sleep(for: gap)
+            if gap > .zero { try? await Task.sleep(for: gap) }
         }
         return true
     }
 
-    /// Types `text`, one character at a time.
+    /// Types `text`, one character at a time, `gap` apart (none: as fast as the events post).
     static func type(_ text: String, gap: Duration) async {
         let source = CGEventSource(stateID: .hidSystemState)
         for character in text {
@@ -35,7 +35,7 @@ enum KeyPoster {
                 event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
                 event.post(tap: .cghidEventTap)
             }
-            try? await Task.sleep(for: gap)
+            if gap > .zero { try? await Task.sleep(for: gap) }
         }
     }
 }

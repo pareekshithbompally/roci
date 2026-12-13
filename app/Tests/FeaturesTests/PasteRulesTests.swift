@@ -27,4 +27,15 @@ import Testing
         #expect(!PasteRules.restores(read: true, clipboardUnchanged: false))
         #expect(!PasteRules.restores(read: false, clipboardUnchanged: true))
     }
+
+    // T3: only a Chromium 155 or 156 framework, in any of an app's staged versions, gets the words typed (Hex's
+    // `chromium.rs` cases); Electron's `A` and other folders never count.
+    @Test func racingChromiumIsReadFromItsFrameworkVersions() {
+        #expect(PasteRules.racesClipboard(versions: ["155.0.8059.40"]))
+        #expect(PasteRules.racesClipboard(versions: ["154.0.1.2", "156.0.8078.48"]))
+        #expect(!PasteRules.racesClipboard(versions: ["157.0.1.2"]))
+        #expect(!PasteRules.racesClipboard(versions: ["A", "Current"]))
+        #expect(!PasteRules.racesClipboard(versions: ["155.0", "155.0.1.x"]))
+        #expect(!PasteRules.racesClipboard(versions: []))
+    }
 }

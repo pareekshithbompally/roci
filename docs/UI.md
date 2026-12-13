@@ -132,7 +132,7 @@ Every changed screen is checked against this table:
 | The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
 | Reply text streaming | Words fading in at the end |
-| Live dictation words (the overlay) | The chat's glide (`TextReveal`, `RevealFade`): released on its beat, fading in; the line slides to keep the newest word at its end; revised words re-reveal from where they changed |
+| Live dictation words (the overlay) | Hex's live text plate: one line, newest word at the end, settled words full and settling ones dimmer; each word is its own view, so a new word comes in at the end and pushes the line along on `Motion.Voice.push`, never crossfaded; a revised word fades in where it stands. Changing sides fades out of one side and into the other, never across the pill |
 | The overlay dragged | The system's window drag; on release it settles inside the screen and its words line up with the near edge |
 | A status line's words changing (a reply's wait → its model, the work line's step) | Slides over with no crossfade: the old moves up and out, the new up in from below (`Rolling`, `Motion.roll`); the line never moves |
 | Indexing progress (a sent document's chip, Knowledge's Index Status) | The ring fills and the percent counts over (`numericText`); the words go once it is read |

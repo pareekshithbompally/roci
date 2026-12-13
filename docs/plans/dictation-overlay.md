@@ -109,3 +109,11 @@ No Rust change: Overlay Position is a Mac window preference, like Theme and Menu
 | Pointer check from a tracking area | Global and local mouse-moved monitors, installed only while the overlay shows, set `ignoresMouseEvents` from whether the pointer is over the pill | The panel itself ignores the mouse until then, so a tracking area in it would never fire |
 | Overlay Position beside `Appearance` | `Features/Shell/OverlayPosition.swift`, beside `MenuBarItem` | Both are Mac window preferences read by the Mac app |
 | Pane art | The new pane reuses `welcome-talk` (user's choice) | No illustration exists for it |
+
+## 9. Fixes after the first test (2026-12-13)
+
+| Seen | Cause | Fix |
+|---|---|---|
+| The words passed through the pill after a drag | One overlay whose vertical alignment flipped on `wordsAbove`, animated on the HUD's spring | One overlay per side; changing sides fades out of one and into the other |
+| Words kept to the old side while dragging | The side was decided on place and drag end only | `NSWindow.didMoveNotification` re-arranges while the panel shows; only changed values are set |
+| Doubled, ghosted text | `.motion(value: shown)` crossfaded the whole line on every change, with `RevealFade` on top | Hex's plate (`src/rune_ui/live_text.rs`): one view per word, keyed by position and text, slid on `Motion.Voice.push`; no reveal beat or fade in the HUD (chat keeps `TextReveal`) |

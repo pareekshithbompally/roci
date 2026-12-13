@@ -338,7 +338,9 @@ public final class LocalClient: BackendClient {
         }
     }
 
-    public func noteDictationUnpasted(id: String, text: String) { backend.noteDictationUnpasted(id: id, text: text) }
+    @concurrent public func noteDictationUnpasted(id: String, text: String) async {
+        await backend.noteDictationUnpasted(id: id, text: text)
+    }
 
     @concurrent public func listDictations(cursor: String?, limit: Int) async throws -> DictationPage {
         try await ClientError.mapping {

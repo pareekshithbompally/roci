@@ -102,7 +102,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func dictationLevels() -> AsyncStream<DictationLevels>
     /// A dictation made outside the app couldn't be pasted where it was spoken: the backend says so in a notice that
     /// opens it in Dictations.
-    func noteDictationUnpasted(id: String, text: String)
+    func noteDictationUnpasted(id: String, text: String) async
     /// A page of `limit` dictations after `cursor` (a page's `next`), newest first.
     func listDictations(cursor: String?, limit: Int) async throws -> DictationPage
     func deleteDictation(id: String) async throws

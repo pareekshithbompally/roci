@@ -1180,8 +1180,8 @@ impl Backend {
     }
 
     /// A dictation made outside the app couldn't be pasted where it was spoken: says so, and where its words are kept.
-    pub fn note_dictation_unpasted(&self, id: String, text: String) {
-        self.inner.note_dictation_unpasted(id, text);
+    pub async fn note_dictation_unpasted(&self, id: String, text: String) {
+        self.inner.note_dictation_unpasted(id, text).await;
     }
 
     /// A page of `limit` dictations after `cursor` (a page's `next`), newest first.

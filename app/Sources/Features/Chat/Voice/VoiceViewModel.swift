@@ -381,13 +381,15 @@ public final class VoiceViewModel {
             guard let inserter else { return false }
             Task {
                 let outcome = await inserter.insert(text, into: target)
-                if case .unpasted = outcome, let dictation {
-                    client.noteDictationUnpasted(id: dictation, text: text)
-                }
                 // A dictation started since owns the HUD now.
-                guard ending != nil, lastId == dictation else { return }
-                delivered = outcome
-                hold(outcome == .pasted ? Motion.Voice.Hold.pasted : Motion.Voice.Hold.kept)
+                if ending != nil, lastId == dictation {
+                    delivered = outcome
+                    hold(outcome == .pasted ? Motion.Voice.Hold.pasted : Motion.Voice.Hold.kept)
+                }
+                // Off the main thread: the notice asks the platform back (`CallbackThread`).
+                if case .unpasted = outcome, let dictation {
+                    await client.noteDictationUnpasted(id: dictation, text: text)
+                }
             }
             return true
         case nil:

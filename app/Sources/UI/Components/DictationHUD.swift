@@ -4,7 +4,7 @@ import SwiftUI
 /// composer's own Horizon line in miniature: drawn at its own size with its own physics, then scaled across and up
 /// (`Layout.dictationHUDLineScale`) so the waves keep their height. It narrows while the words are worked on.
 ///
-/// While a streaming model hears the words, they show in a small glass capsule under the pill. Until the microphone is
+/// While a streaming model hears the words, they show in a small glass capsule beside the pill. Until the microphone is
 /// live the line rests, dim, so speaking waits for it to wake. A dictation pasted elsewhere ends
 /// with where its words went (`Outcome`): a check, or where they're kept.
 ///
@@ -73,22 +73,26 @@ public struct DictationHUD: View {
 
     private var morph: Animation { Motion.Voice.animation(Motion.Voice.morph, reduceMotion: reduceMotion) }
 
-    /// The pill holds its place; the words hang off its chosen ends, below it or above it, the gap between.
+    /// The pill holds its place; the words hang off its chosen ends, below it or above it, the gap between. Each side has
+    /// its own overlay, so changing sides fades the words out of one and into the other, never across the pill.
     public var body: some View {
         pill
-            .overlay(alignment: Alignment(horizontal: wordsAlignment, vertical: wordsAbove ? .top : .bottom)) {
-                if isUp, showsWords {
-                    words
-                        .alignmentGuide(wordsAbove ? .top : .bottom) { words in
-                            wordsAbove
-                                ? words[.bottom] + Layout.dictationHUDTextGap : words[.top] - Layout.dictationHUDTextGap
-                        }
-                        .transition(.opacity)
-                }
-            }
+            .overlay(alignment: Alignment(horizontal: wordsAlignment, vertical: .bottom)) { hanging(above: false) }
+            .overlay(alignment: Alignment(horizontal: wordsAlignment, vertical: .top)) { hanging(above: true) }
             .animation(morph, value: showsWords)
             .animation(morph, value: wordsAlignment)
             .animation(morph, value: wordsAbove)
+    }
+
+    /// The words on one side of the pill, while that is their side.
+    @ViewBuilder private func hanging(above: Bool) -> some View {
+        if isUp, showsWords, wordsAbove == above {
+            words
+                .alignmentGuide(above ? .top : .bottom) { words in
+                    above ? words[.bottom] + Layout.dictationHUDTextGap : words[.top] - Layout.dictationHUDTextGap
+                }
+                .transition(.opacity)
+        }
     }
 
     private var pill: some View {
@@ -112,13 +116,9 @@ public struct DictationHUD: View {
         }
     }
 
-    /// The live words on one line, gliding in (`LiveWords`).
+    /// The live words on one line, pushed in from its end (`LiveWords`).
     private var words: some View {
-        LiveWords(
-            text: committed.isEmpty || tentative.isEmpty ? committed + tentative : committed + " " + tentative,
-            settled: committed.count
-        )
-        .accessibilityHidden(true)
+        LiveWords(committed: committed, tentative: tentative).accessibilityHidden(true)
     }
 
     /// The composer's line at its own size, scaled into the pill; until the microphone is live it rests, dim.
@@ -150,26 +150,43 @@ public struct DictationHUD: View {
     }
 }
 
-/// The live words on one line: released on the glide's beat (`TextReveal`), each new stretch fading in (`RevealFade`),
-/// the line sliding so the newest word stays at its end; words the model revises show again from where they changed.
-/// Settled words are full strength, those still settling dimmer. At once under Reduce Motion.
+/// The live words on one line, the way Hex's live text plate shows them (`anomalyco/hex` `src/rune_ui/live_text.rs`): the
+/// newest at the end, settled words full strength and those still settling dimmer, the start giving way at the front.
+/// Each word is its own view, so a new one comes in at the end and pushes the line along, and none is ever crossfaded;
+/// a word the model revises is a new word and fades in where it stands. At once under Reduce Motion.
 private struct LiveWords: View {
-    let text: String
-    /// How many of `text`'s characters are settled.
-    let settled: Int
-    @State private var shown = ""
-    @State private var reveal = TextReveal()
-    /// A stretch is still fading in: the drawing clock runs only then.
-    @State private var fading = false
+    let committed: String
+    let tentative: String
     @State private var overflows = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The line's room inside its capsule.
     private static let room = Layout.dictationHUDTextWidth - 2 * Spacing.medium
+    /// The newest words kept on the line: more than its room ever shows.
+    private static let kept = 40
+
+    /// A word, known by where it stands in the dictation and what it says.
+    private struct Word: Identifiable {
+        let id: String
+        let text: String
+        let settled: Bool
+    }
+
+    private var line: [Word] {
+        let firm = committed.split(whereSeparator: \.isWhitespace)
+        let all = firm + tentative.split(whereSeparator: \.isWhitespace)
+        return all.indices.suffix(Self.kept).map { index in
+            Word(id: "\(index) \(all[index])", text: String(all[index]), settled: index < firm.count)
+        }
+    }
 
     var body: some View {
-        TimelineView(.animation(paused: !fading)) { context in
-            styled.textRenderer(RevealFade(ages: reduceMotion ? [] : reveal.ages(at: context.date)))
+        let words = line
+        HStack(spacing: Spacing.xSmall) {
+            ForEach(words) { word in
+                Text(word.text)
+                    .foregroundStyle(word.settled ? Palette.primaryText : Palette.secondaryText)
+                    .transition(.opacity)
+            }
         }
         .font(Typography.callout)
         .lineLimit(1)
@@ -193,38 +210,7 @@ private struct LiveWords: View {
         .padding(.horizontal, Spacing.medium)
         .padding(.vertical, Spacing.xSmall)
         .glassEffect(.regular, in: .capsule)
-        .motion(Motion.standard, value: shown)
-        .task(id: text) { await follow() }
-    }
-
-    /// Settled words full strength, the rest dimmer.
-    private var styled: Text {
-        let firm = min(settled, shown.count)
-        return Text(
-            "\(Text(String(shown.prefix(firm))).foregroundStyle(Palette.primaryText))\(Text(String(shown.dropFirst(firm))).foregroundStyle(Palette.secondaryText))"
-        )
-    }
-
-    /// Follows `text`: what still matches stays; the rest shows on the beat, a chunk to its last whole word at a time.
-    private func follow() async {
-        let common = zip(shown, text).prefix { $0 == $1 }.count
-        if common < shown.count { shown = String(shown.prefix(common)) }
-        guard !reduceMotion else {
-            shown = text
-            return
-        }
-        while shown.count < text.count {
-            let rest = String(text.dropFirst(shown.count))
-            let take = TextReveal.wholeWords(of: rest, within: Motion.Reveal.chunkMax, complete: true)
-            guard take > 0 else { break }
-            shown += rest.prefix(take)
-            reveal.record(take, at: .now)
-            fading = true
-            try? await Task.sleep(for: .seconds(Motion.Reveal.chunkInterval))
-            if Task.isCancelled { return }
-        }
-        try? await Task.sleep(for: .seconds(Motion.Reveal.fadeDuration))
-        if !Task.isCancelled { fading = false }
+        .motion(Motion.Voice.push, value: words.map(\.id))
     }
 }
 

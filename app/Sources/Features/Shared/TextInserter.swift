@@ -60,6 +60,14 @@ public enum PasteRules {
     public static let returnTimeout: Duration = .milliseconds(500)
     public static let returnPoll: Duration = .milliseconds(10)
     public static let returnSettle: Duration = .milliseconds(50)
+    /// After a ⌘V goes, the clipboard is the paste's alone this long: the next paste waits out what is left of it before
+    /// touching the clipboard or posting keys (`src/paste/settle.rs`).
+    public static let settle: Duration = .milliseconds(100)
+    /// Typing into an app whose ⌘V can be dropped: as fast as the events post.
+    public static let burstGap: Duration = .zero
+    /// Chromium 155 and 156 can drop a ⌘V that races their own clipboard change notice, however long the paste waits
+    /// first; fixed in 157 (`src/paste/macos/chromium.rs`). Apps embedding one get the words typed.
+    static let racingChromium = 155...156
 
     /// Clients that forward keys from their own event stream.
     static let remoteClients = [
@@ -91,6 +99,19 @@ public enum PasteRules {
     public static func types(_ bundleId: String?) -> Bool {
         guard let id = bundleId?.lowercased() else { return false }
         return typingClients.contains { $0.lowercased() == id }
+    }
+
+    /// Whether an app whose embedded Chromium frameworks hold `versions` (their `Versions` folder names) can drop ⌘V.
+    /// Every version counts, so an update staged before a relaunch is covered; typing works in any version.
+    public static func racesClipboard(versions: [String]) -> Bool {
+        versions.contains { chromiumMajor($0).map(racingChromium.contains) ?? false }
+    }
+
+    /// The major of a Chromium framework version, `major.minor.build.patch`; nil for any other folder (Electron's `A`).
+    static func chromiumMajor(_ version: String) -> Int? {
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 4, let major = parts[0], !parts.contains(nil) else { return nil }
+        return major
     }
 
     /// Whether the user's clipboard comes back after a paste: only when the target read the words and nothing else
