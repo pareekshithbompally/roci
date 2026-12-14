@@ -550,6 +550,30 @@ impl Backend {
         Ok(self.inner.delete_all_memories().await?)
     }
 
+    // ── Activity and the menu bar ──
+
+    /// The live work in the order the app shows it, with its summary; `ActivityChanged` says when to read it again.
+    pub fn get_activity(&self) -> ActivityView {
+        self.inner.get_activity().into()
+    }
+
+    /// Clear Finished: done, failed and cancelled rows go.
+    pub fn clear_finished_activity(&self) {
+        let _runtime = self.runtime.enter();
+        self.inner.clear_finished_activity();
+    }
+
+    /// The menu bar item's menu as it is now (read as it opens).
+    pub async fn get_menu_model(&self) -> Result<MenuModel, ApiError> {
+        Ok(self.inner.get_menu_model().await?.into())
+    }
+
+    /// The menu bar's Record or Join & Record for the next meeting, as its reminder's buttons do.
+    pub fn record_next_meeting(&self, occurrence: String, join: bool) {
+        let _runtime = self.runtime.enter();
+        self.inner.record_next_meeting(occurrence, join);
+    }
+
     // ── Models ──
 
     /// Every curated local model and its state.

@@ -164,6 +164,17 @@ public protocol BackendClient: AnyObject, Sendable {
     /// An app path (`assets/…`) as the file on disk.
     func fileURL(path: String) -> URL
 
+    // MARK: Activity
+
+    /// The live work in order with its summary; `.activityChanged` says when to read it again.
+    func getActivity() async -> ActivityView
+    /// Clear Finished: done, failed and cancelled tasks go.
+    func clearFinishedActivity() async
+    /// The menu bar item's menu as it is now (read as it opens).
+    func getMenuBarModel() async throws -> MenuBarModel
+    /// The menu bar's Record or Join & Record for the next meeting, as its reminder's buttons do.
+    func recordNextMeeting(occurrence: String, join: Bool) async
+
     // MARK: Local models, usage, voices
 
     func listLocalModels() async throws -> [LocalModel]

@@ -29,6 +29,8 @@ final class AppSession {
     /// The system's memory-pressure warnings, while the backend runs.
     private var memoryPressure: (any DispatchSourceMemoryPressure)?
     private var dictationPanel: DictationPanel?
+    private var menuObservers: [any NSObjectProtocol] = []
+    private var windowObserver: (any NSObjectProtocol)?
 
     init(identity: AppIdentity) {
         self.identity = identity
@@ -105,7 +107,7 @@ final class AppSession {
         GlobalHotKeys.register { [weak self] command in self?.run(command) }
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--mock") {
-                state = .ready(ShellViewModel(client: MockClient.demo(), appName: identity.displayName))
+                become(ShellViewModel(client: MockClient.demo(), appName: identity.displayName))
                 return
             }
             if let folder = Self.folderArgument("--backend-temp") {
@@ -142,7 +144,7 @@ final class AppSession {
             shell.voice.showWindow = { [weak self] in self?.showWindow() }
             dictationPanel = DictationPanel(voice: shell.voice)
             watchMemoryPressure(shell)
-            state = .ready(shell)
+            become(shell)
         } catch let error as ClientError {
             state = .failed(error)
         } catch {
@@ -173,7 +175,7 @@ final class AppSession {
             setup.keychainAccount = identity.displayName + " Tests"
             do {
                 let client = try await LocalClient.start(config: setup, platform: PlatformServices())
-                state = .ready(ShellViewModel(client: client, appName: identity.displayName))
+                become(ShellViewModel(client: client, appName: identity.displayName))
             } catch let error as ClientError {
                 state = .failed(error)
             } catch {
@@ -189,6 +191,53 @@ final class AppSession {
             return URL(filePath: (arguments[index + 1] as NSString).expandingTildeInPath, directoryHint: .isDirectory)
         }
     #endif
+
+    /// The backend is up: the shell follows its events from now on, window or not, and the menu bar and window are watched.
+    private func become(_ shell: ShellViewModel) {
+        state = .ready(shell)
+        Task { await shell.start() }
+        Task { await shell.menuBar.reload() }
+        watchMenuBar(shell)
+        watchWindowClose(shell)
+    }
+
+    /// The menu bar item's menu opening and closing (any top-level menu but the app's own): it reads Rust only then.
+    private func watchMenuBar(_ shell: ShellViewModel) {
+        let center = NotificationCenter.default
+        menuObservers = [
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) {
+                [weak shell] note in
+                guard Self.isStatusMenu(note) else { return }
+                MainActor.assumeIsolated { shell?.menuBar.opened() }
+            },
+            center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) {
+                [weak shell] note in
+                guard Self.isStatusMenu(note) else { return }
+                MainActor.assumeIsolated { shell?.menuBar.closed() }
+            },
+        ]
+    }
+
+    /// A top-level menu that isn't the app's own menu bar (the menu bar item's).
+    private nonisolated static func isStatusMenu(_ note: Notification) -> Bool {
+        // Delivered on the main queue (`queue: .main`), where the menu lives.
+        nonisolated(unsafe) let menu = note.object as? NSMenu
+        return MainActor.assumeIsolated { menu.map { $0 !== NSApp.mainMenu && $0.supermenu == nil } ?? false }
+    }
+
+    /// The main window closing: the pages it showed are let go; the backend, voice, hot keys and menu bar keep running.
+    private func watchWindowClose(_ shell: ShellViewModel) {
+        windowObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { [weak shell] note in
+            // Delivered on the main queue (`queue: .main`), where the window lives.
+            nonisolated(unsafe) let window = note.object as? NSWindow
+            MainActor.assumeIsolated {
+                guard window?.identifier?.rawValue.hasPrefix(MacApp.mainWindow) == true else { return }
+                shell?.releaseMemory()
+            }
+        }
+    }
 
     /// On a memory-pressure warning (or a critical one) the shell releases what it can spare.
     private func watchMemoryPressure(_ shell: ShellViewModel) {

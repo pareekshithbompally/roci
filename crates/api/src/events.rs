@@ -32,6 +32,8 @@ pub enum ApiEvent {
     RecordingCheck { meeting_id: String, asking: Option<u8> },
     /// The Hex row's state changed (the watcher, a catch-up): read `get_hex_sync` again.
     HexSyncChanged,
+    /// The live work changed: read `get_activity` again.
+    ActivityChanged,
 }
 
 /// The API's own events, sent beside core's.

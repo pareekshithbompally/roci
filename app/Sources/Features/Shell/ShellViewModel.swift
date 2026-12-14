@@ -30,7 +30,15 @@ public final class ShellViewModel {
     public var historyPhase: ListPhase { recents.phase() }
     /// Recents page in as the sidebar scrolls.
     public var historyPaging: Paging { recents.paging() }
-    public private(set) var recorder: RecorderState = .idle
+    public private(set) var recorder: RecorderState = .idle {
+        didSet { recordingClock = Self.clock(of: recorder) }
+    }
+    /// The running recording's time as of its last read (the activity row's and the menu bar's clock).
+    public private(set) var recordingClock: MeetingDock.Clock?
+    /// The live work the sidebar's activity button shows.
+    public let activity: ActivityModel
+    /// The menu bar item's menu.
+    public let menuBar: MenuBarMenuModel
     /// A failure to show briefly (start or stop failed).
     public var notice: ClientError?
     /// A link the app couldn't follow (its meeting is gone), as the sentence to show.
@@ -79,6 +87,8 @@ public final class ShellViewModel {
             return .resuming(items, limit: limit, cursor: \.cursor)
         }
         voice = VoiceViewModel(client: client, system: system, inserter: inserter)
+        activity = ActivityModel(client: client)
+        menuBar = MenuBarMenuModel(client: client)
         dictations = DictationsViewModel(client: client)
         knowledge = KnowledgeViewModel(client: client)
         gallery = GalleryViewModel(client: client)
@@ -87,10 +97,11 @@ public final class ShellViewModel {
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 
-    /// Loads the first page and the recorder, then follows the backend's events. Call once, when the window appears.
+    /// Loads the first page and the recorder, then follows the backend's events (once; a later call only reloads).
     public func start() async {
         await reloadHistory()
         recorder = (try? await client.getRecorderState()) ?? .idle
+        await activity.reload()
         // Meetings a quit or crash stopped mid-step carry on (Rust resumes them).
         _ = try? await client.recoverMeetings()
         await readGeneral()
@@ -505,6 +516,16 @@ public final class ShellViewModel {
         } catch {}
     }
 
+    /// An activity row's button: recording and opening run here, downloads in `activity`.
+    public func run(_ action: ActivityAction, on item: ActivityItem) async {
+        switch action {
+        case .pause, .resume: await togglePause()
+        case .stop: await stopRecording(saveForLater: false)
+        case .open: open(item.kind == .import ? .knowledge : .meeting(id: item.subjectId))
+        case .cancel, .retry: await activity.run(action, on: item)
+        }
+    }
+
     // MARK: History
 
     public func rename(_ item: SessionItem, to title: String) async {
@@ -569,6 +590,7 @@ public final class ShellViewModel {
     // MARK: Events
 
     private func receive(_ event: AppEvent) async {
+        await menuBar.receive(event)
         switch event {
         case .meetingUpdated, .chatSaved, .lagged:
             await reloadHistory()
@@ -602,9 +624,16 @@ public final class ShellViewModel {
             if recorder.meetingId == nil { await startRecording(title: title) }
         case .recordingStarted, .recordingStopped, .recordingPauseChanged:
             recorder = (try? await client.getRecorderState()) ?? recorder
+        case .activityChanged:
+            await activity.reload()
         default:
             break
         }
+    }
+
+    private static func clock(of recorder: RecorderState) -> MeetingDock.Clock? {
+        guard case .recording(_, let recorded, let paused, _) = recorder else { return nil }
+        return MeetingDock.Clock(recorded: recorded, since: paused ? nil : .now)
     }
 
     static func defaultTitle(now: Date = Date()) -> String {

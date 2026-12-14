@@ -19,6 +19,14 @@ public enum Layout {
     public static let weekAllDayRow: CGFloat = 22
     public static let weekEventMinHeight: CGFloat = 18
     public static let weekEventEdge: CGFloat = 3
+    /// The menu bar item's icon (`StatusItemIcon`): its height, and the recording dot's share of it and clear ring.
+    public static let statusIconHeight: CGFloat = 18
+    public static let recordingDotRatio: CGFloat = 0.34
+    public static let recordingDotGap: CGFloat = 1.5
+    /// The activity popover (`ActivityPopover`): its width, and its rows scrolling past six of the usual height.
+    public static let activityPopoverWidth: CGFloat = 340
+    public static let activityRowHeight: CGFloat = 54
+    public static let activityListMaxHeight: CGFloat = activityRowHeight * 6
     /// An item's details popover (`DetailsPopover`): its width, and the height its text scrolls in past.
     public static let detailsPopoverWidth: CGFloat = 340
     public static let detailsTextMaxHeight: CGFloat = 220

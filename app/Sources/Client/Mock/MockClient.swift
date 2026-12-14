@@ -1096,6 +1096,29 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.localModels }
     }
 
+    public func getActivity() async -> ActivityView {
+        log()
+        let items = store.withLock { $0.activity }
+        return ActivityView(
+            items: items,
+            summary: ActivitySummary(
+                count: items.count, running: items.contains { !$0.status.isSettled },
+                failed: items.contains { $0.status == .failed }))
+    }
+
+    public func getMenuBarModel() async throws -> MenuBarModel {
+        try enter()
+        return store.withLock { $0.menuBar }
+    }
+
+    public func recordNextMeeting(occurrence: String, join: Bool) async { log() }
+
+    public func clearFinishedActivity() async {
+        log()
+        store.withLock { $0.activity.removeAll { $0.status.isSettled } }
+        send(.activityChanged)
+    }
+
     public func startModelDownload(id: String) async throws {
         try enter()
         store.withLock { state in

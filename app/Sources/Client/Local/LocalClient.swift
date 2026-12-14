@@ -535,6 +535,18 @@ public final class LocalClient: BackendClient {
 
     // MARK: Local models, usage, voices
 
+    @concurrent public func getActivity() async -> ActivityView { ActivityView(backend.getActivity()) }
+
+    @concurrent public func clearFinishedActivity() async { backend.clearFinishedActivity() }
+
+    @concurrent public func getMenuBarModel() async throws -> MenuBarModel {
+        try await ClientError.mapping { try await MenuBarModel(backend.getMenuModel()) }
+    }
+
+    @concurrent public func recordNextMeeting(occurrence: String, join: Bool) async {
+        backend.recordNextMeeting(occurrence: occurrence, join: join)
+    }
+
     @concurrent public func listLocalModels() async throws -> [LocalModel] {
         try await ClientError.mapping { try await backend.listLocalModels().map(LocalModel.init) }
     }

@@ -369,6 +369,17 @@ pub fn find_meeting(conn: &Connection, id: &MeetingId) -> Result<Option<MeetingD
     get_meeting(conn, id).map(Some)
 }
 
+/// A meeting's title and pipeline status alone (the activity list's light read); none when it is missing.
+pub fn find_meeting_status(conn: &Connection, id: &MeetingId) -> Result<Option<(String, MeetingStatus)>> {
+    Ok(conn
+        .query_row(
+            "SELECT title, status, failed_step, error, needs_setup FROM meetings WHERE id = ?1",
+            [id],
+            |row| Ok((row.get(0)?, read_status(row, 1)?)),
+        )
+        .optional()?)
+}
+
 /// Every meeting's id.
 pub fn list_meeting_ids(conn: &Connection) -> Result<Vec<MeetingId>> {
     let mut stmt = conn.prepare("SELECT id FROM meetings")?;

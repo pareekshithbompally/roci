@@ -40,7 +40,7 @@ public struct MeetingDock: View {
         }
 
         /// The time recorded by `date`: what was recorded, plus the time since it last ran on.
-        fileprivate func elapsed(at date: Date) -> TimeInterval {
+        public func elapsed(at date: Date) -> TimeInterval {
             let base = Double(recorded.components.seconds) + Double(recorded.components.attoseconds) / 1e18
             return base + (since.map { date.timeIntervalSince($0) } ?? 0)
         }
@@ -129,11 +129,9 @@ public struct MeetingDock: View {
     }
 
     private func clockText(_ clock: Clock) -> some View {
-        TimelineView(.periodic(from: .now, by: Motion.clockTick)) { context in
-            Text(ClockText.format(clock.elapsed(at: context.date)))
-                .font(Typography.figure)
-                .foregroundStyle(Palette.primaryText)
-        }
+        RecordingClockText(clock)
+            .font(Typography.figure)
+            .foregroundStyle(Palette.primaryText)
     }
 
     /// The live mic mark: `levels` while active (held still under Reduce Motion), else flat quiet bars.

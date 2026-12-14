@@ -1,0 +1,55 @@
+import Foundation
+
+/// The app's MCP server at a glance (the menu bar's dot).
+public enum HostLevel: Sendable, Hashable {
+    case unavailable, starting, available
+}
+
+/// One menu bar item: what it is and the data it shows (Rust lays the menu out; the app words it).
+public enum MenuBarEntry: Sendable, Hashable {
+    case recordMeeting
+    case pauseRecording
+    case resumeRecording
+    case stopRecording(paused: Bool)
+    case startDictation
+    case stopDictation
+    case nextMeeting(title: String, minutes: Int)
+    case joinAndRecord(occurrence: String)
+    case recordNextMeeting(occurrence: String)
+    case activity(ActivityItem)
+    case mcpServer(HostLevel)
+    case agent(name: String, title: String)
+    case manageAgents
+    case speechModel(selected: String?)
+    case speechChoice(model: ModelRef, name: String, selected: Bool)
+    case noSpeechModels
+    case manageModels
+    case newChat
+    case search
+    case recentMeetings
+    case recentMeeting(id: String, title: String)
+    case open
+    case settings
+    case updates
+    case quit
+}
+
+/// A menu row, with the items its submenu opens.
+public struct MenuBarRow: Sendable, Hashable {
+    public var item: MenuBarEntry
+    public var children: [MenuBarEntry]
+
+    public init(item: MenuBarEntry, children: [MenuBarEntry] = []) {
+        self.item = item
+        self.children = children
+    }
+}
+
+/// The menu bar item's menu, top to bottom: sections divided where they meet.
+public struct MenuBarModel: Sendable, Hashable {
+    public var sections: [[MenuBarRow]]
+
+    public init(sections: [[MenuBarRow]] = []) {
+        self.sections = sections
+    }
+}

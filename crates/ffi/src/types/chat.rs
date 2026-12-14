@@ -395,6 +395,8 @@ pub enum ApiEvent {
     RecordingCheck { meeting_id: String, asking: Option<u8> },
     /// The Hex row's state changed: read `get_hex_sync` again.
     HexSyncChanged,
+    /// The live work changed: read `get_activity` again.
+    ActivityChanged,
 }
 
 impl From<roci_api::ApiEvent> for ApiEvent {
@@ -411,6 +413,7 @@ impl From<roci_api::ApiEvent> for ApiEvent {
                 join,
             },
             Api::HexSyncChanged => Self::HexSyncChanged,
+            Api::ActivityChanged => Self::ActivityChanged,
         }
     }
 }

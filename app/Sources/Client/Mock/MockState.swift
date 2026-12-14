@@ -41,6 +41,10 @@ public struct MockState: Sendable {
     public var appleIntelligence: OnDeviceAvailability = .available
     public var engineRestartPending = false
     public var localModels: [LocalModel] = []
+    /// The live work `getActivity` returns, in order; empty unless a test or the harness sets it.
+    public var activity: [ActivityItem] = []
+    /// The menu `getMenuBarModel` returns; empty unless a test sets it.
+    public var menuBar = MenuBarModel()
     public var modelChoices: [ModelJob: ModelChoices] = [:]
     public var speechModels: [SpeechModelOption] = []
     public var mcpConfig = #"{"mcpServers":{}}"#

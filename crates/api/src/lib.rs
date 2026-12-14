@@ -2,6 +2,7 @@
 //! grouped by domain one file each, with failures as `ApiError`. Types that cross here are plain records (owned strings,
 //! numbers, lists, enums) so `crates/ffi` can export them unchanged.
 
+mod activity;
 mod approvals;
 mod calendar;
 mod call_offers;
@@ -24,6 +25,7 @@ mod mcp_settings;
 mod meeting_reminders;
 mod meetings;
 mod memories;
+mod menu_bar;
 mod models;
 mod notices;
 mod personalization;
@@ -86,6 +88,7 @@ pub use logging::start_logging;
 pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
 pub use mcp_settings::{McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
 pub use meetings::ImportInput;
+pub use menu_bar::{MenuItem, MenuModel, MenuRow};
 pub use models::LocalModelInfo;
 pub use personalization::{
     PersonalizationChange, PersonalizationProblem, PersonalizationView, TemplateView, TuningChange, TuningModelView,
@@ -111,6 +114,9 @@ pub use usage::{
 
 /// Core's types that appear in this API's signatures, so callers (the cli, ffi) need only this crate.
 pub mod types {
+    pub use roci_core::activity::{
+        ActivityAction, ActivityItem, ActivityKind, ActivityStage, ActivityStatus, ActivitySummary, ActivityView, Count,
+    };
     pub use roci_core::events::Event;
     pub use roci_core::integrations::calendar::RecordAction;
     pub use roci_core::library::assets::NewAsset;
@@ -223,8 +229,9 @@ pub(crate) struct Inner {
     pub(crate) imports: ImportQueue,
     /// The recording's notices now (its dropped sources, the in-app question), kept by the recording check.
     pub(crate) recording_notices: recording_check::NoticeState,
+    /// The live work the apps show (the activity popover, the menu bar).
+    pub(crate) activity: activity::ActivityState,
     /// Calendar meeting reminders, while there is a calendar to read: held so they run as long as the backend.
-    #[expect(dead_code, reason = "held only to keep the reminders running")]
     pub(crate) meeting_reminders: Option<Arc<meeting_reminders::MeetingReminders>>,
 }
 
@@ -384,10 +391,12 @@ impl Backend {
                 imports,
                 meeting_reminders,
                 recording_notices: recording_check::NoticeState::default(),
+                activity: activity::ActivityState::default(),
             }),
         };
         hex::follow_hex(&backend);
         recording_check::follow_recording_check(&backend);
+        activity::follow_activity(&backend);
         Ok(backend)
     }
 

@@ -31,7 +31,6 @@ struct MacApp: App {
                 .onChange(of: appearance, initial: true) { _, appearance in NSApp.appearance = appearance.appKit }
                 // Tests and snapshots run with motion held, so every screen settles (docs/adr/0025).
                 .motionStill(ProcessInfo.processInfo.arguments.contains("--still"))
-                .task { await session.start() }
                 // The app's links (`<scheme>://…`) run in the open window rather than opening another.
                 .onOpenURL { session.open($0) }
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -58,8 +57,13 @@ struct MacApp: App {
         MenuBarExtra(isInserted: $showsMenuBarItem) {
             MenuBarMenu(session: session)
         } label: {
-            // The system's record mark while recording; the app's waveform otherwise.
-            Image(systemName: session.shell?.isRecording == true ? "record.circle.fill" : "waveform")
+            // The app's mark; while recording, with the red dot the old app had.
+            let recording = session.shell?.isRecording == true
+            Image(nsImage: recording ? StatusItemIcon.recording : StatusItemIcon.idle)
+                .accessibilityLabel(
+                    recording
+                        ? String(localized: "\(session.identity.displayName), recording") : session.identity.displayName
+                )
         }
     }
 

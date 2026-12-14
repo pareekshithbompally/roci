@@ -246,7 +246,7 @@ pub(crate) fn follow_recording_check(backend: &Backend) {
 }
 
 /// Waits until `deadline`; forever without one.
-async fn sleep_until(deadline: Option<Instant>) {
+pub(crate) async fn sleep_until(deadline: Option<Instant>) {
     match deadline {
         Some(deadline) => tokio::time::sleep_until(deadline.into()).await,
         None => std::future::pending().await,

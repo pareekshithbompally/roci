@@ -14,6 +14,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
+    /// The backend, hot keys, dictation and the menu bar start with the app, not with its window.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard let session else { return }
+        Task { await session.start() }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let session else { return .terminateNow }
         let recording = session.shell?.isRecording == true

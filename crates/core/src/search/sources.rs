@@ -397,7 +397,7 @@ fn find_nearest_owners(
 }
 
 /// A related source's title and time, by kind; none when it is gone.
-fn get_source_title(conn: &Connection, kind: ItemKind, id: &str) -> Result<Option<(String, i64)>> {
+pub fn get_source_title(conn: &Connection, kind: ItemKind, id: &str) -> Result<Option<(String, i64)>> {
     let file_sql;
     let sql = match kind {
         ItemKind::Meeting => "SELECT title, created_at FROM meetings WHERE id = ?1",

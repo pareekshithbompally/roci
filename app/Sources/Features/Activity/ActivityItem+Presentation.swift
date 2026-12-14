@@ -1,0 +1,123 @@
+import Client
+import Foundation
+import UI
+
+/// How a live task reads in the popover and menu bar: its name, step, detail line and buttons; Rust decides the state.
+extension ActivityItem {
+    /// Its title, or what it is when it has none (the index).
+    public var name: String {
+        if !title.isEmpty { return title }
+        return kind == .indexing ? String(localized: "Search index") : String(localized: "Untitled")
+    }
+
+    /// The step it is at: "Transcribing", "Downloaded", "Couldn't download".
+    public var stageLabel: String {
+        switch status {
+        case .failed: failedLabel
+        case .cancelled: String(localized: "Cancelled")
+        case .complete: completeLabel
+        case .waiting: String(localized: "Waiting")
+        case .active: activeLabel
+        }
+    }
+
+    /// The detail line after the step: "2/4 · 40%", "612 MB of 1.5 GB · 41%", or why it failed.
+    public var detailParts: [String] {
+        if status == .failed { return failure.map { [$0] } ?? [] }
+        var parts: [String] = []
+        if let bytes {
+            parts.append(
+                String(
+                    localized:
+                        "\(Int64(bytes.done).formatted(.byteCount(style: .file))) of \(Int64(bytes.total).formatted(.byteCount(style: .file)))"
+                ))
+        } else if let step, kind != .indexing || step.total > 0 {
+            parts.append("\(step.done.formatted())/\(step.total.formatted())")
+        }
+        if let fraction { parts.append(fraction.formatted(.percent)) }
+        return parts
+    }
+
+    /// How far it is, for the bar; nil while not running or not measured.
+    public var fraction: Double? { percent.map { Double($0) / 100 } }
+
+    /// The row's mark.
+    public var mark: ActivityMark {
+        switch status {
+        case .failed: return .failed
+        case .complete: return .done
+        case .waiting: return .waiting
+        case .cancelled: return .done
+        case .active:
+            switch stage {
+            case .recording: return .recording
+            case .paused: return .paused
+            default: return .working
+            }
+        }
+    }
+
+    /// A button's symbol, words and tone.
+    public static func button(_ action: ActivityAction) -> (systemImage: String, help: String, tone: IconButton.Tone) {
+        switch action {
+        case .pause: ("pause.fill", String(localized: "Pause"), .neutral)
+        case .resume: ("play.fill", String(localized: "Resume"), .neutral)
+        case .stop: ("stop.fill", String(localized: "Stop"), .destructive)
+        case .cancel: ("xmark", String(localized: "Cancel"), .neutral)
+        case .retry: ("arrow.clockwise", String(localized: "Try Again"), .neutral)
+        case .open: ("arrow.up.forward.square", String(localized: "Open"), .neutral)
+        }
+    }
+
+    private var activeLabel: String {
+        switch stage {
+        case .recording: String(localized: "Recording")
+        case .paused: String(localized: "Paused")
+        case .transcribing: String(localized: "Transcribing")
+        case .summarizing: String(localized: "Summarizing")
+        case .importing: String(localized: "Importing")
+        case .downloading: String(localized: "Downloading")
+        case .indexing: String(localized: "Indexing")
+        }
+    }
+
+    private var completeLabel: String {
+        switch kind {
+        case .download: String(localized: "Downloaded")
+        case .import: String(localized: "Imported")
+        default: String(localized: "Ready")
+        }
+    }
+
+    private var failedLabel: String {
+        switch kind {
+        case .recording: String(localized: "Couldn't record")
+        case .processing:
+            stage == .summarizing ? String(localized: "Couldn't summarize") : String(localized: "Couldn't transcribe")
+        case .import: String(localized: "Couldn't import")
+        case .download: String(localized: "Couldn't download")
+        case .indexing: String(localized: "Couldn't index")
+        }
+    }
+}
+
+extension ActivitySummary {
+    /// The button's label: one task by name and percent, several by count.
+    public func label(_ items: [ActivityItem]) -> String {
+        if count == 1, let item = items.first {
+            return item.fraction.map { item.name + MenuOption.factSeparator + $0.formatted(.percent) } ?? item.name
+        }
+        return heading
+    }
+
+    /// The popover's heading, as the old tray's: "1 task", "3 tasks".
+    public var heading: String {
+        String(AttributedString(localized: "^[\(count) task](inflect: true)").characters)
+    }
+
+    /// The button's mark.
+    public var mark: ActivityMark {
+        if running { return .working }
+        return failed ? .failed : .done
+    }
+}

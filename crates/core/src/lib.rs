@@ -1,6 +1,7 @@
 //! Storage, search, knowledge, meetings, recording and local models: everything the app keeps and runs on-device.
 //! Nothing here knows about a UI; the `api` crate combines it with `ai` into the one API the apps call.
 
+pub mod activity;
 pub mod error;
 pub mod events;
 pub mod integrations;

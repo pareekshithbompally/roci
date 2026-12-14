@@ -2,9 +2,9 @@ import Client
 import SwiftUI
 import UI
 
-/// The sidebar, as the old app laid it out: the mark and Search (or Back to App in Settings) fixed at the top, the
-/// destinations and Recents (or the settings panes) scrolling between, paged as they scroll, and Settings fixed at
-/// the foot (docs/design-system.md §7). New Chat and the sidebar toggle sit in the window's toolbar above it.
+/// The sidebar, as the old app laid it out: the mark and Search (or Back to App) at the top, destinations and Recents
+/// (or the settings panes) scrolling between, and Settings with the activity button at the foot (docs/design-system.md
+/// §7). New Chat and the sidebar toggle sit in the window's toolbar above it.
 struct SidebarView: View {
     @Bindable var model: ShellViewModel
     let onRename: (SessionItem) -> Void
@@ -32,8 +32,12 @@ struct SidebarView: View {
                     destinations
                     recents
                 } footer: {
-                    button(Row(String(localized: "Settings"), systemImage: "gearshape")) { model.openSettings() }
-                        .padding(.vertical, Spacing.small)
+                    HStack(spacing: Spacing.xSmall) {
+                        button(Row(String(localized: "Settings"), systemImage: "gearshape")) { model.openSettings() }
+                        ActivityTray(shell: model)
+                    }
+                    .padding(.vertical, Spacing.small)
+                    .motion(Motion.quick, value: model.activity.items.isEmpty)
                 }
             }
         }

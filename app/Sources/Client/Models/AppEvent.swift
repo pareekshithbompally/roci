@@ -14,6 +14,8 @@ public enum AppEvent: Sendable, Hashable {
     case recordingCheck(meetingId: String, asking: Int?)
     /// The Hex row's state changed: read `getHexSync` again.
     case hexSyncChanged
+    /// The live work changed: read `getActivity` again.
+    case activityChanged
 
     case storeOpened
     case meetingUpdated(meetingId: String)

@@ -12,6 +12,7 @@ extension AppEvent {
         case .callRecordRequested(let title): self = .callRecordRequested(title: title)
         case .recordingCheck(let id, let asking): self = .recordingCheck(meetingId: id, asking: asking.map(Int.init))
         case .hexSyncChanged: self = .hexSyncChanged
+        case .activityChanged: self = .activityChanged
         }
     }
 

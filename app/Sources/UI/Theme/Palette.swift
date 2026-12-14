@@ -103,7 +103,9 @@ public enum Palette {
 
     // MARK: Status
 
-    public static let recording = role(light: Red.r600, dark: Red.r400)
+    public static let recording = Color(nsColor: appKitRecording)
+    /// Recording's red for AppKit drawing (the menu bar icon's dot).
+    static let appKitRecording = appKitRole(light: Red.r600, dark: Red.r400)
     public static let failure = recording
     /// A quiet red ground for a cancel that throws work away (the voice pill's ✕), its glyph in `failure`.
     public static let failureTint = role(
