@@ -39,7 +39,11 @@ struct ReplyView: View {
                 case .activity(let steps):
                     ActivityRun(steps: steps, liveIndex: liveIndex, isOpen: isOpen)
                 case .text(let text, let run):
-                    if let live { LiveText(live: live, run: run) } else { MarkdownView(text, highlight: spoken) }
+                    if let live {
+                        LiveText(live: live, run: run)
+                    } else {
+                        MarkdownView(text, highlight: spoken, anchor: Outline.id(turn.id, run))
+                    }
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 case .media(let files, _):

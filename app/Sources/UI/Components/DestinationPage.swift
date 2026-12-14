@@ -18,19 +18,23 @@ public struct DestinationPage<Content: View>: View {
     private let isLoading: Bool
     private let placeholder: PagePlaceholder
     private let paging: Paging?
+    private let outline: Outline
     private let content: Content
+    @State private var position = ScrollPosition(idType: String.self)
     @Environment(\.widthClass) private var widthClass
 
-    /// `failure` over the content; on a first load (`isLoading`) its `placeholder` (docs/UI.md §6); `paging` pages.
+    /// `failure` over the content, `placeholder` on a first load (docs/UI.md §6), `paging` pages, `outline` for the rail.
     public init(
         width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
-        placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, @ViewBuilder content: () -> Content
+        placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
+        @ViewBuilder content: () -> Content
     ) {
         self.width = width
         self.failure = failure
         self.isLoading = isLoading
         self.placeholder = placeholder
         self.paging = paging
+        self.outline = outline
         self.content = content()
     }
 
@@ -55,8 +59,10 @@ public struct DestinationPage<Content: View>: View {
             .padding(.top, width == .full ? Spacing.small : .zero)
             .frame(maxWidth: .infinity)
         }
+        .scrollPosition($position)
         .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})
         .scrollEdgeFade()
+        .outlineRail(outline, position: $position)
     }
 
     @ViewBuilder private var placeholderView: some View {

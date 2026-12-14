@@ -1,5 +1,5 @@
 {
-  "originHash" : "db5a4dfcca81a4e2372cf0fdcf144d438e87380946c2c2ca361493f86b42807b",
+  "originHash" : "8b55b23aa70a45ec331c8bb6ca4c4a058b2746e6361ab9eb0a5e2709d2ecdc45",
   "pins" : [
     {
       "identity" : "flyingfox",
@@ -58,9 +58,9 @@
     {
       "identity" : "swift-markdown-engine",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/werk-42/swift-markdown-engine",
+      "location" : "https://github.com/pareekshithbompally/swift-markdown-engine",
       "state" : {
-        "revision" : "8f1efce89033e202e1550a55fe9dd0a0066590d3"
+        "revision" : "1e73d11543780ade1991ac4586ef82201b37b993"
       }
     },
     {

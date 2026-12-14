@@ -38,3 +38,10 @@ The engine is macOS only; iPhone notes need their own editor later, over the sam
 Markdown has none. Chat replies keep their streaming `MarkdownView`. The Mac scheme sets `MD_PERF=0`, so Debug runs
 don't print the engine's per-keystroke timings. ⌘F in notes and documents needs a find field that drives the engine's
 find requests; it isn't built yet.
+
+## Amendment, 2026-12-14: our private fork
+The engine is now `github.com/pareekshithbompally/swift-markdown-engine` (private), forked at `8f1efce`; upstream is not
+asked to take our changes. Apache-2.0: its LICENSE is kept and each changed file says it is the Roci fork. The fork adds
+the outline events on `MarkdownEditorBus` (`outlineDidChange`, `readingHeadingDidChange`, `revealHeading`,
+`outlineRequest`) for the outline rail (docs/plans/markdown-outline.md). The release runner reads the fork with a
+read-only deploy key.

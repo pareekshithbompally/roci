@@ -5,6 +5,8 @@ import UI
 enum SharedCopy {
     static let today = String(localized: "Today")
     static let yesterday = String(localized: "Yesterday")
+    static let ask = String(localized: "Ask")
+    static func askAbout(_ subject: String) -> String { String(localized: "Ask · \(subject)") }
     static let newChat = String(localized: "New Chat")
     static let tryAgain = String(localized: "Try Again")
     static let delete = String(localized: "Delete")

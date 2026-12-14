@@ -73,26 +73,28 @@ public struct DictationHUD: View {
 
     private var morph: Animation { Motion.Voice.animation(Motion.Voice.morph, reduceMotion: reduceMotion) }
 
-    /// The pill holds its place; the words hang off its chosen ends, below it or above it, the gap between. Each side has
-    /// its own overlay, so changing sides fades the words out of one and into the other, never across the pill.
+    /// One unit: a slot above, the pill, a slot below; the words only ever sit in a slot, so never on the pill.
     public var body: some View {
-        pill
-            .overlay(alignment: Alignment(horizontal: wordsAlignment, vertical: .bottom)) { hanging(above: false) }
-            .overlay(alignment: Alignment(horizontal: wordsAlignment, vertical: .top)) { hanging(above: true) }
-            .animation(morph, value: showsWords)
-            .animation(morph, value: wordsAlignment)
-            .animation(morph, value: wordsAbove)
+        VStack(spacing: Layout.dictationHUDTextGap) {
+            slot(above: true)
+            pill
+            slot(above: false)
+        }
+        .animation(morph, value: showsWords)
+        .animation(morph, value: wordsAlignment)
+        .animation(morph, value: wordsAbove)
     }
 
-    /// The words on one side of the pill, while that is their side.
-    @ViewBuilder private func hanging(above: Bool) -> some View {
-        if isUp, showsWords, wordsAbove == above {
-            words
-                .alignmentGuide(above ? .top : .bottom) { words in
-                    above ? words[.bottom] + Layout.dictationHUDTextGap : words[.top] - Layout.dictationHUDTextGap
-                }
-                .transition(.opacity)
+    /// The words' room on one side, as tall as the pill so the pill stays centred.
+    private func slot(above: Bool) -> some View {
+        ZStack {
+            if isUp, showsWords, wordsAbove == above {
+                words
+                    .frame(width: width, alignment: Alignment(horizontal: wordsAlignment, vertical: .center))
+                    .transition(.opacity)
+            }
         }
+        .frame(height: Layout.dictationHUDHeight, alignment: above ? .bottom : .top)
     }
 
     private var pill: some View {
@@ -150,10 +152,7 @@ public struct DictationHUD: View {
     }
 }
 
-/// The live words on one line, the way Hex's live text plate shows them (`anomalyco/hex` `src/rune_ui/live_text.rs`): the
-/// newest at the end, settled words full strength and those still settling dimmer, the start giving way at the front.
-/// Each word is its own view, so a new one comes in at the end and pushes the line along, and none is ever crossfaded;
-/// a word the model revises is a new word and fades in where it stands. At once under Reduce Motion.
+/// Hex's live text plate (`src/rune_ui/live_text.rs`): one view per word, so new words push in from the end, never crossfaded.
 private struct LiveWords: View {
     let committed: String
     let tentative: String

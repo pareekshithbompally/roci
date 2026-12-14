@@ -52,7 +52,7 @@ public struct SearchList<Item: Identifiable, Row: View>: View {
     }
 }
 
-private struct PreviewItem: Identifiable {
+struct PreviewItem: Identifiable {
     let id: String
 }
 

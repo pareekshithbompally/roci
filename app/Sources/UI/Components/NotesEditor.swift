@@ -40,9 +40,9 @@ public struct NotesEditor: View {
                 .onTapGesture { isFocused = true }
         }
         .focusedSceneValue(\.notesDocument, isFocused ? document : nil)
+        .writing(document, isFocused)
         .onChange(of: text) { _, text in if text != incoming { onEdit(text) } }
         .onChange(of: incoming) { _, incoming in if incoming != text { text = incoming } }
-        .toolbar { ToolbarItem { MarkdownFormatMenu(document: document) } }
     }
 
     /// The one notes editor kept across meetings and tabs, so its undo history stays.

@@ -3,52 +3,58 @@ import Client
 import SwiftUI
 import UI
 
-/// A meeting's page (design-system §7, Meeting page): every tab in Summary's frame, notices first; the player; ＋.
-public struct MeetingView<Ask: View>: View {
+/// A meeting's page (design-system §7): every tab in Summary's frame, notices first, its dock at the bottom.
+public struct MeetingView: View {
     @Bindable var model: MeetingViewModel
     private let openSettings: (SettingsPane) -> Void
     private let onRename: (SessionItem) -> Void
     private let onDelete: (SessionItem) -> Void
     private let onAsk: () -> Void
-    private let onNewAsk: () -> Void
-    private let ask: Ask
     @State private var widthClass = WidthClass.regular
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text the save panel is writing, while it is open.
     @State private var exporting: TextFile?
+    /// The find bar is open (⌘F).
+    @State private var isFinding = false
     /// Where the live transcript is scrolled: at its newest line unless the reader scrolled up.
     @State private var livePosition = ScrollPosition(edge: .bottom)
 
-    /// `onRename` and `onDelete` are the shell's (they ask first); `onAsk` starts the meeting's chat as Ask opens,
-    /// `onNewAsk` afresh (the panel's New Chat); `ask` is its view.
+    /// `onRename` and `onDelete` are the shell's (they ask first); `onAsk` starts the meeting's chat as Ask opens.
     public init(
         model: MeetingViewModel, openSettings: @escaping (SettingsPane) -> Void,
         onRename: @escaping (SessionItem) -> Void, onDelete: @escaping (SessionItem) -> Void,
-        onAsk: @escaping () -> Void, onNewAsk: @escaping () -> Void, @ViewBuilder ask: () -> Ask
+        onAsk: @escaping () -> Void
     ) {
         self.model = model
         self.openSettings = openSettings
         self.onRename = onRename
         self.onDelete = onDelete
         self.onAsk = onAsk
-        self.onNewAsk = onNewAsk
-        self.ask = ask()
     }
 
     public var body: some View {
         // The body crossfades once per stage (docs/UI.md §6-7); the notices own their crossfade.
         tab.frame(maxWidth: .infinity, maxHeight: .infinity)
             .motion(Motion.standard, value: model.bodyStage)
-            // The bottom bar: the player (or the recording pill) and ＋ in the page column; its panels open above it.
-            .floatingPanels(
-                MeetingCopy.add, glyph: .symbol("plus"), items: panels, open: $model.panel,
-                closeLabel: MeetingCopy.close, bar: AnyView(dock)
-            ) { panel in
-                switch panel {
-                case .ask: ask
-                case .newTodo: TodoFormContent(model: model.todos)
+            // ⌘F's bar under the toolbar, over the page column only; Return or ⌘G steps to the next match, ⇧⌘G back.
+            .safeAreaInset(edge: .top, spacing: .zero) {
+                if isFinding && model.canFind {
+                    FindBar(
+                        MeetingCopy.find, query: $model.findQuery,
+                        position: model.findQuery.isEmpty
+                            ? nil : MeetingCopy.matches(model.currentMatch, of: model.matchTargets.count),
+                        onStep: model.stepMatch, onClose: closeFind
+                    )
+                    .transition(.opacity)
                 }
             }
+            .motion(Motion.quick, value: isFinding)
+            .pageDock(
+                audio: audio, actions: dockActions,
+                isAsking: Binding(get: { model.panel == .ask }, set: { model.panel = $0 ? .ask : nil }),
+                isPaneOpen: Binding(get: { model.panel != nil }, set: { model.panel = $0 ? .ask : nil }),
+                isReady: model.detail != nil
+            )
             .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
             .modifier(TodoDeleteConfirmation(model: model.todos))
             .measuresWidthClass($widthClass)
@@ -60,25 +66,40 @@ public struct MeetingView<Ask: View>: View {
                 exporting = nil
                 if case .failure = result { model.failure = MeetingCopy.actionFailed }
             }
-            // While finding, the subtitle counts the matches ("3 of 12"); Return or ⌘G steps to the next, ⇧⌘G back.
-            .navigationSubtitle(
-                model.findQuery.isEmpty || !model.canFind
-                    ? model.detail.map(MeetingCopy.subtitle) ?? ""
-                    : MeetingCopy.matches(model.currentMatch, of: model.matchTargets.count)
-            )
-            .searchable(text: $model.findQuery, placement: .toolbar, prompt: MeetingCopy.find)
-            .onSubmit(of: .search) { model.stepMatch() }
+            .navigationSubtitle(model.detail.map(MeetingCopy.subtitle) ?? "")
             .toolbar {
                 ToolbarItem(placement: .principal) { tabPicker }
-                ToolbarItem { moreMenu }
+                // The page's own actions in one group, one glass capsule.
+                ToolbarItemGroup {
+                    moreMenu
+                    if model.canFind {
+                        Button(MeetingCopy.find, systemImage: "magnifyingglass") {
+                            if isFinding { closeFind() } else { isFinding = true }
+                        }
+                        .keyboardShortcut("f")
+                        .help(MeetingCopy.find)
+                    }
+                }
             }
             .task { await model.load() }
             .onDisappear { model.playback.pause() }
     }
 
-    /// The recording pill or the player; nothing for a meeting with neither.
-    @ViewBuilder private var dock: some View {
-        if let dock = model.dock {
+    /// The dock's actions beside Ask: on the To-dos tab, New To-do (its form in the side pane).
+    private var dockActions: [PageAction] {
+        guard model.tab == .todos else { return [] }
+        return [PageAction(MeetingCopy.newTodo, systemImage: "plus") { model.panel = .newTodo }]
+    }
+
+    /// Puts the find bar away, its words with it.
+    private func closeFind() {
+        isFinding = false
+        model.findQuery = ""
+    }
+
+    /// The dock's audio: the recording pill or the player; none for a meeting with neither.
+    private var audio: MeetingDock? {
+        model.dock.map { dock in
             MeetingDock(
                 dock, model: model.speechModel.map(ModelBadge.init), onPause: { Task { await model.pauseRecording() } },
                 onResume: { Task { await model.resumeRecording() } },
@@ -159,12 +180,12 @@ public struct MeetingView<Ask: View>: View {
         let todoFailure = model.tab == .todos ? nil : model.todos.failure
         // A group, so the notices' own crossfade covers the block appearing too, and no block adds no gap.
         Group {
-            if model.failure != nil || model.notesFailure != nil || todoFailure != nil || notice != nil
+            if model.failure != nil || model.notes.failure != nil || todoFailure != nil || notice != nil
                 || !model.notices.isEmpty
             {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     if let failure = model.failure { FailureNote(failure) }
-                    if let notesFailure = model.notesFailure { FailureNote(notesFailure) }
+                    if let failure = model.notes.failure { FailureNote(failure) }
                     if let todoFailure { FailureNote(todoFailure) }
                     ForEach(model.notices) { recordingNotice($0) }
                     if let (phase, title, message) = notice {
@@ -254,9 +275,10 @@ public struct MeetingView<Ask: View>: View {
             if let detail = model.detail {
                 page {
                     NotesEditor(
-                        document: detail.id, text: model.notes, placeholder: MeetingCopy.notesPlaceholder,
-                        onEdit: model.editNotes)
+                        document: detail.id, text: model.notes.text, placeholder: MeetingCopy.notesPlaceholder,
+                        onEdit: model.notes.edit)
                 }
+                .engineOutline(document: detail.id)
             } else {
                 loading
             }
@@ -280,7 +302,7 @@ public struct MeetingView<Ask: View>: View {
     private func meetingPage(_ detail: MeetingDetail) -> some View {
         let canPlay = model.playback.duration > 0
         return ScrollViewReader { proxy in
-            DestinationPage(paging: model.turnPaging) {
+            DestinationPage(paging: model.turnPaging, outline: detail.summary.map(SummaryTab.outline) ?? Outline()) {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     notices
                     summarySections(detail, canPlay: canPlay)
@@ -364,18 +386,6 @@ public struct MeetingView<Ask: View>: View {
         }
     }
 
-    /// The ＋ menu: Ask (the meeting's chat) and New To-do (filed under the meeting); Edit reuses the to-do panel.
-    private var panels: [FloatingItem<MeetingViewModel.Panel>] {
-        [
-            FloatingItem(
-                .ask, title: MeetingCopy.ask, glyph: .mark, barTitle: MeetingCopy.askTitle(model.title),
-                barAction: PanelBarAction("plus", help: SharedCopy.newChat, action: onNewAsk)),
-            FloatingItem(
-                .newTodo, title: MeetingCopy.newTodo, glyph: .symbol("checklist"),
-                barTitle: model.todos.draft.isNew ? MeetingCopy.newTodo : MeetingCopy.editTodo),
-        ]
-    }
-
     private func noticeAction(_ phase: MeetingPhase) -> PageAction? {
         guard let action = model.noticeAction else { return nil }
         switch action {
@@ -393,7 +403,6 @@ public struct MeetingView<Ask: View>: View {
     Page(title: "Weekly standup") {
         MeetingView(
             model: MeetingViewModel(client: MockClient.demo(), id: "meeting-standup"), openSettings: { _ in },
-            onRename: { _ in }, onDelete: { _ in }, onAsk: {}, onNewAsk: {}
-        ) { EmptyView() }
+            onRename: { _ in }, onDelete: { _ in }, onAsk: {})
     }
 }

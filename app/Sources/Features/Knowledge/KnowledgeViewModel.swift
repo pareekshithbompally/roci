@@ -33,6 +33,8 @@ public final class KnowledgeViewModel {
     private var listening: Task<Void, Never>?
     /// Files opened that the loaded list doesn't hold (on a later page), by path.
     private var opened: [String: KnowledgeFile] = [:]
+    /// Markdown files opened to write in, by path: each read once, then ahead of Rust's copy until it saves.
+    private var texts: [String: PendingText] = [:]
 
     public init(client: any BackendClient) {
         self.client = client
@@ -119,6 +121,26 @@ public final class KnowledgeViewModel {
     }
 
     public func fileURL(_ path: String) -> URL { client.fileURL(path: path) }
+
+    /// The Markdown file at `path` as it is being written; nil until `readText` has read it.
+    public func text(path: String) -> PendingText? { texts[path] }
+
+    /// Reads the Markdown file at `path` as it is now, unless edits made here are still saving.
+    public func readText(path: String) async {
+        let words = await DocumentView.text(of: fileURL(path))
+        if let text = texts[path] {
+            text.received(words)
+        } else {
+            texts[path] = PendingText(words, failureNote: KnowledgeCopy.notSaved) { [client] text in
+                try await client.saveKnowledgeText(path: path, text: text)
+            }
+        }
+    }
+
+    /// Writes what is still on its way: every file's words not saved yet.
+    public func finishWrites() async {
+        for text in texts.values { await text.flush() }
+    }
 
     /// Loads the first page, then follows the index: a file added reads the first page again; a file read (or not)
     /// reads that row again in place.

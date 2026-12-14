@@ -249,6 +249,11 @@ impl Backend {
         self.record_file(path, meta, true).await
     }
 
+    /// Saves `text` as the kept text file at `path` (edited in Knowledge); it is indexed again.
+    pub async fn save_knowledge_text(&self, path: String, text: String) -> ApiResult<()> {
+        Ok(library::save_file_text(self.store(), path, text).await?)
+    }
+
     /// An app path (`assets/…`, as the backend gave it) as the file on disk, for a viewer that opens it.
     pub fn resolve_file(&self, path: String) -> String {
         self.store().paths().app_data.join(path).display().to_string()

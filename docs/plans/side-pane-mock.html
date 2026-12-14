@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roci: page toolbar, dock and side pane (mock)</title>
+<style>
+  :root { --page:#fbfaf8; --side:#f2f1ee; --chrome:#e9e7e3; --text:#1d1d1f; --text2:#6e6e73; --text3:#a1a1a6;
+    --line:rgba(0,0,0,.09); --glass:rgba(255,255,255,.76); --glassLine:rgba(0,0,0,.10); --fill:rgba(0,0,0,.06);
+    --copper:#b8693d; --shadow:0 10px 30px rgba(0,0,0,.14); }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; font:13px -apple-system,BlinkMacSystemFont,sans-serif; color:var(--text); background:var(--chrome); }
+  h1 { font-size:20px; margin:0 0 6px; } .note { color:var(--text2); max-width:900px; line-height:1.5; margin:0 0 12px; }
+  .controls { display:flex; gap:18px; margin:12px 0 16px; flex-wrap:wrap; }
+  .controls label { display:block; color:var(--text3); font-size:11px; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
+  .seg { display:inline-flex; background:var(--fill); border-radius:8px; padding:2px; }
+  .seg button { border:0; background:none; font:inherit; color:var(--text2); padding:5px 11px; border-radius:6px; cursor:pointer; }
+  .seg button.on { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.14); }
+
+  .win { display:flex; height:560px; max-width:1240px; border-radius:12px; overflow:hidden; border:1px solid var(--line);
+    box-shadow:0 2px 16px rgba(0,0,0,.10); background:var(--page); }
+  .sidebar { width:220px; background:var(--side); border-right:1px solid var(--line); flex:none; }
+  .sbar { height:52px; display:flex; align-items:center; gap:8px; padding:0 12px; }
+  .dots { display:flex; gap:7px; } .dots i { width:11px; height:11px; border-radius:50%; background:var(--text3); opacity:.5; }
+  .sbar .group { margin-left:auto; display:flex; gap:2px; }
+  .srow { padding:6px 16px; color:var(--text); } .srow.on { background:var(--fill); border-radius:6px; margin:0 8px; padding:6px 8px; }
+  .main { flex:1; min-width:0; display:flex; flex-direction:column; position:relative; }
+  .bar { height:52px; display:flex; align-items:center; gap:6px; padding:0 10px 0 12px; border-bottom:1px solid var(--line); flex:none; }
+  .title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { color:var(--text2); font-size:11px; }
+  .tabs { margin:0 auto; display:flex; background:var(--fill); border-radius:7px; padding:2px; }
+  .tabs b { font-weight:500; padding:3px 10px; border-radius:5px; color:var(--text2); }
+  .tabs b.on { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.12); }
+  .spacer { flex:1; }
+  .tb { width:30px; height:30px; border-radius:7px; display:grid; place-items:center; color:var(--text2); cursor:pointer; flex:none; }
+  .tb:hover { background:var(--fill); } .tb.on { background:var(--fill); color:var(--text); }
+  .tbsep { width:1px; height:18px; background:var(--line); margin:0 4px; }
+  .findbar { height:40px; display:flex; align-items:center; gap:8px; padding:0 14px; border-bottom:1px solid var(--line); background:var(--page); }
+  .findbar .field { flex:1; max-width:420px; height:26px; border-radius:7px; background:var(--fill); display:flex; align-items:center; padding:0 8px; color:var(--text3); gap:6px; }
+  .findbar .count { color:var(--text2); font-size:12px; }
+  .body { flex:1; overflow:hidden; position:relative; }
+  .col { max-width:540px; margin:0 auto; padding:26px 20px; line-height:1.6; font-size:14px; }
+  .col h4 { font-size:19px; margin:0 0 8px; } .col h5 { font-size:15px; margin:14px 0 4px; }
+  .rail { position:absolute; left:14px; top:40%; display:flex; flex-direction:column; gap:5px; }
+  .rail i { display:block; height:2px; border-radius:1px; background:var(--text3); width:16px; } .rail i.s { width:12px; } .rail i.on { background:var(--text); }
+  .dock { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:2px; padding:5px;
+    border-radius:999px; background:var(--glass); backdrop-filter:blur(20px); border:1px solid var(--glassLine); box-shadow:var(--shadow); white-space:nowrap; }
+  .dbtn { height:30px; padding:0 9px; border-radius:999px; display:inline-flex; align-items:center; gap:5px; color:var(--text); }
+  .dbtn.ask { background:var(--fill); font-weight:500; padding:0 12px 0 10px; } .dbtn.ask.on { background:var(--copper); color:#fff; }
+  .dsep { width:1px; height:18px; background:var(--line); margin:0 4px; }
+  .track { width:160px; height:4px; border-radius:2px; background:var(--fill); position:relative; margin:0 8px; }
+  .track::before { content:""; position:absolute; inset:0 60% 0 0; background:var(--text2); border-radius:2px; }
+  .time { color:var(--text2); font-size:12px; font-variant-numeric:tabular-nums; }
+
+  .pane { width:0; overflow:hidden; flex:none; border-left:1px solid var(--line); display:flex; flex-direction:column; background:var(--page);
+    transition:width .28s cubic-bezier(.2,.9,.25,1); }
+  .pane.open { width:380px; }
+  .still .pane { transition:none; }
+  .pbar { height:52px; display:flex; align-items:center; gap:2px; padding:0 8px 0 16px; border-bottom:1px solid var(--line); flex:none; min-width:380px; }
+  .ptitle { flex:1; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pbody { flex:1; padding:16px; min-width:380px; line-height:1.5; }
+  .q { background:var(--fill); border-radius:12px; padding:8px 12px; margin:0 0 12px auto; width:fit-content; max-width:85%; }
+  .compose { margin:12px; min-width:356px; border:1px solid var(--glassLine); border-radius:14px; padding:10px 12px; color:var(--text3); }
+  .callout { position:absolute; background:#fffbe6; border:1px solid #e6d58a; color:#5c4b00; font-size:11px; padding:3px 6px; border-radius:5px; white-space:nowrap; z-index:5; }
+  svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .legend { max-width:1240px; margin-top:14px; display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:10px; }
+  .legend div { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; color:var(--text2); line-height:1.45; }
+  .legend b { color:var(--text); display:block; margin-bottom:2px; }
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="paneicon" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M12.5 4v12"/></symbol>
+  <symbol id="side" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M7.5 4v12"/></symbol>
+  <symbol id="compose" viewBox="0 0 20 20"><path d="M10 4H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-5"/><path d="m14 3 3 3-7 7H7v-3z"/></symbol>
+  <symbol id="rec" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/></symbol>
+  <symbol id="x" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+  <symbol id="find" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/></symbol>
+  <symbol id="more" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15.5" cy="10" r=".9"/></symbol>
+  <symbol id="back" viewBox="0 0 20 20"><path d="m12 4-6 6 6 6"/></symbol>
+  <symbol id="open" viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M8 12l5-5M9 7h4v4"/></symbol>
+  <symbol id="folder" viewBox="0 0 20 20"><path d="M3 6a2 2 0 0 1 2-2h3l2 2h5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="trash" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></symbol>
+  <symbol id="mark" viewBox="0 0 20 20"><path d="M10 2.5 12 8l5.5 2-5.5 2-2 5.5L8 12l-5.5-2L8 8z"/></symbol>
+  <symbol id="play" viewBox="0 0 20 20"><path d="M6 4v12l10-6z" fill="currentColor"/></symbol>
+</svg>
+
+<h1>Page toolbar, dock and side pane</h1>
+<p class="note">Modelled on the Claude app. <b>Three places, each with one job:</b> the sidebar's toolbar holds only the
+sidebar's things. The page's toolbar holds the page's things and ends with the pane button. The pane's top row holds the
+pane's title, New Chat and ✕. The dock stays at the bottom of the page column. Click the pane button, Ask, ✕, and the
+meeting's find button.</p>
+
+<div class="controls">
+  <div><label>Page</label><span class="seg" id="page"><button data-v="doc" class="on">Knowledge file</button><button data-v="meeting">Meeting</button></span></div>
+  <div><label>Find (meeting)</label><span class="seg" id="findmode"><button data-v="a" class="on">(a) find bar under the toolbar</button><button data-v="b">(b) macOS search field</button></span></div>
+</div>
+
+<div class="win still" id="win">
+  <div class="sidebar">
+    <div class="sbar"><span class="dots"><i></i><i></i><i></i></span><span class="group">
+      <span class="tb"><svg><use href="#compose"/></svg></span><span class="tb"><svg><use href="#rec"/></svg></span><span class="tb"><svg><use href="#side"/></svg></span></span></div>
+    <div class="srow">Search</div><div class="srow">To-dos</div><div class="srow">Upcoming</div>
+    <div class="srow" id="sKnow">Knowledge</div><div class="srow">Gallery</div><div class="srow">Dictations</div>
+    <div class="srow" style="color:var(--text3);font-size:11px;margin-top:10px">RECENTS</div>
+    <div class="srow">Transformer attention</div><div class="srow" id="sMeet">Weekly standup</div>
+  </div>
+  <div class="main">
+    <div class="bar" id="bar"></div>
+    <div id="findslot"></div>
+    <div class="body">
+      <div class="rail"><i class="on"></i><i class="s"></i><i class="s"></i><i></i><i class="s"></i><i></i></div>
+      <div class="col" id="col"></div>
+      <div class="dock" id="dock"></div>
+    </div>
+  </div>
+  <div class="pane" id="pane">
+    <div class="pbar"><span class="ptitle" id="ptitle"></span>
+      <span class="tb" title="New Chat"><svg><use href="#compose"/></svg></span>
+      <span class="tb" title="Close" id="pclose"><svg><use href="#x"/></svg></span></div>
+    <div class="pbody" id="pbody"></div>
+    <div class="compose" id="pcompose"></div>
+  </div>
+</div>
+
+<div class="legend">
+  <div><b>Sidebar toolbar</b>New Chat, Record, hide sidebar. Nothing from the page or the pane ever lands here.</div>
+  <div><b>Page toolbar</b>Back and title, the page's own actions (open, folder, delete; or tabs and ⋯), then the pane button last, always in the same spot.</div>
+  <div><b>Pane top row</b>Full height, its own row level with the toolbar: the chat's title, New Chat, ✕. The pane button in the page toolbar shows it's open.</div>
+  <div><b>Find on a meeting</b>(a) a find button in the page toolbar opens a find bar under it, in the page column only (Safari, Notes). (b) macOS's own search field, which sits at the window's right edge, so over the pane when it's open.</div>
+</div>
+
+<script>
+const I = n => `<svg><use href="#${n}"/></svg>`;
+const S = { page:'doc', open:false, find:false, findmode:'a' };
+function render() {
+  const doc = S.page === 'doc';
+  document.getElementById('sKnow').className = 'srow' + (doc ? ' on' : '');
+  document.getElementById('sMeet').className = 'srow' + (doc ? '' : ' on');
+  const toggle = `<span class="tb ${S.open?'on':''}" id="toggle" title="${S.open?'Hide':'Show'} Side Pane">${I('paneicon')}</span>`;
+  let bar;
+  if (doc) {
+    bar = `<span class="tb">${I('back')}</span><span class="title">8.1 What sound is.md</span><span class="spacer"></span>
+      <span class="tb">${I('open')}</span><span class="tb">${I('folder')}</span><span class="tb" style="color:#d33">${I('trash')}</span><span class="tbsep"></span>${toggle}`;
+  } else {
+    const search = S.findmode === 'b'
+      ? (S.open ? '' : `<span class="tb">${I('find')}</span>`)
+      : `<span class="tb ${S.find?'on':''}" id="findbtn" title="Find">${I('find')}</span>`;
+    bar = `<div><div class="title">Weekly standup</div><div class="sub">Mon, 14 Dec · 30 min</div></div>
+      <span class="tabs"><b class="on">Meeting</b><b>Notes</b><b>To-dos</b></span>
+      <span class="tb">${I('more')}</span>${search}<span class="tbsep"></span>${toggle}`;
+  }
+  document.getElementById('bar').innerHTML = bar;
+  document.getElementById('findslot').innerHTML = (!doc && S.findmode === 'a' && S.find)
+    ? `<div class="findbar"><span class="field">${I('find')} Find in meeting</span><span class="count">3 of 12</span><span class="tb">‹</span><span class="tb">›</span><span class="tb" id="findclose">${I('x')}</span></div>` : '';
+  document.getElementById('col').innerHTML = doc
+    ? '<h4>What sound is</h4>Sound is a pressure wave moving through air. A microphone turns that wave into a voltage, and a converter measures the voltage thousands of times a second.<h5>Sampling</h5>Each measurement is a sample; 16,000 a second is enough for speech.<h5>Loudness</h5>The size of the wave is how loud it is.'
+    : '<h4>Overview</h4>The team agreed to move the BAA ahead of pricing; meters go to Harbor on Thursday.<h5>Decisions</h5>BAA first, pricing review next sprint.<h5>Transcript</h5><b>You</b> 0:12 — Shall we start with the BAA?';
+  const ask = `<span class="dbtn ask ${S.open?'on':''}" id="ask">${I('mark')}Ask</span>`;
+  document.getElementById('dock').innerHTML = doc ? ask
+    : `<span class="dbtn">${I('play')}</span><span class="time">4:12</span><span class="track"></span><span class="time">−7:28</span><span class="dsep"></span>${ask}`;
+  const pane = document.getElementById('pane');
+  pane.classList.toggle('open', S.open);
+  document.getElementById('ptitle').textContent = doc ? 'Sampling and loudness' : 'Ask · Weekly standup';
+  document.getElementById('pbody').innerHTML = `<div class="q">${doc ? 'Why 16,000 samples a second?' : 'What did legal want?'}</div>(The reply, in the one chat view.)`;
+  document.getElementById('pcompose').textContent = doc ? 'Ask about this file' : 'Ask about this meeting';
+  wire();
+}
+function wire() {
+  const t = id => document.getElementById(id);
+  t('toggle').onclick = () => { S.open = !S.open; render(); };
+  t('ask').onclick = () => { S.open = !S.open; render(); };
+  t('pclose').onclick = () => { S.open = false; render(); };
+  if (t('findbtn')) t('findbtn').onclick = () => { S.find = !S.find; render(); };
+  if (t('findclose')) t('findclose').onclick = () => { S.find = false; render(); };
+  const pbar = document.querySelector('.pbar');
+  pbar.querySelectorAll('.extra').forEach(e => e.remove());
+  if (S.page === 'meeting' && S.findmode === 'b' && S.open) {
+    const s = document.createElement('span'); s.className = 'tb extra'; s.title = 'Search (macOS places it here)'; s.innerHTML = I('find');
+    pbar.appendChild(s);
+  }
+}
+for (const id of ['page','findmode']) document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+  document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', x === b));
+  S[id === 'page' ? 'page' : 'findmode'] = b.dataset.v; S.find = false; render();
+});
+// A state from the address (#meeting,open,b,find) so each view can be opened directly.
+for (const part of location.hash.slice(1).split(',')) {
+  if (part === 'meeting') S.page = 'meeting';
+  if (part === 'open') S.open = true;
+  if (part === 'find') S.find = true;
+  if (part === 'b') S.findmode = 'b';
+}
+for (const [id, v] of [['page', S.page], ['findmode', S.findmode]])
+  document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+render();
+// Slides only once a person clicks; a page opened with the pane open shows it at once.
+requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('win').classList.remove('still')));
+</script>
+</body>
+</html>

@@ -189,6 +189,7 @@ public struct ChatView: View {
                     Group {
                         if turn.isUser {
                             QuestionView(turn: turn, fileStates: model.fileStates, fileProgress: model.fileProgress)
+                                .outlineAnchor(turn.id, identified: true)
                                 .onGeometryChange(for: CGFloat.self) {
                                     $0.size.height
                                 } action: { height in
@@ -227,6 +228,26 @@ public struct ChatView: View {
             }
         }
         .followsEnd($position)
+        .outlineRail(outline, position: $position)
+    }
+
+    /// The conversation's outline: each question, its reply's headings under it once the reply has finished.
+    private var outline: Outline {
+        Outline(
+            model.turns.flatMap { turn -> [Outline.Heading] in
+                if turn.isUser {
+                    let title = turn.text.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces)
+                    guard let title, !title.isEmpty else { return [] }
+                    return [Outline.Heading(id: turn.id, level: 1, title: title)]
+                }
+                guard !turn.isStreaming else { return [] }
+                return turn.segments(showingTools: showToolActivity).flatMap { segment -> [Outline.Heading] in
+                    guard case .text(let text, let run) = segment else { return [] }
+                    return MarkdownView.outline(of: text, anchor: Outline.id(turn.id, run)).map {
+                        Outline.Heading(id: $0.id, level: $0.level + 1, title: $0.title)
+                    }
+                }
+            })
     }
 
     private func reply(_ turn: ChatTurn) -> some View {

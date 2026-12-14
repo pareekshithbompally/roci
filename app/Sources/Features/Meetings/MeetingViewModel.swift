@@ -11,7 +11,7 @@ public final class MeetingViewModel {
         case meeting, notes, todos
     }
 
-    /// The corner panel the ＋ menu opens.
+    /// The side pane's panel: Ask (the dock's toggle), or the to-do form (⋯'s New To-do, a row's Edit).
     public enum Panel: Hashable, Sendable {
         case ask, newTodo
     }
@@ -63,14 +63,8 @@ public final class MeetingViewModel {
     /// Transcription's n of total, while it runs.
     public private(set) var progress: (current: Int, total: Int)?
     public var failure: String?
-    /// The notes as written on this page, ahead of Rust's copy (`savedNotes`) until they save.
-    public private(set) var notes = ""
-    private var savedNotes = ""
-    /// The pause after the last edit, then the save chain, each save after the one before.
-    private var notesPause: Task<Void, Never>?
-    private var notesSave: Task<Void, Never>?
-    /// Why the notes last failed to save, until they do.
-    public private(set) var notesFailure: String?
+    /// The notes as written on this page, ahead of Rust's copy until they save.
+    public let notes: PendingText
     public let todos: TodosViewModel
     public let playback = AudioPlayback()
     /// While this meeting records: the time recorded as of `since`, when it last ran on (nil while paused).
@@ -91,7 +85,7 @@ public final class MeetingViewModel {
     private var askingMinutes: Int?
     /// Settings › General transcribes only when asked: a recording that isn't live waits for Transcribe.
     private var transcribesManually = false
-    /// The meeting's chat is open in the corner panel.
+    /// The meeting’s chat is open in the side pane.
     private var isAsking = false
     private var listening: Task<Void, Never>?
 
@@ -99,7 +93,10 @@ public final class MeetingViewModel {
         self.client = client
         self.id = id
         todos = TodosViewModel(client: client, meetingId: id)
-        // The to-do form and Ask share the corner: opening the form (New To-do, a row's Edit) puts Ask away.
+        notes = PendingText(failureNote: MeetingCopy.notesNotSaved) { text in
+            try await client.saveMeetingNotes(meetingId: id, text: text)
+        }
+        // The to-do form and Ask share the side pane: opening the form (New To-do, a row's Edit) puts Ask away.
         todos.onFormOpen = { [weak self] in self?.isAsking = false }
     }
 
@@ -108,7 +105,7 @@ public final class MeetingViewModel {
         return title
     }
 
-    /// The open corner panel: Ask, or the to-do form (New To-do, or a row's Edit).
+    /// The open side pane: Ask, or the to-do form (New To-do, or a row's Edit).
     public var panel: Panel? {
         get { isAsking ? .ask : todos.isFormOpen ? .newTodo : nil }
         set {
@@ -246,11 +243,7 @@ public final class MeetingViewModel {
             turns = detail.turnCount == turnCount ? detail.turns + turns.dropFirst(detail.turns.count) : detail.turns
             turnCount = detail.turnCount
             turnsFailed = false
-            // Notes with no edit on its way take Rust's copy, which may have changed elsewhere.
-            if notes == savedNotes {
-                notes = detail.notes.text
-                savedNotes = notes
-            }
+            notes.received(detail.notes.text)
             if failure == MeetingCopy.loadFailed { failure = nil }
             if detail.phase != .transcribing { progress = nil }
             // A file still being written isn't played: after Stop it is new to the player, so it loads whole.
@@ -311,9 +304,6 @@ public final class MeetingViewModel {
         playback.pause()
         todos.stop()
     }
-
-    /// Whether notes written here haven't reached Rust yet.
-    var hasUnsavedNotes: Bool { notes != savedNotes }
 
     /// Stops the step that runs; what was saved stays, and the notice offers it again.
     public func cancel() {
@@ -436,40 +426,6 @@ public final class MeetingViewModel {
     /// Runs the meeting on from Rust's next step (Re-transcribe too, from a ready meeting); says why it didn't run.
     public func run() async {
         await attempt { self.report(try await self.client.runMeeting(id: self.id)) }
-    }
-
-    /// Takes an edit to the notes; they save once writing pauses.
-    public func editNotes(_ text: String) {
-        notes = text
-        notesPause?.cancel()
-        notesPause = Task {
-            try? await Task.sleep(for: Motion.saveDebounce)
-            if !Task.isCancelled { await saveNotes() }
-        }
-    }
-
-    /// Saves the notes now if Rust doesn't have them yet, after any save on its way; a failed one is tried again.
-    public func saveNotes() async {
-        notesPause?.cancel()
-        let previous = notesSave
-        let save = Task {
-            await previous?.value
-            await writeNotes()
-        }
-        notesSave = save
-        await save.value
-    }
-
-    private func writeNotes() async {
-        let text = notes
-        guard text != savedNotes else { return }
-        do {
-            try await client.saveMeetingNotes(meetingId: id, text: text)
-            savedNotes = text
-            notesFailure = nil
-        } catch {
-            notesFailure = MeetingCopy.notesNotSaved
-        }
     }
 
     /// Plays the recording from a transcript turn.

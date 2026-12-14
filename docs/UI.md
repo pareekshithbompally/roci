@@ -49,11 +49,14 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 - **Page column:** item pages centre in `Layout.pageColumn`; list screens use the full width with the page gutter;
   grids use `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
 - **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
+- **Toolbar groups:** a toolbar's own actions are one `ToolbarItemGroup`, so they share one glass capsule with no gap
+  (the sidebar's New Chat and Record, a page's ⋯ and 🔍, the side pane's New Chat and ✕). Only the side pane's toggle is
+  set apart (`ToolbarSpacer(.fixed)`), and the system search field is always its own capsule.
 - **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
   page's actions in its ⋯ menu.
-- **Create** is the floating button opening a corner panel, never a header button. On a page with a bottom bar (a
-  meeting's player or recording pill), the bar sits centred in the page column and the button in the page's
-  bottom-right corner on the bar's line; its panels open above it (`floatingPanels(bar:)`). It never covers the bar.
+- **Create** on a list page is the floating button opening a corner panel, never a header button. A document page (a
+  Knowledge file, a meeting) has no floating button: its one bottom bar is its dock (`pageDock`), and its panels (Ask,
+  a meeting's to-do form) split from the window's right edge; its other actions sit in its toolbar ⋯ menu.
 - **Narrow widths:** text wraps rather than clips; a line with an action moves the action under it when the line
   doesn't fit (`ViewThatFits`, as `FailureNote` does).
 

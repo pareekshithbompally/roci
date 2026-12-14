@@ -26,14 +26,9 @@ enum MeetingCopy {
         open == 0 ? String(localized: "To-dos") : String(localized: "To-dos (\(open))")
     }
 
-    /// The ＋ menu.
-    static let add = String(localized: "Add")
-    static let ask = String(localized: "Ask About This Meeting")
+    /// Ask and the to-do form.
     static let askPlaceholder = String(localized: "Ask about this meeting…")
-    static func askTitle(_ title: String) -> String { String(localized: "Ask · \(title)") }
     static let newTodo = String(localized: "New To-do")
-    static let editTodo = String(localized: "Edit To-do")
-    static let close = String(localized: "Close")
     static func allTodos(_ count: Int) -> String { String(localized: "All \(count) To-dos") }
 
     /// The ⋯ menu.

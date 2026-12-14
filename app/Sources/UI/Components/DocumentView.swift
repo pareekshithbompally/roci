@@ -20,10 +20,20 @@ public struct DocumentView: View {
         if mediaType == "application/pdf" {
             PDFReader(url: url, page: page)
         } else if isText {
-            TextReader(url: url, isMarkdown: mediaType == "text/markdown" || url.pathExtension.lowercased() == "md")
+            TextReader(url: url, isMarkdown: Self.isMarkdown(url: url, mediaType: mediaType))
         } else {
             QuickLookReader(url: url)
         }
+    }
+
+    /// Whether the file is Markdown: by its media type, or its extension when that is generic.
+    public static func isMarkdown(url: URL, mediaType: String) -> Bool {
+        mediaType == "text/markdown" || url.pathExtension.lowercased() == "md"
+    }
+
+    /// The text file's words, read off the main actor; empty when it can't be read.
+    @concurrent public static func text(of url: URL) async -> String {
+        (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     }
 }
 
@@ -58,13 +68,14 @@ private struct PDFReader: NSViewRepresentable {
 private struct TextReader: View {
     let url: URL
     let isMarkdown: Bool
-    @State private var text = ""
+    /// Nil until read, so the reader never shows an empty file first.
+    @State private var text: String?
 
     var body: some View {
         Group {
-            if isMarkdown {
-                MarkdownReader(text)
-            } else {
+            if let text, isMarkdown {
+                MarkdownReader(text, document: url.path)
+            } else if let text {
                 ScrollView {
                     Text(text).font(Typography.code).textSelection(.enabled)
                         .frame(maxWidth: Layout.pageColumn, alignment: .leading)
@@ -72,14 +83,11 @@ private struct TextReader: View {
                         .frame(maxWidth: .infinity)
                 }
                 .scrollEdgeFade()
+            } else {
+                Color.clear
             }
         }
-        .task(id: url) { text = await Self.read(url) }
-    }
-
-    /// The file's text, read off the main actor.
-    @concurrent private static func read(_ url: URL) async -> String {
-        (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        .task(id: url) { text = await DocumentView.text(of: url) }
     }
 }
 

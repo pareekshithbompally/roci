@@ -12,13 +12,13 @@ import MarkdownEngineLatex
         configuration(isEditable: true, heightBehavior: .fitsContent, bus: bus(for: document))
     }
 
-    /// A Markdown document read: its own scroll at the window's edge, the text in the page column, every mark hidden.
-    static let reading: MarkdownEditorConfiguration = {
-        var reading = configuration(isEditable: false, heightBehavior: .scrolls, bus: .default)
+    /// Markdown `document` read: its own scroll at the window's edge, the text in the page column, every mark hidden.
+    static func reading(_ document: String) -> MarkdownEditorConfiguration {
+        var reading = configuration(isEditable: false, heightBehavior: .scrolls, bus: outlineBus(for: document))
         reading.readingWidth = Layout.pageColumn
         reading.textInsets = TextInsets(horizontal: Layout.sectionGap, vertical: Layout.sectionGap)
         return reading
-    }()
+    }
 
     private static func configuration(
         isEditable: Bool, heightBehavior: MarkdownEditorConfiguration.HeightBehavior, bus: MarkdownEditorBus
@@ -91,8 +91,28 @@ import MarkdownEngineLatex
         Notification.Name("roci.markdown.\(request.rawValue).\(document)")
     }
 
-    private static func bus(for document: String) -> MarkdownEditorBus {
+    /// The outline's events for one document: its headings, the one being read, a heading to bring up, a request.
+    struct OutlineNames {
+        let headings, reading, reveal, request: Notification.Name
+
+        init(_ document: String) {
+            let name = { (event: String) in Notification.Name("roci.markdown.outline.\(event).\(document)") }
+            (headings, reading, reveal, request) = (name("headings"), name("reading"), name("reveal"), name("request"))
+        }
+    }
+
+    private static func outlineBus(for document: String) -> MarkdownEditorBus {
+        let names = OutlineNames(document)
         var bus = MarkdownEditorBus.default
+        bus.outlineDidChange = names.headings
+        bus.readingHeadingDidChange = names.reading
+        bus.revealHeading = names.reveal
+        bus.outlineRequest = names.request
+        return bus
+    }
+
+    private static func bus(for document: String) -> MarkdownEditorBus {
+        var bus = outlineBus(for: document)
         bus.applyBoldRequest = name(.bold, document)
         bus.applyItalicRequest = name(.italic, document)
         bus.applyStrikethroughRequest = name(.strikethrough, document)

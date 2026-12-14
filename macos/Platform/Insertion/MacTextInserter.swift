@@ -16,8 +16,7 @@ final class MacTextInserter: TextInserter {
     private var pending: (original: DictationPasteboard.Snapshot, written: Int)?
     /// How often the wait for the target's read checks.
     private static let readPoll: Duration = .milliseconds(20)
-    /// The paste before this one: each waits for it to finish, so two never share the clipboard (Hex's one output
-    /// worker, `src/parakeet.rs`).
+    /// The paste before this one: pastes go one at a time, as through Hex's output worker.
     private var queue: Task<Void, Never>?
     /// When the last ⌘V went, for the settle window (`PasteRules.settle`).
     private var lastPosted: ContinuousClock.Instant?
@@ -114,8 +113,7 @@ final class MacTextInserter: TextInserter {
         if left > .zero { try? await Task.sleep(for: left) }
     }
 
-    /// Whether `app` embeds a Chromium whose ⌘V can be dropped: its `Contents/Frameworks/<Name> Framework.framework/
-    /// Versions` folders, read once per process.
+    /// Whether `app` embeds a Chromium whose ⌘V can be dropped, read once per process.
     private func racesClipboard(_ app: NSRunningApplication) -> Bool {
         if let chromium, chromium.pid == app.processIdentifier { return chromium.races }
         let files = FileManager.default

@@ -45,6 +45,10 @@ public enum Layout {
     public static let floatingActionSize: CGFloat = 44
     public static let floatingPanelWidth: CGFloat = 400
     public static let floatingPanelHeight: CGFloat = 600
+    /// A page's side pane (`pageDock`): its narrowest, first and widest widths.
+    public static let paneMinWidth: CGFloat = 320
+    public static let paneWidth: CGFloat = floatingPanelWidth
+    public static let paneMaxWidth: CGFloat = 560
     /// A corner panel's bar: its title, its controls, and the control that puts it away.
     public static let floatingPanelBar: CGFloat = 44
     /// Preview canvases (#Preview traits) for whole columns and panes.
@@ -132,6 +136,8 @@ public enum Layout {
     public static let thinkingMaxHeight: CGFloat = 144
     /// The light that runs round a working model's logo tile: its width, just outside the tile.
     public static let workingRing: CGFloat = 2
+    /// How far content fades in below a scroll view's top bar and out above its bottom edge.
+    public static let scrollFade: CGFloat = 24
     /// The conversation counts as at its end this close to the bottom (the jump-to-end button hides).
     public static let atBottomTolerance: CGFloat = 24
     /// A progress ring's stroke, and a key cap's least width.
@@ -161,4 +167,18 @@ public enum Layout {
     public static let placeholderOlderTurns = 2
     /// Placeholder turns under a transcript while its next turns load.
     public static let placeholderMoreTurns = 3
+    /// A Markdown page's outline rail shows from this many headings.
+    public static let outlineMinHeadings = 3
+    /// The rail's top-level tick; each level below is `outlineTickStep` shorter.
+    public static let outlineTickWidth: CGFloat = 16
+    public static let outlineTickStep: CGFloat = 4
+    public static let outlineTickHeight: CGFloat = 2
+    public static let outlineTickGap: CGFloat = 6
+    /// The rail's room from the edge; it shows only where the margin beside the reading column fits it.
+    public static let outlineRailWidth: CGFloat = outlineTickWidth + 3 * Spacing.small
+    /// The outline panel's width and tallest height before it scrolls.
+    public static let outlinePanelWidth: CGFloat = 260
+    public static let outlinePanelMaxHeight: CGFloat = 420
+    /// A find bar's field, at its widest.
+    public static let findFieldWidth: CGFloat = 420
 }

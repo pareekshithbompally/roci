@@ -10,6 +10,8 @@ public struct MarkdownView: View {
     private let edge: LiveEdge?
     /// What Read Aloud is saying now, lit where it is found.
     private let highlight: SpokenHighlight?
+    /// Its headings are marked as `Outline.headings(of:anchor:)` names them, for a page's outline rail.
+    private let anchor: String?
 
     /// The end of a reply streaming in: its newest characters' ages, newest first (`RevealFade`).
     public struct LiveEdge: Equatable, Sendable {
@@ -20,23 +22,33 @@ public struct MarkdownView: View {
         }
     }
 
-    public init(_ markdown: String, style: MarkdownStyle = .prose, highlight: SpokenHighlight? = nil) {
+    public init(
+        _ markdown: String, style: MarkdownStyle = .prose, highlight: SpokenHighlight? = nil, anchor: String? = nil
+    ) {
         blocks = Self.blocks(of: markdown)
         self.style = style
         edge = nil
         self.highlight = highlight
+        self.anchor = anchor
     }
 
     /// Text that grows at its end: its blocks parsed as they close, its newest words fading in (`edge`).
-    public init(_ document: MarkdownDocument, style: MarkdownStyle = .prose, edge: LiveEdge?) {
+    public init(_ document: MarkdownDocument, style: MarkdownStyle = .prose, edge: LiveEdge?, anchor: String? = nil) {
         blocks = document.blocks
         self.style = style
         self.edge = edge
         highlight = nil
+        self.anchor = anchor
+    }
+
+    /// `markdown`'s headings as this view marks them under `anchor`.
+    public static func outline(of markdown: String, anchor: String) -> [Outline.Heading] {
+        Outline.headings(of: blocks(of: markdown), anchor: anchor)
     }
 
     public var body: some View {
         let lit = highlight.flatMap { highlight in blocks.firstIndex { $0.holds(highlight.sentence) } }
+        let headings = headingOrdinals
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 MarkdownBlockView(
@@ -44,6 +56,7 @@ public struct MarkdownView: View {
                     highlight: index == lit ? highlight : nil
                 )
                 .equatable()
+                .outlineAnchor(anchor.flatMap { anchor in headings[index].map { Outline.id(anchor, $0) } })
                 .padding(.top, spacing(before: index))
             }
         }
@@ -52,6 +65,16 @@ public struct MarkdownView: View {
         .foregroundStyle(style.color)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Each block's place among the headings, nil for other blocks.
+    private var headingOrdinals: [Int?] {
+        var next = 0
+        return blocks.map { block in
+            guard case .heading = block else { return nil }
+            defer { next += 1 }
+            return next
+        }
     }
 
     /// Each text's blocks, parsed once: a view made again (its parent redrawn, a row scrolled back) reuses them.

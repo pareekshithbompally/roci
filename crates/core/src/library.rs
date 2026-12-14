@@ -144,6 +144,30 @@ pub async fn set_file_pictures(store: &Store, path: String, on: bool) -> Result<
     Ok(())
 }
 
+/// Writes `text` over the kept text file at `path` (a Markdown file edited in Knowledge): its content hash follows, so
+/// Knowledge still keeps one copy per content, and it is indexed again.
+pub async fn save_file_text(store: &Store, path: String, text: String) -> Result<()> {
+    let key = path.clone();
+    store.read_blocking(move |conn| assets::file_id(conn, &key)).await?;
+    let target = store.paths().app_data.join(&path);
+    let hash = tokio::task::spawn_blocking(move || {
+        // Written beside it, then swapped in, so a crash mid-write never leaves the file half written.
+        let draft = target.with_extension("saving");
+        std::fs::write(&draft, text)?;
+        std::fs::rename(&draft, &target)?;
+        crate::models::storage::hash_file_sha256(&target)
+    })
+    .await
+    .map_err(|e| crate::Error::Io(std::io::Error::other(e)))??;
+    let id = store
+        .write_blocking(move |conn| assets::set_file_hash(conn, &path, &hash))
+        .await?;
+    store.events().send_event(Event::FileAdded {
+        asset_id: id.to_string(),
+    });
+    Ok(())
+}
+
 /// Deletes a file the person sees (a library document, a Gallery image or audio; its file after commit); a meeting's
 /// recording goes with its meeting.
 pub async fn delete_asset(store: &Store, id: AssetId) -> Result<()> {

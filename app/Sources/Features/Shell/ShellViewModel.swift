@@ -16,6 +16,8 @@ public final class ShellViewModel {
     public var destination: Destination? = .newChat {
         didSet { bringOpenDetailForward() }
     }
+    /// Ask is open beside Knowledge files: it stays open from file to file, each with its own chat.
+    public var isAskingDocument = false
     /// The ⌘K palette, while it is open.
     public private(set) var search: SearchViewModel?
     /// Recents: meetings and chats, newest first, a page at a time.
@@ -110,7 +112,7 @@ public final class ShellViewModel {
         destination = .newChat
     }
 
-    /// The chat about meeting `id` (its ＋ › Ask), once it was started.
+    /// The chat about meeting `id` (its dock's Ask), once it was started.
     public func meetingChat(id: String) -> ChatViewModel? { chat(.meetingChat(id)) }
 
     /// Starts the chat about meeting `id`, unless it has one.
@@ -129,7 +131,8 @@ public final class ShellViewModel {
 
     /// Writes what is still on its way before the app quits: every kept meeting's notes.
     public func finishWrites() async {
-        for meeting in details.compactMap(\.meeting) { await meeting.saveNotes() }
+        for meeting in details.compactMap(\.meeting) { await meeting.notes.flush() }
+        await knowledge.finishWrites()
     }
 
     /// The page of meeting `id`: the same instance while it is kept.
@@ -175,6 +178,40 @@ public final class ShellViewModel {
         model.scope = ChatAttachment(path: item.path, mediaType: item.mediaType, filename: item.name)
         model.placeholder = KnowledgeCopy.askPlaceholder
         keep(.documentChat(path), .chat(model))
+    }
+
+    /// Whether the page on screen has a side pane: a meeting's (Ask, the to-do form) or a Knowledge file's (Ask).
+    public var hasPane: Bool {
+        guard settings == nil else { return false }
+        switch destination {
+        case .meeting?, .document?: return true
+        default: return false
+        }
+    }
+
+    /// The meeting on screen, as kept; read only, so drawing the window never creates or reorders a detail.
+    public var shownMeeting: MeetingViewModel? {
+        guard case .meeting(let id)? = destination else { return nil }
+        return details.first { $0.key == .meeting(id) }?.meeting
+    }
+
+    /// The page on screen's side pane is open; opening it from the toolbar opens Ask.
+    public var isPaneOpen: Bool {
+        get {
+            guard hasPane else { return false }
+            if case .meeting? = destination { return shownMeeting?.panel != nil }
+            return isAskingDocument
+        }
+        set {
+            switch destination {
+            case .meeting?:
+                if let meeting = shownMeeting, newValue != (meeting.panel != nil) {
+                    meeting.panel = newValue ? .ask : nil
+                }
+            case .document?: isAskingDocument = newValue
+            default: break
+            }
+        }
     }
 
     /// Starts the chat about the Knowledge file at `path` afresh (Ask's New Chat); the one before stays in the history.
@@ -254,8 +291,8 @@ public final class ShellViewModel {
         if isShown(detail) { return true }
         if let chat = detail.chat { return chat.isStreaming }
         guard let meeting = detail.meeting else { return false }
-        if meeting.hasUnsavedNotes { Task { await meeting.saveNotes() } }
-        return meeting.id == recorder.meetingId || meeting.hasUnsavedNotes
+        if meeting.notes.hasUnsaved { Task { await meeting.notes.flush() } }
+        return meeting.id == recorder.meetingId || meeting.notes.hasUnsaved
     }
 
     /// Whether `detail` is on screen: its chat or meeting page, or the page its Ask sits on.

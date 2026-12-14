@@ -159,6 +159,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func setFilePictures(path: String, on: Bool) async throws
     /// Saves text (an answer) as a note in Knowledge; returns its app path.
     func saveToKnowledge(title: String, text: String) async throws -> String
+    /// Saves `text` as the kept text file at `path` (edited in Knowledge); it is indexed again.
+    func saveKnowledgeText(path: String, text: String) async throws
     /// An app path (`assets/…`) as the file on disk.
     func fileURL(path: String) -> URL
 

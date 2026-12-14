@@ -10,12 +10,15 @@ public enum MarkdownCommand: Hashable, Sendable {
     /// The selection in a note colour (`@color(red){…}`); `nil` takes the colour off.
     case color(NoteColor?)
 
-    /// The menu's groups, in order.
-    public static let groups: [[MarkdownCommand]] = [
-        [.bold, .italic, .strikethrough, .highlight, .code],
-        [.title, .heading, .subheading],
-        [.bulletedList, .numberedList, .checklist, .quote, .table],
-    ]
+    /// The inline styles, the headings and the blocks, as the dock's menus hold them (`FormatTools`).
+    public static let inline: [MarkdownCommand] = [.bold, .italic, .strikethrough, .highlight, .code]
+    public static let headings: [MarkdownCommand] = [.title, .heading, .subheading]
+    public static let blocks: [MarkdownCommand] = [.bulletedList, .numberedList, .checklist, .quote]
+    /// Default, then every note colour.
+    public static let colors: [MarkdownCommand] = [.color(nil)] + NoteColor.allCases.map { .color($0) }
+
+    /// The Format menu's groups, in order.
+    public static let groups: [[MarkdownCommand]] = [inline, headings, blocks + [.table]]
 
     public var title: String {
         switch self {
@@ -108,17 +111,15 @@ public enum MarkdownCommand: Hashable, Sendable {
         }
     }
 
-    /// A two-column table on lines of its own after the caret's line, a blank line around it, its first cell selected.
+    /// A two-column table after the caret's line, the caret below it so the engine shows it as its grid at once.
     @MainActor private func insertTable(in view: NSTextView) {
         let text = view.string as NSString
         let end = NSMaxRange(text.lineRange(for: view.selectedRange()))
         let header = String(localized: "Column")
         let lead = end == 0 ? "" : text.character(at: end - 1) == 0x0A ? "\n" : "\n\n"
-        let trail = end < text.length ? "\n" : ""
         let table = "| \(header) | \(header) |\n| --- | --- |\n|  |  |\n"
-        view.insertText(lead + table + trail, replacementRange: NSRange(location: end, length: 0))
-        let first = end + (lead as NSString).length + 2
-        view.setSelectedRange(NSRange(location: first, length: (header as NSString).length))
+        view.insertText(lead + table + "\n", replacementRange: NSRange(location: end, length: 0))
+        view.setSelectedRange(NSRange(location: end + (lead + table as NSString).length, length: 0))
     }
 
     /// Each selected line's words in `color`, or out of any colour (`nil`); nothing selected, an empty span to type in.

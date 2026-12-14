@@ -11,9 +11,16 @@ struct SummaryTab: View {
     /// How many of the meeting's to-dos the Summary shows before "All n To-dos".
     static let todoPreview = 3
 
+    /// The overview's headings, for the meeting page's outline rail.
+    static func outline(_ summary: MeetingSummary) -> Outline {
+        Outline(MarkdownView.outline(of: summary.overview, anchor: anchor))
+    }
+
+    private static let anchor = "summary"
+
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.sectionGap) {
-            MarkdownView(summary.overview)
+            MarkdownView(summary.overview, anchor: Self.anchor)
             items(MeetingCopy.keyPoints, systemImage: "text.alignleft", summary.keyPoints)
             items(MeetingCopy.decisions, systemImage: "checkmark.seal", summary.decisions)
             todoPreview

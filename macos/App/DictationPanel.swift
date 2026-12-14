@@ -131,8 +131,7 @@ final class DictationPanel {
         panel.setFrameOrigin(NSPoint(x: x - Self.size.width / 2, y: y - Self.size.height / 2))
     }
 
-    /// The words on the side and ends that fit for the pill centred at `centre`: below it in the screen's top half, above
-    /// it in the bottom half; centred, unless they would cross an edge, when the ends on that side line up instead.
+    /// The words below the pill in the screen's top half, above it in the bottom half, their ends kept on screen.
     private func arrange(_ centre: CGPoint, on screen: NSScreen) {
         let area = Self.usable(screen)
         let reach = Layout.dictationHUDTextWidth / 2

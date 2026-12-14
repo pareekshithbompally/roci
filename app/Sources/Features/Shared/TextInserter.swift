@@ -60,13 +60,11 @@ public enum PasteRules {
     public static let returnTimeout: Duration = .milliseconds(500)
     public static let returnPoll: Duration = .milliseconds(10)
     public static let returnSettle: Duration = .milliseconds(50)
-    /// After a ⌘V goes, the clipboard is the paste's alone this long: the next paste waits out what is left of it before
-    /// touching the clipboard or posting keys (`src/paste/settle.rs`).
+    /// How long the clipboard stays a paste's own after its ⌘V (`src/paste/settle.rs`).
     public static let settle: Duration = .milliseconds(100)
     /// Typing into an app whose ⌘V can be dropped: as fast as the events post.
     public static let burstGap: Duration = .zero
-    /// Chromium 155 and 156 can drop a ⌘V that races their own clipboard change notice, however long the paste waits
-    /// first; fixed in 157 (`src/paste/macos/chromium.rs`). Apps embedding one get the words typed.
+    /// Chromium versions that can drop a ⌘V, so their apps get typed words (`src/paste/macos/chromium.rs`).
     static let racingChromium = 155...156
 
     /// Clients that forward keys from their own event stream.
@@ -101,8 +99,7 @@ public enum PasteRules {
         return typingClients.contains { $0.lowercased() == id }
     }
 
-    /// Whether an app whose embedded Chromium frameworks hold `versions` (their `Versions` folder names) can drop ⌘V.
-    /// Every version counts, so an update staged before a relaunch is covered; typing works in any version.
+    /// Whether any of an app's Chromium framework `versions` can drop ⌘V.
     public static func racesClipboard(versions: [String]) -> Bool {
         versions.contains { chromiumMajor($0).map(racingChromium.contains) ?? false }
     }

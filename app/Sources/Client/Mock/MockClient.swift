@@ -1069,6 +1069,8 @@ public final class MockClient: BackendClient {
         return path
     }
 
+    public func saveKnowledgeText(path: String, text: String) async throws { try enter() }
+
     public func fileURL(path: String) -> URL {
         URL(filePath: "/tmp/mock/\(path)")
     }

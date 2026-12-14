@@ -17,10 +17,10 @@ let package = Package(
     dependencies: [
         // LaTeX drawn natively (docs/adr/0024, 0029): 1.7.x, the line the Markdown engine's LaTeX bridge is held to.
         .package(url: "https://github.com/mgriebling/SwiftMath", exact: "1.7.3"),
-        // Markdown written and read on the system text view (docs/adr/0029); the commit that frees off-screen editors.
+        // Markdown written and read on the system text view (docs/adr/0029): our private fork, with the outline events.
         .package(
-            url: "https://github.com/werk-42/swift-markdown-engine",
-            revision: "8f1efce89033e202e1550a55fe9dd0a0066590d3"),
+            url: "https://github.com/pareekshithbompally/swift-markdown-engine",
+            revision: "1e73d11543780ade1991ac4586ef82201b37b993"),
         // Design checks, development and tests only (docs/adr/0025): every #Preview becomes a snapshot test (Prefire on
         // swift-snapshot-testing); the previews browse as a gallery (SnapshotPreviews' PreviewGallery).
         .package(url: "https://github.com/BarredEwe/Prefire", exact: "6.6.2"),

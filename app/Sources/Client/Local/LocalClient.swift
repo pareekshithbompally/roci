@@ -525,6 +525,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.saveToKnowledge(title: title, text: text) }
     }
 
+    @concurrent public func saveKnowledgeText(path: String, text: String) async throws {
+        try await ClientError.mapping { try await backend.saveKnowledgeText(path: path, text: text) }
+    }
+
     public func fileURL(path: String) -> URL {
         URL(filePath: backend.resolveFile(path: path))
     }

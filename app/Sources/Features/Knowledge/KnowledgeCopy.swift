@@ -12,7 +12,6 @@ enum KnowledgeCopy {
     static let add = String(localized: "Add files")
     static let addFailed = String(localized: "Couldn’t add that file.")
     static let open = String(localized: "Open")
-    static let ask = String(localized: "Ask")
     static let openWithApp = String(localized: "Open with its app")
     static let showInFinder = String(localized: "Show in Finder")
 
@@ -20,10 +19,11 @@ enum KnowledgeCopy {
     static let deleteMessage = String(localized: "Chats that used it keep their answers; it won’t be searched again.")
     static let deleteFailed = String(localized: "Couldn’t delete it. Nothing was removed.")
     static let missing = String(localized: "This file isn’t in Knowledge any more.")
+    static let notSaved = String(localized: "Your changes aren’t saved yet. They’ll be saved again as you write.")
+    static let placeholder = String(localized: "Write")
     static let ready = String(localized: "Ready")
     /// The Ask chat's field hint, and the control that puts its panel away.
     public static let askPlaceholder = String(localized: "Ask about this document")
-    static let closeAsk = String(localized: "Close")
     static let notSearched = String(localized: "Not searched")
     static func indexingPictures(_ file: KnowledgeFile) -> String {
         String(localized: "Indexing pictures \(file.picturesDone) of \(file.picturesTotal)")

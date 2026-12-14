@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A meeting page's bottom (design-system §5): one Liquid Glass capsule, the recorder's pill that morphs into the player.
+/// A meeting's audio in its page dock: the recorder's pill that morphs into the player, compact while notes are written.
 public struct MeetingDock: View {
     /// What the dock shows: the recorder's pill, the player, or a quiet line once the audio was removed.
     public enum State: Equatable {
@@ -57,8 +57,6 @@ public struct MeetingDock: View {
     private static let stillLevel: Float = 0.5
     /// The mic mark's bars while it waits (before the first words, in silence, paused): low and flat.
     private static let quietLevel: Float = 0.15
-    /// The one glass identity the pill and the player share, so one morphs into the other.
-    private static let glassID = "dock"
     private static let more = String(localized: "More")
     private static let audioRemoved = String(localized: "The recording’s audio was removed.")
 
@@ -68,7 +66,8 @@ public struct MeetingDock: View {
     private let onResume: () -> Void
     private let onStop: () -> Void
     private let onSaveForLater: () -> Void
-    @Namespace private var namespace
+    /// Shown small, so the Format tools have the dock's room.
+    private var isCompact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
 
@@ -86,29 +85,54 @@ public struct MeetingDock: View {
     }
 
     public var body: some View {
-        GlassEffectContainer {
+        Group {
             switch state {
             case .recording(let clock, let isPaused, let isLive, let hasWords, let levels):
                 // The mic mark is always there; it comes alive once words land (live) and the voice is heard.
                 let micActive = !isPaused && !levels.isEmpty && (hasWords || !isLive)
-                pill(clock: clock, isPaused: isPaused, micLevels: micActive ? levels : nil)
-                    .glassEffect(.regular, in: .capsule)
-                    .glassEffectID(Self.glassID, in: namespace)
+                if isCompact {
+                    HStack(spacing: Spacing.snug) {
+                        statusDot(isPaused: isPaused)
+                        clockText(clock)
+                    }
+                } else {
+                    pill(clock: clock, isPaused: isPaused, micLevels: micActive ? levels : nil)
+                }
             case .playing(let playback):
-                AudioPlayerControls(playback)
-                    .padding(.horizontal, Spacing.large)
-                    .padding(.vertical, Spacing.small)
-                    .frame(maxWidth: .infinity)
-                    .glassEffect(.regular, in: .capsule)
-                    .glassEffectID(Self.glassID, in: namespace)
+                if isCompact {
+                    HStack(spacing: Spacing.small) {
+                        PlayerButton.playPause(playback)
+                        Text(ClockText.format(playback.position)).modifier(TimeLabel())
+                    }
+                } else {
+                    AudioPlayerControls(playback).frame(maxWidth: .infinity)
+                }
             case .audioRemoved:
-                Text(Self.audioRemoved)
-                    .font(Typography.callout)
-                    .foregroundStyle(Palette.secondaryText)
+                if !isCompact {
+                    Text(Self.audioRemoved)
+                        .font(Typography.callout)
+                        .foregroundStyle(Palette.secondaryText)
+                }
             }
         }
-        // Stop: the pill morphs into the player, the one glass shape (docs/UI.md §7).
+        // Stop: the pill becomes the player in the dock's one capsule (docs/UI.md §7).
         .motion(Motion.standard, value: state.kind)
+    }
+
+    /// A plain status dot, never a button: red while recording, grey while paused (Stop is the red button).
+    private func statusDot(isPaused: Bool) -> some View {
+        Image(systemName: "circle.fill")
+            .foregroundStyle(isPaused ? Palette.secondaryText : Palette.recording)
+            .font(Typography.caption)
+            .accessibilityLabel(isPaused ? String(localized: "Paused") : String(localized: "Recording"))
+    }
+
+    private func clockText(_ clock: Clock) -> some View {
+        TimelineView(.periodic(from: .now, by: Motion.clockTick)) { context in
+            Text(ClockText.format(clock.elapsed(at: context.date)))
+                .font(Typography.figure)
+                .foregroundStyle(Palette.primaryText)
+        }
     }
 
     /// The live mic mark: `levels` while active (held still under Reduce Motion), else flat quiet bars.
@@ -125,16 +149,8 @@ public struct MeetingDock: View {
     /// The recorder: its dot (the pause mark while paused), the clock, the mic mark, Pause or Resume, Stop and ⋯.
     private func pill(clock: Clock, isPaused: Bool, micLevels: [Float]?) -> some View {
         HStack(spacing: Spacing.snug) {
-            // A plain status dot, never a button: red while recording, grey while paused (Stop is the red button).
-            Image(systemName: "circle.fill")
-                .foregroundStyle(isPaused ? Palette.secondaryText : Palette.recording)
-                .font(Typography.caption)
-                .accessibilityLabel(isPaused ? String(localized: "Paused") : String(localized: "Recording"))
-            TimelineView(.periodic(from: .now, by: Motion.clockTick)) { context in
-                Text(ClockText.format(clock.elapsed(at: context.date)))
-                    .font(Typography.figure)
-                    .foregroundStyle(Palette.primaryText)
-            }
+            statusDot(isPaused: isPaused)
+            clockText(clock)
             // Always in the pill at one size, so nothing shifts; quiet and grey until active, then red with the voice.
             micMark(micLevels)
             if let model { model }
@@ -160,10 +176,19 @@ public struct MeetingDock: View {
         }
         .labelStyle(.iconOnly)
         .buttonBorderShape(.circle)
-        .padding(.leading, Spacing.medium)
-        .padding(.trailing, Spacing.small)
-        .padding(.vertical, Spacing.compact)
         .fixedSize()
+    }
+
+    /// Whether it shows anything at `isCompact`: removed audio has nothing to show small.
+    func isEmpty(compact: Bool) -> Bool {
+        compact && state == .audioRemoved
+    }
+
+    /// The dock's audio shown small (`isCompact`) or whole.
+    func compact(_ isCompact: Bool) -> MeetingDock {
+        var dock = self
+        dock.isCompact = isCompact
+        return dock
     }
 
     /// Stops and keeps the recording to transcribe later.

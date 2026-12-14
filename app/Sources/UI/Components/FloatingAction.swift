@@ -44,46 +44,22 @@ public struct FloatingAction: View {
 }
 
 /// The corner panels a floating action opens in its place: the open one's bar (title, ⌄), then what it holds; Esc closes.
-/// With a page's bottom bar (a meeting's player), the bar sits centred in the page column and the action in the page's
-/// corner on the bar's line; its panels open above it.
 private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
     let title: String
     let glyph: Glyph
     let items: [FloatingItem<ID>]
     @Binding var open: ID?
     let closeLabel: String
-    /// The page's bottom bar the action ends, if it has one.
-    let bottomBar: AnyView?
     let panel: (ID) -> Panel
     @State private var widthClass = WidthClass.regular
 
     func body(content: Content) -> some View {
-        if let bottomBar {
-            VStack(spacing: .zero) {
-                // Over the page, never over the bar: the open panel in the corner, above the action.
-                content.overlay(alignment: .bottomTrailing) {
-                    openPanel
-                        .padding(.horizontal, Layout.sectionGap)
-                        .padding(.bottom, Spacing.medium)
-                        .motion(Motion.standard, value: open)
-                }
-                HStack(spacing: Spacing.medium) {
-                    // As wide as the action, so the bar stays centred on the page and never runs under the action.
-                    Color.clear.frame(width: Layout.floatingActionSize)
-                    bottomBar.frame(maxWidth: Layout.pageColumn).frame(maxWidth: .infinity)
-                    action
-                }
-                .padding(.horizontal, Layout.sectionGap)
-                .padding(.vertical, Spacing.medium)
+        content.overlay(alignment: .bottomTrailing) {
+            Group {
+                if open == nil { action.transition(.opacity) } else { openPanel }
             }
-        } else {
-            content.overlay(alignment: .bottomTrailing) {
-                Group {
-                    if open == nil { action.transition(.opacity) } else { openPanel }
-                }
-                .padding(Layout.sectionGap)
-                .motion(Motion.standard, value: open)
-            }
+            .padding(Layout.sectionGap)
+            .motion(Motion.standard, value: open)
         }
     }
 
@@ -128,7 +104,6 @@ private struct FloatingPanels<ID: Hashable, Panel: View>: ViewModifier {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let action = item.barAction { IconButton(action.systemImage, help: action.help, action: action.action) }
             IconButton("chevron.down", help: closeLabel) { open = nil }
         }
         // The title on the panel's gutter, as what it holds; ⌄ nearer the edge, its control's own inset making up the rest.
@@ -150,29 +125,17 @@ extension View {
 
     /// Floats `FloatingAction` at the page's bottom right; it opens `panel` as a corner panel titled `barTitle`.
     public func floatingPanel<Panel: View>(
-        _ title: String, glyph: Glyph, isPresented: Binding<Bool>, barTitle: String, barAction: PanelBarAction? = nil,
+        _ title: String, glyph: Glyph, isPresented: Binding<Bool>, barTitle: String,
         closeLabel: String, @ViewBuilder panel: () -> Panel
     ) -> some View {
         let content = panel()
         return modifier(
             FloatingPanels(
                 title: title, glyph: glyph,
-                items: [FloatingItem(true, title: title, glyph: glyph, barTitle: barTitle, barAction: barAction)],
+                items: [FloatingItem(true, title: title, glyph: glyph, barTitle: barTitle)],
                 open: Binding(
                     get: { isPresented.wrappedValue ? true : nil }, set: { isPresented.wrappedValue = $0 != nil }),
-                closeLabel: closeLabel, bottomBar: nil, panel: { _ in content }))
-    }
-
-    /// Floats `FloatingAction` at the page's bottom right as a menu of `items`; each opens its corner panel in its place.
-    /// Given the page's bottom `bar`, the action ends that bar instead, and the panels open above it.
-    public func floatingPanels<ID: Hashable, Panel: View>(
-        _ title: String, glyph: Glyph, items: [FloatingItem<ID>], open: Binding<ID?>, closeLabel: String,
-        bar: AnyView? = nil, @ViewBuilder panel: @escaping (ID) -> Panel
-    ) -> some View {
-        modifier(
-            FloatingPanels(
-                title: title, glyph: glyph, items: items, open: open, closeLabel: closeLabel, bottomBar: bar,
-                panel: panel))
+                closeLabel: closeLabel, panel: { _ in content }))
     }
 }
 

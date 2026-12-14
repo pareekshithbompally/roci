@@ -268,6 +268,11 @@ impl Backend {
         Ok(self.inner.save_to_knowledge(title, text).await?)
     }
 
+    /// Saves `text` as the kept text file at `path` (edited in Knowledge); it is indexed again.
+    pub async fn save_knowledge_text(&self, path: String, text: String) -> Result<(), ApiError> {
+        Ok(self.inner.save_knowledge_text(path, text).await?)
+    }
+
     /// An app path as the file on disk.
     pub fn resolve_file(&self, path: String) -> String {
         self.inner.resolve_file(path)

@@ -269,6 +269,29 @@ pub fn set_file_pictures(conn: &Connection, path: &str, on: bool) -> Result<Asse
     Ok(id)
 }
 
+/// The id of the file asset at `path`; not found when no file is there.
+pub fn file_id(conn: &Connection, path: &str) -> Result<AssetId> {
+    Ok(conn.query_row(
+        "SELECT id FROM assets WHERE path = ?1 AND kind = ?2",
+        [path, FILE_KIND],
+        |row| row.get(0),
+    )?)
+}
+
+/// Records the new content hash of the file at `path` (its words were edited) and leaves it to be indexed again.
+pub fn set_file_hash(conn: &Connection, path: &str, hash: &str) -> Result<AssetId> {
+    let id = file_id(conn, path)?;
+    conn.execute(
+        "UPDATE assets SET meta = json_set(COALESCE(meta, '{}'), '$.sha256', ?2) WHERE id = ?1",
+        rusqlite::params![id, hash],
+    )?;
+    conn.execute(
+        "UPDATE index_state SET state = 'pending' WHERE owner_kind = 'file' AND owner_id = ?1",
+        [&id],
+    )?;
+    Ok(id)
+}
+
 /// The scheduled to-do notices owed a cancel, their reminders deleted with their parents.
 pub fn list_owed_notices(conn: &Connection) -> Result<Vec<OwedNotice>> {
     let rows = conn
