@@ -18,11 +18,11 @@ public struct DocumentView: View {
 
     public var body: some View {
         if mediaType == "application/pdf" {
-            PDFReader(url: url, page: page)
+            UnderBottomBar { PDFReader(url: url, page: page, bottomInset: $0) }
         } else if isText {
             TextReader(url: url, isMarkdown: Self.isMarkdown(url: url, mediaType: mediaType))
         } else {
-            QuickLookReader(url: url)
+            UnderBottomBar { QuickLookReader(url: url, bottomInset: $0) }
         }
     }
 
@@ -41,6 +41,7 @@ public struct DocumentView: View {
 private struct PDFReader: NSViewRepresentable {
     let url: URL
     let page: Int?
+    let bottomInset: CGFloat
 
     /// The document and page last opened, so an update that changes neither leaves the reader where it is.
     final class Coordinator {
@@ -57,6 +58,7 @@ private struct PDFReader: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
+        view.insetScrolling(bottom: bottomInset)
         if let opened = context.coordinator.opened, opened.url == url, opened.page == page { return }
         context.coordinator.opened = (url, page)
         if view.document?.documentURL != url { view.document = PDFDocument(url: url) }
@@ -94,6 +96,7 @@ private struct TextReader: View {
 /// Any other file in Quick Look's own preview.
 private struct QuickLookReader: NSViewRepresentable {
     let url: URL
+    let bottomInset: CGFloat
 
     func makeNSView(context: Context) -> QLPreviewView {
         QLPreviewView(frame: .zero, style: .normal) ?? QLPreviewView()
@@ -101,6 +104,33 @@ private struct QuickLookReader: NSViewRepresentable {
 
     func updateNSView(_ view: QLPreviewView, context: Context) {
         if (view.previewItem as? URL) != url { view.previewItem = url as NSURL }
+        view.insetScrolling(bottom: bottomInset)
+    }
+}
+
+/// An AppKit reader drawn on under the page's dock, as a SwiftUI scroll is; `content` gets the dock's height to scroll clear.
+private struct UnderBottomBar<Content: View>: View {
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            content(proxy.safeAreaInsets.bottom).ignoresSafeArea(.container, edges: .bottom)
+        }
+    }
+}
+
+extension NSView {
+    /// Gives the first scroll view inside this view room at its bottom, under a bar drawn over it.
+    fileprivate func insetScrolling(bottom: CGFloat) {
+        guard let scroll = firstScrollView, scroll.contentInsets.bottom != bottom else { return }
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: .zero, left: .zero, bottom: bottom, right: .zero)
+        scroll.scrollerInsets = scroll.contentInsets
+    }
+
+    private var firstScrollView: NSScrollView? {
+        if let scroll = self as? NSScrollView { return scroll }
+        return subviews.lazy.compactMap(\.firstScrollView).first
     }
 }
 

@@ -14,10 +14,13 @@ public final class ShellViewModel {
     public let capabilities: Capabilities
 
     public var destination: Destination? = .newChat {
-        didSet { bringOpenDetailForward() }
+        didSet {
+            bringOpenDetailForward()
+            if destination != oldValue { sidePane.pageChanged() }
+        }
     }
-    /// Ask is open beside Knowledge files: it stays open from file to file, each with its own chat.
-    public var isAskingDocument = false
+    /// The window's side pane: what it holds and what the page on screen offers (docs/plans/page-surface.md).
+    public let sidePane = SidePane()
     /// The ⌘K palette, while it is open.
     public private(set) var search: SearchViewModel?
     /// Recents: meetings and chats, newest first, a page at a time.
@@ -42,7 +45,9 @@ public final class ShellViewModel {
     public let todos: TodosViewModel
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
-    public private(set) var settings: SettingsViewModel?
+    public private(set) var settings: SettingsViewModel? {
+        didSet { if (settings == nil) != (oldValue == nil) { sidePane.pageChanged() } }
+    }
 
     /// Tool calls show in replies (General › Tool Activity).
     public private(set) var showToolActivity = true
@@ -180,38 +185,10 @@ public final class ShellViewModel {
         keep(.documentChat(path), .chat(model))
     }
 
-    /// Whether the page on screen has a side pane: a meeting's (Ask, the to-do form) or a Knowledge file's (Ask).
-    public var hasPane: Bool {
-        guard settings == nil else { return false }
-        switch destination {
-        case .meeting?, .document?: return true
-        default: return false
-        }
-    }
-
     /// The meeting on screen, as kept; read only, so drawing the window never creates or reorders a detail.
     public var shownMeeting: MeetingViewModel? {
         guard case .meeting(let id)? = destination else { return nil }
         return details.first { $0.key == .meeting(id) }?.meeting
-    }
-
-    /// The page on screen's side pane is open; opening it from the toolbar opens Ask.
-    public var isPaneOpen: Bool {
-        get {
-            guard hasPane else { return false }
-            if case .meeting? = destination { return shownMeeting?.panel != nil }
-            return isAskingDocument
-        }
-        set {
-            switch destination {
-            case .meeting?:
-                if let meeting = shownMeeting, newValue != (meeting.panel != nil) {
-                    meeting.panel = newValue ? .ask : nil
-                }
-            case .document?: isAskingDocument = newValue
-            default: break
-            }
-        }
     }
 
     /// Starts the chat about the Knowledge file at `path` afresh (Ask's New Chat); the one before stays in the history.
@@ -269,21 +246,15 @@ public final class ShellViewModel {
     /// Releases the details `matching` (a fresh Ask, a deleted chat); panels stay as they are.
     private func release(where matching: (Detail) -> Bool) {
         for index in details.indices.reversed() where matching(details[index]) {
-            release(at: index, closingAsk: false)
+            release(at: index)
         }
     }
 
-    /// Lets a detail go (its listeners stop); `closingAsk`: retention dropped an Ask chat, so its panel closes.
-    private func release(at index: Int, closingAsk: Bool = true) {
+    /// Lets a detail go (its listeners stop); a page whose Ask chat went starts it again as it appears.
+    private func release(at index: Int) {
         let detail = details.remove(at: index)
         detail.chat?.stop()
         detail.meeting?.stop()
-        if closingAsk, case .meetingChat(let id) = detail.key,
-            let meeting = details.first(where: { $0.key == .meeting(id) })?.meeting,
-            meeting.panel == .ask
-        {
-            meeting.panel = nil
-        }
     }
 
     /// Never released: the detail on screen, a chat streaming, a meeting recording or with notes not saved (saved now).

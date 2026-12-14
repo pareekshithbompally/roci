@@ -93,12 +93,12 @@ public enum Typography {
     /// Letter spacing on every non-code style: offsets macOS's SF Pro tightening (−0.15 pt at 14).
     public static let tracking: CGFloat = 0.2
 
-    /// A narrow place's text scale (a corner panel's chat): about a point smaller at reading sizes.
+    /// A narrow place's text scale (the side pane's chat): about a point smaller at reading sizes.
     public static let compactScale: CGFloat = 0.9
 }
 
 /// One text style: a size from `Typography.Size`, a weight, a design. Set with `.font(_:)`, it takes the environment's
-/// `textScale`, so a narrow place (a corner panel's chat) scales every style inside it at once.
+/// `textScale`, so a narrow place (the side pane's chat) scales every style inside it at once.
 public struct TextStyle: Sendable, Hashable {
     public let size: CGFloat
     public let weight: Font.Weight

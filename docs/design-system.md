@@ -76,7 +76,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
   Content rows `sm` (thinking, tools, suggestions): min height 28, callout. Settings rows: min height 44, row-glyph column (tile style), gap 10.
 - **Radius:** small 6 (rows, chips), block 8 (code, tables, tool output), card 12, sheet 16, bubble 18, composer 12.
 - **Layout:** chat column 680 (about 95 characters of prose a line), sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
-- **Width class (one rule, in `WidthClass`):** a chat, a list page or a corner panel measures its own width
+- **Width class (one rule, in `WidthClass`):** a chat, a list page or the side pane measures its own width
   (`measuresWidthClass`): under 560 it is `compact` (lays out as on a phone: controls as icons, text at 0.9, a 20
   gutter), else `regular` (a 24 gutter). Every margin to a view's edge is its class's `gutter`, never a number of its
   own; on iOS the class is the system's horizontal size class. Trailing facts on a row (a time, a count) never wrap or
@@ -106,7 +106,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `DatePickerButton` | A toolbar button (`calendar` symbol) that opens a month to pick a day from, Calendar.app's mini month, in a popover (approved 2026-12-10); picking a day closes it: Upcoming's Go to Date beside ‹ Today ›, whose Today stays in place, greyed while today shows |
 | `anchoredPopover`, `AnchoredPopover` | The one route to SwiftUI's popover, which every approved popover above takes (lint `design_native_menus` allows `.popover` only here). It keeps SwiftUI's popover type inside the kit: Xcode 27.2's SDK doesn't export it, so an optimised (Release) build that named it elsewhere fails to link (swiftlang/swift#92850) |
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`) |
-| `ListPage`, `ColumnList`, `ListColumns`, `ColumnRow` | A list screen: count as the window subtitle, filters as the toolbar's filter menu (`ListFilterMenu`); column titles over rows in `PageGroup`s; loading, failure, and empty or no match as `EmptyState` centred with no column titles |
+| `ListPage`, `GridPage`, `ColumnList`, `ListColumns`, `ColumnRow` | A list screen's body; its count, filters and search are its surface's (`pageSurface`); column titles over rows in `PageGroup`s; loading, failure, and empty or no match as `EmptyState` centred with no column titles |
 | `CheckCircle` | A to-do's tick, as Reminders draws it: an open circle, filled copper with a check once done |
 | `ActionRole`, `.action(_:)` | An action button's prominence, one rule app-wide: one `.primary` per surface (filled copper), others `.secondary` (bordered), `.destructive` (filled red); always regular size — `small` is for dense lists only |
 | `PermissionAction` | Where a macOS permission stands, one rule everywhere: not yet asked → **Allow** (macOS's own prompt; macOS lists an app in Privacy only once it asked); denied → **Open System Settings** at its pane; read again when the app comes forward. System audio asks through capture's process tap |
@@ -116,7 +116,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
 | `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
 | `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens), in its own scroll at the window's edge with the text in the page column, so a long file lays out only what shows: a Markdown document in Knowledge |
-| `pageDock(audio:actions:isAsking:isPaneOpen:isReady:)`, `PageDock` | A document page's bottom (a Knowledge file, a meeting; docs/plans/page-dock.md): one Liquid Glass capsule, centred, at most the page column wide, in the page's bottom safe area so the content scrolls under it. Reading: the page's audio (`MeetingDock`), a divider, the page's own actions as icons (a meeting's ＋ New To-do on its To-dos tab, its one place), Ask. While the page's notes are written (`NotesEditor` focused, reported up as `WritingDocument`), the audio goes compact and the Format tools come in: Table, Headings ▾, Lists ▾, Text Color ▾, Text Style ▾ (`MarkdownCommand`'s groups), then Done; short of room, the one Aa menu (`MarkdownFormatMenu`). Its tools are in the text's colour; Ask alone carries the accent and toggles the side pane. The capsule morphs on `Motion.standard`. Never two bars |
+| `pageSurface(_:query:perform:)`, `PageSurface`, `SidePane` | **Every screen's chrome, declared as data** (docs/plans/page-surface.md): subtitle, tabs, its actions (one toolbar group), search (a list's field or a document's find bar), dock (audio, actions, Ask) and what the side pane can hold. The kit draws it alike on every screen; what the person does comes back as one `SurfaceEvent`; the shell owns `SidePane`. New chrome is a new field here, never a screen's own modifier |
+| `PageDock` (drawn by `pageSurface` from `SurfaceDock`) | A document page's bottom (a Knowledge file, a meeting; docs/plans/page-dock.md): one Liquid Glass capsule, centred, at most the page column wide, in the page's bottom safe area so the content scrolls under it. Reading: the page's audio (`MeetingDock`), a divider, the page's own actions as icons (a meeting's ＋ New To-do on its To-dos tab, its one place), Ask. While the page's notes are written (`NotesEditor` focused, reported up as `WritingDocument`), the audio goes compact and the Format tools come in: Table, Headings ▾, Lists ▾, Text Color ▾, Text Style ▾ (`MarkdownCommand`'s groups), then Done; short of room, the one Aa menu (`MarkdownFormatMenu`). Its tools are in the text's colour. Ask is a chip (control sm, `layer2` ground, the mark and its name) that turns the accent with `onAccent` while its pane is open: the only accented control, inside the one capsule, never a bordered button. Pages that draw with AppKit (PDF, Quick Look) run under the dock too (`DocumentView`'s readers ignore the bottom safe area and inset their own scroll by the dock's height); only chat keeps its own layout. The capsule morphs on `Motion.standard`. Never two bars |
 | `sidePane(isPresented:isAvailable:title:action:content:)`, `PanelBarAction` | The window's side pane from its right edge (docs/plans/side-pane-mock.html): one trailing `inspector` on the split view, full height. Its top row sits in the toolbar over it: its title (the chat's, else "Ask · subject"), then its action (New Chat), then ✕; Esc closes. The page's toolbar ends with its toggle (`sidebar.right`, a button toggle, set apart by a fixed spacer), owned by `pageDock`. The sidebar's toolbar never holds it |
 | `FindBar` | A page's find bar under its toolbar (⌘F), over the page column only: the system search field, "3 of 12", ‹ › and ✕; Return steps on, Esc closes. Never a toolbar search field, which macOS places over the side pane |
 | `MeetingDock`, `AudioPlayback` | A meeting's audio in its page dock; compact (play and time, or the dot and clock) while notes are written. `.recording(clock, isPaused, isLive, hasWords, levels)` is a small pill: the red dot, the clock (paused time not counted), the live mic mark (`LevelMeter`'s three red bars, only while words are written live and the voice is heard; still under Reduce Motion), Pause or Resume (`.action(.secondary)`), Stop (`.action(.destructive)`), ⋯ with Save for Later (also Stop's context menu); no level meter. `.playing(AudioPlayback)` is the player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×), capped at the page column; it stops at the end and when the page is left. `.audioRemoved` is a quiet line. Stop morphs the pill into the player (`Motion.standard`); notices never sit on it. Spec `docs/plans/recording-ux.md` |
@@ -194,33 +195,20 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.
   - **Title, search, actions:** the title is the toolbar's (`Page`). Search is the toolbar's own field
     (`.searchable`). Every action has one place only:
-    - Create is the page's floating button (`FloatingAction`, bottom right), never a header button. A form (New To-do)
-      opens from it as its corner panel (`floatingPanel`): the form's title and ⌄ (Esc) in the bar, the primary action
-      (Add, Return) at the bottom; Edit opens the same form in the same panel. A picker (Add files) opens directly.
-      An Ask panel's bar also has ＋ New Chat (`PanelBarAction`), which starts its chat afresh.
-      iPhone shows the same form full screen with ✕ and ✓.
-    - A list page has no header line: its count is the window's subtitle (`navigationSubtitle`, as Mail shows it) and
-      its filters are the toolbar's filter menu (`ListFilterMenu`, the filter symbol, beside search).
-    - A page with nothing to create has no floating button (Dictations). An item page (a document, a meeting) floats Ask.
-    - Per-item actions (Edit, Delete, Copy) are in the row's right-click menu and on its keys; its details (the whole
-      text, its facts, one or two actions) open in the kit's `DetailsPopover` from ⓘ, Return or a double-click.
-      Nothing expands inside a list (mock: `docs/plans/details-popover-mock.html`).
-  - **The surface** every sidebar screen is built from, top to bottom (mock: `docs/plans/screens-mock.html`):
-    `Page` (title, count as subtitle, filter menu and `.searchable` in the toolbar) → body (column
-    rows in `PageGroup`s, a grid, a time grid, or a document) → the floating button's slot at the bottom right.
-    Loading, empty and failed are the screen's placeholders (docs/UI.md §6), `ListNote`/`EmptyState` and `FailureNote` on every screen.
-    Nothing yet or no match is the system's empty view (`EmptyState`) centred on the page, with no column titles over
-    it (`ColumnList` does this for every list; a meeting's empty tab keeps its notice above it).
-  - **Floating button:** one look everywhere: a copper circle (`Palette.copper`) with its glyph in `Palette.onAccent`
-    (Glyph style `.solid`; the mark drawn in one colour), a shadow under it. What it opens decides its form; nothing
-    else may float.
+    - Every screen declares its chrome as its surface (`pageSurface`); the kit draws it. Create is ＋ in the page's
+      dock, never a header button or a floating one. A form (New To-do) opens in the side pane, its title and ✕ over
+      it, its primary action (Add, Return) at its foot; a row's Edit opens the same form. A picker (Add files) opens
+      directly. Ask (the mark) is the dock's chip; its chat opens in the side pane, New Chat over it.
+    - A list page has no header line: its count is the window's subtitle and its filters are the toolbar's filter menu
+      (`SurfaceAction.filters`, the filter symbol, a titled section of choices per filter), before search.
+    - A page with nothing to create has no ＋ (Dictations).
 
-    | It opens | Glyph | How |
+    | It opens | Dock | How |
     |---|---|---|
-    | Nothing to create | none | no button |
-    | One form | ＋ | the form as its corner panel (`floatingPanel`); iPhone full screen |
+    | Nothing to create | no ＋ | — |
+    | One form | ＋ | the form in the side pane (`formPane`) |
     | One system picker | ＋ | the picker directly (file importer) |
-    | Ask | ✦ (the mark) | the chat in its own window, about this item |
+    | Ask | the Ask chip | the chat in the side pane, about this item |
     | Several of these | ＋ | a native `Menu`; each entry then opens as above |
 
   - **Per screen:**

@@ -15,7 +15,7 @@ public struct KnowledgeView: View {
 
     public var body: some View {
         content
-            .searchable(text: $model.query, placement: .toolbar, prompt: KnowledgeCopy.search)
+            .pageSurface(surface, query: $model.query, perform: perform)
             .fileImporter(isPresented: $isAdding, allowedContentTypes: [.item], allowsMultipleSelection: true) {
                 if case .success(let urls) = $0 { Task { await model.add(urls) } }
             }
@@ -23,10 +23,6 @@ public struct KnowledgeView: View {
                 Task { await model.add(urls) }
                 return true
             }
-            .floatingAction(
-                KnowledgeCopy.add, glyph: .symbol("plus"),
-                actions: [PageAction(KnowledgeCopy.add, systemImage: "plus") { isAdding = true }]
-            )
             .task { await model.load() }
             .sheet(item: $model.pendingAdd) { pending in
                 AddFilesSheet(pending, onCancel: { model.pendingAdd = nil }) { _, pictures in
@@ -39,14 +35,39 @@ public struct KnowledgeView: View {
             ) { item in Task { await model.delete(item) } }
     }
 
+    /// The page's chrome (docs/plans/page-surface.md): the count, Show, search and Add in the dock.
+    private var surface: PageSurface {
+        PageSurface(
+            subtitle: KnowledgeCopy.count(model.count, more: model.countIsPartial), actions: [.filters([show])],
+            search: .field(prompt: KnowledgeCopy.search),
+            dock: SurfaceDock(actions: [
+                SurfaceAction(Action.add.rawValue, title: KnowledgeCopy.add, systemImage: "plus")
+            ]))
+    }
+
+    private var show: SurfaceFilter {
+        SurfaceFilter(
+            "show", title: KnowledgeCopy.scopeLabel,
+            options: KnowledgeShow.allCases.map { .init($0.surfaceID, title: KnowledgeCopy.show($0)) },
+            selected: model.show.surfaceID)
+    }
+
+    /// The page's actions, by their ids in the surface.
+    private enum Action: String {
+        case add
+    }
+
+    private func perform(_ event: SurfaceEvent) {
+        guard case .action(let id) = event else { return }
+        if Action(rawValue: id) == .add {
+            isAdding = true
+        } else if let picked = show.option(picked: id).flatMap(KnowledgeShow.init(surfaceID:)) {
+            model.show = picked
+        }
+    }
+
     @ViewBuilder private var content: some View {
         ListPage(
-            count: KnowledgeCopy.count(model.count, more: model.countIsPartial),
-            filters: [
-                ListFilter(
-                    KnowledgeCopy.scopeLabel, selection: $model.show,
-                    options: KnowledgeShow.allCases.map { ($0, KnowledgeCopy.show($0)) })
-            ],
             columns: Self.columns, phase: model.phase,
             empty: ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty),
             noMatch: ListNote(KnowledgeCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,

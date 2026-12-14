@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The one New / Edit To-do form, a native grouped form as Reminders lays it out; the ＋ corner panel holds it on a Mac.
+/// The one New / Edit To-do form, a native grouped form as Reminders lays it out; the side pane holds it on a Mac.
 struct TodoForm: View {
     @Binding var draft: TodoDraft
     let meetings: [(id: String, title: String)]

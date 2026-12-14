@@ -24,8 +24,10 @@ public struct CalendarView: View {
         content
             .measuresWidthClass($widthClass)
             .onChange(of: widthClass, initial: true) { model.isCompact = widthClass == .compact }
-            .navigationSubtitle(CalendarCopy.span(model.days))
-            .toolbar { toolbar }
+            .pageSurface(PageSurface(subtitle: CalendarCopy.span(model.days))) { _ in
+            } accessory: {
+                navigation
+            }
             .task { await model.load() }
     }
 
@@ -84,31 +86,30 @@ public struct CalendarView: View {
             })
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
-            // ‹ Today ›, as Calendar.app: Today stays in place, greyed while today is on screen.
-            ControlGroup {
-                Button(CalendarCopy.previous, systemImage: "chevron.left") { model.move(-1) }
-                Button(CalendarCopy.today) { model.goToToday() }.disabled(!model.showsToday)
-                Button(CalendarCopy.next, systemImage: "chevron.right") { model.move(1) }
-            }
-            // A month to pick a day from; picking one shows that day's span.
-            DatePickerButton(
-                CalendarCopy.goToDate, date: Binding(get: { model.anchor }, set: { model.go(to: $0) }))
-            Menu {
-                ForEach(model.calendars, id: \.name) { calendar in
-                    Toggle(
-                        calendar.name,
-                        isOn: Binding(
-                            get: { !model.hiddenCalendars.contains(calendar.name) },
-                            set: { model.setCalendar(calendar.name, shown: $0) }))
-                }
-            } label: {
-                Label(CalendarCopy.calendars, systemImage: "line.3.horizontal.decrease")
-            }
-            .help(CalendarCopy.calendars)
-            .disabled(model.calendars.isEmpty)
+    /// ‹ Today ›, Go to Date and Calendars: controls data can't describe, in the page's one toolbar group.
+    @ViewBuilder private var navigation: some View {
+        // ‹ Today ›, as Calendar.app: Today stays in place, greyed while today is on screen.
+        ControlGroup {
+            Button(CalendarCopy.previous, systemImage: "chevron.left") { model.move(-1) }
+            Button(CalendarCopy.today) { model.goToToday() }.disabled(!model.showsToday)
+            Button(CalendarCopy.next, systemImage: "chevron.right") { model.move(1) }
         }
+        // A month to pick a day from; picking one shows that day's span.
+        DatePickerButton(
+            CalendarCopy.goToDate, date: Binding(get: { model.anchor }, set: { model.go(to: $0) }))
+        Menu {
+            ForEach(model.calendars, id: \.name) { calendar in
+                Toggle(
+                    calendar.name,
+                    isOn: Binding(
+                        get: { !model.hiddenCalendars.contains(calendar.name) },
+                        set: { model.setCalendar(calendar.name, shown: $0) }))
+            }
+        } label: {
+            Label(CalendarCopy.calendars, systemImage: "line.3.horizontal.decrease")
+        }
+        .help(CalendarCopy.calendars)
+        .disabled(model.calendars.isEmpty)
     }
 }
 

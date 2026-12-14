@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A screen's action, for its floating button (`FloatingAction`) or a notice: its words, an optional glyph (an SF Symbol
+/// A screen's action, for its dock or a notice: its words, an optional glyph (an SF Symbol
 /// or the app's mark, for Ask), and what it does.
 public struct PageAction: Identifiable {
     public let title: String

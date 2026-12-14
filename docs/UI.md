@@ -25,7 +25,7 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
    screen inherits it. Fixing a rule means fixing its owner, never patching screens.
 5. **Consistency over cleverness.** The same object looks and moves the same way on every screen. A change to a
    shared pattern changes it everywhere, so it needs a spec and approval first (§2).
-6. **Works at every width.** A component is correct in the narrow corner panel and the full window. Layouts adapt in
+6. **Works at every width.** A component is correct in the narrow side pane and the full window. Layouts adapt in
    the kit (`WidthClass`, `ViewThatFits`), never per screen.
 
 ## 2. Process
@@ -54,9 +54,9 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
   set apart (`ToolbarSpacer(.fixed)`), and the system search field is always its own capsule.
 - **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
   page's actions in its ⋯ menu.
-- **Create** on a list page is the floating button opening a corner panel, never a header button. A document page (a
-  Knowledge file, a meeting) has no floating button: its one bottom bar is its dock (`pageDock`), and its panels (Ask,
-  a meeting's to-do form) split from the window's right edge; its other actions sit in its toolbar ⋯ menu.
+- **Chrome as data:** every screen declares its subtitle, tabs, actions, search, dock and side pane as its surface
+  (`pageSurface`, docs/plans/page-surface.md); the kit draws them alike. Create is ＋ in the dock; forms and Ask open
+  in the side pane from the window's right edge. No screen draws its own toolbar, bottom bar or floating button.
 - **Narrow widths:** text wraps rather than clips; a line with an action moves the action under it when the line
   doesn't fit (`ViewThatFits`, as `FailureNote` does).
 
@@ -143,7 +143,7 @@ Every changed screen is checked against this table:
 | Paging between images (a swipe, ←→, the ‹ › over its sides) | The system's paging scroll (`scrollTargetBehavior(.paging)`); arrows `Motion.quick` on hover (`PagerArrows`) |
 | A page arriving (older messages, more turns or rows) | None: rows insert in place; the view doesn't move |
 | Hover and selection | `Motion.quick` |
-| A corner panel opening or closing | Scale and fade from its corner, `Motion.standard` |
+| The side pane opening or closing | The system inspector's slide; a page change swaps it at once |
 | Popovers, menus, sheets, alerts | macOS's own |
 | Refresh, or values changing in place | None |
 | Reduce Motion | Crossfades instant; nothing moves |

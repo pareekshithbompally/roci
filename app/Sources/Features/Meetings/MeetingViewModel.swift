@@ -7,13 +7,8 @@ import UI
 @Observable @MainActor
 public final class MeetingViewModel {
     /// The page's tabs: `meeting` is the summary, chapters and transcript in one (the live transcript while recording).
-    public enum Tab: Hashable, Sendable {
+    public enum Tab: Hashable, Sendable, CaseIterable {
         case meeting, notes, todos
-    }
-
-    /// The side pane's panel: Ask (the dock's toggle), or the to-do form (⋯'s New To-do, a row's Edit).
-    public enum Panel: Hashable, Sendable {
-        case ask, newTodo
     }
 
     /// What the phase notice's button does: run on from Rust's next step, stop the running one, or set up AI.
@@ -85,8 +80,6 @@ public final class MeetingViewModel {
     private var askingMinutes: Int?
     /// Settings › General transcribes only when asked: a recording that isn't live waits for Transcribe.
     private var transcribesManually = false
-    /// The meeting’s chat is open in the side pane.
-    private var isAsking = false
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient, id: String) {
@@ -96,22 +89,11 @@ public final class MeetingViewModel {
         notes = PendingText(failureNote: MeetingCopy.notesNotSaved) { text in
             try await client.saveMeetingNotes(meetingId: id, text: text)
         }
-        // The to-do form and Ask share the side pane: opening the form (New To-do, a row's Edit) puts Ask away.
-        todos.onFormOpen = { [weak self] in self?.isAsking = false }
     }
 
     public var title: String {
         guard let title = detail?.title, !title.isEmpty else { return MeetingCopy.untitled }
         return title
-    }
-
-    /// The open side pane: Ask, or the to-do form (New To-do, or a row's Edit).
-    public var panel: Panel? {
-        get { isAsking ? .ask : todos.isFormOpen ? .newTodo : nil }
-        set {
-            isAsking = newValue == .ask
-            todos.isFormOpen = newValue == .newTodo
-        }
     }
 
     /// The transcript turn the player is in while it plays: the last one that started at or before where it is.

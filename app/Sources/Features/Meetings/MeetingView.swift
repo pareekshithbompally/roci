@@ -14,8 +14,7 @@ public struct MeetingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text the save panel is writing, while it is open.
     @State private var exporting: TextFile?
-    /// The find bar is open (⌘F).
-    @State private var isFinding = false
+    @Environment(\.sidePane) private var sidePane
     /// Where the live transcript is scrolled: at its newest line unless the reader scrolled up.
     @State private var livePosition = ScrollPosition(edge: .bottom)
 
@@ -36,26 +35,10 @@ public struct MeetingView: View {
         // The body crossfades once per stage (docs/UI.md §6-7); the notices own their crossfade.
         tab.frame(maxWidth: .infinity, maxHeight: .infinity)
             .motion(Motion.standard, value: model.bodyStage)
-            // ⌘F's bar under the toolbar, over the page column only; Return or ⌘G steps to the next match, ⇧⌘G back.
-            .safeAreaInset(edge: .top, spacing: .zero) {
-                if isFinding && model.canFind {
-                    FindBar(
-                        MeetingCopy.find, query: $model.findQuery,
-                        position: model.findQuery.isEmpty
-                            ? nil : MeetingCopy.matches(model.currentMatch, of: model.matchTargets.count),
-                        onStep: model.stepMatch, onClose: closeFind
-                    )
-                    .transition(.opacity)
-                }
-            }
-            .motion(Motion.quick, value: isFinding)
-            .pageDock(
-                audio: audio, actions: dockActions,
-                isAsking: Binding(get: { model.panel == .ask }, set: { model.panel = $0 ? .ask : nil }),
-                isPaneOpen: Binding(get: { model.panel != nil }, set: { model.panel = $0 ? .ask : nil }),
-                isReady: model.detail != nil
-            )
-            .onChange(of: model.panel) { _, panel in if panel == .ask { onAsk() } }
+            .pageSurface(surface, query: $model.findQuery, perform: perform)
+            .onChange(of: sidePane?.shown) { _, shown in if shown == .ask { onAsk() } }
+            // New To-do and a row's Edit open the form in the pane; saved or closed, the pane closes with it.
+            .formPane(isOpen: Bindable(model.todos).isFormOpen)
             .modifier(TodoDeleteConfirmation(model: model.todos))
             .measuresWidthClass($widthClass)
             .fileExporter(
@@ -66,99 +49,130 @@ public struct MeetingView: View {
                 exporting = nil
                 if case .failure = result { model.failure = MeetingCopy.actionFailed }
             }
-            .navigationSubtitle(model.detail.map(MeetingCopy.subtitle) ?? "")
-            .toolbar {
-                ToolbarItem(placement: .principal) { tabPicker }
-                // The page's own actions in one group, one glass capsule.
-                ToolbarItemGroup {
-                    moreMenu
-                    if model.canFind {
-                        Button(MeetingCopy.find, systemImage: "magnifyingglass") {
-                            if isFinding { closeFind() } else { isFinding = true }
-                        }
-                        .keyboardShortcut("f")
-                        .help(MeetingCopy.find)
-                    }
-                }
+            .task {
+                // Ask open from the page before: this meeting's chat beside it.
+                if sidePane?.shown == .ask { onAsk() }
+                await model.load()
             }
-            .task { await model.load() }
             .onDisappear { model.playback.pause() }
     }
 
-    /// The dock's actions beside Ask: on the To-dos tab, New To-do (its form in the side pane).
-    private var dockActions: [PageAction] {
-        guard model.tab == .todos else { return [] }
-        return [PageAction(MeetingCopy.newTodo, systemImage: "plus") { model.panel = .newTodo }]
+    /// The page's chrome (docs/plans/page-surface.md): its tabs, ⋯, Find, the dock and what the side pane holds.
+    private var surface: PageSurface {
+        PageSurface(
+            subtitle: model.detail.map(MeetingCopy.subtitle),
+            tabs: SurfaceTabs(model.tabs.map { .init($0.surfaceID, title: title($0)) }, selected: model.tab.surfaceID),
+            actions: [more],
+            search: model.canFind
+                ? .find(
+                    prompt: MeetingCopy.find,
+                    position: model.findQuery.isEmpty
+                        ? nil : MeetingCopy.matches(model.currentMatch, of: model.matchTargets.count))
+                : nil,
+            dock: SurfaceDock(
+                audio: model.dock.map { SurfaceDock.Audio($0, model: model.speechModel.map(ModelBadge.init)) },
+                actions: model.tab == .todos
+                    ? [SurfaceAction(Action.newTodo.rawValue, title: MeetingCopy.newTodo, systemImage: "plus")] : [],
+                hasAsk: true, isReady: model.detail != nil),
+            pane: [.ask, .form])
     }
 
-    /// Puts the find bar away, its words with it.
-    private func closeFind() {
-        isFinding = false
-        model.findQuery = ""
+    /// ⋯: the meeting's commands, in the groups the menu shows them.
+    private var more: SurfaceAction {
+        let noMatches = model.matchTargets.isEmpty
+        var files = [
+            SurfaceAction(
+                Action.copySummary.rawValue, title: MeetingCopy.copySummary, isEnabled: model.detail?.summary != nil),
+            SurfaceAction(
+                Action.copyTranscript.rawValue, title: MeetingCopy.copyTranscript, isEnabled: model.turnCount > 0),
+            SurfaceAction(
+                Action.export.rawValue, title: MeetingCopy.export,
+                kind: .menu([
+                    SurfaceSection(
+                        items: MeetingExport.Format.allCases.map {
+                            SurfaceAction(Self.exportID($0), title: MeetingCopy.exportAs($0))
+                        })
+                ])),
+        ]
+        if model.recordingURL != nil {
+            files.append(SurfaceAction(Action.showRecording.rawValue, title: MeetingCopy.showRecording))
+        }
+        return SurfaceAction(
+            Action.more.rawValue, title: MeetingCopy.more, systemImage: "ellipsis",
+            kind: .menu([
+                SurfaceSection(items: [
+                    SurfaceAction(Action.rename.rawValue, title: SharedCopy.renameEllipsis),
+                    SurfaceAction(
+                        Action.retranscribe.rawValue, title: MeetingCopy.retranscribe,
+                        isEnabled: model.detail?.canRetranscribe == true),
+                ]),
+                // The Mac's Find Next and Find Previous keys step through ⌘F's matches.
+                SurfaceSection(items: [
+                    SurfaceAction(
+                        Action.findNext.rawValue, title: MeetingCopy.findNext, isEnabled: !noMatches,
+                        shortcut: KeyboardShortcut("g")),
+                    SurfaceAction(
+                        Action.findPrevious.rawValue, title: MeetingCopy.findPrevious, isEnabled: !noMatches,
+                        shortcut: KeyboardShortcut("g", modifiers: [.command, .shift])),
+                ]),
+                SurfaceSection(items: files),
+                SurfaceSection(items: [
+                    SurfaceAction(Action.delete.rawValue, title: SharedCopy.deleteEllipsis, tone: .destructive)
+                ]),
+            ]))
     }
 
-    /// The dock's audio: the recording pill or the player; none for a meeting with neither.
-    private var audio: MeetingDock? {
-        model.dock.map { dock in
-            MeetingDock(
-                dock, model: model.speechModel.map(ModelBadge.init), onPause: { Task { await model.pauseRecording() } },
-                onResume: { Task { await model.resumeRecording() } },
-                onStop: { Task { await model.stopRecording(saveForLater: false) } },
-                onSaveForLater: { Task { await model.stopRecording(saveForLater: true) } })
+    /// The page's actions, by their ids in the surface.
+    private enum Action: String {
+        case more, rename, retranscribe, findNext, findPrevious, copySummary, copyTranscript, export, showRecording
+        case delete, newTodo
+    }
+
+    private static func exportID(_ format: MeetingExport.Format) -> String { "\(Action.export.rawValue).\(format)" }
+
+    /// What the person did on the page's chrome.
+    private func perform(_ event: SurfaceEvent) {
+        switch event {
+        case .tab(let id):
+            if let tab = MeetingViewModel.Tab(surfaceID: id) { model.tab = tab }
+        case .find(let step):
+            model.stepMatch(step)
+        case .audio(.pause): Task { await model.pauseRecording() }
+        case .audio(.resume): Task { await model.resumeRecording() }
+        case .audio(.stop): Task { await model.stopRecording(saveForLater: false) }
+        case .audio(.saveForLater): Task { await model.stopRecording(saveForLater: true) }
+        case .action(let id):
+            if let format = MeetingExport.Format.allCases.first(where: { Self.exportID($0) == id }) {
+                export(format)
+            } else if let action = Action(rawValue: id) {
+                perform(action)
+            }
         }
     }
 
-    private var tabPicker: some View {
-        Picker(selection: $model.tab) {
-            ForEach(model.tabs, id: \.self) { tab in Text(title(tab)).tag(tab) }
-        } label: {
-            EmptyView()
+    private func perform(_ action: Action) {
+        switch action {
+        case .rename: if let detail = model.detail { onRename(.meeting(detail.row)) }
+        case .retranscribe: Task { await model.run() }
+        case .findNext: model.stepMatch()
+        case .findPrevious: model.stepMatch(-1)
+        case .copySummary: copy(.summary)
+        case .copyTranscript: copy(.transcript)
+        case .showRecording:
+            if let recording = model.recordingURL { NSWorkspace.shared.activateFileViewerSelecting([recording]) }
+        case .delete: if let detail = model.detail { onDelete(.meeting(detail.row)) }
+        case .newTodo: model.todos.isFormOpen = true
+        case .more, .export: break
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
     }
 
-    private var moreMenu: some View {
-        Menu {
-            Button(SharedCopy.renameEllipsis) {
-                if let detail = model.detail { onRename(.meeting(detail.row)) }
+    /// Writes the meeting in `format` to the save panel.
+    private func export(_ format: MeetingExport.Format) {
+        Task {
+            if let text = await model.exportText(format, .all) {
+                exporting = TextFile(text, contentType: format.contentType)
             }
-            Button(MeetingCopy.retranscribe) { Task { await model.run() } }
-                .disabled(model.detail?.canRetranscribe != true)
-            Divider()
-            // The Mac's Find Next and Find Previous keys step through ⌘F's matches.
-            Button(MeetingCopy.findNext) { model.stepMatch() }
-                .keyboardShortcut("g")
-                .disabled(model.matchTargets.isEmpty)
-            Button(MeetingCopy.findPrevious) { model.stepMatch(-1) }
-                .keyboardShortcut("g", modifiers: [.command, .shift])
-                .disabled(model.matchTargets.isEmpty)
-            Divider()
-            Button(MeetingCopy.copySummary) { copy(.summary) }.disabled(model.detail?.summary == nil)
-            Button(MeetingCopy.copyTranscript) { copy(.transcript) }.disabled(model.turnCount == 0)
-            Menu(MeetingCopy.export) {
-                ForEach(MeetingExport.Format.allCases, id: \.self) { format in
-                    Button(MeetingCopy.exportAs(format)) {
-                        Task {
-                            if let text = await model.exportText(format, .all) {
-                                exporting = TextFile(text, contentType: format.contentType)
-                            }
-                        }
-                    }
-                }
-            }
-            if let recording = model.recordingURL {
-                Button(MeetingCopy.showRecording) { NSWorkspace.shared.activateFileViewerSelecting([recording]) }
-            }
-            Divider()
-            Button(SharedCopy.deleteEllipsis, role: .destructive) {
-                if let detail = model.detail { onDelete(.meeting(detail.row)) }
-            }
-        } label: {
-            Label(MeetingCopy.more, systemImage: "ellipsis")
         }
-        .help(MeetingCopy.more)
     }
 
     /// Copies `part` of the meeting as Markdown, which pastes as formatted text in most apps.

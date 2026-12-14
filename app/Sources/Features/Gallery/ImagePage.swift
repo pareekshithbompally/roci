@@ -48,22 +48,21 @@ struct ImagePage: View {
             quickLook = url
             return .handled
         }
-        .toolbar {
-            ToolbarItemGroup {
-                if let chatId = model.item(path: current)?.chatId {
-                    IconButton("bubble.left", help: GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
-                }
-                ShareLink(item: url) { Label(GalleryCopy.share, systemImage: "square.and.arrow.up") }
-                    .help(GalleryCopy.share)
-                Menu {
-                    if let item = model.item(path: current) {
-                        GalleryActions(item: item, url: url, quickLook: $quickLook) { deleting = item }
-                    }
-                } label: {
-                    Label(GalleryCopy.more, systemImage: "ellipsis")
-                }
-                .help(GalleryCopy.more)
+        .pageSurface(surface) { event in
+            if case .action(Action.openChat.rawValue) = event, let chatId = model.item(path: current)?.chatId {
+                openDestination(.chat(id: chatId))
             }
+        } accessory: {
+            ShareLink(item: url) { Label(GalleryCopy.share, systemImage: "square.and.arrow.up") }
+                .help(GalleryCopy.share)
+            Menu {
+                if let item = model.item(path: current) {
+                    GalleryActions(item: item, url: url, quickLook: $quickLook) { deleting = item }
+                }
+            } label: {
+                Label(GalleryCopy.more, systemImage: "ellipsis")
+            }
+            .help(GalleryCopy.more)
         }
     }
 
@@ -100,6 +99,20 @@ struct ImagePage: View {
 
     /// The file on disk.
     private var url: URL { model.fileURL(path: current) }
+
+    /// The page's chrome (docs/plans/page-surface.md): Open Chat when the image came from one; Share and ⋯ beside it.
+    private var surface: PageSurface {
+        let fromChat = model.item(path: current)?.chatId != nil
+        return PageSurface(
+            actions: fromChat
+                ? [SurfaceAction(Action.openChat.rawValue, title: GalleryCopy.openChat, systemImage: "bubble.left")]
+                : [])
+    }
+
+    /// The page's actions, by their ids in the surface.
+    private enum Action: String {
+        case openChat
+    }
 
     /// ←→ and the ‹ ›: the next or previous image slides into view.
     private func step(_ offset: Int) -> KeyPress.Result {

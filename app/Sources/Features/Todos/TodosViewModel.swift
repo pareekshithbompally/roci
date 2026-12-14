@@ -46,8 +46,6 @@ public final class TodosViewModel {
     public var draft = TodoDraft()
     private var formOpen = false
     public private(set) var isSaving = false
-    /// Called when the to-do form opens (New To-do or a row's Edit), so a page can close its other panel.
-    public var onFormOpen: (() -> Void)?
     /// The meetings the form can file a to-do under (id, title).
     public private(set) var meetings: [(id: String, title: String)] = []
     private var pending: Task<Void, Never>?
@@ -103,7 +101,7 @@ public final class TodosViewModel {
     public var phase: ListPhase { list.phase(matching: openCount + doneCount > 0 || !query.isEmpty) }
     public var paging: Paging { list.paging(matching: openCount + doneCount > 0 || !query.isEmpty) }
 
-    /// The ＋ panel is open (a binding for `floatingPanel`); opening it from the button starts a new to-do.
+    /// The form is open in the side pane (`formPane`); opening it from ＋ starts a new to-do.
     public var isFormOpen: Bool {
         get { formOpen }
         set {
@@ -240,7 +238,6 @@ public final class TodosViewModel {
     public func startNew(meetingId: String? = nil) {
         draft = TodoDraft(meetingId: meetingId ?? self.meetingId)
         formOpen = true
-        onFormOpen?()
         Task { await loadMeetings() }
     }
 
@@ -250,7 +247,6 @@ public final class TodosViewModel {
         selection.closeDetails()
         draft = TodoDraft(item)
         formOpen = true
-        onFormOpen?()
         Task { await loadMeetings() }
     }
 

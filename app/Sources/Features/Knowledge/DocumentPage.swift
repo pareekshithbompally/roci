@@ -9,58 +9,33 @@ public struct DocumentPage: View {
     let path: String
     let page: Int?
     let onBack: () -> Void
-    /// Ask is open beside the file (the shell's side pane).
-    @Binding var isAsking: Bool
     /// Starts the file's Ask chat, unless it has one.
     let onAsk: () -> Void
+    @Environment(\.sidePane) private var sidePane
     /// The file Delete is asking about; its own question, as the page sits over Knowledge.
     @State private var deleting: KnowledgeFile?
     /// The path looked up last; until it is, a missing file isn't said to be missing.
     @State private var lookedUp: String?
 
     public init(
-        model: KnowledgeViewModel, path: String, page: Int?, isAsking: Binding<Bool>, onBack: @escaping () -> Void,
-        onAsk: @escaping () -> Void
+        model: KnowledgeViewModel, path: String, page: Int?, onBack: @escaping () -> Void, onAsk: @escaping () -> Void
     ) {
         self.model = model
         self.path = path
         self.page = page
-        _isAsking = isAsking
         self.onBack = onBack
         self.onAsk = onAsk
     }
 
     public var body: some View {
         content
-            .pageDock(isAsking: $isAsking, isPaneOpen: $isAsking, isReady: model.item(path: path) != nil)
-            .onChange(of: isAsking) { _, isAsking in if isAsking { onAsk() } }
-            .toolbar {
-                if model.item(path: path) != nil {
-                    ToolbarItemGroup {
-                        IconButton("arrow.up.forward.app", help: KnowledgeCopy.openWithApp) {
-                            NSWorkspace.shared.open(model.fileURL(path))
-                        }
-                        if let file = model.item(path: path), URL(filePath: file.name).canBePictured {
-                            IconButton(
-                                "photo.on.rectangle",
-                                help: file.pictures ? KnowledgeCopy.picturesOn : KnowledgeCopy.picturesOff,
-                                tone: file.pictures ? .accent : .neutral
-                            ) { Task { await model.setPictures(file, on: !file.pictures) } }
-                        }
-                        IconButton("folder", help: KnowledgeCopy.showInFinder) {
-                            NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(path)])
-                        }
-                        IconButton("trash", help: SharedCopy.delete, tone: .destructive) {
-                            deleting = model.item(path: path)
-                        }
-                    }
-                }
-            }
+            .pageSurface(surface, perform: perform)
+            .onChange(of: sidePane?.shown == .ask) { _, isAsking in if isAsking { onAsk() } }
             .task(id: path) {
                 await model.find(path: path)
                 lookedUp = path
                 // Ask open from the file before: this file's chat beside it.
-                if isAsking { onAsk() }
+                if sidePane?.shown == .ask { onAsk() }
             }
             .deleteConfirmation(
                 $deleting, title: { _ in KnowledgeCopy.deleteQuestion }, message: { _ in KnowledgeCopy.deleteMessage }
@@ -70,6 +45,47 @@ public struct DocumentPage: View {
                     onBack()
                 }
             }
+    }
+
+    /// The page's chrome (docs/plans/page-surface.md): the file's actions, Ask in the dock, its chat in the pane.
+    private var surface: PageSurface {
+        let file = model.item(path: path)
+        var actions: [SurfaceAction] = []
+        if let file {
+            actions.append(
+                SurfaceAction(
+                    Action.openWithApp.rawValue, title: KnowledgeCopy.openWithApp, systemImage: "arrow.up.forward.app"))
+            if URL(filePath: file.name).canBePictured {
+                actions.append(
+                    SurfaceAction(
+                        Action.pictures.rawValue,
+                        title: file.pictures ? KnowledgeCopy.picturesOn : KnowledgeCopy.picturesOff,
+                        systemImage: "photo.on.rectangle", tone: file.pictures ? .accent : .neutral))
+            }
+            actions.append(
+                SurfaceAction(Action.showInFinder.rawValue, title: KnowledgeCopy.showInFinder, systemImage: "folder"))
+            actions.append(
+                SurfaceAction(
+                    Action.delete.rawValue, title: SharedCopy.delete, systemImage: "trash", tone: .destructive))
+        }
+        return PageSurface(actions: actions, dock: SurfaceDock(hasAsk: true, isReady: file != nil), pane: [.ask])
+    }
+
+    /// The page's actions, by their ids in the surface.
+    private enum Action: String {
+        case openWithApp, pictures, showInFinder, delete
+    }
+
+    private func perform(_ event: SurfaceEvent) {
+        guard case .action(let id) = event, let action = Action(rawValue: id), let file = model.item(path: path) else {
+            return
+        }
+        switch action {
+        case .openWithApp: NSWorkspace.shared.open(model.fileURL(path))
+        case .pictures: Task { await model.setPictures(file, on: !file.pictures) }
+        case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(path)])
+        case .delete: deleting = file
+        }
     }
 
     @ViewBuilder private var content: some View {

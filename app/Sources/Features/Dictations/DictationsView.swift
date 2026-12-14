@@ -15,7 +15,12 @@ public struct DictationsView: View {
 
     public var body: some View {
         content
-            .searchable(text: $model.query, placement: .toolbar, prompt: DictationsCopy.search)
+            .pageSurface(
+                PageSurface(
+                    subtitle: DictationsCopy.count(model.entries.count, more: model.hasMore),
+                    search: .field(prompt: DictationsCopy.search)),
+                query: $model.query
+            ) { _ in }
             .task { await model.load() }
             .deleteConfirmation(
                 $model.deleting, title: { _ in DictationsCopy.deleteQuestion },
@@ -25,7 +30,7 @@ public struct DictationsView: View {
 
     @ViewBuilder private var content: some View {
         ListPage(
-            count: DictationsCopy.count(model.entries.count, more: model.hasMore), columns: Self.columns,
+            columns: Self.columns,
             phase: model.phase,
             empty: ListNote(DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty),
             noMatch: ListNote(DictationsCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,

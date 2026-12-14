@@ -4,7 +4,7 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings: about 95 characters of prose a line.
     public static let chatColumn: CGFloat = 680
-    /// Below this width a view is `WidthClass.compact` and lays out as on a phone (a corner panel, a narrow window).
+    /// Below this width a view is `WidthClass.compact` and lays out as on a phone (the side pane, a narrow window).
     public static let compactWidth: CGFloat = 560
     /// A facts popover's width (a reply's details, the context window).
     public static let factsPanelWidth: CGFloat = 300
@@ -41,16 +41,12 @@ public enum Layout {
     public static let listColumnRegular: CGFloat = 96
     public static let listColumnWide: CGFloat = 128
     public static let listColumnBadge: CGFloat = 160
-    /// A page's floating action: its circle, and the corner panel it opens in its place (the old app's `cornerPanel`).
-    public static let floatingActionSize: CGFloat = 44
-    public static let floatingPanelWidth: CGFloat = 400
-    public static let floatingPanelHeight: CGFloat = 600
-    /// A page's side pane (`pageDock`): its narrowest, first and widest widths.
+    /// The side pane (`sidePane`): its narrowest, first and widest widths.
     public static let paneMinWidth: CGFloat = 320
-    public static let paneWidth: CGFloat = floatingPanelWidth
+    public static let paneWidth: CGFloat = 400
     public static let paneMaxWidth: CGFloat = 560
-    /// A corner panel's bar: its title, its controls, and the control that puts it away.
-    public static let floatingPanelBar: CGFloat = 44
+    /// The side pane's title at its widest, leaving its control room at the narrowest pane.
+    public static let paneTitleWidth: CGFloat = paneMinWidth - 2 * Layout.sectionGap - Control.small
     /// Preview canvases (#Preview traits) for whole columns and panes.
     public static let previewTall: CGFloat = 640
     public static let previewShort: CGFloat = 200
@@ -179,6 +175,8 @@ public enum Layout {
     /// The outline panel's width and tallest height before it scrolls.
     public static let outlinePanelWidth: CGFloat = 260
     public static let outlinePanelMaxHeight: CGFloat = 420
+    /// The player in a page's dock.
+    public static let dockPlayerWidth: CGFloat = 440
     /// A find bar's field, at its widest.
     public static let findFieldWidth: CGFloat = 420
 }

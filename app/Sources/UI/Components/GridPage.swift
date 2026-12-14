@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Every grid screen (Gallery; design-system §7): `ListPage`'s chrome and phases, its groups in the wide column.
+/// Every grid screen (Gallery; design-system §7): `ListPage`'s phases, its groups in the wide column; its chrome is its
+/// surface's (`pageSurface`).
 public struct GridPage<Content: View>: View {
-    private let count: String
-    private let filters: [ListFilter]
     private let phase: ListPhase
     private let empty: ListNote
     private let noMatch: ListNote
@@ -12,11 +11,9 @@ public struct GridPage<Content: View>: View {
     private let content: Content
 
     public init(
-        count: String, filters: [ListFilter] = [], phase: ListPhase, empty: ListNote, noMatch: ListNote,
-        failure: String? = nil, paging: Paging? = nil, @ViewBuilder content: () -> Content
+        phase: ListPhase, empty: ListNote, noMatch: ListNote, failure: String? = nil, paging: Paging? = nil,
+        @ViewBuilder content: () -> Content
     ) {
-        self.count = count
-        self.filters = filters
         self.phase = phase
         self.empty = empty
         self.noMatch = noMatch
@@ -25,9 +22,7 @@ public struct GridPage<Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
-        page.listChrome(count: count, filters: filters)
-    }
+    public var body: some View { page }
 
     // The page or a note, one crossfade; the page's own placeholder-to-tiles swap is `DestinationPage`'s.
     private var page: some View {
@@ -78,11 +73,8 @@ public struct TileGrid<Content: View>: View {
 }
 
 #Preview("Grid page", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
-    @Previewable @State var kind = "Images"
     Page(title: "Gallery") {
         GridPage(
-            count: "9 images",
-            filters: [ListFilter("Kind", selection: $kind, options: ["Images", "Audio"].map { ($0, $0) })],
             phase: .loaded, empty: ListNote("No images", systemImage: "photo.on.rectangle"),
             noMatch: ListNote("No images match", systemImage: "magnifyingglass")
         ) {
@@ -100,7 +92,7 @@ public struct TileGrid<Content: View>: View {
 #Preview("Grid page, empty", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
     Page(title: "Gallery") {
         GridPage(
-            count: "", phase: .empty,
+            phase: .empty,
             empty: ListNote(
                 "No images yet", systemImage: "photo.on.rectangle", message: "Images you make appear here."),
             noMatch: ListNote("No images match", systemImage: "magnifyingglass")

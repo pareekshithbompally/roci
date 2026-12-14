@@ -105,7 +105,8 @@ public struct MeetingDock: View {
                         Text(ClockText.format(playback.position)).modifier(TimeLabel())
                     }
                 } else {
-                    AudioPlayerControls(playback).frame(maxWidth: .infinity)
+                    // A set width: a scrubber taking whatever the dock offers loops its layout (measured).
+                    AudioPlayerControls(playback).frame(width: Layout.dockPlayerWidth)
                 }
             case .audioRemoved:
                 if !isCompact {

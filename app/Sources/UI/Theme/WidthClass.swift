@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How much room a view has, from its own width, as iOS's size classes say it: `compact` (a corner panel, a narrow
+/// How much room a view has, from its own width, as iOS's size classes say it: `compact` (the side pane, a narrow
 /// window, a phone) lays out as on a phone, `regular` as on the Mac. Margins and text scale follow it.
 public enum WidthClass: Sendable {
     case compact, regular

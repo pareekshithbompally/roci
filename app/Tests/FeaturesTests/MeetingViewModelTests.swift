@@ -40,22 +40,18 @@ import Testing
         #expect(model.title == "Launch standup")
     }
 
-    // T3: the ＋ menu opens one corner panel at a time; a to-do row's Edit opens the form in Ask's place.
-    @Test func theAddMenuOpensOnePanelAtATime() async throws {
+    // T3: New To-do files the form's draft under the meeting; a row's Edit opens the form on that to-do (the side pane
+    // that shows it holds one thing at a time by construction, `SidePane`).
+    @Test func theToDoFormOpensOnTheMeetingOrARow() async throws {
         let client = MockClient.demo()
         let model = MeetingViewModel(client: client, id: "meeting-standup")
         await model.load()
-        model.panel = .ask
-        #expect(model.panel == .ask && !model.todos.isFormOpen)
-        model.panel = .newTodo
-        #expect(model.panel == .newTodo && model.todos.draft.meetingId == "meeting-standup")
-        // A row's Edit with Ask open puts Ask away; closing the form leaves nothing open.
-        model.panel = .ask
+        model.todos.isFormOpen = true
+        #expect(model.todos.isFormOpen && model.todos.draft.meetingId == "meeting-standup")
+        model.todos.isFormOpen = false
         let item = try #require(model.todos.items.first)
         model.todos.startEdit(item)
-        #expect(model.panel == .newTodo && !model.todos.draft.isNew)
-        model.panel = nil
-        #expect(model.panel == nil)
+        #expect(model.todos.isFormOpen && !model.todos.draft.isNew)
     }
 
     // T4: a recording meeting shows only its live transcript and notes, with the recorder; Stop hands it to the pipeline.

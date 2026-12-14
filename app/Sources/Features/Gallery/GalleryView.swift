@@ -16,14 +16,14 @@ public struct GalleryView: View {
 
     public var body: some View {
         content
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker(GalleryCopy.kindLabel, selection: $model.kind) {
-                        ForEach(GalleryKind.allCases, id: \.self) { Text(GalleryCopy.kind($0)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
+            .pageSurface(
+                PageSurface(
+                    subtitle: GalleryCopy.count(model.total, kind: model.kind),
+                    tabs: SurfaceTabs(
+                        GalleryKind.allCases.map { .init($0.surfaceID, title: GalleryCopy.kind($0)) },
+                        selected: model.kind.surfaceID))
+            ) { event in
+                if case .tab(let id) = event, let kind = GalleryKind(surfaceID: id) { model.kind = kind }
             }
             .task { await model.load() }
             .quickLookPreview($quickLook)
@@ -49,7 +49,7 @@ public struct GalleryView: View {
 
     private var images: some View {
         GridPage(
-            count: GalleryCopy.count(model.total, kind: .image), phase: model.phase, empty: empty,
+            phase: model.phase, empty: empty,
             noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging
         ) {
             ForEach(model.days) { day in
@@ -106,7 +106,7 @@ public struct GalleryView: View {
 
     private var recordings: some View {
         ListPage(
-            count: GalleryCopy.count(model.total, kind: .audio), columns: nil, phase: model.phase, empty: empty,
+            columns: nil, phase: model.phase, empty: empty,
             noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging
         ) {
             ForEach(model.days) { day in

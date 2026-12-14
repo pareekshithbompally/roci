@@ -4,9 +4,9 @@ import SwiftUI
 /// the logo's own colour (a mono logo keeps the plain pill), its provider on hover. Every view that names a model that did
 /// some work shows it this way.
 public struct ModelBadge: View {
-    private let logo: String
-    private let title: String
-    private let provider: String
+    let logo: String
+    let title: String
+    let provider: String
     @Environment(\.colorScheme) private var scheme
 
     /// `logo`: the tile's name (`Art.logo`); `title`: the model's readable name; `provider`: its provider's name.

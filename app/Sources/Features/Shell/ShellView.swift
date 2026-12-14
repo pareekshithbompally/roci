@@ -60,9 +60,7 @@ public struct ShellView: View {
             .inert(model.search != nil)
         }
         // On the split view: on the stack, the pane re-read its path each frame and navigation froze (measured).
-        .sidePane(isPresented: $model.isPaneOpen, isAvailable: model.hasPane, title: paneTitle, action: paneAction) {
-            pane
-        }
+        .sidePane(model.sidePane, title: paneTitle, action: paneAction) { pane($0) }
         .tint(Palette.copper)
         // The shell's actions every screen may ask for: open a screen, save an answer to Knowledge.
         .environment(\.openDestination) { model.open($0) }
@@ -149,16 +147,16 @@ public struct ShellView: View {
         }
     }
 
-    /// The page on screen's side pane: a meeting's Ask or to-do form, a Knowledge file's Ask.
-    @ViewBuilder private var pane: some View {
-        switch model.destination {
-        case .meeting(let id)?:
-            switch model.shownMeeting?.panel {
-            case .ask?: if let ask = model.meetingChat(id: id) { chat(ask) }
-            case .newTodo?: if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
-            case nil: EmptyView()
-            }
-        case .document(let path, _)?:
+    /// What the side pane holds for the page on screen: a meeting's Ask or to-do form, To-dos' form, a file's Ask.
+    @ViewBuilder private func pane(_ shown: SurfacePane) -> some View {
+        switch (model.destination, shown) {
+        case (.meeting(let id)?, .ask):
+            if let ask = model.meetingChat(id: id) { chat(ask) }
+        case (.meeting?, .form):
+            if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
+        case (.todos?, .form):
+            TodoFormContent(model: model.todos)
+        case (.document(let path, _)?, .ask):
             if let ask = model.askModel(about: path) { chat(ask) }
         default:
             EmptyView()
@@ -166,20 +164,24 @@ public struct ShellView: View {
     }
 
     /// The pane's title: its chat's, once it has one, else what the pane is for.
-    private var paneTitle: String? {
-        switch model.destination {
-        case .meeting(let id)?:
-            switch model.shownMeeting?.panel {
-            case .ask?: return askTitle(model.meetingChat(id: id), about: model.shownMeeting?.title)
-            case .newTodo?:
-                return model.shownMeeting?.todos.draft.isNew == false ? TodosCopy.editTodo : TodosCopy.newTodo
-            case nil: return nil
-            }
-        case .document(let path, _)?:
+    private func paneTitle(_ shown: SurfacePane) -> String? {
+        switch (model.destination, shown) {
+        case (.meeting(let id)?, .ask):
+            return askTitle(model.meetingChat(id: id), about: model.shownMeeting?.title)
+        case (.meeting?, .form):
+            return model.shownMeeting.map { formTitle($0.todos) }
+        case (.todos?, .form):
+            return formTitle(model.todos)
+        case (.document(let path, _)?, .ask):
             return askTitle(model.askModel(about: path), about: model.knowledge.item(path: path)?.name)
         default:
             return nil
         }
+    }
+
+    /// The to-do form's title: New To-do, or Edit To-do on a row.
+    private func formTitle(_ todos: TodosViewModel) -> String {
+        todos.draft.isNew ? TodosCopy.newTodo : TodosCopy.editTodo
     }
 
     /// An Ask chat's title, or what it asks about until it has one ("Ask · Weekly standup").
@@ -189,14 +191,11 @@ public struct ShellView: View {
     }
 
     /// The pane's one control: Ask's New Chat.
-    private var paneAction: PanelBarAction? {
-        switch model.destination {
-        case .meeting(let id)? where model.shownMeeting?.panel == .ask:
-            .newChat { model.newMeetingAsk(id: id) }
-        case .document(let path, _)?:
-            .newChat { model.newAsk(about: path) }
-        default:
-            nil
+    private func paneAction(_ shown: SurfacePane) -> PanelBarAction? {
+        switch (model.destination, shown) {
+        case (.meeting(let id)?, .ask): .newChat { model.newMeetingAsk(id: id) }
+        case (.document(let path, _)?, .ask): .newChat { model.newAsk(about: path) }
+        default: nil
         }
     }
 
@@ -266,8 +265,8 @@ public struct ShellView: View {
     @ViewBuilder private func document(_ route: DocumentRoute) -> some View {
         Page(title: model.knowledge.item(path: route.path)?.name ?? KnowledgeCopy.title) {
             DocumentPage(
-                model: model.knowledge, path: route.path, page: route.page, isAsking: $model.isAskingDocument,
-                onBack: model.closePage, onAsk: { model.startAsk(about: route.path) })
+                model: model.knowledge, path: route.path, page: route.page, onBack: model.closePage,
+                onAsk: { model.startAsk(about: route.path) })
         }
     }
 

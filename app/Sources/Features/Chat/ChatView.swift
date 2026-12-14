@@ -46,25 +46,14 @@ public struct ChatView: View {
         self.focusRequest = focusRequest
     }
 
-    /// The chat's own width class: compact (a corner panel, a narrow window) it lays out as on a phone: no landing, the
+    /// The chat's own width class: compact (the side pane, a narrow window) it lays out as on a phone: no landing, the
     /// composer at the bottom, controls as icons.
     @State private var widthClass = WidthClass.regular
     private var isLanding: Bool { widthClass == .regular && model.turns.isEmpty && !model.isLoading }
 
     public var body: some View {
         page.measuresWidthClass($widthClass)
-            .toolbar {
-                if let actions {
-                    ToolbarItem {
-                        Menu {
-                            actions
-                        } label: {
-                            Label(SharedCopy.chatActions, systemImage: "ellipsis")
-                        }
-                        .help(SharedCopy.chatActions)
-                    }
-                }
-            }
+            .modifier(ChatSurface(actions: actions))
             .sheet(item: $model.pendingAttach) { pending in
                 AddFilesSheet(pending, onCancel: { model.pendingAttach = nil }) { keep, pictures in
                     model.confirmAttach(keep: keep, pictures: pictures)
@@ -331,4 +320,25 @@ public struct ChatView: View {
 
 #Preview("Chat: landing", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
     ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
+}
+
+/// A chat page's chrome (docs/plans/page-surface.md): its ⋯ menu; a chat in the side pane (no `actions`) has none.
+private struct ChatSurface: ViewModifier {
+    let actions: SessionActions?
+
+    func body(content: Content) -> some View {
+        if let actions {
+            content.pageSurface(PageSurface()) { _ in
+            } accessory: {
+                Menu {
+                    actions
+                } label: {
+                    Label(SharedCopy.chatActions, systemImage: "ellipsis")
+                }
+                .help(SharedCopy.chatActions)
+            }
+        } else {
+            content
+        }
+    }
 }
