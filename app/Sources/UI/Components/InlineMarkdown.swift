@@ -75,7 +75,7 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
                 attributed[run.range].font = Typography.inlineCode.font(scale: scale)
                 attributed[run.range].backgroundColor = Palette.layer2
             }
-            if run.link != nil { attributed[run.range].foregroundColor = Palette.copper }
+            if run.link != nil { attributed[run.range].foregroundColor = Palette.accent }
         }
         highlight?.apply(to: &attributed)
         return attributed.runs.reduce(Text(verbatim: "")) { line, run in

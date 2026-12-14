@@ -61,7 +61,7 @@ struct MenuBarMenu: View {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: "circle.fill").foregroundStyle(dot)
+                Image(nsImage: StatusItemIcon.dot(dot))
             }
             .labelStyle(.titleAndIcon)
         } else {
@@ -97,9 +97,14 @@ struct MenuBarMenu: View {
             open()
             session.run(.search)
         case .recentMeeting(let id, _):
-            open()
-            shell.open(.meeting(id: id))
-        case .open, .nextMeeting, .recentMeetings:
+            // The full transcript as Markdown, as the meeting page's Copy Transcript gives it.
+            Task {
+                if let text = try? await shell.client.exportMeeting(id: id, format: .markdown, part: .transcript) {
+                    Clipboard.copy(text)
+                }
+            }
+        case .recentDictation(_, _, let text): Clipboard.copy(text)
+        case .open, .nextMeeting, .recentMeetings, .recentDictations:
             open()
         case .settings:
             open()

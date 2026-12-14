@@ -5,7 +5,8 @@ use roci_core::activity::ActivityItem;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::recording::RecorderState;
 use roci_core::sessions::items::{ItemFilter, ItemKind};
-use roci_core::transcription::catalog::SpeechModelOption;
+use roci_core::transcription::catalog::{APPLE_SPEECH_PROVIDER, SpeechModelOption};
+use roci_core::transcription::dictations::list_dictations;
 
 use crate::Backend;
 use crate::error::ApiResult;
@@ -13,8 +14,8 @@ use crate::meeting_reminders::NextMeeting;
 
 /// Longest meeting title a row shows before it ends in an ellipsis.
 const TITLE_MAX_CHARS: usize = 40;
-/// Recent meetings the menu lists.
-const RECENT_MEETINGS: u32 = 5;
+/// Recent meetings, and recent dictations, the menu lists.
+const RECENT_ITEMS: u32 = 5;
 
 /// One menu item: what it is and the data it shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,9 +66,17 @@ pub enum MenuItem {
     NewChat,
     Search,
     RecentMeetings,
+    /// A recent meeting; picking it copies its full transcript.
     RecentMeeting {
         id: String,
         title: String,
+    },
+    RecentDictations,
+    /// A recent dictation, shown by its opening words; picking it copies `text`.
+    RecentDictation {
+        id: String,
+        title: String,
+        text: String,
     },
     Open,
     Settings,
@@ -110,6 +119,8 @@ struct MenuSnapshot {
     speech_models: Vec<(ModelRef, String)>,
     selected_speech_model: Option<ModelRef>,
     recent_meetings: Vec<(String, String)>,
+    /// Each dictation's id and text.
+    recent_dictations: Vec<(String, String)>,
 }
 
 impl Backend {
@@ -119,7 +130,8 @@ impl Backend {
             RecorderState::Recording { paused, .. } => Some(paused),
             RecorderState::Idle => None,
         };
-        let ready = |option: &SpeechModelOption| option.ready;
+        // Downloaded models (on this Mac, Hex's) and added cloud models, once ready; Apple Speech isn't downloaded.
+        let ready = |option: &SpeechModelOption| option.ready && option.provider != APPLE_SPEECH_PROVIDER;
         let speech_models = self
             .list_speech_models()
             .await?
@@ -130,12 +142,16 @@ impl Backend {
         let recent = self
             .list_items(
                 None,
-                RECENT_MEETINGS,
+                RECENT_ITEMS,
                 ItemFilter {
                     kind: Some(ItemKind::Meeting),
                     ..ItemFilter::default()
                 },
             )
+            .await?;
+        let dictations = self
+            .store()
+            .read_blocking(|conn| list_dictations(conn, None, RECENT_ITEMS))
             .await?;
         let snapshot = MenuSnapshot {
             recording,
@@ -153,6 +169,11 @@ impl Backend {
                 .into_iter()
                 .filter_map(|item| item.meeting)
                 .map(|meeting| (meeting.id.0, meeting.title))
+                .collect(),
+            recent_dictations: dictations
+                .items
+                .into_iter()
+                .map(|row| (row.id.0, row.text.trim().to_string()))
                 .collect(),
         };
         Ok(MenuModel {
@@ -273,11 +294,11 @@ fn speech_models_row(models: &[(ModelRef, String)], selected: Option<&ModelRef>)
     }
 }
 
-/// New Chat, Search, and the recent meetings.
-fn quick_section(recent: &[(String, String)]) -> Vec<MenuRow> {
+/// New Chat, Search, and the recent meetings and dictations.
+fn quick_section(meetings: &[(String, String)], dictations: &[(String, String)]) -> Vec<MenuRow> {
     let mut rows = vec![MenuRow::item(MenuItem::NewChat), MenuRow::item(MenuItem::Search)];
-    if !recent.is_empty() {
-        let meetings = recent
+    if !meetings.is_empty() {
+        let children = meetings
             .iter()
             .map(|(id, title)| MenuItem::RecentMeeting {
                 id: id.clone(),
@@ -286,10 +307,29 @@ fn quick_section(recent: &[(String, String)]) -> Vec<MenuRow> {
             .collect();
         rows.push(MenuRow {
             item: MenuItem::RecentMeetings,
-            children: meetings,
+            children,
+        });
+    }
+    if !dictations.is_empty() {
+        let children = dictations
+            .iter()
+            .map(|(id, text)| MenuItem::RecentDictation {
+                id: id.clone(),
+                title: truncated(&opening_words(text), TITLE_MAX_CHARS),
+                text: text.clone(),
+            })
+            .collect();
+        rows.push(MenuRow {
+            item: MenuItem::RecentDictations,
+            children,
         });
     }
     rows
+}
+
+/// A dictation's opening words on one line: its whitespace, line breaks included, as single spaces.
+fn opening_words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Open, Settings, the update row, then Quit.
@@ -306,7 +346,7 @@ fn build_sections(s: &MenuSnapshot) -> Vec<Vec<MenuRow>> {
         recorder_section(s),
         activity_section(&s.activity),
         status_section(s),
-        quick_section(&s.recent_meetings),
+        quick_section(&s.recent_meetings, &s.recent_dictations),
         app_section(),
     ]
     .into_iter()
@@ -426,10 +466,20 @@ mod tests {
         assert_eq!(build_sections(&MenuSnapshot::default()).len(), 4);
         assert_eq!(truncated("abcdef", 4), "abc…");
         let recent = vec![("m".to_string(), "x".repeat(50))];
-        let rows = quick_section(&recent);
+        let dictations = vec![("d".to_string(), "Ship it\non Friday".to_string())];
+        let rows = quick_section(&recent, &dictations);
         let MenuItem::RecentMeeting { title, .. } = &rows[2].children[0] else {
             panic!("not a meeting")
         };
         assert_eq!(title.chars().count(), TITLE_MAX_CHARS);
+        // A dictation reads on one line and copies as it was said.
+        assert_eq!(
+            rows[3].children[0],
+            MenuItem::RecentDictation {
+                id: "d".into(),
+                title: "Ship it on Friday".into(),
+                text: "Ship it\non Friday".into()
+            }
+        );
     }
 }

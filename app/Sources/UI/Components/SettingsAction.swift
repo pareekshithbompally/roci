@@ -25,7 +25,7 @@ public struct SettingsAction: View {
             HStack {
                 Text(isBusy ? busyTitle ?? title : title)
                     .font(Typography.body)
-                    .foregroundStyle(role == .destructive ? Palette.failure : Palette.copper)
+                    .foregroundStyle(role == .destructive ? Palette.failure : Palette.accent)
                 Spacer(minLength: 0)
                 if isBusy { ProgressView().controlSize(.small) }
             }

@@ -27,7 +27,11 @@ public enum MenuBarEntry: Sendable, Hashable {
     case newChat
     case search
     case recentMeetings
+    /// A recent meeting; picking it copies its full transcript.
     case recentMeeting(id: String, title: String)
+    case recentDictations
+    /// A recent dictation by its opening words; picking it copies `text`.
+    case recentDictation(id: String, title: String, text: String)
     case open
     case settings
     case updates

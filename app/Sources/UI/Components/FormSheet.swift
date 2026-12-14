@@ -52,7 +52,7 @@ public struct FormSheet<Content: View>: View {
         .frame(width: Layout.sheetWidth)
         .background(Palette.page)
         // A sheet is its own window: it takes the app's accent itself.
-        .tint(Palette.copper)
+        .tint(Palette.accent)
         .interactiveDismissDisabled(isDirty)
         .confirmationDialog(
             String(localized: "Discard changes?"), isPresented: $confirmingDiscard, titleVisibility: .visible

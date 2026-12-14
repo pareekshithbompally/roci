@@ -57,11 +57,11 @@ struct MacApp: App {
         MenuBarExtra(isInserted: $showsMenuBarItem) {
             MenuBarMenu(session: session)
         } label: {
-            // The app's mark; while recording, with the red dot the old app had.
-            let recording = session.shell?.isRecording == true
-            Image(nsImage: recording ? StatusItemIcon.recording : StatusItemIcon.idle)
+            // The app's mark; while recording or dictating, with the red dot the old app had.
+            let capturing = session.shell?.isCapturing == true
+            Image(nsImage: capturing ? StatusItemIcon.recording : StatusItemIcon.idle)
                 .accessibilityLabel(
-                    recording
+                    capturing
                         ? String(localized: "\(session.identity.displayName), recording") : session.identity.displayName
                 )
         }

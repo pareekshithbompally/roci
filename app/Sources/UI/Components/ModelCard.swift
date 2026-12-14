@@ -48,7 +48,7 @@ public struct ModelCard<Actions: View>: View {
                 if let link {
                     Link(destination: link.url) {
                         Label(link.title, systemImage: "arrow.up.right.square")
-                            .foregroundStyle(Palette.copper)
+                            .foregroundStyle(Palette.accent)
                     }
                     .font(Typography.callout)
                 }

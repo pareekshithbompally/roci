@@ -64,7 +64,7 @@ public enum Palette {
     static let appKitText = appKitRole(light: textColor(dark: false), dark: textColor(dark: true))
     static let appKitSecondaryText = appKitRole(light: Grey.g700, dark: Grey.g500)
     static let appKitTertiaryText = appKitRole(light: Grey.g600, dark: Grey.g600)
-    /// A link: the accent (`copper`).
+    /// A link: the accent.
     static let appKitLink = appKitRole(light: Copper.c600, dark: Copper.c400)
     /// Cards and code blocks over the page (`raised`).
     static let appKitRaised = appKitRole(light: Grey.g100, dark: Grey.g1000)
@@ -75,9 +75,8 @@ public enum Palette {
     // MARK: Brand
 
     /// The accent: copper-600 in light mode, copper-400 in dark.
-    public static let copper = Color(nsColor: appKitLink)
-    public static let accent = copper
-    /// Symbols and text on the copper accent (a floating button).
+    public static let accent = Color(nsColor: appKitLink)
+    /// Symbols and text on the accent (a floating button).
     public static let onAccent = Color(nsColor: Grey.g50)
     /// The mark's lit port wing and shaded starboard wing.
     public static let shipLight = Color(nsColor: hex(0xE8925A))
@@ -110,7 +109,9 @@ public enum Palette {
     /// A quiet red ground for a cancel that throws work away (the voice pill's ✕), its glyph in `failure`.
     public static let failureTint = role(
         light: Red.r600.withAlphaComponent(Red.tintAlpha), dark: Red.r400.withAlphaComponent(Red.tintAlpha))
-    public static let success = role(light: hex(0x198B43), dark: hex(0x6BD586))
+    public static let success = Color(nsColor: appKitSuccess)
+    /// Success's green for AppKit drawing (the menu bar's status dots).
+    static let appKitSuccess = appKitRole(light: hex(0x198B43), dark: hex(0x6BD586))
     public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
     public static let info = role(light: Teal.t600, dark: Teal.t500)
 

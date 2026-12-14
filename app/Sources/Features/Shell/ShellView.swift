@@ -61,7 +61,7 @@ public struct ShellView: View {
         }
         // On the split view: on the stack, the pane re-read its path each frame and navigation froze (measured).
         .sidePane(model.sidePane, title: paneTitle, action: paneAction) { pane($0) }
-        .tint(Palette.copper)
+        .tint(Palette.accent)
         // The shell's actions every screen may ask for: open a screen, save an answer to Knowledge.
         .environment(\.openDestination) { model.open($0) }
         .environment(\.saveToKnowledge) { title, text in await model.knowledge.saveToKnowledge(title: title, text: text)

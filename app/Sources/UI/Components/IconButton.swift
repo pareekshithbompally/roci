@@ -23,7 +23,7 @@ public struct IconButton: View {
     private var color: Color {
         switch tone {
         case .neutral: isHovered ? Palette.primaryText : Palette.secondaryText
-        case .accent: Palette.copper
+        case .accent: Palette.accent
         case .destructive: Palette.failure
         }
     }

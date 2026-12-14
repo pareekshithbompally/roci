@@ -48,6 +48,8 @@ extension MenuBarEntry {
         case .search: self = .search
         case .recentMeetings: self = .recentMeetings
         case .recentMeeting(let id, let title): self = .recentMeeting(id: id, title: title)
+        case .recentDictations: self = .recentDictations
+        case .recentDictation(let id, let title, let text): self = .recentDictation(id: id, title: title, text: text)
         case .open: self = .open
         case .settings: self = .settings
         case .updates: self = .updates

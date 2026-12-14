@@ -49,7 +49,7 @@ private struct WorkingRing: View {
     @Environment(\.motionHeld) private var motionHeld
     @State private var turned = false
 
-    private static let light = Gradient(colors: [.clear, Palette.info, Palette.copper, .clear])
+    private static let light = Gradient(colors: [.clear, Palette.info, Palette.accent, .clear])
     private static let fullTurn = 360.0
     /// The turning sweep is a square; at a slant its corners must still reach past the ring's.
     private static let cover = 2.0.squareRoot()

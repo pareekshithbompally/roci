@@ -16,7 +16,7 @@ public struct CheckCircle: View {
         Button(action: action) {
             Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: IconSize.small))
-                .foregroundStyle(isOn ? Palette.copper : Palette.tertiaryText)
+                .foregroundStyle(isOn ? Palette.accent : Palette.tertiaryText)
                 .frame(width: IconSize.rowGlyph, height: IconSize.rowGlyph)
                 .contentShape(.circle)
         }

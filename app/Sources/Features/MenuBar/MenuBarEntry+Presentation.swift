@@ -35,6 +35,8 @@ extension MenuBarEntry {
         case .search: String(localized: "Search")
         case .recentMeetings: String(localized: "Recent Meetings")
         case .recentMeeting(_, let title): title
+        case .recentDictations: String(localized: "Recent Dictations")
+        case .recentDictation(_, let title, _): title
         case .open: String(localized: "Open \(appName)")
         case .settings: String(localized: "Settings…")
         case .updates: String(localized: "Check for Updates…")
@@ -55,13 +57,13 @@ extension MenuBarEntry {
         }
     }
 
-    /// The status dot's colour for the MCP server, as the old tray drew it.
-    public var dot: Color? {
+    /// The MCP server's status dot, as the old tray drew it.
+    public var dot: StatusDot? {
         guard case .mcpServer(let level) = self else { return nil }
         return switch level {
-        case .available: Palette.success
-        case .starting: Palette.secondaryText
-        case .unavailable: Palette.failure
+        case .available: .on
+        case .starting: .starting
+        case .unavailable: .off
         }
     }
 

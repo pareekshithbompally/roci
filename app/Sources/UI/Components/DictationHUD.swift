@@ -152,39 +152,42 @@ public struct DictationHUD: View {
     }
 }
 
-/// Hex's live text plate (`src/rune_ui/live_text.rs`): one view per word, so new words push in from the end, never crossfaded.
+/// Hex's live text plate: one view per word, streamed one at a time however many arrive; a revised word changes in place.
 private struct LiveWords: View {
     let committed: String
     let tentative: String
     @State private var overflows = false
+    /// How many of the words show so far; the rest come on the beat (`Motion.Voice.beat`).
+    @State private var shown = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.motionHeld) private var motionHeld
 
     /// The line's room inside its capsule.
     private static let room = Layout.dictationHUDTextWidth - 2 * Spacing.medium
     /// The newest words kept on the line: more than its room ever shows.
     private static let kept = 40
 
-    /// A word, known by where it stands in the dictation and what it says.
+    /// A word, known by where it stands in the dictation, so a revision keeps its place.
     private struct Word: Identifiable {
-        let id: String
+        let id: Int
         let text: String
         let settled: Bool
     }
 
-    private var line: [Word] {
+    private var all: [Word] {
         let firm = committed.split(whereSeparator: \.isWhitespace)
-        let all = firm + tentative.split(whereSeparator: \.isWhitespace)
-        return all.indices.suffix(Self.kept).map { index in
-            Word(id: "\(index) \(all[index])", text: String(all[index]), settled: index < firm.count)
-        }
+        let words = firm + tentative.split(whereSeparator: \.isWhitespace)
+        return words.indices.map { Word(id: $0, text: String(words[$0]), settled: $0 < firm.count) }
     }
 
     var body: some View {
-        let words = line
+        let all = all
+        let words = Array(all.prefix(shown).suffix(Self.kept))
         HStack(spacing: Spacing.xSmall) {
             ForEach(words) { word in
                 Text(word.text)
                     .foregroundStyle(word.settled ? Palette.primaryText : Palette.secondaryText)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .offset(x: Spacing.small)))
             }
         }
         .font(Typography.callout)
@@ -210,6 +213,21 @@ private struct LiveWords: View {
         .padding(.vertical, Spacing.xSmall)
         .glassEffect(.regular, in: .capsule)
         .motion(Motion.Voice.push, value: words.map(\.id))
+        .task(id: all.count) { await stream(to: all.count) }
+    }
+
+    /// Shows words one at a time up to `total`; a new count takes over from where this one got to.
+    private func stream(to total: Int) async {
+        guard !reduceMotion, !motionHeld else {
+            shown = total
+            return
+        }
+        shown = min(shown, total)
+        while shown < total {
+            shown += 1
+            try? await Task.sleep(for: Motion.Voice.beat(waiting: total - shown))
+            if Task.isCancelled { return }
+        }
     }
 }
 

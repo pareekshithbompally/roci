@@ -51,7 +51,7 @@ struct PageDock: View {
     }
 }
 
-/// Ask in the dock: on the dock's own glass, no ground of its own; the accent while its pane is open.
+/// Ask in the dock, in the accent alone: its mark in the accent on the dock's glass, white on the accent while open.
 private struct AskChip: View {
     @Binding var isOn: Bool
 
@@ -60,14 +60,15 @@ private struct AskChip: View {
             isOn.toggle()
         } label: {
             HStack(spacing: Spacing.xSmall) {
-                Glyph.mark.view(style: isOn ? .solid : .line, tint: Palette.onAccent, size: IconSize.small)
+                // One colour: the accent, or white on the accent while its pane is open.
+                Glyph.mark.view(style: .solid, tint: isOn ? Palette.onAccent : Palette.accent, size: IconSize.small)
                 Text(String(localized: "Ask"))
             }
             .font(Typography.body)
             .foregroundStyle(isOn ? Palette.onAccent : Palette.primaryText)
             .padding(.horizontal, Spacing.small)
             .frame(minHeight: Control.small)
-            .background(isOn ? Palette.copper : .clear, in: .capsule)
+            .background(isOn ? Palette.accent : .clear, in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)

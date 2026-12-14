@@ -485,6 +485,8 @@ public final class ShellViewModel {
 
     /// A meeting is recording (quitting asks first).
     public var isRecording: Bool { recorder.meetingId != nil }
+    /// The microphone is in use: a meeting records or a dictation runs (the menu bar icon's red dot).
+    public var isCapturing: Bool { isRecording || voice.isActive }
 
     /// The switches the window follows: tool activity, and the first-run setup while it isn't done.
     private func readGeneral() async {

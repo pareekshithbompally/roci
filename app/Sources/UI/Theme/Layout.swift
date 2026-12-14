@@ -23,6 +23,8 @@ public enum Layout {
     public static let statusIconHeight: CGFloat = 18
     public static let recordingDotRatio: CGFloat = 0.34
     public static let recordingDotGap: CGFloat = 1.5
+    /// A status dot in a menu row (the MCP server's).
+    public static let menuDotSize: CGFloat = 8
     /// The activity popover (`ActivityPopover`): its width, and its rows scrolling past six of the usual height.
     public static let activityPopoverWidth: CGFloat = 340
     public static let activityRowHeight: CGFloat = 54

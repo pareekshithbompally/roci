@@ -44,7 +44,7 @@ public struct SettingsSection<Content: View>: View {
                 Text(Self.markdown(footer))
                     .font(Typography.callout)
                     .foregroundStyle(Palette.secondaryText)
-                    .tint(Palette.copper)
+                    .tint(Palette.accent)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.xSmall)
             }

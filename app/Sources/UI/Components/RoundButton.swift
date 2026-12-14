@@ -70,7 +70,7 @@ public struct RoundButton: View {
     private var ground: Color {
         guard isEnabled else { return Palette.fill }
         return switch role {
-        case .primary: Palette.copper
+        case .primary: Palette.accent
         case .cancel: Palette.failureTint
         case .secondary, .record, .overlay: .clear
         }

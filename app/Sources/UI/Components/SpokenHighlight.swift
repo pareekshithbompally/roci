@@ -19,7 +19,7 @@ public struct SpokenHighlight: Hashable, Sendable {
         text[characters(start..<start + sentence.count, of: text)].backgroundColor = Palette.matchFill
         guard let word, word.upperBound <= sentence.count else { return }
         text[characters(start + word.lowerBound..<start + word.upperBound, of: text)].underlineStyle =
-            Text.LineStyle(pattern: .solid, color: Palette.copper)
+            Text.LineStyle(pattern: .solid, color: Palette.accent)
     }
 
     private func characters(_ range: Range<Int>, of text: AttributedString) -> Range<AttributedString.Index> {

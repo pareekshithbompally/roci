@@ -29,6 +29,23 @@ public enum StatusItemIcon {
         return image
     }()
 
+    /// A coloured status dot for a menu row (menus draw SwiftUI symbols in one colour), its colour resolved as it draws.
+    public static func dot(_ state: StatusDot) -> NSImage {
+        dots[state] ?? NSImage()
+    }
+
+    private static let dots: [StatusDot: NSImage] = Dictionary(
+        uniqueKeysWithValues: StatusDot.allCases.map { state in
+            let side = Layout.menuDotSize
+            let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+                state.color.setFill()
+                NSBezierPath(ovalIn: rect).fill()
+                return true
+            }
+            image.cacheMode = .never
+            return (state, image)
+        })
+
     private static func mark() -> NSImage {
         let renderer = ImageRenderer(content: AppMark(size: Layout.statusIconHeight, tint: Palette.primaryText))
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
@@ -36,5 +53,18 @@ public enum StatusItemIcon {
         image.size = NSSize(width: Layout.statusIconHeight, height: Layout.statusIconHeight)
         image.isTemplate = true
         return image
+    }
+}
+
+/// A status a menu row's dot shows: working, getting ready, or not working.
+public enum StatusDot: CaseIterable, Sendable {
+    case on, starting, off
+
+    var color: NSColor {
+        switch self {
+        case .on: Palette.appKitSuccess
+        case .starting: Palette.appKitSecondaryText
+        case .off: Palette.appKitRecording
+        }
     }
 }

@@ -16,7 +16,7 @@ public struct SymbolTile: View {
         Image(systemName: name)
             .symbolRenderingMode(.monochrome)
             .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.tile))
-            .foregroundStyle(Palette.copper)
+            .foregroundStyle(Palette.accent)
             .frame(width: size, height: size)
             .background(Palette.tileGround, in: shape)
             .overlay(shape.strokeBorder(Palette.logoEdge))

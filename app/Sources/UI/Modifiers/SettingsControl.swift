@@ -9,6 +9,6 @@ extension View {
 
     /// A switch in a settings row: on in copper.
     public func settingsSwitch() -> some View {
-        labelsHidden().toggleStyle(.switch).controlSize(.small).tint(Palette.copper)
+        labelsHidden().toggleStyle(.switch).controlSize(.small).tint(Palette.accent)
     }
 }

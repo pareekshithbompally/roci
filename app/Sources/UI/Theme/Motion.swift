@@ -114,6 +114,16 @@ extension Motion {
         public static let morph = Animation.spring(duration: morphDuration, bounce: morphBounce)
         /// The HUD's live words sliding along as a new word comes in at the end.
         public static let push = Animation.smooth(duration: 0.25)
+        /// The live words stream one at a time: a word on each beat, the beat quickening to the fastest as words wait.
+        public static let wordBeat: Double = 0.09
+        public static let wordBeatFastest: Double = 0.04
+        /// Words waiting that halve the beat.
+        public static let wordBacklogHalving: Double = 4
+
+        /// The beat while `waiting` words are still to show.
+        public static func beat(waiting: Int) -> Duration {
+            .seconds(max(wordBeatFastest, wordBeat / (1 + Double(waiting) / wordBacklogHalving)))
+        }
         /// Reduce Motion: the one short fade, seconds.
         public static let reducedDuration = 0.16
         public static let reduced = Animation.easeInOut(duration: reducedDuration)

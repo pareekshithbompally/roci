@@ -8,7 +8,7 @@ extension View {
         background(Palette.bar, in: .rect(cornerRadius: cornerRadius))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(highlighted ? Palette.copper : Palette.shadowRing)
+                    .strokeBorder(highlighted ? Palette.accent : Palette.shadowRing)
             )
             .shadow(color: Palette.floatShadow, radius: Layout.floatShadowRadius, y: Layout.floatShadowY)
     }
