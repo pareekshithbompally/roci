@@ -124,8 +124,9 @@ public enum Layout {
     public static let dictationHUDHeight: CGFloat = 32
     public static let dictationHUDTop: CGFloat = 8
     public static let dictationHUDLineScale = CGSize(width: 0.28, height: 0.6)
-    /// The HUD's live words under the pill: at most this wide, this far below it.
-    public static let dictationHUDTextWidth: CGFloat = 320
+    /// The HUD's live words under the pill: this wide, their line this tall, this far below it.
+    public static let dictationHUDTextWidth: CGFloat = 400
+    public static let dictationHUDTextLine: CGFloat = 17
     public static let dictationHUDTextGap: CGFloat = 6
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85

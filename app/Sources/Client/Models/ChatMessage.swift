@@ -16,6 +16,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     /// Follow-up questions offered under the last reply.
     public var suggestions: [String]
     public var usage: TokenUsage?
+    /// What the reply cost, in USD, as priced when it was written; nil when its price is unknown.
+    public var cost: Double?
     /// How fast the model wrote the reply, output tokens a second; nil when it streamed too briefly to tell.
     public var tokensPerSecond: Double?
     /// How long the reply ran, from asking the model to its end, in milliseconds; nil on older replies.
@@ -39,6 +41,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         error: ClientError? = nil,
         suggestions: [String] = [],
         usage: TokenUsage? = nil,
+        cost: Double? = nil,
         tokensPerSecond: Double? = nil,
         durationMs: Int? = nil,
         callLimitReached: Bool = false,
@@ -55,6 +58,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.error = error
         self.suggestions = suggestions
         self.usage = usage
+        self.cost = cost
         self.tokensPerSecond = tokensPerSecond
         self.durationMs = durationMs
         self.callLimitReached = callLimitReached

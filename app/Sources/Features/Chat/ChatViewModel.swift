@@ -569,8 +569,10 @@ public final class ChatViewModel {
                 case .finished(let message):
                     live?.finish()
                     await live?.waitUntilShown()
+                    if let index = turns.firstIndex(where: { $0.messageId == message.id }) {
+                        turns[index].suggestedAt = Date()
+                    }
                     await settle(message)
-                    // The reply is done; its stream stays open for its follow-ups while the next question can go.
                     endReply(turnIds.reply)
                 case .proposed(let request):
                     approvals.append(request)
@@ -578,9 +580,6 @@ public final class ChatViewModel {
                     mcpApprovals.append(request)
                 case .approvalWithdrawn(let callId):
                     mcpApprovals.removeAll { $0.callId == callId }
-                case .suggestions(let messageId, let suggestions):
-                    guard let index = turns.firstIndex(where: { $0.messageId == messageId }) else { continue }
-                    turns[index].suggestions = suggestions
                 case .stopped(let message):
                     live?.showAll()
                     await settle(message)

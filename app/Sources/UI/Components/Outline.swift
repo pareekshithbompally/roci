@@ -7,11 +7,14 @@ public struct Outline: Equatable, Sendable {
         /// 1 is the top level; a lower level sits under the one above it.
         public let level: Int
         public let title: String
+        /// Other anchors that are read under it (a question's reply): with no heading on screen, it is the current one.
+        public let body: [String]
 
-        public init(id: String, level: Int, title: String) {
+        public init(id: String, level: Int, title: String, body: [String] = []) {
             self.id = id
             self.level = level
             self.title = title
+            self.body = body
         }
     }
 
@@ -23,6 +26,13 @@ public struct Outline: Equatable, Sendable {
 
     /// Enough headings to be worth a rail.
     public var isWorthShowing: Bool { headings.count >= Layout.outlineMinHeadings }
+
+    /// The heading being read: the first one on screen, else the one whose body is; nil when neither shows.
+    func current(shown: Set<String>) -> Heading.ID? {
+        let heading =
+            headings.first { shown.contains($0.id) } ?? headings.first { $0.body.contains(where: shown.contains) }
+        return heading?.id
+    }
 
     /// The headings in `blocks`, known as `anchor` and their place among them: the ids `MarkdownView` marks them with.
     public static func headings(of blocks: [MarkdownBlock], anchor: String) -> [Heading] {

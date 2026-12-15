@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Text still arriving: each newly shown character fades in from `Motion.Reveal.fadeFrom` to full over
 /// `Motion.Reveal.fadeDuration`, evenly, so new words land softly while the rest holds still. `ages` are the newest
-/// characters' ages in seconds (how long since each showed), newest first; every older character draws at full strength.
+/// characters' ages in seconds (how long since each showed; below zero, it hasn't yet), newest first; every older
+/// character draws at full strength.
 /// Use none under Reduce Motion.
 public struct RevealFade: TextRenderer {
     public var ages: [Double]
@@ -36,6 +37,7 @@ public struct RevealFade: TextRenderer {
     /// A character's opacity by its place from the end: fading in while young, full once past the fade.
     private func opacity(fromEnd: Int) -> Double {
         guard fromEnd >= 0, fromEnd < ages.count else { return 1 }
+        guard ages[fromEnd] >= 0 else { return 0 }
         // Evenly, as Claude's does: its pixels brighten by about the same step every frame.
         let progress = min(max(ages[fromEnd] / Motion.Reveal.fadeDuration, 0), 1)
         return Motion.Reveal.fadeFrom + (1 - Motion.Reveal.fadeFrom) * progress

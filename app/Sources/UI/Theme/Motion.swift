@@ -38,6 +38,8 @@ public enum Motion {
         public static let chunkInterval: Double = 0.1
         /// The most a chunk holds, characters (Claude: never more than about 7 words); a burst waits for the next beats.
         public static let chunkMax: Double = 40
+        /// Words a beat releases where the whole text is already there (`WrittenOn`).
+        public static let writtenWords = 2
         /// A new chunk starts at this opacity and brightens evenly to full over this long, seconds (Claude: about 14%,
         /// about 300 ms).
         public static let fadeFrom: Double = 0.15
@@ -115,17 +117,28 @@ extension Motion {
         public static let morphDuration = 0.3
         public static let morphBounce = 0.15
         public static let morph = Animation.spring(duration: morphDuration, bounce: morphBounce)
-        /// The HUD's live words sliding along as a new word comes in at the end.
-        public static let push = Animation.smooth(duration: 0.25)
-        /// The live words stream one at a time: a word on each beat, the beat quickening to the fastest as words wait.
-        public static let wordBeat: Double = 0.09
-        public static let wordBeatFastest: Double = 0.04
-        /// Words waiting that halve the beat.
-        public static let wordBacklogHalving: Double = 4
+        /// The HUD's live words (`LiveWords`): a word fading in where it stands, and a better hearing of it fading over it.
+        public static let wordIn = Animation.timingCurve(1.0 / 3, 2.0 / 3, 2.0 / 3, 1, duration: 0.3)
+        public static let wordChange = Animation.linear(duration: 0.25)
+        /// A word turning firm.
+        public static let wordSettle = Animation.easeOut(duration: 0.4)
+        /// The words after a changed one closing up, and a full line rolling away.
+        public static let wordSlide = Animation.smooth(duration: 0.4)
+        public static let wordRoll = Animation.smooth(duration: 0.55)
+        /// How long the newest word must go unchanged before it shows as whole; the next word starting shows it at once.
+        public static let wordRest = Duration.milliseconds(350)
+        /// How often the pace is looked at while words wait.
+        public static let wordFrame = Duration.seconds(1.0 / 60)
+        /// Words a second: at first, at the least and at the most; what waits comes out over about `wordBacklog` seconds;
+        /// the rate changes over about `wordRateEase` seconds.
+        public static let wordRateAtFirst: Double = 5
+        public static let wordRates: ClosedRange<Double> = 3.5...16
+        public static let wordBacklog: Double = 0.4
+        public static let wordRateEase: Double = 0.2
 
-        /// The beat while `waiting` words are still to show.
-        public static func beat(waiting: Int) -> Duration {
-            .seconds(max(wordBeatFastest, wordBeat / (1 + Double(waiting) / wordBacklogHalving)))
+        /// Words a second while `waiting` are still to show.
+        public static func wordRate(waiting: Int) -> Double {
+            min(max(Double(waiting) / wordBacklog, wordRates.lowerBound), wordRates.upperBound)
         }
         /// Reduce Motion: the one short fade, seconds.
         public static let reducedDuration = 0.16

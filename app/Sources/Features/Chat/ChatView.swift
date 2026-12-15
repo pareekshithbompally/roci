@@ -72,26 +72,35 @@ public struct ChatView: View {
             }
     }
 
+    /// One page from the landing to the conversation: the composer is the same view throughout, so it glides.
     private var page: some View {
-        Group {
-            if isLanding {
-                landingPage
-            } else {
-                VStack(spacing: 0) {
-                    ZStack {
-                        if model.turns.isEmpty && !model.isLoading {
-                            compactStart
-                        } else if model.turns.isEmpty {
-                            // A slow chat: no scroll view yet, so it opens at its latest message.
-                            opening
-                        } else {
-                            conversation.transition(model.sentQuestion == nil ? .opacity : firstQuestionRise)
-                        }
-                    }
-                    .motion(Motion.standard, value: model.isLoading)
-                    composerColumn.padding(.bottom, Spacing.medium)
+        ComposerPage(isDocked: !isLanding, bottomGap: Spacing.medium) {
+            ZStack {
+                if !model.turns.isEmpty {
+                    conversation.transition(model.sentQuestion == nil ? .opacity : firstQuestionRise)
+                } else if model.isLoading {
+                    // A slow chat: no scroll view yet, so it opens at its latest message.
+                    opening
+                } else if !isLanding {
+                    compactStart
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .motion(Motion.standard, value: model.isLoading)
+            // The conversation comes out from the composer's top edge, wherever the composer is: never seen under it.
+            // Upward it runs on, under the title bar.
+            .mask { Rectangle().padding(.bottom, belowComposerTop).padding(.top, -pageHeight) }
+            composerColumn
+                .background(alignment: .top) {
+                    if isLanding {
+                        // Stands on the composer's top edge, and is gone before the question passes it.
+                        landing
+                            .fixedSize()
+                            .padding(.bottom, Layout.sectionGap)
+                            .frame(height: .zero, alignment: .bottom)
+                            .transition(.opacity.animation(Motion.quick))
+                    }
+                }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGFloat.self) {
@@ -102,7 +111,7 @@ public struct ChatView: View {
         // The first question rises when it is sent; a chat that opens with messages appears in place.
         .animation(
             model.sentQuestion == nil ? nil : Motion.animation(Motion.messageSend, reduceMotion: reduceMotion),
-            value: isLanding
+            value: model.turns.isEmpty
         )
         .task {
             await model.start()
@@ -115,16 +124,9 @@ public struct ChatView: View {
         }
     }
 
-    /// The composer centred in the page, horizontally and vertically; the mark and greeting sit above it without moving
-    /// it, drawn behind it so their glow never lies over the composer.
-    private var landingPage: some View {
-        composerColumn
-            .background(alignment: .top) {
-                landing
-                    .alignmentGuide(.top) { $0[.bottom] + Layout.sectionGap }
-                    .fixedSize()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// How much of the conversation's room lies under the composer's top edge: some while it is centred, none once docked.
+    private var belowComposerTop: CGFloat {
+        isLanding ? max((pageHeight - composerHeight) / 2 - Spacing.medium, 0) : 0
     }
 
     private var composerColumn: some View {
@@ -162,7 +164,6 @@ public struct ChatView: View {
                     .delay(Motion.Voice.chromeInBeat),
             value: voiceUp
         )
-        .transition(.opacity)
     }
 
     /// The conversation still loading: its turns' placeholders, only once the load is slow (docs/UI.md §6).
@@ -212,7 +213,7 @@ public struct ChatView: View {
                                     model.sentQuestionHeight = height
                                 }
                         } else {
-                            reply(turn)
+                            reply(turn).outlineAnchor(turn.id, identified: true)
                         }
                     }
                     .frame(minHeight: room(after: turn), alignment: .top)
@@ -248,22 +249,15 @@ public struct ChatView: View {
         .outlineRail(outline, position: $position)
     }
 
-    /// The conversation's outline: each question, its reply's headings under it once the reply has finished.
+    /// The conversation's outline: the user's questions alone. A question stays the current one while its reply is read.
     private var outline: Outline {
         Outline(
-            model.turns.flatMap { turn -> [Outline.Heading] in
-                if turn.isUser {
-                    let title = turn.text.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces)
-                    guard let title, !title.isEmpty else { return [] }
-                    return [Outline.Heading(id: turn.id, level: 1, title: title)]
-                }
-                guard !turn.isStreaming else { return [] }
-                return turn.segments(showingTools: showToolActivity).flatMap { segment -> [Outline.Heading] in
-                    guard case .text(let text, let run) = segment else { return [] }
-                    return MarkdownView.outline(of: text, anchor: Outline.id(turn.id, run)).map {
-                        Outline.Heading(id: $0.id, level: $0.level + 1, title: $0.title)
-                    }
-                }
+            model.turns.enumerated().compactMap { index, turn in
+                guard turn.isUser else { return nil }
+                let title = turn.text.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces)
+                guard let title, !title.isEmpty else { return nil }
+                let replies = model.turns[(index + 1)...].prefix { !$0.isUser }
+                return Outline.Heading(id: turn.id, level: 1, title: title, body: replies.map(\.id))
             })
     }
 
@@ -296,10 +290,12 @@ public struct ChatView: View {
             })
     }
 
-    /// The first question pushed up from the composer's edge to the top, as every later send is (same curve, no fade).
+    /// The first question leaves the composer's top edge for the top of the view, as every later send does (same curve, no
+    /// fade), while the composer glides from the middle to the bottom.
     private var firstQuestionRise: AnyTransition {
         guard !reduceMotion else { return .opacity }
-        return .asymmetric(insertion: .offset(y: max(pageHeight - composerHeight, 0)), removal: .opacity)
+        let composerTop = widthClass == .regular ? (pageHeight - composerHeight) / 2 : pageHeight - composerHeight
+        return .asymmetric(insertion: .offset(y: max(composerTop, 0)), removal: .opacity)
     }
 
     /// The newest turn's least height, so the question just sent can sit at the top of the view however short its

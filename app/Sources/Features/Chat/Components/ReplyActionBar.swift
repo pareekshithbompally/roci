@@ -32,7 +32,6 @@ struct ReplyActionBar: View {
             HStack(spacing: Spacing.small) {
                 if !suggestions.isEmpty {
                     Text("Suggestions").font(Typography.label).foregroundStyle(Palette.tertiaryText)
-                        .transition(.opacity)
                 }
                 if !turn.sources.isEmpty { SourcesBar(sources: turn.sources) }
                 Spacer(minLength: 0)
@@ -50,25 +49,20 @@ struct ReplyActionBar: View {
                 }
             }
             if !suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button {
-                            onSuggestion(suggestion)
-                        } label: {
-                            Row(
-                                suggestion, systemImage: "arrow.right", tint: Palette.tertiaryText, size: .compact,
-                                lines: 2)
-                        }
-                        .buttonStyle(.plain)
+                WrittenOn(suggestions, since: turn.suggestedAt) { suggestion in
+                    Button {
+                        onSuggestion(suggestion)
+                    } label: {
+                        Row(
+                            suggestion, systemImage: "arrow.right", tint: Palette.tertiaryText, size: .compact,
+                            lines: 2)
                     }
+                    .buttonStyle(.plain)
                 }
                 // The rows' text sits on the column's edge; their hover ground hangs outside it.
                 .padding(.horizontal, -Spacing.snug)
-                .transition(.opacity)
             }
         }
-        // Suggestions arrive after the reply: they open like any section, not in one frame.
-        .motion(Motion.disclosure, value: suggestions)
     }
 
     /// A saved answer's title: its first line, without Markdown's marks, cut to a title's length.
@@ -126,18 +120,27 @@ struct ReplyActionBar: View {
         }
     }
 
-    /// Who wrote it and when, the tokens it read and wrote, how fast and how long it took, when it recorded them.
+    /// Who wrote it and when and how fast; then the tokens it read and wrote, and what they cost, when it recorded them.
     private var details: [FactSection] {
-        var facts = [Fact(String(localized: "Sent"), turn.createdAt.formatted(date: .abbreviated, time: .shortened))]
-        if !modelTitle.isEmpty { facts.insert(Fact(String(localized: "Model"), modelTitle), at: 0) }
-        if let input = turn.usage?.inputTokens { facts.append(Fact(String(localized: "Tokens in"), input.formatted())) }
-        if let output = turn.usage?.outputTokens {
-            facts.append(Fact(String(localized: "Tokens out"), output.formatted()))
-        }
-        if let speed = turn.tokensPerSecond { facts.append(Fact(String(localized: "Speed"), ReplyWords.speed(speed))) }
+        var reply = [Fact(String(localized: "Sent"), turn.createdAt.formatted(date: .abbreviated, time: .shortened))]
+        if !modelTitle.isEmpty { reply.insert(Fact(String(localized: "Model"), modelTitle), at: 0) }
         if let ms = turn.durationMs {
-            facts.append(Fact(String(localized: "Took"), ElapsedText.format(milliseconds: Double(ms))))
+            reply.append(Fact(String(localized: "Took"), ElapsedText.format(milliseconds: Double(ms))))
         }
-        return [FactSection(facts: facts)]
+        if let speed = turn.tokensPerSecond { reply.append(Fact(String(localized: "Speed"), ReplyWords.speed(speed))) }
+        return [FactSection(facts: reply), FactSection(facts: spending)].filter { !$0.facts.isEmpty }
+    }
+
+    /// Cached and thinking tokens are part of the tokens in and out above them, so they show only when there are some.
+    private var spending: [Fact] {
+        let counts: [(String, Int?)] = [
+            (String(localized: "Tokens in"), turn.usage?.inputTokens),
+            (String(localized: "From cache"), turn.usage?.cacheReadTokens.flatMap { $0 > 0 ? $0 : nil }),
+            (String(localized: "Tokens out"), turn.usage?.outputTokens),
+            (String(localized: "Thinking"), turn.usage?.reasoningTokens.flatMap { $0 > 0 ? $0 : nil }),
+        ]
+        var facts = counts.compactMap { label, count in count.map { Fact(label, $0.formatted()) } }
+        if let cost = turn.cost { facts.append(Fact(String(localized: "Cost"), CostWords.cost(cost))) }
+        return facts
     }
 }

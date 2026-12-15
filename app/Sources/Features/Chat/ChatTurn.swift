@@ -12,6 +12,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var provider: String?
     public var model: String?
     public var usage: TokenUsage?
+    /// What it cost, in USD; nil when its price is unknown.
+    public var cost: Double?
     /// How fast the model wrote it, output tokens a second.
     public var tokensPerSecond: Double?
     /// How long it ran, in milliseconds.
@@ -24,6 +26,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var sources: [ReplySource] = []
     public var createdAt: Date
     public var suggestions: [String] = []
+    /// When a reply that just streamed in began showing its follow-ups; nil on one opened as saved.
+    public var suggestedAt: Date?
     /// The failure a reply ended with; its parts are what it did before.
     public var error: ClientError?
     public var isStreaming = false
@@ -67,6 +71,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         provider = message.provider
         model = message.model
         usage = message.usage
+        cost = message.cost
         tokensPerSecond = message.tokensPerSecond
         durationMs = message.durationMs
         callLimitReached = message.callLimitReached

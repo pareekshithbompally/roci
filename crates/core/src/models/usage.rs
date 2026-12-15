@@ -550,10 +550,11 @@ fn make_usage_record(call: UsageCall, provider: String, model: String, price: Op
 }
 
 /// Logs one AI call, priced by the one price rule (the user's prices, then models.dev's, loaded first). A call without its
-/// provider or model isn't logged; a logging failure is only logged, never reaches the caller.
-pub async fn log_usage(store: &Store, models_dev: &ModelsDev, call: UsageCall) {
+/// provider or model isn't logged; a logging failure is only logged, never reaches the caller. Gives what the call cost, in
+/// USD; None when its price is unknown.
+pub async fn log_usage(store: &Store, models_dev: &ModelsDev, call: UsageCall) -> Option<f64> {
     let (Some(provider), Some(model)) = (call.provider.clone(), call.model.clone()) else {
-        return;
+        return None;
     };
     let category = call.category.clone();
     let logged = async {
@@ -565,10 +566,15 @@ pub async fn log_usage(store: &Store, models_dev: &ModelsDev, call: UsageCall) {
             .collect();
         let price = find_model_price(&models_dev.get_catalog(), &providers, &provider, &model);
         let record = make_usage_record(call, provider.clone(), model.clone(), price.as_ref());
-        record_usage(store, record).await
+        let cost = record.estimated_cost;
+        record_usage(store, record).await.map(|_| cost)
     };
-    if let Err(error) = logged.await {
-        tracing::error!("{category} usage not logged ({provider} {model}): {error}");
+    match logged.await {
+        Ok(cost) => cost,
+        Err(error) => {
+            tracing::error!("{category} usage not logged ({provider} {model}): {error}");
+            None
+        }
     }
 }
 

@@ -118,7 +118,7 @@ public struct DictationHUD: View {
         }
     }
 
-    /// The live words on one line, pushed in from its end (`LiveWords`).
+    /// The live words on one line, each staying where it lands (`LiveWords`).
     private var words: some View {
         LiveWords(committed: committed, tentative: tentative).accessibilityHidden(true)
     }
@@ -148,85 +148,6 @@ public struct DictationHUD: View {
                 .font(Typography.caption)
                 .foregroundStyle(Palette.secondaryText)
                 .lineLimit(1)
-        }
-    }
-}
-
-/// Hex's live text plate: one view per word, streamed one at a time however many arrive; a revised word changes in place.
-private struct LiveWords: View {
-    let committed: String
-    let tentative: String
-    @State private var overflows = false
-    /// How many of the words show so far; the rest come on the beat (`Motion.Voice.beat`).
-    @State private var shown = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.motionHeld) private var motionHeld
-
-    /// The line's room inside its capsule.
-    private static let room = Layout.dictationHUDTextWidth - 2 * Spacing.medium
-    /// The newest words kept on the line: more than its room ever shows.
-    private static let kept = 40
-
-    /// A word, known by where it stands in the dictation, so a revision keeps its place.
-    private struct Word: Identifiable {
-        let id: Int
-        let text: String
-        let settled: Bool
-    }
-
-    private var all: [Word] {
-        let firm = committed.split(whereSeparator: \.isWhitespace)
-        let words = firm + tentative.split(whereSeparator: \.isWhitespace)
-        return words.indices.map { Word(id: $0, text: String(words[$0]), settled: $0 < firm.count) }
-    }
-
-    var body: some View {
-        let all = all
-        let words = Array(all.prefix(shown).suffix(Self.kept))
-        HStack(spacing: Spacing.xSmall) {
-            ForEach(words) { word in
-                Text(word.text)
-                    .foregroundStyle(word.settled ? Palette.primaryText : Palette.secondaryText)
-                    .transition(.opacity.combined(with: .offset(x: Spacing.small)))
-            }
-        }
-        .font(Typography.callout)
-        .lineLimit(1)
-        .fixedSize()
-        .onGeometryChange(for: Bool.self) {
-            $0.size.width > Self.room
-        } action: {
-            overflows = $0
-        }
-        // The newest word at the end; older words slide out at the front, fading there.
-        .frame(maxWidth: Self.room, alignment: .trailing)
-        .clipped()
-        .mask {
-            HStack(spacing: .zero) {
-                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: overflows ? Spacing.xLarge : .zero)
-                Rectangle()
-            }
-        }
-        .fixedSize()
-        .padding(.horizontal, Spacing.medium)
-        .padding(.vertical, Spacing.xSmall)
-        .glassEffect(.regular, in: .capsule)
-        .motion(Motion.Voice.push, value: words.map(\.id))
-        .task(id: all.count) { await stream(to: all.count) }
-    }
-
-    /// Shows words one at a time up to `total`; a new count takes over from where this one got to.
-    private func stream(to total: Int) async {
-        guard !reduceMotion, !motionHeld else {
-            shown = total
-            return
-        }
-        shown = min(shown, total)
-        while shown < total {
-            shown += 1
-            try? await Task.sleep(for: Motion.Voice.beat(waiting: total - shown))
-            if Task.isCancelled { return }
         }
     }
 }

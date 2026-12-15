@@ -51,11 +51,7 @@ enum AnalyticsWords {
     /// A model's provider as its page and Prices show it.
     static func provider(_ name: UsageModelName) -> String { name.providerTitle }
 
-    static func cost(_ value: Double) -> String {
-        value > 0 && value < 0.01
-            ? value.formatted(.currency(code: "USD").precision(.significantDigits(2)))
-            : value.formatted(.currency(code: "USD").precision(.fractionLength(2)))
-    }
+    static func cost(_ value: Double) -> String { CostWords.cost(value) }
 
     /// A figure of the lead measure.
     static func figure(_ value: Double, _ measure: UsageMeasure) -> String {

@@ -195,14 +195,14 @@ import UI
         #expect(!live.isMoving)
     }
 
-    @Test func followUpsArriveOnTheirReplyAfterItEnds() async {
+    @Test func aReplyEndsWithItsFollowUps() async {
         let client = MockClient()
         client.update { $0.replySuggestions = ["Tell me more", "Why?"] }
         let model = ChatViewModel(client: client)
         await send("hi", on: model)
-        for _ in 0..<1000 where model.turns.last?.suggestions.isEmpty != false { await Task.yield() }
         #expect(model.turns.last?.suggestions == ["Tell me more", "Why?"])
         #expect(model.suggestions == ["Tell me more", "Why?"])
+        #expect(model.turns.last?.suggestedAt != nil)
     }
 
     @Test func aFailedReplyShowsItsError() async {

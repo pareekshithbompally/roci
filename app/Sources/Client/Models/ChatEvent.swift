@@ -1,5 +1,5 @@
 /// One step of a streamed reply, in order. `finished`, `stopped` and `failed` are sent once the reply is saved, carrying
-/// the reply as the chat reloads it; a finished reply's stream then brings its `suggestions`, if it has any, and ends.
+/// the reply as the chat reloads it, a finished one with its follow-ups; nothing comes after.
 public enum ChatEvent: Sendable, Hashable {
     case textDelta(String)
     case reasoningDelta(String)
@@ -19,8 +19,6 @@ public enum ChatEvent: Sendable, Hashable {
     /// The approval `callId` is no longer waiting (its time ran out, or the reply stopped).
     case approvalWithdrawn(callId: String)
     case finished(ChatMessage)
-    /// A finished reply's follow-up questions, saved with it.
-    case suggestions(messageId: String, [String])
     case stopped(ChatMessage)
     /// `message`: the saved reply (its work and its failure), when it was saved.
     case failed(ClientError, message: ChatMessage?)

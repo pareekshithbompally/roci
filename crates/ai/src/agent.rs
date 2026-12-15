@@ -1,11 +1,11 @@
 //! The agent: one chat turn as a Rig agent run (docs/adr/0013), with step_guard and context_fit as its per-step hook,
-//! citations from its sources and extras (title, follow-ups) after it.
+//! citations from its sources and its ending (title, follow-ups) taken out as it streams.
 //!
 //! This file holds what the loop gives: its events (one per `ChatEvent` the api sends on) and the reply's token counts.
 
 pub mod citations;
 pub mod context_fit;
-pub mod extras;
+pub mod ending;
 pub mod r#loop;
 pub mod step_guard;
 
@@ -63,6 +63,8 @@ pub enum AgentEvent {
     /// (output tokens over the seconds it spent streaming, tool time left out).
     Finished {
         text: String,
+        /// The chat's name and the follow-ups the reply ended with.
+        ending: ending::Ending,
         usage: TokenUsage,
         context: Option<ContextTokens>,
         tokens_per_second: Option<f64>,

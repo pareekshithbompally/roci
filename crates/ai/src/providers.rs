@@ -430,16 +430,6 @@ impl ProviderModel {
             schema_in_prompt: false,
         }
     }
-
-    /// The same model without its calls' settings, for a side call that isn't the chat's own (a reply's title and
-    /// follow-ups take neither its thinking level nor its web search).
-    pub fn bare(&self) -> ProviderModel {
-        ProviderModel {
-            model: self.model.clone(),
-            settings: CallSettings::default(),
-            schema_in_prompt: self.schema_in_prompt,
-        }
-    }
 }
 
 /// The Rig model for a resolved model. `options.web_search` picks OpenAI's Responses API; `options.llama_server` adds

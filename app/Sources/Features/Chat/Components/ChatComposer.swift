@@ -82,6 +82,7 @@ struct ChatComposer: View {
                 .font(Typography.prose)
                 .lineSpacing(Typography.proseLineSpacing)
                 .lineLimit(1...Layout.composerMaxLines)
+                .pointerStyle(.horizontalText)
                 .frame(minHeight: Layout.composerMinText, alignment: .topLeading)
                 .padding(.horizontal, Spacing.medium)
                 .padding(.top, Spacing.medium)
@@ -126,6 +127,8 @@ struct ChatComposer: View {
         .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
         .overlay(alignment: completionsEdge == .top ? .top : .bottom) { completions }
         .contentShape(.rect)
+        // The arrow everywhere but the words: without it the text field's I-beam stays once the pointer has left it.
+        .pointerStyle(.default)
         .onTapGesture { focused = true }
         .fileImporter(
             isPresented: $isPickingFile, allowedContentTypes: filePick?.types(model.composer.attach) ?? [.item],

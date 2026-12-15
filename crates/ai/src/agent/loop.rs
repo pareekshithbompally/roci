@@ -43,6 +43,7 @@ use serde_json::{Value, json};
 
 use super::citations::CitationFilter;
 use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
+use super::ending::{Ending, EndingFilter};
 use super::step_guard::{CallBudget, CallVerdict, DEFAULT_MAX_TOOL_CALLS, append_final_answer, make_final_step};
 use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use crate::providers::{CallSettings, TOOL_CONFIG_PARAM};
@@ -797,6 +798,7 @@ fn compute_context(usage: &rig_core::completion::Usage) -> Option<ContextTokens>
 struct EventMapper {
     web_search: bool,
     citations: CitationFilter,
+    ending: EndingFilter,
     answer: String,
     usage: TokenUsage,
     context: Option<ContextTokens>,
@@ -853,6 +855,9 @@ impl StreamClock {
 impl EventMapper {
     /// Words of the answer; whitespace alone waits for them, so a stray newline before a step never becomes a part.
     fn push_text(&mut self, text: String, events: &mut Vec<AgentEvent>) {
+        if text.is_empty() {
+            return;
+        }
         if text.chars().all(char::is_whitespace) {
             self.held_space.push_str(&text);
             return;
@@ -879,6 +884,7 @@ impl EventMapper {
                     name: Some(name),
                 } => {
                     self.held_space.clear();
+                    self.ending.reset();
                     events.push(AgentEvent::ToolCallPreparing {
                         key: self.call_key(part),
                         tool_name: name.as_str().to_owned(),
@@ -896,6 +902,7 @@ impl EventMapper {
                     } else {
                         text
                     };
+                    let text = self.ending.filter_delta(&text);
                     self.push_text(text, &mut events);
                 }
                 StreamEvent::Reasoning { text, .. } if !text.is_empty() => {
@@ -909,8 +916,11 @@ impl EventMapper {
                 } => {
                     if self.web_search {
                         let held = self.citations.finish_text();
+                        let held = self.ending.filter_delta(&held);
                         self.push_text(held, &mut events);
                     }
+                    let held = self.ending.finish_text();
+                    self.push_text(held, &mut events);
                     let sources: Vec<WebSource> = text
                         .citations()
                         .iter()
@@ -1002,8 +1012,11 @@ impl EventMapper {
         }
         if self.web_search {
             let held = self.citations.finish_text();
+            let held = self.ending.filter_delta(&held);
             self.answer.push_str(&held);
         }
+        let held = self.ending.finish_text();
+        self.answer.push_str(held.trim_end());
         if self.answer.is_empty() {
             let reason = self.state.lock().finish_reason.clone();
             return Some(AgentEvent::Failed(build_empty_reply_error(reason.as_ref())));
@@ -1018,6 +1031,12 @@ impl EventMapper {
         };
         Some(AgentEvent::Finished {
             text: std::mem::take(&mut self.answer),
+            // Cut off at the output limit, the ending is cut off too.
+            ending: if length_limit_reached {
+                Ending::default()
+            } else {
+                self.ending.read()
+            },
             usage: self.usage,
             context: self.context,
             tokens_per_second: self.clock.tokens_per_second(self.timed_tokens()),
@@ -1123,6 +1142,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
     let mapper = Arc::new(Mutex::new(EventMapper {
         web_search,
         citations: CitationFilter::default(),
+        ending: EndingFilter::default(),
         answer: String::new(),
         usage: TokenUsage::default(),
         context: None,
@@ -1150,7 +1170,7 @@ pub fn stream_chat(request: ChatRequest) -> BoxStream<'static, AgentEvent> {
         .boxed()
 }
 
-/// The text of a stored message: its text parts joined (what the extras call reads as the question).
+/// The text of a stored message: its text parts joined (what the chat shows of it).
 pub fn read_message_text(message: &ChatMessage) -> String {
     message
         .parts

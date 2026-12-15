@@ -147,8 +147,7 @@ final class LiveReply {
                 prepare(event)
             case .toolCallPrepared(let key):
                 prepared.insert(key)
-            case .modelLoad, .proposed, .approvalNeeded, .approvalWithdrawn, .finished,
-                .suggestions, .stopped,
+            case .modelLoad, .proposed, .approvalNeeded, .approvalWithdrawn, .finished, .stopped,
                 .failed:
                 break
             }

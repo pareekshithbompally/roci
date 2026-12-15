@@ -45,7 +45,7 @@ struct ContextRing: View {
             FactSection(facts: usageFacts),
         ]
         if let cost = usage.cost {
-            var costFacts = [Fact(String(localized: "Cost so far"), cost.formatted(.currency(code: "USD")))]
+            var costFacts = [Fact(String(localized: "Cost so far"), CostWords.cost(cost))]
             if usage.unpricedCalls > 0 {
                 costFacts.append(Fact(String(localized: "Calls without a price"), usage.unpricedCalls.formatted()))
             }

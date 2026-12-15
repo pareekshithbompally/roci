@@ -69,6 +69,8 @@ pub struct ChatMessageView {
     pub error: Option<ApiError>,
     pub suggestions: Vec<String>,
     pub usage: Option<TokenUsage>,
+    /// What the reply cost, in USD, as priced when it was written; none when its price is unknown.
+    pub cost: Option<f64>,
     /// How fast the model wrote the reply, output tokens a second.
     pub tokens_per_second: Option<f64>,
     /// How long the reply ran, from asking the model to its end.
@@ -143,6 +145,7 @@ impl From<roci_api::ChatMessageView> for ChatMessageView {
             error: message.error.map(Into::into),
             suggestions: message.suggestions,
             usage: message.usage.map(Into::into),
+            cost: message.cost,
             tokens_per_second: message.tokens_per_second,
             duration_ms: message.duration_ms,
             call_limit_reached: message.call_limit_reached,

@@ -1,5 +1,5 @@
 //! Chat: one reply streamed as `ChatEvent`s, run by ai's agent loop, and saved the way the old chat saved it (the
-//! question before the reply, the reply once it settles — finished, failed or stopped — then its title and follow-ups).
+//! question before the reply, the reply once it settles — finished, failed or stopped — with its follow-ups).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -7,12 +7,11 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use jiff::tz::TimeZone;
-use roci_ai::agent::extras::ask_chat_extras;
 use roci_ai::agent::r#loop::{
     ATTACHMENT_SEND_KEY, ChatMessage, ChatRequest, HistoryFiles, read_message_text, stream_chat,
 };
 use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
-use roci_ai::prompts::chat_extras::ChatExtrasWant;
+use roci_ai::prompts::chat_ending::ChatEnding;
 use roci_ai::prompts::meetings::load_mentioned_meetings;
 use roci_ai::prompts::personalization::{MemoryLine, PromptPersonalization, PromptTemplates};
 use roci_ai::prompts::{
@@ -163,15 +162,10 @@ pub enum ChatEvent {
     ApprovalWithdrawn {
         call_id: String,
     },
-    /// The reply finished and is saved: `message` is the reply as the chat will reload it. The stream stays open for
-    /// its follow-ups (`Suggestions`), then ends.
+    /// The reply finished and is saved: `message` is the reply as the chat will reload it. Nothing
+    /// follows.
     Finished {
         message: ChatMessageView,
-    },
-    /// The finished reply's follow-up questions, saved with it; the last event of a finished reply that has them.
-    Suggestions {
-        message_id: String,
-        suggestions: Vec<String>,
     },
     /// The reply was stopped and what it wrote is saved; nothing follows.
     Stopped {
@@ -412,7 +406,17 @@ impl Backend {
             time_context: &format_chat_time_context(&TimeZone::system()),
             personalization: Some(&personalization),
             app_name: &self.inner.app_name,
+            ending: read_chat_ending(&settings),
         }))
+    }
+}
+
+/// What replies end with: what Settings › Default Models has on. The same on every turn, so the prompt stays cached.
+fn read_chat_ending(settings: &SettingValues) -> ChatEnding {
+    let defaults = read_default_models(settings);
+    ChatEnding {
+        title: defaults.chat_titles,
+        suggestions: defaults.follow_ups,
     }
 }
 
@@ -504,22 +508,20 @@ struct Reply {
     backend: Backend,
     chat: Chat,
     request: ChatRequest,
-    /// The chat's model, bare: its title and follow-ups call.
-    model: ProviderModel,
     provider: String,
     provider_title: String,
     model_id: String,
     load: LoadWatch,
     reply_id: String,
-    want: ChatExtrasWant,
-    personalization: PromptPersonalization,
+    /// The chat starts with this question: the reply names it.
+    is_new: bool,
     sender: mpsc::Sender<ChatEvent>,
     cancel: CancelToken,
 }
 
 impl Backend {
     /// Sends a question and streams its reply. The question is saved first (a new chat with it); the reply is saved once
-    /// it settles, then its title (a new chat) and follow-ups are asked for and saved.
+    /// it settles, with its follow-ups and a new chat's title, which the reply itself ends with.
     pub async fn stream_chat(&self, input: ChatInput) -> ApiResult<ChatStream> {
         let question = self.post_question(&input).await?;
         let chosen = self
@@ -711,6 +713,7 @@ impl Backend {
             time_context: &format_chat_time_context(&TimeZone::system()),
             personalization: Some(&personalization),
             app_name: &self.inner.app_name,
+            ending: read_chat_ending(&settings),
         });
         let approval: Arc<dyn Approval> = Arc::new(ReplyApproval {
             approvals: self.inner.approvals.clone(),
@@ -733,22 +736,16 @@ impl Backend {
         request.web_search = chosen.web_search;
         request.settings = chosen.model.settings.clone();
 
-        let defaults = read_default_models(&settings);
         let reply = Reply {
             backend: self.clone(),
-            want: ChatExtrasWant {
-                title: is_new && defaults.chat_titles,
-                suggestions: defaults.follow_ups,
-            },
+            is_new,
             chat,
             request,
-            model: chosen.model.bare(),
             provider: chosen.provider,
             provider_title: chosen.provider_title,
             model_id: chosen.model_id,
             load: chosen.load,
             reply_id,
-            personalization,
             sender,
             cancel: cancel.clone(),
         };
@@ -1168,25 +1165,22 @@ fn context_metadata(context: &ContextTokens) -> Value {
     json!({ "prompt": context.prompt, "cached": context.cached, "reply": context.reply })
 }
 
-/// Runs one reply to its end — finished, failed or stopped — saving it once, then its title and follow-ups.
+/// Runs one reply to its end — finished, failed or stopped — saving it once, with the follow-ups it ended with,
+/// and naming a new chat as it said.
 async fn run_reply(reply: Reply) {
     let Reply {
         backend,
         mut chat,
         request,
-        model,
         provider,
         provider_title,
         model_id,
         load,
         reply_id,
-        want,
-        personalization,
+        is_new,
         sender,
         cancel,
     } = reply;
-    let question = chat.messages.last().map(Message::read_text).unwrap_or_default();
-    let sent_title = chat.title.clone();
     let created_at = roci_core::now_ms();
     let mut parts = PartsBuilder::new(&request.tools);
     let mut events = stream_chat(request);
@@ -1245,6 +1239,7 @@ async fn run_reply(reply: Reply) {
             }
             AgentEvent::Finished {
                 text,
+                ending,
                 usage,
                 context,
                 tokens_per_second,
@@ -1253,6 +1248,7 @@ async fn run_reply(reply: Reply) {
             } => {
                 break Ending::Finished {
                     text,
+                    ending,
                     usage,
                     context,
                     tokens_per_second,
@@ -1265,7 +1261,7 @@ async fn run_reply(reply: Reply) {
         // The app stopped reading: the reply goes on and is saved.
         let _ = sender.send(sent).await;
     };
-    // The model is done: its stream and its waits (a load follower's connection) go before the save and the extras.
+    // The model is done: its stream and its waits (a load follower's connection) go before the save.
     drop(events);
     drop(wait);
 
@@ -1274,6 +1270,7 @@ async fn run_reply(reply: Reply) {
     let outcome = match ending {
         Ending::Finished {
             text,
+            ending,
             usage,
             context,
             tokens_per_second,
@@ -1294,8 +1291,13 @@ async fn run_reply(reply: Reply) {
             if let Some(context) = &context {
                 metadata["context"] = context_metadata(context);
             }
-            log_chat_usage(&backend, &chat.id, &provider, &model_id, &usage).await;
-            Some((text, usage))
+            if let Some(cost) = log_chat_usage(&backend, &chat.id, &provider, &model_id, &usage).await {
+                metadata["cost"] = json!(cost);
+            }
+            if !ending.suggestions.is_empty() {
+                metadata["suggestions"] = json!(ending.suggestions);
+            }
+            Some((text, ending.title))
         }
         Ending::Stopped => {
             metadata["state"] = json!("complete");
@@ -1342,10 +1344,13 @@ async fn run_reply(reply: Reply) {
             .await;
         return;
     }
-    let Some((answer, _)) = outcome else {
+    let Some((answer, title)) = outcome else {
         let _ = sender.send(ChatEvent::Stopped { message }).await;
         return;
     };
+    if let Some(title) = title.filter(|_| is_new) {
+        name_chat(&store, &chat.id, &chat.title, title).await;
+    }
     backend.inner.notifications.post_notice(&crate::notices::make_notice(
         roci_core::settings::notification_prefs::NotificationKind::ChatReplies,
         format!("chat-reply:{}", chat.id),
@@ -1358,39 +1363,12 @@ async fn run_reply(reply: Reply) {
         Some(format!("chat:{}", chat.id)),
     ));
     let _ = sender.send(ChatEvent::Finished { message }).await;
-    if cancel.is_cancelled() {
-        return;
-    }
-    let extras = tokio::select! {
-        extras = ask_chat_extras(&model, want, Some(&personalization), &question, &answer) => extras,
-        () = cancel.cancelled() => return,
-    };
-    if let Some(usage) = &extras.usage {
-        log_chat_usage(&backend, &chat.id, &provider, &model_id, usage).await;
-    }
-    let saved = apply_extras(
-        &store,
-        &chat.id,
-        &reply_id,
-        &sent_title,
-        extras.title,
-        extras.suggestions,
-    )
-    .await;
-    // The follow-ups reach the reply they belong to on its own stream, whenever they come.
-    if let Some(suggestions) = saved {
-        let _ = sender
-            .send(ChatEvent::Suggestions {
-                message_id: reply_id,
-                suggestions,
-            })
-            .await;
-    }
 }
 
 enum Ending {
     Finished {
         text: String,
+        ending: roci_ai::agent::ending::Ending,
         usage: TokenUsage,
         context: Option<ContextTokens>,
         tokens_per_second: Option<f64>,
@@ -1401,8 +1379,14 @@ enum Ending {
     Failed(roci_ai::Error),
 }
 
-/// A chat call's usage row, priced from models.dev.
-async fn log_chat_usage(backend: &Backend, session_id: &str, provider: &str, model: &str, usage: &TokenUsage) {
+/// A chat call's usage row, priced from models.dev; gives its cost, when its price is known.
+async fn log_chat_usage(
+    backend: &Backend,
+    session_id: &str,
+    provider: &str,
+    model: &str,
+    usage: &TokenUsage,
+) -> Option<f64> {
     log_usage(
         backend.store(),
         &backend.inner.models_dev,
@@ -1416,57 +1400,29 @@ async fn log_chat_usage(backend: &Backend, session_id: &str, provider: &str, mod
             audio_seconds: None,
         },
     )
-    .await;
+    .await
 }
 
-/// A finished reply's title and follow-ups: the title only while the chat still has the title it had when its question
-/// was sent (a rename meanwhile wins); follow-ups only while the reply is still the chat's last message.
-async fn apply_extras(
-    store: &roci_core::store::Store,
-    session_id: &str,
-    reply_id: &str,
-    sent_title: &str,
-    title: Option<String>,
-    suggestions: Vec<String>,
-) -> Option<Vec<String>> {
+/// Names a new chat, unless it was renamed since its question was sent (`sent_title`).
+async fn name_chat(store: &roci_core::store::Store, session_id: &str, sent_title: &str, title: String) {
     let id = SessionId(session_id.to_string());
-    let read = id.clone();
-    let Ok(saved) = store.write_blocking(move |conn| chats::get_chat(conn, &read)).await else {
-        return None;
-    };
-    if let Some(title) = title.filter(|_| saved.title == sent_title) {
-        let rename = id.clone();
-        if let Err(error) = store
-            .write_blocking(move |conn| chats::rename_chat(conn, &rename, &title))
-            .await
-        {
-            tracing::error!("chat title not saved: {error}");
-        } else {
-            store.events().send_event(roci_core::events::Event::ChatSaved {
-                session_id: session_id.to_string(),
-            });
-        }
+    let sent_title = sent_title.to_string();
+    let renamed = store
+        .write_blocking(move |conn| {
+            if chats::get_chat(conn, &id)?.title != sent_title {
+                return Ok(false);
+            }
+            chats::rename_chat(conn, &id, &title)?;
+            Ok(true)
+        })
+        .await;
+    match renamed {
+        Ok(true) => store.events().send_event(roci_core::events::Event::ChatSaved {
+            session_id: session_id.to_string(),
+        }),
+        Ok(false) => {}
+        Err(error) => tracing::error!("chat title not saved: {error}"),
     }
-    if suggestions.is_empty() || saved.messages.last().map(|m| m.id.as_str()) != Some(reply_id) {
-        return None;
-    }
-    let Ok(saved) = store.write_blocking(move |conn| chats::get_chat(conn, &id)).await else {
-        return None;
-    };
-    let mut chat = Chat {
-        id: saved.id.0,
-        title: saved.title,
-        meeting_id: saved.meeting_id.map(|m| m.0),
-        messages: saved.messages.iter().map(Message::from_row).collect(),
-    };
-    if let Some(last) = chat.messages.last_mut() {
-        last.metadata["suggestions"] = json!(suggestions);
-    }
-    if let Err(error) = sessions::save_chat(store, chat.to_input()).await {
-        tracing::error!("follow-ups not saved: {error}");
-        return None;
-    }
-    Some(suggestions)
 }
 
 #[cfg(test)]
@@ -1478,9 +1434,6 @@ mod tests {
     /// Asks "Hi?" of a mock model that streams `events`, and reads the reply to its end.
     async fn ask_mock(backend: &Backend, events: Vec<MockStreamEvent>) -> (ChatStream, Vec<ChatEvent>) {
         let mock = MockCompletionModel::from_stream_turns([events]);
-        // No title or follow-ups call: the mock answers one reply.
-        backend.set_setting("chatTitles".into(), "false".into()).await.unwrap();
-        backend.set_setting("followUps".into(), "false".into()).await.unwrap();
         let chosen = ChatModel {
             model: ProviderModel {
                 model: mock.into(),
@@ -1540,6 +1493,29 @@ mod tests {
         assert_eq!(saved.messages[0].id, stream.question_id());
         assert_eq!(saved.messages[1], *message);
         assert_eq!(message.id, stream.reply_id());
+    }
+
+    /// One answer names its chat and brings its follow-ups: saved with it, never in its words.
+    #[tokio::test]
+    async fn a_reply_brings_its_title_and_follow_ups_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let (stream, events) = ask_mock(
+            &backend,
+            vec![
+                MockStreamEvent::text("Hello there.\n\n<next"),
+                MockStreamEvent::text("_steps>\ntitle: Greeting\n- More\n- Why?\n- Thanks\n</next_steps>"),
+                MockStreamEvent::final_response_with_total_tokens(5),
+            ],
+        )
+        .await;
+        let Some(ChatEvent::Finished { message }) = events.last() else {
+            panic!("{events:?}")
+        };
+        assert_eq!(message.text, "Hello there.");
+        assert_eq!(message.suggestions, ["More", "Why?", "Thanks"]);
+        let chat = backend.get_chat(stream.session_id().to_string()).await.unwrap();
+        assert_eq!(chat.title, "Greeting");
     }
 
     /// A failed reply keeps what it did before it failed, and ends with the reply as saved.

@@ -2,7 +2,7 @@
 //! when there is one. Chat Answer Style's default follows the user's response preferences.
 
 use super::chat::make_answer_style_lines;
-use super::chat_extras::TITLE_RULES;
+use super::chat_ending::TITLE_RULES;
 use super::personalization::{PromptTemplateId, ResponsePreferences};
 use super::transcription::SUMMARY_RULES;
 

@@ -4,6 +4,7 @@
 use roci_core::models::registry::spine::Modality;
 use serde::{Deserialize, Serialize};
 
+use super::chat_ending::{ChatEnding, make_chat_ending};
 use super::join_present;
 use super::personalization::{
     NO_PERSONALIZATION, PersonalizationScope, PromptPersonalization, PromptTemplateId, ResponseFormat, ResponseLength,
@@ -63,6 +64,8 @@ pub struct ChatPromptOptions<'a> {
     pub personalization: Option<&'a PromptPersonalization>,
     /// The app's display name, from the identity values (docs/adr/0012).
     pub app_name: &'a str,
+    /// What each reply ends with, for the app to show.
+    pub ending: ChatEnding,
 }
 
 /// Each modality as the prompt names it; embeddings aren't something a chat reads or writes.
@@ -302,6 +305,7 @@ pub fn make_chat_system_prompt(options: &ChatPromptOptions<'_>) -> String {
             Some(make_answer_style(personalization)),
             Some(make_rules(options.tools)),
             make_personalization_sections(personalization, PersonalizationScope::Chat, options.tools.meetings),
+            make_chat_ending(options.ending, personalization),
             Some(options.time_context.to_string()),
         ],
         "\n\n",

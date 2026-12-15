@@ -42,7 +42,7 @@ struct ReplyView: View {
                     if let live {
                         LiveText(live: live, run: run)
                     } else {
-                        MarkdownView(text, highlight: spoken, anchor: Outline.id(turn.id, run))
+                        MarkdownView(text, highlight: spoken)
                     }
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }

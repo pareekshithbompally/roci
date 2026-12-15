@@ -1,9 +1,9 @@
-//! The prompts: chat, chat extras (titles and follow-ups), our MCP server's instructions, meeting analysis,
+//! The prompts: chat, the block its replies end with (title and follow-ups), our MCP server's instructions, meeting analysis,
 //! personalization and templates, the transcript's reading guide, dates and times for prompts, and the @-mentioned
 //! meetings as prompt text. Every builder writes the same text the app always sent for the same inputs.
 
 pub mod chat;
-pub mod chat_extras;
+pub mod chat_ending;
 pub mod mcp_server;
 pub mod meetings;
 pub mod personalization;
@@ -19,9 +19,7 @@ pub use chat::{
     make_attached_file_text, make_attached_meetings_text, make_chat_system_prompt, make_searchable_file_text,
     make_unreadable_file_text,
 };
-pub use chat_extras::{
-    ChatExtrasWant, build_chat_extras_prompt, make_chat_extras_input, make_chat_extras_instructions,
-};
+pub use chat_ending::{ChatEnding, make_chat_ending};
 pub use mcp_server::make_mcp_server_instructions;
 pub use personalization::{
     NO_PERSONALIZATION, PersonalizationScope, PromptPersonalization, find_terms_within, make_personalization_sections,
@@ -142,6 +140,7 @@ mod tests {
         let personalization = full();
         let prompt = make_chat_system_prompt(&ChatPromptOptions {
             app_name: &read_display_name(),
+            ending: ChatEnding::default(),
             tools: &all,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Image, Modality::Pdf],
@@ -154,6 +153,7 @@ mod tests {
         assert_eq!(prompt, expected("chat_all"));
         let none = make_chat_system_prompt(&ChatPromptOptions {
             app_name: &read_display_name(),
+            ending: ChatEnding::default(),
             tools: &NO_TOOLS,
             modalities: &ChatModalities {
                 input: vec![Modality::Text],
@@ -177,6 +177,7 @@ mod tests {
         };
         let one = make_chat_system_prompt(&ChatPromptOptions {
             app_name: &read_display_name(),
+            ending: ChatEnding::default(),
             tools: &web,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Audio, Modality::Video],
@@ -189,13 +190,9 @@ mod tests {
         assert_eq!(one, expected("chat_one"));
     }
 
+    /// The block asks only for what is on, names the chat by the user's own rules, and is left out when both are off.
     #[test]
-    fn chat_extras_prompts_match_the_ts_text() {
-        let both = ChatExtrasWant {
-            title: true,
-            suggestions: true,
-        };
-        assert_eq!(make_chat_extras_instructions(both, None), expected("extras_both"));
+    fn a_reply_ends_with_only_what_is_on() {
         let titled = PromptPersonalization {
             templates: Some(PromptTemplates {
                 chat_titles: Some("Name it well.".into()),
@@ -203,26 +200,14 @@ mod tests {
             }),
             ..Default::default()
         };
-        let title = ChatExtrasWant {
-            title: true,
-            suggestions: false,
-        };
-        assert_eq!(
-            make_chat_extras_instructions(title, Some(&titled)),
-            expected("extras_title")
-        );
-        let suggestions = ChatExtrasWant {
-            title: false,
-            suggestions: true,
-        };
-        assert_eq!(
-            make_chat_extras_instructions(suggestions, None),
-            expected("extras_suggestions")
-        );
-        let (instructions, input) =
-            build_chat_extras_prompt(both, None, "What did we decide?", "You agreed the budget.");
-        assert_eq!(instructions, expected("extras_both"));
-        assert_eq!(input, expected("extras_input"));
+        let make = |title, suggestions| make_chat_ending(ChatEnding { title, suggestions }, &titled);
+        assert_eq!(make(false, false), None);
+        let both = make(true, true).unwrap_or_default();
+        assert!(both.contains("title: ") && both.contains("Name it well.") && both.contains("- a follow-up"));
+        let title = make(true, false).unwrap_or_default();
+        assert!(title.contains("only your first answer") && !title.contains("follow-up"));
+        let follow_ups = make(false, true).unwrap_or_default();
+        assert!(follow_ups.contains("- a follow-up") && !follow_ups.contains("title"));
     }
 
     #[test]

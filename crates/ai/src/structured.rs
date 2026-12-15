@@ -1,5 +1,4 @@
-//! Structured output: the one way every job that wants fields back asks a model (meeting analysis, a chat's title and
-//! follow-ups). The schema it is given and its reply is read against come from one definition (`schema`); every provider
+//! Structured output: the one way every job that wants fields back asks a model (meeting analysis). The schema it is given and its reply is read against come from one definition (`schema`); every provider
 //! holds the reply to that schema (cloud APIs natively, local servers and on-device models through schema-constrained
 //! decoding, and a model whose replies drift from it with the schema in its instructions too); the reply's JSON is read
 //! wherever it sits in the text (fences, a sentence around it); a reply that isn't the JSON asked for gets one more try
@@ -25,9 +24,6 @@ pub use analysis::{
     make_transcription_request, parse_meeting_summary,
 };
 pub use schema::read_reply;
-
-/// What the titles & follow-ups call asks for (`prompts::chat_extras`).
-pub use crate::prompts::ChatExtrasWant;
 
 /// Where a call's usage is recorded: its category (`chat`, `summary`, `image` …), the meeting or chat it belongs to,
 /// and the provider and model that answered.
@@ -164,21 +160,6 @@ pub async fn generate_structured(call: &StructuredCall<'_>, log: Option<&UsageLo
     })
 }
 
-/// The output of the titles & follow-ups call, defined once: only the fields a call asks for.
-pub fn make_chat_extras_schema(want: ChatExtrasWant) -> Field {
-    let title = Field::text().describe("At most 7 words naming the conversation's specific subject, a complete phrase, not the kind of request; sentence case, in the user's language; no quotes, no emoji, no ending punctuation.");
-    let suggestions = Field::list(Field::line().describe("One follow-up, written as the user would type it."))
-        .describe(&format!(
-            "Exactly {} follow-ups.",
-            crate::prompts::chat_extras::SUGGESTION_COUNT
-        ));
-    match (want.title, want.suggestions) {
-        (true, true) => Field::object(vec![("title", title), ("suggestions", suggestions)]),
-        (true, false) => Field::object(vec![("title", title)]),
-        (false, _) => Field::object(vec![("suggestions", suggestions)]),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,9 +167,10 @@ mod tests {
     use rig_core::test_utils::{MockCompletionModel, MockTurn};
     use serde_json::json;
 
-    /// The JSON schemas zod wrote for the same definitions (`z.toJSONSchema(…, { target: 'draft-7' })`, made strict).
-    const CHAT_EXTRAS_SCHEMA: &str = include_str!("structured/fixtures/chat_extras.json");
-    const TITLE_SCHEMA: &str = include_str!("structured/fixtures/chat_title.json");
+    /// A schema of one field.
+    fn title_schema() -> Field {
+        Field::object(vec![("title", Field::text())])
+    }
 
     /// A mock model; `schema_in_prompt` as a provider whose replies drift from a schema (Ollama) is created.
     fn mock(turns: Vec<MockTurn>, schema_in_prompt: bool) -> (MockCompletionModel, ProviderModel) {
@@ -213,20 +195,6 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn chat_extras_schemas_are_the_ones_zod_wrote() {
-        let both = make_json_schema(&make_chat_extras_schema(ChatExtrasWant {
-            title: true,
-            suggestions: true,
-        }));
-        assert_eq!(both.to_string(), CHAT_EXTRAS_SCHEMA.trim());
-        let title = make_json_schema(&make_chat_extras_schema(ChatExtrasWant {
-            title: true,
-            suggestions: false,
-        }));
-        assert_eq!(title.to_string(), TITLE_SCHEMA.trim());
-    }
-
     #[tokio::test]
     async fn a_reply_is_read_against_its_schema_with_its_schema_sent() {
         let (mock, model) = mock(
@@ -235,10 +203,10 @@ mod tests {
             )],
             false,
         );
-        let schema = make_chat_extras_schema(ChatExtrasWant {
-            title: true,
-            suggestions: true,
-        });
+        let schema = Field::object(vec![
+            ("title", Field::text()),
+            ("suggestions", Field::list(Field::line())),
+        ]);
         let call = StructuredCall {
             model: &model,
             instructions: "Name it.".into(),
@@ -262,10 +230,7 @@ mod tests {
             vec![MockTurn::text("Here it is:\n```json\n{\"title\":\"Budget\"}\n```")],
             true,
         );
-        let schema = make_chat_extras_schema(ChatExtrasWant {
-            title: true,
-            suggestions: false,
-        });
+        let schema = title_schema();
         let call = StructuredCall {
             model: &model,
             instructions: "Name it.".into(),
@@ -281,7 +246,7 @@ mod tests {
             system[1],
             format!(
                 "Reply with only a JSON object, no other text, matching this JSON schema:\n{}",
-                TITLE_SCHEMA.trim()
+                make_json_schema(&title_schema())
             )
         );
     }
@@ -294,10 +259,7 @@ mod tests {
             "req_1",
         );
         let (mock, model) = mock(vec![overflow, MockTurn::text("{\"title\":\"Short\"}")], false);
-        let schema = make_chat_extras_schema(ChatExtrasWant {
-            title: true,
-            suggestions: false,
-        });
+        let schema = title_schema();
         let call = StructuredCall {
             model: &model,
             instructions: String::new(),
@@ -314,10 +276,7 @@ mod tests {
     /// is invalid output.
     #[tokio::test]
     async fn an_unreadable_reply_is_asked_again_with_the_schema_in_the_instructions() {
-        let schema = make_chat_extras_schema(ChatExtrasWant {
-            title: true,
-            suggestions: false,
-        });
+        let schema = title_schema();
         let ask = |model| StructuredCall {
             model,
             instructions: "Name it.".into(),

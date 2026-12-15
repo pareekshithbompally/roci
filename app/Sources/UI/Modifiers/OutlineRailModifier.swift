@@ -95,9 +95,9 @@ private struct ScrolledOutline: ViewModifier {
             .outlineRail(outline, current: current, onSelect: select)
     }
 
-    /// The heading being read: the first one on screen; with none on screen, the last one stays.
+    /// Moves to the heading being read; with none, the last one stays.
     private func follow() {
-        guard let now = outline.headings.first(where: { visibility.shown.contains($0.id) })?.id else { return }
+        guard let now = outline.current(shown: visibility.shown) else { return }
         if now != current { current = now }
     }
 

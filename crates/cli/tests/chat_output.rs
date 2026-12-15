@@ -8,6 +8,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 const ANSWER: &str = "Hello there, the answer is 42.";
+/// What the reply ends with, which the app takes out.
+const ENDING: &str = "\n\n<next_steps>\ntitle: Greeting\n- More\n- Why 42?\n- Thanks\n</next_steps>";
 
 /// One streamed chunk of the answer, as OpenAI-compatible servers send it.
 fn make_chunk(delta: &str, finish: Option<&str>) -> String {
@@ -21,30 +23,14 @@ fn make_chunk(delta: &str, finish: Option<&str>) -> String {
     format!("data: {body}\n\n")
 }
 
-/// The reply to one request: the streamed answer, or (for the title and follow-ups call) one JSON completion.
-fn make_response(request: &str) -> String {
-    if request.contains("\"stream\":true") {
-        let words: Vec<&str> = ANSWER.split_inclusive(' ').collect();
-        let mut body: String = words.iter().map(|w| make_chunk(w, None)).collect();
-        body.push_str(&make_chunk("", Some("stop")));
-        body.push_str("data: [DONE]\n\n");
-        return format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-    }
-    let extras = serde_json::json!({ "title": "Greeting", "suggestions": ["More", "Why 42?", "Thanks"] }).to_string();
-    let body = serde_json::json!({
-        "id": "chatcmpl-2",
-        "object": "chat.completion",
-        "created": 0,
-        "model": "fake",
-        "choices": [{ "index": 0, "message": { "role": "assistant", "content": extras }, "finish_reason": "stop" }],
-        "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 },
-    })
-    .to_string();
+/// The reply to the one request a chat makes: the streamed answer and its ending.
+fn make_response() -> String {
+    let reply = format!("{ANSWER}{ENDING}");
+    let mut body: String = reply.split_inclusive(' ').map(|w| make_chunk(w, None)).collect();
+    body.push_str(&make_chunk("", Some("stop")));
+    body.push_str("data: [DONE]\n\n");
     format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
 }
@@ -75,7 +61,7 @@ async fn answer_request(mut stream: TcpStream) {
             }
         }
     }
-    let response = make_response(&String::from_utf8_lossy(&request));
+    let response = make_response();
     stream.write_all(response.as_bytes()).await.unwrap();
 }
 

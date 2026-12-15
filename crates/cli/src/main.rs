@@ -223,9 +223,9 @@ async fn run_chat(
             }
             ChatEvent::Finished { message } => {
                 println!();
-                eprintln!("[done: {:?}]", message.usage);
+                eprintln!("[done: {:?}, cost {:?}]", message.usage, message.cost);
+                eprintln!("follow-ups: {}", message.suggestions.join(" | "));
             }
-            ChatEvent::Suggestions { suggestions, .. } => eprintln!("follow-ups: {}", suggestions.join(" | ")),
             ChatEvent::Stopped { .. } => eprintln!("\n[stopped]"),
             ChatEvent::Failed { error, .. } => return Err(error),
         }

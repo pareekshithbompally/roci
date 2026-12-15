@@ -186,7 +186,9 @@ public final class MockClient: BackendClient {
             default: nil
             }
         }
-        let reply = ending ?? Self.reply(of: script, id: UUID().uuidString, on: runsOn, at: now)
+        var finished = Self.reply(of: script, id: UUID().uuidString, on: runsOn, at: now)
+        finished.suggestions = suggestions
+        let reply = ending ?? finished
         store.withLock { state in
             var chat =
                 state.chats[sessionId]
@@ -213,15 +215,7 @@ public final class MockClient: BackendClient {
                     continuation.yield(event)
                     shown.append(event)
                 }
-                if ending == nil {
-                    continuation.yield(.finished(reply))
-                    if !suggestions.isEmpty {
-                        var saved = reply
-                        saved.suggestions = suggestions
-                        self.saveReply(saved, in: sessionId)
-                        continuation.yield(.suggestions(messageId: reply.id, suggestions))
-                    }
-                }
+                if ending == nil { continuation.yield(.finished(reply)) }
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }

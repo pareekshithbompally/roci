@@ -14,6 +14,7 @@ extension ChatMessage {
             error: value.error.map(ClientError.init),
             suggestions: value.suggestions,
             usage: value.usage.map(TokenUsage.init),
+            cost: value.cost,
             tokensPerSecond: value.tokensPerSecond,
             durationMs: value.durationMs.map { Int($0) },
             callLimitReached: value.callLimitReached,
@@ -136,7 +137,6 @@ extension ChatEvent {
         case .approvalNeeded(let request): self = .approvalNeeded(McpApprovalRequest(request))
         case .approvalWithdrawn(let callId): self = .approvalWithdrawn(callId: callId)
         case .finished(let message): self = .finished(ChatMessage(message))
-        case .suggestions(let messageId, let suggestions): self = .suggestions(messageId: messageId, suggestions)
         case .stopped(let message): self = .stopped(ChatMessage(message))
         case .failed(let error, let message): self = .failed(ClientError(error), message: message.map(ChatMessage.init))
         }
