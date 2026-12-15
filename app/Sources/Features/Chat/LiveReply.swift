@@ -4,7 +4,8 @@ import Observation
 import UI
 
 /// The reply streaming in, as shown, the way Claude's desktop app shows it (measured from a screen recording): what has
-/// arrived is released on an even beat (`Motion.Reveal.chunkInterval`) of its own, up to its last whole word, and each
+/// arrived is released on an even beat (`Motion.Reveal.chunkInterval`) at an even pace (`RevealPace`), whole words only,
+/// and each
 /// chunk brightens evenly from faint to full (`ages(of:at:)`, `RevealFade`) while what is on screen holds still. Tool
 /// calls and sources show when the text before them has. Only the streaming reply's view reads it.
 @Observable @MainActor
@@ -29,6 +30,10 @@ final class LiveReply {
     @ObservationIgnored private var openRun: Int?
     /// When the last chunk was released.
     @ObservationIgnored private var lastRelease: Date?
+    @ObservationIgnored private var pace = RevealPace()
+    /// Something arrived since the last beat, and when that last was: a word with nothing after it for a while is whole.
+    @ObservationIgnored private var hasArrived = false
+    @ObservationIgnored private var lastArrival: Date?
     /// The model is done: a word still arriving may show whole.
     @ObservationIgnored private var finished = false
     /// When each run of text's words showed, by the index of its first part, while they still fade in.
@@ -56,6 +61,7 @@ final class LiveReply {
             break
         }
         waiting.append(event)
+        hasArrived = true
         isMoving = true
         keepTime()
     }
@@ -71,7 +77,7 @@ final class LiveReply {
         beat?.cancel()
         beat = nil
         steps = [:]
-        reveal(budget: .infinity, finishing: true, at: nil)
+        _ = reveal(budget: .infinity, finishing: true, at: nil)
         load = nil
         preparing = []
         prepared = []
@@ -83,14 +89,17 @@ final class LiveReply {
         await beat?.value
     }
 
-    /// One beat: what has arrived is released, up to a chunk's worth, to its last whole word (a burst waits for the next
-    /// beats); the reply stops moving once nothing waits and the last chunk has faded in.
+    /// One beat: the pace's share of what has arrived is released, whole words only (the rest waits for the next beats);
+    /// the reply stops moving once nothing waits and the last chunk has faded in.
     func advance(to now: Date) {
-        let onBeat = lastRelease.map { now.timeIntervalSince($0) >= Motion.Reveal.chunkInterval } ?? true
+        let onBeat =
+            lastRelease.map { now.timeIntervalSince($0) >= Motion.Reveal.chunkInterval - Motion.Reveal.beatSlack }
+            ?? true
         if onBeat, !waiting.isEmpty {
-            reveal(budget: Motion.Reveal.chunkMax, finishing: finished, at: now)
+            release(at: now)
             lastRelease = now
         }
+        if waiting.isEmpty { pace.rest() }
         let fading = lastRelease.map { now.timeIntervalSince($0) < Motion.Reveal.fadeDuration } ?? false
         isMoving = !waiting.isEmpty || fading
     }
@@ -101,6 +110,16 @@ final class LiveReply {
     }
 
     // MARK: Revealing
+
+    private func release(at now: Date) {
+        if hasArrived { lastArrival = now }
+        hasArrived = false
+        let rested = lastArrival.map { now.timeIntervalSince($0) >= Motion.Reveal.wordRest } ?? false
+        let characters = waiting.reduce(0) { $0 + $1.writtenCount }
+        let isWhole = finished || rested || waiting.last?.writtenCount == 0
+        let share = pace.share(at: now, waiting: characters, isWhole: isWhole)
+        pace.spend(reveal(budget: share, finishing: finished || rested, at: now))
+    }
 
     /// Runs the beat while anything moves; it ends by itself once everything has shown and faded in.
     private func keepTime() {
@@ -116,8 +135,8 @@ final class LiveReply {
     }
 
     /// Shows whole words, and the events between them, up to `budget` characters. A word still arriving (no space after
-    /// it yet) waits for its end unless the reply is finishing.
-    private func reveal(budget: Double, finishing: Bool, at now: Date?) {
+    /// it yet) waits for its end unless the reply is finishing. Returns how many characters showed.
+    private func reveal(budget: Double, finishing: Bool, at now: Date?) -> Int {
         var shown = 0
         events: while let event = waiting.first {
             switch event {
@@ -153,7 +172,9 @@ final class LiveReply {
             }
             waiting.removeFirst()
         }
-        if finishing, waiting.isEmpty { settleText() }
+        // Over, not just resting: a table's last row may still be coming.
+        if finished || now == nil, waiting.isEmpty { settleText() }
+        return shown
     }
 
     private func prepare(_ event: ChatEvent) {
@@ -219,6 +240,16 @@ final class LiveReply {
             }
         }
         return words
+    }
+}
+
+extension ChatEvent {
+    /// The characters it writes; none for anything but words.
+    fileprivate var writtenCount: Int {
+        switch self {
+        case .textDelta(let text), .reasoningDelta(let text): text.count
+        default: 0
+        }
     }
 }
 

@@ -107,7 +107,10 @@ import UI
         live.receive(.toolCallPreparing(key: "1.0", name: "find", activity: .init(key: "find")))
         #expect(live.preparing.isEmpty)
         var now = Date()
-        live.advance(to: now)
+        for _ in 0..<10 {
+            live.advance(to: now)
+            now += Motion.Reveal.chunkInterval
+        }
         #expect(live.preparing.count == 1)
         live.receive(.toolCallPrepared(key: "1.0"))
         now += 1
@@ -131,7 +134,10 @@ import UI
         live.receive(.textDelta("| A | B |\n|---|---|\n| 1 | 2 |"))
         live.receive(.toolCallPreparing(key: "1.0", name: "gone", activity: .init(key: "gone")))
         live.receive(.toolCallPrepared(key: "1.0"))
-        live.advance(to: now)
+        for _ in 0..<15 {
+            now += Motion.Reveal.chunkInterval
+            live.advance(to: now)
+        }
         #expect(live.ages(of: 0, at: now).isEmpty)
         #expect(
             live.documents[0]?.blocks == [.paragraph("Here it is:"), .table(header: ["A", "B"], rows: [["1", "2"]])])
@@ -175,7 +181,7 @@ import UI
         live.receive(.textDelta(burst))
         var released = 0
         // As many frames as the burst takes at a chunk a beat, and a few more.
-        let burstFrames = Int(Double(burst.count) / Motion.Reveal.chunkMax * Motion.Reveal.chunkInterval / frame) + 12
+        let burstFrames = Int(Double(burst.count) / Motion.Reveal.chunkMax * Motion.Reveal.chunkInterval / frame) + 90
         for _ in 0..<burstFrames {
             now += frame
             live.advance(to: now)
@@ -187,12 +193,35 @@ import UI
         #expect(released > 1, "the burst came in one piece")
         live.receive(.textDelta("end"))
         live.finish()
-        for _ in 0..<Int((Motion.Reveal.chunkInterval * 2 + Motion.Reveal.fadeDuration) / frame) + 2 {
+        for _ in 0..<60 {
             now += frame
             live.advance(to: now)
         }
         #expect(live.parts == [.text(String(repeating: word, count: 160) + "end")])
         #expect(!live.isMoving)
+    }
+
+    /// A slow model's words arrive in clumps with gaps between; they show at an even pace, with no beat left empty, and the
+    /// last one shows without waiting for the reply to end (its follow-ups are still being written).
+    @Test func unevenWordsShowAtAnEvenPace() {
+        let live = LiveReply(keepsTime: false)
+        var now = Date(timeIntervalSinceReferenceDate: 0)
+        var shown: [Int] = []
+        // 100 characters a second, all of them every third beat.
+        for beat in 0..<60 {
+            if beat.isMultiple(of: 3) { live.receive(.textDelta(String(repeating: "word ", count: 6))) }
+            live.advance(to: now)
+            now += Motion.Reveal.chunkInterval
+            shown.append(live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0)
+        }
+        let steady = zip(shown.dropFirst(15), shown.dropFirst(14)).map { $0 - $1 }
+        #expect(steady.allSatisfy { (5...15).contains($0) }, "\(steady)")
+        live.receive(.textDelta("last"))
+        for _ in 0..<20 {
+            live.advance(to: now)
+            now += Motion.Reveal.chunkInterval
+        }
+        #expect(live.parts == [.text(String(repeating: "word ", count: 120) + "last")])
     }
 
     @Test func aReplyEndsWithItsFollowUps() async {

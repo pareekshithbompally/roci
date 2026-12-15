@@ -36,8 +36,17 @@ public enum Motion {
     public enum Reveal {
         /// The beat chunks are released on, seconds (Claude: every 3 to 4 frames at 30 fps).
         public static let chunkInterval: Double = 0.1
+        /// A beat this little early still counts, seconds: skipped, the next one would show double.
+        public static let beatSlack: Double = 0.001
         /// The most a chunk holds, characters (Claude: never more than about 7 words); a burst waits for the next beats.
         public static let chunkMax: Double = 40
+        /// The flow (`RevealPace`): how far behind the writer it runs, seconds, so gaps in what arrives never show; its
+        /// slowest and fastest, characters a second; and what may show at once when words start.
+        public static let lead: Double = 0.45
+        public static let rates: ClosedRange<Double> = 30...(chunkMax / chunkInterval)
+        public static let firstShare: Double = 8
+        /// A last word with nothing after it is whole once nothing has arrived for this long, seconds.
+        public static let wordRest: Double = 0.35
         /// Words a beat releases where the whole text is already there (`WrittenOn`).
         public static let writtenWords = 2
         /// A new chunk starts at this opacity and brightens evenly to full over this long, seconds (Claude: about 14%,
