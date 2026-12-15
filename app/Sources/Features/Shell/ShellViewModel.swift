@@ -16,9 +16,16 @@ public final class ShellViewModel {
     public var destination: Destination? = .newChat {
         didSet {
             bringOpenDetailForward()
-            if destination != oldValue { sidePane.pageChanged() }
+            if destination != oldValue { turn() }
         }
     }
+    /// The page drawn: `destination`, once its first view is ready or has kept the page before waiting long enough
+    /// (docs/UI.md §6). The sidebar follows `destination`, so a click shows at once.
+    public private(set) var page: Destination? = .newChat
+    /// How long the page shows nothing while it loads: none once it was held for (`Motion.pageHold`).
+    public private(set) var pageLoadDelay = Motion.placeholderDelay
+    /// Draws a slow page with its placeholders once the hold is over.
+    private var turning: Task<Void, Never>?
     /// The window's side pane: what it holds and what the page on screen offers (docs/plans/page-surface.md).
     public let sidePane = SidePane()
     /// The ⌘K palette, while it is open.
@@ -68,10 +75,12 @@ public final class ShellViewModel {
     /// How many details stay in memory; opening one more releases the oldest that may go.
     public static let detailLimit = 10
     private var draftChat: ChatViewModel?
+    /// The chat models as last read, so a new chat names its model from its first frame.
+    private var knownModels: ChatViewModel.Models?
     /// The screen a pushed page (a document, an image) was opened from, where its Back goes.
     private var pushedFrom: Destination?
     /// The screen under a pushed page: where it was opened from, else its sidebar row's screen.
-    public var pageReturn: Destination { pushedFrom ?? destination?.section ?? .knowledge }
+    public var pageReturn: Destination { pushedFrom ?? page?.section ?? .knowledge }
 
     /// `inserter`: pastes dictations into other apps; nil leaves the system-wide dictation shortcut doing nothing.
     public init(
@@ -124,6 +133,7 @@ public final class ShellViewModel {
 
     public func newChat() {
         settings = nil
+        if let models = (draftChat ?? details.lazy.compactMap(\.chat).first)?.models { knownModels = models }
         draftChat = nil
         destination = .newChat
     }
@@ -171,7 +181,7 @@ public final class ShellViewModel {
             return model
         }
         if let draftChat { return draftChat }
-        let model = ChatViewModel(client: client)
+        let model = ChatViewModel(client: client, models: knownModels)
         model.onCreated = { [weak self, weak model] id in
             guard let self, let model else { return }
             draftChat = nil
@@ -198,7 +208,7 @@ public final class ShellViewModel {
 
     /// The meeting on screen, as kept; read only, so drawing the window never creates or reorders a detail.
     public var shownMeeting: MeetingViewModel? {
-        guard case .meeting(let id)? = destination else { return nil }
+        guard case .meeting(let id)? = page else { return nil }
         return details.first { $0.key == .meeting(id) }?.meeting
     }
 
@@ -277,8 +287,12 @@ public final class ShellViewModel {
         return meeting.id == recorder.meetingId || meeting.notes.hasUnsaved
     }
 
-    /// Whether `detail` is on screen: its chat or meeting page, or the page its Ask sits on.
+    /// Whether `detail` is on screen or coming to it: its chat or meeting page, or the page its Ask sits on.
     private func isShown(_ detail: Detail) -> Bool {
+        isShown(detail, on: destination) || isShown(detail, on: page)
+    }
+
+    private func isShown(_ detail: Detail, on destination: Destination?) -> Bool {
         if let id = detail.chat?.sessionId, destination == .chat(id: id) { return true }
         switch (detail.key, destination) {
         case (.meeting(let id), .meeting(let open)?), (.meetingChat(let id), .meeting(let open)?): return id == open
@@ -298,6 +312,7 @@ public final class ShellViewModel {
     }
 
     public func open(_ destination: Destination) {
+        let wasInSettings = settings != nil
         settings = nil
         switch (destination, self.destination) {
         case (let to, let from?) where to.isPushed && from.isPushed: break
@@ -305,6 +320,62 @@ public final class ShellViewModel {
         default: break
         }
         self.destination = destination
+        // Out of Settings there is no page on screen to hold.
+        if wasInSettings { place() }
+    }
+
+    // MARK: Turning the page
+
+    /// Turns to `destination`: at once when its first view is ready, else as soon as it is, the page before staying for
+    /// `Motion.pageHold` at most.
+    private func turn() {
+        turning?.cancel()
+        // Back has already left a pushed page for the one under it.
+        let isBack = page?.isPushed == true && destination == pageReturn
+        guard !isBack, let target = destination, !isReady(target) else { return place() }
+        turning = Task { [weak self] in
+            try? await Task.sleep(for: Motion.pageHold)
+            if !Task.isCancelled { self?.place(loadDelay: .zero) }
+        }
+        Task { [weak self] in
+            await self?.prepare(target)
+            if self?.destination == target { self?.place() }
+        }
+    }
+
+    /// Draws the page at `destination`.
+    private func place(loadDelay: Duration = Motion.placeholderDelay) {
+        turning?.cancel()
+        pageLoadDelay = loadDelay
+        guard page != destination else { return }
+        sidePane.pageChanged()
+        page = destination
+    }
+
+    /// `destination` can show whole now: opened before, or nothing to read.
+    private func isReady(_ destination: Destination) -> Bool {
+        switch destination {
+        case .chat: !chatModel(for: destination).isLoading
+        case .meeting(let id): !meetingModel(id: id).isOpening
+        case .todos: todos.phase.stage != .loading
+        case .knowledge: knowledge.phase.stage != .loading
+        case .library: gallery.phase.stage != .loading
+        case .dictations: dictations.phase.stage != .loading
+        case .newChat, .calendar, .document, .image: true
+        }
+    }
+
+    /// Reads `destination`'s first view.
+    private func prepare(_ destination: Destination) async {
+        switch destination {
+        case .chat: await chatModel(for: destination).prepare()
+        case .meeting(let id): await meetingModel(id: id).prepare()
+        case .todos: await todos.load()
+        case .knowledge: await knowledge.load()
+        case .library: await gallery.load()
+        case .dictations: await dictations.load()
+        case .newChat, .calendar, .document, .image: break
+        }
     }
 
     /// Leaves a pushed page (a document, an image) for the screen it was opened from.

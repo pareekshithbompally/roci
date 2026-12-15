@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// What a reply drew on: one chip per kind it has (meetings, documents, chats, web), each a native menu of its sources.
+/// What a reply drew on: one chip per kind it has (meetings, documents, chats, web), each opening its sources in a popover.
 struct SourcesBar: View {
     let sources: [ReplySource]
 
@@ -16,32 +16,35 @@ struct SourcesBar: View {
     }
 }
 
-/// One kind's sources: each item names a source and when or where, with the words it was drawn on; choosing it opens it.
+/// One kind's sources: each row names a source and when or where, with the words it was drawn on; choosing it opens it.
 private struct SourceChip: View {
     let kind: ReplySource.Kind
     let sources: [ReplySource]
     @Environment(\.openURL) private var openURL
     @Environment(\.openDestination) private var openDestination
+    @State private var isOpen = false
 
     var body: some View {
-        Menu {
-            ForEach(sources, id: \.key) { source in
-                Button {
-                    open(source)
-                } label: {
-                    MenuOption(
-                        source.title,
-                        detail: [source.detail, source.excerpt].compactMap { $0 }.joined(
-                            separator: MenuOption.factSeparator))
-                }
-                .disabled(source.destination == nil && source.webURL == nil)
-            }
+        Button {
+            isOpen.toggle()
         } label: {
             Label(kind.count(sources.count), systemImage: kind.symbol)
         }
         .buttonStyle(.chip)
-        .menuIndicator(.hidden)
         .fixedSize()
+        .listPopover(isPresented: $isOpen) {
+            ListPopover(kind.count(sources.count)) {
+                ForEach(sources, id: \.key) { source in
+                    ListPopoverRow(
+                        source.title, detail: source.detail, excerpt: source.excerpt, systemImage: kind.symbol
+                    ) {
+                        isOpen = false
+                        open(source)
+                    }
+                    .disabled(source.destination == nil && source.webURL == nil)
+                }
+            }
+        }
     }
 
     private func open(_ source: ReplySource) {

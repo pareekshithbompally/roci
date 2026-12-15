@@ -6,6 +6,8 @@ import UI
 /// Knowledge's kept files, each with its index state, by scope and search (docs/plans/knowledge.md).
 @Observable @MainActor
 public final class KnowledgeViewModel {
+    /// Where its list was left.
+    let place = PagePlace()
     typealias Files = PagedList<KnowledgeFile, ItemCursor, Int>
     typealias Hits = PagedList<KnowledgeHit, String, Void>
 

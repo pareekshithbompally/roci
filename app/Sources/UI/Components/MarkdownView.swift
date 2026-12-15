@@ -6,7 +6,7 @@ import SwiftUI
 public struct MarkdownView: View {
     private let blocks: [MarkdownBlock]
     private let style: MarkdownStyle
-    /// Its last block is the end of text still arriving: its newest words fade in (`RevealFade`).
+    /// The end of text still arriving: its newest words fade in (`RevealFade`), and it can be selected once done.
     private let edge: LiveEdge?
     /// What Read Aloud is saying now, lit where it is found.
     private let highlight: SpokenHighlight?
@@ -49,10 +49,11 @@ public struct MarkdownView: View {
     public var body: some View {
         let lit = highlight.flatMap { highlight in blocks.firstIndex { $0.holds(highlight.sentence) } }
         let headings = headingOrdinals
+        let edges = edges
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 MarkdownBlockView(
-                    block: block, style: style, edge: index == blocks.count - 1 ? edge : nil,
+                    block: block, style: style, edge: edges?[index],
                     highlight: index == lit ? highlight : nil
                 )
                 .equatable()
@@ -63,8 +64,21 @@ public struct MarkdownView: View {
         .font(style.font)
         .lineSpacing(style.lineSpacing)
         .foregroundStyle(style.color)
-        .textSelection(.enabled)
+        .modifier(SelectableText(isOn: edge == nil))
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Each block's share of the newest characters' ages, from the end back: words still fading when the next block opens
+    /// finish their fade where they are.
+    private var edges: [LiveEdge]? {
+        guard var ages = edge?.ages[...] else { return nil }
+        var shares: [LiveEdge] = []
+        for block in blocks.reversed() {
+            let count = ages.isEmpty ? 0 : block.shownCount
+            shares.append(LiveEdge(ages: Array(ages.prefix(count))))
+            ages = ages.dropFirst(count)
+        }
+        return shares.reversed()
     }
 
     /// Each block's place among the headings, nil for other blocks.
@@ -85,6 +99,13 @@ public struct MarkdownView: View {
         init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
     }
 
+    /// Parses `markdown` and colours its code ahead, so the view is complete from its first frame.
+    public static func prepare(_ markdown: String) async {
+        for case .code(let language, let code) in blocks(of: markdown) {
+            _ = await CodeHighlighter.colored(code, language: language)
+        }
+    }
+
     private static func blocks(of markdown: String) -> [MarkdownBlock] {
         if let hit = parsed.object(forKey: markdown as NSString) { return hit.blocks }
         let blocks = MarkdownBlock.parse(markdown)
@@ -103,8 +124,18 @@ public struct MarkdownView: View {
     }
 }
 
-/// One block of Markdown; equal blocks aren't drawn again. `edge`: the block is the end of text still arriving, and only
-/// the words being written fade in (the paragraph's own, or a list's last item), never earlier items or a marker.
+/// Selection on or off. The system draws selectable text itself and never calls a `TextRenderer`, so text that fades in
+/// is selectable only once it has settled.
+private struct SelectableText: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.textSelection(.enabled) } else { content }
+    }
+}
+
+/// One block of Markdown; equal blocks aren't drawn again. `edge`: its text is still arriving, and its newest words fade
+/// in, never a list's marker.
 struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
     let style: MarkdownStyle
@@ -136,11 +167,11 @@ struct MarkdownBlockView: View, Equatable {
                     Rectangle().fill(Palette.strongHairline).frame(width: Layout.quoteRule)
                 }
         case .code(let language, let code):
-            CodeBlockView(language: language, code: code)
+            CodeBlockView(language: language, code: code, edge: live)
         case .math(let latex):
             MathBlockView(latex: latex)
         case .table(let header, let rows):
-            MarkdownTableView(header: header, rows: rows)
+            MarkdownTableView(header: header, rows: rows, isLive: live != nil)
         case .rule:
             Divider().padding(.vertical, Spacing.large)
         }
@@ -150,24 +181,40 @@ struct MarkdownBlockView: View, Equatable {
         text.text(dark: colorScheme == .dark, scale: textScale, highlight: highlight)
     }
 
-    /// Text being written: its newest words fade in. Text already written, and any text under Reduce Motion, as is.
-    @ViewBuilder private func writing(_ text: Text, isWriting: Bool = true) -> some View {
-        if isWriting, let edge, !edge.ages.isEmpty, !reduceMotion {
-            text.textRenderer(RevealFade(ages: edge.ages))
+    /// The edge to fade in with; none under Reduce Motion.
+    private var live: MarkdownView.LiveEdge? { reduceMotion ? nil : edge }
+
+    /// Text still arriving: its newest words fade in, `later` characters from the block's end. Other text, as is.
+    @ViewBuilder private func writing(_ text: Text, later: Int = 0) -> some View {
+        if let live {
+            text.textRenderer(RevealFade(ages: Array(live.ages.dropFirst(later))))
         } else {
             text
         }
     }
 
     private func list(_ items: [(marker: String, text: InlineMarkdown)]) -> some View {
-        VStack(alignment: .leading, spacing: style.itemSpacing) {
+        let later = later(than: items.map(\.text))
+        return VStack(alignment: .leading, spacing: style.itemSpacing) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
                     Text(item.marker).monospacedDigit().frame(minWidth: Layout.listMarker, alignment: .trailing)
-                    writing(inline(item.text), isWriting: index == items.count - 1)
+                    writing(inline(item.text), later: later[index])
                 }
             }
         }
+    }
+}
+
+extension MarkdownBlockView {
+    /// How many characters follow each item in its list; not worked out once nothing fades.
+    private func later(than items: [InlineMarkdown]) -> [Int] {
+        guard live?.ages.isEmpty == false else { return Array(repeating: 0, count: items.count) }
+        var total = 0
+        return items.reversed().map { item in
+            defer { total += item.shown.count }
+            return total
+        }.reversed()
     }
 }
 

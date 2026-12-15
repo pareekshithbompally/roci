@@ -42,6 +42,7 @@ struct TranscriptTab: View {
                     }
                 }
                 .padding(.bottom, Layout.turnGap)
+                .holdsPlace(row.target)
             }
             ForEach(Array(drafts.enumerated()), id: \.offset) { _, draft in
                 turnView(speaker: draft.speaker) { SettlingText(text: draft.text) }

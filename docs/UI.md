@@ -90,7 +90,8 @@ Every surface that loads has the same states. The kit's container owns them; a s
 
 | State | Shows | When |
 |---|---|---|
-| Waiting, first 300 ms | Nothing new: the page frame and header only | Any first load; most local loads finish here, so no placeholder ever shows |
+| Opening a page, first 150 ms | The page before, whole; the sidebar's selection moves at once | A page not read yet. The shell reads its first view, then the two swap once (`ShellViewModel.page`, `Motion.pageHold`); still reading, the new page comes with its placeholders |
+| Waiting, first 300 ms | Nothing new: the page frame and header only | Any first load the page before wasn't held for (a tab, a settings pane, a page opened out of Settings); most local loads finish here, so no placeholder ever shows |
 | Loading, past 300 ms | The screen's **own layout as placeholders**: its real rows or sections redacted (`.redacted(reason: .placeholder)`), the bars shimmering inline | First load only; once shown it stays at least 400 ms so it never blinks |
 | Content | The content; one crossfade from the placeholders | Data arrived |
 | Refreshing | The content stays; values change in place, with no placeholder and no animation | A reload of a screen already shown |
@@ -100,14 +101,18 @@ Every surface that loads has the same states. The kit's container owns them; a s
 | Long work, seconds to minutes | A `Notice` with progress words ("Transcribing 3 of 12") and its spinner | Work Rust runs (transcription, summaries) |
 
 The rules behind the table:
+- **A page shows once, complete and in place.** What its first view needs is read together before it shows (a chat: its
+  turns, model and code colours; a meeting: its recorder and to-dos too). Nothing arrives late above what is read.
+- **A page opens where it was left** (`PagePlace`); a chat with something newer opens at its end. One owner
+  sets the scroll position, before the page draws.
+- A size that depends on the width is settled by a `Layout`, never measured into state and drawn again.
 - Show something as soon as possible (HIG, Loading), but don't flash a placeholder for a load that finishes at once.
   A placeholder that appears for a moment reads as a glitch.
 - Placeholders mirror the real layout, so nothing shifts when content replaces them.
 - Already-loaded data shows at once: a screen opened again shows its content, not a placeholder.
-- No placeholders for transient UI (menus, popovers, sheets) or for what loads instantly from the local database
-  (chat history).
-- Which state shows comes from data or Rust's phase, so nothing gets stuck; the only timers are `LoadingGate`'s
-  display delay and minimum, which never decide what the data is.
+- No placeholders for transient UI (menus, popovers, sheets).
+- Which state shows comes from data or Rust's phase, so nothing gets stuck; the only timers are the shell's page hold
+  and `LoadingGate`'s display delay and minimum, which never decide what the data is.
 
 ## 7. Motion
 
@@ -127,17 +132,17 @@ Every changed screen is checked against this table:
 
 | Kind of change | Motion |
 |---|---|
-| Opening a screen from the sidebar | None: it appears at once |
+| Opening a screen from the sidebar | None: the pages swap at once, the new one complete (§6) |
 | First load, placeholders → content | Crossfade, `Motion.standard` |
 | List ↔ empty or no-match note | Crossfade, `Motion.standard` |
 | A screen's state swap (a meeting's phase) | Crossfade, `Motion.standard` |
 | The meeting's dock morphs (Liquid Glass) from pill to player | One glass shape morphing (`glassEffectID`), `Motion.standard` |
 | The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
-| Reply text streaming | Words fading in at the end |
+| Reply text streaming | Words fading in at the end, code too; a table's rows fade in whole, its columns set once. The text can be selected once the reply is done |
 | Live dictation words (the overlay) | Hex's live text plate: one line, newest word at the end, settled words full and settling ones dimmer; each word is its own view, so a new word comes in at the end and pushes the line along on `Motion.Voice.push`, never crossfaded; a revised word fades in where it stands. Changing sides fades out of one side and into the other, never across the pill |
 | The overlay dragged | The system's window drag; on release it settles inside the screen and its words line up with the near edge |
-| A status line's words changing (a reply's wait → its model, the work line's step) | Slides over with no crossfade: the old moves up and out, the new up in from below (`Rolling`, `Motion.roll`); the line never moves |
+| The work line's words changing (a reply's wait → thinking → a tool); the model's line above it never moves | Slides over with no crossfade: the old moves up and out, the new up in from below (`Rolling`, `Motion.roll`); the line never moves |
 | Indexing progress (a sent document's chip, Knowledge's Index Status) | The ring fills and the percent counts over (`numericText`); the words go once it is read |
 | A reply's part arriving (its work, text, a card) | Fades in as the rest make room, `Motion.standard` |
 | Paging between images (a swipe, ←→, the ‹ › over its sides) | The system's paging scroll (`scrollTargetBehavior(.paging)`); arrows `Motion.quick` on hover (`PagerArrows`) |

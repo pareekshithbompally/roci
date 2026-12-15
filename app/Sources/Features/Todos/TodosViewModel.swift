@@ -6,6 +6,8 @@ import UI
 /// To-dos (P374–P394, docs/plans/todos.md): Rust's sections, search and filter; edits show at once, roll back on failure.
 @Observable @MainActor
 public final class TodosViewModel {
+    /// Where its list was left.
+    let place = PagePlace()
     /// A section's rows, in Rust's order.
     public struct Group: Identifiable, Sendable {
         public let section: TodoSection

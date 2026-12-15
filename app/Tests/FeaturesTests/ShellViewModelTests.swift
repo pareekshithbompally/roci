@@ -61,6 +61,27 @@ import Testing
         model.stop()
     }
 
+    /// A page turns once its first view is read: the page before stays, only the sidebar moves; opened again, at once.
+    @Test func aPageShowsOnceItIsReady() async {
+        let model = ShellViewModel(client: MockClient.demo(), appName: "App")
+        for destination in [Destination.chat(id: "chat-launch"), .meeting(id: "meeting-standup")] {
+            model.newChat()
+            model.open(destination)
+            #expect(model.destination == destination)
+            #expect(model.page == .newChat)
+            for _ in 0..<200 where model.page != destination { try? await Task.sleep(for: .milliseconds(5)) }
+            #expect(model.page == destination)
+            model.newChat()
+            model.open(destination)
+            #expect(model.page == destination)
+        }
+        #expect(!model.chatModel(for: .chat(id: "chat-launch")).turns.isEmpty)
+        // From a pushed page too, unless it is Back.
+        model.open(.image(path: "assets/a.png"))
+        model.open(.dictations)
+        #expect(model.page == .image(path: "assets/a.png"))
+    }
+
     /// The app's links (Rust parses them) do their job in the shell: recording links don't start a second recording or
     /// stop one that isn't running, Settings opens, a known meeting opens and an unknown one says so.
     @Test func linksRunTheirActions() async {

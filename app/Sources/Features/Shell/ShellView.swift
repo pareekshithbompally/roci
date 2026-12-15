@@ -50,7 +50,8 @@ public struct ShellView: View {
                         SettingsPaneView(model: settings)
                     } else {
                         // Moving between chats and destinations swaps the page in place, with no animation.
-                        detail.transaction(value: model.destination) { $0.animation = nil }
+                        detail.transaction(value: model.page) { $0.animation = nil }
+                            .environment(\.pageLoadDelay, model.pageLoadDelay)
                     }
                 }
                 .navigationDestination(for: DocumentRoute.self) { document($0) }
@@ -149,15 +150,15 @@ public struct ShellView: View {
 
     /// What the side pane holds for the page on screen: a meeting's Ask or to-do form, To-dos' form, a file's Ask.
     @ViewBuilder private func pane(_ shown: SurfacePane) -> some View {
-        switch (model.destination, shown) {
+        switch (model.page, shown) {
         case (.meeting(let id)?, .ask):
-            if let ask = model.meetingChat(id: id) { chat(ask) }
+            if let ask = model.meetingChat(id: id) { chat(ask, widthClass: .compact) }
         case (.meeting?, .form):
             if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
         case (.todos?, .form):
             TodoFormContent(model: model.todos)
         case (.document(let path, _)?, .ask):
-            if let ask = model.askModel(about: path) { chat(ask) }
+            if let ask = model.askModel(about: path) { chat(ask, widthClass: .compact) }
         default:
             EmptyView()
         }
@@ -165,7 +166,7 @@ public struct ShellView: View {
 
     /// The pane's title: its chat's, once it has one, else what the pane is for.
     private func paneTitle(_ shown: SurfacePane) -> String? {
-        switch (model.destination, shown) {
+        switch (model.page, shown) {
         case (.meeting(let id)?, .ask):
             return askTitle(model.meetingChat(id: id), about: model.shownMeeting?.title)
         case (.meeting?, .form):
@@ -192,7 +193,7 @@ public struct ShellView: View {
 
     /// The pane's one control: Ask's New Chat.
     private func paneAction(_ shown: SurfacePane) -> PanelBarAction? {
-        switch (model.destination, shown) {
+        switch (model.page, shown) {
         case (.meeting(let id)?, .ask): .newChat { model.newMeetingAsk(id: id) }
         case (.document(let path, _)?, .ask): .newChat { model.newAsk(about: path) }
         default: nil
@@ -201,9 +202,9 @@ public struct ShellView: View {
 
     /// The stack's root: the destination, or for a pushed page (a document, an image) the screen it was opened from.
     @ViewBuilder private var detail: some View {
-        switch model.destination {
+        switch model.page {
         case let pushed? where pushed.isPushed: screen(model.pageReturn)
-        default: screen(model.destination)
+        default: screen(model.page)
         }
     }
 
@@ -246,7 +247,7 @@ public struct ShellView: View {
         Binding(
             get: {
                 if let settings = model.settings { return settings.path }
-                switch model.destination {
+                switch model.page {
                 case .document(let path, let page): return NavigationPath([DocumentRoute(path: path, page: page)])
                 case .image(let path): return NavigationPath([ImageRoute(path: path)])
                 default: return NavigationPath()
@@ -255,7 +256,7 @@ public struct ShellView: View {
             set: { path in
                 if let settings = model.settings {
                     settings.path = path
-                } else if path.isEmpty, model.destination?.isPushed == true {
+                } else if path.isEmpty, model.page?.isPushed == true {
                     model.closePage()
                 }
             })
@@ -281,7 +282,7 @@ public struct ShellView: View {
     /// The detail's title: the settings pane, the chat's name (none on the landing), else the screen's name.
     private var pageTitle: String {
         if let settings = model.settings { return settings.pane.title }
-        switch model.destination {
+        switch model.page {
         case .newChat, nil: return model.chatModel(for: .newChat).title
         case .chat(let id): return model.chatModel(for: .chat(id: id)).title
         case .meeting(let id): return model.meetingModel(id: id).title
@@ -294,12 +295,14 @@ public struct ShellView: View {
         }
     }
 
-    /// A chat; on its own page (not an Ask panel) with its ⋯ `actions`.
-    private func chat(_ chat: ChatViewModel, actions: SessionActions? = nil) -> some View {
+    /// A chat; on its own page (not an Ask panel) with its ⋯ `actions`; `widthClass` is how it starts laid out.
+    private func chat(_ chat: ChatViewModel, actions: SessionActions? = nil, widthClass: WidthClass = .regular)
+        -> some View
+    {
         ChatView(
             model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
             recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice,
-            actions: actions, openSettings: model.openSettings
+            actions: actions, widthClass: widthClass, openSettings: model.openSettings
         ) {
             Task { await model.toggleRecording() }
         }

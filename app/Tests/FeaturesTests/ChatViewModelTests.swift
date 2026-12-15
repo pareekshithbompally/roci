@@ -100,6 +100,53 @@ import UI
         #expect(live.load == nil)
     }
 
+    /// A tool call keeps its line from being written to running, and shows after the words before it.
+    @Test func aToolCallKeepsItsPlaceFromWrittenToRunning() {
+        let live = LiveReply(keepsTime: false)
+        live.receive(.textDelta("Let me look. "))
+        live.receive(.toolCallPreparing(key: "1.0", name: "find", activity: .init(key: "find")))
+        #expect(live.preparing.isEmpty)
+        var now = Date()
+        live.advance(to: now)
+        #expect(live.preparing.count == 1)
+        live.receive(.toolCallPrepared(key: "1.0"))
+        now += 1
+        live.advance(to: now)
+        #expect(live.preparing.count == 1)
+        live.receive(.toolCall(ToolCall(id: "c1", name: "find", arguments: [], state: .running)))
+        now += 1
+        live.advance(to: now)
+        #expect(live.preparing.isEmpty)
+        #expect(live.parts.count == 2)
+    }
+
+    /// A table before a tool call shows whole as the call comes, and its rows never fade the words above them again; a
+    /// call written but skipped goes once a later one starts, whether or not its key comes again.
+    @Test func aReplyMovesOnFromItsTextAndItsCalls() {
+        let live = LiveReply(keepsTime: false)
+        var now = Date()
+        live.receive(.textDelta("Here it is:\n\n"))
+        live.advance(to: now)
+        now += 5
+        live.receive(.textDelta("| A | B |\n|---|---|\n| 1 | 2 |"))
+        live.receive(.toolCallPreparing(key: "1.0", name: "gone", activity: .init(key: "gone")))
+        live.receive(.toolCallPrepared(key: "1.0"))
+        live.advance(to: now)
+        #expect(live.ages(of: 0, at: now).isEmpty)
+        #expect(
+            live.documents[0]?.blocks == [.paragraph("Here it is:"), .table(header: ["A", "B"], rows: [["1", "2"]])])
+        live.receive(.toolCallPreparing(key: "1.0", name: "find", activity: .init(key: "find")))
+        live.receive(.toolCallPrepared(key: "1.0"))
+        now += 1
+        live.advance(to: now)
+        #expect(live.preparing.map(\.name) == ["find"])
+        live.receive(.toolCallPreparing(key: "1.1", name: "read", activity: .init(key: "read")))
+        live.receive(.toolCall(ToolCall(id: "c1", name: "read", arguments: [], state: .running)))
+        now += 1
+        live.advance(to: now)
+        #expect(live.preparing.isEmpty)
+    }
+
     /// As a fast model streams, what has arrived shows in chunks on an even beat, never mid-word, each chunk starting to
     /// fade in; once the model is done the rest shows on the next beat and the clock stops after its fade.
     @Test func streamedTextShowsInChunksOnAnEvenBeat() {

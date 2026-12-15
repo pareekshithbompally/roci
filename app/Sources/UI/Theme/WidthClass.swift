@@ -31,7 +31,13 @@ extension View {
 
 private struct WidthClassReader: ViewModifier {
     let reported: Binding<WidthClass>?
-    @State private var measured = WidthClass.regular
+    @State private var measured: WidthClass
+
+    /// Starts from the class the view was given, so its first frame is already in it.
+    init(reported: Binding<WidthClass>?) {
+        self.reported = reported
+        _measured = State(initialValue: reported?.wrappedValue ?? .regular)
+    }
 
     func body(content: Content) -> some View {
         content

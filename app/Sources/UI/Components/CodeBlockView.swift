@@ -8,9 +8,18 @@ import SwiftUI
 struct CodeBlockView: View {
     let language: String?
     let code: String
+    /// Still arriving: its newest characters fade in.
+    var edge: MarkdownView.LiveEdge?
     @State private var isHovered = false
     /// The code as last coloured, and the colours.
     @State private var colored: (source: String, text: AttributedString)?
+
+    init(language: String?, code: String, edge: MarkdownView.LiveEdge? = nil) {
+        self.language = language
+        self.code = code
+        self.edge = edge
+        _colored = State(initialValue: CodeHighlighter.cached(code, language: language).map { (code, $0) })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -27,7 +36,7 @@ struct CodeBlockView: View {
             .frame(minHeight: Control.small)
             Divider()
             ScrollView(.horizontal) {
-                Text(shown)
+                codeText
                     .font(Typography.code)
                     .lineSpacing(Typography.codeLineSpacing)
                     .foregroundStyle(Palette.primaryText)
@@ -42,6 +51,10 @@ struct CodeBlockView: View {
         .task(id: code) { await color() }
     }
 
+    @ViewBuilder private var codeText: some View {
+        if let edge { Text(shown).textRenderer(RevealFade(ages: edge.ages)) } else { Text(shown) }
+    }
+
     /// The coloured code, then whatever came after it plain; the code plain when none of it is coloured yet.
     private var shown: AttributedString {
         guard let colored, code.hasPrefix(colored.source) else { return AttributedString(code) }
@@ -51,6 +64,7 @@ struct CodeBlockView: View {
     /// Colours the code; code that is still growing waits for a pause first, so a streaming block isn't coloured on every
     /// beat.
     private func color() async {
+        if colored?.source == code { return }
         if let colored, colored.source != code, code.hasPrefix(colored.source) {
             try? await Task.sleep(for: .seconds(Motion.recolorPause))
             guard !Task.isCancelled else { return }

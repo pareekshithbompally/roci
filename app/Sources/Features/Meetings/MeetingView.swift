@@ -316,13 +316,17 @@ public struct MeetingView: View {
     private func meetingPage(_ detail: MeetingDetail) -> some View {
         let canPlay = model.playback.duration > 0
         return ScrollViewReader { proxy in
-            DestinationPage(paging: model.turnPaging, outline: detail.summary.map(SummaryTab.outline) ?? Outline()) {
+            DestinationPage(
+                paging: model.turnPaging, outline: detail.summary.map(SummaryTab.outline) ?? Outline(),
+                place: model.place
+            ) {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     notices
                     summarySections(detail, canPlay: canPlay)
                     if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript, systemImage: "text.bubble") }
                 }
                 .padding(.bottom, Spacing.small)
+            } content: {
                 TranscriptTab(
                     turns: model.turns, playing: model.playingTurn, canPlay: canPlay,
                     onPlay: model.play(fromMs:), matches: model.matches.turns)

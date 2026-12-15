@@ -25,10 +25,10 @@ public enum Layout {
     public static let recordingDotGap: CGFloat = 1.5
     /// A status dot in a menu row (the MCP server's).
     public static let menuDotSize: CGFloat = 8
-    /// The activity popover (`ActivityPopover`): its width, and its rows scrolling past six of the usual height.
-    public static let activityPopoverWidth: CGFloat = 340
-    public static let activityRowHeight: CGFloat = 54
-    public static let activityListMaxHeight: CGFloat = activityRowHeight * 6
+    /// The list popover (`ListPopover`): its width, and its rows scrolling past six of the usual height.
+    public static let listPopoverWidth: CGFloat = 340
+    public static let listPopoverRowHeight: CGFloat = 54
+    public static let listPopoverMaxHeight: CGFloat = listPopoverRowHeight * 6
     /// An item's details popover (`DetailsPopover`): its width, and the height its text scrolls in past.
     public static let detailsPopoverWidth: CGFloat = 340
     public static let detailsTextMaxHeight: CGFloat = 220
@@ -129,12 +129,18 @@ public enum Layout {
     public static let dictationHUDTextGap: CGFloat = 6
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
+    /// The latest turns whose code is coloured before a chat shows: about a screenful.
+    public static let preparedTurns = 4
     /// Lines long text shows before Show more (a sent message).
     public static let collapsedLines = 6
     /// A chip naming a meeting or file (a message's context, the composer's attachments): at most this wide.
     public static let chipMaxWidth: CGFloat = 160
     /// A quote's rule in a reply.
     public static let quoteRule: CGFloat = 3
+    /// A reply's table: the narrowest and widest a column is set, and a prose character's usual width.
+    public static let tableColumnMin: CGFloat = 112
+    public static let tableColumnMax: CGFloat = 280
+    public static let tableCharacterWidth: CGFloat = 7.5
     /// A list marker's column in a reply; the item's text starts after it and `Spacing.medium`, 32 pt in (Claude:
     /// 33.5 pt, its bullet 12 pt in).
     public static let listMarker: CGFloat = 20

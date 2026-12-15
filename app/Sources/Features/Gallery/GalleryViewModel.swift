@@ -23,6 +23,9 @@ public final class GalleryViewModel {
     /// Each folder's items, newest first, a page at a time; each keeps its rows while the other shows.
     private let images: Items
     private let audio: Items
+    /// Where each folder was left.
+    private let imagesPlace = PagePlace()
+    private let audioPlace = PagePlace()
     /// The item the keys act on, and the recording whose details show.
     public private(set) var selection = ListSelection()
     /// The last failed action, over the folder.
@@ -55,6 +58,14 @@ public final class GalleryViewModel {
         switch kind {
         case .image: images
         case .audio: audio
+        }
+    }
+
+    /// Where the folder shown was left.
+    var place: PagePlace {
+        switch kind {
+        case .image: imagesPlace
+        case .audio: audioPlace
         }
     }
 

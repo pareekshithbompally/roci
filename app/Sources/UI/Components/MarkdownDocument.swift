@@ -9,6 +9,9 @@ public struct MarkdownDocument: Equatable, Sendable {
     private var closedSource = ""
     private var closedBlocks: [MarkdownBlock] = []
 
+    /// How many characters show, where the newest fade in.
+    public var shownCount: Int { blocks.reduce(0) { $0 + $1.shownCount } }
+
     public init(_ markdown: String = "") {
         update(markdown)
     }
@@ -36,6 +39,7 @@ public struct MarkdownDocument: Equatable, Sendable {
         let lineStart = text.lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
         if isBlockMarker(text[lineStart...]) { return String(text[..<lineStart]) }
         guard !isInsideFence(text) else { return text }
+        if let shown = heldTable(text, lineStart: lineStart) { return shown }
         var line = String(text[lineStart...])
         for mark in ["**", "`"] where line.components(separatedBy: mark).count.isMultiple(of: 2) {
             guard let open = line.range(of: mark, options: .backwards) else { continue }
@@ -48,6 +52,20 @@ public struct MarkdownDocument: Equatable, Sendable {
             }
         }
         return String(text[..<lineStart]) + line
+    }
+
+    /// A table's rows show whole: the row still arriving waits for its end, and the table for its first full row, so its
+    /// source never shows and its columns are set once. Nil when the text doesn't end in a table.
+    private static func heldTable(_ text: String, lineStart: String.Index) -> String? {
+        let isRow = { (line: Substring) in line.drop { $0.isWhitespace }.hasPrefix("|") }
+        let hasOpenRow = isRow(text[lineStart...])
+        guard hasOpenRow || lineStart == text.endIndex else { return nil }
+        let rows = text[..<lineStart].split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+            .reversed().prefix(while: isRow)
+        guard hasOpenRow || !rows.isEmpty else { return nil }
+        // Its header, the line under it, and one row.
+        guard rows.count < 3, let first = rows.last else { return String(text[..<lineStart]) }
+        return String(text[..<first.startIndex])
     }
 
     /// Whether a line is only a block's marker so far ("1.", "-", "#", ">", a fence opening), shown alone it would jump.

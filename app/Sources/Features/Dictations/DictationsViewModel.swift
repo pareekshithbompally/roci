@@ -8,6 +8,8 @@ import UI
 /// dictation that couldn't be pasted opens it here (`reveal`).
 @Observable @MainActor
 public final class DictationsViewModel {
+    /// Where its list was left.
+    let place = PagePlace()
     /// A row: a listed dictation, or a search hit's excerpt with its matched words.
     public struct Entry: Identifiable, Sendable, Hashable {
         public let id: String

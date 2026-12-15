@@ -34,7 +34,7 @@ public struct DictationsView: View {
             phase: model.phase,
             empty: ListNote(DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty),
             noMatch: ListNote(DictationsCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
-            paging: model.paging
+            paging: model.paging, place: model.place
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {

@@ -93,7 +93,11 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Leading: + (files, screenshot, meetings, Tools ▸). Trailing: model ▾ (Thinking Level ▸ and context in its menu), ring at warning only, mic, Send (copper; greyed while empty) ⇄ Stop. Compact: + · model logo · Send |
 | `Bubble` | `layer2`, radius 18, prose, padding 8 / 14 |
 | `Disclosure` (thinking, tools) | `Row` sm; chevron xs rotates 90°; whole row clickable; content callout secondary, indent 16 |
-| `CodeBlock`, `Table` | `raised` ground, radius 8, monospace 12.5, copy on hover |
+| `CodeBlock` | `raised` ground, radius 8, monospace 12.5, copy on hover |
+| `MarkdownTableView` | Header on `layer2`, rows alternating `page` and `raised`, a hairline edge, radius 8; cells wrap; columns set once from the header and first row; wider than its place it scrolls sideways with the first column held |
+| `ListPopover`, `ListPopoverRow`, `listPopover(isPresented:)` | The one popover of rows (the activity tray, a reply's sources): title, one action, rows that hug up to six, then scroll |
+| `PagePlace`, `keepsPlace`, `holdsPlace` | Where a page was left, kept by its model: it opens there again, by its offset or, where rows are uneven (turns), by its top row; a conversation with something newer opens at its end |
+| `BubbleLayout` | A sent message at the trailing edge, at most `Layout.bubbleMaxShare` of the width, sized in the layout pass |
 | `KeyCaps` | caption, `layer2`, radius 4 |
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
 | `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
@@ -141,11 +145,11 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
 | State | When | What shows | Motion |
 |---|---|---|---|
-| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; nothing more for `Motion.placeholderDelay` (300 ms; most local loads finish first). Then the screen's own shape as placeholders: list rows in the list's own columns (`PlaceholderRows`, whose shape is one value: `.row` for the sidebar and ⌘K, `.columns` for list screens, `.turn` — a short name bar over two text lines, a turn's gap apart — for chat and a transcript), a settings page's placeholder section and settings lists (`SettingsPlaceholderRows`, drawn by `SettingsPage`), grids (`PlaceholderTiles`); placeholders are inert and one element for VoiceOver; shown at least `Motion.placeholderMinimum` (400 ms). Never in transient UI; in chat only while a page of older messages loads (two `.turn`s at the top), and under a transcript while its next turns load (three at the bottom). Timing owned by `LoadingGate` (docs/UI.md §6) | The kit's shimmer inline on the placeholders (still under Reduce Motion); one crossfade to the content |
+| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; nothing more for `Motion.placeholderDelay` (300 ms; most local loads finish first). Then the screen's own shape as placeholders: list rows in the list's own columns (`PlaceholderRows`, whose shape is one value: `.row` for the sidebar and ⌘K, `.columns` for list screens, `.turn` — a short name bar over two text lines, a turn's gap apart — for chat and a transcript), a settings page's placeholder section and settings lists (`SettingsPlaceholderRows`, drawn by `SettingsPage`), grids (`PlaceholderTiles`); placeholders are inert and one element for VoiceOver; shown at least `Motion.placeholderMinimum` (400 ms). Never in transient UI; in chat while its slow first load or a page of older messages loads (two `.turn`s at the top), and under a transcript while its next turns load (three at the bottom). Timing owned by `LoadingGate` (docs/UI.md §6) | The kit's shimmer inline on the placeholders (still under Reduce Motion); one crossfade to the content |
 | 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One fade in (standard); no control animates from a default to its value |
 | 2: reload | The screen shows again, a refresh or an event, same session | The content stays | None: values change in place |
 | User change | A switch, menu, add or remove | The control's own system animation | System's |
-| Pane or screen switch | Sidebar, Back to App | The other screen at once (System Settings' way); it is in state 0 or 2 | None |
+| Pane or screen switch | Sidebar, Back to App | The other screen, whole: one not read yet waits behind the screen before for `Motion.pageHold` (150 ms) at most (docs/UI.md §6) | None |
 
 - Data in two parts shows its first part at state 1, and keeps placeholders for the rest until it arrives (Providers: the
   rows, then the servers after this device's scan).

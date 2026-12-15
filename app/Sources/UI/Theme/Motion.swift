@@ -4,6 +4,8 @@ import SwiftUI
 public enum Motion {
     public static let quick = Animation.snappy(duration: 0.18)
     public static let standard = Animation.smooth(duration: 0.28)
+    /// How long the page on screen stays while the next one reads its first view (docs/UI.md §6).
+    public static let pageHold = Duration.milliseconds(150)
     /// A first load shows nothing this long (most local loads finish sooner), then its placeholders (docs/UI.md §6).
     public static let placeholderDelay = Duration.milliseconds(300)
     /// Placeholders, once shown, stay at least this long, so they never blink.
@@ -11,8 +13,9 @@ public enum Motion {
     /// How small a floating panel starts as it grows out of its button.
     public static let panelScale: CGFloat = 0.92
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
-    /// A sent message moving to the top of the conversation, the first one and every one after (the glide's curve).
-    public static let messageSend = standard
+    /// A sent message moving to the top of the conversation, the first one and every one after: a curve with an end, as a
+    /// spring's last points crawl in under the reply already starting.
+    public static let messageSend = Animation.timingCurve(0.3, 0, 0.2, 1, duration: 0.32)
     /// A running clock's tick (a dictation's time, a reply's wait), seconds.
     public static let clockTick: TimeInterval = 1
     /// A section opening or closing (thinking, a tool call): its height and fade, as layout moves.

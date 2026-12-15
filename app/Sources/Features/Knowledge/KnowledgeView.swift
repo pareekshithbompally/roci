@@ -71,7 +71,7 @@ public struct KnowledgeView: View {
             columns: Self.columns, phase: model.phase,
             empty: ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty),
             noMatch: ListNote(KnowledgeCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
-            paging: model.paging
+            paging: model.paging, place: model.place
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {

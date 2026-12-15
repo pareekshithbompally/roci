@@ -8,8 +8,26 @@ enum CodeHighlighter {
     static let shared = HighlightJSBridge(
         lightTheme: theme, autoSwitchAppearance: false, lightBackground: Palette.appKitRaised)
 
+    /// Code already coloured, so a block made again is coloured from its first frame.
+    nonisolated(unsafe) private static let cache = NSCache<NSString, Colored>()
+
+    private final class Colored {
+        let text: AttributedString
+        init(_ text: AttributedString) { self.text = text }
+    }
+
+    /// `code`'s colours if it was coloured before.
+    static func cached(_ code: String, language: String?) -> AttributedString? {
+        cache.object(forKey: key(code, language))?.text
+    }
+
+    private static func key(_ code: String, _ language: String?) -> NSString {
+        "\(language ?? "")\n\(code)" as NSString
+    }
+
     /// `code` coloured, or nil without a language; a language highlight.js doesn't know is guessed, as on pages.
     @concurrent static func colored(_ code: String, language: String?) async -> AttributedString? {
+        if let hit = cached(code, language: language) { return hit }
         guard let language, !language.isEmpty, let text = shared.highlight(code: code, language: language) else {
             return nil
         }
@@ -20,6 +38,7 @@ enum CodeHighlighter {
             else { return }
             colored[span].foregroundColor = Palette.syntax(kind)
         }
+        cache.setObject(Colored(colored), forKey: key(code, language))
         return colored
     }
 

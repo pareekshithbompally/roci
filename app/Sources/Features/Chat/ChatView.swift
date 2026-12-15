@@ -18,11 +18,13 @@ public struct ChatView: View {
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Where the conversation is scrolled: by the reader, the jump-to-end button, and once per question sent.
-    @State private var position = ScrollPosition(idType: String.self)
+    @State private var position: ScrollPosition
+    /// Where the conversation opens.
+    @State private var spot: PagePlace.Spot
     /// The conversation's visible height and the sent question's height: the newest turn's room is made from them.
     /// Neither changes while a reply streams.
-    @State private var viewportHeight: CGFloat = 0
-    @State private var sentQuestionHeight: CGFloat = 0
+    @State private var viewportHeight: CGFloat
+    @State private var sentQuestionHeight: CGFloat
     /// The chat's whole height: with the composer's, how far the first question rises.
     @State private var pageHeight: CGFloat = 0
     /// The composer's height, so the first question can rise from its edge as later ones are pushed from it.
@@ -33,7 +35,8 @@ public struct ChatView: View {
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
         focusRequest: Int = 0, voice: VoiceViewModel? = nil, actions: SessionActions? = nil,
-        openSettings: @escaping (SettingsPane) -> Void = { _ in }, onRecord: @escaping () -> Void = {}
+        widthClass: WidthClass = .regular, openSettings: @escaping (SettingsPane) -> Void = { _ in },
+        onRecord: @escaping () -> Void = {}
     ) {
         self.actions = actions
         self.openSettings = openSettings
@@ -44,11 +47,19 @@ public struct ChatView: View {
         self.onRecord = onRecord
         self.voice = voice
         self.focusRequest = focusRequest
+        // Everything its first frame needs, known before it draws.
+        _widthClass = State(initialValue: widthClass)
+        let spot = model.place.spot(last: model.turns.last?.id)
+        _spot = State(initialValue: spot)
+        _position = State(initialValue: spot.position)
+        _viewportHeight = State(initialValue: model.place.viewportHeight)
+        _sentQuestionHeight = State(initialValue: model.sentQuestionHeight)
     }
 
     /// The chat's own width class: compact (the side pane, a narrow window) it lays out as on a phone: no landing, the
     /// composer at the bottom, controls as icons.
-    @State private var widthClass = WidthClass.regular
+    @State private var widthClass: WidthClass
+    @Environment(\.pageLoadDelay) private var loadDelay
     private var isLanding: Bool { widthClass == .regular && model.turns.isEmpty && !model.isLoading }
 
     public var body: some View {
@@ -67,14 +78,17 @@ public struct ChatView: View {
                 landingPage
             } else {
                 VStack(spacing: 0) {
-                    if model.turns.isEmpty && !model.isLoading {
-                        compactStart
-                    } else if model.turns.isEmpty {
-                        // A saved chat still loading: no scroll view yet, so it opens at its latest message.
-                        Color.clear
-                    } else {
-                        conversation.transition(firstQuestionRise)
+                    ZStack {
+                        if model.turns.isEmpty && !model.isLoading {
+                            compactStart
+                        } else if model.turns.isEmpty {
+                            // A slow chat: no scroll view yet, so it opens at its latest message.
+                            opening
+                        } else {
+                            conversation.transition(model.sentQuestion == nil ? .opacity : firstQuestionRise)
+                        }
                     }
+                    .motion(Motion.standard, value: model.isLoading)
                     composerColumn.padding(.bottom, Spacing.medium)
                 }
             }
@@ -151,6 +165,17 @@ public struct ChatView: View {
         .transition(.opacity)
     }
 
+    /// The conversation still loading: its turns' placeholders, only once the load is slow (docs/UI.md §6).
+    private var opening: some View {
+        LoadingGate(isLoading: true, delay: loadDelay) { _ in
+            PlaceholderRows(.turn)
+                .frame(maxWidth: Layout.chatColumn)
+                .padding(.horizontal, widthClass.gutter)
+                .padding(.vertical, Spacing.large)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
     /// A narrow chat before its first message: the mark, and what it is about (a document's Ask) as its chip.
     private var compactStart: some View {
         VStack(spacing: Spacing.medium) {
@@ -182,13 +207,16 @@ public struct ChatView: View {
                                 .onGeometryChange(for: CGFloat.self) {
                                     $0.size.height
                                 } action: { height in
-                                    if turn.id == model.sentQuestion { sentQuestionHeight = height }
+                                    guard turn.id == model.sentQuestion else { return }
+                                    sentQuestionHeight = height
+                                    model.sentQuestionHeight = height
                                 }
                         } else {
                             reply(turn)
                         }
                     }
                     .frame(minHeight: room(after: turn), alignment: .top)
+                    .holdsPlace(turn.id)
                 }
                 if let failure = model.failure {
                     FailureNote(failure.text, action: recoveryAction(failure.recovery, retrying: model.turns.last))
@@ -200,9 +228,8 @@ public struct ChatView: View {
             .padding(.vertical, Spacing.large)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        // The latest message as the position's own id from the start, so older pages added above keep the view still.
-        .onAppear { if let last = model.turns.last?.id { position.scrollTo(id: last, anchor: .bottom) } }
+        // Where it opens is its place's alone: set before it draws, and again once the rows have their real heights.
+        .onAppear { spot.scroll(&position) }
         .loadsMore(model.olderPaging, edge: .top)
         .scrollEdgeFade()
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -210,6 +237,7 @@ public struct ChatView: View {
         } action: { _, height in
             viewportHeight = height
         }
+        .keepsPlace(model.place, last: model.turns.last?.id)
         .onChange(of: model.sentQuestion) { _, question in
             guard let question else { return }
             withAnimation(Motion.animation(Motion.messageSend, reduceMotion: reduceMotion)) {

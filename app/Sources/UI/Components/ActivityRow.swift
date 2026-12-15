@@ -98,7 +98,7 @@ public struct ActivityRow<Detail: View>: View {
     }
 }
 
-#Preview("Activity rows", traits: .fixedLayout(width: Layout.activityPopoverWidth, height: Layout.previewShort)) {
+#Preview("Activity rows", traits: .fixedLayout(width: Layout.listPopoverWidth, height: Layout.previewShort)) {
     VStack(spacing: .zero) {
         ActivityRow(
             "Weekly design review", mark: .recording,

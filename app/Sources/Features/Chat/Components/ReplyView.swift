@@ -33,9 +33,9 @@ struct ReplyView: View {
         let segments = shown.segments(showingTools: showToolActivity, preparing: live?.preparing ?? [])
         let liveIndex = shown.liveIndex(in: segments)
         return VStack(alignment: .leading, spacing: Spacing.small) {
-            header(waiting: turn.isStreaming && segments.isEmpty)
-            ForEach(segments) { segment in
-                switch segment {
+            header
+            ForEach(rows(of: segments)) { row in
+                switch row.segment {
                 case .activity(let steps):
                     ActivityRun(steps: steps, liveIndex: liveIndex, isOpen: isOpen)
                 case .text(let text, let run):
@@ -66,7 +66,7 @@ struct ReplyView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .motion(Motion.standard, value: segments.map(\.id))
+        .motion(Motion.standard, value: rows(of: segments).map(\.id))
     }
 
     /// Why the reply stopped short, when it hit a limit.
@@ -76,35 +76,41 @@ struct ReplyView: View {
         return nil
     }
 
-    /// The model's logo (a light running round it while it works) and its name; before anything of the reply shows,
-    /// what it waits on.
-    private func header(waiting: Bool) -> some View {
-        HStack(spacing: Spacing.small) {
-            LogoTile(model.logo, size: IconSize.small, working: turn.isStreaming)
-                .frame(width: IconSize.rowGlyph)
-            // What it waits on, then the model's name once the reply starts: one line rolling over.
-            Rolling(waiting) {
-                if waiting {
-                    HStack(spacing: Spacing.small) { status }
-                } else {
-                    Text(model.title).lineLimit(1)
-                }
-            }
+    /// A segment in its place: a run of work is known by its order, so it stays one line as its first step changes (a
+    /// wait, then thinking, then a tool).
+    private struct PlacedSegment: Identifiable {
+        let id: String
+        let segment: ReplySegment
+    }
+
+    /// What shows under the header: the reply's segments; before any, what it waits on as the first line of its work.
+    private func rows(of segments: [ReplySegment]) -> [PlacedSegment] {
+        let shown = segments.isEmpty && turn.isStreaming ? [waiting] : segments
+        var runs = 0
+        return shown.map { segment in
+            guard case .activity = segment else { return PlacedSegment(id: segment.id, segment: segment) }
+            defer { runs += 1 }
+            return PlacedSegment(id: "run-\(runs)", segment: segment)
         }
-        .font(Typography.callout)
-        .foregroundStyle(Palette.secondaryText)
     }
 
     /// A local model loading, with its share when the runtime gives one; else the wait on the provider, counted.
-    @ViewBuilder private var status: some View {
-        if let load = live?.load {
-            Text(ReplyWords.loading(load.stage)).lineLimit(1)
-            if let percent = load.percent { ProgressRing(Double(percent) / 100) }
-        } else {
-            TimelineView(.periodic(from: turn.createdAt, by: Motion.clockTick)) { context in
-                Text(ReplyWords.waiting(for: model.provider, since: turn.createdAt, at: context.date)).lineLimit(1)
-            }
+    private var waiting: ReplySegment {
+        let wait =
+            live?.load.map { ReplyWait(title: ReplyWords.loading($0.stage), since: nil, percent: $0.percent) }
+            ?? ReplyWait(title: ReplyWords.waiting(for: model.provider), since: turn.createdAt, percent: nil)
+        return .activity([IndexedStep(step: .waiting(wait), index: 0, key: "waiting")])
+    }
+
+    /// The model's logo (a light running round it while it works) and its name, still from the first moment.
+    private var header: some View {
+        HStack(spacing: Spacing.small) {
+            LogoTile(model.logo, size: IconSize.small, working: turn.isStreaming)
+                .frame(width: IconSize.rowGlyph)
+            Text(model.title).lineLimit(1)
         }
+        .font(Typography.callout)
+        .foregroundStyle(Palette.secondaryText)
     }
 }
 

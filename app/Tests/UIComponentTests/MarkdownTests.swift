@@ -125,6 +125,59 @@ import Testing
             ])
     }
 
+    /// Models pad their markers ("*   text"): the words start where the item's text does.
+    @Test func listItemsAndLinesDropTheirLeadingSpaces() {
+        #expect(MarkdownBlock.parse("*   One\n-  Two") == [.bulletList(["One", "Two"])])
+        #expect(MarkdownBlock.parse("1.  One") == [.numberedList(start: 1, items: ["One"])])
+        #expect(MarkdownBlock.parse("- One\n  more") == [.bulletList(["One"]), .paragraph("more")])
+    }
+
+    /// Nothing written is lost: text set in by hand keeps its indent; a cell keeps its escaped pipe and extra cells.
+    @Test func indentsAndCellsAreKept() {
+        #expect(
+            MarkdownBlock.parse("Run:\n\n    if a:\n        b()") == [
+                .paragraph("Run:"), .paragraph("    if a:\n        b()"),
+            ])
+        #expect(
+            MarkdownBlock.parse("| A | B |\n|---|---|\n| `a \\| b` | c |\n| 1 | 2 | 3 |\n| 1 |") == [
+                .table(header: ["A", "B"], rows: [["`a | b`", "c"], ["1", "2 | 3"], ["1", ""]])
+            ])
+    }
+
+    /// While a table streams its source never shows: it appears with its first full row, then grows by whole rows.
+    @Test func aStreamingTableGrowsByWholeRows() {
+        let full = "Intro\n\n| A | B |\n|---|---|\n| one | two |\n| three | four |\n\nAfter"
+        var rows = 0
+        for end in full.indices {
+            var document = MarkdownDocument()
+            document.update(String(full[..<end]), streaming: true)
+            for block in document.blocks {
+                if case .paragraph(let text) = block { #expect(!text.source.contains("|")) }
+                if case .table(_, let now) = block {
+                    #expect(now.count >= max(rows, 1))
+                    #expect(now.allSatisfy { $0.count == 2 })
+                    rows = now.count
+                }
+            }
+        }
+        #expect(rows == 2)
+    }
+
+    /// A code block never loses a line as it streams in and closes.
+    @Test func aStreamingCodeBlockOnlyGrows() {
+        let full = "```swift\nlet a = 1\nlet b = 2\n```\n\nDone"
+        var lines = 0
+        for end in full.indices {
+            var document = MarkdownDocument()
+            document.update(String(full[..<end]), streaming: true)
+            guard case .code(_, let code)? = document.blocks.first else { continue }
+            let now = code.components(separatedBy: "\n").count
+            #expect(now >= lines)
+            lines = now
+        }
+        #expect(lines == 2)
+    }
+
     @Test func anUnclosedFenceRunsToTheEnd() {
         #expect(MarkdownBlock.parse("```\nstreaming") == [.code(language: nil, code: "streaming")])
     }

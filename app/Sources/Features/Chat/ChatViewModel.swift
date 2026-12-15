@@ -115,14 +115,30 @@ public final class ChatViewModel {
 
     /// What the composer shows about this chat's next reply: the Tools menu and the context ring.
     public let composer: ComposerViewModel
+    /// Where the conversation was left.
+    let place = PagePlace(holdsRows: true)
+    /// The sent question's height as last shown, so the room under it is right from the first frame.
+    @ObservationIgnored var sentQuestionHeight: CGFloat = 0
 
-    public init(client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil) {
+    /// The model menu as read: a new chat starts from the last chat's.
+    public struct Models {
+        let choices: ModelChoices
+        let defaultModel: String?
+    }
+    var models: Models? {
+        modelChoices.groups.isEmpty ? nil : Models(choices: modelChoices, defaultModel: defaultModel)
+    }
+
+    public init(
+        client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil, models: Models? = nil
+    ) {
         self.client = client
         composer = ComposerViewModel(client: client)
         self.sessionId = sessionId
         self.meetingId = meetingId
         // A saved chat is loading from its first frame: it never shows as the landing page.
         isLoading = sessionId != nil
+        if let models { (modelChoices, defaultModel) = (models.choices, models.defaultModel) }
     }
 
     /// The chat has answered: it keeps its model.
@@ -148,17 +164,34 @@ public final class ChatViewModel {
                 }
             }
         }
-        // The messages, the model menu beside them.
-        async let models: Void = loadModels()
-        if let sessionId, !isStreaming { await load(sessionId) }
-        await models
-        await composer.load(chatId: sessionId)
+        await prepare()
         savedPrompts = (try? await client.getPersonalization())?.savedPrompts ?? []
+    }
+
+    /// Reads what the page shows, the messages and the menus side by side: for the shell before it shows, and again as it
+    /// does.
+    public func prepare() async {
+        async let models: Void = loadModels()
+        async let menus: Void = composer.load(chatId: sessionId)
+        if let sessionId, !isStreaming { await load(sessionId) }
+        _ = await (models, menus)
+        await colorCode()
+    }
+
+    /// Colours the latest replies' code, so it opens coloured.
+    private func colorCode() async {
+        for turn in turns.suffix(Layout.preparedTurns) where !turn.isUser {
+            for segment in turn.segments(showingTools: false) {
+                if case .text(let text, _) = segment { await MarkdownView.prepare(text) }
+            }
+        }
     }
 
     public func stop() {
         listening?.cancel()
         listening = nil
+        // The room under the question sent last was for watching its reply: opened again, the chat has its own height.
+        if !isStreaming { sentQuestion = nil }
     }
 
     // MARK: Sending

@@ -20,8 +20,10 @@ struct ActivityTray: View {
 
     private var popover: some View {
         let activity = shell.activity
-        let clear: (() -> Void)? = activity.canClear ? { Task { await activity.clearFinished() } } : nil
-        return ActivityPopover(activity.summary.heading, clear: clear) {
+        let clear: (title: String, run: () -> Void)? =
+            activity.canClear
+            ? (String(localized: "Clear Finished"), { Task { await activity.clearFinished() } }) : nil
+        return ListPopover(activity.summary.heading, action: clear) {
             ForEach(shell.activity.items) { item in
                 row(item)
             }

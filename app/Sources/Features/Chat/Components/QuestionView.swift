@@ -9,9 +9,12 @@ struct QuestionView: View {
     var fileStates: [String: SourceState] = [:]
     var fileProgress = IndexProgress()
     @Environment(\.openDestination) private var openDestination
-    @State private var columnWidth: CGFloat = 0
 
     var body: some View {
+        BubbleLayout { bubble }
+    }
+
+    private var bubble: some View {
         VStack(alignment: .trailing, spacing: Spacing.compact) {
             if !turn.mentionIds.isEmpty || !turn.files.isEmpty { chips }
             ExpandableText(turn.text)
@@ -22,13 +25,6 @@ struct QuestionView: View {
                 .padding(.vertical, Spacing.medium)
                 .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
                 .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
-        }
-        .frame(maxWidth: columnWidth > 0 ? columnWidth * Layout.bubbleMaxShare : .infinity, alignment: .trailing)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            columnWidth = $0
         }
     }
 

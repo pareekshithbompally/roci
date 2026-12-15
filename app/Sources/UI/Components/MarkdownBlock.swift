@@ -20,11 +20,23 @@ public enum MarkdownBlock: Hashable, Sendable {
         }
     }
 
+    /// How many characters of it show, where its newest fade in: a table's rows and a formula come in whole.
+    var shownCount: Int {
+        switch self {
+        case .heading(_, let text), .paragraph(let text), .quote(let text): text.shown.count
+        case .bulletList(let items), .numberedList(_, let items): items.reduce(0) { $0 + $1.shown.count }
+        case .code(_, let code): code.count
+        case .math, .table, .rule: 0
+        }
+    }
+
     /// The blocks of `markdown`. An unclosed code fence (a reply still streaming) runs to the end.
     public static func parse(_ markdown: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var lines = markdown.components(separatedBy: "\n")[...]
         var paragraph: [String] = []
+        /// The line before belongs to a list: a line right under it is its item's, whatever its indent.
+        var isUnderList = false
 
         func endParagraph() {
             if !paragraph.isEmpty { blocks.append(.paragraph(InlineMarkdown(paragraph.joined(separator: "\n")))) }
@@ -37,9 +49,13 @@ public enum MarkdownBlock: Hashable, Sendable {
                 endParagraph()
                 let language = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
                 var code: [String] = []
-                while let next = lines.popFirst(), !next.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                    code.append(next)
+                var isClosed = false
+                while !isClosed, let next = lines.popFirst() {
+                    isClosed = next.trimmingCharacters(in: .whitespaces).hasPrefix("```")
+                    if !isClosed { code.append(next) }
                 }
+                // Still arriving: the line its last newline opens waits for its first word, so closing never shrinks it.
+                if !isClosed, code.last?.isEmpty == true { code.removeLast() }
                 let body = code.joined(separator: "\n")
                 blocks.append(
                     language.lowercased() == "math" || language.lowercased() == "latex"
@@ -63,6 +79,7 @@ public enum MarkdownBlock: Hashable, Sendable {
                 blocks.append(.math(body.trimmingCharacters(in: .whitespacesAndNewlines)))
             } else if trimmed.isEmpty {
                 endParagraph()
+                isUnderList = false
             } else if let level = headingLevel(trimmed) {
                 endParagraph()
                 blocks.append(.heading(level: level, text: InlineMarkdown(String(trimmed.dropFirst(level + 1)))))
@@ -85,6 +102,7 @@ public enum MarkdownBlock: Hashable, Sendable {
                     lines.removeFirst()
                 }
                 blocks.append(.bulletList(items.map { InlineMarkdown($0) }))
+                isUnderList = true
             } else if let (start, item) = numbered(trimmed) {
                 endParagraph()
                 var items = [item]
@@ -93,21 +111,29 @@ public enum MarkdownBlock: Hashable, Sendable {
                     lines.removeFirst()
                 }
                 blocks.append(.numberedList(start: start, items: items.map { InlineMarkdown($0) }))
+                isUnderList = true
             } else if trimmed.hasPrefix("|"), let separator = lines.first, isTableSeparator(separator) {
                 endParagraph()
                 lines.removeFirst()
+                let header = cells(trimmed)
                 var rows: [[String]] = []
                 while let next = lines.first, next.trimmingCharacters(in: .whitespaces).hasPrefix("|") {
-                    rows.append(cells(next))
+                    // Cells past the header's join the last column, so none is lost and the columns hold.
+                    let row = cells(next)
+                    rows.append(
+                        row.prefix(header.count - 1) + [row.dropFirst(header.count - 1).joined(separator: " | ")])
                     lines.removeFirst()
                 }
                 blocks.append(
                     .table(
-                        header: cells(trimmed).map { InlineMarkdown($0) },
+                        header: header.map { InlineMarkdown($0) },
                         rows: rows.map { $0.map { InlineMarkdown($0) } })
                 )
             } else {
-                paragraph.append(line)
+                // Up to three spaces mean nothing in Markdown; more is code or text lined up by hand, kept as written.
+                let text = line.drop { $0.isWhitespace }
+                let isSetIn = line.hasPrefix("    ") || line.hasPrefix("\t")
+                paragraph.append(isSetIn && !isUnderList ? line : String(text))
             }
         }
         endParagraph()
@@ -122,7 +148,7 @@ public enum MarkdownBlock: Hashable, Sendable {
 
     private static func bullet(_ line: String) -> String? {
         for marker in ["- ", "* ", "+ "] where line.hasPrefix(marker) {
-            return String(line.dropFirst(2))
+            return line.dropFirst(2).trimmingCharacters(in: .whitespaces)
         }
         return nil
     }
@@ -132,7 +158,7 @@ public enum MarkdownBlock: Hashable, Sendable {
         guard !digits.isEmpty, let start = Int(digits) else { return nil }
         let rest = line.dropFirst(digits.count)
         guard rest.hasPrefix(". ") || rest.hasPrefix(") ") else { return nil }
-        return (start, String(rest.dropFirst(2)))
+        return (start, rest.dropFirst(2).trimmingCharacters(in: .whitespaces))
     }
 
     private static func isTableSeparator(_ line: String) -> Bool {
@@ -140,10 +166,24 @@ public enum MarkdownBlock: Hashable, Sendable {
         return trimmed.hasPrefix("|") && trimmed.allSatisfy { "|-: ".contains($0) } && trimmed.contains("-")
     }
 
+    /// A row's cells: split at its pipes, not at an escaped one ("\\|"), which is a pipe in the cell.
     private static func cells(_ line: String) -> [String] {
-        var trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("|") { trimmed.removeFirst() }
-        if trimmed.hasSuffix("|") { trimmed.removeLast() }
-        return trimmed.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        var cells = [""]
+        var isEscaped = false
+        for character in line.trimmingCharacters(in: .whitespaces) {
+            if character == "|", isEscaped {
+                cells[cells.count - 1].removeLast()
+                cells[cells.count - 1].append(character)
+            } else if character == "|" {
+                cells.append("")
+            } else {
+                cells[cells.count - 1].append(character)
+            }
+            isEscaped = character == "\\" && !isEscaped
+        }
+        // The row's own edges.
+        if cells.count > 1, cells.first?.isEmpty == true { cells.removeFirst() }
+        if cells.count > 1, cells.last?.isEmpty == true { cells.removeLast() }
+        return cells.map { $0.trimmingCharacters(in: .whitespaces) }
     }
 }

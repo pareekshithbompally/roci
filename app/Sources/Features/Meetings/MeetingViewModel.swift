@@ -81,6 +81,10 @@ public final class MeetingViewModel {
     /// Settings › General transcribes only when asked: a recording that isn't live waits for Transcribe.
     private var transcribesManually = false
     private var listening: Task<Void, Never>?
+    /// Where the Meeting tab was left.
+    let place = PagePlace(holdsRows: true)
+    /// Nothing read yet: the page has nothing to show.
+    public var isOpening: Bool { detail == nil && failure == nil }
 
     public init(client: any BackendClient, id: String) {
         self.client = client
@@ -117,9 +121,7 @@ public final class MeetingViewModel {
 
     /// Loads the meeting, its to-dos and its recorder, then follows its changes, recording and transcription's progress.
     public func load() async {
-        await reload()
-        await refreshRecorder()
-        await todos.load()
+        await prepare()
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
@@ -150,6 +152,14 @@ public final class MeetingViewModel {
                 }
             }
         }
+    }
+
+    /// Reads what the page shows: for the shell before it shows, and again as it does. The to-dos first, as they sit inside
+    /// the summary; the meeting's phase before the recorder, so the page never shows neither.
+    public func prepare() async {
+        await todos.load()
+        await reload()
+        await refreshRecorder()
     }
 
     /// The tabs to show: while it records only what fills as it's spoken; after, the meeting, notes and to-dos.

@@ -14,14 +14,16 @@ enum ReplyWords {
         }
     }
 
-    /// "Waiting for Gemini…", then "Waiting for Gemini… · 12s" once a whole second has passed ("1m 5s" past a minute).
-    static func waiting(for provider: String, since start: Date, at now: Date) -> String {
-        let waiting =
-            provider.isEmpty ? String(localized: "Waiting…") : String(localized: "Waiting for \(provider)…")
+    /// "Waiting for Gemini…".
+    static func waiting(for provider: String) -> String {
+        provider.isEmpty ? String(localized: "Waiting…") : String(localized: "Waiting for \(provider)…")
+    }
+
+    /// "12s" once a whole second has passed ("1m 5s" past a minute).
+    static func elapsed(since start: Date, at now: Date) -> String? {
         let seconds = Int(now.timeIntervalSince(start))
-        guard seconds >= 1 else { return waiting }
-        let elapsed = Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
-        return waiting + MenuOption.factSeparator + elapsed
+        guard seconds >= 1 else { return nil }
+        return Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
     }
 
     /// The answer's Save to Knowledge button, by how its save went, and a saved answer's title when it has no words.

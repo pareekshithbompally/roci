@@ -12,22 +12,29 @@ public enum PagePlaceholder {
     case turns
 }
 
-public struct DestinationPage<Content: View>: View {
+public struct DestinationPage<Lead: View, Content: View>: View {
     private let width: PageWidth
     private let failure: String?
     private let isLoading: Bool
     private let placeholder: PagePlaceholder
     private let paging: Paging?
     private let outline: Outline
+    private let place: PagePlace?
+    private let lead: Lead
     private let content: Content
-    @State private var position = ScrollPosition(idType: String.self)
+    @State private var position: ScrollPosition
+    /// Where it opens.
+    @State private var spot: PagePlace.Spot
     @Environment(\.widthClass) private var widthClass
+    @Environment(\.pageLoadDelay) private var loadDelay
 
-    /// `failure` over the content, `placeholder` on a first load (docs/UI.md §6), `paging` pages, `outline` for the rail.
+    /// `failure` over the content, `placeholder` on a first load (docs/UI.md §6), `paging` pages, `outline` for the rail,
+    /// `place` where it was left; `lead` is what stands over the rows, laid out whole (a meeting's summary): as one tall
+    /// row among them it would throw off where the rest are guessed to be.
     public init(
         width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
-        @ViewBuilder content: () -> Content
+        place: PagePlace? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder content: () -> Content
     ) {
         self.width = width
         self.failure = failure
@@ -35,6 +42,11 @@ public struct DestinationPage<Content: View>: View {
         self.placeholder = placeholder
         self.paging = paging
         self.outline = outline
+        self.place = place
+        let spot = place?.spot ?? .top
+        _spot = State(initialValue: spot)
+        _position = State(initialValue: spot.position)
+        self.lead = lead()
         self.content = content()
     }
 
@@ -48,11 +60,15 @@ public struct DestinationPage<Content: View>: View {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Spacing.hairline, pinnedViews: .sectionHeaders) {
-                if let failure { FailureNote(failure) }
-                LoadingGate(isLoading: isLoading) { show in
-                    if show == .placeholder { placeholderView } else { content }
+            VStack(alignment: .leading, spacing: .zero) {
+                lead.leadsPlace()
+                LazyVStack(alignment: .leading, spacing: Spacing.hairline, pinnedViews: .sectionHeaders) {
+                    if let failure { FailureNote(failure) }
+                    LoadingGate(isLoading: isLoading, delay: loadDelay) { show in
+                        if show == .placeholder { placeholderView } else { content }
+                    }
                 }
+                .scrollTargetLayout(isEnabled: place?.holdsRows == true)
             }
             .frame(maxWidth: maxWidth, alignment: .leading)
             .padding(width == .full ? [.horizontal, .bottom] : .all, widthClass.gutter)
@@ -60,6 +76,9 @@ public struct DestinationPage<Content: View>: View {
             .frame(maxWidth: .infinity)
         }
         .scrollPosition($position)
+        .keepsPlace(place)
+        // Again once the rows around it have their real heights, before anything is drawn.
+        .onAppear { spot.scroll(&position) }
         .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})
         .scrollEdgeFade()
         .outlineRail(outline, position: $position)
@@ -71,6 +90,19 @@ public struct DestinationPage<Content: View>: View {
         case .tiles: TileGrid { PlaceholderTiles() }
         case .turns: PlaceholderRows(.turn)
         }
+    }
+}
+
+extension DestinationPage where Lead == EmptyView {
+    /// A page of rows alone.
+    public init(
+        width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
+        placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
+        place: PagePlace? = nil, @ViewBuilder content: () -> Content
+    ) {
+        self.init(
+            width: width, failure: failure, isLoading: isLoading, placeholder: placeholder, paging: paging,
+            outline: outline, place: place, lead: { EmptyView() }, content: content)
     }
 }
 

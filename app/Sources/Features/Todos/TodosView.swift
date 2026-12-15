@@ -14,7 +14,7 @@ public struct TodosView: View {
         ListPage(
             columns: TodoList.columns(showsOwner: false), phase: model.phase, empty: TodoList.empty(meeting: false),
             noMatch: TodoList.noMatch, failure: model.failure,
-            paging: model.paging
+            paging: model.paging, place: model.place
         ) {
             TodoList(model: model)
         }

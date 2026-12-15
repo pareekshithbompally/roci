@@ -21,8 +21,12 @@ final class LiveReply {
     /// The tool calls the model is writing, in order, each until it is fully written.
     private(set) var preparing: [PreparingCall] = []
 
+    /// The calls in `preparing` already written: each leaves as its call starts, or once the reply moves on without it.
+    @ObservationIgnored private var prepared: Set<String> = []
     /// Arrived and not shown yet, in order.
     @ObservationIgnored private var waiting: [ChatEvent] = []
+    /// The run of text being written, until the reply moves on from it.
+    @ObservationIgnored private var openRun: Int?
     /// When the last chunk was released.
     @ObservationIgnored private var lastRelease: Date?
     /// The model is done: a word still arriving may show whole.
@@ -39,14 +43,14 @@ final class LiveReply {
     }
 
     func receive(_ event: ChatEvent) {
-        // What the reply waits on shows at once: it is status, not words to pace. A call stops preparing in order with
-        // what was written before it.
+        // What the reply waits on shows at once: it is status, not words to pace. A call being written shows after the
+        // words before it, so it never moves as they arrive.
         switch event {
         case .modelLoad(let load):
             self.load = load
             return
-        case .toolCallPreparing(let key, let name, let activity):
-            preparing.append(PreparingCall(key: key, name: name, activity: activity))
+        case .toolCallPreparing where waiting.isEmpty:
+            prepare(event)
             return
         default:
             break
@@ -70,6 +74,7 @@ final class LiveReply {
         reveal(budget: .infinity, finishing: true, at: nil)
         load = nil
         preparing = []
+        prepared = []
         isMoving = false
     }
 
@@ -130,30 +135,70 @@ final class LiveReply {
                     waiting[0] = isReasoning ? .reasoningDelta(rest) : .textDelta(rest)
                 }
                 continue
-            case .toolCall, .sourcesFound:
+            case .toolCall(let call):
+                load = nil
+                settleText()
+                start(call)
+                parts.apply(event)
+            case .sourcesFound:
                 load = nil
                 parts.apply(event)
+            case .toolCallPreparing:
+                prepare(event)
             case .toolCallPrepared(let key):
-                preparing.removeAll { $0.key == key }
-            case .modelLoad, .toolCallPreparing, .proposed, .approvalNeeded, .approvalWithdrawn, .finished,
+                prepared.insert(key)
+            case .modelLoad, .proposed, .approvalNeeded, .approvalWithdrawn, .finished,
                 .suggestions, .stopped,
                 .failed:
                 break
             }
             waiting.removeFirst()
         }
+        if finishing, waiting.isEmpty { settleText() }
+    }
+
+    private func prepare(_ event: ChatEvent) {
+        guard case .toolCallPreparing(let key, let name, let activity) = event else { return }
+        settleText()
+        // A key comes again after a step whose calls never started: that line has gone.
+        preparing.removeAll { $0.key == key }
+        prepared.remove(key)
+        preparing.append(PreparingCall(key: key, name: name, activity: activity))
+    }
+
+    /// A call takes its own preparing line's place the first time it shows. Calls start in the order they were written, so
+    /// a line still before it is a call that was skipped, and goes too.
+    private func start(_ call: ToolCall) {
+        let isNew = !parts.contains { if case .tool(let old) = $0 { old.id == call.id } else { false } }
+        guard isNew, let index = preparing.firstIndex(where: { $0.name == call.name }) else { return }
+        prepared.subtract(preparing[...index].map(\.key))
+        preparing.removeSubrange(...index)
+    }
+
+    /// The reply has moved on from its text, or ended: what was held back as still arriving (a table's last row) shows.
+    private func settleText() {
+        guard let run = openRun else { return }
+        documents[run]?.update(runText(from: run))
+        openRun = nil
     }
 
     private func append(_ text: String, reasoning: Bool, at now: Date?) {
         guard !text.isEmpty else { return }
         load = nil
+        preparing.removeAll { prepared.contains($0.key) }
+        prepared = []
         parts.apply(reasoning ? .reasoningDelta(text) : .textDelta(text))
-        guard !reasoning else { return }
+        guard !reasoning else { return settleText() }
         let run = runStart(of: parts.count - 1)
-        let shown = runText(from: run)
-        documents[run, default: MarkdownDocument()].update(shown, streaming: true)
-        guard let now else { return }
-        steps[run, default: TextReveal()].record(text.count, at: now)
+        openRun = run
+        var document = documents[run] ?? MarkdownDocument()
+        let before = document.shownCount
+        document.update(runText(from: run), streaming: true)
+        documents[run] = document
+        // Only what shows fades in: a table's rows and text held back would fade the words above them again.
+        let arrived = document.shownCount - before
+        guard let now, arrived > 0 else { return }
+        steps[run, default: TextReveal()].record(arrived, at: now)
     }
 
     /// The first part of the run of text ending at `index`: text parts with only sources between them.
@@ -164,9 +209,17 @@ final class LiveReply {
         return index
     }
 
-    /// The run's words, from its first part to the end.
+    /// The run's words, from its first part to the first that isn't text or a source.
     private func runText(from start: Int) -> String {
-        parts[start...].compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+        var words = ""
+        for part in parts[start...] {
+            switch part {
+            case .text(let text): words += text
+            case .source: continue
+            default: return words
+            }
+        }
+        return words
     }
 }
 

@@ -8,10 +8,12 @@ public struct GridPage<Content: View>: View {
     private let noMatch: ListNote
     private let failure: String?
     private let paging: Paging?
+    private let place: PagePlace?
     private let content: Content
 
     public init(
         phase: ListPhase, empty: ListNote, noMatch: ListNote, failure: String? = nil, paging: Paging? = nil,
+        place: PagePlace? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.phase = phase
@@ -19,6 +21,7 @@ public struct GridPage<Content: View>: View {
         self.noMatch = noMatch
         self.failure = failure
         self.paging = paging
+        self.place = place
         self.content = content()
     }
 
@@ -33,7 +36,7 @@ public struct GridPage<Content: View>: View {
             case .loading, .content:
                 DestinationPage(
                     width: .wide, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,
-                    placeholder: .tiles, paging: paging
+                    placeholder: .tiles, paging: paging, place: place
                 ) {
                     content
                     if phase == .loadingMore { TileGrid { PlaceholderTiles(count: Layout.placeholderMoreTiles) } }

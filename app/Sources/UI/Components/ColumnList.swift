@@ -10,13 +10,15 @@ public struct ColumnList<Rows: View>: View {
     private let noMatch: ListNote
     private let failure: String?
     private let paging: Paging?
+    private let place: PagePlace?
     private let rows: Rows
     @State private var widthClass = WidthClass.regular
 
     /// `width`: the whole page (list screen) or the page column (item page); `failure` over the rows; `paging` pages.
     public init(
         columns: ListColumns?, width: PageWidth = .full, phase: ListPhase, empty: ListNote,
-        noMatch: ListNote, failure: String? = nil, paging: Paging? = nil, @ViewBuilder rows: () -> Rows
+        noMatch: ListNote, failure: String? = nil, paging: Paging? = nil, place: PagePlace? = nil,
+        @ViewBuilder rows: () -> Rows
     ) {
         self.columns = columns
         self.width = width
@@ -25,6 +27,7 @@ public struct ColumnList<Rows: View>: View {
         self.noMatch = noMatch
         self.failure = failure
         self.paging = paging
+        self.place = place
         self.rows = rows()
     }
 
@@ -39,7 +42,7 @@ public struct ColumnList<Rows: View>: View {
                     header
                     DestinationPage(
                         width: width, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,
-                        placeholder: .rows(columns), paging: paging
+                        placeholder: .rows(columns), paging: paging, place: place
                     ) {
                         rows
                         if phase == .loadingMore {

@@ -37,7 +37,11 @@ struct ActivityRun: View {
             }
         }
         .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
+        .allowsHitTesting(!isWaiting)
     }
+
+    /// Nothing to open yet.
+    private var isWaiting: Bool { if case .waiting = only?.step { true } else { false } }
 
     /// The run's one step, while it has only one.
     private var only: IndexedStep? { steps.count == 1 ? steps.first : nil }
@@ -85,6 +89,11 @@ struct ActivityLine {
 
     init(_ step: ActivityStep, isLive: Bool, awaiting: Set<String>) {
         switch step {
+        case .waiting(let wait):
+            title = wait.title
+            glyph = .symbol("ellipsis")
+            running = true
+            waits = false
         case .thinking:
             title = isLive ? String(localized: "Thinking…") : String(localized: "Thought")
             glyph = .symbol("lightbulb")
@@ -110,7 +119,9 @@ struct ActivityStepMeta: View {
     let line: ActivityLine
 
     var body: some View {
-        if case .tool(let call) = step {
+        if case .waiting(let wait) = step {
+            WaitMeta(wait: wait)
+        } else if case .tool(let call) = step {
             if line.waits {
                 StatusBadge(String(localized: "Waiting for Approval"), tone: .warning)
             } else if call.state == .failed {
@@ -126,6 +137,21 @@ struct ActivityStepMeta: View {
     }
 }
 
+/// Beside a reply's wait: a model's load as a ring, or the seconds counted once one has passed.
+private struct WaitMeta: View {
+    let wait: ReplyWait
+
+    var body: some View {
+        if let percent = wait.percent {
+            ProgressRing(Double(percent) / 100)
+        } else if let since = wait.since {
+            TimelineView(.periodic(from: since, by: Motion.clockTick)) { context in
+                if let elapsed = ReplyWords.elapsed(since: since, at: context.date) { Text(elapsed) }
+            }
+        }
+    }
+}
+
 /// What a step opens to: the thinking, or the call's input and result; a call still being written has nothing yet.
 struct ActivityStepContent: View {
     let step: ActivityStep
@@ -135,7 +161,7 @@ struct ActivityStepContent: View {
         switch step {
         case .thinking(let text): ThinkingText(text: text, isLive: isLive)
         case .tool(let call): ToolCallBody(call: call)
-        case .preparing: EmptyView()
+        case .waiting, .preparing: EmptyView()
         }
     }
 }

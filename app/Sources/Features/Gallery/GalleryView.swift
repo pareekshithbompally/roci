@@ -50,7 +50,8 @@ public struct GalleryView: View {
     private var images: some View {
         GridPage(
             phase: model.phase, empty: empty,
-            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging,
+            place: model.place
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {
@@ -107,7 +108,8 @@ public struct GalleryView: View {
     private var recordings: some View {
         ListPage(
             columns: nil, phase: model.phase, empty: empty,
-            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging,
+            place: model.place
         ) {
             ForEach(model.days) { day in
                 PageGroup(day.title) {

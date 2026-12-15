@@ -31,6 +31,17 @@ import Testing
     }
 
     // T2: a meeting changed elsewhere (a summary landing, a rename) shows on its open page without a reload.
+    /// Read ahead but not opened, then changed: it opens as it is now.
+    @Test func aMeetingReadAheadOpensAsItIsNow() async throws {
+        let client = MockClient.demo()
+        let model = MeetingViewModel(client: client, id: "meeting-standup")
+        await model.prepare()
+        client.update { $0.meetings["meeting-standup"]?.title = "Renamed" }
+        await model.load()
+        #expect(model.title == "Renamed")
+        model.stop()
+    }
+
     @Test func aChangeElsewhereShowsOnTheOpenPage() async throws {
         let client = MockClient.demo()
         let model = MeetingViewModel(client: client, id: "meeting-standup")

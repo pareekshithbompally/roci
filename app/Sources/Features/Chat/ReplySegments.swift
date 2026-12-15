@@ -1,7 +1,10 @@
 import Client
+import Foundation
 
 /// A step of the model's work before or between its words.
 enum ActivityStep: Hashable {
+    /// Nothing has come yet: what the reply waits on (live only).
+    case waiting(ReplyWait)
     case thinking(String)
     case tool(ToolCall)
     /// A tool call the model is still writing (live only).
@@ -10,10 +13,17 @@ enum ActivityStep: Hashable {
     /// A tool's step, called or being written: tool activity, which the reply can leave out.
     var isTool: Bool {
         switch self {
-        case .thinking: false
+        case .waiting, .thinking: false
         case .tool, .preparing: true
         }
     }
+}
+
+/// What a reply waits on before its first part: the words, since when (counted beside them), or a load's share.
+struct ReplyWait: Hashable {
+    let title: String
+    let since: Date?
+    let percent: Int?
 }
 
 /// A step as shown: what it is, the newest part it covers (`index`: the live step while the reply streams), and its

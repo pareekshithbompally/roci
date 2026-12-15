@@ -7,11 +7,11 @@ public struct ListPage<Rows: View>: View {
 
     public init(
         columns: ListColumns?, phase: ListPhase, empty: ListNote, noMatch: ListNote, failure: String? = nil,
-        paging: Paging? = nil, @ViewBuilder rows: () -> Rows
+        paging: Paging? = nil, place: PagePlace? = nil, @ViewBuilder rows: () -> Rows
     ) {
         list = ColumnList(
             columns: columns, phase: phase, empty: empty, noMatch: noMatch, failure: failure, paging: paging,
-            rows: rows)
+            place: place, rows: rows)
     }
 
     public var body: some View { list }
