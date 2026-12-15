@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Mac app from a clean checkout: the backend's XCFramework and bindings, llama-server, the Xcode project
 # (XcodeGen, given the identity values and the minimum macOS from the one place each is written: docs/adr/0019,
-# docs/adr/0022), then the app, signed to run locally.
+# docs/adr/0022), then the app, signed with this Mac's Developer ID when it has one, so it shares the installed app's
+# macOS permissions and keeps them from build to build; else signed to run locally.
 #
 # Usage: scripts/build-macos.sh [--release] [--project-only]
 #   (default)       Debug app on the backend's debug build (fast to rebuild).
@@ -64,8 +65,17 @@ if [[ "$PROJECT_ONLY" == 1 ]]; then
   exit 0
 fi
 
+# The certificate's name ends in its team: "Developer ID Application: Name (TEAM)".
+SIGNING=()
+CERTIFICATE="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)"
+if [[ "$CERTIFICATE" =~ \(([A-Z0-9]+)\)$ ]]; then
+  SIGNING=(CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$CERTIFICATE" "DEVELOPMENT_TEAM=${BASH_REMATCH[1]}" "OTHER_CODE_SIGN_FLAGS=--timestamp=none")
+else
+  echo "macos: no Developer ID certificate: macOS will ask for the app's permissions again after each build"
+fi
+
 echo "macos: building ($CONFIGURATION)"
 xcodebuild -project macos/Mac.xcodeproj -scheme Mac -configuration "$CONFIGURATION" -destination "platform=macOS,arch=arm64" \
-  -derivedDataPath "${CARGO_TARGET_DIR:-$ROOT_DIR/target}/xcode" -quiet build
+  -derivedDataPath "${CARGO_TARGET_DIR:-$ROOT_DIR/target}/xcode" -quiet ${SIGNING[@]+"${SIGNING[@]}"} build
 
 echo "macos: ready: ${CARGO_TARGET_DIR:-target}/xcode/Build/Products/$CONFIGURATION/$DISPLAY_NAME.app"

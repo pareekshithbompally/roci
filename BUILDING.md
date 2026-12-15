@@ -47,4 +47,6 @@ open target/xcode/Build/Products/Debug/Roci.app
 ```
 
 It builds the backend's XCFramework and bindings and llama-server, checks the design rules, generates
-`macos/Mac.xcodeproj` from `macos/project.yml` and builds the app, signed to run locally. Releases: `docs/release.md`.
+`macos/Mac.xcodeproj` from `macos/project.yml` and builds the app. With a Developer ID certificate in
+the keychain it is signed with it, so it shares the installed app's macOS permissions; otherwise it is signed to run
+locally and macOS asks again after each build. Releases: `docs/release.md`.
