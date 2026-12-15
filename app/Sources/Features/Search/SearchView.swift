@@ -1,4 +1,3 @@
-import AppKit
 import Client
 import SwiftUI
 import UI
@@ -10,8 +9,6 @@ public struct SearchView: View {
     private let onChoose: (PaletteItem) -> Void
     private let onClose: () -> Void
     @FocusState private var focused: Bool
-    /// Where the pointer last was, so rows scrolling under a still pointer never take the selection.
-    @State private var pointer: CGPoint?
 
     public init(model: SearchViewModel, onChoose: @escaping (PaletteItem) -> Void, onClose: @escaping () -> Void) {
         self.model = model
@@ -62,46 +59,13 @@ public struct SearchView: View {
 
     /// The groups, paged as they scroll; placeholders while the first hits load, the note when nothing matches.
     private var rows: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                PhasedList(model.phase, empty: noMatch, noMatch: noMatch) {
-                    ForEach(model.groups) { group in
-                        Text(group.title)
-                            .font(Typography.caption)
-                            .foregroundStyle(Palette.tertiaryText)
-                            .padding(.horizontal, Spacing.snug)
-                            .padding(.top, Spacing.small)
-                            .padding(.bottom, Spacing.xSmall)
-                        ForEach(group.items) { item in
-                            Button {
-                                onChoose(item)
-                            } label: {
-                                Row(
-                                    item.title, ranges: item.titleRanges,
-                                    detail: item.detail.map { HighlightedText(text: $0, ranges: item.detailRanges) },
-                                    systemImage: item.systemImage, isSelected: item.id == model.selected?.id,
-                                    hovers: false
-                                ) {
-                                    if !item.keys.isEmpty { KeyCaps(item.keys) }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            // One highlight: a moving pointer moves the selection, as the arrow keys do.
-                            .onContinuousHover { phase in
-                                guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
-                                pointer = NSEvent.mouseLocation
-                                model.selection = item.id
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(Spacing.small)
+        ResultList(
+            model.groups, phase: model.phase, empty: noMatch, noMatch: noMatch, maxHeight: Layout.paletteHeight,
+            selection: $model.selection, onChoose: onChoose
+        ) { item in
+            if !item.keys.isEmpty { KeyCaps(item.keys) }
         }
-        .frame(maxHeight: Layout.paletteHeight)
-        .fixedSize(horizontal: false, vertical: true)
         .loadsMore(model.paging)
-        .scrollEdgeFade()
     }
 
     private var noMatch: ListNote {

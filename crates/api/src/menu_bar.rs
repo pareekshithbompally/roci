@@ -10,12 +10,14 @@ use roci_core::transcription::dictations::list_dictations;
 
 use crate::Backend;
 use crate::error::ApiResult;
-use crate::meeting_reminders::NextMeeting;
+use crate::meeting_reminders::UpcomingMeeting;
 
 /// Longest meeting title a row shows before it ends in an ellipsis.
 const TITLE_MAX_CHARS: usize = 40;
 /// Recent meetings, and recent dictations, the menu lists.
 const RECENT_ITEMS: u32 = 5;
+/// Upcoming meetings the menu lists.
+const UPCOMING_MEETINGS: usize = 3;
 
 /// One menu item: what it is and the data it shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,16 +30,17 @@ pub enum MenuItem {
     },
     StartDictation,
     StopDictation,
-    /// The next meeting, opening Join & Record and Record.
-    NextMeeting {
+    /// Upcoming Meetings, opening the soonest meetings.
+    UpcomingMeetings,
+    /// A meeting that hasn't ended, opening Join & Record (when it has a call link) and Record.
+    UpcomingMeeting {
+        occurrence: String,
         title: String,
-        minutes: u32,
-    },
-    JoinAndRecord {
-        occurrence: String,
-    },
-    RecordNextMeeting {
-        occurrence: String,
+        start_at: i64,
+        end_at: i64,
+        /// The call's service ("Zoom"); its link makes it joinable.
+        provider: Option<String>,
+        attendees: u32,
     },
     /// A live task; picking it opens the app.
     Activity {
@@ -52,10 +55,8 @@ pub enum MenuItem {
         title: String,
     },
     ManageAgents,
-    /// Speech Model, titled with the selected one, opening the downloaded choices.
-    SpeechModel {
-        selected: Option<String>,
-    },
+    /// Speech Model, opening the downloaded choices, the selected one checked.
+    SpeechModel,
     SpeechChoice {
         model: ModelRef,
         name: String,
@@ -113,7 +114,7 @@ struct MenuSnapshot {
     /// Recording, and whether paused.
     recording: Option<bool>,
     dictating: bool,
-    next_meeting: Option<NextMeeting>,
+    upcoming_meetings: Vec<UpcomingMeeting>,
     activity: Vec<ActivityItem>,
     mcp: Option<HostStatus>,
     speech_models: Vec<(ModelRef, String)>,
@@ -156,11 +157,12 @@ impl Backend {
         let snapshot = MenuSnapshot {
             recording,
             dictating: self.inner.dictation.get_current_dictation_id().is_some(),
-            next_meeting: self
+            upcoming_meetings: self
                 .inner
                 .meeting_reminders
                 .as_ref()
-                .and_then(|reminders| reminders.next_meeting()),
+                .map(|reminders| reminders.list_upcoming_meetings(UPCOMING_MEETINGS))
+                .unwrap_or_default(),
             activity: self.list_live_activity(),
             mcp: Some(self.inner.mcp.host.get_status()),
             speech_models,
@@ -196,7 +198,7 @@ fn truncated(text: &str, max_chars: usize) -> String {
     format!("{}…", text.chars().take(max_chars - 1).collect::<String>().trim_end())
 }
 
-/// The next meeting (when not recording) and Record, or Stop and Pause/Resume while recording; then dictation.
+/// Upcoming Meetings (when not recording) and Record, or Stop and Pause/Resume while recording; then dictation.
 fn recorder_section(s: &MenuSnapshot) -> Vec<MenuRow> {
     let mut rows = Vec::new();
     match s.recording {
@@ -209,22 +211,10 @@ fn recorder_section(s: &MenuSnapshot) -> Vec<MenuRow> {
             }));
         }
         None => {
-            if let Some(meeting) = &s.next_meeting {
-                let mut choices = Vec::new();
-                if meeting.joinable {
-                    choices.push(MenuItem::JoinAndRecord {
-                        occurrence: meeting.occurrence.clone(),
-                    });
-                }
-                choices.push(MenuItem::RecordNextMeeting {
-                    occurrence: meeting.occurrence.clone(),
-                });
+            if !s.upcoming_meetings.is_empty() {
                 rows.push(MenuRow {
-                    item: MenuItem::NextMeeting {
-                        title: truncated(&meeting.title, TITLE_MAX_CHARS),
-                        minutes: meeting.minutes,
-                    },
-                    children: choices,
+                    item: MenuItem::UpcomingMeetings,
+                    children: s.upcoming_meetings.iter().map(upcoming_meeting_item).collect(),
                 });
             }
             rows.push(MenuRow::item(MenuItem::RecordMeeting));
@@ -236,6 +226,17 @@ fn recorder_section(s: &MenuSnapshot) -> Vec<MenuRow> {
         MenuItem::StartDictation
     }));
     rows
+}
+
+fn upcoming_meeting_item(meeting: &UpcomingMeeting) -> MenuItem {
+    MenuItem::UpcomingMeeting {
+        occurrence: meeting.occurrence.clone(),
+        title: truncated(&meeting.title, TITLE_MAX_CHARS),
+        start_at: meeting.start_at,
+        end_at: meeting.end_at,
+        provider: meeting.provider.clone(),
+        attendees: meeting.attendees,
+    }
 }
 
 /// One row per live task.
@@ -270,7 +271,7 @@ fn status_section(s: &MenuSnapshot) -> Vec<MenuRow> {
     rows
 }
 
-/// The Speech Model row, titled with the selected model: downloaded models to pick from, then Manage Models…
+/// The Speech Model row: downloaded models to pick from, the selected one checked, then Manage Models…
 fn speech_models_row(models: &[(ModelRef, String)], selected: Option<&ModelRef>) -> MenuRow {
     let mut choices: Vec<MenuItem> = models
         .iter()
@@ -284,12 +285,8 @@ fn speech_models_row(models: &[(ModelRef, String)], selected: Option<&ModelRef>)
         choices.push(MenuItem::NoSpeechModels);
     }
     choices.push(MenuItem::ManageModels);
-    let selected = models
-        .iter()
-        .find(|(model, _)| Some(model) == selected)
-        .map(|(_, name)| name.clone());
     MenuRow {
-        item: MenuItem::SpeechModel { selected },
+        item: MenuItem::SpeechModel,
         children: choices,
     }
 }
@@ -362,44 +359,48 @@ mod tests {
         section.iter().map(|row| &row.item).collect()
     }
 
-    fn meeting() -> NextMeeting {
-        NextMeeting {
-            occurrence: "o".into(),
+    fn meeting(occurrence: &str, start_at: i64) -> UpcomingMeeting {
+        UpcomingMeeting {
+            occurrence: occurrence.into(),
             title: "Weekly".into(),
-            minutes: 12,
-            joinable: true,
+            start_at,
+            end_at: start_at + 30,
+            provider: Some("Zoom".into()),
+            attendees: 4,
         }
     }
 
     #[test]
-    fn shows_the_next_meeting_before_record_and_hides_it_while_recording() {
+    fn lists_upcoming_meetings_before_record_and_hides_them_while_recording() {
         let idle = MenuSnapshot {
-            next_meeting: Some(meeting()),
+            upcoming_meetings: vec![meeting("a", 10), meeting("b", 20)],
             ..MenuSnapshot::default()
         };
         let rows = recorder_section(&idle);
         assert_eq!(
             items(&rows),
             [
-                &MenuItem::NextMeeting {
-                    title: "Weekly".into(),
-                    minutes: 12
-                },
+                &MenuItem::UpcomingMeetings,
                 &MenuItem::RecordMeeting,
                 &MenuItem::StartDictation
             ]
         );
+        assert_eq!(rows[0].children.len(), 2);
         assert_eq!(
-            rows[0].children,
-            [
-                MenuItem::JoinAndRecord { occurrence: "o".into() },
-                MenuItem::RecordNextMeeting { occurrence: "o".into() }
-            ]
+            rows[0].children[0],
+            MenuItem::UpcomingMeeting {
+                occurrence: "a".into(),
+                title: "Weekly".into(),
+                start_at: 10,
+                end_at: 40,
+                provider: Some("Zoom".into()),
+                attendees: 4
+            }
         );
         let recording = MenuSnapshot {
             recording: Some(true),
             dictating: true,
-            next_meeting: Some(meeting()),
+            upcoming_meetings: vec![meeting("a", 10)],
             ..MenuSnapshot::default()
         };
         assert_eq!(
@@ -413,32 +414,20 @@ mod tests {
     }
 
     #[test]
-    fn a_meeting_without_a_link_only_records() {
-        let idle = MenuSnapshot {
-            next_meeting: Some(NextMeeting {
-                joinable: false,
-                ..meeting()
-            }),
-            ..MenuSnapshot::default()
-        };
+    fn no_upcoming_meetings_no_row() {
         assert_eq!(
-            recorder_section(&idle)[0].children,
-            [MenuItem::RecordNextMeeting { occurrence: "o".into() }]
+            items(&recorder_section(&MenuSnapshot::default())),
+            [&MenuItem::RecordMeeting, &MenuItem::StartDictation]
         );
     }
 
     #[test]
-    fn the_selected_speech_model_titles_its_row_and_is_checked() {
+    fn the_speech_model_row_never_names_a_model_and_checks_the_selected() {
         let a = ModelRef::new("local", "parakeet");
         let b = ModelRef::new("local", "whisper");
         let models = vec![(a.clone(), "Parakeet".to_string()), (b.clone(), "Whisper".to_string())];
         let row = speech_models_row(&models, Some(&a));
-        assert_eq!(
-            row.item,
-            MenuItem::SpeechModel {
-                selected: Some("Parakeet".into())
-            }
-        );
+        assert_eq!(row.item, MenuItem::SpeechModel);
         assert_eq!(
             row.children[0],
             MenuItem::SpeechChoice {

@@ -105,15 +105,14 @@ pub enum MenuItem {
     },
     StartDictation,
     StopDictation,
-    NextMeeting {
+    UpcomingMeetings,
+    UpcomingMeeting {
+        occurrence: String,
         title: String,
-        minutes: u32,
-    },
-    JoinAndRecord {
-        occurrence: String,
-    },
-    RecordNextMeeting {
-        occurrence: String,
+        start_at: i64,
+        end_at: i64,
+        provider: Option<String>,
+        attendees: u32,
     },
     Activity {
         item: ActivityItem,
@@ -126,9 +125,7 @@ pub enum MenuItem {
         title: String,
     },
     ManageAgents,
-    SpeechModel {
-        selected: Option<String>,
-    },
+    SpeechModel,
     SpeechChoice {
         model: ModelRef,
         name: String,
@@ -291,14 +288,27 @@ impl From<roci_api::MenuItem> for MenuItem {
             Api::StopRecording { paused } => Self::StopRecording { paused },
             Api::StartDictation => Self::StartDictation,
             Api::StopDictation => Self::StopDictation,
-            Api::NextMeeting { title, minutes } => Self::NextMeeting { title, minutes },
-            Api::JoinAndRecord { occurrence } => Self::JoinAndRecord { occurrence },
-            Api::RecordNextMeeting { occurrence } => Self::RecordNextMeeting { occurrence },
+            Api::UpcomingMeetings => Self::UpcomingMeetings,
+            Api::UpcomingMeeting {
+                occurrence,
+                title,
+                start_at,
+                end_at,
+                provider,
+                attendees,
+            } => Self::UpcomingMeeting {
+                occurrence,
+                title,
+                start_at,
+                end_at,
+                provider,
+                attendees,
+            },
             Api::Activity { item } => Self::Activity { item: item.into() },
             Api::McpServer { level } => Self::McpServer { level: level.into() },
             Api::Agent { name, title } => Self::Agent { name, title },
             Api::ManageAgents => Self::ManageAgents,
-            Api::SpeechModel { selected } => Self::SpeechModel { selected },
+            Api::SpeechModel => Self::SpeechModel,
             Api::SpeechChoice { model, name, selected } => Self::SpeechChoice {
                 model: model.into(),
                 name,

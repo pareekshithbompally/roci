@@ -30,10 +30,14 @@ public final class ChatViewModel {
             completionTask = Task { await refreshCompletions() }
         }
     }
-    /// What the line being typed asks for: meetings after "@", saved prompts after a leading "/".
-    public private(set) var completions: [Completion] = []
-    /// The completion Return takes.
-    public var completionIndex = 0
+    /// What the line being typed asks for: meetings and Knowledge files after "@", saved prompts after a leading "/".
+    public private(set) var completionGroups: [ResultGroup<Completion>] = []
+    /// Where the completions stand; nil while none are open.
+    public private(set) var completionPhase: ListPhase?
+    /// The highlighted completion, moved with ↑ and ↓.
+    public var completionSelection: Completion.ID?
+    /// Esc closed the completions: they stay closed until the "@" or "/" being typed ends.
+    @ObservationIgnored private var completionsDismissed = false
     /// The search for the completions, replaced by each change to the draft so an older answer never lands last.
     @ObservationIgnored private var completionTask: Task<Void, Never>?
     /// The user's saved prompts, for "/".
@@ -355,69 +359,147 @@ public final class ChatViewModel {
 
     // MARK: Completions
 
-    /// A meeting to add to the message's context, or a saved prompt to write in.
-    public enum Completion: Hashable, Identifiable {
+    /// A meeting or Knowledge file to add to the message's context, or a saved prompt to write in.
+    public enum Completion: Hashable, Identifiable, Sendable {
         case meeting(Meeting)
+        case file(KnowledgeFile)
         case prompt(SavedPrompt)
 
         public var id: String {
             switch self {
             case .meeting(let meeting): "meeting:" + meeting.id
+            case .file(let file): "file:" + file.path
             case .prompt(let prompt): "prompt:" + prompt.id
             }
         }
     }
 
-    /// The completion Return takes, while there are any.
-    public var selectedCompletion: Completion? {
-        completions.indices.contains(completionIndex) ? completions[completionIndex] : nil
+    /// What the draft's last word asks to complete: the words after an "@", or after a leading "/".
+    enum CompletionQuery: Equatable {
+        case mention(String)
+        case prompt(String)
+
+        var words: String {
+            switch self {
+            case .mention(let words), .prompt(let words): words
+            }
+        }
     }
 
-    /// The newest meetings an empty "@" offers.
+    /// The completions are up: open, past their first load, so no empty card shows while it reads.
+    public var completionsShown: Bool {
+        completionPhase != nil && completionPhase != .firstLoad
+    }
+
+    /// The completion Return takes, while there are any.
+    public var selectedCompletion: Completion? {
+        completionsShown ? ResultGroup.item(completionSelection, in: completionGroups) : nil
+    }
+
+    /// The newest meetings, and Knowledge files, an "@" offers.
     static let mentionLimit = 20
 
-    /// Takes a completion: a meeting joins the message's context in place of its "@" words; a prompt becomes the draft.
+    /// Takes a completion: a meeting or file joins the context in place of its "@" words; a prompt becomes the draft.
     public func choose(_ completion: Completion) {
         switch completion {
         case .meeting(let meeting):
-            if let at = Self.mentionStart(in: draft) { draft = String(draft[..<at]) }
+            dropMentionWord()
             if !mentions.contains(where: { $0.id == meeting.id }) { mentions.append(meeting) }
+        case .file(let file):
+            dropMentionWord()
+            if !attachments.contains(where: { $0.path == file.path }) {
+                attachments.append(ChatAttachment(path: file.path, mediaType: file.mediaType, filename: file.name))
+            }
         case .prompt(let prompt):
             draft = prompt.prompt
         }
-        completions = []
+        closeCompletions()
     }
 
+    /// Esc: closes the completions until the "@" or "/" being typed ends.
     public func dismissCompletions() {
-        completions = []
+        completionsDismissed = true
+        closeCompletions()
     }
 
     public func moveCompletion(by step: Int) {
-        guard !completions.isEmpty else { return }
-        completionIndex = (completionIndex + step + completions.count) % completions.count
+        completionSelection = ResultGroup.move(completionSelection, by: step, in: completionGroups)
     }
 
+    private func dropMentionWord() {
+        if let at = Self.mentionStart(in: draft) { draft = String(draft[..<at]) }
+    }
+
+    private func closeCompletions() {
+        completionPhase = nil
+        completionGroups = []
+        completionSelection = nil
+    }
+
+    /// Opens, refreshes or closes the completions for the draft; typed words wait out the search debounce.
     private func refreshCompletions() async {
-        let found: [Completion]
-        if let at = Self.mentionStart(in: draft) {
-            let query = String(draft[draft.index(after: at)...])
-            let filter = ItemFilter(kind: .meeting, words: query.isEmpty ? nil : [query])
-            let items = (try? await client.listItems(before: nil, limit: Self.mentionLimit, filter: filter)) ?? []
-            found = items.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
-        } else if draft.hasPrefix("/"), !draft.contains("\n") {
-            let query = draft.dropFirst().lowercased()
-            found =
-                savedPrompts
-                .filter {
-                    query.isEmpty || $0.name.lowercased().contains(query) || $0.prompt.lowercased().contains(query)
-                }
-                .map(Completion.prompt)
-        } else {
-            found = []
+        guard let query = completionQuery else {
+            completionsDismissed = false
+            return closeCompletions()
+        }
+        guard !completionsDismissed else { return }
+        let opening = completionPhase == nil
+        completionPhase = opening ? .firstLoad : .refreshing
+        let groups: [ResultGroup<Completion>]
+        switch query {
+        case .mention(let words):
+            if !opening { try? await Task.sleep(for: Motion.searchDebounce) }
+            guard !Task.isCancelled else { return }
+            groups = await mentionGroups(words)
+        case .prompt(let words):
+            groups = promptGroups(words)
         }
         guard !Task.isCancelled else { return }
-        completions = found
-        completionIndex = 0
+        completionGroups = groups
+        completionPhase = groups.isEmpty ? (query.words.isEmpty ? .empty : .noMatch) : .loaded
+        completionSelection = groups.first?.items.first?.id
+    }
+
+    /// The meetings, then the Knowledge files, matching `words`; the newest of each when there are none.
+    private func mentionGroups(_ words: String) async -> [ResultGroup<Completion>] {
+        async let meetings = mentionMeetings(words)
+        async let files = mentionFiles(words)
+        return await [
+            ResultGroup(title: String(localized: "Meetings"), items: meetings),
+            ResultGroup(title: String(localized: "Knowledge"), items: files),
+        ].filter { !$0.items.isEmpty }
+    }
+
+    private func mentionMeetings(_ words: String) async -> [Completion] {
+        let filter = ItemFilter(kind: .meeting, words: words.isEmpty ? nil : [words])
+        let items = (try? await client.listItems(before: nil, limit: Self.mentionLimit, filter: filter)) ?? []
+        return items.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
+    }
+
+    private func mentionFiles(_ words: String) async -> [Completion] {
+        guard !words.isEmpty else {
+            let files = (try? await client.listKnowledge(show: .all, before: nil, limit: Self.mentionLimit)) ?? []
+            return files.map(Completion.file)
+        }
+        let page = try? await client.searchKnowledge(
+            query: words, show: .all, cursor: nil, limit: Self.mentionLimit)
+        return (page?.hits ?? []).map { .file($0.file) }
+    }
+
+    private func promptGroups(_ words: String) -> [ResultGroup<Completion>] {
+        let query = words.lowercased()
+        let prompts = savedPrompts.filter {
+            query.isEmpty || $0.name.lowercased().contains(query) || $0.prompt.lowercased().contains(query)
+        }
+        let group = ResultGroup(title: String(localized: "Saved Prompts"), items: prompts.map(Completion.prompt))
+        return group.items.isEmpty ? [] : [group]
+    }
+
+    /// The draft's completion query; a leading "/" asks only once there are saved prompts.
+    private var completionQuery: CompletionQuery? {
+        if let at = Self.mentionStart(in: draft) { return .mention(String(draft[draft.index(after: at)...])) }
+        guard draft.hasPrefix("/"), !draft.contains("\n"), !savedPrompts.isEmpty else { return nil }
+        return .prompt(String(draft.dropFirst()))
     }
 
     /// Where the "@" word being typed starts: at the line's start or after a space, the draft ending in that one word.

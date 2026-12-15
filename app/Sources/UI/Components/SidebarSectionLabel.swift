@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The small grey label over a group of sidebar rows (Recents, a settings group), set in from the rows' edge as their
-/// titles are (docs/design-system.md §7).
+/// The small grey label over a group of rows (sidebar Recents, a settings group, a `ResultList` group), set in as they are.
 public struct SidebarSectionLabel: View {
     private let title: String
 

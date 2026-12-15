@@ -8,11 +8,7 @@ import UI
 /// first and paged as the list scrolls.
 @Observable @MainActor
 public final class SearchViewModel {
-    public struct Group: Identifiable, Sendable {
-        public var id: String { title }
-        public let title: String
-        public let items: [PaletteItem]
-    }
+    public typealias Group = ResultGroup<PaletteItem>
 
     public var query = "" {
         didSet { scheduleSearch() }
@@ -77,14 +73,11 @@ public final class SearchViewModel {
     /// Hits page in as the palette scrolls.
     public var paging: Paging { found.paging(matching: true) }
 
-    public var selected: PaletteItem? { items.first { $0.id == selection } ?? items.first }
+    public var selected: PaletteItem? { Group.item(selection, in: groups) }
 
     /// Moves the highlight by `step` rows, staying within the list.
     public func move(_ step: Int) {
-        let all = items
-        guard !all.isEmpty else { return }
-        let index = all.firstIndex { $0.id == selection } ?? 0
-        selection = all[min(max(index + step, 0), all.count - 1)].id
+        selection = Group.move(selection, by: step, in: groups)
     }
 
     private func scheduleSearch() {

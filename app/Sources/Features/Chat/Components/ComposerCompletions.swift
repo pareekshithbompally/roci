@@ -2,39 +2,43 @@ import Client
 import SwiftUI
 import UI
 
-/// What "@" and "/" offer above the composer's field: meetings to add as context, saved prompts to write in.
+/// What "@" and "/" offer by the composer: meetings and Knowledge files to add as context, saved prompts to write in.
 struct ComposerCompletions: View {
-    let model: ChatViewModel
+    @Bindable var model: ChatViewModel
 
     var body: some View {
-        ScrollViewReader { proxy in
-            CappedScroll(maxHeight: Layout.completionListMaxHeight) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(model.completions.enumerated()), id: \.element.id) { index, completion in
-                        Button {
-                            model.choose(completion)
-                        } label: {
-                            row(completion, isSelected: index == model.completionIndex)
-                        }
-                        .buttonStyle(.plain)
-                        .id(index)
-                    }
-                }
-            }
-            .onChange(of: model.completionIndex) { _, index in proxy.scrollTo(index) }
-        }
-    }
-
-    @ViewBuilder private func row(_ completion: ChatViewModel.Completion, isSelected: Bool) -> some View {
-        switch completion {
-        case .meeting(let meeting):
-            Row(meeting.title, systemImage: SessionSymbol.meeting, isSelected: isSelected) {
+        ResultList(
+            model.completionGroups, phase: model.completionPhase ?? .loaded, empty: note, noMatch: note,
+            maxHeight: Layout.completionListMaxHeight, selection: $model.completionSelection, onChoose: model.choose
+        ) { completion in
+            if case .meeting(let meeting) = completion {
                 Text(meeting.createdAt.formatted(.relative(presentation: .named)))
                     .font(Typography.callout)
                     .foregroundStyle(Palette.tertiaryText)
             }
-        case .prompt(let prompt):
-            Row(prompt.name, systemImage: "text.quote", isSelected: isSelected)
+        }
+        .floatingSurface(cornerRadius: Radius.card)
+    }
+
+    private var note: ListNote {
+        ListNote(String(localized: "No matches"))
+    }
+}
+
+extension ChatViewModel.Completion: ResultItem {
+    public var title: String {
+        switch self {
+        case .meeting(let meeting): meeting.title
+        case .file(let file): file.name
+        case .prompt(let prompt): prompt.name
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .meeting: SessionSymbol.meeting
+        case .file(let file): SessionSymbol.of(mediaType: file.mediaType, isNote: file.isNote)
+        case .prompt: "text.quote"
         }
     }
 }

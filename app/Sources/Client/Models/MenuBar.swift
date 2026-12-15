@@ -13,14 +13,16 @@ public enum MenuBarEntry: Sendable, Hashable {
     case stopRecording(paused: Bool)
     case startDictation
     case stopDictation
-    case nextMeeting(title: String, minutes: Int)
-    case joinAndRecord(occurrence: String)
-    case recordNextMeeting(occurrence: String)
+    /// Upcoming Meetings, opening the soonest meetings.
+    case upcomingMeetings
+    /// A meeting that hasn't ended, opening Join & Record (when joinable) and Record.
+    case upcomingMeeting(MenuBarMeeting)
     case activity(ActivityItem)
     case mcpServer(HostLevel)
     case agent(name: String, title: String)
     case manageAgents
-    case speechModel(selected: String?)
+    /// Speech Model, opening the downloaded choices, the selected one checked.
+    case speechModel
     case speechChoice(model: ModelRef, name: String, selected: Bool)
     case noSpeechModels
     case manageModels

@@ -2,8 +2,8 @@ import Client
 import Foundation
 import UI
 
-/// Every word the Upcoming screen shows.
-enum CalendarCopy {
+/// Every word the Upcoming screen shows; Record and Join & Record are the menu bar's too.
+public enum CalendarCopy {
     static let title = String(localized: "Upcoming")
     static let today = String(localized: "Today")
     static let previous = String(localized: "Previous")
@@ -24,8 +24,8 @@ enum CalendarCopy {
 
     static let join = String(localized: "Join")
     static let noCallLink = String(localized: "No call link")
-    static let record = String(localized: "Record")
-    static let joinAndRecord = String(localized: "Join & Record")
+    public static let record = String(localized: "Record")
+    public static let joinAndRecord = String(localized: "Join & Record")
     static let openMeeting = String(localized: "Open Meeting")
     static let invitees = String(localized: "Invitees")
     static let calendar = String(localized: "Calendar")

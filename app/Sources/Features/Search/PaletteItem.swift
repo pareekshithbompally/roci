@@ -1,7 +1,8 @@
 import Client
+import UI
 
 /// One row of the ⌘K palette: a meeting, chat or dictation to open, or a command.
-public struct PaletteItem: Identifiable, Hashable, Sendable {
+public struct PaletteItem: ResultItem, Hashable, Sendable {
     public enum Action: Hashable, Sendable {
         case open(Destination)
         /// A dictation, open in place on the Dictations page.

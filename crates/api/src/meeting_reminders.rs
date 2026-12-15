@@ -39,18 +39,18 @@ const ACTION_JOIN_RECORD: &str = "join_record";
 const ACTION_NOT_NOW: &str = "not_now";
 
 const MINUTE_MS: i64 = 60_000;
-/// How far ahead the menu bar names the next meeting.
-const NEXT_MEETING_AHEAD_MS: i64 = 60 * MINUTE_MS;
 
-/// The next meeting as the menu bar shows it.
+/// A meeting that hasn't ended, as the menu bar's Upcoming Meetings shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct NextMeeting {
+pub(crate) struct UpcomingMeeting {
     pub occurrence: String,
     pub title: String,
-    /// Whole minutes until it starts; 0 once it has.
-    pub minutes: u32,
-    /// It has a call link, so Join & Record can open it.
-    pub joinable: bool,
+    pub start_at: i64,
+    pub end_at: i64,
+    /// The call's service ("Zoom"), when it has a link.
+    pub provider: Option<String>,
+    /// How many others are invited.
+    pub attendees: u32,
 }
 
 #[derive(Default)]
@@ -234,21 +234,25 @@ impl MeetingReminders {
         state.events.get(&meeting.id).cloned()
     }
 
-    /// The soonest meeting that hasn't ended and starts within the hour, from the calendar already read.
-    pub(crate) fn next_meeting(&self) -> Option<NextMeeting> {
+    /// The soonest `limit` meetings that haven't ended, from the calendar already read.
+    pub(crate) fn list_upcoming_meetings(&self, limit: usize) -> Vec<UpcomingMeeting> {
         let now = now_ms();
         let state = self.state.lock();
-        let meeting = state
-            .meetings
-            .iter()
-            .filter(|meeting| meeting.end_at > now && meeting.start_at - now <= NEXT_MEETING_AHEAD_MS)
-            .min_by_key(|meeting| meeting.start_at)?;
-        Some(NextMeeting {
-            occurrence: meeting.occurrence(),
-            title: meeting.display_title(),
-            minutes: u32::try_from(minutes_until(meeting.start_at, now)).unwrap_or(u32::MAX),
-            joinable: meeting.link.is_some(),
-        })
+        let mut meetings: Vec<&CalendarMeeting> =
+            state.meetings.iter().filter(|meeting| meeting.end_at > now).collect();
+        meetings.sort_by_key(|meeting| meeting.start_at);
+        meetings
+            .into_iter()
+            .take(limit)
+            .map(|meeting| UpcomingMeeting {
+                occurrence: meeting.occurrence(),
+                title: meeting.display_title(),
+                start_at: meeting.start_at,
+                end_at: meeting.end_at,
+                provider: meeting.link.as_ref().map(|link| link.provider.label().to_string()),
+                attendees: u32::try_from(meeting.attendees.len()).unwrap_or(u32::MAX),
+            })
+            .collect()
     }
 
     fn next_deadline_at(&self) -> Option<i64> {

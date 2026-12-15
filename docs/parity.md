@@ -601,7 +601,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P425 | Meeting reminders: setting to turn them on or off, and a lead time of 1, 2 (default), 5 or 10 minutes | Features/Calendar + Platform/Calendar | todo |
 | P426 | Record or "Join & record" from a reminder notification (Join opens the call link first) | Features/Calendar + Platform/Calendar | todo |
 | P427 | Recording from an event attaches its title, attendees (declined excluded), start and end, and meeting URL | Features/Calendar + Platform/Calendar | todo |
-| P428 | Calendar reading also feeds the menu bar's next meeting and call detection | Features/Calendar + Platform/Calendar | todo |
+| P428 | Calendar reading also feeds the menu bar's Upcoming Meetings (the next three, each a card opening Join & Record and Record) and call detection | Features/Calendar + Platform/Calendar | todo |
 | P429 | Asks for calendar access and checks its status | Features/Calendar + Platform/Calendar | todo |
 
 ## Dictations
@@ -862,7 +862,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P601 | Status item with a template icon; a red dot is added while recording; VoiceOver title "Roci, recording" | macos/Platform/MenuBar | partial (v2.0.2: SF Symbol, record mark while recording; the app mark isn't a template image yet) |
 | P602 | Tooltip and show/hide of the status item | macos/Platform/MenuBar | done (v2.0.2: Settings › General shows or hides it) |
 | P603 | Rows with green/yellow/red status dots, icons, checkmarks, ⌘ shortcuts and submenus | macos/Platform/MenuBar | todo |
-| P604 | Menu updates live while open (recording timer, downloads); refreshes as it opens (next meeting minutes) | macos/Platform/MenuBar | todo |
+| P604 | Menu updates live while open (recording timer, downloads); refreshes as it opens (upcoming meetings' times) | macos/Platform/MenuBar | todo |
 
 ## Native integrations
 

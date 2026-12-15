@@ -32,14 +32,17 @@ extension MenuBarEntry {
         case .stopRecording(let paused): self = .stopRecording(paused: paused)
         case .startDictation: self = .startDictation
         case .stopDictation: self = .stopDictation
-        case .nextMeeting(let title, let minutes): self = .nextMeeting(title: title, minutes: Int(minutes))
-        case .joinAndRecord(let occurrence): self = .joinAndRecord(occurrence: occurrence)
-        case .recordNextMeeting(let occurrence): self = .recordNextMeeting(occurrence: occurrence)
+        case .upcomingMeetings: self = .upcomingMeetings
+        case .upcomingMeeting(let occurrence, let title, let startAt, let endAt, let provider, let attendees):
+            self = .upcomingMeeting(
+                MenuBarMeeting(
+                    occurrence: occurrence, title: title, start: Date(unixMs: startAt), end: Date(unixMs: endAt),
+                    provider: provider, attendees: Int(attendees)))
         case .activity(let item): self = .activity(ActivityItem(item))
         case .mcpServer(let level): self = .mcpServer(HostLevel(level))
         case .agent(let name, let title): self = .agent(name: name, title: title)
         case .manageAgents: self = .manageAgents
-        case .speechModel(let selected): self = .speechModel(selected: selected)
+        case .speechModel: self = .speechModel
         case .speechChoice(let model, let name, let selected):
             self = .speechChoice(model: ModelRef(model), name: name, selected: selected)
         case .noSpeechModels: self = .noSpeechModels

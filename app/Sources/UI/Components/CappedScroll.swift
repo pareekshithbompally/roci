@@ -6,7 +6,6 @@ public struct CappedScroll<Content: View>: View {
     private let maxHeight: CGFloat
     private let followsEnd: Bool
     private let content: Content
-    @State private var height: CGFloat = 0
 
     public init(maxHeight: CGFloat, followsEnd: Bool = false, @ViewBuilder content: () -> Content) {
         self.maxHeight = maxHeight
@@ -15,16 +14,12 @@ public struct CappedScroll<Content: View>: View {
     }
 
     public var body: some View {
-        ScrollView {
-            content.onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                height = $0
-            }
-        }
-        .frame(height: min(height, maxHeight))
-        .scrollBounceBehavior(.basedOnSize)
-        .defaultScrollAnchor(followsEnd ? .bottom : .top, for: .sizeChanges)
+        // Sized by the content's own height, up to the cap, in one layout pass: no measured first frame at zero.
+        ScrollView { content }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(followsEnd ? .bottom : .top, for: .sizeChanges)
+            .frame(maxHeight: maxHeight)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

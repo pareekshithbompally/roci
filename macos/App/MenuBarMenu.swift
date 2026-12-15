@@ -39,7 +39,9 @@ struct MenuBarMenu: View {
     }
 
     @ViewBuilder private func itemView(_ item: MenuBarEntry, shell: ShellViewModel) -> some View {
-        if item == .updates {
+        if case .upcomingMeeting(let meeting) = item {
+            meetingCard(meeting, item: item, shell: shell)
+        } else if item == .updates {
             CheckForUpdatesButton(updates: session.updates)
         } else if item.isChecked {
             Toggle(isOn: .constant(true)) { label(item, shell: shell) }
@@ -52,6 +54,28 @@ struct MenuBarMenu: View {
             .keyboardShortcut(item.shortcut)
             .disabled(item.isInert)
         }
+    }
+
+    /// A meeting as a native menu card, its symbol, title and details line, opening what it can be recorded with.
+    private func meetingCard(_ meeting: MenuBarMeeting, item: MenuBarEntry, shell: ShellViewModel) -> some View {
+        Menu {
+            if meeting.isJoinable {
+                Button(CalendarCopy.joinAndRecord) { record(meeting, join: true, shell: shell) }
+            }
+            Button(CalendarCopy.record) { record(meeting, join: false, shell: shell) }
+        } label: {
+            Label {
+                Text(meeting.title)
+                if let details = item.details(now: shell.menuBar.now) { Text(details) }
+            } icon: {
+                Image(systemName: meeting.isJoinable ? "video" : "calendar")
+            }
+        }
+    }
+
+    /// Records a meeting from the menu, as its reminder's buttons do.
+    private func record(_ meeting: MenuBarMeeting, join: Bool, shell: ShellViewModel) {
+        Task { await shell.client.recordNextMeeting(occurrence: meeting.occurrence, join: join) }
     }
 
     @ViewBuilder private func label(_ item: MenuBarEntry, shell: ShellViewModel) -> some View {
@@ -75,10 +99,6 @@ struct MenuBarMenu: View {
         case .recordMeeting, .stopRecording: session.run(.toggleRecording)
         case .pauseRecording, .resumeRecording: Task { await shell.togglePause() }
         case .startDictation, .stopDictation: session.run(.dictateAnywhere)
-        case .joinAndRecord(let occurrence):
-            Task { await shell.client.recordNextMeeting(occurrence: occurrence, join: true) }
-        case .recordNextMeeting(let occurrence):
-            Task { await shell.client.recordNextMeeting(occurrence: occurrence, join: false) }
         case .activity(let item):
             open()
             if item.actions.contains(.open) { Task { await shell.run(.open, on: item) } }
@@ -104,7 +124,7 @@ struct MenuBarMenu: View {
                 }
             }
         case .recentDictation(_, _, let text): Clipboard.copy(text)
-        case .open, .nextMeeting, .recentMeetings, .recentDictations:
+        case .open, .upcomingMeetings, .upcomingMeeting, .recentMeetings, .recentDictations:
             open()
         case .settings:
             open()

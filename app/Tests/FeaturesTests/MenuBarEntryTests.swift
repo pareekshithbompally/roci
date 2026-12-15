@@ -1,18 +1,25 @@
 import Client
+import Foundation
 import Testing
 
 @testable import Features
 
 @MainActor @Suite struct MenuBarEntryTests {
-    // M1: the menu reads as the old tray did: Stop with its clock (paused said), the next meeting's minutes, a task's
-    // percent, and the selected speech model checked and not picked again.
+    // M1: Stop with its clock (paused said), an upcoming meeting's details, a task's percent, the speech model checked.
     @Test func itemsReadAsTheOldTray() {
         #expect(
             MenuBarEntry.stopRecording(paused: true).title(appName: "Roci", clock: "1:05")
                 == "Stop Recording · 1:05 (paused)")
-        #expect(MenuBarEntry.nextMeeting(title: "Weekly", minutes: 0).title(appName: "Roci") == "Next: Weekly · now")
-        #expect(
-            MenuBarEntry.nextMeeting(title: "Weekly", minutes: 12).title(appName: "Roci") == "Next: Weekly · in 12 min")
+        // Fixed words on the menu's own rows, so its width never changes with a meeting or a model.
+        #expect(MenuBarEntry.upcomingMeetings.title(appName: "Roci") == "Upcoming Meetings")
+        #expect(MenuBarEntry.speechModel.title(appName: "Roci") == "Speech Model")
+        let now = Date()
+        let started = MenuBarEntry.upcomingMeeting(
+            MenuBarMeeting(
+                occurrence: "o", title: "Weekly", start: now, end: now.addingTimeInterval(1800), provider: "Zoom",
+                attendees: 1))
+        #expect(started.title(appName: "Roci") == "Weekly")
+        #expect(started.details(now: now)?.hasSuffix(" · now · Zoom · 1 person") == true)
         let task = ActivityItem(
             id: "model:w", subjectId: "w", kind: .download, status: .active, stage: .downloading, title: "Whisper",
             percent: 42)

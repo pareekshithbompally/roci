@@ -132,7 +132,7 @@ public struct ChatView: View {
             approvals
             ChatComposer(
                 model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
-                openSettings: openSettings, voice: voice)
+                openSettings: openSettings, completionsEdge: isLanding ? .bottom : .top, voice: voice)
         }
         .frame(maxWidth: Layout.chatColumn)
         .padding(.horizontal, widthClass.gutter)

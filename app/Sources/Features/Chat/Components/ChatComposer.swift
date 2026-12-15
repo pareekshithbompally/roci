@@ -12,6 +12,8 @@ struct ChatComposer: View {
     let recorder: RecorderState
     let onRecord: () -> Void
     let openSettings: (SettingsPane) -> Void
+    /// Which side of the box the "@" and "/" completions float on: below a centred box, above one at the bottom.
+    let completionsEdge: VerticalEdge
     /// Dictation, where the window offers it; the mic shows only then.
     var voice: VoiceViewModel?
     /// What the open file picker is for.
@@ -75,11 +77,6 @@ struct ChatComposer: View {
                     .padding(.horizontal, Spacing.medium)
                     .padding(.top, Spacing.medium)
             }
-            if !model.completions.isEmpty {
-                ComposerCompletions(model: model)
-                    .padding(.horizontal, Spacing.small)
-                    .padding(.top, Spacing.small)
-            }
             TextField(model.placeholder, text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(Typography.prose)
@@ -102,7 +99,7 @@ struct ChatComposer: View {
                 .onKeyPress(.upArrow) { moveCompletion(by: -1) }
                 .onKeyPress(.downArrow) { moveCompletion(by: 1) }
                 .onKeyPress(.escape) {
-                    guard !model.completions.isEmpty else { return .ignored }
+                    guard model.completionsShown else { return .ignored }
                     model.dismissCompletions()
                     return .handled
                 }
@@ -127,6 +124,7 @@ struct ChatComposer: View {
             .padding(.bottom, Spacing.small)
         }
         .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
+        .overlay(alignment: completionsEdge == .top ? .top : .bottom) { completions }
         .contentShape(.rect)
         .onTapGesture { focused = true }
         .fileImporter(
@@ -225,8 +223,21 @@ struct ChatComposer: View {
         }
     }
 
+    /// The completions, floating off the box's edge so the box never moves; one crossfade as they open or close.
+    private var completions: some View {
+        ZStack {
+            if model.completionsShown {
+                ComposerCompletions(model: model).transition(.opacity)
+            }
+        }
+        .alignmentGuide(completionsEdge == .top ? .top : .bottom) { size in
+            completionsEdge == .top ? size[.bottom] + Spacing.small : size[.top] - Spacing.small
+        }
+        .motion(Motion.standard, value: model.completionsShown)
+    }
+
     private func moveCompletion(by step: Int) -> KeyPress.Result {
-        guard !model.completions.isEmpty else { return .ignored }
+        guard model.completionsShown else { return .ignored }
         model.moveCompletion(by: step)
         return .handled
     }

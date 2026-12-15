@@ -17,17 +17,13 @@ extension MenuBarEntry {
                 clock.map { paused ? String(localized: "\($0) (paused)") : $0 })
         case .startDictation: String(localized: "Start Dictation")
         case .stopDictation: String(localized: "Stop Dictation")
-        case .nextMeeting(let title, let minutes):
-            Self.joined(
-                String(localized: "Next: \(title)"),
-                minutes == 0 ? String(localized: "now") : String(localized: "in \(minutes) min"))
-        case .joinAndRecord: String(localized: "Join & Record")
-        case .recordNextMeeting: String(localized: "Record")
+        case .upcomingMeetings: String(localized: "Upcoming Meetings")
+        case .upcomingMeeting(let meeting): meeting.title
         case .activity(let item): Self.joined(item.name, item.fraction.map { $0.formatted(.percent) })
         case .mcpServer: String(localized: "MCP Server")
         case .agent(_, let title): title
         case .manageAgents: String(localized: "Manage Agents…")
-        case .speechModel(let selected): Self.joined(String(localized: "Speech Model"), selected)
+        case .speechModel: String(localized: "Speech Model")
         case .speechChoice(_, let name, _): name
         case .noSpeechModels: String(localized: "No downloaded models")
         case .manageModels: String(localized: "Manage Models…")
@@ -42,6 +38,22 @@ extension MenuBarEntry {
         case .updates: String(localized: "Check for Updates…")
         case .quit: String(localized: "Quit \(appName)")
         }
+    }
+
+    /// A meeting's second line: its time (its day too, past today), how soon, its call and who's invited.
+    public func details(now: Date) -> String? {
+        guard case .upcomingMeeting(let meeting) = self else { return nil }
+        let today = Calendar.current.isDateInToday(meeting.start)
+        let span = Date.IntervalFormatStyle(date: today ? .omitted : .abbreviated, time: .shortened)
+            .format(meeting.start..<meeting.end)
+        let soon =
+            meeting.start <= now
+            ? String(localized: "now")
+            : meeting.start.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+        let people =
+            meeting.attendees > 0
+            ? String(AttributedString(localized: "^[\(meeting.attendees) person](inflect: true)").characters) : nil
+        return [span, soon, meeting.provider, people].compactMap(\.self).joined(separator: MenuOption.factSeparator)
     }
 
     /// The key it answers to, from the app's one list of shortcuts (Quit's is the system's).
