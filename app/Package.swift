@@ -20,7 +20,7 @@ let package = Package(
         // Markdown written and read on the system text view (docs/adr/0029): our private fork, with the outline events.
         .package(
             url: "https://github.com/pareekshithbompally/swift-markdown-engine",
-            revision: "1e73d11543780ade1991ac4586ef82201b37b993"),
+            revision: "b99bb3b99c73fa1a770e1568bb7fa2a616f7d401"),
         // Design checks, development and tests only (docs/adr/0025): every #Preview becomes a snapshot test (Prefire on
         // swift-snapshot-testing); the previews browse as a gallery (SnapshotPreviews' PreviewGallery).
         .package(url: "https://github.com/BarredEwe/Prefire", exact: "6.6.2"),
