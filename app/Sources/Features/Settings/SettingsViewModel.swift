@@ -122,7 +122,14 @@ extension SettingsPane {
     }
 
     /// The pane's art (sidebar, header), in the current appearance.
-    public var art: Image { Art.pane(self == .recording ? "welcome-talk" : rawValue) }
+    /// About shows the app's own icon; the others their pane art.
+    @MainActor public var art: Image {
+        switch self {
+        case .about: Art.appIcon
+        case .recording: Art.pane("welcome-talk")
+        default: Art.pane(rawValue)
+        }
+    }
 
     /// The header that leads the pane.
     @MainActor public func header(appName: String) -> PaneHeader {

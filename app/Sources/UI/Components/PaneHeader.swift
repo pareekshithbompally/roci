@@ -78,7 +78,7 @@ public struct PaneHeader: View {
 #Preview("Pane header: about") {
     let link = PaneHeader.HeaderLink("App on GitHub", url: URL(filePath: "/"), icon: Art.mark("github"))
     PaneHeader(
-        art: Art.pane("about"), title: "App", description: "What the app is, in a line.", caption: "Version 2.0.0",
+        art: Art.appIcon, title: "App", description: "What the app is, in a line.", caption: "Version 2.0.0",
         link: link, footnote: "Copyright © 2026 Its Author"
     )
     .frame(width: Layout.settingsColumn)
