@@ -8,17 +8,18 @@ import UI
 @Observable @MainActor
 public final class SettingsViewModel {
     public struct Group: Sendable {
-        public let title: String
+        /// nil: the panes stand on their own (About, last).
+        public let title: String?
         public let panes: [SettingsPane]
     }
 
-    /// The panes as the old app grouped them.
     public static let groups = [
-        Group(title: String(localized: "AI"), panes: [.providers, .defaultModels, .personalization, .mcp]),
-        Group(title: String(localized: "Data"), panes: [.storage, .usage]),
         Group(
             title: String(localized: "App"),
-            panes: [.general, .recording, .notifications, .integrations, .shortcuts, .about]),
+            panes: [.general, .recording, .notifications, .integrations, .shortcuts]),
+        Group(title: String(localized: "AI"), panes: [.providers, .defaultModels, .personalization, .mcp]),
+        Group(title: String(localized: "Data"), panes: [.storage, .usage]),
+        Group(title: nil, panes: [.about]),
     ]
 
     public var pane: SettingsPane {
@@ -42,7 +43,7 @@ public final class SettingsViewModel {
 
     public init(
         client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
-        pane: SettingsPane = .providers
+        pane: SettingsPane = .general
     ) {
         self.appName = appName
         self.system = system

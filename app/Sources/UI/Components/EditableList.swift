@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// A list the user edits (saved prompts, memories, vocabulary, an MCP server's arguments), as a native macOS table: a
-/// search field once it has rows, the table with its column headers (click selects, double-click or Return opens,
-/// Delete removes), its empty line, and + / − under it (docs/design-system.md §5). Columns are the caller's; adding and
-/// editing open the caller's sheet, or edit in place in the cells.
+/// A list the user edits (saved prompts, memories, vocabulary, an MCP server's arguments), as a native macOS table
+/// (`SettingsTable`) with + and − under it, a search field once it has rows (click selects, double-click or Return
+/// opens, Delete removes; docs/design-system.md §5). Columns are the caller's; adding and editing open the caller's
+/// sheet, or edit in place in the cells.
 public struct EditableList<Item: Identifiable, Columns: TableColumnContent>: View
 where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.TableColumnSortComparator == Never {
     private let title: String?
     private let footer: String?
     private let items: [Item]
     private let searchPrompt: String?
-    private let emptyText: String
     private let addHelp: String
     private let removeHelp: String
-    private let height: CGFloat
+    private let maxRows: Int
     private let matches: (Item, String) -> Bool
     private let onAdd: () -> Void
     private let onRemove: (Item) -> Void
@@ -25,8 +24,8 @@ where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.Table
     /// `searchPrompt`: nil for a list without search. `matches`: whether a row matches the typed query. `onOpen`: nil
     /// for a table edited in its cells.
     public init(
-        _ title: String? = nil, footer: String? = nil, items: [Item], searchPrompt: String? = nil, emptyText: String,
-        addHelp: String, removeHelp: String, height: CGFloat = Layout.pageTableHeight,
+        _ title: String? = nil, footer: String? = nil, items: [Item], searchPrompt: String? = nil,
+        addHelp: String, removeHelp: String, maxRows: Int = Layout.tablePageRows,
         matches: @escaping (Item, String) -> Bool = { _, _ in true }, onAdd: @escaping () -> Void,
         onRemove: @escaping (Item) -> Void, onOpen: ((Item) -> Void)? = nil,
         @TableColumnBuilder<Item, Never> columns: () -> Columns
@@ -35,10 +34,9 @@ where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.Table
         self.footer = footer
         self.items = items
         self.searchPrompt = searchPrompt
-        self.emptyText = emptyText
         self.addHelp = addHelp
         self.removeHelp = removeHelp
-        self.height = height
+        self.maxRows = maxRows
         self.matches = matches
         self.onAdd = onAdd
         self.onRemove = onRemove
@@ -56,30 +54,20 @@ where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.Table
 
     public var body: some View {
         SettingsSection(title, footer: footer) {
-            if let searchPrompt, !items.isEmpty {
-                TextField(searchPrompt, text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .padding(.horizontal, Spacing.medium)
-                    .padding(.vertical, Spacing.small)
-            }
-            Table(shown, selection: $selection) { columns }
-                .tableStyle(.inset(alternatesRowBackgrounds: true))
-                .scrollContentBackground(.hidden)
-                .contextMenu(forSelectionType: Item.ID.self) { _ in
-                } primaryAction: { ids in
-                    if let onOpen, let item = shown.first(where: { ids.contains($0.id) }) { onOpen(item) }
-                }
-                .onDeleteCommand(perform: removeSelected)
-                .overlay {
-                    if shown.isEmpty {
-                        Text(items.isEmpty ? emptyText : String(localized: "No matches"))
-                            .font(Typography.callout)
-                            .foregroundStyle(Palette.secondaryText)
+            SettingsTable(
+                count: shown.count, maxRows: maxRows, searchPrompt: items.isEmpty ? nil : searchPrompt, query: $query,
+                note: items.isEmpty ? nil : String(localized: "No matches")
+            ) {
+                Table(shown, selection: $selection) { columns }
+                    .contextMenu(forSelectionType: Item.ID.self) { _ in
+                    } primaryAction: { ids in
+                        if let onOpen, let item = shown.first(where: { ids.contains($0.id) }) { onOpen(item) }
                     }
-                }
-                .frame(height: height)
+                    .onDeleteCommand(perform: removeSelected)
+            }
             HStack(spacing: Spacing.hairline) {
                 IconButton("plus", help: addHelp, action: onAdd)
+                Divider().frame(height: IconSize.small)
                 IconButton("minus", help: removeHelp, action: removeSelected)
                     .disabled(selected == nil)
                 Spacer()
@@ -110,16 +98,16 @@ struct EditableListSample: Identifiable {
             items: [
                 EditableListSample(id: 1, name: "Weekly update", detail: "Write my weekly status update…"),
                 EditableListSample(id: 2, name: "Summarise", detail: "Summarise this meeting in five bullets"),
-            ], searchPrompt: "Search Prompts", emptyText: "No saved prompts yet. Click + to add one.",
-            addHelp: "Add Prompt", removeHelp: "Delete Prompt", height: Layout.sheetTableHeight, onAdd: {},
+            ], searchPrompt: "Search Prompts",
+            addHelp: "Add Prompt", removeHelp: "Delete Prompt", onAdd: {},
             onRemove: { _ in }, onOpen: { _ in }
         ) {
             TableColumn("Name", value: \.name)
             TableColumn("Prompt", value: \.detail)
         }
         EditableList(
-            "Custom Vocabulary", items: [EditableListSample](), emptyText: "No terms yet. Click + to add one.",
-            addHelp: "Add Term", removeHelp: "Remove Term", height: Layout.sheetTableHeight, onAdd: {},
+            "Custom Vocabulary", items: [EditableListSample](),
+            addHelp: "Add Term", removeHelp: "Remove Term", onAdd: {},
             onRemove: { _ in }
         ) {
             TableColumn("Term", value: \.name)

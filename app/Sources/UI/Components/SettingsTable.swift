@@ -1,0 +1,81 @@
+import SwiftUI
+
+/// A native table on a settings card, as System Settings draws one (docs/design-system.md §5): its column headers, then
+/// only the rows it has, growing to `maxRows` and scrolling past them; empty, it is its headers alone. A search field
+/// leads it when given. Goes inside a `SettingsSection`; the table, its columns and selection are the caller's.
+public struct SettingsTable<Rows: View>: View {
+    private let count: Int
+    private let maxRows: Int
+    private let rowHeight: CGFloat
+    private let searchPrompt: String?
+    @Binding private var query: String
+    private let note: String?
+    private let table: Rows
+
+    /// `count`: the rows shown. `note`: a line under the headers while there are none (no match, nothing used yet).
+    public init(
+        count: Int, maxRows: Int = Layout.tablePageRows, rowHeight: CGFloat = Layout.tableRow,
+        searchPrompt: String? = nil, query: Binding<String> = .constant(""), note: String? = nil,
+        @ViewBuilder table: () -> Rows
+    ) {
+        self.count = count
+        self.maxRows = maxRows
+        self.rowHeight = rowHeight
+        self.searchPrompt = searchPrompt
+        _query = query
+        self.note = note
+        self.table = table()
+    }
+
+    private var height: CGFloat {
+        guard count > 0 else { return Layout.tableHeader }
+        return Layout.tableHeader + 2 * Layout.tableInset + rowHeight * CGFloat(min(count, maxRows))
+    }
+
+    public var body: some View {
+        if let searchPrompt {
+            TextField(searchPrompt, text: $query)
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, Spacing.medium)
+                .padding(.vertical, Spacing.small)
+        }
+        table
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(count <= maxRows)
+            .frame(height: height)
+        if count == 0, let note {
+            Text(note)
+                .font(Typography.callout)
+                .foregroundStyle(Palette.secondaryText)
+                .frame(maxWidth: .infinity, minHeight: Control.settingsRow)
+        }
+    }
+}
+
+#Preview("Settings table", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
+    VStack(spacing: Layout.sectionGap) {
+        SettingsSection("With rows") {
+            SettingsTable(count: 2, searchPrompt: "Search") {
+                Table([
+                    EditableListSample(id: 1, name: "find", detail: "12"),
+                    EditableListSample(id: 2, name: "read", detail: "4"),
+                ]) {
+                    TableColumn("Tool", value: \.name)
+                    TableColumn("Calls", value: \.detail)
+                }
+            }
+        }
+        SettingsSection("Empty") {
+            SettingsTable(count: 0, note: "No tool calls in this period.") {
+                Table([EditableListSample]()) {
+                    TableColumn("Tool", value: \.name)
+                    TableColumn("Calls", value: \.detail)
+                }
+            }
+        }
+    }
+    .frame(width: Layout.settingsColumn)
+    .padding(Spacing.large)
+    .background(Palette.page)
+}

@@ -80,10 +80,14 @@ public enum Layout {
     public static let modelCardLogoOverlap: CGFloat = 20
     /// A searchable list inside a sheet (Add Model).
     public static let sheetListHeight: CGFloat = 320
-    /// An editable table on a settings page (Saved Prompts, Memory, Vocabulary), and one in a sheet (an MCP server's
-    /// arguments); their rows scroll inside.
-    public static let pageTableHeight: CGFloat = 260
-    public static let sheetTableHeight: CGFloat = 120
+    /// A settings table (`SettingsTable`), as macOS draws it (measured): its headers, the space above and below the
+    /// rows, a row, and one with a second line. Past this many rows, on a page or in a sheet, they scroll.
+    public static let tableHeader: CGFloat = 28
+    public static let tableInset: CGFloat = 5
+    public static let tableRow: CGFloat = 24
+    public static let tableTwoLineRow: CGFloat = 40
+    public static let tablePageRows = 10
+    public static let tableSheetRows = 4
     /// A table's columns: a name or term, a short label (About), a date (Updated).
     public static let nameColumn: (min: CGFloat, ideal: CGFloat) = (100, 150)
     public static let labelColumn: (min: CGFloat, ideal: CGFloat) = (80, 110)

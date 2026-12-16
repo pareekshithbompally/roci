@@ -59,82 +59,54 @@ struct PromptsView: View {
         let s = model.settings
         SettingsPage(String(localized: "Prompts"), failure: model.saving.failure) {
             SettingsSection(
-                String(localized: "About You"),
-                footer: String(
-                    localized:
-                        "Roci uses this in chat and summaries, so it can tell who “You” is and what matters to you.")
+                String(localized: "About You"), footer: String(localized: "Roci uses this in chat and summaries.")
             ) {
                 SettingsRow(String(localized: "Name")) {
-                    CommitField(String(localized: "What Roci calls you"), text: s.name) { name in
+                    CommitField(String(localized: "What Roci calls you"), text: s.name, style: .plain) { name in
                         Task { await model.change(.setName(name)) }
                     }
+                    .multilineTextAlignment(.trailing)
                     .frame(width: Layout.settingsField)
                 }
-                SettingsRow(String(localized: "Your Work")) {
-                    CommitField(String(localized: "Your role, your team, what you work on"), text: s.about, lines: 3) {
-                        about in Task { await model.change(.setAbout(about)) }
-                    }
-                    .frame(width: Layout.settingsField)
-                }
+                SettingsTextRow(
+                    String(localized: "Your Work"),
+                    placeholder: String(localized: "Your role, your team, what you work on"), text: s.about
+                ) { about in Task { await model.change(.setAbout(about)) } }
+            }
+            SettingsSection(
+                String(localized: "Custom Instructions"),
+                footer: String(localized: "Roci follows these in every chat.")
+            ) {
+                SettingsTextRow(
+                    placeholder: String(localized: "For example: Use metric units. Explain technical terms briefly."),
+                    text: s.customInstructions, lines: 3
+                ) { text in Task { await model.change(.setCustomInstructions(text)) } }
             }
             SettingsSection(
                 String(localized: "Responses"),
-                footer: s.styleEdited
-                    ? String(localized: "Your edited Chat Answer Style is in use.")
-                    : String(localized: "How chat answers read, with any model.")
+                footer: s.styleEdited ? String(localized: "Your edited Chat Answer Style is in use.") : nil
             ) {
-                SettingsRow(String(localized: "Length")) {
-                    SegmentedChoice(
-                        String(localized: "Length"),
-                        selection: .saving(s.length) { await model.change(.setLength($0)) },
-                        options: ResponseLength.allCases.map { ($0, PersonalizationWords.length($0)) })
-                }
-                SettingsRow(String(localized: "Tone")) {
-                    SegmentedChoice(
-                        String(localized: "Tone"), selection: .saving(s.tone) { await model.change(.setTone($0)) },
-                        options: ResponseTone.allCases.map { ($0, PersonalizationWords.tone($0)) })
-                }
-                SettingsRow(String(localized: "Formatting")) {
-                    SegmentedChoice(
-                        String(localized: "Formatting"),
-                        selection: .saving(s.format) { await model.change(.setFormat($0)) },
-                        options: ResponseFormat.allCases.map { ($0, PersonalizationWords.format($0)) })
-                }
+                choice(String(localized: "Length"), s.length, PersonalizationWords.length) { .setLength($0) }
+                choice(String(localized: "Tone"), s.tone, PersonalizationWords.tone) { .setTone($0) }
+                choice(String(localized: "Formatting"), s.format, PersonalizationWords.format) { .setFormat($0) }
             }
             .disabled(s.styleEdited)
             SettingsSection(
-                footer: String(localized: "Roci follows these in every chat, unless they conflict with its own rules.")
-            ) {
-                SettingsRow(String(localized: "Custom Instructions")) {
-                    CommitField(
-                        String(localized: "For example: Use metric units. Explain technical terms briefly."),
-                        text: s.customInstructions, lines: 5
-                    ) { text in Task { await model.change(.setCustomInstructions(text)) } }
-                    .frame(width: Layout.settingsField)
-                }
-            }
-            SettingsSection(
                 String(localized: "Prompt Templates"),
-                footer: String(
-                    localized:
-                        "Rewrite the instructions Roci gives a model for each task. Reset to Default restores Roci’s text."
-                )
+                footer: String(localized: "The instructions Roci gives a model for each task.")
             ) {
                 ForEach(s.templates) { template in
-                    Button {
-                        editing = template
-                    } label: {
-                        SettingsRow(PersonalizationWords.template(template.id)) {
-                            if template.edited { SettingsValue(String(localized: "Edited")) }
-                            Chevron()
-                        }
-                        .contentShape(.rect)
+                    let name = PersonalizationWords.template(template.id)
+                    SettingsRow(name) {
+                        if template.edited { SettingsValue(String(localized: "Edited")) }
+                        Button(String(localized: "Edit…")) { editing = template }
+                            .accessibilityLabel(String(localized: "Edit \(name)"))
                     }
-                    .buttonStyle(.plain)
                 }
-            }
-            SettingsSection {
-                SettingsAction(String(localized: "View System Prompt…")) { showingPrompt = true }
+                SettingsRow(String(localized: "Full System Prompt")) {
+                    Button(String(localized: "View…")) { showingPrompt = true }
+                        .accessibilityLabel(String(localized: "View Full System Prompt"))
+                }
             }
         }
         .sheet(item: $editing) { template in
@@ -142,6 +114,19 @@ struct PromptsView: View {
         }
         .sheet(isPresented: $showingPrompt) {
             SystemPromptSheet(model: model) { showingPrompt = false }
+        }
+    }
+
+    /// One way answers read, as a pop-up menu.
+    private func choice<Value: Hashable & CaseIterable>(
+        _ title: String, _ saved: Value, _ word: @escaping (Value) -> String,
+        change: @escaping (Value) -> PersonalizationChange
+    ) -> some View where Value.AllCases: RandomAccessCollection {
+        SettingsRow(title) {
+            Picker(title, selection: .saving(saved) { await model.change(change($0)) }) {
+                ForEach(Value.allCases, id: \.self) { Text(word($0)).tag($0) }
+            }
+            .settingsMenu()
         }
     }
 }
@@ -185,10 +170,11 @@ struct SystemPromptSheet: View {
     @State private var text = ""
 
     var body: some View {
-        FormSheet(String(localized: "System Prompt"), action: String(localized: "Done"), onCancel: done, onSubmit: done)
-        {
+        FormSheet(
+            String(localized: "Full System Prompt"), action: String(localized: "Done"), onCancel: done, onSubmit: done
+        ) {
             Text(
-                "Sent to the chat model with every message: Roci’s instructions, with yours added. Shown with your selected tools."
+                "Sent to the chat model with every message: Roci’s instructions, with yours added. Shown as a new chat sends it."
             )
             .font(Typography.callout)
             .foregroundStyle(Palette.secondaryText)
@@ -215,11 +201,9 @@ struct SavedPromptsView: View {
     var body: some View {
         SettingsPage(String(localized: "Saved Prompts"), failure: model.saving.failure) {
             EditableList(
-                String(localized: "Saved Prompts"),
                 footer: String(
                     localized: "Type / in the chat box to use one. It fills the chat box, ready to edit or send."),
                 items: model.settings.savedPrompts, searchPrompt: String(localized: "Search Prompts"),
-                emptyText: String(localized: "No saved prompts yet. Click + to add one."),
                 addHelp: String(localized: "Add Prompt"), removeHelp: String(localized: "Delete Prompt"),
                 matches: { p, q in
                     p.name.localizedCaseInsensitiveContains(q) || p.prompt.localizedCaseInsensitiveContains(q)
@@ -343,7 +327,6 @@ struct MemoryView: View {
                 ),
                 items: model.memories.memories.sorted { $0.updatedAt > $1.updatedAt },
                 searchPrompt: String(localized: "Search Memories"),
-                emptyText: String(localized: "No memories yet. Click + to add one."),
                 addHelp: String(localized: "Add Memory"), removeHelp: String(localized: "Delete Memory"),
                 matches: { m, q in m.text.localizedCaseInsensitiveContains(q) },
                 onAdd: { editing = .new },
@@ -389,7 +372,7 @@ struct MemoryView: View {
         }
         return VStack(alignment: .leading, spacing: Layout.sectionGap) {
             if keys.isEmpty {
-                SettingsSection { SettingsRow(String(localized: "No memories yet. Click + to add one.")) }
+                SettingsSection { SettingsRow(String(localized: "No memories yet")) }
             }
             ForEach(keys, id: \.self) { key in
                 let entity = model.memories.entities.first { $0.id == key }
@@ -519,7 +502,6 @@ struct VocabularyView: View {
                         "Names and terms Roci should spell your way in transcripts, notes, summaries and chat. When the list is long, Roci uses the terms added first."
                 ),
                 items: s.vocabulary, searchPrompt: String(localized: "Search Terms"),
-                emptyText: String(localized: "No terms yet. Click + to add one."),
                 addHelp: String(localized: "Add Term"), removeHelp: String(localized: "Remove Term"),
                 matches: { t, q in t.term.localizedCaseInsensitiveContains(q) },
                 onAdd: { editing = .new },

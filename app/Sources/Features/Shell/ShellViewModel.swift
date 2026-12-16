@@ -411,7 +411,7 @@ public final class ShellViewModel {
     }
 
     /// Opens Settings in the window, at `pane`.
-    public func openSettings(_ pane: SettingsPane = .providers) {
+    public func openSettings(_ pane: SettingsPane = .general) {
         if let settings {
             settings.pane = pane
             return

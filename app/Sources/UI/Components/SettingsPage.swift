@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A settings page on the page ground, scrolling: a pane's top level led by its `PaneHeader`, or a page drilled into
-/// from a pane led by its title (docs/design-system.md §5).
+/// from a pane, its title in the toolbar beside Back, as System Settings has it (docs/design-system.md §5).
 public struct SettingsPage<Content: View>: View {
     private let header: PaneHeader?
     private let title: String?
@@ -20,7 +20,7 @@ public struct SettingsPage<Content: View>: View {
         self.content = content()
     }
 
-    /// A page drilled into from a pane, under its title.
+    /// A page drilled into from a pane, `title` in the toolbar.
     public init(_ title: String, failure: String? = nil, isLoading: Bool = false, @ViewBuilder content: () -> Content) {
         header = nil
         self.title = title
@@ -30,10 +30,13 @@ public struct SettingsPage<Content: View>: View {
     }
 
     public var body: some View {
+        if let title { Page(title: title) { page } } else { page }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionGap) {
                 if let header { header }
-                if let title { Text(title).font(Typography.title2) }
                 if let failure { FailureNote(failure) }
                 // A first load: one placeholder section, then the content, inserted fresh so no control animates.
                 LoadingGate(isLoading: isLoading) { show in

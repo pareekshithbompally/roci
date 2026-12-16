@@ -223,11 +223,11 @@ struct McpServerSheet: View {
                 }
             }
             textList(
-                String(localized: "Arguments"), values: $entry.args, empty: String(localized: "No arguments"),
+                String(localized: "Arguments"), values: $entry.args,
                 add: String(localized: "Add Argument"), remove: String(localized: "Delete Argument"),
                 placeholder: String(localized: "Argument"))
             pairList(
-                String(localized: "Environment"), pairs: $entry.env, empty: String(localized: "No variables"),
+                String(localized: "Environment"), pairs: $entry.env,
                 add: String(localized: "Add Variable"), remove: String(localized: "Delete Variable"),
                 placeholder: String(localized: "Variable"))
         } else {
@@ -239,7 +239,7 @@ struct McpServerSheet: View {
                 }
             }
             pairList(
-                String(localized: "Headers"), pairs: $entry.headers, empty: String(localized: "No headers"),
+                String(localized: "Headers"), pairs: $entry.headers,
                 add: String(localized: "Add Header"), remove: String(localized: "Delete Header"),
                 placeholder: String(localized: "Header"))
         }
@@ -277,14 +277,14 @@ struct McpServerSheet: View {
 
     /// Arguments: one text field per value, + / −.
     private func textList(
-        _ title: String, values: Binding<[String]>, empty: String, add: String, remove: String, placeholder: String
+        _ title: String, values: Binding<[String]>, add: String, remove: String, placeholder: String
     ) -> some View {
         EditableList(
-            title, items: values.wrappedValue.indices.map(ListSlot.init), emptyText: empty, addHelp: add,
-            removeHelp: remove, height: Layout.sheetTableHeight, onAdd: { values.wrappedValue.append("") },
+            title, items: values.wrappedValue.indices.map(ListSlot.init), addHelp: add,
+            removeHelp: remove, maxRows: Layout.tableSheetRows, onAdd: { values.wrappedValue.append("") },
             onRemove: { values.wrappedValue.remove(at: $0.id) }
         ) {
-            TableColumn(title) { slot in
+            TableColumn(String(localized: "Value")) { slot in
                 TextField(placeholder, text: values[slot.id]).labelsHidden()
             }
         }
@@ -292,11 +292,11 @@ struct McpServerSheet: View {
 
     /// Environment, headers: a name and a hidden value per row, + / −.
     private func pairList(
-        _ title: String, pairs: Binding<[McpPair]>, empty: String, add: String, remove: String, placeholder: String
+        _ title: String, pairs: Binding<[McpPair]>, add: String, remove: String, placeholder: String
     ) -> some View {
         EditableList(
-            title, items: pairs.wrappedValue.indices.map(ListSlot.init), emptyText: empty, addHelp: add,
-            removeHelp: remove, height: Layout.sheetTableHeight,
+            title, items: pairs.wrappedValue.indices.map(ListSlot.init), addHelp: add,
+            removeHelp: remove, maxRows: Layout.tableSheetRows,
             onAdd: { pairs.wrappedValue.append(McpPair(name: "", value: "")) },
             onRemove: { pairs.wrappedValue.remove(at: $0.id) }
         ) {

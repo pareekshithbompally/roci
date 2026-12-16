@@ -93,28 +93,22 @@ struct UsageToolsView: View {
     var body: some View {
         SettingsPage(String(localized: "Tools the AI Used"), failure: model.saving.failure) {
             SettingsSection {
-                TextField(String(localized: "Search tools"), text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .padding(Spacing.small)
-                Table(rows, sortOrder: $order) {
-                    TableColumn(String(localized: "Tool"), value: \.tool)
-                    TableColumn(String(localized: "Calls"), value: \.calls) { Text($0.calls.formatted()) }
-                    TableColumn(String(localized: "Failed"), value: \.failed) { Text($0.failed.formatted()) }
-                    TableColumn(String(localized: "Avg time")) { Text(AnalyticsWords.duration($0.avgMs)) }
-                    TableColumn(String(localized: "Last used"), value: \.lastUsedAt) {
-                        Text($0.lastUsedAt.formatted(.relative(presentation: .named)))
+                SettingsTable(
+                    count: rows.count,
+                    searchPrompt: model.tools.isEmpty ? nil : String(localized: "Search tools"), query: $query,
+                    note: model.tools.isEmpty
+                        ? String(localized: "No tool calls in this period.") : String(localized: "No matches")
+                ) {
+                    Table(rows, sortOrder: $order) {
+                        TableColumn(String(localized: "Tool"), value: \.tool)
+                        TableColumn(String(localized: "Calls"), value: \.calls) { Text($0.calls.formatted()) }
+                        TableColumn(String(localized: "Failed"), value: \.failed) { Text($0.failed.formatted()) }
+                        TableColumn(String(localized: "Avg time")) { Text(AnalyticsWords.duration($0.avgMs)) }
+                        TableColumn(String(localized: "Last used"), value: \.lastUsedAt) {
+                            Text($0.lastUsedAt.formatted(.relative(presentation: .named)))
+                        }
                     }
                 }
-                .tableStyle(.inset(alternatesRowBackgrounds: true))
-                .scrollContentBackground(.hidden)
-                .overlay {
-                    if rows.isEmpty {
-                        Text(model.tools.isEmpty ? "No tool calls in this period." : "Nothing matches.")
-                            .font(Typography.callout)
-                            .foregroundStyle(Palette.secondaryText)
-                    }
-                }
-                .frame(height: Layout.pageTableHeight)
             }
         }
         .task { await model.loadTools() }
@@ -166,41 +160,38 @@ struct PricesView: View {
                             (.yours, String(localized: "Yours")),
                         ])
                 }
-                TextField(String(localized: "Search models or providers"), text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .padding(Spacing.small)
-                Table(rows, selection: $selection) {
-                    TableColumn(String(localized: "Model")) { row in
-                        VStack(alignment: .leading) {
-                            Text(row.name.label)
-                            Text(row.name.providerTitle).font(Typography.caption).foregroundStyle(Palette.secondaryText)
+                SettingsTable(
+                    count: rows.count, rowHeight: Layout.tableTwoLineRow,
+                    searchPrompt: model.prices.isEmpty ? nil : String(localized: "Search models or providers"),
+                    query: $query,
+                    note: model.prices.isEmpty
+                        ? String(localized: "No paid models yet. Models you use and add show here.")
+                        : String(localized: "No matches")
+                ) {
+                    Table(rows, selection: $selection) {
+                        TableColumn(String(localized: "Model")) { row in
+                            VStack(alignment: .leading) {
+                                Text(row.name.label)
+                                Text(row.name.providerTitle).font(Typography.caption).foregroundStyle(
+                                    Palette.secondaryText)
+                            }
                         }
+                        TableColumn(String(localized: "Input $ / 1M")) { rateCell($0, \.inputPer1m) }
+                        TableColumn(String(localized: "Output $ / 1M")) { rateCell($0, \.outputPer1m) }
+                        TableColumn(String(localized: "Audio $ / min")) { row in
+                            let price = row.yours ?? row.catalog
+                            Text(AnalyticsWords.rate(price?.perMinute))
+                                .foregroundStyle(row.yours == nil ? Palette.secondaryText : Palette.primaryText)
+                        }
+                        TableColumn(String(localized: "Source")) { Text(AnalyticsWords.source($0.source)) }
                     }
-                    TableColumn(String(localized: "Input $ / 1M")) { rateCell($0, \.inputPer1m) }
-                    TableColumn(String(localized: "Output $ / 1M")) { rateCell($0, \.outputPer1m) }
-                    TableColumn(String(localized: "Audio $ / min")) { row in
-                        let price = row.yours ?? row.catalog
-                        Text(AnalyticsWords.rate(price?.perMinute))
-                            .foregroundStyle(row.yours == nil ? Palette.secondaryText : Palette.primaryText)
-                    }
-                    TableColumn(String(localized: "Source")) { Text(AnalyticsWords.source($0.source)) }
-                }
-                .tableStyle(.inset(alternatesRowBackgrounds: true))
-                .scrollContentBackground(.hidden)
-                .contextMenu(forSelectionType: String.self) { ids in
-                    Button(String(localized: "Edit Price…")) { edit(ids) }
-                        .disabled(row(ids)?.editable != true)
-                } primaryAction: { ids in
-                    edit(ids)
-                }
-                .overlay {
-                    if model.prices.isEmpty {
-                        Text("No paid models yet. Models you use and add show here.")
-                            .font(Typography.callout)
-                            .foregroundStyle(Palette.secondaryText)
+                    .contextMenu(forSelectionType: String.self) { ids in
+                        Button(String(localized: "Edit Price…")) { edit(ids) }
+                            .disabled(row(ids)?.editable != true)
+                    } primaryAction: { ids in
+                        edit(ids)
                     }
                 }
-                .frame(height: Layout.pageTableHeight)
                 SettingsAction(String(localized: "Edit Price…")) { edit(selection.map { [$0] } ?? []) }
                     .disabled(selection.flatMap { row([$0]) }?.editable != true)
             }

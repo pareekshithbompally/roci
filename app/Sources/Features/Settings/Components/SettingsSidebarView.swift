@@ -9,7 +9,11 @@ struct SettingsSidebarView: View {
 
     var body: some View {
         ForEach(SettingsViewModel.groups, id: \.title) { group in
-            SidebarSectionLabel(group.title)
+            if let title = group.title {
+                SidebarSectionLabel(title)
+            } else {
+                Spacer().frame(height: Spacing.medium)
+            }
             ForEach(group.panes) { pane in
                 Button {
                     model.pane = pane
