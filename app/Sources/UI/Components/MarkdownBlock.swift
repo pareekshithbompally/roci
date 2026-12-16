@@ -30,6 +30,28 @@ public enum MarkdownBlock: Hashable, Sendable {
         }
     }
 
+    /// The blocks of text still arriving: only its last words are open, everything before them is whole.
+    static func parseOpen(_ markdown: String) -> [MarkdownBlock] {
+        let blocks = parse(markdown)
+        return blocks.dropLast() + blocks.suffix(1).map(\.opened)
+    }
+
+    /// The block with its last words still arriving.
+    private var opened: MarkdownBlock {
+        switch self {
+        case .heading(let level, let text): .heading(level: level, text: text.opened)
+        case .paragraph(let text): .paragraph(text.opened)
+        case .quote(let text): .quote(text.opened)
+        case .bulletList(let items): .bulletList(Self.opened(items))
+        case .numberedList(let start, let items): .numberedList(start: start, items: Self.opened(items))
+        case .code, .math, .table, .rule: self
+        }
+    }
+
+    private static func opened(_ items: [InlineMarkdown]) -> [InlineMarkdown] {
+        items.dropLast() + items.suffix(1).map(\.opened)
+    }
+
     /// The blocks of `markdown`. An unclosed code fence (a reply still streaming) runs to the end.
     public static func parse(_ markdown: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []

@@ -2,38 +2,44 @@ import AppKit
 import SwiftUI
 
 /// A run of inline Markdown (bold, italic, code, links, inline formulas), parsed once when its block is made; drawing it
-/// only styles what was parsed. Equal by its source.
+/// only styles what was parsed.
 public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
     /// A piece of the line: text as parsed, or a formula drawn in the line.
-    enum Piece: Sendable {
+    enum Piece: Equatable, Sendable {
         case text(AttributedString)
         case math(String)
     }
 
     /// The Markdown as written.
     public let source: String
+    /// Its words are still arriving: a mark not yet closed styles them to the end (`InlineParser`).
+    let isOpen: Bool
     let pieces: [Piece]
 
     public init(_ source: String) {
-        self.source = source
-        pieces = InlineMath.split(source).map { piece in
-            switch piece {
-            case .text(let text): .text(Self.parse(text))
-            case .math(let latex): .math(latex)
-            }
-        }
+        self.init(source, isOpen: false)
     }
+
+    init(_ source: String, isOpen: Bool) {
+        self.source = source
+        self.isOpen = isOpen
+        pieces = InlineParser.parse(source, isOpen: isOpen)
+    }
+
+    /// The same words, still arriving.
+    var opened: InlineMarkdown { InlineMarkdown(source, isOpen: true) }
 
     public init(stringLiteral source: String) {
         self.init(source)
     }
 
     public static func == (lhs: InlineMarkdown, rhs: InlineMarkdown) -> Bool {
-        lhs.source == rhs.source
+        lhs.source == rhs.source && lhs.isOpen == rhs.isOpen
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(source)
+        hasher.combine(isOpen)
     }
 
     /// The words as they show, markup read (a formula as its LaTeX): where Read Aloud's sentence is looked for.
@@ -56,12 +62,6 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
                 return Text("\(line)\(Self.formula(latex, dark: dark, scale: scale))")
             }
         }
-    }
-
-    /// Inline Markdown as attributed text; plain where it doesn't parse.
-    private static func parse(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
     /// Parsed text in the kit's styles at `scale`: code in its face on its ground, links in the accent, strong runs at

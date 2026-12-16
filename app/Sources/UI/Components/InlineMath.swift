@@ -1,52 +1,40 @@
-/// Splits a line into text and inline formulas: `\(…\)`, or `$…$` by pandoc's rule (no space inside either `$`, the
-/// closing one not followed by a digit), so prices like "$5 and $10" stay text.
+/// The rule for a formula in a line: `\(…\)`, or `$…$` by pandoc's rule (no space inside either `$`, the closing one not
+/// followed by a digit), so prices like "$5 and $10" stay text.
 enum InlineMath {
-    enum Piece: Equatable {
-        case text(String)
-        case math(String)
-    }
-
-    static func split(_ line: String) -> [Piece] {
-        var pieces: [Piece] = []
-        var text = ""
-        var index = line.startIndex
-        while index < line.endIndex {
-            if let (formula, end) = formula(in: line, at: index) {
-                if !text.isEmpty { pieces.append(.text(text)) }
-                text = ""
-                pieces.append(.math(formula))
-                index = end
-            } else {
-                text.append(line[index])
-                index = line.index(after: index)
-            }
-        }
-        if !text.isEmpty { pieces.append(.text(text)) }
-        return pieces
-    }
-
-    private static func formula(in line: String, at start: String.Index) -> (String, String.Index)? {
-        let rest = line[start...]
-        if rest.hasPrefix("\\("), let close = rest.range(of: "\\)") {
-            let body = rest[rest.index(start, offsetBy: 2)..<close.lowerBound]
-            return body.isEmpty ? nil : (String(body), close.upperBound)
-        }
-        guard rest.first == "$", !rest.hasPrefix("$$"),
-            start == line.startIndex || line[line.index(before: start)] != "\\"
+    /// The formula starting at `start` and where it ends; nil when none does.
+    static func formula(in chars: [Character], at start: Int) -> (latex: String, end: Int)? {
+        let open = start + 1
+        guard open < chars.count else { return nil }
+        if chars[start] == "\\" { return chars[open] == "(" ? parenthesized(in: chars, from: open + 1) : nil }
+        guard chars[start] == "$", chars[open] != "$", !chars[open].isWhitespace,
+            let close = closingDollar(in: chars, from: open), !chars[close - 1].isWhitespace,
+            close + 1 == chars.count || !chars[close + 1].isNumber
         else { return nil }
-        let open = line.index(after: start)
-        guard open < line.endIndex, !line[open].isWhitespace else { return nil }
-        var index = open
-        while index < line.endIndex {
-            if line[index] == "$", line[line.index(before: index)] != "\\" {
-                let after = line.index(after: index)
-                guard !line[line.index(before: index)].isWhitespace,
-                    after == line.endIndex || !line[after].isNumber
-                else { return nil }
-                return (String(line[open..<index]), after)
-            }
-            index = line.index(after: index)
+        return (String(chars[open..<close]), close + 1)
+    }
+
+    /// Whether unfinished text from `start` may still become a formula: it waits rather than show its source.
+    static func mayBegin(in chars: [Character], at start: Int) -> Bool {
+        let open = start + 1
+        guard open < chars.count else { return true }
+        if chars[start] == "\\" { return chars[open] == "(" }
+        guard chars[open] != "$", !chars[open].isWhitespace, !chars[open].isNumber,
+            start == 0 || chars[start - 1] != "$", closingDollar(in: chars, from: open) == nil
+        else { return false }
+        let rest = chars[open...]
+        return !rest.contains(where: \.isWhitespace) || rest.contains { "\\^{".contains($0) }
+    }
+
+    private static func parenthesized(in chars: [Character], from start: Int) -> (latex: String, end: Int)? {
+        var index = start
+        while let slash = chars[index...].firstIndex(of: "\\"), slash + 1 < chars.count {
+            if chars[slash + 1] == ")" { return slash == start ? nil : (String(chars[start..<slash]), slash + 2) }
+            index = slash + 1
         }
         return nil
+    }
+
+    private static func closingDollar(in chars: [Character], from start: Int) -> Int? {
+        chars[start...].indices.first { chars[$0] == "$" && chars[$0 - 1] != "\\" }
     }
 }

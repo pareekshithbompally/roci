@@ -73,22 +73,106 @@ import Testing
         #expect(await CodeHighlighter.colored("x", language: nil) == nil)
     }
 
-    /// While streaming, an open bold or code mark closes, a bare block marker waits for its word, code keeps its marks.
-    @Test func openMarksAreHealedWhileTheyStream() {
+    /// A block still arriving waits while it is only a marker; nothing is ever added to the text.
+    @Test func unfinishedBlocksWait() {
         let cases = [
-            ("**What", "**What**"), ("**What's done ", "**What's done**"), ("Say **", "Say "),
-            ("Run `swift te", "Run `swift te`"), ("Done.\n**Next", "Done.\n**Next**"),
-            ("```\nlet a = **b", "```\nlet a = **b"), ("**Done.** Then", "**Done.** Then"),
+            ("Done.\n**Next", "Done.\n**Next"), ("```\nlet a = **b", "```\nlet a = **b"),
             ("Intro\n\n1. ", "Intro\n\n"), ("1. One\n2. ", "1. One\n"), ("1. One\n2", "1. One\n"),
             ("Next\n- ", "Next\n"), ("Next\n## ", "Next\n"), ("Code:\n```sw", "Code:\n"), ("Code:\n``", "Code:\n"),
+            ("Next\n--", "Next\n"), ("Next\n***", "Next\n"), ("Next\n- [ ]", "Next\n"),
         ]
         for (streamed, shown) in cases {
-            #expect(MarkdownDocument.healed(streamed) == shown, "\(streamed)")
+            #expect(MarkdownDocument.arriving(streamed) == shown, "\(streamed)")
         }
     }
 
-    /// A finished reply's follow-ups arrive on its own stream after it ends, whenever they come, and show on it; the
-    /// chat is free for the next question meanwhile.
+    /// A line's pieces with their styles named: c code, s strike, b bold, i italic, a link, m formula.
+    private func written(_ source: String, isOpen: Bool = false) -> String {
+        InlineMarkdown(source, isOpen: isOpen).pieces.map { piece in
+            switch piece {
+            case .math(let latex): "<m>\(latex)</m>"
+            case .text(let text): text.runs.map { tagged(String(text[$0.range].characters), run: $0) }.joined()
+            }
+        }.joined()
+    }
+
+    private func tagged(_ words: String, run: AttributedString.Runs.Run) -> String {
+        let intent = run.inlinePresentationIntent ?? []
+        let styles: [(InlinePresentationIntent, String)] = [
+            (.code, "c"), (.strikethrough, "s"), (.emphasized, "i"), (.stronglyEmphasized, "b"),
+        ]
+        let styled = styles.filter { intent.contains($0.0) }.reduce(words) { "<\($1.1)>\($0)</\($1.1)>" }
+        return run.link == nil ? styled : "<a>\(styled)</a>"
+    }
+
+    @Test func inlineMarkdownReadsFormulasCodeLinksAndEmphasisTogether() {
+        let cases = [
+            ("**Area $x^2$ here**", "<b>Area </b><m>x^2</m><b> here</b>"), ("`a $b$ c`", "<c>a $b$ c</c>"),
+            ("$x_{i}$ and $a^*$", "<m>x_{i}</m> and <m>a^*</m>"), ("Use \\(x+1\\) now", "Use <m>x+1</m> now"),
+            ("$5 and $10 *x*", "$5 and $10 <i>x</i>"), ("$ not math $", "$ not math $"),
+            ("**a*b*c**", "<b>a</b><b><i>b</i></b><b>c</b>"), ("***both***", "<b><i>both</i></b>"),
+            ("**中文：**文字", "<b>中文：</b>文字"), ("**“quoted”**text", "<b>“quoted”</b>text"),
+            ("snake_case_x", "snake_case_x"), ("handle_, do_, _it_", "handle_, do_, <i>it</i>"),
+            ("2 * 3 * 4", "2 * 3 * 4"), ("**open", "**open"),
+            ("a ~~b~~ c", "a <s>b</s> c"), ("~5 to ~10", "~5 to ~10"), ("`` a`b ``", "<c>a`b</c>"),
+            ("`a\nb`", "<c>a b</c>"),
+            ("[**b**](http://x)", "<a><b>b</b></a>"), ("[a](http://x/b_(c)_d)", "<a>a</a>"),
+            ("[d](https://e.com \"T\")", "<a>d</a>"), ("![alt](http://x/y.png)", "alt"),
+            ("[https://e.com](https://e.com)", "<a>https://e.com</a>"),
+            ("**https://e.com**", "<a><b>https://e.com</b></a>"),
+            ("https://e.com/_foo_bar now", "<a>https://e.com/_foo_bar</a> now"), ("me@e.com", "<a>me@e.com</a>"),
+            ("<https://e.com>", "<a>https://e.com</a>"), ("one<br>two", "one<br>two"),
+            ("cite [1] and [2, 3]", "cite [1] and [2, 3]"), ("[note](not an address)", "[note](not an address)"),
+            ("\\*no\\*", "*no*"), ("a &amp; b", "a & b"), ("AT&T", "AT&T"),
+        ]
+        for (source, drawn) in cases { #expect(written(source) == drawn, "\(source)") }
+    }
+
+    /// Words once shown never change: what shows at every moment is the start of what shows at the end.
+    @Test func arrivingTextOnlyEverGrows() {
+        let replies = [
+            "Say **bold and *nested* words** then `let x = 1` done",
+            "See [the docs](https://e.com/a_b) and cite [1] now. Great!",
+            "The sum $x_{i}$ and \\(a^*\\) differ, at $5 and $10", "Set $HOME first, then snake_case and 2 * 3",
+            "**Area $x^2$ here** and ~~gone~~ at https://e.com/_foo now", "``a `tick` in`` and ***both*** \\*no\\*",
+            "An ![img](http://x/y.png) and AT&T &amp; co", "Open <https://e.com> or **[the *site*](https://e.com)**",
+        ]
+        for reply in replies {
+            let whole = InlineMarkdown(reply).shown
+            for end in reply.indices {
+                let shown = InlineMarkdown(String(reply[..<end]), isOpen: true).shown
+                #expect(whole.hasPrefix(shown), "\(reply[..<end]) shows \(shown)")
+            }
+        }
+    }
+
+    @Test func openMarksStyleToTheEnd() {
+        let cases = [
+            ("**What", "<b>What</b>"), ("**bold*", "<b>bold</b>"), ("Say **", "Say "),
+            ("**a and *b", "<b>a and </b><b><i>b</i></b>"), ("Run `swift te", "Run <c>swift te</c>"),
+            ("**see [docs](https://e", "<b>see docs</b>"), ("2*3", "2*3"),
+        ]
+        for (source, drawn) in cases { #expect(written(source, isOpen: true) == drawn, "\(source)") }
+    }
+
+    /// A reply stopped inside a mark is drawn again with the mark as written, though its source is the same.
+    @Test func aStoppedReplyShowsItsTextAsWritten() {
+        var document = MarkdownDocument()
+        document.update("**Half", streaming: true)
+        let open = document.blocks
+        document.update("**Half")
+        #expect(document.blocks != open)
+        #expect(document.blocks == [.paragraph("**Half")])
+        #expect(document.shownCount == 6)
+    }
+
+    /// A long line of marks that never close is read without searching the rest of it again for each.
+    @Test(.timeLimit(.minutes(1))) func aLongLineOfUnclosedMarksIsReadQuickly() {
+        let line = String(repeating: "*a [b $c ~~d _e ", count: 5_000)
+        #expect(InlineMarkdown(line).shown == line)
+        #expect(!InlineMarkdown(line, isOpen: true).shown.isEmpty)
+    }
+
     @Test func displayMathParses() {
         #expect(MarkdownBlock.parse("$$E = mc^2$$") == [.math("E = mc^2")])
         #expect(MarkdownBlock.parse("\\[\n\\frac{a}{b}\n\\]") == [.math("\\frac{a}{b}")])
@@ -180,13 +264,6 @@ import Testing
 
     @Test func anUnclosedFenceRunsToTheEnd() {
         #expect(MarkdownBlock.parse("```\nstreaming") == [.code(language: nil, code: "streaming")])
-    }
-
-    @Test func inlineMathFollowsPandocsRule() {
-        #expect(InlineMath.split("Area is $\\pi r^2$ here") == [.text("Area is "), .math("\\pi r^2"), .text(" here")])
-        #expect(InlineMath.split("It costs $5 and $10") == [.text("It costs $5 and $10")])
-        #expect(InlineMath.split("Use \\(x+1\\) now") == [.text("Use "), .math("x+1"), .text(" now")])
-        #expect(InlineMath.split("$ not math $") == [.text("$ not math $")])
     }
 
     @MainActor @Test func formulasRenderAndBadOnesFail() {

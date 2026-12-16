@@ -17,10 +17,9 @@ public struct MarkdownDocument: Equatable, Sendable {
     }
 
     /// Takes the whole markdown as it is now. Text added at the end parses only the open tail; anything else starts over.
-    /// `streaming`: the text is still arriving, so a bold or code mark on its last line still waiting for its pair is
-    /// closed for now (`healed`), never shown as stars.
+    /// `streaming`: the text is still arriving, so its last words are read as open and an unfinished block waits.
     public mutating func update(_ markdown: String, streaming: Bool = false) {
-        let markdown = streaming ? Self.healed(markdown) : markdown
+        let markdown = streaming ? Self.arriving(markdown) : markdown
         if !markdown.hasPrefix(closedSource) {
             closedSource = ""
             closedBlocks = []
@@ -31,27 +30,16 @@ public struct MarkdownDocument: Equatable, Sendable {
             closedBlocks += MarkdownBlock.parse(closing)
             closedSource += closing
         }
-        blocks = closedBlocks + MarkdownBlock.parse(String(markdown.dropFirst(closedSource.count)))
+        let open = String(markdown.dropFirst(closedSource.count))
+        blocks = closedBlocks + (streaming ? MarkdownBlock.parseOpen(open) : MarkdownBlock.parse(open))
     }
 
-    /// The streaming text as shown: a bare block marker waits for its first word; an unpaired bold or code mark closes.
-    static func healed(_ text: String) -> String {
+    /// The streaming text up to what can be drawn: a bare block marker waits for its first word, a table for its rows.
+    static func arriving(_ text: String) -> String {
         let lineStart = text.lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
         if isBlockMarker(text[lineStart...]) { return String(text[..<lineStart]) }
         guard !isInsideFence(text) else { return text }
-        if let shown = heldTable(text, lineStart: lineStart) { return shown }
-        var line = String(text[lineStart...])
-        for mark in ["**", "`"] where line.components(separatedBy: mark).count.isMultiple(of: 2) {
-            guard let open = line.range(of: mark, options: .backwards) else { continue }
-            if line[open.upperBound...].trimmingCharacters(in: .whitespaces).isEmpty {
-                line.removeSubrange(open)
-            } else {
-                // A closing mark may not follow a space, so it goes right after the last letter.
-                while line.last?.isWhitespace == true { line.removeLast() }
-                line += mark
-            }
-        }
-        return String(text[..<lineStart]) + line
+        return heldTable(text, lineStart: lineStart) ?? text
     }
 
     /// A table's rows show whole: the row still arriving waits for its end, and the table for its first full row, so its
@@ -75,10 +63,22 @@ public struct MarkdownDocument: Equatable, Sendable {
         if marker.hasPrefix("`") {
             return marker.hasPrefix("```") ? !marker.contains(" ") : marker.allSatisfy { $0 == "`" }
         }
-        if ["-", "*", "+", ">"].contains(marker) { return true }
+        if marker == "+" || marker == ">" || isRuleSoFar(marker) || isEmptyTask(marker) { return true }
         if marker.allSatisfy({ $0 == "#" }) { return marker.count <= 6 }
         let digits = marker.last == "." || marker.last == ")" ? marker.dropLast() : Substring(marker)
         return !digits.isEmpty && digits.count <= 9 && digits.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    /// A bullet, a rule or bold's opening mark ("-", "--", "***"): which one shows only with what follows it.
+    private static func isRuleSoFar(_ marker: String) -> Bool {
+        guard let first = marker.first, "-_*".contains(first) else { return false }
+        return marker.allSatisfy { $0 == first }
+    }
+
+    /// A task's box before its words ("- [", "- [ ]", "- [x]").
+    private static func isEmptyTask(_ marker: String) -> Bool {
+        guard let first = marker.first, "-*+".contains(first) else { return false }
+        return ["[", "[ ", "[ ]", "[x", "[x]", "[X", "[X]"].contains(marker.dropFirst().drop { $0 == " " })
     }
 
     /// Whether the text ends inside a code fence (its last line included, when it opens one).
