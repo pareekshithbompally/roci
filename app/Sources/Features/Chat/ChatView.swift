@@ -89,7 +89,9 @@ public struct ChatView: View {
             .motion(Motion.standard, value: model.isLoading)
             // The conversation comes out from the composer's top edge, wherever the composer is: never seen under it.
             // Upward it runs on, under the title bar.
-            .mask { Rectangle().padding(.bottom, belowComposerTop).padding(.top, -pageHeight) }
+            // A clip, not a mask: a mask draws the whole scrolling conversation off screen again on every frame a
+            // reply's words fade in.
+            .clipShape(ConversationBand(bottomInset: belowComposerTop, topOverflow: pageHeight))
             composerColumn
                 .background(alignment: .top) {
                     if isLanding {
@@ -364,5 +366,24 @@ private struct ChatSurface: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// The conversation's visible band: everything above its bottom less `bottomInset`, running `topOverflow` above its top
+/// (under the title bar). Animates with the composer's glide.
+private struct ConversationBand: Shape {
+    var bottomInset: CGFloat
+    let topOverflow: CGFloat
+
+    var animatableData: CGFloat {
+        get { bottomInset }
+        set { bottomInset = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Path(
+            CGRect(
+                x: rect.minX, y: rect.minY - topOverflow, width: rect.width,
+                height: max(rect.height - bottomInset + topOverflow, 0)))
     }
 }
