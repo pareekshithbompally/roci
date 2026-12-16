@@ -9,7 +9,8 @@ and install 2.0.2 from its DMG once.
 
 ## Cut a release
 
-1. The version is `Cargo.toml` `[workspace.package] version`, the only place it is written.
+1. The version is `Cargo.toml` `[workspace.package] version`, the only place it is written. Each number runs
+   to 10, then the one before it goes up and it starts again at 0: 2.2.9, 2.2.10, 2.3.0; 2.10.10, 3.0.0.
 2. Commit it, then tag that commit with `v` + the version and push the tag:
    ```sh
    git tag v2.0.0

@@ -27,6 +27,7 @@ public final class DefaultModelsViewModel {
 
     private let client: any BackendClient
     private let system: any SystemServices
+    private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient, system: any SystemServices) {
         self.client = client
@@ -48,6 +49,7 @@ public final class DefaultModelsViewModel {
     public var voice: String? { models.readAloud.voice ?? voices.first?.id }
 
     public func load() async {
+        follow()
         // Choices and values arrive together, so no picker shows a value its menu doesn't have yet.
         await saving.load {
             async let chat = client.listModelChoices(.chat)
@@ -63,6 +65,23 @@ public final class DefaultModelsViewModel {
             speechChoices = (try? await speech) ?? speechChoices
             self.sets = (try? await sets) ?? []
             voices = (try? await client.listVoices(engine: models.readAloud.engine)) ?? []
+        }
+    }
+
+    /// Follows the speech model as it is chosen elsewhere (the menu bar), and a chosen one's download to its end.
+    private func follow() {
+        guard listening == nil else { return }
+        let events = client.events()
+        listening = Task { [weak self] in
+            for await event in events {
+                guard let self else { return }
+                switch event {
+                case .settingChanged(.transcriptionModel), .settingChanged(.transcriptionProvider):
+                    if let saved = try? await client.getDefaultModels() { models.transcription = saved.transcription }
+                case .modelDownloadFinished: await reloadSpeech()
+                default: break
+                }
+            }
         }
     }
 
@@ -83,7 +102,6 @@ public final class DefaultModelsViewModel {
         if let pending = pendingSpeech,
             speech.contains(where: { $0.provider == pending.provider && $0.model == pending.model && $0.ready })
         {
-            pendingSpeech = nil
             await setSpeech(pending)
         }
     }
@@ -107,6 +125,7 @@ public final class DefaultModelsViewModel {
     }
 
     public func setSpeech(_ key: SpeechKey?) async {
+        pendingSpeech = nil
         models.transcription = key
         await save(.setTranscriptionModel(key))
     }

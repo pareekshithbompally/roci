@@ -10,6 +10,9 @@ enum LinkAddress {
     }
 
     private static let webPrefixes = ["https://", "http://", "www."]
+    /// What a link in a reply may open: never a file, an app or a share on the network.
+    private static let safeSchemes = ["https", "http", "mailto"]
+    private static let wideStops = "，。；：！？、）」』】》”"
 
     /// The address after a link's `(`, and where the link ends.
     static func read(in chars: [Character], from start: Int) -> Reading {
@@ -19,7 +22,9 @@ enum LinkAddress {
         if isAngled { index += 1 }
         let end = isAngled ? chars[index...].firstIndex(of: ">") : plainEnd(in: chars, from: index)
         guard let end else { return .unfinished }
-        let url = URL(string: String(chars[index..<end]))
+        let url = URL(string: String(chars[index..<end])).flatMap {
+            safeSchemes.contains($0.scheme?.lowercased() ?? "") ? $0 : nil
+        }
         index = skipSpaces(in: chars, from: isAngled ? end + 1 : end)
         guard index < chars.count else { return .unfinished }
         if chars[index] == "\"" || chars[index] == "'" {
@@ -54,7 +59,7 @@ enum LinkAddress {
     }
 
     private static func web(in chars: [Character], at start: Int) -> ArraySlice<Character> {
-        var address = chars[start...].prefix { !$0.isWhitespace && !"<>`]".contains($0) }
+        var address = chars[start...].prefix { !$0.isWhitespace && !"<>`]".contains($0) && !wideStops.contains($0) }
         while let last = address.last {
             let endsSentence = "?!.,:;*_~'\"".contains(last)
             let closesOutside = last == ")" && address.count { $0 == ")" } > address.count { $0 == "(" }
@@ -69,7 +74,8 @@ enum LinkAddress {
         guard name.endIndex < chars.count, chars[name.endIndex] == "@" else { return nil }
         var domain = chars[(name.endIndex + 1)...].prefix { $0.isASCII && ($0.isWordCharacter || ".-".contains($0)) }
         while let last = domain.last, !last.isWordCharacter { domain.removeLast() }
-        guard domain.contains(".") else { return nil }
+        // A version isn't a domain ("react@18.2.0").
+        guard let dot = domain.lastIndex(of: "."), domain[(dot + 1)...].allSatisfy(\.isLetter) else { return nil }
         return chars[start..<domain.endIndex]
     }
 

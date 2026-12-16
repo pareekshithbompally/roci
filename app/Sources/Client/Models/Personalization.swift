@@ -120,8 +120,8 @@ public enum PersonalizationChange: Sendable, Hashable {
     case saveTerm(previous: String?, term: String, soundsLike: String)
     case deleteTerm(String)
     case setRecognitionBoost(RecognitionBoost)
-    /// Every language spoken, in the order chosen.
-    case setSpokenLanguages([String])
+    /// Adds a language after the others spoken, or removes it.
+    case setLanguageSpoken(String, Bool)
     case setSpeechScript(SpeechScript)
     case tune(model: String, TuningChange)
 }

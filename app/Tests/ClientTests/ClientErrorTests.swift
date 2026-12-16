@@ -48,9 +48,11 @@ import Testing
         #expect(ClientError(code: .cancelled, detail: "").isCancellation)
     }
 
+    /// Only the provider's own reason shows as it wrote it; any other detail stays in the log.
     @Test(arguments: ErrorCode.allCases)
     func everyCodeHasASentence(code: ErrorCode) {
-        #expect(!ClientError(code: code, detail: "raw backend text").text.contains("raw backend text"))
+        let showsDetail = [.provider, .rateLimited].contains(code)
+        #expect(ClientError(code: code, detail: "raw backend text").text.contains("raw backend text") == showsDetail)
         #expect(!ClientError(code: code, detail: "").text.isEmpty)
     }
 }

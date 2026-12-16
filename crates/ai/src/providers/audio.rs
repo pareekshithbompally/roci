@@ -42,12 +42,18 @@ pub fn takes_terms(model: &ModelRef) -> bool {
     documented && !model.model.contains("diarize")
 }
 
-/// `terms` as `model` reads them: a sentence for Gemini, which follows instructions; the bare list for Whisper-style prompts.
-fn make_terms_prompt(model: &ModelRef, terms: &str) -> Option<String> {
-    takes_terms(model).then(|| match get_provider_type(&model.provider) {
-        ProviderType::Gemini => format!("Names and terms that may be said, spelled this way: {terms}"),
-        _ => terms.to_owned(),
-    })
+/// Rig's own instruction to Gemini says "translate", so every request says not to.
+const GEMINI_INSTRUCTION: &str =
+    "Write down the words exactly as spoken, each in the language it is said in. Do not translate.";
+
+/// What `model` reads before the audio: an instruction and the terms for Gemini; the bare terms for Whisper-style prompts.
+fn make_transcription_prompt(model: &ModelRef, terms: Option<&str>) -> Option<String> {
+    let terms = terms.filter(|_| takes_terms(model));
+    if get_provider_type(&model.provider) != ProviderType::Gemini {
+        return terms.map(str::to_owned);
+    }
+    let spelled = terms.map(|terms| format!(" Names and terms that may be said, spelled this way: {terms}"));
+    Some(format!("{GEMINI_INSTRUCTION}{}", spelled.unwrap_or_default()))
 }
 
 /// Cloud voices and transcription over the saved providers. Cheap to clone.
@@ -95,7 +101,7 @@ impl CloudAudio {
             .call(make_transcription_request(
                 wav,
                 language,
-                terms.and_then(|terms| make_terms_prompt(model, terms)),
+                make_transcription_prompt(model, terms),
             ))
             .await
             .map_err(to_ai_error)?;
@@ -167,9 +173,12 @@ mod tests {
 
     #[test]
     fn terms_reach_only_models_that_read_a_prompt() {
-        let prompt = |provider, model| make_terms_prompt(&ModelRef::new(provider, model), "Roci, Ottobit");
+        let prompt =
+            |provider, model| make_transcription_prompt(&ModelRef::new(provider, model), Some("Roci, Ottobit"));
         assert_eq!(prompt("openai", "whisper-1").as_deref(), Some("Roci, Ottobit"));
         assert!(prompt("gemini", "gemini-flash").unwrap().ends_with(": Roci, Ottobit"));
+        let gemini = make_transcription_prompt(&ModelRef::new("gemini", "gemini-flash"), None);
+        assert_eq!(gemini.as_deref(), Some(GEMINI_INSTRUCTION));
         assert_eq!(prompt("openai", "gpt-4o-transcribe-diarize"), None);
         assert_eq!(prompt("mistral", "voxtral-mini"), None);
     }

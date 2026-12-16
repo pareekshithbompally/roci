@@ -650,8 +650,7 @@ impl AgentHook for ChatRules {
             EffectKind::Completion { request, stream } => {
                 let original = request.as_ref();
                 let mut request = self.settings.apply_options(original.clone());
-                // The tools and system prompt are the same for every chat: marked, a new chat reuses them too. Providers
-                // that cache without markers ignore it.
+                // The same for every chat, so a new one reuses them; providers that cache without markers ignore it.
                 request.cache_points = vec![CachePoint::System];
                 // Only the final call gets a note here: nothing follows it in the reply, so no later call replays a
                 // history without it. Every other note travels inside a tool result.

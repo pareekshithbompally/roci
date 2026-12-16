@@ -47,6 +47,13 @@ pub(super) fn get_base_language(language: &str) -> &str {
     language.split('-').next().unwrap_or(language)
 }
 
+/// The first of `codes` when they are all one language (`en-US` and `en-GB`).
+fn find_only_language<T: AsRef<str>>(codes: &[T]) -> Option<&str> {
+    let first = codes.first()?.as_ref();
+    let same = |code: &T| get_base_language(code.as_ref()) == get_base_language(first);
+    codes.iter().all(same).then_some(first)
+}
+
 /// What on-device `model` is told for the languages `spoken`; `SetupRequired` when it can't run without one of its own.
 pub fn choose_on_device_language(
     model: &LocalModel,
@@ -63,7 +70,7 @@ pub fn choose_on_device_language(
         }
     }
     let chosen = match (taken.as_slice(), model.languages) {
-        ([language], _) => SpeechLanguage::told(language),
+        (codes, _) if let Some(language) = find_only_language(codes) => SpeechLanguage::told(language),
         ([_, _, ..], _) if model.detects_language || model.speech.detects_among => SpeechLanguage {
             candidates: taken.clone(),
             ..SpeechLanguage::default()
@@ -93,10 +100,9 @@ pub fn choose_on_device_language(
 
 /// What a provider's model is told: one language, else nothing, since it tells languages apart itself.
 pub(super) fn choose_cloud_language(spoken: &[String]) -> SpeechLanguage {
-    match spoken {
-        [language] => SpeechLanguage::told(get_base_language(language)),
-        _ => SpeechLanguage::default(),
-    }
+    find_only_language(spoken)
+        .map(|language| SpeechLanguage::told(get_base_language(language)))
+        .unwrap_or_default()
 }
 
 /// What Hex is told: the first language spoken (its API takes one), else its own default.
@@ -107,22 +113,24 @@ pub(super) fn choose_hex_language(spoken: &[String]) -> SpeechLanguage {
         .unwrap_or_default()
 }
 
-/// The one language Apple speech runs in: the first spoken one it takes, else the first, else the device's.
+/// The one language Apple speech runs in, as the user saved it: the first spoken one it takes, or the device's, else English.
 pub async fn choose_apple_language(speech: Option<&Arc<dyn AppleSpeech>>, spoken: &[String]) -> String {
-    let Some(first) = spoken.first() else {
-        return read_device_language();
-    };
-    if spoken.len() == 1 {
-        return first.clone();
+    if let [only] = spoken {
+        return only.clone();
     }
-    let taken = get_apple_speech_status(speech, first)
+    let device = [read_device_language()];
+    let (wanted, otherwise) = match spoken.first() {
+        Some(first) => (spoken, first.as_str()),
+        None => (&device[..], LANGUAGE),
+    };
+    let taken = get_apple_speech_status(speech, &wanted[0])
         .await
         .map(|status| status.languages)
         .unwrap_or_default();
-    spoken
+    wanted
         .iter()
-        .find_map(|language| find_language_hint(&taken, language))
-        .unwrap_or_else(|| first.clone())
+        .find(|language| find_language_hint(&taken, language).is_some())
+        .map_or_else(|| otherwise.to_string(), Clone::clone)
 }
 
 /// This device's first language (BCP 47).
@@ -190,6 +198,8 @@ mod tests {
         let spoken = ["en-IN".to_string(), "te".to_string()];
         assert_eq!(choose_cloud_language(&spoken[..1]), SpeechLanguage::told("en"));
         assert_eq!(choose_cloud_language(&spoken), SpeechLanguage::default());
+        let two_regions = ["en-US".to_string(), "en-GB".to_string()];
+        assert_eq!(choose_cloud_language(&two_regions), SpeechLanguage::told("en"));
         assert_eq!(choose_hex_language(&spoken), SpeechLanguage::told("en"));
     }
 }

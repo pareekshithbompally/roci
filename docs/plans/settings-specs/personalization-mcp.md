@@ -59,6 +59,7 @@ spokenLanguage, modelTuning{modelId: {key: value}}}`.
 - Swift: `getMemoryGraph()`, `saveMemory`, `deleteMemory`, `deleteAllMemories`. Optimistic; edited moves to top.
 
 ### Vocabulary
+The old app's page; the Mac app's is Speech & Vocabulary (`docs/parity.md` P211, P223–P225).
 - Section "Recognition". Footer: language note (if a spoken-language list exists) then "How strongly on-device speech
   recognition favours your terms. Stronger catches more names but can replace words that were said correctly."
   Note: "{model} writes your transcripts in this language and its script." or "{model} doesn't take your device's

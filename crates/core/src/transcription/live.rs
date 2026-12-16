@@ -10,8 +10,6 @@ use transcribe_cpp::{Stream, StreamOptions};
 
 use super::engine::{Engine, Loaded, to_engine_error};
 use super::language::SpeechLanguage;
-use super::send_live_text;
-use crate::events::Events;
 use crate::models::gpu::{self, Priority};
 use crate::{Error, Result};
 
@@ -45,14 +43,12 @@ type Reply = Result<LiveText>;
 #[derive(Clone)]
 pub(super) struct LiveSession {
     requests: Sender<(Request, Sender<Reply>)>,
-    events: Events,
 }
 
 impl LiveSession {
     /// Loads the model if needed and begins a stream; fails when the model can't stream.
     pub(super) fn start(
         engine: Arc<Engine>,
-        events: Events,
         id: &'static str,
         path: PathBuf,
         language: SpeechLanguage,
@@ -70,15 +66,13 @@ impl LiveSession {
         started
             .recv()
             .map_err(|_| Error::Internal("live transcription stopped".into()))??;
-        Ok(LiveSession { requests, events })
+        Ok(LiveSession { requests })
     }
 
     fn ask(&self, request: Request) -> Reply {
         let (reply, answer) = mpsc::channel();
         self.requests.send((request, reply)).map_err(|_| ended())?;
-        let text = answer.recv().map_err(|_| ended())??;
-        send_live_text(&self.events, &text);
-        Ok(text)
+        answer.recv().map_err(|_| ended())?
     }
 
     pub(super) fn feed(&self, pcm: Vec<f32>) -> Reply {

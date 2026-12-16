@@ -32,7 +32,6 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use crate::events::{Event, Events};
 use crate::models::catalog::{Kind, find_model_of_kind};
 use crate::models::{ModelId, storage};
 use crate::{Error, Paths, Result};
@@ -56,7 +55,6 @@ pub struct Transcription {
 }
 
 struct Inner {
-    events: Events,
     engine: Arc<Engine>,
     detector: SpeechDetector,
     live: Mutex<Option<LiveSession>>,
@@ -68,21 +66,22 @@ impl std::fmt::Debug for Transcription {
     }
 }
 
-impl Transcription {
-    /// The engine, nothing loaded yet; live dictation reports on `events`.
-    pub fn new(events: Events) -> Self {
+impl Default for Transcription {
+    /// The engine, nothing loaded yet.
+    fn default() -> Self {
         // Before any model loads: transcribe.cpp's and ggml's logs go to tracing, not stderr.
         crate::models::native_log::install_native_logging();
         Self {
             inner: Arc::new(Inner {
-                events,
                 engine: Arc::default(),
                 detector: SpeechDetector::default(),
                 live: Mutex::new(None),
             }),
         }
     }
+}
 
+impl Transcription {
     /// Transcribes one WAV (16 kHz mono 16-bit) with the downloaded speech model `model`, told `language`.
     pub async fn transcribe_audio(
         &self,
@@ -157,9 +156,8 @@ impl Transcription {
         let path = storage::get_installed_path(paths, model, model.main_file())?;
         self.inner.live.lock().take();
         let engine = Arc::clone(&self.inner.engine);
-        let events = self.inner.events.clone();
         let language = language.clone();
-        let started = tokio::task::spawn_blocking(move || LiveSession::start(engine, events, model.id, path, language))
+        let started = tokio::task::spawn_blocking(move || LiveSession::start(engine, model.id, path, language))
             .await
             .map_err(Error::from)
             .and_then(|result| result);
@@ -168,7 +166,7 @@ impl Transcription {
         Ok(())
     }
 
-    /// Feeds 16 kHz mono samples; answers with the text so far (also sent as `Event::LiveTextUpdated`).
+    /// Feeds 16 kHz mono samples; answers with the text so far.
     pub async fn feed_live_dictation(&self, pcm: &[f32]) -> Result<LiveText> {
         // A handle of its own, so waiting for the engine never holds the lock that cancel and finish take.
         let session = self
@@ -244,15 +242,6 @@ pub(crate) fn describe_error(error: &Error) -> String {
         | Error::Internal(m) => m.clone(),
         Error::Io(_) | Error::Cancelled | Error::InvalidAddress(_) | Error::MicBusy(_) => error.to_string(),
     }
-}
-
-/// Sends the live text as an event (dictation: no meeting).
-fn send_live_text(events: &Events, text: &LiveText) {
-    events.send_event(Event::LiveTextUpdated {
-        meeting_id: None,
-        committed: text.committed.clone(),
-        tentative: text.tentative.clone(),
-    });
 }
 
 #[cfg(test)]

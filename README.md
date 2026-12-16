@@ -59,8 +59,8 @@ A small built-in list covers the models it doesn't list yet.
 
 ## Personalization
 
-Your own instructions and saved prompts, and a memory of what you've told it. Add a vocabulary of names and terms so the
-speech models hear them right, and tune the models you run.
+Your own instructions and saved prompts, and a memory of what you've told it. Say which languages you speak, add
+a vocabulary of names and terms so transcripts spell them right, and tune the models you run.
 
 <p align="center">
   <img src=".github/assets/personalization.png" alt="Settings › Personalization" width="860">

@@ -12,8 +12,8 @@ use crate::Result;
 /// One track's samples on the mix's timeline: silence until it starts, the track, then silence.
 type Lane = Box<dyn Iterator<Item = hound::Result<f32>>>;
 
-/// Averages `tracks` into 16 kHz mono PCM, each offset by its first packet's arrival so sources align.
-pub(super) fn mix_tracks(directory: &Path, tracks: &[&TrackManifest], output: &Path) -> Result<()> {
+/// Averages `tracks` into 16 kHz mono PCM, each offset by its first packet's arrival so sources align; returns the mix's samples.
+pub(super) fn mix_tracks(directory: &Path, tracks: &[&TrackManifest], output: &Path) -> Result<u64> {
     let recorded: Vec<&TrackManifest> = tracks.iter().copied().filter(|track| track.samples > 0).collect();
     let starts = start_offsets(&recorded);
     let length = starts
@@ -46,7 +46,7 @@ pub(super) fn mix_tracks(directory: &Path, tracks: &[&TrackManifest], output: &P
         writer.write_sample(to_pcm16(sum * gain)).map_err(wav_error)?;
     }
     writer.finalize().map_err(wav_error)?;
-    Ok(())
+    Ok(length)
 }
 
 /// Each track's first sample, in samples after the earliest track's.

@@ -49,6 +49,7 @@ struct PersonalizationSettingsView: View {
         }
         .followsSpeechModels(of: defaultModels, onDevice: onDevice)
         .task { await model.load() }
+        .task { await defaultModels.load() }
     }
 }
 
@@ -122,7 +123,7 @@ struct PromptsView: View {
     }
 
     /// One way answers read, as a pop-up menu.
-    private func choice<Value: Hashable & CaseIterable>(
+    private func choice<Value: Hashable & CaseIterable & Sendable>(
         _ title: String, _ saved: Value, _ word: @escaping (Value) -> String,
         change: @escaping (Value) -> PersonalizationChange
     ) -> some View where Value.AllCases: RandomAccessCollection {

@@ -8,7 +8,7 @@ use hound::WavReader;
 
 use super::SAMPLE_RATE;
 use super::mixdown::mix_tracks;
-use super::tracks::{CaptureStats, STATS_FILE, TrackManifest, has_recorded_audio, remove_tracks};
+use super::tracks::{CaptureStats, STATS_FILE, TrackManifest, has_recorded_audio, origin_path, remove_tracks};
 use crate::{Error, Result};
 
 /// Mixes the tracks into `output` and removes them; returns the recording's length in seconds.
@@ -17,9 +17,8 @@ pub(super) fn mix_recording(directory: &Path, stats: &CaptureStats, output: &Pat
         remove_tracks(directory);
         return Err(Error::Internal("no meeting audio was captured".into()));
     }
-    mix_tracks(directory, &[&stats.system, &stats.microphone], output)?;
+    let samples = mix_tracks(directory, &[&stats.system, &stats.microphone], output)?;
     remove_tracks(directory);
-    let samples = stats.system.samples.max(stats.microphone.samples);
     Ok(samples as f64 / f64::from(SAMPLE_RATE))
 }
 
@@ -35,7 +34,7 @@ pub(super) fn recover_recording(directory: &Path, output: &Path) -> Result<f64> 
     Ok(duration)
 }
 
-/// The stats written when capture ended, else (after a crash) the tracks' lengths, aligned at their start.
+/// The stats written when capture ended, else (after a crash) the tracks' lengths and first arrivals.
 fn read_stats(directory: &Path) -> Result<CaptureStats> {
     match fs::read(directory.join(STATS_FILE)) {
         Ok(data) => Ok(serde_json::from_slice(&data)?),
@@ -51,8 +50,12 @@ fn read_track_manifest(directory: &Path, file: &str) -> TrackManifest {
     let samples = WavReader::open(directory.join(file))
         .map(|reader| u64::from(reader.len()))
         .unwrap_or(0);
+    let first_arrival_us = fs::read_to_string(origin_path(directory, file))
+        .ok()
+        .and_then(|origin| origin.parse().ok());
     TrackManifest {
         file: file.into(),
+        first_arrival_us,
         samples,
         ..TrackManifest::default()
     }
@@ -85,6 +88,7 @@ mod tests {
                 arrival_us: 1_000_000,
                 sample_rate: SAMPLE_RATE,
                 samples: vec![0.25; SAMPLE_RATE as usize],
+                resumed: false,
             })
             .unwrap();
         drop(sender);
@@ -98,6 +102,32 @@ mod tests {
         assert_eq!(recover_recording(&tracks, &output).unwrap(), 1.0);
         assert!(!tracks.exists());
         assert_eq!(WavReader::open(&output).unwrap().len(), SAMPLE_RATE);
+        fs::remove_dir_all(recordings).unwrap();
+    }
+
+    // T2: after a crash the call's side sat early by however long the Mac was quiet at the start.
+    #[test]
+    fn a_crash_keeps_the_tracks_aligned() {
+        let (recordings, tracks, output) = scratch("aligned");
+        let (sender, receiver) = mpsc::sync_channel(2);
+        for (source, arrival_us) in [
+            (MeetingSource::Microphone, 1_000_000),
+            (MeetingSource::System, 3_000_000),
+        ] {
+            let samples = vec![0.25; SAMPLE_RATE as usize];
+            let packet = AudioPacket {
+                source,
+                pts_us: None,
+                arrival_us,
+                sample_rate: SAMPLE_RATE,
+                samples,
+                resumed: true,
+            };
+            sender.send(packet).unwrap();
+        }
+        drop(sender);
+        write_tracks(&tracks, receiver, &Pause::default(), |_| {}).unwrap();
+        assert_eq!(recover_recording(&tracks, &output).unwrap(), 3.0);
         fs::remove_dir_all(recordings).unwrap();
     }
 

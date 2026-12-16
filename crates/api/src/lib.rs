@@ -281,7 +281,7 @@ impl Backend {
             async move { models_dev.ensure_loaded().await }
         });
 
-        let transcription = Transcription::new(events.clone());
+        let transcription = Transcription::default();
         let meeting_live = MeetingLive::new(events.clone());
         let dictation = DictationSession::new(store.clone());
         let voices = if paths.llama_server.is_some() {

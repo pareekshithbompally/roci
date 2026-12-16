@@ -54,12 +54,6 @@ public final class PersonalizationViewModel {
         }
     }
 
-    /// Adds a language after the others spoken, or removes it.
-    public func speak(_ code: String, _ on: Bool) async {
-        let others = settings.languages.filter { $0.spoken && $0.code != code }.map(\.code)
-        await change(.setSpokenLanguages(on ? others + [code] : others))
-    }
-
     /// Sends one change; returns the problem's sentence when the rules refuse it (nothing saved).
     @discardableResult
     public func change(_ change: PersonalizationChange) async -> String? {

@@ -5,6 +5,7 @@ use crate::models::registry::sources::{LOCAL_OLLAMA_PROVIDER, REMOTE_OLLAMA_PROV
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use parking_lot::RwLock;
 use serde_json::{Map, Value, json};
@@ -21,6 +22,8 @@ const API_URL: &str = "https://models.dev/api.json";
 const CATALOG_FILE: &str = "models-dev.json";
 /// Older than this, the app fetches a fresh one in the background and keeps using the one it has.
 const REFRESH_AFTER_MS: i64 = 24 * 60 * 60 * 1000;
+/// The longest a fetch may take: a first reply waits for it, then runs on the seed.
+const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// models.dev's section for each of the app's providers (the rest go by their own id).
 const PROVIDER_NAME_MAP: &[(&str, &str)] = &[
@@ -419,7 +422,13 @@ impl ModelsDev {
 
     /// The catalog models.dev sends; None when what it sent isn't one.
     async fn download_catalog(&self) -> Result<Option<Map<String, Value>>> {
-        let response = self.inner.client.get(&self.inner.url).send().await?;
+        let response = self
+            .inner
+            .client
+            .get(&self.inner.url)
+            .timeout(FETCH_TIMEOUT)
+            .send()
+            .await?;
         if !response.status().is_success() {
             return Err(crate::Error::Network(format!(
                 "API request failed: {}",

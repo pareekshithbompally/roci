@@ -222,9 +222,10 @@ pub enum PersonalizationChange {
     SetRecognitionBoost {
         boost: RecognitionBoost,
     },
-    /// Every language spoken, in the order chosen; none: the speech model's own rule.
-    SetSpokenLanguages {
-        languages: Vec<String>,
+    /// Adds a language after the others spoken, or removes it.
+    SetLanguageSpoken {
+        code: String,
+        spoken: bool,
     },
     SetSpeechScript {
         script: SpeechScript,
@@ -292,7 +293,7 @@ impl From<PersonalizationChange> for roci_api::PersonalizationChange {
             },
             P::DeleteTerm { term } => Self::DeleteTerm(term),
             P::SetRecognitionBoost { boost } => Self::SetRecognitionBoost(boost.into()),
-            P::SetSpokenLanguages { languages } => Self::SetSpokenLanguages(languages),
+            P::SetLanguageSpoken { code, spoken } => Self::SetLanguageSpoken { code, spoken },
             P::SetSpeechScript { script } => Self::SetSpeechScript(script.into()),
             P::Tune { model, change } => Self::Tune {
                 model,

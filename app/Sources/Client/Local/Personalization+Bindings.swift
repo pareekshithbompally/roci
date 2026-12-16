@@ -276,7 +276,7 @@ extension PersonalizationChange {
             .saveTerm(previous: previous, term: term, soundsLike: soundsLike)
         case .deleteTerm(let term): .deleteTerm(term: term)
         case .setRecognitionBoost(let b): .setRecognitionBoost(boost: b.bindings)
-        case .setSpokenLanguages(let codes): .setSpokenLanguages(languages: codes)
+        case .setLanguageSpoken(let code, let spoken): .setLanguageSpoken(code: code, spoken: spoken)
         case .setSpeechScript(let s): .setSpeechScript(script: s.bindings)
         case .tune(let model, let change): .tune(model: model, change: change.bindings)
         }

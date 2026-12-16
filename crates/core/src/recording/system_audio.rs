@@ -273,14 +273,16 @@ impl ProcessTapSource {
         let tap = Tap::start()?;
         let resample = To16k::new(tap.sample_rate)?;
         let last = self.tap.take_samples();
+        // The old tap already delivered what the new one heard beside it; a silent old one delivered nothing.
+        if !last.is_empty() {
+            tap.take_samples();
+        }
         self.forward(&last, sink);
         self.silence = SilenceWatch::new(tap.sample_rate);
         self.stall.rearm(Instant::now());
         self.seen_callbacks = 0;
         self.resample = resample;
         self.tap = tap;
-        // The old tap already delivered what the new one heard while both ran.
-        self.tap.take_samples();
         Ok(())
     }
 
@@ -291,7 +293,7 @@ impl ProcessTapSource {
         if samples.iter().any(|sample| *sample != 0.0) {
             self.unheard_taps.store(0, Ordering::Relaxed);
         }
-        sink.send(SAMPLE_RATE, self.resample.push(samples), None);
+        sink.send(&mut self.resample, samples, None);
     }
 
     /// Schedules a replacement when the output changed, or at once when the tap carries only zeros after sound.
@@ -550,7 +552,7 @@ impl ScreenCaptureSource {
                         *resampler = To16k::new(rate).ok();
                     }
                     if let Some(resampler) = resampler.as_mut() {
-                        handler_sink.send(SAMPLE_RATE, resampler.push(&samples), pts_us);
+                        handler_sink.send(resampler, &samples, pts_us);
                     }
                 },
                 SCStreamOutputType::Audio,

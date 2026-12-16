@@ -304,7 +304,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 
 | # | Old feature | New location | Status |
 |---|---|---|---|
-| P211 | Landing list: Prompts, Saved Prompts, Memory, Vocabulary (with count), Model Tuning | Features/Settings (Personalization) | done |
+| P211 | Landing list: Prompts, Saved Prompts, Memory, Speech & Vocabulary (with count), Model Tuning | Features/Settings (Personalization) | done |
 | P212 | About You: Name (field), About (multiline field) | Features/Settings (Personalization) | done |
 | P213 | Responses: Length (Brief / Balanced / Detailed), Tone (Default / Direct / Friendly / Formal), Format (Prose / Automatic / Structured); disabled when Chat Answer Style is edited | Features/Settings (Personalization) | done |
 | P214 | Custom Instructions (multiline field) | Features/Settings (Personalization) | done |
@@ -316,8 +316,8 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P220 | Memory dialog: text, About (You / person / org / project / event…), name, Pin (switch) | Features/Settings (Personalization) | done |
 | P221 | Delete All Memories… (confirm) | Features/Settings (Personalization) | done |
 | P222 | Knowledge graph view; click an entity for its details, open a meeting or memory | Features/Settings (Personalization) | todo (on hold: designed after the Settings baseline) |
-| P223 | Spoken language picker (Automatic + model languages) with a note | Features/Settings (Personalization) | done |
-| P224 | Recognition boost (Off / Light / Normal / Strong) | Features/Settings (Personalization) | done |
+| P223 | Languages You Speak: several, in order, with what the speech model does with them; Script for a model that writes two; the speech model itself (the Default Models setting) | Features/Settings (Personalization) | done |
+| P224 | Recognition boost (Off / Light / Normal / Strong), where the speech model takes it | Features/Settings (Personalization) | done |
 | P225 | Custom vocabulary table (Term, Sounds like); Term dialog with add, edit, delete and a duplicate error | Features/Settings (Personalization) | done |
 | P226 | Model card (size, quant, context, Speed-Up chip) and model picker | Features/Settings (Personalization) | done |
 | P227 | Style (Precise / Balanced / Creative, else "Custom"); Avoid Repeating (Off / Light / Strong) | Features/Settings (Personalization) | done |

@@ -45,9 +45,7 @@ pub fn make_chat_ending(want: ChatEnding, personalization: &PromptPersonalizatio
         (_, true) => "End every answer",
     };
     let title_line = want.title.then(|| format!("{TITLE_LABEL} the conversation's name"));
-    let follow_ups = want
-        .suggestions
-        .then(|| vec!["- a follow-up"; SUGGESTION_COUNT].join("\n"));
+    let follow_ups = want.suggestions.then(|| ["- a follow-up"; SUGGESTION_COUNT].join("\n"));
     let block = join_present(
         [
             Some(ENDING_OPEN.into()),

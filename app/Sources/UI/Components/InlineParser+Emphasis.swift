@@ -54,7 +54,7 @@ extension InlineParser {
             if mark.count > 0, mark.canOpen { openers.append((position, mark)) }
         }
         guard isOpen else { return }
-        for (token, mark) in openers where mark.canStayOpen { styleToEnd(from: token, mark: mark, tokens: &tokens) }
+        styleToEnd(from: openers.filter { $0.mark.canStayOpen }, tokens: &tokens)
     }
 
     private static func close(
@@ -75,11 +75,19 @@ extension InlineParser {
         }
     }
 
-    private static func styleToEnd(from token: Int, mark: Mark, tokens: inout [Token]) {
-        let range = (token + 1)..<tokens.count
-        if mark.count != 1 { style(tokens: &tokens, in: range, with: mark.intent(2)) }
-        if !mark.count.isMultiple(of: 2) { style(tokens: &tokens, in: range, with: mark.intent(1)) }
-        tokens[token].content = .text("")
+    /// Each mark still open styles everything after it; one pass, however many there are.
+    private static func styleToEnd(from openers: [(token: Int, mark: Mark)], tokens: inout [Token]) {
+        guard let first = openers.first else { return }
+        var waiting = openers[...]
+        var intent: InlinePresentationIntent = []
+        for position in first.token..<tokens.count {
+            tokens[position].intent.formUnion(intent)
+            guard let (token, mark) = waiting.first, token == position else { continue }
+            waiting.removeFirst()
+            if mark.count != 1 { intent.insert(mark.intent(2)) }
+            if !mark.count.isMultiple(of: 2) { intent.insert(mark.intent(1)) }
+            tokens[position].content = .text("")
+        }
     }
 
     private static func style(tokens: inout [Token], in range: Range<Int>, with intent: InlinePresentationIntent) {

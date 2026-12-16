@@ -337,6 +337,7 @@ impl McpClient {
                     }),
             );
         }
+        tools.sort_by(|a, b| a.server.cmp(&b.server).then_with(|| a.name.cmp(&b.name)));
         name_uniquely(tools)
     }
 

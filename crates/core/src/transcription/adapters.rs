@@ -21,6 +21,7 @@ use super::types::{SpeechSelection, TranscriptResult};
 use super::vad::SpeechSpan;
 use super::vocabulary::{build_cloud_prompt, is_prompt_echo, respell_result};
 use crate::integrations::hex::transcribe_with_hex;
+use crate::models::catalog::find_model;
 use crate::models::catalog::{Kind, find_model_of_kind};
 use crate::models::registry::keys::ModelRef;
 use crate::models::usage::{UsageCall, log_usage};
@@ -188,8 +189,14 @@ impl SpeechRunner for SpeechJob {
     }
 
     fn part_rule(&self) -> PartRule {
-        if self.language.is_mixed() {
+        let on_device = self.adapter == SpeechAdapter::OnDevice;
+        if on_device
+            && find_model(&self.model).is_ok_and(|model| model.speech.detects_among)
+            && self.language.is_mixed()
+        {
             PartRule::MIXED_LANGUAGES
+        } else if on_device && self.language.language.is_none() {
+            PartRule::DETECTED_LANGUAGE
         } else {
             PartRule::of_one_language(self.adapter.part_seconds())
         }
@@ -353,6 +360,10 @@ mod tests {
         let indic = SpeechSelection::new("on-device", "indic-transcribe-flex");
         let indic = prepare(indic).await.unwrap();
         assert_eq!(indic.part_rule(), PartRule::MIXED_LANGUAGES);
+        let whisper = prepare(SpeechSelection::new("on-device", "whisper-small"))
+            .await
+            .unwrap();
+        assert_eq!(whisper.part_rule(), PartRule::DETECTED_LANGUAGE);
         let cloud = prepare(SpeechSelection::new("openai", "whisper-1")).await.unwrap();
         assert_eq!(cloud.language, SpeechLanguage::default());
         assert_eq!(cloud.part_rule(), PartRule::of_one_language(CLOUD_PART_SECONDS));
@@ -373,7 +384,7 @@ mod tests {
     pub(crate) fn test_engines() -> SpeechEngines {
         let events = crate::events::Events::new();
         SpeechEngines {
-            transcription: Transcription::new(events.clone()),
+            transcription: Transcription::default(),
             apple_speech: None,
             hex_data_dir: std::env::temp_dir().join("no-hex-here"),
             models_dev: ModelsDev::new(&test_paths(), events),

@@ -58,16 +58,20 @@ impl PacketSink {
         });
     }
 
-    pub(super) fn send(&self, sample_rate: u32, samples: Vec<f32>, pts_us: Option<i64>) {
+    /// Sends `samples` through their stream's resampler; the stream's first packet is marked as resuming the track.
+    pub(super) fn send(&self, stream: &mut To16k, samples: &[f32], pts_us: Option<i64>) {
+        let samples = stream.push(samples);
         if samples.is_empty() {
             return;
         }
+        let resumed = !std::mem::replace(&mut stream.started, true);
         let packet = AudioPacket {
             source: self.source,
             pts_us,
             arrival_us: self.clock.elapsed().as_micros() as u64,
-            sample_rate,
+            sample_rate: SAMPLE_RATE,
             samples,
+            resumed,
         };
         match self.sender.try_send(packet) {
             Ok(()) => self.delivered.fetch_add(1, Ordering::Relaxed),
@@ -136,6 +140,8 @@ impl Drop for SourceSupervisor {
 /// What a supervisor remembers between one opening of its source and the next.
 struct Recovery {
     delay: Duration,
+    /// Failures since the source last settled.
+    failures: u32,
     /// The drop was announced and the source has not settled since.
     dropped: bool,
     last_open_error: Option<String>,
@@ -145,29 +151,37 @@ impl Recovery {
     /// The source works again: retries start over, and an announced drop is taken back.
     fn settle(&mut self, sink: &PacketSink) {
         self.delay = RETRY_INITIAL;
+        self.failures = 0;
         if std::mem::take(&mut self.dropped) {
             sink.announce_state(CaptureState::Restored);
         }
     }
 
-    /// The source failed: announced once, however many retries follow.
+    /// The source stopped; one that reopens at once is never announced.
     fn fail(&mut self, sink: &PacketSink, error: &str) {
         tracing::warn!(
             source = ?sink.source,
             %error,
             "meeting capture source stopped; keeping the other source and retrying"
         );
-        if !std::mem::replace(&mut self.dropped, true) {
+        self.count_failure(sink);
+    }
+
+    /// Announces the drop once, when the first retry failed too.
+    fn count_failure(&mut self, sink: &PacketSink) {
+        self.failures += 1;
+        if self.failures > 1 && !std::mem::replace(&mut self.dropped, true) {
             sink.announce_state(CaptureState::Dropped);
         }
     }
 
-    /// The source did not open: logged when the reason is new.
+    /// The source did not open: counted each time, logged when the reason is new.
     fn note_open_error(&mut self, sink: &PacketSink, error: String) {
         if self.last_open_error.as_deref() != Some(error.as_str()) {
             tracing::warn!(source = ?sink.source, %error, "could not open meeting capture source; retrying");
             self.last_open_error = Some(error);
         }
+        self.count_failure(sink);
     }
 
     /// Waits before the next try, longer each time; whether to go on.
@@ -192,6 +206,7 @@ fn has_settled(ran: Duration, delivered: bool) -> bool {
 fn supervise(sink: &PacketSink, stop: &AtomicBool, open: &mut dyn FnMut() -> Result<Box<dyn LiveSource>>) {
     let mut recovery = Recovery {
         delay: RETRY_INITIAL,
+        failures: 0,
         dropped: false,
         last_open_error: None,
     };
@@ -201,7 +216,7 @@ fn supervise(sink: &PacketSink, stop: &AtomicBool, open: &mut dyn FnMut() -> Res
                 tracing::info!(
                     source = ?sink.source,
                     backend = live.describe(),
-                    resumed = recovery.dropped,
+                    resumed = recovery.failures > 0,
                     "meeting capture source started"
                 );
                 recovery.last_open_error = None;
@@ -243,10 +258,12 @@ fn run_source(
     Ok(())
 }
 
-/// Converts any device rate to 16 kHz so a reopened device never changes a track's format.
+/// One stream's conversion to 16 kHz, so a reopened device never changes a track's format; each new stream makes its own.
 pub(crate) struct To16k {
     pub(super) rate: u32,
     resampler: StreamingResampler,
+    /// Whether the stream's first packet went to the track writer.
+    started: bool,
 }
 
 impl To16k {
@@ -254,6 +271,7 @@ impl To16k {
         Ok(Self {
             rate,
             resampler: StreamingResampler::new(rate).map_err(Error::Internal)?,
+            started: false,
         })
     }
 
@@ -308,13 +326,11 @@ impl MicrophoneSource {
                 return;
             }
         };
-        if input.sample_rate != self.resample.rate {
-            match To16k::new(input.sample_rate) {
-                Ok(resample) => self.resample = resample,
-                Err(error) => {
-                    tracing::warn!(%error, "could not switch the meeting microphone; keeping it");
-                    return;
-                }
+        match To16k::new(input.sample_rate) {
+            Ok(resample) => self.resample = resample,
+            Err(error) => {
+                tracing::warn!(%error, "could not switch the meeting microphone; keeping it");
+                return;
             }
         }
         tracing::info!(
@@ -333,7 +349,7 @@ impl LiveSource for MicrophoneSource {
         match self.input.recv_timeout(POLL_INTERVAL) {
             AudioInputEvent::Chunk { samples } => {
                 self.last_audio = Instant::now();
-                sink.send(SAMPLE_RATE, self.resample.push(&samples), None);
+                sink.send(&mut self.resample, &samples, None);
                 Ok(())
             }
             AudioInputEvent::Timeout if self.last_audio.elapsed() > STALL_TIMEOUT => {
@@ -365,7 +381,7 @@ mod tests {
             if self.fails {
                 return Err("stopped delivering audio".into());
             }
-            sink.send(SAMPLE_RATE, vec![0.5], None);
+            sink.send(&mut To16k::new(SAMPLE_RATE).unwrap(), &[0.5], None);
             thread::sleep(POLL_INTERVAL);
             Ok(())
         }

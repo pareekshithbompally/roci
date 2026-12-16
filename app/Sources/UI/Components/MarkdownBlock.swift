@@ -82,12 +82,14 @@ public enum MarkdownBlock: Hashable, Sendable {
                 blocks.append(
                     language.lowercased() == "math" || language.lowercased() == "latex"
                         ? .math(body) : .code(language: language.isEmpty ? nil : language, code: body))
-            } else if let opener = ["$$", "\\["].first(where: { trimmed.hasPrefix($0) }) {
+            } else if let closer = formulaCloser(of: trimmed) {
                 endParagraph()
-                let closer = opener == "$$" ? "$$" : "\\]"
                 var body = String(trimmed.dropFirst(2))
-                if body.hasSuffix(closer), body.count >= 2 {
-                    body = String(body.dropLast(2))
+                if let end = body.range(of: closer) {
+                    // Words after it on its line are the next paragraph's.
+                    let rest = String(body[end.upperBound...])
+                    if !rest.allSatisfy(\.isWhitespace) { lines = [rest] + lines }
+                    body = String(body[..<end.lowerBound])
                 } else {
                     while let next = lines.popFirst() {
                         let line = next.trimmingCharacters(in: .whitespaces)
@@ -160,6 +162,12 @@ public enum MarkdownBlock: Hashable, Sendable {
         }
         endParagraph()
         return blocks
+    }
+
+    /// What ends the display formula `line` opens; nil when it opens none.
+    static func formulaCloser(of line: String) -> String? {
+        if line.hasPrefix("$$") { return "$$" }
+        return line.hasPrefix("\\[") ? "\\]" : nil
     }
 
     private static func headingLevel(_ line: String) -> Int? {

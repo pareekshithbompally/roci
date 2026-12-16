@@ -87,7 +87,7 @@ pub enum LanguagesUse {
     Detects,
     /// It tells the chosen ones apart, and needs at least one.
     Needs,
-    /// It runs in one: the first chosen one it takes.
+    /// It runs in one: the first chosen (Apple Speech skips those it can't do).
     First,
 }
 
@@ -139,8 +139,11 @@ pub enum PersonalizationChange {
     },
     DeleteTerm(String),
     SetRecognitionBoost(RecognitionBoost),
-    /// Every language spoken, in the order chosen; none: the speech model's own rule.
-    SetSpokenLanguages(Vec<String>),
+    /// Adds a language after the others spoken, or removes it.
+    SetLanguageSpoken {
+        code: String,
+        spoken: bool,
+    },
     SetSpeechScript(SpeechScript),
     Tune {
         model: String,
@@ -319,6 +322,18 @@ fn list_languages(offered: &[String], spoken: &[String]) -> Vec<LanguageView> {
         if !languages.iter().any(|listed| listed.code == language.code) {
             languages.push(language);
         }
+    }
+    languages
+}
+
+/// `spoken` with `code` added last or removed; the others keep the region they were saved with, however a model spells them.
+fn change_spoken(spoken: &[String], code: String, on: bool) -> Vec<String> {
+    let saved = find_language_hint(spoken, &code);
+    let mut languages = spoken.to_vec();
+    match saved {
+        None if on => languages.push(code),
+        Some(saved) if !on => languages.retain(|language| *language != saved),
+        _ => {}
     }
     languages
 }
@@ -517,8 +532,11 @@ fn make_patches(saved: &Personalization, change: PersonalizationChange) -> Resul
             vec![Patch::set_at(key, &["vocabulary"], kept)]
         }
         C::SetRecognitionBoost(boost) => vec![Patch::set_at(key, &["recognitionBoost"], boost)],
-        C::SetSpokenLanguages(languages) if languages.is_empty() => vec![Patch::remove_at(key, &["spokenLanguage"])],
-        C::SetSpokenLanguages(languages) => vec![Patch::set_at(key, &["spokenLanguage"], languages)],
+        C::SetLanguageSpoken { code, spoken } => vec![Patch::set_at(
+            key,
+            &["spokenLanguage"],
+            change_spoken(&saved.spoken_languages, code, spoken),
+        )],
         C::SetSpeechScript(script) => vec![Patch::set_at(key, &["speechScript"], script)],
         C::Tune { model, change } => {
             let own = ModelTuning::read(saved.model_tuning.get(&model));
@@ -750,6 +768,14 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_language_is_added_last_and_removed_by_any_models_spelling() {
+        let spoken = ["en-IN".to_string()];
+        let both = change_spoken(&spoken, "te".into(), true);
+        assert_eq!(both, ["en-IN", "te"]);
+        assert_eq!(change_spoken(&both, "en".into(), false), ["te"]);
+    }
+
     // T3: each change patches only its own path of `personalization`, so the rest of it (and fields the app doesn't
     // know) is kept.
     #[test]
@@ -799,8 +825,13 @@ mod tests {
             ),
             (C::DeleteTerm("Roci".into()), "vocabulary"),
             (C::SetRecognitionBoost(RecognitionBoost::Strong), "recognitionBoost"),
-            (C::SetSpokenLanguages(Vec::new()), "spokenLanguage"),
-            (C::SetSpokenLanguages(vec!["hi".into(), "te".into()]), "spokenLanguage"),
+            (
+                C::SetLanguageSpoken {
+                    code: "hi".into(),
+                    spoken: true,
+                },
+                "spokenLanguage",
+            ),
             (C::SetSpeechScript(SpeechScript::Native), "speechScript"),
             (
                 C::Tune {

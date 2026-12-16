@@ -182,8 +182,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   | Not summarized (`transcribed`) | `doc.text` | secondary | none | Not summarized |
   | Ready | the kind's own (`waveform`) | secondary | none | — |
   | Failed | `exclamationmark.triangle` | `Palette.failure` | none | Couldn't record / transcribe / summarize |
-- **Settings:** in the main window. The sidebar swaps to Back to App (Esc) and the panes in their groups (AI, Data,
-  App) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
+- **Settings:** in the main window. The sidebar swaps to Back to App (Esc) and the panes in their groups (App,
+  AI, Data, then About on its own) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer).
 - **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, never at the bottom, so what scrolls under a page's dock shows through its glass; nothing at rest is faded. The system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14).

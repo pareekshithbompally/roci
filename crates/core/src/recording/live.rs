@@ -341,11 +341,15 @@ impl LiveChunker {
         }
         let Some(source) = slot.as_mut() else { return };
         let gap = source.gap_before(packet.arrival_us / 1_000);
-        let mut chunks = if gap > 0 {
-            source.feed(&vec![0.0; gap])
-        } else {
-            Vec::new()
-        };
+        // A long quiet goes in a second at a time: the cutters shift their buffer with every piece they take.
+        let silence = [0.0; SAMPLE_RATE as usize];
+        let mut chunks = Vec::new();
+        let mut left = gap;
+        while left > 0 {
+            let piece = left.min(silence.len());
+            chunks.extend(source.feed(&silence[..piece]));
+            left -= piece;
+        }
         let resampled = source.resampler.push(&packet.samples);
         if let Some(envelope) = ENVELOPE.lock().as_mut() {
             envelope.push(packet.source, source.ms(source.fed), &resampled, SAMPLE_RATE);

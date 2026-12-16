@@ -351,8 +351,7 @@ struct PromptModel {
 }
 
 impl Backend {
-    /// The one place a chat's system prompt is built, for the reply and for View System Prompt: what the user set in
-    /// Personalization and Default Models, their memories, and the tools this model is sent.
+    /// The one place a chat's system prompt is built, for the reply and for Full System Prompt.
     async fn build_reply_prompt(
         &self,
         settings: &SettingValues,
@@ -388,8 +387,7 @@ impl Backend {
         })
     }
 
-    /// Settings › Personalization › Full System Prompt: what a new chat's model is sent with every message (a text
-    /// model's while none is chosen).
+    /// Personalization › Full System Prompt: what a new chat's model is sent (a text model's while none is chosen).
     pub async fn get_system_prompt_preview(&self) -> ApiResult<String> {
         let next = self.read_next_reply(None).await?;
         let model = match &next.model {

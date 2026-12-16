@@ -46,6 +46,12 @@ impl PartRule {
         }
     }
 
+    /// Audio whose language a model detects once per 30 s window (Whisper): parts fill that window and no more.
+    pub const DETECTED_LANGUAGE: Self = Self {
+        merge_gap_ms: PARAGRAPH_PAUSE_MS,
+        max_seconds: 30,
+    };
+
     /// Audio that may change language: cut at short pauses, so each part is mostly in one.
     pub const MIXED_LANGUAGES: Self = Self {
         merge_gap_ms: 500,
@@ -132,6 +138,8 @@ pub struct Transcribed {
 struct Chunk<'a> {
     samples: &'a [f32],
     start_second: f64,
+    /// The speech in it follows a long pause.
+    starts_paragraph: bool,
 }
 
 fn shift_segments(spans: &[TranscriptSegment], by: f64) -> Vec<TranscriptSegment> {
@@ -190,10 +198,13 @@ fn split_into_chunks<'a>(spans: &[SpeechSpan], samples: &'a [f32], rule: PartRul
             start = start.saturating_sub(pad).max(previous_end);
             end = (end + pad).min(next_start);
         }
+        // Measured between the speech itself, before a stub took some of the pause.
+        let paused = merged[index].0 as usize - previous_end >= PARAGRAPH_PAUSE_MS * RATE / 1000;
         for window in cut_windows(&samples[start..end], rule.max_samples()) {
             chunks.push(Chunk {
                 samples: &samples[start + window.start..start + window.end],
                 start_second: (start + window.start) as f64 / RATE as f64,
+                starts_paragraph: paused && window.start == 0,
             });
         }
     }
@@ -216,6 +227,7 @@ async fn find_speech_chunks<'a, R: SpeechRunner>(
                 vec![Chunk {
                     samples,
                     start_second: 0.0,
+                    starts_paragraph: false,
                 }]
             }
         }
@@ -227,6 +239,7 @@ async fn find_speech_chunks<'a, R: SpeechRunner>(
                 .map(|window| Chunk {
                     start_second: window.start as f64 / RATE as f64,
                     samples: &samples[window],
+                    starts_paragraph: false,
                 })
                 .collect()
         }
@@ -243,7 +256,7 @@ async fn transcribe_chunks<R: SpeechRunner>(
 ) -> Result<TranscriptResult> {
     let mut text = String::new();
     let mut spoken_parts = 0;
-    let mut previous_end = 0.0;
+    let mut starts_paragraph = false;
     let mut segments: Vec<TranscriptSegment> = Vec::new();
     let mut words: Vec<TranscriptSegment> = Vec::new();
     let mut engine_timed = false;
@@ -266,6 +279,8 @@ async fn transcribe_chunks<R: SpeechRunner>(
         };
         let seconds = chunk.samples.len() as f64 / RATE as f64;
         *audio_seconds += seconds;
+        // A part with no words passes its pause on to the next.
+        starts_paragraph |= chunk.starts_paragraph;
         let cleaned = clean_text(&result.text);
         if cleaned.is_empty() {
             continue;
@@ -279,15 +294,10 @@ async fn transcribe_chunks<R: SpeechRunner>(
         ));
         words.extend(shift_segments(&result.words, chunk.start_second));
         if !text.is_empty() {
-            let pause = chunk.start_second - previous_end;
-            text.push_str(if pause * 1_000.0 >= PARAGRAPH_PAUSE_MS as f64 {
-                "\n\n"
-            } else {
-                " "
-            });
+            text.push_str(if starts_paragraph { "\n\n" } else { " " });
         }
         text.push_str(&cleaned);
-        previous_end = chunk.start_second + seconds;
+        starts_paragraph = false;
         spoken_parts += 1;
     }
 

@@ -81,7 +81,7 @@ async fn chat_prints_only_the_answer_on_stdout() {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
     std::fs::write(
         data.path().join("models-dev.json"),
-        serde_json::json!({ "fetchedAt": now, "data": {} }).to_string(),
+        serde_json::json!({ "fetchedAt": now, "data": { "x": { "models": {} } } }).to_string(),
     )
     .unwrap();
 

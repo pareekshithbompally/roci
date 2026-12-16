@@ -13,16 +13,16 @@ struct SpokenLanguagesView: View {
         let others = languages.filter { !$0.spoken && matches($0) }
             .sorted { PersonalizationWords.language($0.code) < PersonalizationWords.language($1.code) }
         SettingsPage(String(localized: "Languages You Speak"), failure: model.saving.failure) {
-            if !spoken.isEmpty {
-                SettingsSection(
-                    String(localized: "You Speak"),
-                    footer: model.settings.speech.flatMap { PersonalizationWords.languages($0.languages, languages) }
-                ) {
-                    ForEach(spoken) { row($0) }
-                }
+            SettingsSection(
+                String(localized: "You Speak"),
+                footer: model.settings.speech.map { PersonalizationWords.languages($0.languages, languages) }
+            ) {
+                if spoken.isEmpty { SettingsRow(String(localized: "None chosen")) }
+                ForEach(spoken) { row($0) }
             }
             SearchField(String(localized: "Search Languages"), text: $query)
             SettingsSection(String(localized: "Other Languages")) {
+                if others.isEmpty { SettingsRow(String(localized: "No languages found")) }
                 ForEach(others) { row($0) }
             }
         }
@@ -33,7 +33,8 @@ struct SpokenLanguagesView: View {
         return SettingsRow(
             name, detail: language.supported ? nil : String(localized: "The chosen speech model can’t do this language")
         ) {
-            Toggle(name, isOn: .saving(language.spoken) { await model.speak(language.code, $0) }).settingsSwitch()
+            Toggle(name, isOn: .saving(language.spoken) { await model.change(.setLanguageSpoken(language.code, $0)) })
+                .settingsSwitch()
         }
     }
 

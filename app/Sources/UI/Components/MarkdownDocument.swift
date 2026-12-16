@@ -25,7 +25,7 @@ public struct MarkdownDocument: Equatable, Sendable {
             closedBlocks = []
         }
         let tail = markdown.dropFirst(closedSource.count)
-        if let boundary = Self.lastClosedBoundary(in: tail) {
+        if let boundary = Self.scan(tail).boundary {
             let closing = String(tail[..<boundary])
             closedBlocks += MarkdownBlock.parse(closing)
             closedSource += closing
@@ -38,7 +38,10 @@ public struct MarkdownDocument: Equatable, Sendable {
     static func arriving(_ text: String) -> String {
         let lineStart = text.lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
         if isBlockMarker(text[lineStart...]) { return String(text[..<lineStart]) }
-        guard !isInsideFence(text) else { return text }
+        if let open = scan(text[...]).open {
+            // Code shows as it arrives; a formula can't be drawn until it is whole.
+            return open.closer == "```" ? text : String(text[..<open.start])
+        }
         return heldTable(text, lineStart: lineStart) ?? text
     }
 
@@ -81,35 +84,38 @@ public struct MarkdownDocument: Equatable, Sendable {
         return ["[", "[ ", "[ ]", "[x", "[x]", "[X", "[X]"].contains(marker.dropFirst().drop { $0 == " " })
     }
 
-    /// Whether the text ends inside a code fence (its last line included, when it opens one).
-    static func isInsideFence(_ text: String) -> Bool {
-        let fences = text.split(separator: "\n", omittingEmptySubsequences: false)
-            .count { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }
-        return !fences.isMultiple(of: 2)
+    /// A code fence or display formula the text ends inside.
+    private struct OpenBlock {
+        let closer: String
+        let start: Substring.Index
     }
 
-    /// Where the last blank line outside a fence or formula ends, when more text follows it: everything before it is
-    /// closed.
-    private static func lastClosedBoundary(in text: Substring) -> Substring.Index? {
-        var open: String?
+    /// Where the last blank line outside a fence or formula ends, when more text follows it (everything before it is
+    /// closed), and the fence or formula the text ends in.
+    private static func scan(_ text: Substring) -> (boundary: Substring.Index?, open: OpenBlock?) {
+        var open: OpenBlock?
         var boundary: Substring.Index?
         var lineStart = text.startIndex
-        while let newline = text[lineStart...].firstIndex(of: "\n") {
-            let line = text[lineStart..<newline].trimmingCharacters(in: .whitespaces)
-            let next = text.index(after: newline)
-            if let fence = open {
-                if line.hasPrefix(fence) || (fence != "```" && line.hasSuffix(fence)) { open = nil }
-            } else if line.hasPrefix("```") {
-                open = "```"
-            } else if line.hasPrefix("$$"), !(line.count > 2 && line.hasSuffix("$$")) {
-                open = "$$"
-            } else if line.hasPrefix("\\["), !line.hasSuffix("\\]") {
-                open = "\\]"
+        while lineStart < text.endIndex {
+            let newline = text[lineStart...].firstIndex(of: "\n")
+            let line = text[lineStart..<(newline ?? text.endIndex)].trimmingCharacters(in: .whitespaces)
+            let next = newline.map { text.index(after: $0) } ?? text.endIndex
+            if let closer = open?.closer {
+                if line.hasPrefix(closer) || (closer != "```" && line.hasSuffix(closer)) { open = nil }
+            } else if let closer = closer(openedBy: line) {
+                open = OpenBlock(closer: closer, start: lineStart)
             } else if line.isEmpty, next < text.endIndex {
                 boundary = next
             }
             lineStart = next
         }
-        return boundary
+        return (boundary, open)
+    }
+
+    /// What ends the fence or formula `line` opens; nil when it opens none, or closes it itself.
+    private static func closer(openedBy line: String) -> String? {
+        if line.hasPrefix("```") { return "```" }
+        guard let closer = MarkdownBlock.formulaCloser(of: line) else { return nil }
+        return line.dropFirst(2).contains(closer) ? nil : closer
     }
 }

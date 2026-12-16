@@ -38,11 +38,19 @@ pub struct TrackGap {
 /// Written beside the tracks when capture ends, so recovery keeps their alignment.
 pub(super) const STATS_FILE: &str = "tracks.json";
 
+/// Where a track's first arrival is kept from its first packet on, so a crash keeps the tracks aligned.
+pub(super) fn origin_path(directory: &Path, file: &str) -> PathBuf {
+    directory.join(file).with_extension("origin")
+}
+
 /// How often each WAV header is rewritten, so a crash leaves tracks readable up to the last refresh.
 const HEADER_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 
 /// A source resuming after this much silence is padded; callback jitter and clock drift stay below it.
 const GAP_PAD_THRESHOLD_MS: u64 = 1_000;
+
+/// A stream that just opened did lose the time before it, so a gap this long is padded: one 20 ms frame.
+const RESUMED_GAP_PAD_THRESHOLD_MS: u64 = 20;
 
 /// Samples missing before `packet` by the capture clock, minus its own length; errs toward too little padding.
 fn count_missing_samples(track: &TrackManifest, packet: &AudioPacket) -> u64 {
@@ -53,7 +61,12 @@ fn count_missing_samples(track: &TrackManifest, packet: &AudioPacket) -> u64 {
     let expected_start = (u128::from(elapsed_us) * u128::from(packet.sample_rate) / 1_000_000)
         .saturating_sub(packet.samples.len() as u128) as u64;
     let missing = expected_start.saturating_sub(track.samples);
-    if missing * 1_000 >= GAP_PAD_THRESHOLD_MS * u64::from(packet.sample_rate) {
+    let threshold_ms = if packet.resumed {
+        RESUMED_GAP_PAD_THRESHOLD_MS
+    } else {
+        GAP_PAD_THRESHOLD_MS
+    };
+    if missing * 1_000 >= threshold_ms * u64::from(packet.sample_rate) {
         missing
     } else {
         0
@@ -74,6 +87,8 @@ pub(super) struct AudioPacket {
     pub(super) arrival_us: u64,
     pub(super) sample_rate: u32,
     pub(super) samples: Vec<f32>,
+    /// The first packet of a stream that just opened or replaced another.
+    pub(super) resumed: bool,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -152,7 +167,10 @@ pub(super) fn write_tracks(
             }
             track.samples += missing;
         }
-        track.first_arrival_us.get_or_insert(packet.arrival_us);
+        if track.first_arrival_us.is_none() {
+            fs::write(origin_path(directory, file_name), packet.arrival_us.to_string())?;
+            track.first_arrival_us = Some(packet.arrival_us);
+        }
         track.samples += packet.samples.len() as u64;
         for &sample in &packet.samples {
             writer.write_sample(sample).map_err(wav_error)?;
@@ -239,6 +257,7 @@ mod tests {
             arrival_us: arrival_ms * 1_000,
             sample_rate: SAMPLE_RATE,
             samples: vec![0.25; samples],
+            resumed: false,
         }
     }
 
@@ -252,6 +271,9 @@ mod tests {
         // One second of audio held, the next 100 ms packet arrives 300 ms late.
         let late = packet_at(MeetingSource::Microphone, 1_500, 1_600);
         assert_eq!(count_missing_samples(&track, &late), 0);
+        // The same 300 ms before a stream that just replaced another was really lost.
+        let resumed = AudioPacket { resumed: true, ..late };
+        assert_eq!(count_missing_samples(&track, &resumed), 4_800);
     }
 
     #[test]

@@ -80,6 +80,7 @@ import Testing
             ("Intro\n\n1. ", "Intro\n\n"), ("1. One\n2. ", "1. One\n"), ("1. One\n2", "1. One\n"),
             ("Next\n- ", "Next\n"), ("Next\n## ", "Next\n"), ("Code:\n```sw", "Code:\n"), ("Code:\n``", "Code:\n"),
             ("Next\n--", "Next\n"), ("Next\n***", "Next\n"), ("Next\n- [ ]", "Next\n"),
+            ("So:\n$$\n\\frac{a}{", "So:\n"), ("$$x$$\nthen", "$$x$$\nthen"),
         ]
         for (streamed, shown) in cases {
             #expect(MarkdownDocument.arriving(streamed) == shown, "\(streamed)")
@@ -124,6 +125,8 @@ import Testing
             ("<https://e.com>", "<a>https://e.com</a>"), ("one<br>two", "one<br>two"),
             ("cite [1] and [2, 3]", "cite [1] and [2, 3]"), ("[note](not an address)", "[note](not an address)"),
             ("\\*no\\*", "*no*"), ("a &amp; b", "a & b"), ("AT&T", "AT&T"),
+            ("[app](file:///Applications/X.app)", "app"), ("react@18.2.0", "react@18.2.0"),
+            ("请看https://e.com，谢谢", "请看<a>https://e.com</a>，谢谢"), ("$20–$30", "$20–$30"),
         ]
         for (source, drawn) in cases { #expect(written(source) == drawn, "\(source)") }
     }
@@ -136,6 +139,8 @@ import Testing
             "The sum $x_{i}$ and \\(a^*\\) differ, at $5 and $10", "Set $HOME first, then snake_case and 2 * 3",
             "**Area $x^2$ here** and ~~gone~~ at https://e.com/_foo now", "``a `tick` in`` and ***both*** \\*no\\*",
             "An ![img](http://x/y.png) and AT&T &amp; co", "Open <https://e.com> or **[the *site*](https://e.com)**",
+            "Set $HOME first, then edit {name} in the config", "cite [1](https://e.com) or [2, 3], [x] too",
+            "请注意**关键点**是，参见[文档](https://e.com)", "It costs $20–$30 today",
         ]
         for reply in replies {
             let whole = InlineMarkdown(reply).shown
@@ -175,6 +180,10 @@ import Testing
 
     @Test func displayMathParses() {
         #expect(MarkdownBlock.parse("$$E = mc^2$$") == [.math("E = mc^2")])
+        #expect(
+            MarkdownBlock.parse("$$x$$ where x is one\n\nEnd") == [
+                .math("x"), .paragraph("where x is one"), .paragraph("End"),
+            ])
         #expect(MarkdownBlock.parse("\\[\n\\frac{a}{b}\n\\]") == [.math("\\frac{a}{b}")])
         #expect(MarkdownBlock.parse("```math\nx^2\n```") == [.math("x^2")])
     }

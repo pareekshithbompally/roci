@@ -131,7 +131,7 @@ extension ResultList where Trailing == EmptyView {
 }
 
 /// A row for the previews.
-private struct PreviewResult: ResultItem {
+struct PreviewResult: ResultItem {
     let id: String
     let title: String
     let systemImage: String

@@ -96,7 +96,7 @@ Every surface that loads has the same states. The kit's container owns them; a s
 | Content | The content; one crossfade from the placeholders | Data arrived |
 | Refreshing | The content stays; values change in place, with no placeholder and no animation | A reload of a screen already shown |
 | Loading more | The content and a short tail of placeholder rows under it (one row or a few) | Paging |
-| Empty / no match | The screen's empty note (`EmptyState`, `ListNote`) | No data |
+| Empty / no match | The screen's empty note (`EmptyState`, `ListNote`); an editable Settings table shows its headers and + − | No data |
 | Failed | `FailureNote` above what loaded | A load failed; never a placeholder left showing |
 | Long work, seconds to minutes | A `Notice` with progress words ("Transcribing 3 of 12") and its spinner | Work Rust runs (transcription, summaries) |
 
