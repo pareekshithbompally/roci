@@ -1,12 +1,11 @@
-//! The custom vocabulary as speech recognition reads it (Settings › Personalization › Vocabulary): Parakeet biases its
-//! transcript toward the terms, Whisper reads them as its context prompt, and every model's transcript has its "sounds
-//! like" spellings written as their terms. The app sets it at launch and on every change; each run reads it as it
-//! starts, so a change applies from the next one.
+//! The custom vocabulary: how each engine is given the terms, and the "sounds like" spellings written as their terms in every engine's text.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use parking_lot::Mutex;
 use transcribe_cpp::{Feature, Model, RunOptions, Transcript};
+
+use super::types::TranscriptResult;
 
 /// Most terms one run is biased toward, first in list order.
 const MAX_BIASED_TERMS: usize = 64;
@@ -51,6 +50,14 @@ pub fn apply_vocabulary(entries: Vec<VocabularyEntry>, boost: RecognitionBoost) 
     BOOST.store(to_index(boost), Ordering::Relaxed);
 }
 
+/// Most characters of terms a provider's transcription prompt carries (Whisper's holds 223 tokens).
+const CLOUD_PROMPT_CHARS: usize = 500;
+
+/// The terms as a provider's transcription prompt, comma-separated; None while the list is empty.
+pub fn build_cloud_prompt() -> Option<String> {
+    build_prompt(&SAVED.lock(), CLOUD_PROMPT_CHARS)
+}
+
 /// How a loaded model takes the vocabulary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VocabularySlot {
@@ -73,14 +80,10 @@ impl VocabularySlot {
         find_prompt_chars(&architecture).map_or(Self::None, Self::Prompt)
     }
 
-    /// `options` with the saved vocabulary added; none while the boost is Off. Streams take only the bias: a prompt is for
-    /// whole-clip runs.
-    pub fn add_vocabulary(self, options: RunOptions, stream: bool) -> RunOptions {
-        if read_boost() == RecognitionBoost::Off {
-            return options;
-        }
+    /// `options` with the saved vocabulary added (a bias only while the boost is on).
+    pub fn add_vocabulary(self, options: RunOptions) -> RunOptions {
         match self {
-            Self::Bias => match read_transcription_bias() {
+            Self::Bias if read_boost() != RecognitionBoost::Off => match read_transcription_bias() {
                 Some((terms, strength)) => RunOptions {
                     vocabulary: terms,
                     vocabulary_boost: Some(strength),
@@ -88,7 +91,7 @@ impl VocabularySlot {
                 },
                 None => options,
             },
-            Self::Prompt(max_chars) if !stream => RunOptions {
+            Self::Prompt(max_chars) => RunOptions {
                 prompt: build_prompt(&SAVED.lock(), max_chars),
                 ..options
             },
@@ -112,29 +115,22 @@ fn build_bias(entries: &[VocabularyEntry], boost: RecognitionBoost) -> Option<(V
     (!entries.is_empty()).then(|| (entries.iter().map(|entry| entry.term.clone()).collect(), to_nats(boost)))
 }
 
-/// `transcript` with its "sounds like" spellings written as their terms: its text and segments, and its words where a
-/// spelling is one word. Left as heard while the boost is Off.
-pub fn respell_transcript(transcript: &mut Transcript) {
+/// `result` with its "sounds like" spellings written as their terms: its text, segments and words.
+pub(super) fn respell_result(mut result: TranscriptResult) -> TranscriptResult {
     let entries = SAVED.lock().clone();
-    if read_boost() == RecognitionBoost::Off || entries.iter().all(|entry| entry.sounds_like.is_empty()) {
-        return;
+    if entries.iter().all(|entry| entry.sounds_like.is_empty()) {
+        return result;
     }
-    transcript.text = respell_with_entries(&transcript.text, &entries);
-    for segment in &mut transcript.segments {
-        segment.text = respell_with_entries(&segment.text, &entries);
+    result.text = respell_with_entries(&result.text, &entries);
+    for span in result.segments.iter_mut().chain(&mut result.words) {
+        span.text = respell_with_entries(&span.text, &entries);
     }
-    for word in &mut transcript.words {
-        word.text = respell_with_entries(&word.text, &entries);
-    }
+    result
 }
 
-/// `text` with its "sounds like" spellings written as their terms; left as heard while the boost is Off.
-pub fn respell_text(text: String) -> String {
-    let entries = SAVED.lock();
-    if read_boost() == RecognitionBoost::Off {
-        return text;
-    }
-    respell_with_entries(&text, &entries)
+/// `text` with its "sounds like" spellings written as their terms.
+pub(super) fn respell_text(text: &str) -> String {
+    respell_with_entries(text, &SAVED.lock())
 }
 
 /// Each spelling in `text` written as its term: whole words only, ASCII case ignored, longer spellings first.
@@ -163,9 +159,15 @@ fn respell_with_entries(text: &str, entries: &[VocabularyEntry]) -> String {
         }
         out.push(next);
         rest = &rest[next.len_utf8()..];
-        word_before = next.is_alphanumeric();
+        word_before = is_word_character(next);
     }
     out
+}
+
+/// Whether `character` is inside a word: Indic vowel signs and viramas are, though not all count as letters.
+fn is_word_character(character: char) -> bool {
+    let is_indic_sign = matches!(character, '\u{0900}'..='\u{0DFF}') && !matches!(character, '।' | '॥' | '॰');
+    character.is_alphanumeric() || is_indic_sign
 }
 
 /// The first spelling `rest` starts with as a whole word: its length in bytes and its term.
@@ -175,7 +177,7 @@ fn find_spelling_at<'a>(rest: &str, spellings: &[(&str, &'a str)]) -> Option<(us
         let ends_word = rest[spelling.len()..]
             .chars()
             .next()
-            .is_none_or(|after| !after.is_alphanumeric());
+            .is_none_or(|after| !is_word_character(after));
         (head.eq_ignore_ascii_case(spelling) && ends_word).then_some((spelling.len(), term))
     })
 }
@@ -240,21 +242,18 @@ fn normalize_spoken(text: &str) -> String {
         .join(" ")
 }
 
+/// Whether `text` only reads a prompt of two or more terms back.
+pub(super) fn is_prompt_echo(text: &str, prompt: &str) -> bool {
+    let is_separator = |character: char| matches!(character, ',' | ';' | '\n');
+    let normalize = |text: &str| normalize_spoken(&text.replace(is_separator, " "));
+    let terms = prompt.split(is_separator).filter(|term| !term.trim().is_empty());
+    terms.count() >= 2 && normalize(text) == normalize(prompt)
+}
+
 /// Removes segments that only read the prompt's term list back (a decoder given silence and a list of two or more terms
 /// may echo it), with their words; speech that merely contains a term is kept.
 pub fn drop_prompt_echo(transcript: &mut Transcript, prompt: &str) {
-    let is_separator = |character: char| matches!(character, ',' | ';' | '\n');
-    if prompt
-        .split(is_separator)
-        .filter(|hint| !hint.trim().is_empty())
-        .count()
-        < 2
-    {
-        return;
-    }
-    let normalize = |text: &str| normalize_spoken(&text.replace(is_separator, " "));
-    let prompt = normalize(prompt);
-    let echoes = |text: &str| normalize(text) == prompt;
+    let echoes = |text: &str| is_prompt_echo(text, prompt);
     if transcript.segments.is_empty() {
         if echoes(&transcript.text) {
             transcript.text.clear();
@@ -368,6 +367,12 @@ mod tests {
         );
         assert_eq!(respell_with_entries("", &list), "");
         assert_eq!(respell_with_entries("café cube", &list), "café Kubernetes");
+        let hindi = [entry("Kam", &["कम"])];
+        assert_eq!(
+            respell_with_entries("कम। कम्प", &hindi),
+            "Kam। कम्प",
+            "a virama continues the word"
+        );
     }
 
     #[test]

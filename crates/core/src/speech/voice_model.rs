@@ -59,7 +59,7 @@ mod tests {
             assert!(pcm.len() > rate as usize, "{dir}: under a second of audio");
             let pcm = resample(&pcm, rate, SAMPLE_RATE).unwrap();
             let heard: String = stt
-                .transcribe("parakeet-unified-en", &parakeet, &pcm, "en")
+                .transcribe("parakeet-unified-en", &parakeet, &pcm, &SpeechLanguage::told("en"))
                 .unwrap()
                 .segments
                 .into_iter()

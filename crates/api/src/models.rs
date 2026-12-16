@@ -7,18 +7,20 @@ use roci_ai::tools::generate_audio::RenderedSpeech;
 use roci_core::library::assets::SPEECH_KIND;
 use roci_core::library::gallery::AudioFacts;
 use roci_core::library::{NewFile, save_file};
+use roci_core::models::ModelId;
 use roci_core::models::catalog::{self, Kind};
 use roci_core::models::read_model_directory;
 use roci_core::models::registry::SettingValues;
 use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
 use roci_core::models::status::ModelStatus;
 use roci_core::models::usage::{self, SessionUsageRow, UsageQuery, UsageSummary};
-use roci_core::models::{LANGUAGE, ModelId};
 use roci_core::settings::default_models::{ReadAloud, ReadAloudEngine, read_read_aloud};
 use roci_core::settings::patch::Patch;
+use roci_core::settings::personalization::read_personalization;
 use roci_core::settings::{SettingKey, read_settings, update_settings};
 use roci_core::speech::{self, VoiceOption, WAV_MEDIA_TYPE, WordTimer, measure_wav_seconds};
-use roci_core::transcription::catalog::{read_speech_selection, read_spoken_language};
+use roci_core::transcription::catalog::read_speech_selection;
+use roci_core::transcription::language::choose_on_device_language;
 use serde::Serialize;
 
 use crate::{ApiResult, Backend};
@@ -274,11 +276,16 @@ impl Backend {
         settings: &SettingValues,
     ) -> ApiResult<(ReadAloud, Option<WordTimer>)> {
         let mut read_aloud = read_read_aloud(settings);
-        let model = self.find_word_timing_model(settings).await?;
-        read_aloud.word_timings.available = model.is_some();
-        let timer = model.filter(|_| read_aloud.word_timings.on).map(|model| {
+        let saved = read_personalization(settings);
+        // A model that can't run until the user says what they speak times nothing yet.
+        let timing = self.find_word_timing_model(settings).await?.and_then(|model| {
+            let local = catalog::find_model(model.as_str()).ok()?;
+            let told = choose_on_device_language(local, &saved.spoken_languages, saved.read_speech_script()).ok()?;
+            Some((model, told))
+        });
+        read_aloud.word_timings.available = timing.is_some();
+        let timer = timing.filter(|_| read_aloud.word_timings.on).map(|(model, language)| {
             let paths = Arc::new(self.store().paths().clone());
-            let language = read_spoken_language(settings, LANGUAGE);
             WordTimer::new(self.inner.transcription.clone(), paths, model, language)
         });
         Ok((read_aloud, timer))

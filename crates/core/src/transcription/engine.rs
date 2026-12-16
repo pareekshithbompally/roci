@@ -8,13 +8,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use transcribe_cpp::{DeviceType, Model, RunOptions, Session, SessionOptions};
+use transcribe_cpp::{DeviceType, Feature, Itn, Model, RunOptions, Session, SessionOptions};
 
 use super::audio::{self, read_wav};
-use super::vocabulary::{VocabularySlot, drop_prompt_echo, respell_transcript};
+use super::language::SpeechLanguage;
+use super::vocabulary::{VocabularySlot, drop_prompt_echo};
 use crate::models::catalog;
 use crate::models::gpu::{self, Priority};
 use crate::models::readings::log_memory;
+use crate::settings::personalization::SpeechScript;
 use crate::{Error, Result};
 
 /// The engine's input: 16 kHz mono (the pipeline sends 16-bit PCM WAV at this rate).
@@ -49,46 +51,33 @@ pub(super) struct Loaded {
     max_samples: usize,
     /// The model can transcribe audio while it's still arriving.
     pub(super) streams: bool,
-    /// The language codes the model takes (`en`, or locales like `en-US`); empty = any.
-    languages: Vec<String>,
-    /// The model can tell the language itself, so it runs untold when it doesn't take the user's.
-    detects_language: bool,
+    /// The model can pick the language among a few it is given; others detect among all they know.
+    detects_among: bool,
     /// How runs take the custom vocabulary.
     vocabulary: VocabularySlot,
 }
 
 impl Loaded {
-    /// Run options in the model's own spelling of `language`, with the custom vocabulary as of now (a stream takes only
-    /// Parakeet's bias, a whole-clip run the context prompt too); refused when the model neither takes it nor detects one.
-    pub(super) fn build_run_options(&self, language: &str, stream: bool) -> Result<RunOptions> {
-        let hint = find_language_hint(&self.languages, language);
-        if hint.is_none() && !self.detects_language {
-            return Err(Error::InvalidInput(format!(
-                "this model doesn't transcribe {language}: choose its language"
-            )));
-        }
-        Ok(self.vocabulary.add_vocabulary(
-            RunOptions {
-                language: hint,
-                ..RunOptions::default()
+    /// Run options for `language` (spelled as the model lists it), with the vocabulary as of now; no engine takes terms in a stream.
+    pub(super) fn build_run_options(&self, language: &SpeechLanguage, stream: bool) -> RunOptions {
+        let options = RunOptions {
+            language: language.language.clone(),
+            candidate_languages: if self.detects_among {
+                language.candidates.clone()
+            } else {
+                Vec::new()
             },
-            stream,
-        ))
+            itn: match language.script {
+                SpeechScript::Mixed => Itn::On,
+                SpeechScript::Native => Itn::Default,
+            },
+            ..RunOptions::default()
+        };
+        if stream {
+            return options;
+        }
+        self.vocabulary.add_vocabulary(options)
     }
-}
-
-/// `language` as the model advertises it (itself, else its base language or that language's first locale: `en-IN` →
-/// `en` or `en-US`); None when it takes neither.
-fn find_language_hint(advertised: &[String], language: &str) -> Option<String> {
-    if advertised.is_empty() || advertised.iter().any(|l| l == language) {
-        return Some(language.to_string());
-    }
-    let base = language.split('-').next().unwrap_or(language);
-    let prefix = format!("{base}-");
-    advertised
-        .iter()
-        .find(|l| *l == base || l.starts_with(&prefix))
-        .cloned()
 }
 
 #[derive(Default)]
@@ -159,20 +148,25 @@ impl Engine {
     /// Transcribes 16 kHz mono samples with the model at `path`, holding the engine and the GPU one window at a time, so a
     /// meeting's live chunks get in between the windows of a long file (always engine, then GPU: dictation holds both that
     /// way). Mac: memory is the system's to manage (no per-app limit), so the model just loads.
-    pub(crate) fn transcribe(&self, id: &'static str, path: &Path, pcm: &[f32], language: &str) -> Result<Timed> {
+    pub(crate) fn transcribe(
+        &self,
+        id: &'static str,
+        path: &Path,
+        pcm: &[f32],
+        language: &SpeechLanguage,
+    ) -> Result<Timed> {
         let max_samples = self.with_loaded(id, path, |loaded| Ok(loaded.max_samples))?;
         let mut out = Timed::default();
         for window in cut_windows(pcm, max_samples) {
             let span = (to_seconds(window.start), to_seconds(window.end));
             let transcript = self.with_loaded(id, path, |loaded| {
-                let options = loaded.build_run_options(language, false)?;
+                let options = loaded.build_run_options(language, false);
                 let mut transcript =
                     gpu::run_in_turn(Priority::Realtime, || loaded.session.run(&pcm[window], &options))
                         .map_err(to_engine_error)?;
                 if let Some(prompt) = &options.prompt {
                     drop_prompt_echo(&mut transcript, prompt);
                 }
-                respell_transcript(&mut transcript);
                 Ok(transcript)
             })?;
             let heard = to_timed(transcript, span);
@@ -213,6 +207,7 @@ fn load_model(id: &'static str, path: &Path) -> Result<Loaded> {
     };
     let session = model.session_with(&session_options).map_err(to_engine_error)?;
     let vocabulary = VocabularySlot::of_model(&model);
+    let detects_among = model.supports(Feature::CandidateLanguages);
     tracing::info!("loaded {id} on {} (max {max_ms} ms per run)", model.backend());
     log_memory(&format!("loaded {id}"));
     Ok(Loaded {
@@ -220,8 +215,7 @@ fn load_model(id: &'static str, path: &Path) -> Result<Loaded> {
         session,
         max_samples: max_ms * SAMPLE_RATE / 1000,
         streams: capabilities.supports_streaming,
-        languages: capabilities.languages,
-        detects_language: capabilities.supports_language_detect,
+        detects_among,
         vocabulary,
     })
 }
@@ -288,7 +282,7 @@ fn to_timed(transcript: transcribe_cpp::Transcript, (start, end): (f64, f64)) ->
     clippy::single_range_in_vec_init,
     reason = "a list of windows that may hold just one"
 )]
-fn cut_windows(pcm: &[f32], max: usize) -> Vec<Range<usize>> {
+pub(super) fn cut_windows(pcm: &[f32], max: usize) -> Vec<Range<usize>> {
     if max == 0 || pcm.len() <= max {
         return vec![0..pcm.len()];
     }
@@ -344,20 +338,6 @@ mod tests {
     }
 
     #[test]
-    fn language_in_the_models_spelling() {
-        let locales = vec!["de-DE".to_string(), "en-US".to_string()];
-        assert_eq!(find_language_hint(&locales, "en"), Some("en-US".into()));
-        assert_eq!(find_language_hint(&["en".to_string()], "en"), Some("en".into()));
-        assert_eq!(find_language_hint(&[], "en"), Some("en".into()));
-        assert_eq!(find_language_hint(&locales, "en-IN"), Some("en-US".into()));
-        assert_eq!(
-            find_language_hint(&["en".to_string(), "hi".to_string()], "hi-IN"),
-            Some("hi".into())
-        );
-        assert_eq!(find_language_hint(&locales, "ja"), None);
-    }
-
-    #[test]
     fn a_trained_clip_length_lowers_the_run_limit() {
         assert_eq!(find_run_limit_ms(400_000, Some(30_000)), 30_000);
         assert_eq!(find_run_limit_ms(0, Some(30_000)), 30_000);
@@ -393,7 +373,9 @@ mod tests {
         let pcm = decode_wav(&std::fs::read(std::env::var("ROCI_STT_WAV").unwrap()).unwrap()).unwrap();
         let id = catalog::find_model(&std::env::var("ROCI_STT_ID").unwrap()).unwrap().id;
         let path = std::env::var("ROCI_STT_GGUF").unwrap();
-        let heard = Engine::default().transcribe(id, Path::new(&path), &pcm, "en").unwrap();
+        let heard = Engine::default()
+            .transcribe(id, Path::new(&path), &pcm, &SpeechLanguage::told("en"))
+            .unwrap();
         println!("{heard:?}");
         assert!(!heard.segments.is_empty());
     }

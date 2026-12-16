@@ -1,5 +1,5 @@
 //! Settings › Personalization: who the user is, how answers read, the prompt templates, saved prompts, memory's switch,
-//! the vocabulary (validated, and pushed to speech recognition), the spoken language, and Model Tuning (resolved and
+//! the vocabulary (validated, and pushed to speech recognition), the languages spoken, and Model Tuning (resolved and
 //! sent to the on-device engine). Every change patches one path of `personalization`; the rest of it is kept.
 
 use std::collections::HashMap;
@@ -12,10 +12,12 @@ use roci_ai::prompts::personalization::{
     MemoryLine, PromptPersonalization, PromptTemplateId, PromptTemplates, ResponseFormat, ResponseLength,
     ResponsePreferences, ResponseTone, UserProfile,
 };
+use roci_ai::providers::audio::takes_terms;
 use roci_core::events::Event;
-use roci_core::models::catalog::{Kind, MODELS};
+use roci_core::models::catalog::{Kind, LocalModel, MODELS, TermsUse, find_model};
 use roci_core::models::registry::SavedModel;
 use roci_core::models::registry::defaults::is_apple_speech;
+use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::profile::read_profile;
 use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
 use roci_core::models::tuning::{
@@ -25,10 +27,12 @@ use roci_core::models::tuning::{
 use roci_core::settings::default_models::read_default_models;
 use roci_core::settings::patch::Patch;
 use roci_core::settings::personalization::{
-    Personalization, RecognitionBoost, SavedPrompt, VocabularyEntry, read_personalization,
+    Personalization, RecognitionBoost, SavedPrompt, SpeechScript, VocabularyEntry, read_personalization,
 };
 use roci_core::settings::{SettingKey, read_settings, update_settings};
 use roci_core::store::Store;
+use roci_core::transcription::catalog::HEX_PROVIDER;
+use roci_core::transcription::language::find_language_hint;
 
 use crate::{ApiResult, Backend};
 
@@ -58,12 +62,42 @@ pub struct PersonalizationView {
     pub memory_enabled: bool,
     pub vocabulary: Vec<VocabularyEntry>,
     pub recognition_boost: RecognitionBoost,
-    /// None: the device's language.
-    pub spoken_language: Option<String>,
-    /// The languages the chosen speech model takes (BCP 47); empty: it takes any (no picker).
-    pub spoken_languages: Vec<String>,
-    /// The chosen speech model's name, for the language note.
-    pub speech_model: Option<String>,
+    /// The languages the chosen speech model takes, then any the user speaks that it doesn't.
+    pub languages: Vec<LanguageView>,
+    /// What the chosen speech model does with these settings; None while none is chosen.
+    pub speech: Option<SpeechModelView>,
+}
+
+/// A language in Languages You Speak (BCP 47, as the speech model spells it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LanguageView {
+    pub code: String,
+    /// The user speaks it.
+    pub spoken: bool,
+    /// The chosen speech model takes it.
+    pub supported: bool,
+}
+
+/// How a speech model uses the languages the user speaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguagesUse {
+    /// It has one language, whatever is spoken.
+    Fixed,
+    /// It tells languages apart itself, even with none chosen.
+    Detects,
+    /// It tells the chosen ones apart, and needs at least one.
+    Needs,
+    /// It runs in one: the first chosen one it takes.
+    First,
+}
+
+/// What a speech model does with the languages, the script and the vocabulary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpeechModelView {
+    pub languages: LanguagesUse,
+    pub terms: TermsUse,
+    /// The script in use, for a model that writes both.
+    pub script: Option<SpeechScript>,
 }
 
 /// A prompt template: the text in use (the user's, or the default for the current responses), and whether it's edited.
@@ -105,7 +139,9 @@ pub enum PersonalizationChange {
     },
     DeleteTerm(String),
     SetRecognitionBoost(RecognitionBoost),
-    SetSpokenLanguage(Option<String>),
+    /// Every language spoken, in the order chosen; none: the speech model's own rule.
+    SetSpokenLanguages(Vec<String>),
+    SetSpeechScript(SpeechScript),
     Tune {
         model: String,
         change: TuningChange,
@@ -168,23 +204,43 @@ impl Backend {
     /// Settings › Personalization.
     pub async fn get_personalization(&self) -> ApiResult<PersonalizationView> {
         let settings = read_settings(self.store()).await?;
-        let mut view = make_view(&read_personalization(&settings));
-        // The languages come from the chosen speech model: Apple's on this device, or an on-device model's catalog.
-        match read_default_models(&settings).transcription {
-            Some(model) if is_apple_speech(Some(&model)) => {
-                let status = self.get_apple_speech_status().await.ok();
-                view.spoken_languages = status.map(|s| s.languages).unwrap_or_default();
-                view.speech_model = Some("Apple Speech".into());
-            }
-            Some(model) => {
-                if let Ok(local) = roci_core::models::catalog::find_model(&model.model) {
-                    view.spoken_languages = local.languages.iter().map(|l| (*l).to_string()).collect();
-                    view.speech_model = Some(local.name.to_string());
-                }
-            }
-            None => {}
+        let saved = read_personalization(&settings);
+        let mut view = make_view(&saved);
+        if let Some(model) = read_default_models(&settings).transcription {
+            let (offered, speech) = self.describe_speech_model(&model, saved.read_speech_script()).await;
+            view.languages = list_languages(&offered, &saved.spoken_languages);
+            view.speech = Some(speech);
         }
         Ok(view)
+    }
+
+    /// The languages `model` offers, and what it does with the languages, the script and the vocabulary.
+    async fn describe_speech_model(&self, model: &ModelRef, script: SpeechScript) -> (Vec<String>, SpeechModelView) {
+        let plain = |languages, terms| SpeechModelView {
+            languages,
+            terms,
+            script: None,
+        };
+        if is_apple_speech(Some(model)) {
+            let status = self.get_apple_speech_status().await.ok();
+            let offered = status.map(|s| s.languages).unwrap_or_default();
+            return (offered, plain(LanguagesUse::First, TermsUse::Corrected));
+        }
+        if model.provider == HEX_PROVIDER {
+            let hex = plain(LanguagesUse::First, TermsUse::Corrected);
+            return (list_common_languages(), hex);
+        }
+        if let Ok(local) = find_model(&model.model)
+            && model.provider == ON_DEVICE_PROVIDER
+        {
+            return (list_codes(local), describe_on_device_speech(local, script));
+        }
+        let terms = if takes_terms(model) {
+            TermsUse::Prompted
+        } else {
+            TermsUse::Corrected
+        };
+        (list_common_languages(), plain(LanguagesUse::Detects, terms))
     }
 
     /// Makes one change; a value the rules refuse comes back as its problem, and nothing is saved.
@@ -243,6 +299,49 @@ impl Backend {
     }
 }
 
+/// `offered` (a speech model's languages; none: unknown) with the `spoken` ones ticked, then the spoken ones it doesn't take.
+fn list_languages(offered: &[String], spoken: &[String]) -> Vec<LanguageView> {
+    let ticked: Vec<String> = spoken.iter().filter_map(|s| find_language_hint(offered, s)).collect();
+    let taken = offered.iter().map(|code| LanguageView {
+        code: code.clone(),
+        spoken: ticked.contains(code),
+        supported: true,
+    });
+    let refused = spoken
+        .iter()
+        .filter(|s| find_language_hint(offered, s).is_none())
+        .map(|code| LanguageView {
+            code: code.clone(),
+            spoken: true,
+            supported: offered.is_empty(),
+        });
+    taken.chain(refused).collect()
+}
+
+/// An on-device speech model's use of the settings, from the catalog.
+fn describe_on_device_speech(model: &LocalModel, script: SpeechScript) -> SpeechModelView {
+    SpeechModelView {
+        languages: if model.languages.len() == 1 {
+            LanguagesUse::Fixed
+        } else if model.detects_language {
+            LanguagesUse::Detects
+        } else {
+            LanguagesUse::Needs
+        },
+        terms: model.speech.terms,
+        script: model.speech.mixes_scripts.then_some(script),
+    }
+}
+
+/// The languages offered for models that publish no list (providers' and Hex's): Whisper's, which they build on or match.
+fn list_common_languages() -> Vec<String> {
+    find_model("whisper-large-v3-turbo").map(list_codes).unwrap_or_default()
+}
+
+fn list_codes(model: &LocalModel) -> Vec<String> {
+    model.languages.iter().map(|code| (*code).to_string()).collect()
+}
+
 fn make_view(saved: &Personalization) -> PersonalizationView {
     let responses = read_responses(saved);
     let templates = saved.templates.clone().unwrap_or_default();
@@ -272,9 +371,8 @@ fn make_view(saved: &Personalization) -> PersonalizationView {
         memory_enabled: saved.memory.enabled,
         vocabulary: saved.vocabulary.clone(),
         recognition_boost: saved.recognition_boost.unwrap_or(RecognitionBoost::Normal),
-        spoken_language: saved.spoken_language.clone(),
-        spoken_languages: Vec::new(),
-        speech_model: None,
+        languages: list_languages(&list_common_languages(), &saved.spoken_languages),
+        speech: None,
     }
 }
 
@@ -414,10 +512,9 @@ fn make_patches(saved: &Personalization, change: PersonalizationChange) -> Resul
             vec![Patch::set_at(key, &["vocabulary"], kept)]
         }
         C::SetRecognitionBoost(boost) => vec![Patch::set_at(key, &["recognitionBoost"], boost)],
-        C::SetSpokenLanguage(language) => match language.filter(|l| !l.is_empty()) {
-            Some(language) => vec![Patch::set_at(key, &["spokenLanguage"], language)],
-            None => vec![Patch::remove_at(key, &["spokenLanguage"])],
-        },
+        C::SetSpokenLanguages(languages) if languages.is_empty() => vec![Patch::remove_at(key, &["spokenLanguage"])],
+        C::SetSpokenLanguages(languages) => vec![Patch::set_at(key, &["spokenLanguage"], languages)],
+        C::SetSpeechScript(script) => vec![Patch::set_at(key, &["speechScript"], script)],
         C::Tune { model, change } => {
             let own = ModelTuning::read(saved.model_tuning.get(&model));
             let tuned = apply_tuning(own, change);
@@ -629,6 +726,25 @@ mod tests {
         );
     }
 
+    // A language is shown as the model spells it, and one it doesn't take stays listed so it can be unticked.
+    #[test]
+    fn spoken_languages_are_ticked_in_the_models_spelling() {
+        let offered = ["en-US".to_string(), "hi-IN".to_string()];
+        let spoken = ["hi".to_string(), "te".to_string()];
+        let shown: Vec<(String, bool, bool)> = list_languages(&offered, &spoken)
+            .into_iter()
+            .map(|l| (l.code, l.spoken, l.supported))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("en-US".into(), false, true),
+                ("hi-IN".into(), true, true),
+                ("te".into(), true, false),
+            ]
+        );
+    }
+
     // T3: each change patches only its own path of `personalization`, so the rest of it (and fields the app doesn't
     // know) is kept.
     #[test]
@@ -678,7 +794,9 @@ mod tests {
             ),
             (C::DeleteTerm("Roci".into()), "vocabulary"),
             (C::SetRecognitionBoost(RecognitionBoost::Strong), "recognitionBoost"),
-            (C::SetSpokenLanguage(None), "spokenLanguage"),
+            (C::SetSpokenLanguages(Vec::new()), "spokenLanguage"),
+            (C::SetSpokenLanguages(vec!["hi".into(), "te".into()]), "spokenLanguage"),
+            (C::SetSpeechScript(SpeechScript::Native), "speechScript"),
             (
                 C::Tune {
                     model: "gemma-4-e2b".into(),
@@ -721,7 +839,7 @@ mod tests {
             let change = PersonalizationChange::SetRecognitionBoost(boost);
             assert_eq!(backend.update_personalization(change).await.unwrap(), None);
             held = eventually(|| {
-                let run = VocabularySlot::Bias.add_vocabulary(Default::default(), false);
+                let run = VocabularySlot::Bias.add_vocabulary(Default::default());
                 run.vocabulary == ["Ottobit"] && run.vocabulary_boost == Some(strength)
             })
             .await;

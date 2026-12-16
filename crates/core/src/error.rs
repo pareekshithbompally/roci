@@ -16,6 +16,8 @@ pub enum Recovery {
     AddApiKey { provider: String },
     /// Choose a model for the job in Settings › Default Models.
     ChooseModel { job: ModelChoiceJob },
+    /// Choose the languages spoken in Settings › Personalization › Speech & Vocabulary.
+    ChooseLanguages,
     /// Turn the integration on.
     EnableIntegration { kind: IntegrationKind },
     /// Try again (the network, or an app that wasn't running).
@@ -31,7 +33,7 @@ impl Recovery {
     pub fn is_setup(&self) -> bool {
         matches!(
             self,
-            Self::AddApiKey { .. } | Self::ChooseModel { .. } | Self::DownloadAgain
+            Self::AddApiKey { .. } | Self::ChooseModel { .. } | Self::ChooseLanguages | Self::DownloadAgain
         )
     }
 }

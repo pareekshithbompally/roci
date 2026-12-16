@@ -1,7 +1,7 @@
-//! Settings › Personalization: the profile, responses, templates, saved prompts, memory's switch, vocabulary, spoken
-//! language, and Model Tuning.
+//! Settings › Personalization: the profile, responses, templates, saved prompts, memory's switch, speech, and Model Tuning.
 
 use roci_ai::prompts::personalization as prompts;
+use roci_core::models::catalog as core_catalog;
 use roci_core::models::tuning as core_tuning;
 use roci_core::settings::personalization as core_p;
 
@@ -19,11 +19,10 @@ pub struct Personalization {
     pub memory_enabled: bool,
     pub vocabulary: Vec<VocabularyTerm>,
     pub recognition_boost: RecognitionBoost,
-    /// nil: the device's language.
-    pub spoken_language: Option<String>,
-    /// The chosen speech model's languages; empty: no picker.
-    pub spoken_languages: Vec<String>,
-    pub speech_model: Option<String>,
+    /// The languages the chosen speech model takes, then any the user speaks that it doesn't.
+    pub languages: Vec<SpokenLanguage>,
+    /// What the chosen speech model does with these settings; nil while none is chosen.
+    pub speech: Option<SpeechModelUse>,
 }
 
 impl From<roci_api::PersonalizationView> for Personalization {
@@ -64,9 +63,20 @@ impl From<roci_api::PersonalizationView> for Personalization {
                 })
                 .collect(),
             recognition_boost: view.recognition_boost.into(),
-            spoken_language: view.spoken_language,
-            spoken_languages: view.spoken_languages,
-            speech_model: view.speech_model,
+            languages: view
+                .languages
+                .into_iter()
+                .map(|l| SpokenLanguage {
+                    code: l.code,
+                    spoken: l.spoken,
+                    supported: l.supported,
+                })
+                .collect(),
+            speech: view.speech.map(|s| SpeechModelUse {
+                languages: s.languages.into(),
+                terms: s.terms.into(),
+                script: s.script.map(Into::into),
+            }),
         }
     }
 }
@@ -91,6 +101,24 @@ pub struct SavedPrompt {
 pub struct VocabularyTerm {
     pub term: String,
     pub sounds_like: Vec<String>,
+}
+
+/// A language in Languages You Speak (BCP 47, as the speech model spells it).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SpokenLanguage {
+    pub code: String,
+    pub spoken: bool,
+    /// The chosen speech model takes it.
+    pub supported: bool,
+}
+
+/// What a speech model does with the languages, the script and the vocabulary.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SpeechModelUse {
+    pub languages: LanguagesUse,
+    pub terms: TermsUse,
+    /// The script in use, for a model that writes both.
+    pub script: Option<SpeechScript>,
 }
 
 macro_rules! mirror_enum {
@@ -122,6 +150,9 @@ mirror_enum!(
     [ChatStyle, ChatTitles, SummaryRules]
 );
 mirror_enum!(RecognitionBoost, core_p::RecognitionBoost, [Off, Light, Normal, Strong]);
+mirror_enum!(SpeechScript, core_p::SpeechScript, [Native, Mixed]);
+mirror_enum!(TermsUse, core_catalog::TermsUse, [Boosted, Prompted, Corrected]);
+mirror_enum!(LanguagesUse, roci_api::LanguagesUse, [Fixed, Detects, Needs, First]);
 mirror_enum!(KvType, core_tuning::KvType, [F16, Q8_0, Q4_0]);
 mirror_enum!(StyleChoice, core_tuning::StyleChoice, [Precise, Balanced, Creative]);
 mirror_enum!(RepeatsChoice, core_tuning::RepeatsChoice, [Off, Light, Strong]);
@@ -191,8 +222,12 @@ pub enum PersonalizationChange {
     SetRecognitionBoost {
         boost: RecognitionBoost,
     },
-    SetSpokenLanguage {
-        language: Option<String>,
+    /// Every language spoken, in the order chosen; none: the speech model's own rule.
+    SetSpokenLanguages {
+        languages: Vec<String>,
+    },
+    SetSpeechScript {
+        script: SpeechScript,
     },
     Tune {
         model: String,
@@ -257,7 +292,8 @@ impl From<PersonalizationChange> for roci_api::PersonalizationChange {
             },
             P::DeleteTerm { term } => Self::DeleteTerm(term),
             P::SetRecognitionBoost { boost } => Self::SetRecognitionBoost(boost.into()),
-            P::SetSpokenLanguage { language } => Self::SetSpokenLanguage(language),
+            P::SetSpokenLanguages { languages } => Self::SetSpokenLanguages(languages),
+            P::SetSpeechScript { script } => Self::SetSpeechScript(script.into()),
             P::Tune { model, change } => Self::Tune {
                 model,
                 change: change.into(),

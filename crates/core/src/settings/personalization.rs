@@ -20,6 +20,17 @@ pub enum RecognitionBoost {
     Strong,
 }
 
+/// How a model that can do both writes a language with its own script.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpeechScript {
+    /// Everything in the language's script.
+    #[default]
+    Native,
+    /// English words and numbers stay in Latin script.
+    Mixed,
+}
+
 /// A term speech recognition should write the user's way, and what it writes instead.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -102,14 +113,56 @@ pub struct Personalization {
     pub vocabulary: Vec<VocabularyEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recognition_boost: Option<RecognitionBoost>,
-    /// BCP 47; unset: the device's language.
+    /// BCP 47, in the order chosen; none: each engine's own rule (`transcription::language`).
+    #[serde(
+        rename = "spokenLanguage",
+        with = "one_or_many",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub spoken_languages: Vec<String>,
+    /// Unset: mixed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub spoken_language: Option<String>,
+    pub speech_script: Option<SpeechScript>,
     /// On-device chat models' tuning by model id, in llama-server's option names: only what the user changed.
     pub model_tuning: BTreeMap<String, Map<String, Value>>,
     /// Fields this type doesn't name, kept as stored.
     #[serde(flatten)]
     pub other: Map<String, Value>,
+}
+
+impl Personalization {
+    /// The script in use: mixed unless the user chose native.
+    pub fn read_speech_script(&self) -> SpeechScript {
+        self.speech_script.unwrap_or(SpeechScript::Mixed)
+    }
+}
+
+/// One text stored as itself and several as a list: the old app stored the one language spoken.
+mod one_or_many {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        One(String),
+        Many(Vec<String>),
+    }
+
+    pub fn serialize<S: Serializer>(values: &[String], serializer: S) -> Result<S::Ok, S::Error> {
+        match values {
+            [one] => one.serialize(serializer),
+            many => many.serialize(serializer),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+        let values = match Option::<Stored>::deserialize(deserializer)? {
+            Some(Stored::One(one)) => vec![one],
+            Some(Stored::Many(many)) => many,
+            None => Vec::new(),
+        };
+        Ok(values.into_iter().filter(|value| !value.is_empty()).collect())
+    }
 }
 
 pub fn read_personalization(settings: &SettingValues) -> Personalization {
@@ -126,4 +179,22 @@ pub struct StorageRetention {
 
 pub fn read_storage_retention(settings: &SettingValues) -> StorageRetention {
     read_object(get_value(settings, SettingKey::StorageRetention))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn one_language_or_several_are_read_and_the_script_is_mixed_until_chosen() {
+        let read = |stored: Value| serde_json::from_value::<Personalization>(stored).unwrap();
+        assert_eq!(read(json!({ "spokenLanguage": "hi" })).spoken_languages, ["hi"]);
+        let several = read(json!({ "spokenLanguage": ["hi", "te"], "speechScript": "native" }));
+        assert_eq!(several.spoken_languages, ["hi", "te"]);
+        assert_eq!(several.read_speech_script(), SpeechScript::Native);
+        let none = read(json!({}));
+        assert!(none.spoken_languages.is_empty());
+        assert_eq!(none.read_speech_script(), SpeechScript::Mixed);
+    }
 }

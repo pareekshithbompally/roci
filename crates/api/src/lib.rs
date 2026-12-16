@@ -91,7 +91,8 @@ pub use meetings::ImportInput;
 pub use menu_bar::{MenuItem, MenuModel, MenuRow};
 pub use models::LocalModelInfo;
 pub use personalization::{
-    PersonalizationChange, PersonalizationProblem, PersonalizationView, TemplateView, TuningChange, TuningModelView,
+    LanguageView, LanguagesUse, PersonalizationChange, PersonalizationProblem, PersonalizationView, SpeechModelView,
+    TemplateView, TuningChange, TuningModelView,
 };
 pub use providers::{
     AddServerOutcome, EngineSettingsView, ProviderModel, ProviderScan, ProviderSetting, ProviderSettings,

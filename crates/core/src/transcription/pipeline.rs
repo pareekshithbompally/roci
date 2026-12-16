@@ -8,14 +8,15 @@ use tokio::sync::watch;
 
 use super::adapters::SpeechRunner;
 use super::audio::{SAMPLE_RATE, encode_wav, read_mono_samples};
+use super::engine::cut_windows;
 use super::types::{TranscriptResult, TranscriptSegment, TranscriptionProgress};
 use super::vad::SpeechSpan;
 use crate::store::Store;
 use crate::{Error, Result};
 
 const RATE: usize = SAMPLE_RATE as usize;
-/// Speech spans closer than this are transcribed as one range.
-const MERGE_GAP_MS: usize = 2_000;
+/// A pause this long starts a new paragraph, and a new range in audio of one language.
+const PARAGRAPH_PAUSE_MS: usize = 2_000;
 /// Ranges shorter than this are extended on both sides with real audio.
 const MIN_RANGE_MS: usize = 1_500;
 /// The largest recording transcribed.
@@ -27,6 +28,34 @@ const WAV_HEADER_BYTES: usize = 44;
 const MIN_AUDIO_BYTES: usize = WAV_HEADER_BYTES + RATE * 2;
 /// A whole recording with no speech: nothing to summarize.
 pub const NO_SPEECH: &str = "No speech detected in this recording — transcription skipped.";
+
+/// How speech is cut into parts for an engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartRule {
+    /// Speech spans closer than this are transcribed as one range.
+    pub merge_gap_ms: usize,
+    pub max_seconds: usize,
+}
+
+impl PartRule {
+    /// Audio in one language: long parts, up to what the engine takes.
+    pub fn of_one_language(max_seconds: usize) -> Self {
+        Self {
+            merge_gap_ms: PARAGRAPH_PAUSE_MS,
+            max_seconds,
+        }
+    }
+
+    /// Audio that may change language: cut at short pauses, so each part is mostly in one.
+    pub const MIXED_LANGUAGES: Self = Self {
+        merge_gap_ms: 500,
+        max_seconds: 30,
+    };
+
+    fn max_samples(self) -> usize {
+        self.max_seconds * RATE
+    }
+}
 
 /// Stops a run: the part in flight is dropped and no more are sent. Cheap to clone; every clone cancels the same run.
 #[derive(Clone, Debug)]
@@ -130,8 +159,8 @@ fn clean_text(text: &str) -> String {
 }
 
 /// Speech spans → chunks: merge short pauses, extend stubs to a minimum length, split what the engine can't take.
-fn split_into_chunks<'a>(spans: &[SpeechSpan], samples: &'a [f32], max_part_samples: usize) -> Vec<Chunk<'a>> {
-    let merge_gap = (MERGE_GAP_MS * RATE / 1000) as i64;
+fn split_into_chunks<'a>(spans: &[SpeechSpan], samples: &'a [f32], rule: PartRule) -> Vec<Chunk<'a>> {
+    let merge_gap = (rule.merge_gap_ms * RATE / 1000) as i64;
     let min_range = MIN_RANGE_MS * RATE / 1000;
     let len = samples.len() as i64;
 
@@ -151,21 +180,21 @@ fn split_into_chunks<'a>(spans: &[SpeechSpan], samples: &'a [f32], max_part_samp
     }
 
     let mut chunks = Vec::new();
-    for (start, end) in merged {
+    for (index, &(start, end)) in merged.iter().enumerate() {
         let (mut start, mut end) = (start as usize, end as usize);
+        // A stub grows into the pause around it, never into its neighbours' speech.
+        let previous_end = index.checked_sub(1).map_or(0, |i| merged[i].1 as usize);
+        let next_start = merged.get(index + 1).map_or(samples.len(), |next| next.0 as usize);
         if end - start < min_range {
             let pad = (min_range - (end - start)).div_ceil(2);
-            start = start.saturating_sub(pad);
-            end = (end + pad).min(samples.len());
+            start = start.saturating_sub(pad).max(previous_end);
+            end = (end + pad).min(next_start);
         }
-        let mut offset = start;
-        while offset < end {
-            let part_end = (offset + max_part_samples).min(end);
+        for window in cut_windows(&samples[start..end], rule.max_samples()) {
             chunks.push(Chunk {
-                samples: &samples[offset..part_end],
-                start_second: offset as f64 / RATE as f64,
+                samples: &samples[start + window.start..start + window.end],
+                start_second: (start + window.start) as f64 / RATE as f64,
             });
-            offset += max_part_samples;
         }
     }
     chunks
@@ -176,7 +205,7 @@ fn split_into_chunks<'a>(spans: &[SpeechSpan], samples: &'a [f32], max_part_samp
 async fn find_speech_chunks<'a, R: SpeechRunner>(
     runner: &R,
     samples: &'a [f32],
-    max_part_samples: usize,
+    rule: PartRule,
     whole: bool,
 ) -> Vec<Chunk<'a>> {
     match runner.find_speech(samples).await {
@@ -190,15 +219,14 @@ async fn find_speech_chunks<'a, R: SpeechRunner>(
                 }]
             }
         }
-        Ok(spans) => split_into_chunks(&spans, samples, max_part_samples),
+        Ok(spans) => split_into_chunks(&spans, samples, rule),
         Err(error) => {
             tracing::error!("speech detection failed, transcribing the full audio: {error}");
-            samples
-                .chunks(max_part_samples.max(1))
-                .enumerate()
-                .map(|(index, part)| Chunk {
-                    samples: part,
-                    start_second: (index * max_part_samples) as f64 / RATE as f64,
+            cut_windows(samples, rule.max_samples())
+                .into_iter()
+                .map(|window| Chunk {
+                    start_second: window.start as f64 / RATE as f64,
+                    samples: &samples[window],
                 })
                 .collect()
         }
@@ -213,7 +241,9 @@ async fn transcribe_chunks<R: SpeechRunner>(
     options: &TranscribeOptions<'_>,
     audio_seconds: &mut f64,
 ) -> Result<TranscriptResult> {
-    let mut texts: Vec<String> = Vec::new();
+    let mut text = String::new();
+    let mut spoken_parts = 0;
+    let mut previous_end = 0.0;
     let mut segments: Vec<TranscriptSegment> = Vec::new();
     let mut words: Vec<TranscriptSegment> = Vec::new();
     let mut engine_timed = false;
@@ -248,13 +278,23 @@ async fn transcribe_chunks<R: SpeechRunner>(
             chunk.start_second + seconds,
         ));
         words.extend(shift_segments(&result.words, chunk.start_second));
-        texts.push(cleaned);
+        if !text.is_empty() {
+            let pause = chunk.start_second - previous_end;
+            text.push_str(if pause * 1_000.0 >= PARAGRAPH_PAUSE_MS as f64 {
+                "\n\n"
+            } else {
+                " "
+            });
+        }
+        text.push_str(&cleaned);
+        previous_end = chunk.start_second + seconds;
+        spoken_parts += 1;
     }
 
     // Timestamps when the engine gave them or the audio was split; one untimed part stays plain text.
-    let timed = engine_timed || texts.len() > 1;
+    let timed = engine_timed || spoken_parts > 1;
     Ok(TranscriptResult {
-        text: texts.join("\n\n"),
+        text,
         segments: if timed { segments } else { Vec::new() },
         words,
     })
@@ -266,8 +306,7 @@ pub async fn transcribe_samples<R: SpeechRunner>(
     samples: &[f32],
     options: &TranscribeOptions<'_>,
 ) -> Transcribed {
-    let max_part_samples = runner.adapter().part_seconds() * RATE;
-    let chunks = find_speech_chunks(runner, samples, max_part_samples, options.whole).await;
+    let chunks = find_speech_chunks(runner, samples, runner.part_rule(), options.whole).await;
     let mut audio_seconds = 0.0;
     if chunks.is_empty() {
         return Transcribed {
@@ -365,7 +404,6 @@ pub(crate) mod tests {
     use parking_lot::Mutex;
 
     use super::*;
-    use crate::transcription::catalog::SpeechAdapter;
     use crate::transcription::types::SpeechSelection;
 
     /// A stand-in engine: the spans it detects, and each part's answer in turn (the last repeats).
@@ -399,8 +437,8 @@ pub(crate) mod tests {
             &self.selection
         }
 
-        fn adapter(&self) -> SpeechAdapter {
-            SpeechAdapter::Hex
+        fn part_rule(&self) -> PartRule {
+            PartRule::of_one_language(900)
         }
 
         async fn find_speech(&self, _samples: &[f32]) -> Result<Vec<SpeechSpan>> {
@@ -492,6 +530,31 @@ pub(crate) mod tests {
     /// Two speech ranges further apart than the merge gap: two parts.
     fn two_ranges() -> Vec<SpeechSpan> {
         vec![span(0, RATE * 2), span(RATE * 6, RATE * 8)]
+    }
+
+    #[test]
+    fn mixed_languages_are_cut_at_short_pauses_without_repeating_speech() {
+        let samples = vec![0.0; RATE * 60];
+        // A 0.6 s pause, then a 0.2 s word 0.6 s after that.
+        let spans = [
+            span(0, RATE * 2),
+            span(RATE * 26 / 10, RATE * 28 / 10),
+            span(RATE * 34 / 10, RATE * 50),
+        ];
+        let parts = |rule| {
+            split_into_chunks(&spans, &samples, rule)
+                .iter()
+                .map(|c| ((c.start_second * 10.0).round() as usize, c.samples.len() * 10 / RATE))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(parts(PartRule::of_one_language(900)), [(0, 500)]);
+        let mixed = parts(PartRule::MIXED_LANGUAGES);
+        assert_eq!(
+            mixed[..2],
+            [(0, 20), (20, 14)],
+            "the word grows only into the pauses beside it"
+        );
+        assert!(mixed[2..].iter().all(|(_, tenths)| *tenths <= 300));
     }
 
     #[tokio::test]

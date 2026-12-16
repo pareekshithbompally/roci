@@ -16,6 +16,7 @@ use super::apple::{
 };
 use super::audio::SAMPLE_RATE;
 use super::catalog::SpeechAdapter;
+use super::vocabulary::respell_text;
 use crate::models::ModelId;
 use crate::models::catalog::find_model;
 use crate::store::Store;
@@ -143,7 +144,7 @@ struct AppleStream {
 impl AppleStream {
     async fn open(job: &SpeechJob) -> Result<Self> {
         let id = uuid::Uuid::new_v4().as_u128() as u32;
-        start_apple_live_speech(job.engines.apple_speech.as_ref(), id, &job.language)
+        start_apple_live_speech(job.engines.apple_speech.as_ref(), id, job.told_language())
             .await
             .map_err(describe_apple_speech_error)?;
         Ok(Self { job: job.clone(), id })
@@ -175,7 +176,7 @@ impl LiveStream for AppleStream {
 /// Which meeting a stream's usage belongs to, read when the stream ends (none for dictation).
 pub type SessionOf = Arc<Mutex<Option<String>>>;
 
-/// A stream as every engine's is used: the audio it heard is recorded once, as usage, when it ends.
+/// A stream as every engine's is used: its text has the vocabulary's spellings, and the audio it heard is recorded once, as usage.
 struct TrackedStream {
     inner: Box<dyn LiveStream>,
     job: SpeechJob,
@@ -199,14 +200,20 @@ impl TrackedStream {
 impl LiveStream for TrackedStream {
     fn feed(&self, pcm: Vec<f32>) -> BoxFuture<'_, Result<LiveText>> {
         *self.heard_seconds.lock() += pcm.len() as f64 / f64::from(SAMPLE_RATE);
-        self.inner.feed(pcm)
+        Box::pin(async move {
+            let text = self.inner.feed(pcm).await?;
+            Ok(LiveText {
+                committed: respell_text(&text.committed),
+                tentative: respell_text(&text.tentative),
+            })
+        })
     }
 
     fn finish(&self) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move {
             let text = self.inner.finish().await;
             self.record().await;
-            text
+            text.map(|text| respell_text(&text))
         })
     }
 

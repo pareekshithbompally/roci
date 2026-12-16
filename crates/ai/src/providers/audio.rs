@@ -20,12 +20,34 @@ const PART_FILE_NAME: &str = "part.wav";
 /// The usage category of what a cloud voice speaks.
 const READ_ALOUD_USAGE: &str = "readAloud";
 
-/// A transcription request for one WAV part spoken in `language`.
-fn make_transcription_request(wav: Vec<u8>, language: &str) -> TranscriptionRequest {
-    TranscriptionRequestBuilder::new(wav)
-        .filename(PART_FILE_NAME.to_owned())
-        .language(language.to_owned())
-        .build()
+/// A transcription request for one WAV part: its language when told, and the prompt the model reads first.
+fn make_transcription_request(wav: Vec<u8>, language: Option<&str>, prompt: Option<String>) -> TranscriptionRequest {
+    let mut request = TranscriptionRequestBuilder::new(wav).filename(PART_FILE_NAME.to_owned());
+    if let Some(language) = language {
+        request = request.language(language.to_owned());
+    }
+    if let Some(prompt) = prompt {
+        request = request.prompt(prompt);
+    }
+    request.build()
+}
+
+/// Whether a provider's speech model reads the vocabulary's terms as a prompt; the others refuse or ignore one.
+pub fn takes_terms(model: &ModelRef) -> bool {
+    let documented = matches!(
+        get_provider_type(&model.provider),
+        ProviderType::Openai | ProviderType::Groq | ProviderType::Gemini
+    );
+    // OpenAI's speaker-labelling model rejects a prompt.
+    documented && !model.model.contains("diarize")
+}
+
+/// `terms` as `model` reads them: a sentence for Gemini, which follows instructions; the bare list for Whisper-style prompts.
+fn make_terms_prompt(model: &ModelRef, terms: &str) -> Option<String> {
+    takes_terms(model).then(|| match get_provider_type(&model.provider) {
+        ProviderType::Gemini => format!("Names and terms that may be said, spelled this way: {terms}"),
+        _ => terms.to_owned(),
+    })
 }
 
 /// Cloud voices and transcription over the saved providers. Cheap to clone.
@@ -60,11 +82,21 @@ impl CloudAudio {
         Ok(wav)
     }
 
-    async fn transcribe_wav(&self, model: &ModelRef, wav: Vec<u8>, language: &str) -> Result<String> {
+    async fn transcribe_wav(
+        &self,
+        model: &ModelRef,
+        wav: Vec<u8>,
+        language: Option<&str>,
+        terms: Option<&str>,
+    ) -> Result<String> {
         let resolved = self.resolve(model, ModelChoiceJob::Transcription).await?;
         let reply = MediaClient::of(&resolved)?
             .transcription(&resolved.model_id)
-            .call(make_transcription_request(wav, language))
+            .call(make_transcription_request(
+                wav,
+                language,
+                terms.and_then(|terms| make_terms_prompt(model, terms)),
+            ))
             .await
             .map_err(to_ai_error)?;
         Ok(reply.text)
@@ -118,8 +150,27 @@ impl CloudTranscriber for CloudAudio {
         &'a self,
         model: &'a ModelRef,
         wav: Vec<u8>,
-        language: &'a str,
+        language: Option<&'a str>,
+        terms: Option<&'a str>,
     ) -> BoxFuture<'a, roci_core::Result<String>> {
-        Box::pin(async move { self.transcribe_wav(model, wav, language).await.map_err(Into::into) })
+        Box::pin(async move {
+            self.transcribe_wav(model, wav, language, terms)
+                .await
+                .map_err(Into::into)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terms_reach_only_models_that_read_a_prompt() {
+        let prompt = |provider, model| make_terms_prompt(&ModelRef::new(provider, model), "Roci, Ottobit");
+        assert_eq!(prompt("openai", "whisper-1").as_deref(), Some("Roci, Ottobit"));
+        assert!(prompt("gemini", "gemini-flash").unwrap().ends_with(": Roci, Ottobit"));
+        assert_eq!(prompt("openai", "gpt-4o-transcribe-diarize"), None);
+        assert_eq!(prompt("mistral", "voxtral-mini"), None);
     }
 }

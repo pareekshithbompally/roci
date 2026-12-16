@@ -32,6 +32,7 @@ impl From<roci_api::ApiError> for ApiError {
 pub enum Recovery {
     AddApiKey { provider: String },
     ChooseModel { job: ModelChoiceJob },
+    ChooseLanguages,
     EnableIntegration { kind: IntegrationKind },
     Retry,
     DownloadAgain,
@@ -44,6 +45,7 @@ impl From<roci_core::Recovery> for Recovery {
         match recovery {
             Core::AddApiKey { provider } => Self::AddApiKey { provider },
             Core::ChooseModel { job } => Self::ChooseModel { job: job.into() },
+            Core::ChooseLanguages => Self::ChooseLanguages,
             Core::EnableIntegration { kind } => Self::EnableIntegration { kind: kind.into() },
             Core::Retry => Self::Retry,
             Core::DownloadAgain => Self::DownloadAgain,

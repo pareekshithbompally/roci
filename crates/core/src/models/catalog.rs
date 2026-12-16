@@ -62,6 +62,37 @@ pub struct LocalModel {
     pub languages: &'static [&'static str],
     /// A speech model can tell the language itself, so it runs without being told one.
     pub detects_language: bool,
+    /// What else a speech model can be told; `PLAIN` for other kinds.
+    pub speech: SpeechTraits,
+}
+
+/// How a speech model is given the custom vocabulary's terms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TermsUse {
+    /// It leans toward them as strongly as Recognition Boost says, when audio is transcribed whole (not live).
+    Boosted,
+    /// It reads them before it listens.
+    Prompted,
+    /// It isn't: only their "sounds like" spellings are corrected in its text.
+    Corrected,
+}
+
+/// What a speech model can be told besides the audio and its language.
+#[derive(Clone, Copy, Debug)]
+pub struct SpeechTraits {
+    /// It tells languages apart only among the few it is given: across all of its languages it is wrong too often.
+    pub detects_among: bool,
+    /// It can write English words and numbers in Latin script inside another language's (`SpeechScript::Mixed`).
+    pub mixes_scripts: bool,
+    pub terms: TermsUse,
+}
+
+impl SpeechTraits {
+    const PLAIN: Self = Self {
+        detects_among: false,
+        mixes_scripts: false,
+        terms: TermsUse::Corrected,
+    };
 }
 
 /// A voice model's speaker: the name the model knows it by, and the name the app shows.
@@ -121,6 +152,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "ggml-org/gemma-4-E4B-it-GGUF",
             revision: "8903cb408c7df39cde2ed15fac397e6d7be92951",
@@ -156,6 +188,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "ggml-org/gemma-4-E2B-it-GGUF",
             revision: "2a8538c2e2d4687953a86c422c7c623cfd022880",
@@ -191,6 +224,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "ggml-org/LFM3-Omni-2B-GGUF",
             revision: "7bfbae08baaede916f3157d91d40f45023a86c64",
@@ -220,6 +254,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
             revision: "0e5d71fc20036486786f71befa103d23a97b79b1",
@@ -255,6 +290,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "ggml-org/embeddinggemma-2-GGUF",
             revision: "6ea3e3a309d12a4779cfda98b8c19800d2d5da71",
@@ -284,6 +320,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
             revision: "a02f48bb4f057028298c21fa033da2b30d7742d5",
@@ -305,6 +342,10 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &["en"],
         detects_language: false,
+        speech: SpeechTraits {
+            terms: TermsUse::Boosted,
+            ..SpeechTraits::PLAIN
+        },
         source: Source {
             repository: "handy-computer/parakeet-unified-en-0.6b-gguf",
             revision: "7e948f21b7bdbac698d3318db9d350f1096f3b6c",
@@ -330,6 +371,10 @@ pub const MODELS: &[LocalModel] = &[
             "bg-BG", "fi-FI", "hr-HR", "sk-SK", "zh-CN", "hu-HU", "ro-RO", "et-EE",
         ],
         detects_language: true,
+        speech: SpeechTraits {
+            terms: TermsUse::Boosted,
+            ..SpeechTraits::PLAIN
+        },
         source: Source {
             repository: "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf",
             revision: "53ce288f69326b415aeef030cfcb02a08a8096dd",
@@ -358,6 +403,10 @@ pub const MODELS: &[LocalModel] = &[
             "tl", "tr", "tt", "uk", "ur", "uz", "vi", "yi", "yo", "yue", "zh",
         ],
         detects_language: true,
+        speech: SpeechTraits {
+            terms: TermsUse::Prompted,
+            ..SpeechTraits::PLAIN
+        },
         source: Source {
             repository: "handy-computer/whisper-large-v3-turbo-gguf",
             revision: "d222c9f621c1128299248f2ded4d8a1820519780",
@@ -386,6 +435,10 @@ pub const MODELS: &[LocalModel] = &[
             "tl", "tr", "tt", "uk", "ur", "uz", "vi", "yi", "yo", "zh",
         ],
         detects_language: true,
+        speech: SpeechTraits {
+            terms: TermsUse::Prompted,
+            ..SpeechTraits::PLAIN
+        },
         source: Source {
             repository: "handy-computer/whisper-small-gguf",
             revision: "4afdc7942ecf1997f359deae48a63506b062eac4",
@@ -411,6 +464,11 @@ pub const MODELS: &[LocalModel] = &[
             "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur",
         ],
         detects_language: false,
+        speech: SpeechTraits {
+            detects_among: true,
+            mixes_scripts: true,
+            ..SpeechTraits::PLAIN
+        },
         source: Source {
             repository: "paribompally/indic-transcribe-flex-gguf",
             revision: "63c619e5b16cca525294143a679a5a74b3c8f5b9",
@@ -432,6 +490,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "ggml-org/chatterbox-turbo-GGUF",
             revision: "66f0393558d0ac1e0337e23a4d15f26e8eca0e12",
@@ -461,6 +520,7 @@ pub const MODELS: &[LocalModel] = &[
         max_run_ms: None,
         languages: &[],
         detects_language: false,
+        speech: SpeechTraits::PLAIN,
         source: Source {
             repository: "ggml-org/Soprano-1.1-80M-GGUF",
             revision: "29f9f7b1871033ff9f35aa08cc6c44d2f324809a",

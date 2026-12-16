@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use super::engine::Timed;
 use super::live::LiveText;
-use crate::models::LANGUAGE;
 use crate::{Error, Result};
 
 /// Longest a call that answers at once (status, starting or feeding a live stream) may take before it is given up.
@@ -138,14 +137,14 @@ pub async fn prepare_apple_speech(speech: Option<&Arc<dyn AppleSpeech>>, languag
     run_call(move || speech.prepare_language(language)).await
 }
 
-/// Transcribes one WAV (`en` when no language is given) via a temp file, since SpeechAnalyzer reads files.
+/// Transcribes one WAV spoken in `language` via a temp file, since SpeechAnalyzer reads files.
 pub async fn transcribe_with_apple_speech(
     speech: Option<&Arc<dyn AppleSpeech>>,
     wav: &[u8],
-    language: Option<&str>,
+    language: &str,
 ) -> Result<Timed> {
     let speech = require(speech)?;
-    let language = language.unwrap_or(LANGUAGE).to_string();
+    let language = language.to_string();
     let wav = wav.to_vec();
     tokio::task::spawn_blocking(move || {
         let stamp = SystemTime::now()

@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use transcribe_cpp::{Stream, StreamOptions};
 
 use super::engine::{Engine, Loaded, to_engine_error};
+use super::language::SpeechLanguage;
 use super::send_live_text;
-use super::vocabulary::respell_text;
 use crate::events::Events;
 use crate::models::gpu::{self, Priority};
 use crate::{Error, Result};
@@ -27,8 +27,8 @@ impl LiveText {
     fn of_stream(stream: &Stream<'_>) -> Self {
         let text = stream.text();
         LiveText {
-            committed: respell_text(text.committed),
-            tentative: respell_text(text.tentative),
+            committed: text.committed,
+            tentative: text.tentative,
         }
     }
 }
@@ -55,7 +55,7 @@ impl LiveSession {
         events: Events,
         id: &'static str,
         path: PathBuf,
-        language: String,
+        language: SpeechLanguage,
     ) -> Result<Self> {
         let (requests, inbox) = mpsc::channel();
         let (ready, started) = mpsc::channel();
@@ -97,14 +97,14 @@ fn ended() -> Error {
 /// The stream's thread: begin, report ready, answer requests until Finish or the handle drops (cancel).
 fn serve_stream(
     loaded: &mut Loaded,
-    language: &str,
+    language: &SpeechLanguage,
     ready: &Sender<Result<()>>,
     inbox: &Receiver<(Request, Sender<Reply>)>,
 ) -> Result<()> {
     if !loaded.streams {
         return Err(Error::InvalidInput("this model can't transcribe live".into()));
     }
-    let options = loaded.build_run_options(language, true)?;
+    let options = loaded.build_run_options(language, true);
     let mut stream = loaded
         .session
         .stream(&options, &StreamOptions::default())

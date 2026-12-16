@@ -14,6 +14,7 @@ pub mod echo;
 pub(crate) mod engine;
 pub mod format;
 pub mod hex;
+pub mod language;
 mod live;
 pub mod live_streams;
 pub mod meeting;
@@ -33,7 +34,7 @@ use parking_lot::Mutex;
 
 use crate::events::{Event, Events};
 use crate::models::catalog::{Kind, find_model_of_kind};
-use crate::models::{LANGUAGE, ModelId, storage};
+use crate::models::{ModelId, storage};
 use crate::{Error, Paths, Result};
 
 pub use apple::AppleSpeech;
@@ -43,6 +44,7 @@ pub use vad::SpeechSpan;
 pub use vocabulary::{RecognitionBoost, VocabularyEntry};
 
 use engine::Engine;
+use language::SpeechLanguage;
 use live::LiveSession;
 use vad::SpeechDetector;
 
@@ -81,17 +83,16 @@ impl Transcription {
         }
     }
 
-    /// Transcribes one WAV (16 kHz mono 16-bit) with the downloaded speech model `model`, in `language` (`en` when
-    /// None).
+    /// Transcribes one WAV (16 kHz mono 16-bit) with the downloaded speech model `model`, told `language`.
     pub async fn transcribe_audio(
         &self,
         paths: &Paths,
         model: &ModelId,
-        language: Option<&str>,
+        language: &SpeechLanguage,
         wav: &[u8],
     ) -> Result<Timed> {
         let model = find_model_of_kind(model.as_str(), Kind::Speech)?;
-        let language = language.unwrap_or(LANGUAGE).to_string();
+        let language = language.clone();
         let path = storage::get_installed_path(paths, model, model.main_file())?;
         let pcm = engine::decode_wav(wav)?;
 
@@ -151,13 +152,13 @@ impl Transcription {
     }
 
     /// Begins live dictation with a model that streams (ends any running one).
-    pub async fn start_live_dictation(&self, paths: &Paths, model: &ModelId, language: &str) -> Result<()> {
+    pub async fn start_live_dictation(&self, paths: &Paths, model: &ModelId, language: &SpeechLanguage) -> Result<()> {
         let model = find_model_of_kind(model.as_str(), Kind::Speech)?;
         let path = storage::get_installed_path(paths, model, model.main_file())?;
         self.inner.live.lock().take();
         let engine = Arc::clone(&self.inner.engine);
         let events = self.inner.events.clone();
-        let language = language.to_string();
+        let language = language.clone();
         let started = tokio::task::spawn_blocking(move || LiveSession::start(engine, events, model.id, path, language))
             .await
             .map_err(Error::from)
@@ -208,7 +209,7 @@ impl Transcription {
     }
 }
 
-/// Sets the custom vocabulary and recognition boost runs read from now on (Settings › Personalization › Vocabulary).
+/// Sets the custom vocabulary and recognition boost runs read from now on (Settings › Personalization › Speech & Vocabulary).
 pub fn set_vocabulary(entries: Vec<VocabularyEntry>, boost: RecognitionBoost) {
     vocabulary::apply_vocabulary(entries, boost);
 }

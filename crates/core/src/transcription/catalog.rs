@@ -18,7 +18,6 @@ use crate::models::status::ModelStatus;
 use crate::settings::SettingKey;
 use crate::settings::default_models::ModelChoiceJob;
 use crate::settings::integrations::{IntegrationKind, is_integration_on};
-use crate::settings::personalization::read_personalization;
 use crate::{Error, Recovery, Result};
 
 /// The running Hex app (no key; its models come from Hex).
@@ -55,7 +54,7 @@ pub enum SpeechAdapter {
 /// Longest local part in seconds (32 kB/s): Hex takes up to 64 MiB; the on-device engines take the same.
 const LOCAL_PART_SECONDS: usize = 900;
 /// Longest cloud part in seconds: 9.6 MB, 12.8 MB as base64, under Gemini's 20 MB inline and OpenAI's 25 MB uploads.
-const CLOUD_PART_SECONDS: usize = 300;
+pub(super) const CLOUD_PART_SECONDS: usize = 300;
 
 impl SpeechAdapter {
     /// Longest part in seconds.
@@ -357,14 +356,6 @@ pub fn read_speech_selection(settings: &SettingValues) -> Option<SpeechSelection
     Some(SpeechSelection::new(provider, model))
 }
 
-/// The language speech recognition is told the user speaks: the one chosen in Personalization, else `device` (BCP 47).
-pub fn read_spoken_language(settings: &SettingValues, device: &str) -> String {
-    read_personalization(settings)
-        .spoken_language
-        .filter(|language| !language.is_empty())
-        .unwrap_or_else(|| device.to_string())
-}
-
 fn is_hex_enabled(settings: &SettingValues) -> bool {
     HAS_HEX && is_integration_on(settings, IntegrationKind::Hex)
 }
@@ -596,13 +587,6 @@ mod tests {
             require_speech_selection(&local).unwrap(),
             SpeechSelection::new("on-device", "whisper-small")
         );
-    }
-
-    #[test]
-    fn the_spoken_language_is_the_chosen_one_else_the_devices() {
-        assert_eq!(read_spoken_language(&settings(json!({})), "en-IN"), "en-IN");
-        let chosen = settings(json!({ "personalization": { "spokenLanguage": "hi" } }));
-        assert_eq!(read_spoken_language(&chosen, "en-IN"), "hi");
     }
 
     #[test]

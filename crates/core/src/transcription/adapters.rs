@@ -13,12 +13,19 @@ use super::apple::{AppleSpeech, transcribe_with_apple_speech};
 use super::audio::encode_wav;
 use super::catalog::{CHOOSE_SPEECH_MODEL, CHOOSE_TRANSCRIPTION, HEX_PROVIDER, SpeechAdapter, find_speech_adapter};
 use super::hex::{describe_hex_error, find_default_hex_model};
+use super::language::{
+    SpeechLanguage, choose_apple_language, choose_cloud_language, choose_hex_language, choose_on_device_language,
+};
+use super::pipeline::PartRule;
 use super::types::{SpeechSelection, TranscriptResult};
 use super::vad::SpeechSpan;
+use super::vocabulary::{build_cloud_prompt, is_prompt_echo, respell_result};
 use crate::integrations::hex::transcribe_with_hex;
+use crate::models::catalog::{Kind, find_model_of_kind};
 use crate::models::registry::keys::ModelRef;
 use crate::models::usage::{UsageCall, log_usage};
-use crate::models::{ModelId, ModelsDev};
+use crate::models::{LANGUAGE, ModelId, ModelsDev};
+use crate::settings::personalization::SpeechScript;
 use crate::store::Store;
 use crate::{Error, Paths, Result};
 
@@ -31,8 +38,14 @@ const NO_CLOUD_TRANSCRIPTION: &str = "Providers' speech models aren't available 
 
 /// A provider's speech-to-text model; ai implements it over Rig (docs/adr/0009).
 pub trait CloudTranscriber: Send + Sync {
-    /// One WAV part's text, spoken in `language` (ISO 639-1, as providers take it).
-    fn transcribe<'a>(&'a self, model: &'a ModelRef, wav: Vec<u8>, language: &'a str) -> BoxFuture<'a, Result<String>>;
+    /// One WAV part's text, spoken in `language` (ISO 639-1; None: the model tells) with `terms` that may be said.
+    fn transcribe<'a>(
+        &'a self,
+        model: &'a ModelRef,
+        wav: Vec<u8>,
+        language: Option<&'a str>,
+        terms: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<String>>;
 }
 
 /// The engines transcription can run on. Cheap to clone.
@@ -64,8 +77,8 @@ impl std::fmt::Debug for SpeechEngines {
 pub trait SpeechRunner: Send + Sync {
     /// The chosen model, as a transcript and its usage row name it.
     fn selection(&self) -> &SpeechSelection;
-    /// The engine, for its part size.
-    fn adapter(&self) -> SpeechAdapter;
+    /// How its audio is cut into parts.
+    fn part_rule(&self) -> PartRule;
     /// The speech spans in 16 kHz mono `samples`; a failure means "transcribe everything".
     fn find_speech(&self, samples: &[f32]) -> impl Future<Output = Result<Vec<SpeechSpan>>> + Send;
     /// One WAV part → its text and segments (relative to the part's start).
@@ -79,8 +92,7 @@ pub trait SpeechRunner: Send + Sync {
     ) -> impl Future<Output = ()> + Send;
 }
 
-/// One speech model ready to run: its engine, the model (Hex's first downloaded one when none is chosen) and the
-/// language. Cheap to clone.
+/// One speech model ready to run: its engine, the model, and what it is told about the language. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct SpeechJob {
     pub(super) engines: SpeechEngines,
@@ -88,15 +100,16 @@ pub struct SpeechJob {
     pub(super) selection: SpeechSelection,
     pub(super) adapter: SpeechAdapter,
     pub(super) model: String,
-    pub(super) language: String,
+    pub(super) language: SpeechLanguage,
 }
 
-/// The engine and model for `selection`, spoken in `language`: `SetupRequired` when no model is chosen.
+/// The engine and model for `selection`, told the languages `spoken`: `SetupRequired` when no model is chosen, or it needs a language.
 pub async fn prepare_speech_job(
     engines: &SpeechEngines,
     paths: &Paths,
     selection: &SpeechSelection,
-    language: &str,
+    spoken: &[String],
+    script: SpeechScript,
 ) -> Result<SpeechJob> {
     let adapter = find_speech_adapter(selection)
         .ok_or_else(|| Error::setup_required(CHOOSE_TRANSCRIPTION, CHOOSE_SPEECH_MODEL))?;
@@ -108,23 +121,30 @@ pub async fn prepare_speech_job(
     if model.is_empty() {
         return Err(Error::setup_required(CHOOSE_TRANSCRIPTION, CHOOSE_SPEECH_MODEL));
     }
+    let language = match adapter {
+        SpeechAdapter::OnDevice => {
+            let local = find_model_of_kind(&model, Kind::Speech).map_err(|e| describe_on_device_error(e, &model))?;
+            choose_on_device_language(local, spoken, script)?
+        }
+        SpeechAdapter::AppleSpeech => {
+            SpeechLanguage::told(choose_apple_language(engines.apple_speech.as_ref(), spoken).await)
+        }
+        SpeechAdapter::Hex => choose_hex_language(spoken),
+        SpeechAdapter::Cloud => choose_cloud_language(spoken),
+    };
     Ok(SpeechJob {
         engines: engines.clone(),
         paths: paths.clone(),
         selection: selection.clone(),
         adapter,
         model,
-        language: language.to_string(),
+        language,
     })
 }
 
 impl SpeechJob {
     pub fn model(&self) -> &str {
         &self.model
-    }
-
-    pub fn language(&self) -> &str {
-        &self.language
     }
 
     /// Loads an on-device model ahead of its first run; the other engines need nothing.
@@ -138,9 +158,27 @@ impl SpeechJob {
         }
     }
 
-    /// The language without its region (`en-IN` → `en`), as Hex and the providers take it.
-    fn base_language(&self) -> &str {
-        self.language.split('-').next().unwrap_or_default()
+    /// The language Apple speech runs in, which it is always told.
+    pub(super) fn told_language(&self) -> &str {
+        self.language.language.as_deref().unwrap_or(LANGUAGE)
+    }
+
+    /// One part through a provider's model; an answer that only reads the terms back is silence.
+    async fn transcribe_in_cloud(&self, wav: Vec<u8>) -> Result<TranscriptResult> {
+        let cloud = self
+            .engines
+            .cloud
+            .as_ref()
+            .ok_or_else(|| Error::Unavailable(NO_CLOUD_TRANSCRIPTION.into()))?;
+        let model = ModelRef::new(&self.selection.provider, &self.model);
+        let terms = build_cloud_prompt();
+        let text = cloud
+            .transcribe(&model, wav, self.language.language.as_deref(), terms.as_deref())
+            .await?;
+        if terms.is_some_and(|terms| is_prompt_echo(&text, &terms)) {
+            return Ok(TranscriptResult::default());
+        }
+        Ok(TranscriptResult::from_text(&text))
     }
 }
 
@@ -149,8 +187,12 @@ impl SpeechRunner for SpeechJob {
         &self.selection
     }
 
-    fn adapter(&self) -> SpeechAdapter {
-        self.adapter
+    fn part_rule(&self) -> PartRule {
+        if self.language.is_mixed() {
+            PartRule::MIXED_LANGUAGES
+        } else {
+            PartRule::of_one_language(self.adapter.part_seconds())
+        }
     }
 
     async fn find_speech(&self, samples: &[f32]) -> Result<Vec<SpeechSpan>> {
@@ -159,11 +201,11 @@ impl SpeechRunner for SpeechJob {
     }
 
     async fn transcribe_part(&self, wav: Vec<u8>) -> Result<TranscriptResult> {
-        match self.adapter {
+        let result = match self.adapter {
             SpeechAdapter::OnDevice => self
                 .engines
                 .transcription
-                .transcribe_audio(&self.paths, &ModelId(self.model.clone()), Some(&self.language), &wav)
+                .transcribe_audio(&self.paths, &ModelId(self.model.clone()), &self.language, &wav)
                 .await
                 .map(TranscriptResult::from_timed)
                 .map_err(|error| describe_on_device_error(error, &self.model)),
@@ -171,30 +213,20 @@ impl SpeechRunner for SpeechJob {
                 &self.engines.hex_data_dir,
                 &wav,
                 &self.model,
-                Some(self.base_language()),
+                self.language.language.as_deref(),
             )
             .await
             .map(|text| TranscriptResult::from_text(&text))
             .map_err(|error| describe_hex_error(error, &self.model)),
             SpeechAdapter::AppleSpeech => {
-                transcribe_with_apple_speech(self.engines.apple_speech.as_ref(), &wav, Some(&self.language))
+                transcribe_with_apple_speech(self.engines.apple_speech.as_ref(), &wav, self.told_language())
                     .await
                     .map(TranscriptResult::from_timed)
                     .map_err(describe_apple_speech_error)
             }
-            SpeechAdapter::Cloud => {
-                let cloud = self
-                    .engines
-                    .cloud
-                    .as_ref()
-                    .ok_or_else(|| Error::Unavailable(NO_CLOUD_TRANSCRIPTION.into()))?;
-                let model = ModelRef::new(&self.selection.provider, &self.model);
-                cloud
-                    .transcribe(&model, wav, self.base_language())
-                    .await
-                    .map(|text| TranscriptResult::from_text(&text))
-            }
-        }
+            SpeechAdapter::Cloud => self.transcribe_in_cloud(wav).await,
+        };
+        result.map(respell_result)
     }
 
     async fn record_usage(&self, store: &Store, session_id: Option<String>, audio_seconds: f64) {
@@ -220,9 +252,6 @@ pub(super) fn describe_on_device_error(error: Error, model: &str) -> Error {
             CHOOSE_TRANSCRIPTION,
             "Choose a speech model in Settings › Default Models.",
         ),
-        Error::InvalidInput(message) if message.contains("choose its language") => Error::InvalidInput(format!(
-            "{model} doesn't take this language. Choose the one you speak in Settings › Personalization › Vocabulary."
-        )),
         Error::Internal(detail) | Error::InvalidInput(detail) | Error::Unavailable(detail) => Error::Internal(format!(
             "Couldn't transcribe this audio on this {DEVICE_NAME} ({detail})."
         )),
@@ -254,6 +283,7 @@ pub(super) fn describe_apple_speech_error(error: Error) -> Error {
 mod tests {
     use super::*;
     use crate::transcription::apple::AppleSpeechError;
+    use crate::transcription::catalog::CLOUD_PART_SECONDS;
 
     #[test]
     fn on_device_failures_say_what_to_do() {
@@ -266,11 +296,6 @@ mod tests {
                 .to_string()
                 .ends_with("parakeet isn't downloaded. Download it in Settings › Default Models.")
         );
-        let error = describe_on_device_error(
-            Error::InvalidInput("this model doesn't transcribe hi: choose its language".into()),
-            "parakeet",
-        );
-        assert!(error.to_string().contains("parakeet doesn't take this language."));
         assert!(matches!(
             describe_on_device_error(Error::Cancelled, "parakeet"),
             Error::Cancelled
@@ -295,20 +320,42 @@ mod tests {
             &test_engines(),
             &test_paths(),
             &SpeechSelection::new("openai", "whisper-1"),
-            "en-IN",
+            &["en-IN".to_string()],
+            SpeechScript::Mixed,
         )
         .await
         .unwrap();
-        assert_eq!((job.adapter(), job.base_language()), (SpeechAdapter::Cloud, "en"));
+        assert_eq!(
+            (job.adapter, &job.language),
+            (SpeechAdapter::Cloud, &SpeechLanguage::told("en"))
+        );
         let error = prepare_speech_job(
             &test_engines(),
             &test_paths(),
             &SpeechSelection::new("on-device", ""),
-            "en",
+            &[],
+            SpeechScript::Mixed,
         )
         .await
         .unwrap_err();
         assert!(matches!(error, Error::SetupRequired { .. }));
+    }
+
+    // Several languages spoken: an on-device model gets short parts and tells them apart; a provider's is told none.
+    #[tokio::test]
+    async fn several_languages_cut_on_device_audio_short() {
+        let spoken = ["hi".to_string(), "te".to_string()];
+        let (engines, paths) = (test_engines(), test_paths());
+        let prepare = |selection| {
+            let (engines, paths, spoken) = (&engines, &paths, &spoken);
+            async move { prepare_speech_job(engines, paths, &selection, spoken, SpeechScript::Mixed).await }
+        };
+        let indic = SpeechSelection::new("on-device", "indic-transcribe-flex");
+        let indic = prepare(indic).await.unwrap();
+        assert_eq!(indic.part_rule(), PartRule::MIXED_LANGUAGES);
+        let cloud = prepare(SpeechSelection::new("openai", "whisper-1")).await.unwrap();
+        assert_eq!(cloud.language, SpeechLanguage::default());
+        assert_eq!(cloud.part_rule(), PartRule::of_one_language(CLOUD_PART_SECONDS));
     }
 
     pub(crate) fn test_paths() -> Paths {

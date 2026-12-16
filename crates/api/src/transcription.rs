@@ -4,22 +4,23 @@ use roci_core::events::Event;
 use roci_core::integrations::hex::get_hex_status;
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::{self, MeetingId};
-use roci_core::models::LANGUAGE;
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::records::list_media_records;
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::recording::permissions::{PermissionKind, PermissionRow, find_missing_permission};
 use roci_core::settings::general::read_general;
+use roci_core::settings::personalization::{Personalization, read_personalization};
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
 use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status, request_apple_speech_access};
 use roci_core::transcription::catalog::{
     ModelCredit, SpeechModelOption, SpeechSources, credit_speech_model, list_speech_model_options,
-    read_spoken_language, require_speech_selection,
+    require_speech_selection,
 };
 use roci_core::transcription::dictation_session::{
     DictationIntent, DictationLevels, DictationSnapshot, DictationStart,
 };
 use roci_core::transcription::dictations::{self, DictationId, DictationRow};
+use roci_core::transcription::language::choose_apple_language;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, transcribe_meeting};
 use roci_core::transcription::pipeline::CancelToken;
 use roci_core::transcription::types::SpeechSelection;
@@ -60,18 +61,18 @@ impl Backend {
         Ok(transcribe_meeting(store, &job, &self.inner.meeting_live, id, from, cancel).await?)
     }
 
-    /// The chosen speech model, ready to run in the spoken language Settings names.
+    /// The chosen speech model, ready to run in the languages the user speaks.
     pub(crate) async fn prepare_speech_job(&self) -> roci_core::Result<SpeechJob> {
-        let (selection, language) = self.read_speech_choice().await?;
-        prepare_speech_job(&self.inner.engines, self.store().paths(), &selection, &language).await
+        let (selection, saved) = self.read_speech_choice().await?;
+        let (spoken, script) = (&saved.spoken_languages, saved.read_speech_script());
+        prepare_speech_job(&self.inner.engines, self.store().paths(), &selection, spoken, script).await
     }
 
-    /// The chosen speech model and the spoken language Settings names; `SetupRequired` when none is chosen or its
-    /// engine is off.
-    async fn read_speech_choice(&self) -> roci_core::Result<(SpeechSelection, String)> {
+    /// The chosen speech model, and Personalization for the languages and script; `SetupRequired` when none is chosen or its engine is off.
+    async fn read_speech_choice(&self) -> roci_core::Result<(SpeechSelection, Personalization)> {
         let settings = self.store().read_blocking(read_setting_values).await?;
         let selection = require_speech_selection(&settings)?;
-        Ok((selection, read_spoken_language(&settings, LANGUAGE)))
+        Ok((selection, read_personalization(&settings)))
     }
 
     /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads. A
@@ -84,9 +85,12 @@ impl Backend {
         {
             return Ok(DictationStart::MissingPermission { kind, state });
         }
-        let (selection, language) = self.read_speech_choice().await?;
+        let (selection, saved) = self.read_speech_choice().await?;
         let (engines, paths) = (self.inner.engines.clone(), self.store().paths().clone());
-        let load = async move { prepare_speech_job(&engines, &paths, &selection, &language).await };
+        let load = async move {
+            let (spoken, script) = (&saved.spoken_languages, saved.read_speech_script());
+            prepare_speech_job(&engines, &paths, &selection, spoken, script).await
+        };
         let id = self.inner.dictation.start_dictation(load)?;
         Ok(DictationStart::Started { id: id.0 })
     }
@@ -173,11 +177,13 @@ impl Backend {
         Ok(options)
     }
 
-    /// Whether Apple speech can run for the spoken language.
+    /// Whether Apple speech can run in the language it would be told.
     pub async fn get_apple_speech_status(&self) -> ApiResult<AppleSpeechStatus> {
         let settings = self.store().read_blocking(read_setting_values).await?;
-        let language = read_spoken_language(&settings, LANGUAGE);
-        Ok(get_apple_speech_status(self.inner.apple_speech.as_ref(), &language).await?)
+        let spoken = read_personalization(&settings).spoken_languages;
+        let apple = self.inner.apple_speech.as_ref();
+        let language = choose_apple_language(apple, &spoken).await;
+        Ok(get_apple_speech_status(apple, &language).await?)
     }
 
     /// The Speech Recognition prompt (only while undecided); whether it's granted.
