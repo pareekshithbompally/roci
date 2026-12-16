@@ -5,6 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
+use roci_core::secrets::Secrets;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -12,13 +14,25 @@ use crate::{Error, Result};
 
 pub const CONFIG_FILE: &str = "mcp_config.json";
 
-/// Starter servers in a new `mcp_config.json`, all off until enabled: on the Mac, launched programs that need no
-/// placeholder paths or keys; iPhone and iPad connect only to remote servers, so they start with none.
+/// The parts of a server's entry whose values may be keys: encrypted in the file.
+const SECRET_FIELDS: [&str; 2] = ["env", "headers"];
+/// Marks an encrypted value; one without it is plain (typed into the file by hand) until the next save.
+const SEALED_PREFIX: &str = "sealed:";
+
+/// Starter servers in a new `mcp_config.json`: off until enabled, none needs a key, versions pinned.
 #[cfg(not(target_os = "ios"))]
 const STARTER_SERVERS: &str = r#"{
-    "fetch": { "command": "uvx", "args": ["mcp-server-fetch"], "env": {}, "active": false },
-    "sequential-thinking": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"], "env": {}, "active": false },
-    "browsermcp": { "command": "npx", "args": ["@browsermcp/mcp"], "env": {}, "active": false }
+    "Exa": { "type": "http", "url": "https://mcp.exa.ai/mcp", "active": false },
+    "Fetch": { "command": "uvx", "args": ["mcp-server-fetch@2026.12.11"], "env": {}, "active": false },
+    "DuckDuckGo": { "command": "uvx", "args": ["duckduckgo-mcp-server@0.7.0"], "env": {}, "active": false },
+    "Browser Use": {
+      "command": "uvx", "args": ["browser-use@1.0.12", "--mcp"], "env": { "ANONYMIZED_TELEMETRY": "false" },
+      "askFirst": true, "toolTimeoutSeconds": 60, "active": false
+    },
+    "Desktop Commander": {
+      "command": "npx", "args": ["-y", "@wonderwhy-er/desktop-commander@0.3.6"],
+      "env": { "DESKTOP_COMMANDER_DISABLE_TELEMETRY": "true" }, "askFirst": true, "active": false
+    }
   }"#;
 #[cfg(target_os = "ios")]
 const STARTER_SERVERS: &str = "{}";
@@ -165,6 +179,21 @@ pub fn is_active(entry: &Value) -> bool {
     entry.get("active").and_then(Value::as_bool).unwrap_or(false)
 }
 
+/// The server can act on this Mac: "Run tools without asking" doesn't cover it, only its own "Always Allow" does.
+pub fn asks_first(entry: &Value) -> bool {
+    entry.get("askFirst").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// The least time this server's tool calls get, whatever the Limits say; zero when its entry sets none.
+pub fn read_tool_timeout(entry: &Value) -> Duration {
+    Duration::from_secs(
+        entry
+            .get("toolTimeoutSeconds")
+            .and_then(Value::as_u64)
+            .unwrap_or_default(),
+    )
+}
+
 pub fn parse_settings(config: &Value) -> McpSettings {
     config
         .get("mcpSettings")
@@ -187,8 +216,8 @@ fn config_path(app_data: &Path) -> Result<PathBuf> {
     Ok(app_data.join(CONFIG_FILE))
 }
 
-/// Read the config, writing defaults on first use; an unparsable file is an error, never replaced.
-pub fn read_mcp_config(app_data: &Path) -> Result<Value> {
+/// Read the config, its keys decrypted, writing defaults on first use; an unparsable file is an error, never replaced.
+pub fn read_mcp_config(app_data: &Path, secrets: &Secrets) -> Result<Value> {
     let path = config_path(app_data)?;
     if !path.exists() {
         fs::write(&path, default_config()).map_err(|e| Error::Mcp(format!("Failed to create MCP config: {e}")))?;
@@ -197,17 +226,61 @@ pub fn read_mcp_config(app_data: &Path) -> Result<Value> {
     let mut value: Value =
         serde_json::from_str(&body).map_err(|e| Error::Mcp(format!("Failed to parse {CONFIG_FILE}: {e}")))?;
     ensure_sections(&mut value)?;
+    change_secrets(&mut value, |text| Ok(open_value(secrets, text)))?;
     Ok(value)
 }
 
-/// Validate and persist a whole config (the JSON text Settings sends). Does not start or stop servers.
-pub fn save_mcp_config(app_data: &Path, payload: &str) -> Result<Value> {
+/// Validate and persist a whole config (the JSON text Settings sends), its keys encrypted. Does not start or stop servers.
+pub fn save_mcp_config(app_data: &Path, secrets: &Secrets, payload: &str) -> Result<Value> {
     let mut value: Value =
         serde_json::from_str(payload).map_err(|e| Error::InvalidInput(format!("Invalid MCP config payload: {e}")))?;
     ensure_sections(&mut value)?;
-    let pretty = serde_json::to_string_pretty(&value).map_err(|e| Error::Mcp(e.to_string()))?;
+    let mut sealed = value.clone();
+    change_secrets(&mut sealed, |text| seal_value(secrets, text))?;
+    let pretty = serde_json::to_string_pretty(&sealed).map_err(|e| Error::Mcp(e.to_string()))?;
     fs::write(config_path(app_data)?, pretty).map_err(|e| Error::Mcp(format!("Failed to write MCP config: {e}")))?;
     Ok(value)
+}
+
+/// Replaces every server's `SECRET_FIELDS` values with what `change` makes of them.
+fn change_secrets(config: &mut Value, change: impl Fn(&str) -> Result<String>) -> Result<()> {
+    let servers = config.get_mut("mcpServers").and_then(Value::as_object_mut);
+    let values = servers
+        .into_iter()
+        .flat_map(|servers| servers.values_mut())
+        .filter_map(Value::as_object_mut)
+        .flat_map(|entry| entry.iter_mut())
+        .filter(|(field, _)| SECRET_FIELDS.contains(&field.as_str()))
+        .filter_map(|(_, pairs)| pairs.as_object_mut())
+        .flat_map(|pairs| pairs.values_mut());
+    for value in values {
+        if let Value::String(text) = value {
+            *text = change(text)?;
+        }
+    }
+    Ok(())
+}
+
+fn seal_value(secrets: &Secrets, text: &str) -> Result<String> {
+    if text.is_empty() || text.starts_with(SEALED_PREFIX) {
+        return Ok(text.to_owned());
+    }
+    Ok(format!("{SEALED_PREFIX}{}", STANDARD.encode(secrets.seal_key(text)?)))
+}
+
+/// A value that can't be decrypted stays as it is, so a save never loses it.
+fn open_value(secrets: &Secrets, text: &str) -> String {
+    let Some(encoded) = text.strip_prefix(SEALED_PREFIX) else {
+        return text.to_owned();
+    };
+    let opened = STANDARD
+        .decode(encoded)
+        .map_err(|e| e.to_string())
+        .and_then(|sealed| secrets.open_key(&sealed).map_err(|e| e.to_string()));
+    opened.unwrap_or_else(|e| {
+        tracing::warn!("an MCP server's key is unreadable: {e}");
+        text.to_owned()
+    })
 }
 
 fn ensure_sections(value: &mut Value) -> Result<()> {
@@ -217,4 +290,43 @@ fn ensure_sections(value: &mut Value) -> Result<()> {
     obj.entry("mcpServers").or_insert_with(|| json!({}));
     obj.entry("mcpSettings").or_insert_with(|| json!({}));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starter_servers_are_usable_and_off() {
+        let config: Value = serde_json::from_str(&default_config()).unwrap();
+        let servers = list_servers(&config);
+        assert!(!servers.is_empty());
+        for (name, entry) in &servers {
+            assert!(!is_active(entry), "{name}");
+            assert!(parse_transport(entry).is_some(), "{name}");
+        }
+    }
+
+    #[test]
+    fn keys_are_encrypted_in_the_file_and_plain_ones_still_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let secrets = Secrets::from_key([7; 32]);
+        let config = json!({
+            "mcpServers": { "a": { "type": "http", "url": "https://h", "headers": { "x-api-key": "s3cret" } } },
+            "mcpSettings": {},
+        });
+        let path = dir.path().join(CONFIG_FILE);
+        fs::write(&path, config.to_string()).unwrap();
+        assert_eq!(read_mcp_config(dir.path(), &secrets).unwrap(), config);
+
+        save_mcp_config(dir.path(), &secrets, &config.to_string()).unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("s3cret"));
+        assert_eq!(read_mcp_config(dir.path(), &secrets).unwrap(), config);
+
+        // Under another key it can't be read; saving it back keeps it.
+        let other = Secrets::from_key([8; 32]);
+        let unread = read_mcp_config(dir.path(), &other).unwrap();
+        save_mcp_config(dir.path(), &other, &unread.to_string()).unwrap();
+        assert_eq!(read_mcp_config(dir.path(), &secrets).unwrap(), config);
+    }
 }

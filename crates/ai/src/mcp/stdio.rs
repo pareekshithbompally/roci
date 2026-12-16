@@ -51,7 +51,10 @@ pub async fn connect_stdio<S>(
 where
     S: ManagedToolSink + Send + Sync + 'static,
 {
-    let mut cmd = Command::new(command);
+    let program = shell_path::find_installed_program(command)
+        .await
+        .ok_or_else(|| Error::MissingLauncher(command.to_owned()))?;
+    let mut cmd = Command::new(program);
     if let Some(path) = shell_path::login_path().await {
         cmd.env("PATH", path);
     }

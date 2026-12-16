@@ -5,7 +5,7 @@
 use reqwest::Url;
 use serde_json::{Map, Value, json};
 
-use super::config::{McpSettings, list_servers, parse_settings};
+use super::config::{McpSettings, asks_first, list_servers, parse_settings};
 
 /// The limits' options; a saved value not among them is offered too.
 pub const TOOL_TIMEOUT_OPTIONS: [u64; 5] = [10, 30, 60, 120, 300];
@@ -66,6 +66,8 @@ pub struct ServerRow {
     pub active: bool,
     /// "Always allow".
     pub trusted: bool,
+    /// "Run tools without asking" doesn't cover it.
+    pub asks_first: bool,
     /// Its URL with secrets masked (remote servers).
     pub masked_url: Option<String>,
 }
@@ -166,6 +168,7 @@ pub fn list_server_rows(config: &Value) -> Vec<ServerRow> {
             ServerRow {
                 masked_url: (entry_value.kind != TransportKind::Stdio).then(|| mask_url(&entry_value.url)),
                 trusted: trusted.contains(&name),
+                asks_first: asks_first(&entry),
                 active: entry.get("active").and_then(Value::as_bool).unwrap_or(false),
                 name,
                 entry: entry_value,

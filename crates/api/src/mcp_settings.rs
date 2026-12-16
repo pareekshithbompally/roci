@@ -7,6 +7,7 @@ use roci_ai::mcp::edit::{
     JsonProblem, McpChange, McpLimits, ServerRow, apply_change, list_server_rows, parse_config_json,
     parse_servers_json, read_limits, write_server_json,
 };
+use roci_ai::mcp::launcher::{Launcher, describe_launcher};
 use serde_json::Value;
 
 use crate::{ApiResult, Backend};
@@ -38,10 +39,33 @@ pub enum McpServerStatus {
     Off,
 }
 
-/// Servers that failed to start after a change, each with why (they were saved off).
+/// Servers that failed to start after a change (they were saved off).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct McpUpdate {
-    pub failures: Vec<(String, String)>,
+    pub failures: Vec<McpFailure>,
+}
+
+/// Why one server didn't start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpFailure {
+    pub server: String,
+    pub message: String,
+    /// What to install, when the program that launches it is missing.
+    pub missing: Option<Launcher>,
+}
+
+impl McpFailure {
+    fn new(server: String, error: &roci_ai::Error) -> Self {
+        let missing = match error {
+            roci_ai::Error::MissingLauncher(command) => Some(describe_launcher(command)),
+            _ => None,
+        };
+        Self {
+            server,
+            message: error.to_string(),
+            missing,
+        }
+    }
 }
 
 /// What a JSON sheet's save did.
@@ -178,7 +202,7 @@ impl Backend {
                     },
                 );
                 client.save_mcp_config(&off.to_string()).await?;
-                update.failures.push((name, error.to_string()));
+                update.failures.push(McpFailure::new(name, &error));
             }
         }
         Ok(update)

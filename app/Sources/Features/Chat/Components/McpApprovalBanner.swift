@@ -17,10 +17,13 @@ struct McpApprovalBanner: View {
                 )
                 .font(Typography.heading)
                 if !request.argsPreview.isEmpty {
-                    Text(request.argsPreview)
-                        .font(Typography.caption.monospaced())
-                        .foregroundStyle(Palette.secondaryText)
-                        .lineLimit(4)
+                    // Everything the call would run, so nothing is allowed unseen.
+                    CappedScroll(maxHeight: Layout.toolOutputMaxHeight) {
+                        Text(request.argsPreview)
+                            .font(Typography.caption.monospaced())
+                            .foregroundStyle(Palette.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 HStack {
                     if waiting > 0 {

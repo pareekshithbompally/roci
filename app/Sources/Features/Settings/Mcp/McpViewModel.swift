@@ -9,6 +9,8 @@ import UI
 public final class McpViewModel {
     public private(set) var settings = McpSettings()
     public let saving = SaveTracker()
+    /// A server that needs a program this Mac doesn't have: its guide shows until it starts or is dismissed.
+    public var missing: MissingLauncher?
 
     private let client: any BackendClient
     private var listening: Task<Void, Never>?
@@ -66,8 +68,8 @@ public final class McpViewModel {
         }
         await refresh()
         if !ok { return saving.failure }
-        guard !update.failures.isEmpty else { return nil }
-        return update.failures.map { "\($0.name): \($0.value)" }.joined(separator: "\n")
+        showGuide(update)
+        return McpWords.failures(update)
     }
 
     public func delete(_ name: String) async {
@@ -117,10 +119,15 @@ public final class McpViewModel {
         return ok
     }
 
-    /// Servers that failed to start: "name: why", shown under the header.
+    /// Servers that failed to start, shown under the header.
     private func report(_ update: McpUpdate) {
-        guard !update.failures.isEmpty else { return }
-        saving.report(update.failures.map { "\($0.name): \($0.value)" }.joined(separator: "\n"))
+        showGuide(update)
+        if let failure = McpWords.failures(update) { saving.report(failure) }
+    }
+
+    /// Opens the guide for the first server missing its launcher, or closes it.
+    private func showGuide(_ update: McpUpdate) {
+        missing = update.failures.lazy.compactMap(MissingLauncher.init).first
     }
 
     private func follow() {
@@ -131,6 +138,19 @@ public final class McpViewModel {
                 if case .mcpServerUpdated = event { await self?.refresh() }
             }
         }
+    }
+}
+
+/// A server that didn't start because the program that launches it isn't installed.
+public struct MissingLauncher: Identifiable, Hashable {
+    public var id: String { server }
+    public let server: String
+    public let launcher: McpLauncher
+
+    init?(_ failure: McpFailure) {
+        guard let launcher = failure.missing else { return nil }
+        server = failure.server
+        self.launcher = launcher
     }
 }
 
@@ -176,9 +196,16 @@ enum McpWords {
                         ? String(localized: "1 header") : String(localized: "\(entry.headers.count) headers"))
             }
         }
-        if row.trusted, !allowAll { parts.append(String(localized: "Always allowed")) }
+        if row.trusted, !allowAll || row.asksFirst { parts.append(String(localized: "Always allowed")) }
+        if row.asksFirst, !row.trusted { parts.append(String(localized: "Always asks")) }
         if entry.allowScreenCode { parts.append(String(localized: "Advanced screens")) }
         return parts.joined(separator: " · ")
+    }
+
+    /// The failures no guide covers, as "name: why"; nil when there are none.
+    static func failures(_ update: McpUpdate) -> String? {
+        let failures = update.failures.filter { $0.missing == nil }
+        return failures.isEmpty ? nil : failures.map { "\($0.server): \($0.message)" }.joined(separator: "\n")
     }
 
     static func timeout(_ seconds: Int) -> String {

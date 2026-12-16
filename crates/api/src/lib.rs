@@ -86,7 +86,7 @@ pub use hex::HexSyncState;
 pub use library::{GalleryEntry, KnowledgeHit, KnowledgePage};
 pub use logging::start_logging;
 pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
-pub use mcp_settings::{McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
+pub use mcp_settings::{McpFailure, McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
 pub use meetings::ImportInput;
 pub use menu_bar::{MenuItem, MenuModel, MenuRow};
 pub use models::LocalModelInfo;

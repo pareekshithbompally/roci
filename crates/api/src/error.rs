@@ -172,6 +172,7 @@ mod tests {
                 "tool_failed",
             ),
             (Ai::Mcp("x".into()).into(), "mcp"),
+            (Ai::MissingLauncher("x".into()).into(), "missing_launcher"),
             (Ai::InvalidInput("x".into()).into(), "invalid_input"),
             (Ai::RateLimited("x".into()).into(), "rate_limited"),
             (Ai::EmptyReply { reason: "stop".into() }.into(), "empty_reply"),
@@ -217,6 +218,7 @@ mod tests {
             | Ai::InvalidOutput(_)
             | Ai::Tool { .. }
             | Ai::Mcp(_)
+            | Ai::MissingLauncher(_)
             | Ai::InvalidInput(_)
             | Ai::Silent { .. }
             | Ai::RateLimited(_)

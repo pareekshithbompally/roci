@@ -1,6 +1,6 @@
 //! MCP: connected servers and their tools, the app's own server, coding-agent registrations, and tool-call approvals.
 
-use roci_ai::mcp::{self as ai_mcp, agents, edit, server};
+use roci_ai::mcp::{self as ai_mcp, agents, edit, launcher, server};
 
 use super::write_json;
 
@@ -31,7 +31,7 @@ pub struct McpApprovalRequest {
     pub server_name: String,
     /// The name its call row has: unique in the reply.
     pub offered_as: String,
-    /// The arguments as pretty JSON, cut to the prompt's length.
+    /// The arguments as pretty JSON, whole.
     pub args_preview: String,
 }
 
@@ -286,6 +286,7 @@ impl From<roci_api::McpSettingsView> for McpSettings {
                     entry: server.row.entry.into(),
                     active: server.row.active,
                     trusted: server.row.trusted,
+                    asks_first: server.row.asks_first,
                     masked_url: server.row.masked_url,
                     status: server.status.into(),
                     icon: server.icon,
@@ -303,6 +304,8 @@ pub struct McpServerRow {
     pub entry: McpServerEntry,
     pub active: bool,
     pub trusted: bool,
+    /// "Run tools without asking" doesn't cover it.
+    pub asks_first: bool,
     /// Its URL with secrets masked (remote servers).
     pub masked_url: Option<String>,
     pub status: McpServerStatus,
@@ -471,16 +474,55 @@ impl From<McpChange> for edit::McpChange {
     }
 }
 
-/// Servers that failed to start after a change (saved off), each with why.
+/// Servers that failed to start after a change (saved off).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct McpUpdate {
-    pub failures: Vec<McpPair>,
+    pub failures: Vec<McpFailure>,
+}
+
+/// Why one server didn't start.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpFailure {
+    pub server: String,
+    pub message: String,
+    /// What to install, when the program that launches it is missing.
+    pub missing: Option<McpLauncher>,
+}
+
+impl From<roci_api::McpFailure> for McpFailure {
+    fn from(failure: roci_api::McpFailure) -> Self {
+        Self {
+            server: failure.server,
+            message: failure.message,
+            missing: failure.missing.map(Into::into),
+        }
+    }
+}
+
+/// A program that launches servers, and how to install it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpLauncher {
+    pub tool: String,
+    /// The Terminal line that installs it, when it has one.
+    pub install: Option<String>,
+    /// Its installation page.
+    pub page: Option<String>,
+}
+
+impl From<launcher::Launcher> for McpLauncher {
+    fn from(launcher: launcher::Launcher) -> Self {
+        Self {
+            tool: launcher.tool,
+            install: launcher.install,
+            page: launcher.page,
+        }
+    }
 }
 
 impl From<roci_api::McpUpdate> for McpUpdate {
     fn from(update: roci_api::McpUpdate) -> Self {
         Self {
-            failures: to_pairs(update.failures),
+            failures: update.failures.into_iter().map(Into::into).collect(),
         }
     }
 }

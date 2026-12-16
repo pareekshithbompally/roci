@@ -91,7 +91,7 @@ fn make_server_name(app_name: &str) -> String {
 pub(crate) fn start_mcp(start: McpStart<'_>) -> ApiResult<McpParts> {
     let app_data = start.store.paths().app_data.clone();
     let client = McpClient::new(
-        app_data.clone(),
+        start.store.clone(),
         start.events.clone(),
         start.app_name,
         start.app_version,

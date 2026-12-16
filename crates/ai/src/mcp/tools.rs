@@ -21,9 +21,6 @@ use crate::providers::{NewMedia, save_image_media, save_media_asset};
 use crate::tools::{AgentTool, MediaKind, ToolContext, ToolMedia, ToolRegistry, ToolResult, ToolResultMeta, fail, ok};
 use crate::{Error, Result};
 
-/// Characters of tool arguments shown in the approval prompt.
-const APPROVAL_ARGS_PREVIEW_CHARS: usize = 400;
-
 /// What the model is told when the user said no.
 const DECLINED: &str = "The user declined to run this tool. Do not retry it; continue without it.";
 
@@ -41,7 +38,7 @@ pub struct McpApprovalRequest {
     pub server_name: String,
     /// The name its call row has (`McpToolInfo::offered_as`): unique in the reply, so the row shows it waits.
     pub offered_as: String,
-    /// The arguments as pretty JSON, cut to the prompt's length.
+    /// The arguments as pretty JSON, whole: the user sees everything they allow.
     pub args_preview: String,
 }
 
@@ -63,6 +60,8 @@ pub trait McpApprover: Send + Sync {
 /// One gate per turn: an "always allow" answer covers the rest of the turn too.
 struct ApprovalGate {
     allow_all: bool,
+    /// Servers `allow_all` doesn't cover.
+    ask_first: HashSet<String>,
     trusted: parking_lot::Mutex<HashSet<String>>,
     approver: Arc<dyn McpApprover>,
     client: McpClient,
@@ -70,14 +69,10 @@ struct ApprovalGate {
 
 impl ApprovalGate {
     async fn allow_call(&self, tool: &McpToolInfo, args: &Value) -> bool {
-        if self.allow_all || self.trusted.lock().contains(&tool.server) {
+        let allowed = self.allow_all && !self.ask_first.contains(&tool.server);
+        if allowed || self.trusted.lock().contains(&tool.server) {
             return true;
         }
-        let preview: String = serde_json::to_string_pretty(args)
-            .unwrap_or_default()
-            .chars()
-            .take(APPROVAL_ARGS_PREVIEW_CHARS)
-            .collect();
         let decision = self
             .approver
             .ask_mcp_tool(McpApprovalRequest {
@@ -85,7 +80,7 @@ impl ApprovalGate {
                 tool_name: tool.name.clone(),
                 server_name: tool.server.clone(),
                 offered_as: tool.offered_as.clone(),
-                args_preview: preview,
+                args_preview: serde_json::to_string_pretty(args).unwrap_or_default(),
             })
             .await;
         if decision == McpDecision::AllowAlways {
@@ -264,6 +259,7 @@ pub async fn load_mcp_tools(
 ) -> Vec<Arc<dyn AgentTool>> {
     let gate = Arc::new(ApprovalGate {
         allow_all: settings.allow_all_tools,
+        ask_first: client.list_ask_first_servers().await,
         trusted: parking_lot::Mutex::new(settings.trusted_servers.iter().cloned().collect()),
         approver,
         client: client.clone(),

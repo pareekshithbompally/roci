@@ -43,6 +43,9 @@ pub enum Error {
     /// An MCP server failed or refused.
     #[error("mcp: {0}")]
     Mcp(String),
+    /// The program that launches an MCP server isn't installed; the command as the server's entry names it.
+    #[error("{0} isn't installed")]
+    MissingLauncher(String),
     /// The caller asked for something invalid.
     #[error("invalid input: {0}")]
     InvalidInput(String),
@@ -88,6 +91,7 @@ impl Error {
             Error::InvalidOutput(_) => "invalid_output",
             Error::Tool { .. } => "tool_failed",
             Error::Mcp(_) => "mcp",
+            Error::MissingLauncher(_) => "missing_launcher",
             Error::InvalidInput(_) => "invalid_input",
             Error::Silent { .. } => "provider_silent",
             Error::RateLimited(_) => "rate_limited",

@@ -15,8 +15,8 @@ extension McpSettings {
         servers = value.servers.map {
             McpServerRow(
                 name: $0.name, entry: McpServerEntry($0.entry), active: $0.active, trusted: $0.trusted,
-                maskedUrl: $0.maskedUrl, status: McpServerStatus($0.status), icon: $0.icon.flatMap(URL.init(string:)),
-                iconDark: $0.iconDark.flatMap(URL.init(string:)))
+                asksFirst: $0.asksFirst, maskedUrl: $0.maskedUrl, status: McpServerStatus($0.status),
+                icon: $0.icon.flatMap(URL.init(string:)), iconDark: $0.iconDark.flatMap(URL.init(string:)))
         }
     }
 }
@@ -91,7 +91,19 @@ extension McpChange {
 
 extension McpUpdate {
     init(_ value: Bindings.McpUpdate) {
-        self.init(failures: value.failures.map { McpPair(name: $0.name, value: $0.value) })
+        self.init(failures: value.failures.map(McpFailure.init))
+    }
+}
+
+extension McpFailure {
+    init(_ value: Bindings.McpFailure) {
+        self.init(server: value.server, message: value.message, missing: value.missing.map(McpLauncher.init))
+    }
+}
+
+extension McpLauncher {
+    init(_ value: Bindings.McpLauncher) {
+        self.init(tool: value.tool, install: value.install, page: value.page.flatMap(URL.init(string:)))
     }
 }
 

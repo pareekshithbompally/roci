@@ -6,7 +6,6 @@
 //! `mcp::tools` turns them into the agent's deferred tools for the next turn.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -20,6 +19,7 @@ use rmcp::model::{CallToolRequestParams, CallToolResult, ContentBlock, Icon, Ico
 use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use roci_core::events::{Event, Events};
+use roci_core::store::Store;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::sync::{Mutex, Notify, oneshot};
@@ -118,8 +118,8 @@ struct ServerTools {
 }
 
 struct Inner {
-    /// Where `mcp_config.json` lives.
-    app_data: PathBuf,
+    /// Whose app data holds `mcp_config.json`, and whose secrets encrypt its keys.
+    store: Store,
     events: Events,
     /// How we introduce ourselves in `initialize` (docs/adr/0012: given, never written here).
     client_name: String,
@@ -147,12 +147,11 @@ pub struct McpClient {
 }
 
 impl McpClient {
-    /// A client with no connections. `app_data` holds `mcp_config.json`; `client_name` and `client_version` are what
-    /// servers see in `initialize`.
-    pub fn new(app_data: PathBuf, events: Events, client_name: &str, client_version: &str) -> Self {
+    /// A client with no connections; `client_name` and `client_version` are what servers see in `initialize`.
+    pub fn new(store: Store, events: Events, client_name: &str, client_version: &str) -> Self {
         Self {
             inner: Arc::new(Inner {
-                app_data,
+                store,
                 events,
                 client_name: client_name.to_owned(),
                 client_version: client_version.to_owned(),
@@ -172,14 +171,14 @@ impl McpClient {
 
     /// The full `mcp_config.json` (created with defaults on first read).
     pub async fn read_mcp_config(&self) -> Result<Value> {
-        let value = config::read_mcp_config(&self.inner.app_data)?;
+        let value = config::read_mcp_config(&self.inner.store.paths().app_data, self.inner.store.secrets())?;
         *self.inner.settings.lock().await = config::parse_settings(&value);
         Ok(value)
     }
 
     /// Persist the whole config. Does not start or stop servers.
     pub async fn save_mcp_config(&self, configs: &str) -> Result<()> {
-        let value = config::save_mcp_config(&self.inner.app_data, configs)?;
+        let value = config::save_mcp_config(&self.inner.store.paths().app_data, self.inner.store.secrets(), configs)?;
         *self.inner.settings.lock().await = config::parse_settings(&value);
         Ok(())
     }
@@ -275,6 +274,16 @@ impl McpClient {
         states
     }
 
+    /// The servers that are on and ask before each call even with "Run tools without asking".
+    pub async fn list_ask_first_servers(&self) -> HashSet<String> {
+        let active = self.inner.active.lock().await;
+        active
+            .iter()
+            .filter(|(_, entry)| config::asks_first(entry))
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
     /// What each connected server reported about itself.
     pub async fn list_server_info(&self) -> Vec<McpServerInfo> {
         let servers = self.inner.servers.lock().await;
@@ -367,7 +376,14 @@ impl McpClient {
         if let Some(arguments) = arguments {
             params = params.with_arguments(arguments);
         }
-        let limit = settings.tool_call_timeout();
+        let own_limit = self
+            .inner
+            .active
+            .lock()
+            .await
+            .get(server)
+            .map(config::read_tool_timeout);
+        let limit = settings.tool_call_timeout().max(own_limit.unwrap_or_default());
         let result = tokio::select! {
             outcome = timeout(limit, peer.call_tool(params)) => match outcome {
                 Ok(Err(e)) if matches!(e, ServiceError::TransportClosed | ServiceError::TransportSend(_)) => {
@@ -946,9 +962,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_missing_launcher_is_named() {
+        let store = crate::tools::testing::open_test_data().store;
+        let client = McpClient::new(store, Events::new(), "test", "1");
+        let entry = serde_json::json!({ "command": "no-such-launcher", "args": [] });
+        let failed = client.start_server("a", entry).await;
+        assert!(matches!(failed, Err(Error::MissingLauncher(command)) if command == "no-such-launcher"));
+    }
+
+    #[tokio::test]
     async fn lists_and_calls_a_servers_tools_and_follows_list_changed() {
-        let dir = tempfile::tempdir().unwrap();
-        let client = McpClient::new(dir.path().to_path_buf(), Events::new(), "test", "1");
+        let store = crate::tools::testing::open_test_data().store;
+        let client = McpClient::new(store, Events::new(), "test", "1");
         let server = ListServer {
             tools: Arc::new(RwLock::new(vec![tool("echo")])),
         };
@@ -984,6 +1009,19 @@ mod tests {
         .await;
         assert!(out.is_error);
         assert!(out.content.starts_with("The user declined"));
+        // A server that asks first is asked about even with "run without asking"; its own "Always Allow" covers it.
+        let entry = serde_json::json!({ "askFirst": true });
+        client.inner.active.lock().await.insert("files".into(), entry);
+        let trusted = McpSettings {
+            trusted_servers: vec!["files".into()],
+            ..settings.clone()
+        };
+        for (settings, refused) in [(&settings, true), (&trusted, false)] {
+            let registry = build_registry(&client, settings).await;
+            let echo = registry.get_tool("echo").unwrap();
+            let out = run_tool(echo.as_ref(), serde_json::json!({}), &chat_context().0, "c3").await;
+            assert_eq!(out.is_error, refused);
+        }
 
         *server.tools.write().await = vec![tool("echo"), tool("grep")];
         running.peer().notify_tool_list_changed().await.unwrap();

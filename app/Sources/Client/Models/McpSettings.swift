@@ -61,6 +61,8 @@ public struct McpServerRow: Sendable, Hashable, Identifiable {
     public var active: Bool
     /// "Always allow".
     public var trusted: Bool
+    /// "Run tools without asking" doesn't cover it.
+    public var asksFirst: Bool
     /// Its URL with secrets masked (remote servers).
     public var maskedUrl: String?
     public var status: McpServerStatus
@@ -69,12 +71,14 @@ public struct McpServerRow: Sendable, Hashable, Identifiable {
 
     public init(
         name: String, entry: McpServerEntry = .init(), active: Bool = false, trusted: Bool = false,
-        maskedUrl: String? = nil, status: McpServerStatus = .off, icon: URL? = nil, iconDark: URL? = nil
+        asksFirst: Bool = false, maskedUrl: String? = nil, status: McpServerStatus = .off, icon: URL? = nil,
+        iconDark: URL? = nil
     ) {
         self.name = name
         self.entry = entry
         self.active = active
         self.trusted = trusted
+        self.asksFirst = asksFirst
         self.maskedUrl = maskedUrl
         self.status = status
         self.icon = icon
@@ -95,12 +99,41 @@ public enum McpChange: Sendable, Hashable {
     case setTrusted(String, on: Bool)
 }
 
-/// Servers that failed to start after a change (saved off), each with why.
+/// Servers that failed to start after a change (saved off).
 public struct McpUpdate: Sendable, Hashable {
-    public var failures: [McpPair]
+    public var failures: [McpFailure]
 
-    public init(failures: [McpPair] = []) {
+    public init(failures: [McpFailure] = []) {
         self.failures = failures
+    }
+}
+
+/// Why one server didn't start.
+public struct McpFailure: Sendable, Hashable {
+    public var server: String
+    public var message: String
+    /// What to install, when the program that launches it is missing.
+    public var missing: McpLauncher?
+
+    public init(server: String, message: String, missing: McpLauncher? = nil) {
+        self.server = server
+        self.message = message
+        self.missing = missing
+    }
+}
+
+/// A program that launches servers, and how to install it.
+public struct McpLauncher: Sendable, Hashable {
+    public var tool: String
+    /// The Terminal line that installs it, when it has one.
+    public var install: String?
+    /// Its installation page.
+    public var page: URL?
+
+    public init(tool: String, install: String? = nil, page: URL? = nil) {
+        self.tool = tool
+        self.install = install
+        self.page = page
     }
 }
 

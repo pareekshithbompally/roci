@@ -28,7 +28,7 @@ struct McpSettingsView: View {
                 String(localized: "Permissions"),
                 footer: String(
                     localized:
-                        "When off, each tool asks before it runs. To trust one server, turn on Always Allow on its page."
+                        "When off, each tool asks before it runs. To trust one server, turn on Always Allow on its page. Servers marked Always asks can act on this Mac, so only their own Always Allow stops them asking."
                 )
             ) {
                 SettingsRow(String(localized: "Run tools without asking")) {
@@ -82,6 +82,7 @@ struct McpSettingsView: View {
         .sheet(item: $json) { sheet in
             McpJsonSheet(model: model, server: sheet.server, whole: sheet.whole) { json = nil }
         }
+        .sheet(item: $model.missing) { McpLauncherSheet(model: model, missing: $0) }
         .task { await model.load() }
     }
 
@@ -130,6 +131,7 @@ struct McpServerSheet: View {
     @State private var newName = ""
     @State private var entry = McpServerEntry()
     @State private var trusted = false
+    @State private var asksFirst = false
     @State private var original: (String, McpServerEntry, Bool)?
     @State private var busy = false
     @State private var failure: String?
@@ -261,7 +263,7 @@ struct McpServerSheet: View {
             SettingsRow(String(localized: "Always Allow")) {
                 Toggle(String(localized: "Always Allow"), isOn: $trusted)
                     .settingsSwitch()
-                    .disabled(model.settings.allowAllTools)
+                    .disabled(model.settings.allowAllTools && !asksFirst)
             }
             SettingsRow(String(localized: "Allow Advanced Screens")) {
                 Toggle(
@@ -314,6 +316,7 @@ struct McpServerSheet: View {
         newName = row.name
         entry = row.entry
         trusted = row.trusted
+        asksFirst = row.asksFirst
         original = (row.name, row.entry, row.trusted)
     }
 

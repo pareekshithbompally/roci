@@ -15,7 +15,6 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -28,7 +27,7 @@ use tokio::process::Command;
 use tokio::time::timeout;
 
 use super::RELAY_ARG;
-use super::shell_path::login_path;
+use super::shell_path::{find_program, login_path};
 use crate::{Error, Result};
 
 const CLI_TIMEOUT: Duration = Duration::from_secs(30);
@@ -111,12 +110,12 @@ pub struct LoginShellRunner {
 
 impl CommandRunner for LoginShellRunner {
     fn find_program<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Option<PathBuf>> {
-        Box::pin(find_cli(name))
+        Box::pin(find_program(name))
     }
 
     fn run_program<'a>(&'a self, name: &'a str, args: &'a [String]) -> BoxFuture<'a, Result<String>> {
         Box::pin(async move {
-            let program = find_cli(name)
+            let program = find_program(name)
                 .await
                 .ok_or_else(|| Error::Mcp(format!("{name} isn't on your PATH")))?;
             let mut command = Command::new(program);
@@ -141,18 +140,6 @@ impl CommandRunner for LoginShellRunner {
             )))
         })
     }
-}
-
-/// `name` on the user's login-shell PATH.
-async fn find_cli(name: &str) -> Option<PathBuf> {
-    let path = login_path().await.or_else(|| std::env::var("PATH").ok())?;
-    path.split(':')
-        .map(|dir| Path::new(dir).join(name))
-        .find(|p| is_executable(p))
-}
-
-fn is_executable(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 /// An entry under our name: what it launches.
