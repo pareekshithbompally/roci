@@ -75,8 +75,8 @@ final class SettingsUITests: XCTestCase {
 
     @MainActor private func openVocabulary(_ app: XCUIApplication) {
         openPane("personalization", in: app)
-        // The row shows its term count once there are terms ("Vocabulary, 1").
-        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Vocabulary")).firstMatch
+        // The row shows its term count once there are terms ("Speech & Vocabulary, 1 term").
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Speech & Vocabulary")).firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.click()
         XCTAssertTrue(app.buttons["Add Term"].waitForExistence(timeout: 10))

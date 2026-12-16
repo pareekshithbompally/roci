@@ -44,7 +44,7 @@ extension SettingsLink where Trailing == EmptyView {
     NavigationStack {
         SettingsSection {
             SettingsLink("Prompts", glyph: .symbol("text.bubble"), value: 1)
-            SettingsLink("Vocabulary", glyph: .symbol("textformat"), value: 2) { SettingsValue("12 terms") }
+            SettingsLink("Speech & Vocabulary", glyph: .symbol("waveform"), value: 2) { SettingsValue("12 terms") }
         }
         .frame(width: Layout.settingsColumn)
         .padding(Spacing.large)

@@ -19,7 +19,7 @@ pub struct Personalization {
     pub memory_enabled: bool,
     pub vocabulary: Vec<VocabularyTerm>,
     pub recognition_boost: RecognitionBoost,
-    /// The languages the chosen speech model takes, then any the user speaks that it doesn't.
+    /// The languages the user speaks, in the order chosen, then the others the chosen speech model takes.
     pub languages: Vec<SpokenLanguage>,
     /// What the chosen speech model does with these settings; nil while none is chosen.
     pub speech: Option<SpeechModelUse>,

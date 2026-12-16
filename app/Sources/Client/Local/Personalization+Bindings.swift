@@ -17,9 +17,51 @@ extension Personalization {
         memoryEnabled = v.memoryEnabled
         vocabulary = v.vocabulary.map { VocabularyTerm(term: $0.term, soundsLike: $0.soundsLike) }
         recognitionBoost = RecognitionBoost(v.recognitionBoost)
-        spokenLanguage = v.spokenLanguage
-        spokenLanguages = v.spokenLanguages
-        speechModel = v.speechModel
+        languages = v.languages.map { SpokenLanguage(code: $0.code, spoken: $0.spoken, supported: $0.supported) }
+        speech = v.speech.map {
+            SpeechModelUse(
+                languages: LanguagesUse($0.languages), terms: TermsUse($0.terms),
+                script: $0.script.map(SpeechScript.init))
+        }
+    }
+}
+
+extension LanguagesUse {
+    init(_ v: Bindings.LanguagesUse) {
+        self =
+            switch v {
+            case .fixed: .fixed
+            case .detects: .detects
+            case .needs: .needs
+            case .first: .first
+            }
+    }
+}
+
+extension TermsUse {
+    init(_ v: Bindings.TermsUse) {
+        self =
+            switch v {
+            case .boosted: .boosted
+            case .prompted: .prompted
+            case .corrected: .corrected
+            }
+    }
+}
+
+extension SpeechScript {
+    init(_ v: Bindings.SpeechScript) {
+        self =
+            switch v {
+            case .native: .native
+            case .mixed: .mixed
+            }
+    }
+    var bindings: Bindings.SpeechScript {
+        switch self {
+        case .native: .native
+        case .mixed: .mixed
+        }
     }
 }
 
@@ -234,7 +276,8 @@ extension PersonalizationChange {
             .saveTerm(previous: previous, term: term, soundsLike: soundsLike)
         case .deleteTerm(let term): .deleteTerm(term: term)
         case .setRecognitionBoost(let b): .setRecognitionBoost(boost: b.bindings)
-        case .setSpokenLanguage(let l): .setSpokenLanguage(language: l)
+        case .setSpokenLanguages(let codes): .setSpokenLanguages(languages: codes)
+        case .setSpeechScript(let s): .setSpeechScript(script: s.bindings)
         case .tune(let model, let change): .tune(model: model, change: change.bindings)
         }
     }

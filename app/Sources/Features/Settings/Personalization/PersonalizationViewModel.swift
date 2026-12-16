@@ -2,13 +2,13 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Personalization: Prompts, Saved Prompts, Memory, Vocabulary and Model Tuning. Rust owns every limit,
+/// Settings › Personalization: Prompts, Saved Prompts, Memory, Speech & Vocabulary and Model Tuning. Rust owns every limit,
 /// rule and default (and what the vocabulary and tuning drive); this sends one change at a time and words the problems.
 @Observable @MainActor
 public final class PersonalizationViewModel {
-    /// Where the landing's rows lead.
+    /// Where the pane's rows lead.
     public enum Route: Hashable, Sendable {
-        case prompts, savedPrompts, memory, vocabulary, modelTuning
+        case prompts, savedPrompts, memory, speech, languages, modelTuning
     }
 
     public private(set) var settings = Personalization()
@@ -19,12 +19,14 @@ public final class PersonalizationViewModel {
     public let saving = SaveTracker()
 
     private let client: any BackendClient
+    private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient) {
         self.client = client
     }
 
     public func load() async {
+        follow()
         await saving.load {
             async let settings = client.getPersonalization()
             async let memories = client.getMemoryGraph()
@@ -35,6 +37,27 @@ public final class PersonalizationViewModel {
 
     private func refresh() async {
         if let settings = try? await client.getPersonalization() { self.settings = settings }
+    }
+
+    /// Re-reads what the speech model does with these settings when another one is chosen.
+    private func follow() {
+        guard listening == nil else { return }
+        let events = client.events()
+        listening = Task { [weak self] in
+            for await event in events {
+                switch event {
+                case .settingChanged(.transcriptionModel), .settingChanged(.transcriptionProvider):
+                    await self?.refresh()
+                default: break
+                }
+            }
+        }
+    }
+
+    /// Adds a language after the others spoken, or removes it.
+    public func speak(_ code: String, _ on: Bool) async {
+        let others = settings.languages.filter { $0.spoken && $0.code != code }.map(\.code)
+        await change(.setSpokenLanguages(on ? others + [code] : others))
     }
 
     /// Sends one change; returns the problem's sentence when the rules refuse it (nothing saved).
@@ -151,6 +174,74 @@ enum PersonalizationWords {
         case .chatStyle: String(localized: "Chat Answer Style")
         case .chatTitles: String(localized: "Chat Titles")
         case .summaryRules: String(localized: "Meeting Summary Rules")
+        }
+    }
+
+    static func language(_ code: String) -> String {
+        Locale.current.localizedString(forIdentifier: code) ?? code
+    }
+
+    static func names(_ languages: [SpokenLanguage]) -> String {
+        languages.map { language($0.code) }.formatted(.list(type: .and))
+    }
+
+    /// Languages You Speak's value: the chosen one, or how many.
+    static func chosen(_ languages: [SpokenLanguage]) -> String {
+        let spoken = languages.filter(\.spoken)
+        switch spoken.count {
+        case 0: return String(localized: "None")
+        case 1: return names(spoken)
+        default: return String(localized: "\(spoken.count) languages")
+        }
+    }
+
+    /// What the speech model does with the languages chosen, and which of them it can't do.
+    static func languages(_ use: LanguagesUse, _ languages: [SpokenLanguage]) -> String {
+        let spoken = languages.filter(\.spoken)
+        let taken = spoken.filter(\.supported)
+        let refused = spoken.filter { !$0.supported }
+        let rule =
+            switch use {
+            case .fixed: String(localized: "This speech model only writes this language.")
+            case .needs where taken.isEmpty:
+                String(localized: "Choose at least one. This speech model can’t start without it.")
+            case .first where taken.isEmpty:
+                String(localized: "This speech model listens for one language. Choose the one you speak.")
+            case .first:
+                String(localized: "This speech model listens for one language: \(language(taken[0].code)).")
+            case .detects where taken.count != 1:
+                String(localized: "This speech model works out which language is being spoken.")
+            case .needs where taken.count > 1:
+                String(localized: "This speech model works out which of your languages is being spoken.")
+            case .needs, .detects:
+                String(localized: "Everything is heard as \(language(taken[0].code)). Add others if meetings mix them.")
+            }
+        guard !refused.isEmpty else { return rule }
+        return rule + " " + String(localized: "It can’t do \(names(refused)).")
+    }
+
+    static func script(_ v: SpeechScript) -> String {
+        switch v {
+        case .native: String(localized: "Native")
+        case .mixed: String(localized: "Mixed")
+        }
+    }
+
+    /// Custom Vocabulary's footer: what the terms do for the speech model, then everywhere else.
+    static func terms(_ use: TermsUse?) -> String {
+        let everywhere = String(localized: "Notes, summaries and chat spell your terms your way.")
+        return switch use {
+        case .boosted, .prompted:
+            String(
+                localized:
+                    "This speech model listens for your terms, and any Sounds Like spelling is corrected in transcripts."
+            ) + " " + everywhere
+        case .corrected:
+            String(
+                localized:
+                    "This speech model can’t listen for your terms, so add a Sounds Like spelling to correct it in transcripts."
+            ) + " " + everywhere
+        case nil: everywhere
         }
     }
 

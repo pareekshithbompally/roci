@@ -32,6 +32,9 @@ import Testing
         let hex = ClientError(
             ApiError.Failed(code: "setup_required", message: "add a key", recovery: .enableIntegration(kind: .hex)))
         #expect(hex.recovery == .openSettings(.integrations))
+        let languages = ClientError(
+            ApiError.Failed(code: "setup_required", message: "choose languages", recovery: .chooseLanguages))
+        #expect(languages.recovery == .openSettings(.personalization))
         #expect(ClientError(code: .setupRequired, detail: "add a key").recovery == .openSettings(.defaultModels))
     }
 

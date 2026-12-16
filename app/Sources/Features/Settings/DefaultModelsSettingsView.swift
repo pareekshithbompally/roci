@@ -7,7 +7,6 @@ struct DefaultModelsSettingsView: View {
     @Bindable var model: DefaultModelsViewModel
     let onDevice: OnDeviceViewModel
     let header: PaneHeader
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
@@ -33,11 +32,7 @@ struct DefaultModelsSettingsView: View {
             if let set = model.sets.first(where: { $0.id == route.id }) { DefaultSetView(model: model, defaults: set) }
         }
         .task { await model.load() }
-        .onChange(of: onDevice.models) { Task { await model.reloadSpeech() } }
-        // Access granted in System Settings shows on return.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.reloadSpeech() } }
-        }
+        .followsSpeechModels(of: model, onDevice: onDevice)
     }
 
     /// Pick your own: each job's model on its own, beside the sets that set them all at once.
@@ -105,21 +100,7 @@ struct DefaultModelsSettingsView: View {
             )
         ) {
             SettingsRow(String(localized: "Transcription")) {
-                let ref: (SpeechModelOption) -> ModelRef? = { .init(provider: $0.provider, model: $0.model) }
-                let name =
-                    model.speech.map { speech in
-                        model.speechChoices.first { $0.provider == speech.provider && $0.model == speech.model }?
-                            .label ?? speech.model
-                    } ?? String(localized: "None")
-                ModelMenu(
-                    title: String(localized: "Transcription"), value: name,
-                    selection: model.speech, leading: [(nil, String(localized: "None"))],
-                    groups: model.speechChoices.menuGroups(ref),
-                    progress: onDevice.progress, choose: model.setSpeech, setUp: setUpSpeech
-                ) {
-                    Text(name)
-                }
-                .settingsMenu()
+                SpeechModelMenu(String(localized: "Transcription"), model: model, onDevice: onDevice)
             }
             SettingsRow(String(localized: "Speech")) {
                 let engine: (ModelChoice) -> ReadAloudEngine = { .model(id: $0.value) }
@@ -244,17 +225,6 @@ extension DefaultModelsSettingsView {
             Text(name)
         }
         .settingsMenu()
-    }
-
-    /// Runs a speech model's step (its download, or Speech Recognition access); the model is chosen once it's ready.
-    fileprivate func setUpSpeech(_ step: SetupStep, _ choice: ModelRef?) async {
-        model.choose(onceReady: choice)
-        switch step {
-        case .download(let id, _):
-            if let failure = await onDevice.download(id) { model.saving.report(failure) }
-        case .allowSpeechRecognition: await model.allowSpeechRecognition()
-        default: break
-        }
     }
 }
 

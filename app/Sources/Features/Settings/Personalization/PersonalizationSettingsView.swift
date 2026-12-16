@@ -2,9 +2,11 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Personalization: Prompts, Saved Prompts, Memory, Vocabulary, Model Tuning.
+/// Settings › Personalization: Prompts, Saved Prompts, Memory, Speech & Vocabulary, Model Tuning.
 struct PersonalizationSettingsView: View {
     @Bindable var model: PersonalizationViewModel
+    let defaultModels: DefaultModelsViewModel
+    let onDevice: OnDeviceViewModel
     let header: PaneHeader
 
     var body: some View {
@@ -22,8 +24,8 @@ struct PersonalizationSettingsView: View {
                     String(localized: "Memory"), glyph: .symbol("brain"),
                     value: PersonalizationViewModel.Route.memory)
                 SettingsLink(
-                    String(localized: "Vocabulary"), glyph: .symbol("textformat"),
-                    value: PersonalizationViewModel.Route.vocabulary
+                    String(localized: "Speech & Vocabulary"), glyph: .symbol("waveform"),
+                    value: PersonalizationViewModel.Route.speech
                 ) {
                     let count = model.settings.vocabulary.count
                     if count > 0 {
@@ -40,10 +42,12 @@ struct PersonalizationSettingsView: View {
             case .prompts: PromptsView(model: model)
             case .savedPrompts: SavedPromptsView(model: model)
             case .memory: MemoryView(model: model)
-            case .vocabulary: VocabularyView(model: model)
+            case .speech: SpeechVocabularyView(model: model, defaultModels: defaultModels, onDevice: onDevice)
+            case .languages: SpokenLanguagesView(model: model)
             case .modelTuning: ModelTuningView(model: model)
             }
         }
+        .followsSpeechModels(of: defaultModels, onDevice: onDevice)
         .task { await model.load() }
     }
 }
@@ -459,150 +463,6 @@ struct MemorySheet: View {
             source: existing?.source ?? "you", about: about, pinned: pinned)
         Task {
             failure = await model.saveMemory(input)
-            if failure == nil { done() }
-        }
-    }
-}
-
-// MARK: Vocabulary
-
-struct VocabularyView: View {
-    let model: PersonalizationViewModel
-    @State private var editing: TermSheet.Target?
-
-    var body: some View {
-        let s = model.settings
-        SettingsPage(String(localized: "Vocabulary"), failure: model.saving.failure) {
-            SettingsSection(String(localized: "Recognition"), footer: recognitionFooter) {
-                if !s.spokenLanguages.isEmpty {
-                    SettingsRow(String(localized: "Spoken Language")) {
-                        Picker(
-                            String(localized: "Spoken Language"),
-                            selection: .saving(s.spokenLanguage) { await model.change(.setSpokenLanguage($0)) }
-                        ) {
-                            Text("Automatic (\(Self.name(of: Locale.current.identifier)))").tag(String?.none)
-                            ForEach(s.spokenLanguages.sorted { Self.name(of: $0) < Self.name(of: $1) }, id: \.self) {
-                                Text(Self.name(of: $0)).tag(String?.some($0))
-                            }
-                        }
-                        .settingsMenu()
-                    }
-                }
-                SettingsRow(String(localized: "Recognition Boost")) {
-                    SegmentedChoice(
-                        String(localized: "Recognition Boost"),
-                        selection: .saving(s.recognitionBoost) { await model.change(.setRecognitionBoost($0)) },
-                        options: RecognitionBoost.allCases.map { ($0, PersonalizationWords.boost($0)) })
-                }
-            }
-            EditableList(
-                String(localized: "Custom Vocabulary"),
-                footer: String(
-                    localized:
-                        "Names and terms Roci should spell your way in transcripts, notes, summaries and chat. When the list is long, Roci uses the terms added first."
-                ),
-                items: s.vocabulary, searchPrompt: String(localized: "Search Terms"),
-                addHelp: String(localized: "Add Term"), removeHelp: String(localized: "Remove Term"),
-                matches: { t, q in t.term.localizedCaseInsensitiveContains(q) },
-                onAdd: { editing = .new },
-                onRemove: { t in Task { await model.change(.deleteTerm(t.term)) } },
-                onOpen: { editing = .edit($0) }
-            ) {
-                TableColumn(String(localized: "Term"), value: \.term).width(
-                    min: Layout.nameColumn.min, ideal: Layout.nameColumn.ideal)
-                TableColumn(String(localized: "Sounds Like")) {
-                    Text($0.soundsLike.joined(separator: ", ")).foregroundStyle(Palette.secondaryText).lineLimit(1)
-                }
-            }
-        }
-        .sheet(item: $editing) { target in TermSheet(model: model, target: target) { editing = nil } }
-    }
-
-    private var recognitionFooter: String {
-        let boost = String(
-            localized:
-                "How strongly on-device speech recognition favours your terms. Stronger catches more names but can replace words that were said correctly."
-        )
-        guard let speechModel = model.settings.speechModel, !model.settings.spokenLanguages.isEmpty else {
-            return boost
-        }
-        return String(localized: "\(speechModel) writes your transcripts in this language and its script.") + " "
-            + boost
-    }
-
-    static func name(of code: String) -> String {
-        Locale.current.localizedString(forIdentifier: code) ?? code
-    }
-}
-
-struct TermSheet: View {
-    enum Target: Identifiable {
-        case new
-        case edit(VocabularyTerm)
-        var id: String {
-            switch self {
-            case .new: "+new"
-            case .edit(let t): t.term
-            }
-        }
-    }
-
-    let model: PersonalizationViewModel
-    let target: Target
-    let done: () -> Void
-    @State private var term = ""
-    @State private var soundsLike = ""
-    @State private var failure: String?
-
-    private var existing: VocabularyTerm? {
-        if case .edit(let t) = target { return t }
-        return nil
-    }
-
-    var body: some View {
-        FormSheet(
-            existing == nil ? String(localized: "Add Term") : String(localized: "Edit Term"),
-            action: existing == nil ? String(localized: "Add") : String(localized: "Save"),
-            isDirty: term != (existing?.term ?? "")
-                || soundsLike != (existing?.soundsLike.joined(separator: ", ") ?? ""), failure: failure,
-            onCancel: done, onSubmit: save
-        ) {
-            SettingsSection(
-                footer: String(
-                    localized:
-                        "Optional. Other spellings speech recognition writes for this term, usually noticed in past transcripts. Separate them with commas."
-                )
-            ) {
-                SettingsRow(String(localized: "Term")) {
-                    TextField("Context7", text: $term)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Layout.settingsField)
-                        .accessibilityIdentifier("term-field")
-                }
-                SettingsRow(String(localized: "Sounds Like")) {
-                    TextField("contact seven, contact7", text: $soundsLike)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: Layout.settingsField)
-                }
-            }
-            if let existing {
-                SettingsAction(String(localized: "Delete Term"), role: .destructive) {
-                    Task {
-                        await model.change(.deleteTerm(existing.term))
-                        done()
-                    }
-                }
-            }
-        }
-        .onAppear {
-            term = existing?.term ?? ""
-            soundsLike = existing?.soundsLike.joined(separator: ", ") ?? ""
-        }
-    }
-
-    private func save() {
-        Task {
-            failure = await model.change(.saveTerm(previous: existing?.term, term: term, soundsLike: soundsLike))
             if failure == nil { done() }
         }
     }

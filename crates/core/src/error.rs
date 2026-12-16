@@ -33,7 +33,7 @@ impl Recovery {
     pub fn is_setup(&self) -> bool {
         matches!(
             self,
-            Self::AddApiKey { .. } | Self::ChooseModel { .. } | Self::ChooseLanguages | Self::DownloadAgain
+            Self::AddApiKey { .. } | Self::ChooseModel { .. } | Self::DownloadAgain
         )
     }
 }

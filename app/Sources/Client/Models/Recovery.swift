@@ -13,6 +13,7 @@ public enum Recovery: Sendable, Hashable {
 public enum RecoveryMeaning: Sendable, Hashable {
     case addApiKey(provider: String)
     case chooseModel(job: ModelChoiceJob)
+    case chooseLanguages
     case enableIntegration(kind: IntegrationKind)
     case retry
     case downloadAgain

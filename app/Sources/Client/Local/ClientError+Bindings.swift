@@ -37,6 +37,7 @@ extension RecoveryMeaning {
         switch value {
         case .addApiKey(let provider): self = .addApiKey(provider: provider)
         case .chooseModel(let job): self = .chooseModel(job: ModelChoiceJob(job))
+        case .chooseLanguages: self = .chooseLanguages
         case .enableIntegration(let kind): self = .enableIntegration(kind: IntegrationKind(kind))
         case .retry: self = .retry
         case .downloadAgain: self = .downloadAgain

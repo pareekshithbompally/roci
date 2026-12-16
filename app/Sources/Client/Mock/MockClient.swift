@@ -1346,7 +1346,11 @@ public final class MockClient: BackendClient {
             case .setCustomInstructions(let v): state.personalization.customInstructions = v
             case .setMemoryEnabled(let v): state.personalization.memoryEnabled = v
             case .setRecognitionBoost(let v): state.personalization.recognitionBoost = v
-            case .setSpokenLanguage(let v): state.personalization.spokenLanguage = v
+            case .setSpokenLanguages(let codes):
+                for i in state.personalization.languages.indices {
+                    state.personalization.languages[i].spoken = codes.contains(state.personalization.languages[i].code)
+                }
+            case .setSpeechScript(let v): state.personalization.speech?.script = v
             case .savePrompt(let id, let name, let prompt):
                 if let id, let i = state.personalization.savedPrompts.firstIndex(where: { $0.id == id }) {
                     state.personalization.savedPrompts[i] = SavedPrompt(id: id, name: name, prompt: prompt)

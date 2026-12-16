@@ -13,11 +13,10 @@ public struct Personalization: Sendable, Hashable {
     public var memoryEnabled = true
     public var vocabulary: [VocabularyTerm] = []
     public var recognitionBoost: RecognitionBoost = .normal
-    /// nil: the device's language.
-    public var spokenLanguage: String?
-    /// The chosen speech model's languages; empty: no picker.
-    public var spokenLanguages: [String] = []
-    public var speechModel: String?
+    /// The languages the user speaks, in the order chosen, then the others the chosen speech model takes.
+    public var languages: [SpokenLanguage] = []
+    /// What the chosen speech model does with these settings; nil while none is chosen.
+    public var speech: SpeechModelUse?
 
     public init() {}
 
@@ -30,6 +29,40 @@ public enum ResponseTone: Sendable, Hashable, CaseIterable { case `default`, dir
 public enum ResponseFormat: Sendable, Hashable, CaseIterable { case prose, auto, structured }
 public enum PromptTemplateId: Sendable, Hashable, CaseIterable { case chatStyle, chatTitles, summaryRules }
 public enum RecognitionBoost: Sendable, Hashable, CaseIterable { case off, light, normal, strong }
+public enum SpeechScript: Sendable, Hashable, CaseIterable { case native, mixed }
+/// How a speech model uses the vocabulary: leans toward the terms, reads them first, or only has its text corrected.
+public enum TermsUse: Sendable, Hashable { case boosted, prompted, corrected }
+/// How a speech model uses the languages spoken: it has one, detects any, needs some to choose among, or runs in the first.
+public enum LanguagesUse: Sendable, Hashable { case fixed, detects, needs, first }
+
+/// A language in Languages You Speak, as the speech model spells it (BCP 47).
+public struct SpokenLanguage: Sendable, Hashable, Identifiable {
+    public var id: String { code }
+    public var code: String
+    public var spoken: Bool
+    /// The chosen speech model takes it.
+    public var supported: Bool
+
+    public init(code: String, spoken: Bool = false, supported: Bool = true) {
+        self.code = code
+        self.spoken = spoken
+        self.supported = supported
+    }
+}
+
+/// What a speech model does with the languages, the script and the vocabulary.
+public struct SpeechModelUse: Sendable, Hashable {
+    public var languages: LanguagesUse
+    public var terms: TermsUse
+    /// The script in use, for a model that writes both.
+    public var script: SpeechScript?
+
+    public init(languages: LanguagesUse, terms: TermsUse, script: SpeechScript? = nil) {
+        self.languages = languages
+        self.terms = terms
+        self.script = script
+    }
+}
 
 public struct PromptTemplate: Sendable, Hashable, Identifiable {
     public var id: PromptTemplateId
@@ -87,7 +120,9 @@ public enum PersonalizationChange: Sendable, Hashable {
     case saveTerm(previous: String?, term: String, soundsLike: String)
     case deleteTerm(String)
     case setRecognitionBoost(RecognitionBoost)
-    case setSpokenLanguage(String?)
+    /// Every language spoken, in the order chosen.
+    case setSpokenLanguages([String])
+    case setSpeechScript(SpeechScript)
     case tune(model: String, TuningChange)
 }
 

@@ -16,6 +16,7 @@ mod tests {
     use crate::models::LocalEngine;
     use crate::transcription::audio::{SAMPLE_RATE, resample};
     use crate::transcription::engine::Engine;
+    use crate::transcription::language::SpeechLanguage;
     use std::path::Path;
     use std::sync::Arc;
 

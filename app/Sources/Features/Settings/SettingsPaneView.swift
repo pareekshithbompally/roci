@@ -25,7 +25,10 @@ public struct SettingsPaneView: View {
             DefaultModelsSettingsView(model: model.defaultModels, onDevice: model.onDevice, header: header)
         case .storage: StorageSettingsView(model: model.storage, header: header)
         case .mcp: McpSettingsView(model: model.mcp, header: header)
-        case .personalization: PersonalizationSettingsView(model: model.personalization, header: header)
+        case .personalization:
+            PersonalizationSettingsView(
+                model: model.personalization, defaultModels: model.defaultModels, onDevice: model.onDevice,
+                header: header)
         case .notifications: NotificationsSettingsView(model: model.notifications, header: header)
         case .usage: AnalyticsSettingsView(model: model.analytics, header: header)
         case .integrations: IntegrationsSettingsView(model: model.integrations, system: model.system, header: header)

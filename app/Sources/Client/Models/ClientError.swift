@@ -28,6 +28,11 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
             switch recovery {
             case .openSettings(.providers): String(localized: "Add an API key in Settings › Providers to continue.")
             case .openSettings(.integrations): String(localized: "Finish setting this up in Settings › Integrations.")
+            case .openSettings(.personalization):
+                String(
+                    localized:
+                        "Choose the languages you speak in Settings › Personalization › Speech & Vocabulary to continue."
+                )
             default: String(localized: "Choose a model in Settings › Default Models to continue.")
             }
         case .unauthorized:
@@ -71,6 +76,7 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         switch meaning {
         case .addApiKey: return .openSettings(.providers)
         case .chooseModel: return .openSettings(.defaultModels)
+        case .chooseLanguages: return .openSettings(.personalization)
         case .enableIntegration: return .openSettings(.integrations)
         case .retry: return .retry
         case .downloadAgain: return .downloadAgain

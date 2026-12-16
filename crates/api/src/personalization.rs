@@ -62,7 +62,7 @@ pub struct PersonalizationView {
     pub memory_enabled: bool,
     pub vocabulary: Vec<VocabularyEntry>,
     pub recognition_boost: RecognitionBoost,
-    /// The languages the chosen speech model takes, then any the user speaks that it doesn't.
+    /// The languages the user speaks, in the order chosen, then the others the chosen speech model takes.
     pub languages: Vec<LanguageView>,
     /// What the chosen speech model does with these settings; None while none is chosen.
     pub speech: Option<SpeechModelView>,
@@ -299,23 +299,28 @@ impl Backend {
     }
 }
 
-/// `offered` (a speech model's languages; none: unknown) with the `spoken` ones ticked, then the spoken ones it doesn't take.
+/// The languages `spoken`, in the order chosen and as the model spells them, then the rest of `offered` (none: unknown).
 fn list_languages(offered: &[String], spoken: &[String]) -> Vec<LanguageView> {
-    let ticked: Vec<String> = spoken.iter().filter_map(|s| find_language_hint(offered, s)).collect();
-    let taken = offered.iter().map(|code| LanguageView {
+    let mut languages: Vec<LanguageView> = Vec::new();
+    let chosen = spoken.iter().map(|code| {
+        let known = find_language_hint(offered, code);
+        LanguageView {
+            supported: known.is_some() || offered.is_empty(),
+            code: known.unwrap_or_else(|| code.clone()),
+            spoken: true,
+        }
+    });
+    let rest = offered.iter().map(|code| LanguageView {
         code: code.clone(),
-        spoken: ticked.contains(code),
+        spoken: false,
         supported: true,
     });
-    let refused = spoken
-        .iter()
-        .filter(|s| find_language_hint(offered, s).is_none())
-        .map(|code| LanguageView {
-            code: code.clone(),
-            spoken: true,
-            supported: offered.is_empty(),
-        });
-    taken.chain(refused).collect()
+    for language in chosen.chain(rest) {
+        if !languages.iter().any(|listed| listed.code == language.code) {
+            languages.push(language);
+        }
+    }
+    languages
 }
 
 /// An on-device speech model's use of the settings, from the catalog.
@@ -728,9 +733,9 @@ mod tests {
 
     // A language is shown as the model spells it, and one it doesn't take stays listed so it can be unticked.
     #[test]
-    fn spoken_languages_are_ticked_in_the_models_spelling() {
+    fn spoken_languages_come_first_in_the_models_spelling() {
         let offered = ["en-US".to_string(), "hi-IN".to_string()];
-        let spoken = ["hi".to_string(), "te".to_string()];
+        let spoken = ["te".to_string(), "hi".to_string(), "hi-IN".to_string()];
         let shown: Vec<(String, bool, bool)> = list_languages(&offered, &spoken)
             .into_iter()
             .map(|l| (l.code, l.spoken, l.supported))
@@ -738,9 +743,9 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("en-US".into(), false, true),
-                ("hi-IN".into(), true, true),
                 ("te".into(), true, false),
+                ("hi-IN".into(), true, true),
+                ("en-US".into(), false, true),
             ]
         );
     }
