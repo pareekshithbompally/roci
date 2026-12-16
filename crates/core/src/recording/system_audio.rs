@@ -3,10 +3,10 @@
 use std::ffi::CStr;
 use std::ptr::NonNull;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::AnyThread;
@@ -18,9 +18,8 @@ use objc2_core_audio::{
     AudioHardwareDestroyAggregateDevice, AudioHardwareDestroyProcessTap, AudioObjectGetPropertyData, AudioObjectID,
     AudioObjectPropertyAddress, CATapDescription, CATapMuteBehavior, kAudioAggregateDeviceIsPrivateKey,
     kAudioAggregateDeviceNameKey, kAudioAggregateDeviceTapAutoStartKey, kAudioAggregateDeviceTapListKey,
-    kAudioAggregateDeviceUIDKey, kAudioHardwarePropertyTranslatePIDToProcessObject, kAudioObjectPropertyElementMain,
-    kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject, kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey,
-    kAudioTapPropertyFormat,
+    kAudioAggregateDeviceUIDKey, kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
+    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
 };
 use objc2_core_audio_types::{
     AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioTimeStamp, kAudioFormatFlagIsFloat,
@@ -33,56 +32,75 @@ use screencapturekit::prelude::*;
 use screencapturekit::stream::delegate_trait::ErrorHandler;
 
 use super::SAMPLE_RATE;
-use super::capture::{LiveSource, POLL_INTERVAL, PacketSink, STALL_TIMEOUT, To16k};
+use super::capture::{LiveSource, POLL_INTERVAL, PacketSink, To16k};
+use super::core_audio::find_own_audio_object;
+use super::microphone::{get_audio_service_restart_generation, watch_input_devices};
+use super::output::{OutputWatch, is_output_playing};
 use super::permissions::macos::{
     SystemAudioAuthorization, get_system_audio_authorization, is_screen_recording_permitted,
 };
+use super::tap_watch::{SilenceWatch, StallWatch};
 use crate::transcription::audio::PCM16_SCALE;
 use crate::{Error, Result};
 
 const TAP_QUEUE_CAPACITY: usize = 512;
 
-pub(super) fn open_system_audio(sink: &PacketSink) -> Result<Box<dyn LiveSource>> {
-    let authorization = get_system_audio_authorization();
-    let screen_permitted = is_screen_recording_permitted();
-    let prefer_tap = match authorization {
-        SystemAudioAuthorization::Granted | SystemAudioAuthorization::Unknown => true,
-        // Undecided: the tap makes macOS ask; with Screen Recording already allowed, that records instead.
-        SystemAudioAuthorization::NotDetermined => !screen_permitted,
-        SystemAudioAuthorization::Denied => false,
-    };
-    if prefer_tap {
-        match ProcessTapSource::start() {
-            Ok(source) => return Ok(Box::new(source)),
-            Err(error) if screen_permitted => {
-                tracing::warn!(%error, "could not start the system audio tap; using ScreenCaptureKit");
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    if !screen_permitted {
-        return Err(Error::Unavailable(
-            "Allow this app under System Settings › Privacy & Security › Screen & System Audio Recording".into(),
-        ));
-    }
-    ScreenCaptureSource::start(sink).map(|source| Box::new(source) as Box<dyn LiveSource>)
+/// Taps in a row that never carried sound before ScreenCaptureKit, when allowed, records instead.
+const UNHEARD_TAP_LIMIT: u32 = 3;
+/// A changed output settles this long before the tap is replaced: Bluetooth reports several changes as one switch.
+const ROUTE_SETTLE_TIME: Duration = Duration::from_millis(150);
+
+/// Opens one recording's system audio, again after each failure.
+#[derive(Default)]
+pub(super) struct SystemAudioOpener {
+    /// Taps opened since one last carried sound.
+    unheard_taps: Arc<AtomicU32>,
 }
 
-/// Whole-system output minus this app's own sounds, via a private process tap; no display dependency.
-struct ProcessTapSource {
+impl SystemAudioOpener {
+    pub(super) fn open(&self, sink: &PacketSink) -> Result<Box<dyn LiveSource>> {
+        let screen_permitted = is_screen_recording_permitted();
+        if self.should_tap(get_system_audio_authorization(), screen_permitted) {
+            self.unheard_taps.fetch_add(1, Ordering::Relaxed);
+            match ProcessTapSource::start(self.unheard_taps.clone()) {
+                Ok(source) => return Ok(Box::new(source)),
+                Err(error) if screen_permitted => {
+                    tracing::warn!(%error, "could not start the system audio tap; using ScreenCaptureKit");
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if !screen_permitted {
+            return Err(Error::Unavailable(
+                "Allow this app under System Settings › Privacy & Security › Screen & System Audio Recording".into(),
+            ));
+        }
+        // If this ends too, the tap gets another chance.
+        self.unheard_taps.store(0, Ordering::Relaxed);
+        ScreenCaptureSource::start(sink).map(|source| Box::new(source) as Box<dyn LiveSource>)
+    }
+
+    fn should_tap(&self, authorization: SystemAudioAuthorization, screen_permitted: bool) -> bool {
+        let gave_up = screen_permitted && self.unheard_taps.load(Ordering::Relaxed) >= UNHEARD_TAP_LIMIT;
+        match authorization {
+            SystemAudioAuthorization::Granted | SystemAudioAuthorization::Unknown => !gave_up,
+            // Undecided: the tap makes macOS ask; with Screen Recording already allowed, that records instead.
+            SystemAudioAuthorization::NotDetermined => !screen_permitted,
+            SystemAudioAuthorization::Denied => false,
+        }
+    }
+}
+
+/// One running process tap and the private device that reads it.
+struct Tap {
     tap: AudioObjectID,
     aggregate: AudioObjectID,
     io_proc: AudioDeviceIOProcID,
     buffers: Receiver<Vec<f32>>,
     callbacks: Arc<AtomicU64>,
     format_error: Arc<AtomicBool>,
-    seen_callbacks: u64,
-    last_callback: Instant,
-    resample: To16k,
+    sample_rate: u32,
 }
-
-// SAFETY: The object IDs and IOProc handle are plain identifiers used only by the owning supervisor thread.
-unsafe impl Send for ProcessTapSource {}
 
 /// The tap every capture and every ask makes: mono, the whole system minus this app's own sounds, private, unmuted.
 fn describe_tap() -> Retained<CATapDescription> {
@@ -113,7 +131,7 @@ pub(crate) fn request_system_audio() {
     }
 }
 
-impl ProcessTapSource {
+impl Tap {
     fn start() -> Result<Self> {
         let description = describe_tap();
         let mut tap: AudioObjectID = 0;
@@ -130,9 +148,7 @@ impl ProcessTapSource {
             buffers,
             callbacks: Arc::new(AtomicU64::new(0)),
             format_error: Arc::new(AtomicBool::new(false)),
-            seen_callbacks: 0,
-            last_callback: Instant::now(),
-            resample: To16k::new(SAMPLE_RATE)?,
+            sample_rate: 0,
         };
         let format = read_tap_format(tap)?;
         if format.mFormatFlags & kAudioFormatFlagIsFloat == 0 || format.mBitsPerChannel != 32 {
@@ -142,14 +158,14 @@ impl ProcessTapSource {
             )));
         }
         let rate = format.mSampleRate.round() as u32;
-        source.resample = To16k::new(rate)?;
+        source.sample_rate = rate;
         // SAFETY: Reading the UUID of a live description.
         let tap_uid = unsafe { description.UUID() }.UUIDString();
-        // The UID only has to differ per concurrent tap: the process id makes it so.
+        // The UID only has to differ per concurrent tap, and a replacement overlaps the one it replaces.
         source.aggregate = create_tap_aggregate(
             &tap_uid,
             "Meeting System Audio",
-            &format!("meeting-tap.{}", std::process::id()),
+            &format!("meeting-tap.{}.{tap}", std::process::id()),
         )?;
 
         let channels = format.mChannelsPerFrame.max(1) as usize;
@@ -191,38 +207,131 @@ impl ProcessTapSource {
             unsafe { AudioDeviceStart(source.aggregate, source.io_proc) },
             "could not start the system audio tap",
         )?;
-        source.last_callback = Instant::now();
         tracing::info!(rate, channels, "system audio tap started");
         Ok(source)
+    }
+
+    /// Waits briefly for audio; nothing arriving is not an error, as a quiet Mac sends none.
+    fn wait_for_samples(&self) -> std::result::Result<Vec<f32>, String> {
+        match self.buffers.recv_timeout(POLL_INTERVAL) {
+            Ok(mut samples) => {
+                samples.extend(self.take_samples());
+                Ok(samples)
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => Ok(Vec::new()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err("system audio tap disconnected".into()),
+        }
+    }
+
+    /// Everything delivered and not yet taken.
+    fn take_samples(&self) -> Vec<f32> {
+        self.buffers.try_iter().flatten().collect()
+    }
+}
+
+/// Whole-system output minus this app's own sounds, through a tap replaced in place when the output changes.
+struct ProcessTapSource {
+    tap: Tap,
+    resample: To16k,
+    seen_callbacks: u64,
+    stall: StallWatch,
+    silence: SilenceWatch,
+    output: OutputWatch,
+    /// When to replace the tap, once a changed output has settled.
+    replace_at: Option<Instant>,
+    /// The [`get_audio_service_restart_generation`] the tap was made at.
+    restart_generation: u64,
+    unheard_taps: Arc<AtomicU32>,
+}
+
+// SAFETY: The object IDs, IOProc handle and listener blocks are used only by the owning supervisor thread.
+unsafe impl Send for ProcessTapSource {}
+
+impl ProcessTapSource {
+    fn start(unheard_taps: Arc<AtomicU32>) -> Result<Self> {
+        watch_input_devices();
+        let restart_generation = get_audio_service_restart_generation();
+        // Listening starts first, so a change while the tap opens is not missed.
+        let output = OutputWatch::start();
+        let tap = Tap::start()?;
+        Ok(Self {
+            resample: To16k::new(tap.sample_rate)?,
+            silence: SilenceWatch::new(tap.sample_rate),
+            stall: StallWatch::new(Instant::now()),
+            seen_callbacks: 0,
+            tap,
+            output,
+            replace_at: None,
+            restart_generation,
+            unheard_taps,
+        })
+    }
+
+    /// Moves to a tap on the output of now, started before the old one ends so little is lost.
+    fn replace_tap(&mut self, sink: &PacketSink) -> Result<()> {
+        self.output.follow_default_device();
+        let tap = Tap::start()?;
+        let resample = To16k::new(tap.sample_rate)?;
+        let last = self.tap.take_samples();
+        self.forward(&last, sink);
+        self.silence = SilenceWatch::new(tap.sample_rate);
+        self.stall.rearm(Instant::now());
+        self.seen_callbacks = 0;
+        self.resample = resample;
+        self.tap = tap;
+        // The old tap already delivered what the new one heard while both ran.
+        self.tap.take_samples();
+        Ok(())
+    }
+
+    fn forward(&mut self, samples: &[f32], sink: &PacketSink) {
+        if samples.is_empty() {
+            return;
+        }
+        if samples.iter().any(|sample| *sample != 0.0) {
+            self.unheard_taps.store(0, Ordering::Relaxed);
+        }
+        sink.send(SAMPLE_RATE, self.resample.push(samples), None);
+    }
+
+    /// Schedules a replacement when the output changed, or at once when the tap carries only zeros after sound.
+    fn schedule_replacement(&mut self, samples: &[f32], now: Instant) {
+        if self.output.take_route_change() {
+            self.replace_at = Some(now + ROUTE_SETTLE_TIME);
+        } else if self.silence.is_lost(samples) {
+            self.replace_at.get_or_insert(now);
+        }
+    }
+
+    /// Whether the tap delivered or playback changed since last asked.
+    fn take_activity(&mut self) -> bool {
+        let callbacks = self.tap.callbacks.load(Ordering::Relaxed);
+        let delivered = callbacks != self.seen_callbacks;
+        self.seen_callbacks = callbacks;
+        self.output.take_playback_change() || delivered
     }
 }
 
 impl LiveSource for ProcessTapSource {
     fn poll(&mut self, sink: &PacketSink) -> std::result::Result<(), String> {
-        let mut samples = Vec::new();
-        match self.buffers.recv_timeout(POLL_INTERVAL) {
-            Ok(first) => {
-                samples.extend(first);
-                while let Ok(next) = self.buffers.try_recv() {
-                    samples.extend(next);
-                }
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err("system audio tap disconnected".into());
-            }
-        }
-        if !samples.is_empty() {
-            sink.send(SAMPLE_RATE, self.resample.push(&samples), None);
-        }
-        if self.format_error.load(Ordering::Relaxed) {
+        let samples = self.tap.wait_for_samples()?;
+        self.forward(&samples, sink);
+        if self.tap.format_error.load(Ordering::Relaxed) {
             return Err("system audio tap delivered an unsupported buffer".into());
         }
-        let callbacks = self.callbacks.load(Ordering::Relaxed);
-        if callbacks != self.seen_callbacks {
-            self.seen_callbacks = callbacks;
-            self.last_callback = Instant::now();
-        } else if self.last_callback.elapsed() > STALL_TIMEOUT {
+        if get_audio_service_restart_generation() != self.restart_generation {
+            return Err("the audio service restarted".into());
+        }
+        let now = Instant::now();
+        self.schedule_replacement(&samples, now);
+        if self.replace_at.take_if(|at| now >= *at).is_some() {
+            tracing::info!("replacing the system audio tap");
+            return self.replace_tap(sink).map_err(|error| error.to_string());
+        }
+        if self.take_activity() {
+            self.stall.rearm(now);
+        }
+        if self.stall.is_stalled(now, is_output_playing) {
             return Err("system audio tap stopped delivering audio".into());
         }
         Ok(())
@@ -233,7 +342,7 @@ impl LiveSource for ProcessTapSource {
     }
 }
 
-impl Drop for ProcessTapSource {
+impl Drop for Tap {
     fn drop(&mut self) {
         // SAFETY: Each identifier was created here and is torn down once, in reverse order of creation.
         unsafe {
@@ -257,29 +366,6 @@ fn check_status(status: i32, context: &str) -> Result<()> {
     } else {
         Err(Error::Internal(format!("{context} (OSStatus {status})")))
     }
-}
-
-fn find_own_audio_object() -> Option<AudioObjectID> {
-    let pid = std::process::id() as i32;
-    let mut object: AudioObjectID = 0;
-    let mut size = size_of::<AudioObjectID>() as u32;
-    let address = AudioObjectPropertyAddress {
-        mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain,
-    };
-    // SAFETY: The qualifier is a pid and the output is one AudioObjectID.
-    let status = unsafe {
-        AudioObjectGetPropertyData(
-            kAudioObjectSystemObject as AudioObjectID,
-            NonNull::from(&address),
-            size_of::<i32>() as u32,
-            (&pid as *const i32).cast(),
-            NonNull::from(&mut size),
-            NonNull::from(&mut object).cast(),
-        )
-    };
-    (status == 0 && object != 0).then_some(object)
 }
 
 fn read_tap_format(tap: AudioObjectID) -> Result<AudioStreamBasicDescription> {
@@ -578,4 +664,22 @@ fn decode_samples(
             _ => None,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // T1: a tap that never works kept being retried although Screen Recording could record instead.
+    #[test]
+    fn taps_that_stay_unheard_give_way_to_screen_recording() {
+        let opener = SystemAudioOpener::default();
+        assert!(opener.should_tap(SystemAudioAuthorization::Granted, true));
+        opener.unheard_taps.store(UNHEARD_TAP_LIMIT, Ordering::Relaxed);
+        assert!(!opener.should_tap(SystemAudioAuthorization::Granted, true));
+        assert!(
+            opener.should_tap(SystemAudioAuthorization::Granted, false),
+            "nothing else can record"
+        );
+    }
 }

@@ -9,6 +9,8 @@
 #[cfg(target_os = "ios")]
 pub mod audio_session;
 mod capture;
+#[cfg(target_os = "macos")]
+pub(crate) mod core_audio;
 mod echo;
 mod level;
 #[cfg(target_os = "macos")]
@@ -17,6 +19,8 @@ mod live;
 mod mic_holder;
 pub(crate) mod microphone;
 mod mixdown;
+#[cfg(target_os = "macos")]
+mod output;
 mod pause;
 pub mod permissions;
 mod recorder;
@@ -24,6 +28,8 @@ mod recovery;
 mod resample;
 #[cfg(target_os = "macos")]
 mod system_audio;
+#[cfg(target_os = "macos")]
+mod tap_watch;
 mod tracks;
 #[cfg(target_os = "macos")]
 mod transport;

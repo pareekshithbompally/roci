@@ -8,10 +8,10 @@ use std::sync::OnceLock;
 use objc2_core_audio::{
     AudioObjectAddPropertyListener, AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertySelector,
     AudioObjectRemovePropertyListener, kAudioHardwarePropertyProcessObjectList, kAudioHardwarePropertyServiceRestarted,
-    kAudioObjectSystemObject, kAudioProcessPropertyIsRunningInput,
+    kAudioProcessPropertyIsRunningInput,
 };
 
-use super::microphone::{build_property_address, list_audio_processes};
+use crate::recording::core_audio::{SYSTEM_OBJECT, build_property_address, list_audio_processes};
 use crate::{Error, Result};
 
 /// What Core Audio reported.
@@ -26,8 +26,6 @@ pub(super) enum Change {
 }
 
 static NOTIFY: OnceLock<fn(Change)> = OnceLock::new();
-
-const SYSTEM_OBJECT: AudioObjectID = kAudioObjectSystemObject as AudioObjectID;
 
 /// Starts the system-wide listeners; `notify` runs on Core Audio's thread, so it should only hand the change on.
 pub(super) fn start_listeners(notify: fn(Change)) -> Result<()> {

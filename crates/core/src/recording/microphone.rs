@@ -1,8 +1,6 @@
 //! The microphone: resolving, opening, and following the input, and choosing its stream format.
 
 #[cfg(target_os = "macos")]
-use std::ffi::c_void;
-#[cfg(target_os = "macos")]
 use std::sync::Once;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
@@ -12,10 +10,17 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
     BufferSize, Device, SampleFormat, SizedSample, Stream, StreamConfig, SupportedBufferSize, SupportedStreamConfig,
 };
+#[cfg(target_os = "macos")]
+use objc2_core_audio::{
+    AudioObjectPropertySelector, kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices,
+    kAudioHardwarePropertyServiceRestarted,
+};
 use parking_lot::Mutex;
 
 use crate::{Error, Result};
 
+#[cfg(target_os = "macos")]
+use super::core_audio::{PropertyListener, SYSTEM_OBJECT};
 #[cfg(target_os = "macos")]
 use super::lid;
 #[cfg(target_os = "macos")]
@@ -43,70 +48,23 @@ pub(crate) fn note_input_route_changed() {
     INPUT_ROUTE_GENERATION.fetch_add(1, Ordering::AcqRel);
 }
 
-/// Registers the listeners behind the generation counters; their callbacks only bump a counter.
+/// Starts the listeners behind the generation counters, kept for the life of the app; they only bump a counter.
 #[cfg(target_os = "macos")]
 pub(crate) fn watch_input_devices() {
-    #[repr(C)]
-    struct AudioObjectPropertyAddress {
-        m_selector: u32,
-        m_scope: u32,
-        m_element: u32,
-    }
-
-    type PropertyListenerProc = unsafe extern "C" fn(u32, u32, *const AudioObjectPropertyAddress, *mut c_void) -> i32;
-
-    unsafe extern "C" {
-        fn AudioObjectAddPropertyListener(
-            in_object_id: u32,
-            in_address: *const AudioObjectPropertyAddress,
-            in_listener: PropertyListenerProc,
-            in_client_data: *mut c_void,
-        ) -> i32;
-    }
-
-    unsafe extern "C" fn on_service_restarted(
-        _in_object_id: u32,
-        _in_number_addresses: u32,
-        _in_addresses: *const AudioObjectPropertyAddress,
-        _in_client_data: *mut c_void,
-    ) -> i32 {
-        tracing::warn!("CoreAudio daemon (coreaudiod) restarted; recovering microphone stream");
-        note_audio_service_restarted();
-        0
-    }
-
-    unsafe extern "C" fn on_inputs_changed(
-        _in_object_id: u32,
-        _in_number_addresses: u32,
-        _in_addresses: *const AudioObjectPropertyAddress,
-        _in_client_data: *mut c_void,
-    ) -> i32 {
-        note_input_route_changed();
-        0
-    }
-
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| {
-        const SYSTEM_OBJECT: u32 = 1;
-        const SERVICE_RESTARTED_SELECTOR: u32 = u32::from_be_bytes(*b"srst");
-        const DEFAULT_INPUT_SELECTOR: u32 = u32::from_be_bytes(*b"dIn ");
-        const DEVICES_SELECTOR: u32 = u32::from_be_bytes(*b"dev#");
-        const GLOBAL_SCOPE: u32 = u32::from_be_bytes(*b"glob");
-        let listeners: [(u32, PropertyListenerProc); 3] = [
-            (SERVICE_RESTARTED_SELECTOR, on_service_restarted),
-            (DEFAULT_INPUT_SELECTOR, on_inputs_changed),
-            (DEVICES_SELECTOR, on_inputs_changed),
+        let listeners: [(AudioObjectPropertySelector, fn()); 3] = [
+            (kAudioHardwarePropertyServiceRestarted, || {
+                tracing::warn!("CoreAudio daemon (coreaudiod) restarted; recovering audio streams");
+                note_audio_service_restarted();
+            }),
+            (kAudioHardwarePropertyDefaultInputDevice, note_input_route_changed),
+            (kAudioHardwarePropertyDevices, note_input_route_changed),
         ];
-        for (selector, listener) in listeners {
-            let addr = AudioObjectPropertyAddress {
-                m_selector: selector,
-                m_scope: GLOBAL_SCOPE,
-                m_element: 0,
-            };
-            let status =
-                unsafe { AudioObjectAddPropertyListener(SYSTEM_OBJECT, &addr, listener, std::ptr::null_mut()) };
-            if status != 0 {
-                tracing::warn!(status, "could not watch CoreAudio input devices");
+        for (selector, on_change) in listeners {
+            match PropertyListener::start(SYSTEM_OBJECT, selector, on_change) {
+                Ok(listener) => std::mem::forget(listener),
+                Err(error) => tracing::warn!(%error, "could not watch CoreAudio input devices"),
             }
         }
         // Closing the lid switches the built-in mic off without changing the device list or default.

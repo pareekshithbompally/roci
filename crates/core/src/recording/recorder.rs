@@ -132,6 +132,7 @@ impl Recorder {
             source,
             sender: sender.clone(),
             drops: drops.clone(),
+            delivered: Arc::default(),
             clock: capture_clock,
             events: events.clone(),
             meeting_id: meeting_id.to_string(),
