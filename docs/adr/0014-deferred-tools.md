@@ -23,3 +23,13 @@ A model sees an MCP tool only after asking for it, as before. The narrowing inte
   result), so the tool list only grows within a chat: at most one cache miss per tool found, none per reply.
 - Not adopted: each provider's own tool search (Anthropic `defer_loading`, OpenAI Responses `tool_search`), which
   keeps the tool list fixed by putting found tools in the conversation. Rig 0.47.1 has no cross-provider form of it.
+
+## Amendment, 2026-12-16: the tools and system prompt are cached across chats
+- Measured in the usage log: two chats started two minutes apart on one model shared nothing (6,631 tokens written
+  again), because providers that cache by marker keep only the end of a conversation.
+- Each request now marks the end of its system prompt (`CachePoint::System`; Anthropic, and OpenAI from GPT-5.6).
+  OpenAI's system prompt goes as a message, as its `instructions` field can't carry the marker.
+- What comes before the conversation changes only when the user changes it: the prompt says whether any meeting is
+  recorded, never how many, and apps and their tools come in name order.
+- One builder (`build_reply_prompt`) makes the prompt for the reply and for Full System Prompt.
+- Still one miss each: finding a connected app's tool, saving a memory, changing Personalization.

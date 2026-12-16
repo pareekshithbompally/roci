@@ -52,12 +52,17 @@ mod tests {
         };
         let settings = make_chat_settings(&resolved, ReasoningEffort::ProviderDefault, &Catalog::empty());
         let model = make_model("sk-ant", model_id, Some(&server.root()));
-        let request = settings.apply(CompletionRequest::new("Hello").preamble("Be brief."));
+        let mut request = settings.apply(CompletionRequest::new("Hello").preamble("Be brief."));
+        request.cache_points = vec![rig_core::completion::CachePoint::System];
         let reply = model.call(request).await;
         assert!(reply.is_ok(), "{reply:?}");
         let sent = server.requests().remove(0);
         assert_eq!(sent.path(), "/v1/messages");
         assert_eq!(sent.json()["cache_control"], json!({ "type": "ephemeral" }));
+        assert_eq!(
+            sent.json()["system"][0]["cache_control"],
+            json!({ "type": "ephemeral" })
+        );
         assert_eq!(sent.header("x-api-key"), Some("sk-ant"));
     }
 }

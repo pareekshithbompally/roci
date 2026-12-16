@@ -16,7 +16,8 @@ pub const VOICES: &[&str] = &[
 
 /// The key and address for OpenAI's API: chat connects it through `http()`, media through Rig's own client.
 pub(crate) fn config(resolved: &ResolvedModel, base_url: Option<&str>) -> OpenAIConfig {
-    let config = OpenAIConfig::new(resolved.api_key.clone());
+    // The system prompt goes as a message: OpenAI's `instructions` field can't carry the cache point after it.
+    let config = OpenAIConfig::new(resolved.api_key.clone()).with_system_instructions_as_messages();
     match base_url {
         Some(url) => config.with_base_url(url),
         None => config,
@@ -73,9 +74,18 @@ mod tests {
     async fn web_search_takes_the_responses_api() {
         let server = serve(vec![Reply::json(500, json!({})), Reply::json(500, json!({}))]).await;
         let model = |web: bool| make_model(&resolved(), web, Some(&server.base_url()));
-        let _ = model(true)
-            .call(rig_core::completion::CompletionRequest::new("hi"))
-            .await;
-        assert_eq!(server.requests()[0].path(), "/v1/responses");
+        let mut request = rig_core::completion::CompletionRequest::new("hi").preamble("Be brief.");
+        request.model = Some("gpt-6-luna".into());
+        request.cache_points = vec![rig_core::completion::CachePoint::System];
+        let _ = model(true).call(request).await;
+        let sent = server.requests().remove(0);
+        assert_eq!(sent.path(), "/v1/responses");
+        // The system prompt is marked, so a new chat reuses it.
+        let system = &sent.json()["input"][0];
+        assert_eq!(system["content"][0]["text"], "Be brief.");
+        assert_eq!(
+            system["content"][0]["prompt_cache_breakpoint"],
+            json!({ "mode": "explicit" })
+        );
     }
 }

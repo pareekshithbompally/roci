@@ -57,7 +57,8 @@ pub struct ChatModalities {
 pub struct ChatPromptOptions<'a> {
     pub tools: &'a ChatToolset,
     pub modalities: &'a ChatModalities,
-    pub meeting_count: usize,
+    /// Whether any meeting is recorded, not how many: a count would change the prompt, and lose its cache, with each one.
+    pub has_meetings: bool,
     /// From `format_chat_time_context`: the same every turn (each message carries when it was sent).
     pub time_context: &'a str,
     /// What the user set in Personalization.
@@ -114,11 +115,12 @@ fn has_tools(tools: &ChatToolset) -> bool {
         || !list_deferred_tools(tools).is_empty()
 }
 
-fn make_identity(app_name: &str, meeting_count: usize, modalities: &ChatModalities, tools: &ChatToolset) -> String {
-    let meetings = format!(
-        "{meeting_count} {} recorded",
-        if meeting_count == 1 { "meeting" } else { "meetings" }
-    );
+fn make_identity(app_name: &str, has_meetings: bool, modalities: &ChatModalities, tools: &ChatToolset) -> String {
+    let meetings = if has_meetings {
+        ""
+    } else {
+        " (no meetings recorded yet)"
+    };
     let mut writes: Vec<&str> = Vec::new();
     for word in list_words(&modalities.output)
         .into_iter()
@@ -130,7 +132,7 @@ fn make_identity(app_name: &str, meeting_count: usize, modalities: &ChatModaliti
         }
     }
     format!(
-        "You are {app_name}, the user's assistant in {app_name}, a private meeting-notes app on their Mac, iPhone and iPad ({meetings}).\nYou read {} and write {}.",
+        "You are {app_name}, the user's assistant in {app_name}, a private meeting-notes app on their Mac, iPhone and iPad{meetings}.\nYou read {} and write {}.",
         list_of(&list_words(&modalities.input)),
         list_of(&writes)
     )
@@ -138,11 +140,11 @@ fn make_identity(app_name: &str, meeting_count: usize, modalities: &ChatModaliti
 
 /// Where their meetings come from: the meeting tools, else only meetings attached to the question (none to point at
 /// when nothing is recorded).
-fn make_meetings_line(tools: &ChatToolset, meeting_count: usize) -> Option<String> {
+fn make_meetings_line(tools: &ChatToolset, has_meetings: bool) -> Option<String> {
     if tools.meetings {
         return Some("- Their meetings: `find` in meetings with a query. A search ranks every meeting, so don't list meetings to double-check it. The matches carry passages that often hold the answer; `read` a meeting only when they don't. Name the meeting each fact comes from.".into());
     }
-    (meeting_count > 0).then(|| {
+    has_meetings.then(|| {
         "- Their meetings: you see only meetings attached to the question; if none is, suggest attaching one with @."
             .into()
     })
@@ -168,12 +170,12 @@ fn make_deferred_line(tools: &ChatToolset) -> Option<String> {
     })
 }
 
-fn make_how_to_work(tools: &ChatToolset, meeting_count: usize) -> String {
+fn make_how_to_work(tools: &ChatToolset, has_meetings: bool) -> String {
     let with_tools = has_tools(tools);
     let lines = join_present(
         [
             with_tools.then(|| "- Check this conversation first: when an earlier answer or tool result already covers the question, answer from it without calling a tool.".into()),
-            make_meetings_line(tools, meeting_count),
+            make_meetings_line(tools, has_meetings),
             tools.meetings.then(|| "- Search to-dos, memories, documents, knowledge or past chats only when the question is about them.".into()),
             tools
                 .web_search
@@ -297,11 +299,11 @@ pub fn make_chat_system_prompt(options: &ChatPromptOptions<'_>) -> String {
         [
             Some(make_identity(
                 options.app_name,
-                options.meeting_count,
+                options.has_meetings,
                 options.modalities,
                 options.tools,
             )),
-            Some(make_how_to_work(options.tools, options.meeting_count)),
+            Some(make_how_to_work(options.tools, options.has_meetings)),
             Some(make_answer_style(personalization)),
             Some(make_rules(options.tools)),
             make_personalization_sections(personalization, PersonalizationScope::Chat, options.tools.meetings),

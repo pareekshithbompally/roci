@@ -29,14 +29,15 @@ use roci_core::meetings::transcripts::{
 use roci_core::meetings::{self, MeetingId, TodoId};
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::summary::require_summary_model;
+use roci_core::settings::personalization::read_personalization;
 use roci_core::transcription::format::parse_clock;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
 use roci_core::transcription::turns::TurnPage;
 
-use crate::chat::read_personalization;
 use crate::error::describe_failure;
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
+use crate::personalization::make_prompt_personalization;
 use crate::{ApiError, ApiResult, Backend};
 use serde::Deserialize;
 
@@ -398,7 +399,7 @@ impl Backend {
                     created_at: notes.created_at.unwrap_or(meeting.created_at),
                 })
                 .collect(),
-            personalization: read_personalization(&settings, None),
+            personalization: make_prompt_personalization(&read_personalization(&settings), None),
             context_tokens: find_context_tokens(
                 &resolved,
                 &self.inner.models_dev.get_catalog(),

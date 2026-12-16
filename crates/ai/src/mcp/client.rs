@@ -5,7 +5,7 @@
 //! `notifications/tools/list_changed` refreshes the tools we hold for it; [`McpClient::list_mcp_tools`] lists them and
 //! `mcp::tools` turns them into the agent's deferred tools for the next turn.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -275,10 +275,6 @@ impl McpClient {
         states
     }
 
-    pub async fn list_connected_servers(&self) -> Vec<String> {
-        self.inner.servers.lock().await.keys().cloned().collect()
-    }
-
     /// What each connected server reported about itself.
     pub async fn list_server_info(&self) -> Vec<McpServerInfo> {
         let servers = self.inner.servers.lock().await;
@@ -307,7 +303,8 @@ impl McpClient {
 
     /// Every tool from every connected server, each offered under a name no other takes.
     pub async fn list_mcp_tools(&self) -> Vec<McpToolInfo> {
-        let connected: Vec<(String, u64)> = self
+        // In name order: a tool list in another order costs the provider's prompt cache.
+        let connected: BTreeMap<String, u64> = self
             .inner
             .servers
             .lock()

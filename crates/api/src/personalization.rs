@@ -9,7 +9,8 @@ use tokio::sync::broadcast::error::RecvError;
 
 use roci_ai::prompts::get_prompt_template_default;
 use roci_ai::prompts::personalization::{
-    PromptTemplateId, ResponseFormat, ResponseLength, ResponsePreferences, ResponseTone,
+    MemoryLine, PromptPersonalization, PromptTemplateId, PromptTemplates, ResponseFormat, ResponseLength,
+    ResponsePreferences, ResponseTone, UserProfile,
 };
 use roci_core::events::Event;
 use roci_core::models::catalog::{Kind, MODELS};
@@ -274,6 +275,28 @@ fn make_view(saved: &Personalization) -> PersonalizationView {
         spoken_language: saved.spoken_language.clone(),
         spoken_languages: Vec::new(),
         speech_model: None,
+    }
+}
+
+/// The saved setting as prompts state it (`memories`: the saved memories, for a chat while Memory is on).
+pub(crate) fn make_prompt_personalization(
+    saved: &Personalization,
+    memories: Option<Vec<MemoryLine>>,
+) -> PromptPersonalization {
+    PromptPersonalization {
+        terms: saved.vocabulary.iter().map(|entry| entry.term.clone()).collect(),
+        profile: saved.profile.clone().map(|p| UserProfile {
+            name: p.name,
+            about: p.about,
+        }),
+        responses: Some(read_responses(saved)),
+        custom_instructions: saved.custom_instructions.clone(),
+        templates: saved.templates.clone().map(|t| PromptTemplates {
+            chat_style: t.chat_style,
+            chat_titles: t.chat_titles,
+            summary_rules: t.summary_rules,
+        }),
+        memories,
     }
 }
 

@@ -27,7 +27,7 @@ use rig_agent::completion::PromptError;
 use rig_agent::run::RequestPatch;
 use rig_agent::streaming::{Item, Part, PartKind, StreamEvent};
 use rig_core::DynModel;
-use rig_core::completion::{FinishReason, ProviderToolDefinition};
+use rig_core::completion::{CachePoint, FinishReason, ProviderToolDefinition};
 use rig_core::effect::{Answered, EffectKind};
 use rig_core::error::{ErrorKind, ErrorReport};
 use rig_core::message::{
@@ -649,18 +649,14 @@ impl AgentHook for ChatRules {
         match event.kind {
             EffectKind::Completion { request, stream } => {
                 let original = request.as_ref();
-                let mut request = if self.settings == CallSettings::default() {
-                    original.clone()
-                } else {
-                    self.settings.apply_options(original.clone())
-                };
+                let mut request = self.settings.apply_options(original.clone());
+                // The tools and system prompt are the same for every chat: marked, a new chat reuses them too. Providers
+                // that cache without markers ignore it.
+                request.cache_points = vec![CachePoint::System];
                 // Only the final call gets a note here: nothing follows it in the reply, so no later call replays a
                 // history without it. Every other note travels inside a tool result.
                 if self.state.lock().final_turns.contains(&event.turn) {
                     request = append_final_answer(&request);
-                }
-                if &request == original {
-                    return DispatchAction::Proceed;
                 }
                 DispatchAction::Patch(EffectKind::Completion {
                     request: Arc::new(request),
@@ -1397,6 +1393,10 @@ mod tests {
                 "{before:?}\n{after:?}"
             );
         }
+        assert!(
+            requests.iter().all(|r| r.cache_points == [CachePoint::System]),
+            "a new chat reuses the tools and system prompt"
+        );
         let note = make_budget_note(1, DEFAULT_MAX_TOOL_CALLS);
         let in_result = requests[1].chat_history.iter().any(|m| {
             matches!(m.as_ref(), Message::User { content } if content.iter().any(|c|

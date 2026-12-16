@@ -146,7 +146,7 @@ mod tests {
                 input: vec![Modality::Text, Modality::Image, Modality::Pdf],
                 output: vec![Modality::Text],
             },
-            meeting_count: 42,
+            has_meetings: true,
             time_context: &time,
             personalization: Some(&personalization),
         });
@@ -159,7 +159,7 @@ mod tests {
                 input: vec![Modality::Text],
                 output: vec![Modality::Text, Modality::Vector],
             },
-            meeting_count: 0,
+            has_meetings: false,
             time_context: &time,
             personalization: None,
         });
@@ -183,7 +183,7 @@ mod tests {
                 input: vec![Modality::Text, Modality::Audio, Modality::Video],
                 output: vec![Modality::Text, Modality::Audio],
             },
-            meeting_count: 1,
+            has_meetings: true,
             time_context: &time,
             personalization: Some(&styled),
         });

@@ -1,7 +1,7 @@
 //! Chat: one reply streamed as `ChatEvent`s, run by ai's agent loop, and saved the way the old chat saved it (the
 //! question before the reply, the reply once it settles — finished, failed or stopped — with its follow-ups).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -11,9 +11,10 @@ use roci_ai::agent::r#loop::{
     ATTACHMENT_SEND_KEY, ChatMessage, ChatRequest, HistoryFiles, read_message_text, stream_chat,
 };
 use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
+use roci_ai::mcp::McpSettings;
 use roci_ai::prompts::chat_ending::ChatEnding;
 use roci_ai::prompts::meetings::load_mentioned_meetings;
-use roci_ai::prompts::personalization::{MemoryLine, PromptPersonalization, PromptTemplates};
+use roci_ai::prompts::personalization::MemoryLine;
 use roci_ai::prompts::{
     ChatModalities, ChatPromptOptions, ChatToolset, format_chat_time_context, make_chat_system_prompt,
 };
@@ -43,9 +44,8 @@ use roci_core::models::usage::{UsageCall, log_usage};
 use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput};
 use roci_core::sessions::items::count_items;
 use roci_core::sessions::{self, SessionId};
-use roci_core::settings::SettingKey;
 use roci_core::settings::default_models::read_default_models;
-use roci_core::settings::values::get_value;
+use roci_core::settings::personalization::read_personalization;
 use roci_core::transcription::meeting_live::MeetingLive;
 use roci_core::transcription::pipeline::CancelToken;
 use serde::{Deserialize, Serialize};
@@ -61,6 +61,7 @@ use crate::chat_tools::read_tool_choices;
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
 use crate::mcp::ReplyApprover;
+use crate::personalization::make_prompt_personalization;
 use crate::tool_activity::{ToolActivity, read_preparing};
 use crate::{ApiError, ApiResult, Backend};
 
@@ -335,79 +336,86 @@ fn make_draft_title(text: &str) -> String {
     text.trim().chars().take(DRAFT_TITLE_MAX_CHARS).collect()
 }
 
-/// Settings › Personalization as prompts state it (`memories`: the saved memories, for a chat while Memory is on). The
-/// setting keeps the old app's camelCase names (docs/adr/0015).
-pub(crate) fn read_personalization(
-    settings: &SettingValues,
-    memories: Option<Vec<MemoryLine>>,
-) -> PromptPersonalization {
-    let saved = get_value(settings, SettingKey::Personalization)
-        .cloned()
-        .unwrap_or(Value::Null);
-    let text = |value: &Value| value.as_str().map(str::to_string);
-    let templates = saved
-        .get("templates")
-        .filter(|t| t.is_object())
-        .map(|t| PromptTemplates {
-            chat_style: text(&t["chatStyle"]),
-            chat_titles: text(&t["chatTitles"]),
-            summary_rules: text(&t["summaryRules"]),
-        });
-    PromptPersonalization {
-        terms: saved["vocabulary"]
-            .as_array()
-            .map(|entries| entries.iter().filter_map(|e| text(&e["term"])).collect())
-            .unwrap_or_default(),
-        profile: serde_json::from_value(saved["profile"].clone()).ok(),
-        responses: serde_json::from_value(saved["responses"].clone()).ok(),
-        custom_instructions: text(&saved["customInstructions"]),
-        templates,
-        memories,
-    }
+/// What the reply's model is sent before the conversation: the system prompt, and the tools it speaks of.
+struct ReplyPrompt {
+    system_prompt: String,
+    tools: ToolRegistry,
+    mcp_settings: McpSettings,
 }
 
-/// Memory is on unless the user turned it off.
+/// What the system prompt and the tools need to know about the reply's model.
+struct PromptModel {
+    modalities: ChatModalities,
+    takes_tools: bool,
+    web_search: bool,
+}
+
 impl Backend {
-    /// Settings › Personalization › View System Prompt: what the chat model is sent with every message, with the tools
-    /// the user selected (and the connected servers'), the way a chat builds it.
-    pub async fn get_system_prompt_preview(&self) -> ApiResult<String> {
-        let settings = roci_core::settings::read_settings(self.store()).await?;
-        let memory_on = is_memory_on(&settings);
+    /// The one place a chat's system prompt is built, for the reply and for View System Prompt: what the user set in
+    /// Personalization and Default Models, their memories, and the tools this model is sent.
+    async fn build_reply_prompt(
+        &self,
+        settings: &SettingValues,
+        model: PromptModel,
+        sender: mpsc::Sender<ChatEvent>,
+    ) -> ApiResult<ReplyPrompt> {
+        let saved = read_personalization(settings);
+        let memory_on = saved.memory.enabled;
         let memories = if memory_on {
             let graph = self.store().read_blocking(get_memory_graph).await?;
-            Some(
-                list_memory_lines(&graph)
-                    .into_iter()
-                    .map(|(id, text)| MemoryLine { id, text })
-                    .collect(),
-            )
+            let lines = list_memory_lines(&graph).into_iter();
+            Some(lines.map(|(id, text)| MemoryLine { id, text }).collect())
         } else {
             None
         };
-        let personalization = read_personalization(&settings, memories);
-        let choices = read_tool_choices(&settings);
-        let toolset = ChatToolset {
-            meetings: choices.meetings,
-            web_search: false,
-            image: choices.image && has_image_model(&settings),
-            audio: choices.audio,
-            views: choices.views,
-            apps: self.inner.mcp.client.list_connected_servers().await,
-            memory: memory_on,
-        };
-        let meeting_count = self.store().read_blocking(count_items).await?.meetings;
-        Ok(make_chat_system_prompt(&ChatPromptOptions {
+        let (tools, toolset, mcp_settings) = self
+            .build_chat_tools(model.takes_tools, model.web_search, settings, memory_on, sender)
+            .await?;
+        let meetings = self.store().read_blocking(count_items).await?.meetings;
+        let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
             tools: &toolset,
-            modalities: &ChatModalities {
-                input: vec![Modality::Text],
-                output: vec![Modality::Text],
-            },
-            meeting_count: usize::try_from(meeting_count).unwrap_or(0),
+            modalities: &model.modalities,
+            has_meetings: meetings > 0,
             time_context: &format_chat_time_context(&TimeZone::system()),
-            personalization: Some(&personalization),
+            personalization: Some(&make_prompt_personalization(&saved, memories)),
             app_name: &self.inner.app_name,
-            ending: read_chat_ending(&settings),
-        }))
+            ending: read_chat_ending(settings),
+        });
+        Ok(ReplyPrompt {
+            system_prompt,
+            tools,
+            mcp_settings,
+        })
+    }
+
+    /// Settings › Personalization › Full System Prompt: what a new chat's model is sent with every message (a text
+    /// model's while none is chosen).
+    pub async fn get_system_prompt_preview(&self) -> ApiResult<String> {
+        let next = self.read_next_reply(None).await?;
+        let model = match &next.model {
+            Some((resolved, profile)) => PromptModel {
+                modalities: ChatModalities {
+                    input: profile.input.clone(),
+                    output: profile.output.clone(),
+                },
+                takes_tools: profile.tools,
+                web_search: read_tool_choices(&next.settings).web_search && get_web_search_tools(resolved).is_some(),
+            },
+            None => PromptModel {
+                modalities: ChatModalities {
+                    input: vec![Modality::Text],
+                    output: vec![Modality::Text],
+                },
+                takes_tools: true,
+                web_search: false,
+            },
+        };
+        // Nothing runs here, so nothing reads the tools' approvals.
+        let (unread, _) = mpsc::channel(1);
+        Ok(self
+            .build_reply_prompt(&next.settings, model, unread)
+            .await?
+            .system_prompt)
     }
 }
 
@@ -421,9 +429,7 @@ fn read_chat_ending(settings: &SettingValues) -> ChatEnding {
 }
 
 pub(crate) fn is_memory_on(settings: &SettingValues) -> bool {
-    roci_core::settings::personalization::read_personalization(settings)
-        .memory
-        .enabled
+    read_personalization(settings).memory.enabled
 }
 
 /// The meeting being recorded now, for the tools and @-mentions: its transcript so far.
@@ -680,41 +686,19 @@ impl Backend {
             }
         };
 
-        let memory_on = is_memory_on(&settings);
-        let memories = if memory_on {
-            let graph = self.store().write_blocking(|conn| get_memory_graph(conn)).await?;
-            Some(
-                list_memory_lines(&graph)
-                    .into_iter()
-                    .map(|(id, text)| MemoryLine { id, text })
-                    .collect(),
-            )
-        } else {
-            None
-        };
-        let personalization = read_personalization(&settings, memories);
-        let (tools, toolset, mcp_settings) = self
-            .build_chat_tools(
-                chosen.takes_tools,
-                chosen.web_search,
-                &settings,
-                memory_on,
-                sender.clone(),
-            )
-            .await?;
-        let meeting_count = self.store().write_blocking(|conn| count_items(conn)).await?.meetings;
-        let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
-            tools: &toolset,
-            modalities: &ChatModalities {
+        let model = PromptModel {
+            modalities: ChatModalities {
                 input: chosen.input.clone(),
                 output: chosen.output.clone(),
             },
-            meeting_count: usize::try_from(meeting_count).unwrap_or(0),
-            time_context: &format_chat_time_context(&TimeZone::system()),
-            personalization: Some(&personalization),
-            app_name: &self.inner.app_name,
-            ending: read_chat_ending(&settings),
-        });
+            takes_tools: chosen.takes_tools,
+            web_search: chosen.web_search,
+        };
+        let ReplyPrompt {
+            system_prompt,
+            tools,
+            mcp_settings,
+        } = self.build_reply_prompt(&settings, model, sender.clone()).await?;
         let approval: Arc<dyn Approval> = Arc::new(ReplyApproval {
             approvals: self.inner.approvals.clone(),
             sender: sender.clone(),
@@ -971,7 +955,7 @@ impl Backend {
         settings: &SettingValues,
         memory_on: bool,
         sender: mpsc::Sender<ChatEvent>,
-    ) -> ApiResult<(ToolRegistry, ChatToolset, roci_ai::mcp::McpSettings)> {
+    ) -> ApiResult<(ToolRegistry, ChatToolset, McpSettings)> {
         let mut toolset = ChatToolset {
             web_search,
             ..ChatToolset::default()
@@ -1004,7 +988,6 @@ impl Backend {
             toolset.memory = true;
         }
         // Connected MCP servers' tools join as deferred tools, each call asking the user first (docs/adr/0014).
-        let before = tools.list_tool_names().len();
         let approver = Arc::new(ReplyApprover {
             approvals: self.inner.mcp.approvals.clone(),
             sender,
@@ -1019,9 +1002,9 @@ impl Backend {
             self.store(),
         )
         .await;
-        if tools.list_tool_names().len() > before {
-            toolset.apps = self.inner.mcp.client.list_connected_servers().await;
-        }
+        // The apps the prompt names are those whose tools are sent, in name order.
+        let apps: BTreeSet<&str> = tools.list_tools().iter().filter_map(|tool| tool.source()).collect();
+        toolset.apps = apps.into_iter().map(str::to_owned).collect();
         Ok((tools, toolset, mcp_settings))
     }
 }
@@ -1433,7 +1416,10 @@ mod tests {
 
     /// Asks "Hi?" of a mock model that streams `events`, and reads the reply to its end.
     async fn ask_mock(backend: &Backend, events: Vec<MockStreamEvent>) -> (ChatStream, Vec<ChatEvent>) {
-        let mock = MockCompletionModel::from_stream_turns([events]);
+        ask(backend, MockCompletionModel::from_stream_turns([events]), false).await
+    }
+
+    async fn ask(backend: &Backend, mock: MockCompletionModel, takes_tools: bool) -> (ChatStream, Vec<ChatEvent>) {
         let chosen = ChatModel {
             model: ProviderModel {
                 model: mock.into(),
@@ -1446,7 +1432,7 @@ mod tests {
             load: LoadWatch::None,
             input: vec![Modality::Text],
             output: vec![Modality::Text],
-            takes_tools: false,
+            takes_tools,
             context_tokens: None,
             web_search: false,
         };
@@ -1460,6 +1446,48 @@ mod tests {
             events.push(event);
         }
         (stream, events)
+    }
+
+    // Everything set on the Prompts page is in the system prompt sent, and Full System Prompt shows that same text.
+    #[tokio::test]
+    async fn what_is_set_is_what_the_model_is_sent() {
+        use crate::personalization::PersonalizationChange as C;
+        use roci_ai::prompts::personalization::{ResponseFormat, ResponseLength, ResponseTone};
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        for change in [
+            C::SetName("Ana".into()),
+            C::SetAbout("Runs payments.".into()),
+            C::SetLength(ResponseLength::Brief),
+            C::SetTone(ResponseTone::Formal),
+            C::SetFormat(ResponseFormat::Prose),
+            C::SetCustomInstructions("Use metric units.".into()),
+            C::SaveTerm {
+                previous: None,
+                term: "Ottobit".into(),
+                sounds_like: String::new(),
+            },
+        ] {
+            assert_eq!(backend.update_personalization(change).await.unwrap(), None);
+        }
+        let mock = MockCompletionModel::from_stream_turns([vec![
+            MockStreamEvent::text("Hello."),
+            MockStreamEvent::final_response_with_total_tokens(1),
+        ]]);
+        ask(&backend, mock.clone(), true).await;
+        let requests = mock.requests();
+        let sent = requests[0].system_instructions().unwrap();
+        for set in [
+            "Name: Ana",
+            "Runs payments.",
+            "as few words as the question allows; write in sentences",
+            "formal, professional tone",
+            "Use metric units.",
+            "Ottobit",
+        ] {
+            assert!(sent.contains(set), "{set:?} is missing from:\n{sent}");
+        }
+        assert_eq!(backend.get_system_prompt_preview().await.unwrap(), sent);
     }
 
     #[tokio::test]
