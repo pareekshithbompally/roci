@@ -1224,6 +1224,10 @@ TRANSCRIBE_API void transcribe_session_params_init(struct transcribe_session_par
  *
  * vocabulary_boost: how strongly vocabulary terms are favoured (log-prob
  *              bonus per term piece); 0 means the family default.
+ *
+ * candidate_languages / n_candidate_languages: with language NULL, the
+ *              only codes the model may detect (CANDIDATE_LANGUAGES).
+ *              Ignored with a WARN when unsupported, and in streams.
  */
 struct transcribe_run_params {
     uint64_t struct_size;
@@ -1244,6 +1248,8 @@ struct transcribe_run_params {
     const char *         prompt;
     const char *         prefix;
     float                vocabulary_boost;
+    const char * const * candidate_languages;
+    int32_t              n_candidate_languages;
 };
 
 TRANSCRIBE_API void transcribe_run_params_init(struct transcribe_run_params * params);
@@ -1500,6 +1506,9 @@ TRANSCRIBE_API transcribe_status transcribe_model_get_capabilities(const struct 
  *
  *   TRANSCRIPT_PREFIX    transcribe_run_params::prefix is honored.
  *
+ *   CANDIDATE_LANGUAGES  transcribe_run_params::candidate_languages is
+ *                        honored.
+ *
  * Returns false on NULL model or unknown feature enum.
  */
 typedef enum {
@@ -1514,6 +1523,7 @@ typedef enum {
     TRANSCRIBE_FEATURE_CONTEXT_PROMPT       = 8,
     TRANSCRIBE_FEATURE_INSTRUCT             = 9,
     TRANSCRIBE_FEATURE_TRANSCRIPT_PREFIX    = 10,
+    TRANSCRIBE_FEATURE_CANDIDATE_LANGUAGES  = 11,
 } transcribe_feature;
 
 TRANSCRIBE_API bool transcribe_model_supports(const struct transcribe_model * model, transcribe_feature feature);

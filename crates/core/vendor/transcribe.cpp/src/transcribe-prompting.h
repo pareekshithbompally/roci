@@ -27,6 +27,9 @@ inline bool is_instruct(const transcribe_run_params * p) {
     return p != nullptr && p->task == TRANSCRIBE_TASK_INSTRUCT;
 }
 
+// Whether detection may pick `code`: any language without candidates, else one of them.
+bool is_candidate_language(const transcribe_run_params * p, const std::string & code);
+
 // Non-empty vocabulary terms in caller order. Assumes the dispatcher's
 // shape validation (non-negative count, no NULL entries) already passed.
 std::vector<std::string> terms(const transcribe_run_params * p);

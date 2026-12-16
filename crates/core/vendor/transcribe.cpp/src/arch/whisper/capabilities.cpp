@@ -33,6 +33,8 @@ void apply_family_invariants(transcribe_model & model) {
     // Transcript prefix after the SOT sequence (openai DecodingOptions.prefix),
     // first window only.
     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_TRANSCRIPT_PREFIX, true);
+    // Language detection reads the language tokens' logits, so it can be limited to some of them.
+    transcribe::set_feature(&model, TRANSCRIBE_FEATURE_CANDIDATE_LANGUAGES, true);
 }
 
 }  // namespace transcribe::whisper

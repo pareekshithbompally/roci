@@ -40,6 +40,8 @@ pub struct RunOptions {
     pub diarize: Diarize,
     /// Source language hint (ISO code), or `None` to autodetect.
     pub language: Option<String>,
+    /// With no `language`, the only codes the model may detect (`Feature::CandidateLanguages`).
+    pub candidate_languages: Vec<String>,
     /// Target language for translation, or `None`.
     pub target_language: Option<String>,
     /// Keep special vocab tags (e.g. `<|...|>`) in the returned text.
@@ -72,6 +74,7 @@ impl Default for RunOptions {
             itn: Itn::Default,
             diarize: Diarize::Default,
             language: None,
+            candidate_languages: Vec::new(),
             target_language: None,
             keep_special_tags: false,
             spec_k_drafts: -1,
@@ -432,6 +435,8 @@ type RunParamsBundle = (
 struct PromptingKeepalive {
     _terms: Vec<CString>,
     _term_ptrs: Vec<*const std::os::raw::c_char>,
+    _candidates: Vec<CString>,
+    _candidate_ptrs: Vec<*const std::os::raw::c_char>,
     _prompt: Option<CString>,
     _prefix: Option<CString>,
 }
@@ -470,6 +475,18 @@ fn build_run_params(o: &RunOptions) -> Result<RunParamsBundle> {
         .map(|t| CString::new(t.as_str()))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let term_ptrs: Vec<*const std::os::raw::c_char> = terms.iter().map(|c| c.as_ptr()).collect();
+    let candidates = o
+        .candidate_languages
+        .iter()
+        .map(|l| CString::new(l.as_str()))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let candidate_ptrs: Vec<*const std::os::raw::c_char> = candidates.iter().map(|c| c.as_ptr()).collect();
+    params.candidate_languages = if candidate_ptrs.is_empty() {
+        std::ptr::null()
+    } else {
+        candidate_ptrs.as_ptr()
+    };
+    params.n_candidate_languages = clamp_len(candidate_ptrs.len())?;
     let prompt = o.prompt.as_deref().map(CString::new).transpose()?;
     let prefix = o.prefix.as_deref().map(CString::new).transpose()?;
     params.vocabulary = if term_ptrs.is_empty() {
@@ -483,6 +500,8 @@ fn build_run_params(o: &RunOptions) -> Result<RunParamsBundle> {
     let prompting = PromptingKeepalive {
         _terms: terms,
         _term_ptrs: term_ptrs,
+        _candidates: candidates,
+        _candidate_ptrs: candidate_ptrs,
         _prompt: prompt,
         _prefix: prefix,
     };

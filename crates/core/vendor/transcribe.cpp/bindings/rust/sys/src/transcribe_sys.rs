@@ -413,10 +413,12 @@ pub struct transcribe_run_params {
     pub prompt: *const ::std::os::raw::c_char,
     pub prefix: *const ::std::os::raw::c_char,
     pub vocabulary_boost: f32,
+    pub candidate_languages: *const *const ::std::os::raw::c_char,
+    pub n_candidate_languages: i32,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of transcribe_run_params"][::std::mem::size_of::<transcribe_run_params>() - 112usize];
+    ["Size of transcribe_run_params"][::std::mem::size_of::<transcribe_run_params>() - 128usize];
     ["Alignment of transcribe_run_params"]
         [::std::mem::align_of::<transcribe_run_params>() - 8usize];
     ["Offset of field: transcribe_run_params::struct_size"]
@@ -451,6 +453,10 @@ const _: () = {
         [::std::mem::offset_of!(transcribe_run_params, prefix) - 96usize];
     ["Offset of field: transcribe_run_params::vocabulary_boost"]
         [::std::mem::offset_of!(transcribe_run_params, vocabulary_boost) - 104usize];
+    ["Offset of field: transcribe_run_params::candidate_languages"]
+        [::std::mem::offset_of!(transcribe_run_params, candidate_languages) - 112usize];
+    ["Offset of field: transcribe_run_params::n_candidate_languages"]
+        [::std::mem::offset_of!(transcribe_run_params, n_candidate_languages) - 120usize];
 };
 unsafe extern "C" {
     pub fn transcribe_run_params_init(params: *mut transcribe_run_params);
@@ -534,6 +540,7 @@ impl transcribe_feature {
     pub const TRANSCRIBE_FEATURE_CONTEXT_PROMPT: transcribe_feature = transcribe_feature(8);
     pub const TRANSCRIBE_FEATURE_INSTRUCT: transcribe_feature = transcribe_feature(9);
     pub const TRANSCRIBE_FEATURE_TRANSCRIPT_PREFIX: transcribe_feature = transcribe_feature(10);
+    pub const TRANSCRIBE_FEATURE_CANDIDATE_LANGUAGES: transcribe_feature = transcribe_feature(11);
 }
 #[repr(transparent)]
 #[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]

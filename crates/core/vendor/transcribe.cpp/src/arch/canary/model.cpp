@@ -387,6 +387,13 @@ transcribe_status load(Loader & loader, const transcribe_model_load_params * par
     transcribe::set_feature(m.get(), TRANSCRIBE_FEATURE_TRANSCRIPT_PREFIX,
                             m->hparams.prompt_format == "canary2" &&
                                 (m->hparams.tokenizer_single_sp || !m->hparams.tok_lang_codes.empty()));
+    m->hparams.noromanized_id = m->tok.find("<|noromanized|>");
+    // canary2 trains on its prompt's own tokens, so the source-language slot can be predicted.
+    const bool canary2 = m->hparams.prompt_format == "canary2";
+    transcribe::set_feature(m.get(), TRANSCRIBE_FEATURE_CANDIDATE_LANGUAGES,
+                            canary2 && m->hparams.languages.size() > 1);
+    transcribe::set_feature(m.get(), TRANSCRIBE_FEATURE_ITN,
+                            canary2 && m->hparams.itn_id >= 0 && m->hparams.noitn_id >= 0);
 
     // Publish the input-length ceiling now that the encoder positional span
     // and frontend rate are known (apply_family_invariants ran before the
@@ -549,7 +556,7 @@ transcribe_status init_context(transcribe_model *                model,
 
 // Build the multitask prompt token sequence. Each slot's value comes from the
 // GGUF's stt.canary.special.*_id catalog; returns {} if a required slot is
-// missing. itn / timestamp / diarize are hardwired off; only pnc is toggleable.
+// missing. timestamp / diarize are hardwired off; pnc and canary2's itn come from the run.
 
 // canary-1 (4-slot), task token explicit:
 //   <|startoftranscript|> <|src_lang|> <|task|> <|target_lang|> <|pnc|>
@@ -589,10 +596,16 @@ std::vector<int32_t> build_prompt_canary(const CanaryHParams & hp,
 }
 
 // Ids the canary2 template emits besides the transcript prefix (see
-// build_prompt_canary2): nine task slots, plus the empty decoder-context
-// marker on single-SP tokenizers.
+// build_prompt_canary2): nine task slots, plus the own-script slot on
+// checkpoints that have it and the empty decoder-context marker on single-SP
+// tokenizers.
 int canary2_base_prompt_tokens(const CanaryHParams & hp) {
-    return hp.tokenizer_single_sp ? 10 : 9;
+    return 9 + (hp.noromanized_id >= 0 ? 1 : 0) + (hp.tokenizer_single_sp ? 1 : 0);
+}
+
+// Whether the run asks for written-form numbers and English words in Latin script; off unless asked.
+bool wants_itn(const transcribe_run_params * params) {
+    return params != nullptr && params->itn == TRANSCRIBE_ITN_MODE_ON;
 }
 
 // The decoder prompt is prefilled into the self-KV cache, so it must fit the
@@ -622,33 +635,16 @@ const char * canary_target_language(const transcribe_run_params * params) {
     return lang;
 }
 
-std::vector<int32_t> build_prompt_canary2(const CanaryModel &   cm,
-                                          const CanaryHParams & hp,
-                                          int                   src_lang_id,
-                                          int                   tgt_lang_id,
-                                          const char * /*task*/,
-                                          bool                         pnc,
-                                          const std::vector<int32_t> & prefix_ids) {
-    // canary2 prompt template:
-    //   <|startofcontext|> [decodercontext] <|startoftranscript|>
-    //   <|emo:?|> <|src_lang|> <|tgt_lang|> <|pnc|> <|itn|> <|timestamp|> <|diarize|>
-    //   [user_prefix]
-    // ASR with empty decoder context realizes 9 tokens. `prefix_ids` (the
-    // transcript prefix, NeMo's user_prefix turn) follows the last slot.
-    std::vector<int32_t> ids;
-    ids.reserve(static_cast<size_t>(canary2_base_prompt_tokens(hp)) + prefix_ids.size());
-
-    if (hp.startofcontext_id < 0 || hp.startoftranscript_id < 0 || src_lang_id < 0 || tgt_lang_id < 0) {
-        return {};
-    }
-
+// The canary2 prompt up to its source-language slot; {} if a required token is missing.
+std::vector<int32_t> build_prompt_head_canary2(const CanaryModel & cm) {
+    const CanaryHParams & hp     = cm.hparams;
     // Emotion is not in the named-special KV catalog; look it up via
     // the tokenizer (every canary2 SP vocab carries <|emo:undefined|>).
-    const int emo_id = cm.tok.find("<|emo:undefined|>");
-    if (emo_id < 0) {
+    const int             emo_id = cm.tok.find("<|emo:undefined|>");
+    if (hp.startofcontext_id < 0 || hp.startoftranscript_id < 0 || emo_id < 0) {
         return {};
     }
-
+    std::vector<int32_t> ids;
     // Single-SP canary2 (canary-1b-v2): NeMo's prompt formatter renders
     // the empty `decodercontext` slot as one SP whitespace marker (`▁`).
     // Aggregate-tokenizer variants drop the empty slot entirely.
@@ -659,35 +655,38 @@ std::vector<int32_t> build_prompt_canary2(const CanaryModel &   cm,
         }
         ids.push_back(sp_space_id);
     }
-
     ids.push_back(hp.startofcontext_id);
     ids.push_back(hp.startoftranscript_id);
     ids.push_back(emo_id);
-    ids.push_back(src_lang_id);
-    ids.push_back(tgt_lang_id);
+    return ids;
+}
 
-    const int pnc_slot = pnc ? hp.pnc_id : hp.nopnc_id;
-    if (pnc_slot < 0) {
+std::vector<int32_t> build_prompt_canary2(const CanaryModel &          cm,
+                                          int                          src_lang_id,
+                                          int                          tgt_lang_id,
+                                          bool                         pnc,
+                                          bool                         itn,
+                                          const std::vector<int32_t> & prefix_ids) {
+    // canary2 prompt template:
+    //   <|startofcontext|> [decodercontext] <|startoftranscript|>
+    //   <|emo:?|> <|src_lang|> <|tgt_lang|> <|pnc|> <|itn|> [<|noromanized|>]
+    //   <|timestamp|> <|diarize|> [user_prefix]
+    // `prefix_ids` (the transcript prefix, NeMo's user_prefix turn) follows the last slot.
+    const CanaryHParams & hp       = cm.hparams;
+    std::vector<int32_t>  ids      = build_prompt_head_canary2(cm);
+    const int             pnc_slot = pnc ? hp.pnc_id : hp.nopnc_id;
+    const int             itn_slot = itn && hp.itn_id >= 0 ? hp.itn_id : hp.noitn_id;
+    if (ids.empty() || src_lang_id < 0 || tgt_lang_id < 0 || pnc_slot < 0 || itn_slot < 0 || hp.notimestamp_id < 0 ||
+        hp.nodiarize_id < 0) {
         return {};
     }
-    ids.push_back(pnc_slot);
-
-    if (hp.noitn_id < 0) {
-        return {};
-    }
-    ids.push_back(hp.noitn_id);
-
-    if (hp.notimestamp_id < 0) {
-        return {};
+    ids.insert(ids.end(), { src_lang_id, tgt_lang_id, pnc_slot, itn_slot });
+    if (hp.noromanized_id >= 0) {
+        ids.push_back(hp.noromanized_id);
     }
     ids.push_back(hp.notimestamp_id);
-
-    if (hp.nodiarize_id < 0) {
-        return {};
-    }
     ids.push_back(hp.nodiarize_id);
     ids.insert(ids.end(), prefix_ids.begin(), prefix_ids.end());
-
     return ids;
 }
 
@@ -944,79 +943,6 @@ transcribe_status run(transcribe_session *          session,
     cc->enc_host.resize(static_cast<size_t>(d_dec) * static_cast<size_t>(T_enc));
     ggml_backend_tensor_get(eb.out, cc->enc_host.data(), 0, cc->enc_host.size() * sizeof(float));
 
-    // Build multitask prompt.
-    const char * lang         = (params && params->language) ? params->language : "en";
-    const bool   is_translate = (params != nullptr && params->task == TRANSCRIBE_TASK_TRANSLATE);
-    const char * tgt_lang     = canary_target_language(params);
-    const char * task         = is_translate ? "translate" : "asr";
-
-    const int src_id = find_language_id(cm->hparams, lang);
-    const int tgt_id = find_language_id(cm->hparams, tgt_lang);
-    if (src_id < 0) {
-        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
-                "canary run: source language '%s' has no token id "
-                "(model supports %zu langs)",
-                lang, cm->hparams.languages.size());
-        return TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE;
-    }
-    if (tgt_id < 0) {
-        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
-                "canary run: target language '%s' has no token id "
-                "(model supports %zu langs)",
-                tgt_lang, cm->hparams.languages.size());
-        return TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE;
-    }
-    if (is_translate && !translation_pair_allowed(cm->hparams, lang, tgt_lang)) {
-        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "canary run: translation pair '%s>%s' is not advertised", lang, tgt_lang);
-        return TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE;
-    }
-
-    // Generic transcribe_run_params::pnc routes here. DEFAULT maps to the
-    // model's shipped behavior (pnc=on; matches the upstream model card's
-    // published WER numbers). OFF / ON override explicitly. Non-DEFAULT
-    // requests have already passed the dispatcher's advisory-warn gate
-    // (which only warns when transcribe_model_supports(model,
-    // TRANSCRIBE_FEATURE_PNC) is false; canary sets TRANSCRIBE_FEATURE_PNC
-    // so the probe returns true and no warn fires here).
-    bool pnc = true;
-    if (params != nullptr) {
-        switch (params->pnc) {
-            case TRANSCRIBE_PNC_MODE_DEFAULT:
-                pnc = true;
-                break;
-            case TRANSCRIBE_PNC_MODE_OFF:
-                pnc = false;
-                break;
-            case TRANSCRIBE_PNC_MODE_ON:
-                pnc = true;
-                break;
-        }
-    }
-
-    std::vector<int32_t> prompt_ids;
-    std::vector<int32_t> prefix_ids;
-    if (cm->hparams.prompt_format == "canary2") {
-        if (const transcribe_status st =
-                encode_canary2_prefix(*cm, params != nullptr ? params->prefix : nullptr, tgt_lang, prefix_ids);
-            st != TRANSCRIBE_OK) {
-            return st;
-        }
-        prompt_ids = build_prompt_canary2(*cm, cm->hparams, src_id, tgt_id, task, pnc, prefix_ids);
-    } else if (cm->hparams.prompt_format == "canary") {
-        prompt_ids = build_prompt_canary(cm->hparams, src_id, tgt_id, task, pnc);
-    }
-    if (prompt_ids.empty()) {
-        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "canary run: failed to build prompt for format='%s'",
-                cm->hparams.prompt_format.c_str());
-        return TRANSCRIBE_ERR_INVALID_ARG;
-    }
-    const int prompt_len = static_cast<int>(prompt_ids.size());
-    // Backstop for run_validate's pre-clear bound: never prefill past the KV.
-    if (const transcribe_status st = check_prompt_fits(prompt_len, canary_context_ceiling(cc->n_ctx, cm->hparams));
-        st != TRANSCRIBE_OK) {
-        return st;
-    }
-
     // Init KV cache.
     {
         if (cc->kv_cache.buffer != nullptr && cc->kv_cache.T_enc != T_enc) {
@@ -1105,6 +1031,148 @@ transcribe_status run(transcribe_session *          session,
         cc->kv_cache.cross_populated = true;
     }
 
+    // Fills a prompt pass's inputs: its tokens, their positions and the causal mask.
+    auto set_prompt_inputs = [&](const DecoderBuild & db, const std::vector<int32_t> & ids) {
+        const int n = static_cast<int>(ids.size());
+        ggml_backend_tensor_set(db.token_ids_in, ids.data(), 0, ids.size() * sizeof(int32_t));
+        std::vector<int32_t> pos_ids(ids.size());
+        for (int i = 0; i < n; ++i) {
+            pos_ids[static_cast<size_t>(i)] = i;
+        }
+        ggml_backend_tensor_set(db.pos_ids_in, pos_ids.data(), 0, pos_ids.size() * sizeof(int32_t));
+        ggml_tensor * mask_input = n > 1 ? find_mask_input() : nullptr;
+        if (mask_input != nullptr) {
+            std::vector<float> mask_data(static_cast<size_t>(n) * n);
+            for (int q = 0; q < n; ++q) {
+                for (int k = 0; k < n; ++k) {
+                    mask_data[static_cast<size_t>(q) * n + k] = (k <= q) ? 0.0f : -1e9f;
+                }
+            }
+            ggml_backend_tensor_set(mask_input, mask_data.data(), 0, mask_data.size() * sizeof(float));
+        }
+    };
+
+    // The candidate language the model finds likeliest: one decoder pass over the prompt up to its language slot.
+    auto detect_language = [&](const char *& out) -> transcribe_status {
+        const std::vector<int32_t> head = build_prompt_head_canary2(*cm);
+        if (head.empty()) {
+            return TRANSCRIBE_ERR_GGUF;
+        }
+        if (!new_compute_ctx(4 * 1024 * 1024)) {
+            return TRANSCRIBE_ERR_OOM;
+        }
+        const int    n_head = static_cast<int>(head.size());
+        DecoderBuild db     = build_decoder_graph_kv(cc->compute_ctx, cm->weights, cm->hparams, cc->kv_cache, n_head,
+                                                     /*n_past=*/0, T_enc, /*skip_log_softmax=*/true,
+                                                     cc->decoder_use_flash);
+        if (db.out == nullptr || db.graph == nullptr) {
+            return TRANSCRIBE_ERR_GGUF;
+        }
+        ggml_backend_sched_reset(cc->sched);
+        if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(cc->sched, db.graph, "canary")) {
+            return TRANSCRIBE_ERR_OOM;
+        }
+        set_prompt_inputs(db, head);
+        if (const ggml_status gs = ggml_backend_sched_graph_compute(cc->sched, db.graph); gs != GGML_STATUS_SUCCESS) {
+            log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "canary run: language detection failed (%d)", static_cast<int>(gs));
+            return TRANSCRIBE_ERR_BACKEND;
+        }
+        std::vector<float> logits(static_cast<size_t>(db.out->ne[0]));
+        const size_t       row_bytes = logits.size() * sizeof(float);
+        ggml_backend_tensor_get(db.out, logits.data(), row_bytes * static_cast<size_t>(n_head - 1), row_bytes);
+        const CanaryHParams & hp   = cm->hparams;
+        float                 best = -INFINITY;
+        for (size_t i = 0; i < hp.languages.size() && i < hp.language_ids.size(); ++i) {
+            const int32_t id = hp.language_ids[i];
+            if (id < 0 || static_cast<size_t>(id) >= logits.size() || logits[static_cast<size_t>(id)] <= best ||
+                !transcribe::prompting::is_candidate_language(params, hp.languages[i])) {
+                continue;
+            }
+            best = logits[static_cast<size_t>(id)];
+            out  = hp.languages[i].c_str();
+        }
+        return best == -INFINITY ? TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE : TRANSCRIBE_OK;
+    };
+
+    // Build multitask prompt.
+    const bool   is_translate = (params != nullptr && params->task == TRANSCRIBE_TASK_TRANSLATE);
+    const bool   detects      = params != nullptr && params->language == nullptr && params->n_candidate_languages > 0;
+    const char * lang         = (params && params->language) ? params->language : "en";
+    if (detects) {
+        if (const transcribe_status st = detect_language(lang); st != TRANSCRIBE_OK) {
+            return st;
+        }
+    }
+    const char * tgt_lang = is_translate ? canary_target_language(params) : lang;
+    const char * task     = is_translate ? "translate" : "asr";
+
+    const int src_id = find_language_id(cm->hparams, lang);
+    const int tgt_id = find_language_id(cm->hparams, tgt_lang);
+    if (src_id < 0) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
+                "canary run: source language '%s' has no token id "
+                "(model supports %zu langs)",
+                lang, cm->hparams.languages.size());
+        return TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE;
+    }
+    if (tgt_id < 0) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
+                "canary run: target language '%s' has no token id "
+                "(model supports %zu langs)",
+                tgt_lang, cm->hparams.languages.size());
+        return TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE;
+    }
+    if (is_translate && !translation_pair_allowed(cm->hparams, lang, tgt_lang)) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "canary run: translation pair '%s>%s' is not advertised", lang, tgt_lang);
+        return TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE;
+    }
+
+    // Generic transcribe_run_params::pnc routes here. DEFAULT maps to the
+    // model's shipped behavior (pnc=on; matches the upstream model card's
+    // published WER numbers). OFF / ON override explicitly. Non-DEFAULT
+    // requests have already passed the dispatcher's advisory-warn gate
+    // (which only warns when transcribe_model_supports(model,
+    // TRANSCRIBE_FEATURE_PNC) is false; canary sets TRANSCRIBE_FEATURE_PNC
+    // so the probe returns true and no warn fires here).
+    bool pnc = true;
+    if (params != nullptr) {
+        switch (params->pnc) {
+            case TRANSCRIBE_PNC_MODE_DEFAULT:
+                pnc = true;
+                break;
+            case TRANSCRIBE_PNC_MODE_OFF:
+                pnc = false;
+                break;
+            case TRANSCRIBE_PNC_MODE_ON:
+                pnc = true;
+                break;
+        }
+    }
+
+    std::vector<int32_t> prompt_ids;
+    std::vector<int32_t> prefix_ids;
+    if (cm->hparams.prompt_format == "canary2") {
+        if (const transcribe_status st =
+                encode_canary2_prefix(*cm, params != nullptr ? params->prefix : nullptr, tgt_lang, prefix_ids);
+            st != TRANSCRIBE_OK) {
+            return st;
+        }
+        prompt_ids = build_prompt_canary2(*cm, src_id, tgt_id, pnc, wants_itn(params), prefix_ids);
+    } else if (cm->hparams.prompt_format == "canary") {
+        prompt_ids = build_prompt_canary(cm->hparams, src_id, tgt_id, task, pnc);
+    }
+    if (prompt_ids.empty()) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "canary run: failed to build prompt for format='%s'",
+                cm->hparams.prompt_format.c_str());
+        return TRANSCRIBE_ERR_INVALID_ARG;
+    }
+    const int prompt_len = static_cast<int>(prompt_ids.size());
+    // Backstop for run_validate's pre-clear bound: never prefill past the KV.
+    if (const transcribe_status st = check_prompt_fits(prompt_len, canary_context_ceiling(cc->n_ctx, cm->hparams));
+        st != TRANSCRIBE_OK) {
+        return st;
+    }
+
     // Prompt pass + autoregressive decode.
     {
         if (!new_compute_ctx(4 * 1024 * 1024)) {
@@ -1134,26 +1202,7 @@ transcribe_status run(transcribe_session *          session,
             return TRANSCRIBE_ERR_OOM;
         }
 
-        ggml_backend_tensor_set(db.token_ids_in, prompt_ids.data(), 0, prompt_ids.size() * sizeof(int32_t));
-        std::vector<int32_t> pos_ids(prompt_len);
-        for (int i = 0; i < prompt_len; ++i) {
-            pos_ids[i] = i;
-        }
-        ggml_backend_tensor_set(db.pos_ids_in, pos_ids.data(), 0, pos_ids.size() * sizeof(int32_t));
-
-        if (prompt_len > 1) {
-            ggml_tensor * mask_input = find_mask_input();
-            if (mask_input != nullptr) {
-                const int          n_kv = prompt_len;
-                std::vector<float> mask_data(static_cast<size_t>(n_kv) * prompt_len);
-                for (int q = 0; q < prompt_len; ++q) {
-                    for (int k = 0; k < n_kv; ++k) {
-                        mask_data[static_cast<size_t>(q) * n_kv + k] = (k <= q) ? 0.0f : -1e9f;
-                    }
-                }
-                ggml_backend_tensor_set(mask_input, mask_data.data(), 0, mask_data.size() * sizeof(float));
-            }
-        }
+        set_prompt_inputs(db, prompt_ids);
 
         if (const ggml_status gs = ggml_backend_sched_graph_compute(cc->sched, db.graph); gs != GGML_STATUS_SUCCESS) {
             log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "canary run: decoder prompt compute failed (%d)", static_cast<int>(gs));
@@ -1183,6 +1232,9 @@ transcribe_status run(transcribe_session *          session,
         cc->kv_cache.head = prompt_len;
 
         cc->clear_result();
+        if (detects) {
+            cc->detected_language = lang;
+        }
 
         const int eos_id = cm->hparams.eos_token_id;
         const int max_tokens =
@@ -1615,7 +1667,9 @@ transcribe_status run_batch(transcribe_session *          session,
     const bool primary_is_gpu = cm->plan.primary_kind != transcribe::BackendKind::Cpu &&
                                 cm->plan.primary_kind != transcribe::BackendKind::Accel &&
                                 cm->plan.primary_kind != transcribe::BackendKind::Unknown;
-    if (n == 1 || !cc->decoder_use_flash || !primary_is_gpu || transcribe::debug::enabled()) {
+    // Each row detects its own language, so candidates go one by one.
+    const bool detects = params != nullptr && params->language == nullptr && params->n_candidate_languages > 0;
+    if (n == 1 || detects || !cc->decoder_use_flash || !primary_is_gpu || transcribe::debug::enabled()) {
         return run_batch_serial(cc, pcm, n_samples, n, params);
     }
 
@@ -1643,7 +1697,7 @@ transcribe_status run_batch(transcribe_session *          session,
     }
     std::vector<int32_t> prompt_ids;
     if (hp.prompt_format == "canary2") {
-        prompt_ids = build_prompt_canary2(*cm, hp, src_id, tgt_id, task, pnc, {});
+        prompt_ids = build_prompt_canary2(*cm, src_id, tgt_id, pnc, wants_itn(params), {});
     } else if (hp.prompt_format == "canary") {
         prompt_ids = build_prompt_canary(hp, src_id, tgt_id, task, pnc);
     }

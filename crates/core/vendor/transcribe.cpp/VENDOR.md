@@ -7,4 +7,6 @@ Our own copy, built from this folder. Nothing here is sent anywhere.
 - **Our changes** (also as files in `../patches/transcribe.cpp/`, to re-apply on the next upstream release):
   1. `ggml-metal`: the residency heartbeat sleeps once its keep-alive runs out.
   2. `transcribe_run_params::vocabulary_boost` / `RunOptions::vocabulary_boost`: per-run vocabulary strength (0 = default).
+  3. `candidate_languages`: with no language, Whisper and canary2 detect among these only. canary2 also honours
+     `itn` and fills its own-script slot (`<|noromanized|>`) when the vocabulary has one.
 - **Updating**: copy the new upstream release over this folder with the same file list, then `git am` the patches.

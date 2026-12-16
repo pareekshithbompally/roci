@@ -75,6 +75,8 @@ struct CanaryHParams {
     int32_t     nopnc_id             = -1;
     int32_t     itn_id               = -1;
     int32_t     noitn_id             = -1;
+    // Own-script slot after itn, on checkpoints whose vocabulary has it; found by the tokenizer, not a KV.
+    int32_t     noromanized_id       = -1;
     int32_t     timestamp_id         = -1;
     int32_t     notimestamp_id       = -1;
     int32_t     diarize_id           = -1;

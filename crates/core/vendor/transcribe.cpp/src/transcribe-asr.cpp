@@ -188,6 +188,15 @@ transcribe_status validate_prompting(const transcribe_model * model, const trans
             return reject(TRANSCRIBE_ERR_INVALID_ARG, "vocabulary has a NULL entry");
         }
     }
+    if (params->n_candidate_languages < 0 ||
+        (params->n_candidate_languages > 0 && params->candidate_languages == nullptr)) {
+        return reject(TRANSCRIBE_ERR_INVALID_ARG, "candidate_languages is NULL or n_candidate_languages is negative");
+    }
+    for (int32_t i = 0; i < params->n_candidate_languages; ++i) {
+        if (params->candidate_languages[i] == nullptr) {
+            return reject(TRANSCRIBE_ERR_INVALID_ARG, "candidate_languages has a NULL entry");
+        }
+    }
     const bool has_prefix = transcribe::prompting::has_text(params->prefix);
     if (params->task == TRANSCRIBE_TASK_INSTRUCT) {
         if (!transcribe::has_feature(model, TRANSCRIBE_FEATURE_INSTRUCT)) {
@@ -268,6 +277,14 @@ void strip_ignored_prompting(const transcribe_model * model, transcribe_run_para
                             arch_name, params->n_vocabulary);
         params->vocabulary   = nullptr;
         params->n_vocabulary = 0;
+    }
+    if (params->n_candidate_languages > 0 &&
+        !transcribe::has_feature(model, TRANSCRIBE_FEATURE_CANDIDATE_LANGUAGES)) {
+        transcribe::log_msg(TRANSCRIBE_LOG_LEVEL_WARN,
+                            "transcribe_run: model '%s' does not detect among candidate languages; ignoring %d of them.",
+                            arch_name, params->n_candidate_languages);
+        params->candidate_languages   = nullptr;
+        params->n_candidate_languages = 0;
     }
     if (!instruct && transcribe::prompting::has_text(params->prompt) &&
         !transcribe::has_feature(model, TRANSCRIBE_FEATURE_CONTEXT_PROMPT)) {
@@ -1091,6 +1108,9 @@ static transcribe_status transcribe_stream_begin_impl(struct transcribe_session 
     run_params_owned.n_vocabulary = static_cast<int32_t>(session->stream_vocabulary_ptrs.size());
     run_params_owned.prompt       = run_params->prompt != nullptr ? session->stream_prompt_owned.c_str() : nullptr;
     run_params_owned.prefix       = nullptr;
+    // No stream detects among candidates, and the caller may free them once begin returns.
+    run_params_owned.candidate_languages   = nullptr;
+    run_params_owned.n_candidate_languages = 0;
 
     const transcribe_status st = call_stream_hook(
         session, [&] { return session->model->arch->stream_begin(session, &run_params_owned, stream_params); });

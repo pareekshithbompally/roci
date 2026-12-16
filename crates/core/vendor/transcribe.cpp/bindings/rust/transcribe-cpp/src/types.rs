@@ -234,6 +234,8 @@ pub enum Feature {
     Instruct,
     /// Honors `RunOptions::prefix` as forced decoder text.
     TranscriptPrefix,
+    /// Detects the language among `RunOptions::candidate_languages` only.
+    CandidateLanguages,
 }
 
 impl Feature {
@@ -251,6 +253,7 @@ impl Feature {
             Feature::ContextPrompt => F::TRANSCRIBE_FEATURE_CONTEXT_PROMPT,
             Feature::Instruct => F::TRANSCRIBE_FEATURE_INSTRUCT,
             Feature::TranscriptPrefix => F::TRANSCRIBE_FEATURE_TRANSCRIPT_PREFIX,
+            Feature::CandidateLanguages => F::TRANSCRIBE_FEATURE_CANDIDATE_LANGUAGES,
         }
     }
 }

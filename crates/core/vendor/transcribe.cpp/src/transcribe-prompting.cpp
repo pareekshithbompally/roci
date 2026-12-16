@@ -11,6 +11,18 @@
 
 namespace transcribe::prompting {
 
+bool is_candidate_language(const transcribe_run_params * p, const std::string & code) {
+    if (p == nullptr || p->n_candidate_languages <= 0) {
+        return true;
+    }
+    for (int32_t i = 0; i < p->n_candidate_languages; ++i) {
+        if (code == p->candidate_languages[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<std::string> terms(const transcribe_run_params * p) {
     std::vector<std::string> out;
     if (p == nullptr || p->vocabulary == nullptr || p->n_vocabulary <= 0) {

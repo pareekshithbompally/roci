@@ -1801,7 +1801,8 @@ transcribe_status whisper_run(transcribe_session *          session,
             int   best_index = -1;
             for (size_t i = 0; i < cm->lang_token_ids.size(); ++i) {
                 const int32_t id = cm->lang_token_ids[i];
-                if (id >= 0 && id < static_cast<int>(vocab_size)) {
+                if (id >= 0 && id < static_cast<int>(vocab_size) && i < cm->lang_codes.size() &&
+                    transcribe::prompting::is_candidate_language(params, cm->lang_codes[i])) {
                     const float v = last_logits[static_cast<size_t>(id)];
                     if (v > best) {
                         best       = v;
@@ -2931,7 +2932,9 @@ transcribe_status whisper_run_batch(transcribe_session *          session,
             int   best_idx = -1;
             for (size_t i = 0; i < cm->lang_token_ids.size(); ++i) {
                 const int32_t id = cm->lang_token_ids[i];
-                if (id >= 0 && id < static_cast<int>(vocab_size) && ll[static_cast<size_t>(id)] > best) {
+                if (id >= 0 && id < static_cast<int>(vocab_size) && ll[static_cast<size_t>(id)] > best &&
+                    i < cm->lang_codes.size() &&
+                    transcribe::prompting::is_candidate_language(params, cm->lang_codes[i])) {
                     best       = ll[static_cast<size_t>(id)];
                     lang_token = id;
                     best_idx   = static_cast<int>(i);
