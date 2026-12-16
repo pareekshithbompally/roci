@@ -31,28 +31,36 @@ struct TodoRow: View {
     }
 }
 
-/// A to-do's actions, the same in its context menu and its details popover: Mark as Done, Edit, Remind Me, then Delete
-/// (it asks first).
+/// A to-do's actions, the same in its context menu and its details popover; Delete last (it asks first).
 struct TodoActions: View {
     let item: TodoItem
     let reminderChoices: [(title: String, at: Date)]
     let onDone: (Bool) -> Void
     let onEdit: () -> Void
     let onRemind: (Date?) -> Void
+    /// Opens the meeting it came from; nil when there is none to open.
+    let onOpenMeeting: (() -> Void)?
     let onDelete: () -> Void
 
     var body: some View {
-        Button(item.completed ? TodosCopy.markNotDone : TodosCopy.markDone) { onDone(!item.completed) }
+        ItemAction(
+            item.completed ? TodosCopy.markNotDone : TodosCopy.markDone,
+            systemImage: item.completed ? "arrow.uturn.backward.circle" : "checkmark.circle"
+        ) { onDone(!item.completed) }
         if !item.completed {
-            Button(TodosCopy.editEllipsis, action: onEdit)
+            ItemAction(TodosCopy.editEllipsis, systemImage: "pencil", action: onEdit)
             Menu {
                 TodoRemindItems(item: item, choices: reminderChoices, onRemind: onRemind)
             } label: {
                 Label(TodosCopy.remindMe, systemImage: item.reminder == nil ? "bell" : "bell.fill")
             }
             .fixedSize()
+            .help(TodosCopy.remindMe)
         }
-        Button(SharedCopy.deleteEllipsis, role: .destructive, action: onDelete)
+        if let onOpenMeeting {
+            ItemAction(SharedCopy.openMeeting, systemImage: "arrow.up.forward", action: onOpenMeeting)
+        }
+        DeleteAction(action: onDelete)
     }
 }
 

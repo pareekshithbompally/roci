@@ -3,6 +3,8 @@ import SwiftUI
 
 /// A file's own actions, the same wherever a file shows (a reply's image, a Gallery tile, an image page's ⋯ menu).
 public struct FileMenuItems: View {
+    public static let share = String(localized: "Share…")
+
     private let url: URL
     @Binding private var quickLook: URL?
 
@@ -13,11 +15,10 @@ public struct FileMenuItems: View {
     }
 
     public var body: some View {
-        Button(String(localized: "Quick Look")) { quickLook = url }
-        Divider()
-        Button(String(localized: "Copy")) { Clipboard.copy(file: url) }
-        ShareLink(item: url) { Text(String(localized: "Share…")) }
-        Button(String(localized: "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        ItemAction(String(localized: "Quick Look"), systemImage: "eye") { quickLook = url }
+        ItemAction(String(localized: "Copy"), systemImage: "doc.on.doc") { Clipboard.copy(file: url) }
+        ShareLink(item: url) { Label(Self.share, systemImage: "square.and.arrow.up") }
+        ShowInFinderAction(url: url)
     }
 }
 

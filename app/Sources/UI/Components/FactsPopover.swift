@@ -48,7 +48,7 @@ struct FactRows: View {
     let facts: [Fact]
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.xSmall) {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.xSmall) {
             ForEach(facts, id: \.self) { fact in
                 GridRow {
                     Text(fact.label).foregroundStyle(Palette.secondaryText)
@@ -56,6 +56,8 @@ struct FactRows: View {
                     Text(fact.value)
                         .foregroundStyle(Palette.primaryText)
                         .monospacedDigit()
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .gridColumnAlignment(.trailing)
                 }

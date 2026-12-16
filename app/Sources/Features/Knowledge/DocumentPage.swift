@@ -63,7 +63,7 @@ public struct DocumentPage: View {
                         systemImage: "photo.on.rectangle", tone: file.pictures ? .accent : .neutral))
             }
             actions.append(
-                SurfaceAction(Action.showInFinder.rawValue, title: KnowledgeCopy.showInFinder, systemImage: "folder"))
+                SurfaceAction(Action.showInFinder.rawValue, title: ShowInFinderAction.title, systemImage: "folder"))
             actions.append(
                 SurfaceAction(
                     Action.delete.rawValue, title: SharedCopy.delete, systemImage: "trash", tone: .destructive))

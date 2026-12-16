@@ -52,4 +52,5 @@ enum SharedCopy {
     }
     /// Delete that asks first.
     static let deleteEllipsis = String(localized: "Delete…")
+    static let openMeeting = String(localized: "Open Meeting")
 }

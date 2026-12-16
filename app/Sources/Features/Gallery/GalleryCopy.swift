@@ -11,7 +11,6 @@ enum GalleryCopy {
     static let noMatch = String(localized: "Nothing here")
     static let openChat = String(localized: "Open Chat")
     static let copyText = String(localized: "Copy Text")
-    static let share = String(localized: "Share…")
     static let more = String(localized: "More")
     static let from = String(localized: "From")
     static let voice = String(localized: "Voice")

@@ -8,6 +8,7 @@ struct TodoItemRow: View {
     let model: TodosViewModel
     let columns: ListColumns
     var isSelected = false
+    @Environment(\.openDestination) private var openDestination
 
     var body: some View {
         TodoRow(
@@ -20,6 +21,7 @@ struct TodoItemRow: View {
         TodoActions(
             item: item, reminderChoices: model.reminderChoices(for: item), onDone: setDone,
             onEdit: { model.startEdit(item) }, onRemind: remind,
+            onOpenMeeting: openMeeting,
             onDelete: {
                 model.closeDetails()
                 model.deleting = item
@@ -35,6 +37,15 @@ struct TodoItemRow: View {
             DetailsPopover(title: item.text, facts: TodosCopy.facts(item, showsOwner: model.meetingId != nil)) {
                 actions
             }
+        }
+    }
+
+    /// Opens the meeting it came from, except on that meeting's own list.
+    private var openMeeting: (() -> Void)? {
+        guard model.meetingId == nil, let meetingId = item.meetingId else { return nil }
+        return {
+            model.closeDetails()
+            openDestination(.meeting(id: meetingId))
         }
     }
 

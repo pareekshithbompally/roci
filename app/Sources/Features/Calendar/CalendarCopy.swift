@@ -26,7 +26,6 @@ public enum CalendarCopy {
     static let noCallLink = String(localized: "No call link")
     public static let record = String(localized: "Record")
     public static let joinAndRecord = String(localized: "Join & Record")
-    static let openMeeting = String(localized: "Open Meeting")
     static let invitees = String(localized: "Invitees")
     static let calendar = String(localized: "Calendar")
     static let allDay = String(localized: "All day")

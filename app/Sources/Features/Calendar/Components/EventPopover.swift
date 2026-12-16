@@ -26,7 +26,7 @@ struct EventPopover: View {
                 }
                 .buttonStyle(.borderedProminent)
             } else if let meetingId = upcoming.meetingId {
-                Button(CalendarCopy.openMeeting, systemImage: "arrow.up.forward") { onOpenMeeting(meetingId) }
+                ItemAction(SharedCopy.openMeeting, systemImage: "arrow.up.forward") { onOpenMeeting(meetingId) }
             }
         }
     }

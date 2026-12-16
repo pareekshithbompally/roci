@@ -1,5 +1,6 @@
 import Client
 import SwiftUI
+import UI
 
 /// A chat's or a meeting's own actions, the same in Recents' context menu and on a chat's page: Rename, then Delete. The
 /// shell owns both (each asks first: its title, or whether to delete).
@@ -16,8 +17,8 @@ public struct SessionActions: View {
     }
 
     public var body: some View {
-        Button(SharedCopy.renameEllipsis) { onRename(item) }
+        ItemAction(SharedCopy.renameEllipsis, systemImage: "pencil") { onRename(item) }
         Divider()
-        Button(SharedCopy.deleteEllipsis, role: .destructive) { onDelete(item) }
+        DeleteAction { onDelete(item) }
     }
 }

@@ -50,11 +50,10 @@ struct AboutSettingsView: View {
 
     private var acknowledgementsPage: some View {
         SettingsPage(String(localized: "Acknowledgements")) {
-            SettingsProse(String(localized: "Trademarks"), paragraphs: acknowledgements.trademarks)
             ForEach(acknowledgements.groups) { group in
                 SettingsSection(group.title, footer: group.description) {
                     ForEach(group.items) { item in
-                        SettingsLink(item.name, detail: item.license, value: Page.item(item))
+                        SettingsLink(item.name, value: Page.item(item)) { SettingsValue(item.license) }
                     }
                 }
             }

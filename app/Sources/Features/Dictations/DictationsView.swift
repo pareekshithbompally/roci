@@ -85,7 +85,7 @@ public struct DictationsView: View {
     /// A dictation's actions, the same in its context menu and its details popover: Copy, then Delete (it asks first).
     @ViewBuilder private func actions(_ entry: DictationsViewModel.Entry) -> some View {
         if let dictation = entry.dictation { CopyButton(dictation.text, title: DictationsCopy.copy) }
-        Button(SharedCopy.deleteEllipsis, role: .destructive) {
+        DeleteAction {
             model.closeDetails()
             model.deleting = entry
         }

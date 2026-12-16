@@ -51,9 +51,14 @@ pub async fn connect_stdio<S>(
 where
     S: ManagedToolSink + Send + Sync + 'static,
 {
-    let program = shell_path::find_installed_program(command)
-        .await
-        .ok_or_else(|| Error::MissingLauncher(command.to_owned()))?;
+    // The server's own `PATH` first, when its entry sets one.
+    let own_path = env.iter().find(|(key, _)| key == "PATH").map(|(_, path)| path);
+    let program = match own_path.and_then(|path| shell_path::find_on_path(command, path)) {
+        Some(program) => program,
+        None => shell_path::find_installed_program(command)
+            .await
+            .ok_or_else(|| Error::MissingLauncher(command.to_owned()))?,
+    };
     let mut cmd = Command::new(program);
     if let Some(path) = shell_path::login_path().await {
         cmd.env("PATH", path);

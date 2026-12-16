@@ -139,11 +139,9 @@ public struct KnowledgeView: View {
             open(item)
         }
         .contextMenu {
-            Button(KnowledgeCopy.open) { open(item) }
-            Button(KnowledgeCopy.showInFinder) {
-                NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(item.path)])
-            }
-            Button(SharedCopy.deleteEllipsis, role: .destructive) { model.deleting = item }
+            ItemAction(KnowledgeCopy.open, systemImage: "arrow.up.forward") { open(item) }
+            ShowInFinderAction(url: model.fileURL(item.path))
+            DeleteAction { model.deleting = item }
         }
         .accessibilityAddTraits(.isButton)
     }

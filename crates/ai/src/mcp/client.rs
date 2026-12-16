@@ -26,6 +26,7 @@ use tokio::sync::{Mutex, Notify, oneshot};
 use tokio::time::{sleep, timeout};
 
 use super::config::{self, McpSettings, Transport};
+use super::edit::mask_query;
 use super::stdio::{self, Processes};
 use crate::tools::MediaKind;
 use crate::{Error, Result};
@@ -688,7 +689,7 @@ async fn connect_http(
     handler
         .connect(transport)
         .await
-        .map_err(|e| Error::Mcp(format!("Failed to connect to {url}: {e}")))
+        .map_err(|e| Error::Mcp(mask_query(&format!("Failed to connect to {url}: {e}"), url)))
 }
 
 fn header_map(headers: &[(String, String)]) -> reqwest::header::HeaderMap {

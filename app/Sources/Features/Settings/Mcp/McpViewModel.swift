@@ -69,7 +69,7 @@ public final class McpViewModel {
         await refresh()
         if !ok { return saving.failure }
         showGuide(update)
-        return McpWords.failures(update)
+        return McpWords.failures(update, guided: missing?.server)
     }
 
     public func delete(_ name: String) async {
@@ -121,8 +121,10 @@ public final class McpViewModel {
 
     /// Servers that failed to start, shown under the header.
     private func report(_ update: McpUpdate) {
+        // Try Again was cancelled: nothing to show.
+        if Task.isCancelled { return }
         showGuide(update)
-        if let failure = McpWords.failures(update) { saving.report(failure) }
+        if let failure = McpWords.failures(update, guided: missing?.server) { saving.report(failure) }
     }
 
     /// Opens the guide for the first server missing its launcher, or closes it.
@@ -202,9 +204,9 @@ enum McpWords {
         return parts.joined(separator: " · ")
     }
 
-    /// The failures no guide covers, as "name: why"; nil when there are none.
-    static func failures(_ update: McpUpdate) -> String? {
-        let failures = update.failures.filter { $0.missing == nil }
+    /// The failures as "name: why", without the one its guide is showing (`guided`); nil when there are none.
+    static func failures(_ update: McpUpdate, guided: String?) -> String? {
+        let failures = update.failures.filter { $0.server != guided }
         return failures.isEmpty ? nil : failures.map { "\($0.server): \($0.message)" }.joined(separator: "\n")
     }
 

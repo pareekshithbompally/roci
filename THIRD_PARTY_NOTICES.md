@@ -23,14 +23,14 @@ Parts of Roci's code come from these open-source apps, used under their licences
 - Copyright 2025 Menlo Research
 - This product includes software developed by Menlo Research (https://menlo.ai).
 
-## Application framework
+## Mac app
 
-Roci's Mac app: the bridge to its engine and its system-wide shortcuts.
+The bridge to Roci's engine, system-wide shortcuts and updates.
 
-### UniFFI
+### async-compat
 
-- Licence: MPL-2.0
-- Source: <https://github.com/mozilla/uniffi-rs>
+- Licence: MIT
+- Source: <https://github.com/smol-rs/async-compat>
 
 ### KeyboardShortcuts
 
@@ -38,33 +38,20 @@ Roci's Mac app: the bridge to its engine and its system-wide shortcuts.
 - Source: <https://github.com/sindresorhus/KeyboardShortcuts>
 - Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
+### Sparkle
+
+- Licence: MIT
+- Source: <https://github.com/sparkle-project/Sparkle>
+- The licence below includes those of the code Sparkle builds on.
+
+### UniFFI
+
+- Licence: MPL-2.0
+- Source: <https://github.com/mozilla/uniffi-rs>
+
 ## Interface
 
-Provider logos, the math in chat replies, and Markdown notes and documents.
-
-### LobeHub Icons
-
-- Licence: MIT
-- Source: <https://github.com/lobehub/lobe-icons>
-- Copyright (c) 2023 LobeHub
-
-### SwiftMath
-
-- Licence: MIT
-- Source: <https://github.com/mgriebling/SwiftMath>
-- Copyright (c) 2023 Computer Inspirations
-
-### swift-markdown-engine
-
-- Licence: Apache-2.0
-- Source: <https://github.com/werk-42/swift-markdown-engine>
-- Copyright the MarkdownEngine authors (Nodes)
-
-### pulldown-cmark
-
-- Licence: MIT
-- Source: <https://github.com/pulldown-cmark/pulldown-cmark>
-- Copyright 2015 Google Inc. All rights reserved.
+Provider logos, math in chat replies, and Markdown notes and documents.
 
 ### highlight.js
 
@@ -72,9 +59,70 @@ Provider logos, the math in chat replies, and Markdown notes and documents.
 - Source: <https://github.com/highlightjs/highlight.js>
 - Copyright (c) 2006-2025 Josh Goebel and other contributors
 
+### Latin Modern Math and TeX Gyre Termes Math
+
+- Licence: GUST Font License
+- Source: <https://www.gust.org.pl/projects/e-foundry>
+- Copyright 2012-2014 B. Jackowski, P. Strzelczyk and P. Pianowski (on behalf of TeX users groups)
+- Fonts included with SwiftMath.
+
+### LobeHub Icons
+
+- Licence: MIT
+- Source: <https://github.com/lobehub/lobe-icons>
+- Copyright (c) 2023 LobeHub
+
+### Other math fonts
+
+- Licence: OFL-1.1
+- Source: <https://openfontlicense.org>
+- Asana Math: Copyright (c) 2007-2019 Apostolos Syropoulos, with Reserved Font Name Asana Math; Copyright (c) 2000 Young Ryu; Copyright (c) 1997, 1999 Claudio Beccari
+Euler Math: Copyright (c) 1997, 2009 American Mathematical Society; Copyright (c) 2009, 2021 Khaled Hosny; Copyright (c) 2022-2024 Daniel Flipo
+Fira Math: Copyright (c) 2018-2020 Xiangdong Zeng
+Garamond Math: Copyleft (c) 2018-2022 Yuansheng Zhao and Xiangdong Zeng
+KpMath: Copyright (c) 2007-2018 Christophe Caignaert, with Reserved Font Name Kp; Copyright (c) 2019-2024 Daniel Flipo, with Reserved Font Name KpMath-Light
+Lete Sans Math: Copyright (c) 2024 Chenjing Bu, Daniel Flipo
+Libertinus Math: Copyright (c) 2012-2024 The Libertinus Project Authors
+Noto Sans Math: Copyright 2022 Google LLC
+XITS Math: Copyright (c) 2001-2011 the STI Pub Companies, with Reserved Font Name STIX Fonts; portions Copyright (c) 1998-2003 MicroPress, Inc., with Reserved Font Name TM Math; portions Copyright (c) 1990 Elsevier, Inc.
+- Fonts included with SwiftMath.
+
+### pulldown-cmark
+
+- Licence: MIT
+- Source: <https://github.com/pulldown-cmark/pulldown-cmark>
+- Copyright 2015 Google Inc. All rights reserved.
+
+### swift-markdown-engine
+
+- Licence: Apache-2.0
+- Source: <https://github.com/werk-42/swift-markdown-engine>
+- Copyright the MarkdownEngine authors (Nodes)
+
+### SwiftMath
+
+- Licence: MIT
+- Source: <https://github.com/mgriebling/SwiftMath>
+- Copyright (c) 2013 MathChat
+Copyright (c) 2023 Computer Inspirations
+
 ## AI and speech
 
 Calling AI providers, running models on this device, transcribing speech and serving tools to coding agents.
+
+### cpp-httplib
+
+- Licence: MIT
+- Source: <https://github.com/yhirose/cpp-httplib>
+- Copyright (c) 2017 yhirose
+- Part of llama-server.
+
+### JSON for Modern C++
+
+- Licence: MIT
+- Source: <https://github.com/nlohmann/json>
+- Copyright (c) 2013-2025 Niels Lohmann
+- Part of llama-server.
 
 ### llama.cpp
 
@@ -82,29 +130,19 @@ Calling AI providers, running models on this device, transcribing speech and ser
 - Source: <https://github.com/ggml-org/llama.cpp>
 - Copyright (c) 2023-2026 The ggml authors
 
-### cpp-httplib (in llama-server)
-
-- Licence: MIT
-- Source: <https://github.com/yhirose/cpp-httplib>
-- Copyright (c) 2017 yhirose
-
-### JSON for Modern C++ (in llama-server)
-
-- Licence: MIT
-- Source: <https://github.com/nlohmann/json>
-- Copyright (c) 2013-2025 Niels Lohmann
-
-### transcribe.cpp
-
-- Licence: MIT
-- Source: <https://github.com/handy-computer/transcribe.cpp>
-- Copyright (c) 2026 The transcribe.cpp authors
-
-### MCP Rust SDK (rmcp)
+### MCP Rust SDK
 
 - Licence: Apache-2.0
 - Source: <https://github.com/modelcontextprotocol/rust-sdk>
 - Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
+
+### miniz
+
+- Licence: MIT
+- Source: <https://github.com/richgel999/miniz>
+- Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+- Part of transcribe.cpp.
 
 ### Rig
 
@@ -112,58 +150,73 @@ Calling AI providers, running models on this device, transcribing speech and ser
 - Source: <https://github.com/0xPlaygrounds/rig>
 - Copyright (c) 2024, Playgrounds Analytics Inc.
 
-## Audio, storage and system
+### rotate-bits.h
 
-Recording audio, the roci.db database with its search and knowledge graph, and talking to macOS.
+- Licence: MIT
+- Source: <https://github.com/jb55/rotate-bits.h>
+- Copyright (c) 2021 William Casarin <jb55@jb55.com>
+- Part of llama-server.
+
+### Schemars
+
+- Licence: MIT
+- Source: <https://github.com/GREsau/schemars>
+- Copyright (c) 2019 Graham Esau
+
+### Silero VAD
+
+- Licence: MIT
+- Source: <https://github.com/snakers4/silero-vad>
+- Copyright (c) 2020-present Silero Team
+
+### transcribe.cpp
+
+- Licence: MIT
+- Source: <https://github.com/handy-computer/transcribe.cpp>
+- Copyright (c) 2026 The transcribe.cpp authors
+
+### xxHash
+
+- Licence: BSD-2-Clause
+- Source: <https://github.com/Cyan4973/xxHash>
+- Copyright (c) 2012-2021 Yann Collet
+- Part of llama-server.
+
+## Audio
+
+Recording and converting sound.
 
 ### cpal
 
 - Licence: Apache-2.0
 - Source: <https://github.com/RustAudio/cpal>
 
-### screencapturekit-rs
-
-- Licence: MIT OR Apache-2.0 (used under MIT)
-- Source: <https://github.com/doom-fish/screencapturekit-rs>
-- Copyright (c) 2023 Per Johansson, Svt Labs
-
-### objc2
-
-- Licence: MIT
-- Source: <https://github.com/madsmtm/objc2>
-
-### core-foundation-rs
-
-- Licence: MIT OR Apache-2.0 (used under MIT)
-- Source: <https://github.com/servo/core-foundation-rs>
-- Copyright (c) 2012-2013 Mozilla Foundation
-
-### Rubato
-
-- Licence: MIT OR Apache-2.0 (used under MIT)
-- Source: <https://github.com/HEnquist/rubato>
-- Copyright (c) 2020 Henrik Enquist
-
 ### Hound
 
 - Licence: Apache-2.0
 - Source: <https://github.com/ruuda/hound>
 
-### SQLite
-
-- Licence: Public domain
-- Source: <https://sqlite.org>
-
-### rusqlite
+### RealFFT
 
 - Licence: MIT
-- Source: <https://github.com/rusqlite/rusqlite>
-- Copyright (c) 2014-2021 The rusqlite developers
+- Source: <https://github.com/HEnquist/realfft>
+- Copyright (c) 2020 Henrik Enquist and RealFFT contributors
 
-### sqlite-vec
+### Rubato
 
-- Licence: MIT OR Apache-2.0 (used under MIT)
-- Source: <https://github.com/asg017/sqlite-vec>
+- Licence: MIT
+- Source: <https://github.com/HEnquist/rubato>
+- Copyright (c) 2020 Henrik Enquist
+
+### screencapturekit-rs
+
+- Licence: MIT
+- Source: <https://github.com/doom-fish/screencapturekit-rs>
+- Copyright (c) 2023 Per Johansson, Svt Labs
+
+## Storage and search
+
+The database, its search and its knowledge graph.
 
 ### GraphQLite
 
@@ -171,55 +224,193 @@ Recording audio, the roci.db database with its search and knowledge graph, and t
 - Source: <https://github.com/colliery-io/graphqlite>
 - Copyright (c) 2025 GraphQLite Contributors
 
-### Tokio
+### r2d2
 
 - Licence: MIT
-- Source: <https://github.com/tokio-rs/tokio>
-- Copyright (c) Tokio Contributors
+- Source: <https://github.com/sfackler/r2d2>
+- Copyright (c) 2014-2016 Steven Fackler
+
+### r2d2-sqlite
+
+- Licence: MIT
+- Source: <https://github.com/ivanceras/r2d2-sqlite>
+- Copyright (c) 2015 Jovansonlee Cesar
+
+### rusqlite
+
+- Licence: MIT
+- Source: <https://github.com/rusqlite/rusqlite>
+- Copyright (c) 2014 The rusqlite developers
+
+### SQLite
+
+- Licence: Public domain
+- Source: <https://sqlite.org>
+
+### sqlite-vec
+
+- Licence: MIT
+- Source: <https://github.com/asg017/sqlite-vec>
+
+## System and networking
+
+Talking to macOS and the network, and keeping keys safe.
+
+### base64
+
+- Licence: MIT
+- Source: <https://github.com/marshallpierce/rust-base64>
+- Copyright (c) 2015 Alice Maz
+
+### core-foundation-rs
+
+- Licence: MIT
+- Source: <https://github.com/servo/core-foundation-rs>
+- Copyright (c) 2012-2013 Mozilla Foundation
+
+### encoding_rs
+
+- Licence: MIT and BSD-3-Clause
+- Source: <https://github.com/hsivonen/encoding_rs>
+- Copyright Mozilla Foundation
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft)
+
+### foldhash
+
+- Licence: Zlib
+- Source: <https://github.com/orlp/foldhash>
+- Copyright (c) 2024 Orson Peters
+
+### futures-rs
+
+- Licence: MIT
+- Source: <https://github.com/rust-lang/futures-rs>
+- Copyright (c) 2016 Alex Crichton
+Copyright (c) 2017 The Tokio Authors
+
+### ICU4X
+
+- Licence: Unicode-3.0
+- Source: <https://github.com/unicode-org/icu4x>
+- Copyright © 2020-2024 Unicode, Inc.
 
 ### jiff
 
-- Licence: Unlicense OR MIT (used under MIT)
+- Licence: MIT
 - Source: <https://github.com/BurntSushi/jiff>
 - Copyright (c) 2015 Andrew Gallant
+
+### libc
+
+- Licence: MIT
+- Source: <https://github.com/rust-lang/libc>
+- Copyright (c) The Rust Project Developers
 
 ### notify
 
 - Licence: CC0-1.0
 - Source: <https://github.com/notify-rs/notify>
 
-### reqwest
+### objc2
 
-- Licence: MIT OR Apache-2.0 (used under MIT)
-- Source: <https://github.com/seanmonstar/reqwest>
-- Copyright (c) 2016 Sean McArthur
+- Licence: MIT
+- Source: <https://github.com/madsmtm/objc2>
 
-### Serde
+### parking_lot
 
-- Licence: MIT OR Apache-2.0 (used under MIT)
-- Source: <https://github.com/serde-rs/serde>
+- Licence: MIT
+- Source: <https://github.com/Amanieu/parking_lot>
+- Copyright (c) 2016 The Rust Project Developers
 
 ### regex
 
-- Licence: MIT OR Apache-2.0 (used under MIT)
+- Licence: MIT
 - Source: <https://github.com/rust-lang/regex>
 - Copyright (c) 2014 The Rust Project Developers
 
-### RustCrypto (aes-gcm, sha2)
+### reqwest
 
-- Licence: MIT OR Apache-2.0 (used under MIT)
+- Licence: MIT
+- Source: <https://github.com/seanmonstar/reqwest>
+- Copyright (c) 2016-2026 Sean McArthur
+
+### reqwest-middleware
+
+- Licence: MIT
+- Source: <https://github.com/TrueLayer/reqwest-middleware>
+- Copyright (c) 2021 TrueLayer
+
+### rust-security-framework
+
+- Licence: MIT
+- Source: <https://github.com/kornelski/rust-security-framework>
+- Copyright (c) 2015 Steven Fackler
+
+### RustCrypto
+
+- Licence: MIT
 - Source: <https://github.com/RustCrypto>
 - Copyright (c) 2019 The RustCrypto Project Developers
+Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2016 Artyom Pavlov
+
+### Serde
+
+- Licence: MIT
+- Source: <https://github.com/serde-rs/serde>
+
+### subtle
+
+- Licence: BSD-3-Clause
+- Source: <https://github.com/dalek-cryptography/subtle>
+- Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence
+Copyright (c) 2016-2024 Isis Agora Lovecruft
+
+### thiserror
+
+- Licence: MIT
+- Source: <https://github.com/dtolnay/thiserror>
+
+### Tokio
+
+- Licence: MIT
+- Source: <https://github.com/tokio-rs/tokio>
+- Copyright (c) Tokio Contributors
+
+### toml
+
+- Licence: MIT
+- Source: <https://github.com/toml-rs/toml>
+- Copyright (c) Individual contributors
+
+### Tracing
+
+- Licence: MIT
+- Source: <https://github.com/tokio-rs/tracing>
+- Copyright (c) 2019 Tokio Contributors
 
 ### uuid
 
-- Licence: MIT OR Apache-2.0 (used under MIT)
+- Licence: MIT
 - Source: <https://github.com/uuid-rs/uuid>
 - Copyright (c) 2014 The Rust Project Developers
+Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
 
-## Models (downloaded on request)
+## Models
 
 Roci downloads these from Hugging Face only when you choose to use them.
+
+### Chatterbox Turbo
+
+- Licence: MIT
+- Source: <https://huggingface.co/ResembleAI/chatterbox-turbo>
+- Copyright (c) 2025 Resemble AI
+
+### EmbeddingGemma 2
+
+- Licence: Apache-2.0
+- Source: <https://huggingface.co/google/embeddinggemma-2>
 
 ### Gemma 4 E2B
 
@@ -231,11 +422,22 @@ Roci downloads these from Hugging Face only when you choose to use them.
 - Licence: Apache-2.0
 - Source: <https://huggingface.co/google/gemma-4-E4B-it>
 
+### Indic-Transcribe-Flex
+
+- Licence: Indic Open Model License v1.0
+- Source: <https://huggingface.co/bodhan-ai/indic-transcribe-flex>
+- Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat. Built on NVIDIA Canary 1B v2, CC-BY-4.0.
+
 ### LFM3 Omni 2B
 
 - Licence: LFM Open License v1.0
 - Source: <https://huggingface.co/LiquidAI/LFM3-Omni-2B>
 - LFM3 Omni 2B by Liquid AI, under the LFM Open License v1.0.
+
+### Nemotron 3.5 ASR Streaming 0.6B
+
+- Licence: OpenMDW 1.1
+- Source: <https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b>
 
 ### Nemotron 3.5 Bolt E4B
 
@@ -243,21 +445,21 @@ Roci downloads these from Hugging Face only when you choose to use them.
 - Source: <https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB>
 - Nemotron 3.5 Bolt E4B by NVIDIA, under the OpenMDW License 1.1.
 
-### EmbeddingGemma 2
-
-- Licence: Apache-2.0
-- Source: <https://huggingface.co/google/embeddinggemma-2>
-
 ### Parakeet Unified EN 0.6B
 
 - Licence: NVIDIA Open Model License
 - Source: <https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/>
 - Licensed by NVIDIA Corporation under the NVIDIA Open Model License.
 
-### Nemotron 3.5 ASR Streaming 0.6B
+### Qwen3 Reranker 0.6B
 
-- Licence: OpenMDW 1.1
-- Source: <https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b>
+- Licence: Apache-2.0
+- Source: <https://huggingface.co/Qwen/Qwen3-Reranker-0.6B>
+
+### Soprano 1.1
+
+- Licence: Apache-2.0
+- Source: <https://huggingface.co/ekwek/Soprano-1.1-80M>
 
 ### Whisper Large V3 Turbo
 
@@ -270,34 +472,11 @@ Roci downloads these from Hugging Face only when you choose to use them.
 - Licence: Apache-2.0
 - Source: <https://huggingface.co/openai/whisper-small>
 
-### Indic-Transcribe-Flex
-
-- Licence: Indic Open Model License v1.0
-- Source: <https://huggingface.co/bodhan-ai/indic-transcribe-flex>
-- Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat. Built on NVIDIA Canary 1B v2, CC-BY-4.0.
-
-### Chatterbox Turbo
-
-- Licence: MIT
-- Source: <https://huggingface.co/ResembleAI/chatterbox-turbo>
-- Copyright (c) 2025 Resemble AI
-
-### Soprano 1.1
-
-- Licence: Apache-2.0
-- Source: <https://huggingface.co/ekwek/Soprano-1.1-80M>
-
-### Silero VAD
-
-- Licence: MIT
-- Source: <https://github.com/snakers4/silero-vad>
-- Copyright (c) 2020-present Silero Team
-
 ## Trademarks
 
-Apple, the Apple logo, Apple Intelligence, Mac, macOS, iPhone, iPad, iOS and iPadOS are trademarks of Apple Inc., registered in the U.S. and other countries and regions.
+Apple, the Apple logo, Finder, iPad, iPadOS, iPhone, Mac, macOS and Spotlight are trademarks of Apple Inc., registered in the U.S. and other countries and regions. Apple Intelligence is a trademark of Apple Inc. IOS is a trademark or registered trademark of Cisco in the U.S. and other countries and is used under license.
 
-Google, Gemini and Gemma are trademarks of Google LLC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. Claude and Claude Code are trademarks of Anthropic, PBC. Meta and Llama are trademarks of Meta Platforms, Inc. NVIDIA and Nemotron are trademarks of NVIDIA Corporation. Qwen is a trademark of Alibaba Group. Mistral AI is a trademark of Mistral AI SAS. DeepSeek is a trademark of DeepSeek. Hugging Face is a trademark of Hugging Face, Inc. GitHub is a trademark of GitHub, Inc.
+Claude and Claude Code are trademarks of Anthropic, PBC. Deepgram is a trademark of Deepgram, Inc. DeepSeek is a trademark of DeepSeek. ElevenLabs is a trademark of Eleven Labs Inc. GitHub is a trademark of GitHub, Inc. Google, Gemini and Gemma are trademarks of Google LLC. Groq is a trademark of Groq, Inc. Hugging Face is a trademark of Hugging Face, Inc. Liquid AI is a trademark of Liquid AI, Inc. LM Studio is a trademark of Element Labs, Inc. Meta and Llama are trademarks of Meta Platforms, Inc. Mistral AI is a trademark of Mistral AI SAS. NVIDIA and Nemotron are trademarks of NVIDIA Corporation. Ollama is a trademark of Ollama Inc. OpenAI, ChatGPT and Codex are trademarks of OpenAI. OpenRouter is a trademark of OpenRouter, Inc. Qwen is a trademark of Alibaba Group.
 
 All other product names, logos and brands are the property of their respective owners.
 
@@ -486,6 +665,33 @@ Roci is an independent app. It is not affiliated with, sponsored by or endorsed 
    END OF TERMS AND CONDITIONS
 ```
 
+### BSD-2-Clause
+
+```text
+BSD 2-Clause License
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### BSD-3-Clause
 
 ```text
@@ -515,6 +721,40 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### GUST-Font-License
+
+```text
+% This is a preliminary version (2006-09-30), barring acceptance from
+% the LaTeX Project Team and other feedback, of the GUST Font License.
+% (GUST is the Polish TeX Users Group, http://www.gust.org.pl)
+%
+% For the most recent version of this license see
+% http://www.gust.org.pl/fonts/licenses/GUST-FONT-LICENSE.txt
+% or
+% http://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt
+%
+% This work may be distributed and/or modified under the conditions
+% of the LaTeX Project Public License, either version 1.3c of this
+% license or (at your option) any later version.
+% 
+% Please also observe the following clause:
+% 1) it is requested, but not legally required, that derived works be
+%    distributed only after changing the names of the fonts comprising this
+%    work and given in an accompanying "manifest", and that the
+%    files comprising the Work, as listed in the manifest, also be given
+%    new names. Any exceptions to this request are also given in the
+%    manifest.
+%    
+%    We recommend the manifest be given in a separate file named
+%    MANIFEST-<fontid>.txt, where <fontid> is some unique identification
+%    of the font family. If a separate "readme" file accompanies the Work, 
+%    we recommend a name of the form README-<fontid>.txt.
+%
+% The latest version of the LaTeX Project Public License is in
+% http://www.latex-project.org/lppl.txt and version 1.3c or later
+% is part of all distributions of LaTeX version 2006/05/20 or later.
 ```
 
 ### MIT
@@ -917,4 +1157,360 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
   This Source Code Form is "Incompatible With Secondary Licenses", as
   defined by the Mozilla Public License, v. 2.0.
+```
+
+### OFL-1.1
+
+```text
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+---------------------------------------------------------------------------
+
+PREAMBLE
+
+The goals of the Open Font License (OFL) are to stimulate worldwide development
+of collaborative font projects, to support the font creation efforts of academic
+and linguistic communities, and to provide a free and open framework in which
+fonts may be shared and improved in partnership with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and redistributed
+freely as long as they are not sold by themselves. The fonts, including any
+derivative works, can be bundled, embedded, redistributed and/or sold with any
+software provided that any reserved names are not used by derivative works. The
+fonts and derivatives, however, cannot be released under any other type of license.
+The requirement for fonts to remain under this license does not apply to any
+document created using the fonts or their derivatives.
+
+DEFINITIONS
+
+"Font Software" refers to the set of files released by the Copyright Holder(s) under
+this license and clearly marked as such. This may include source files, build
+scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the copyright
+statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting, or
+substituting -- in part or in whole -- any of the components of the Original Version,
+by changing formats or by porting the Font Software to a new environment.
+
+"Author" refers to any designer, engineer, programmer, technical writer or other
+person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the
+Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell
+modified and unmodified copies of the Font Software, subject to the following
+conditions:
+
+1) Neither the Font Software nor any of its individual components, in Original or
+Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled, redistributed
+and/or sold with any software, provided that each copy contains the above copyright
+notice and this license. These can be included either as stand-alone text files,
+human-readable headers or in the appropriate machine-readable metadata fields within
+text or binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font Name(s) unless
+explicit written permission is granted by the corresponding Copyright Holder. This
+restriction only applies to the primary font name as presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall
+not be used to promote, endorse or advertise any Modified Version, except to
+acknowledge the contribution(s) of the Copyright Holder(s) and the Author(s) or with
+their explicit written permission.
+
+5) The Font Software, modified or unmodified, in part or in whole, must be distributed
+entirely under this license, and must not be distributed under any other license. The
+requirement for fonts to remain under this license does not apply to any document
+created using the Font Software.
+
+TERMINATION
+
+This license becomes null and void if any of the above conditions are not met.
+
+DISCLAIMER
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER
+RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR
+INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+### Sparkle
+
+```text
+Copyright (c) 2006-2013 Andy Matuschak.
+Copyright (c) 2009-2013 Elgato Systems GmbH.
+Copyright (c) 2011-2014 Kornel Lesiński.
+Copyright (c) 2015-2017 Mayur Pawashe.
+Copyright (c) 2014 C.W. Betts.
+Copyright (c) 2014 Petroules Corporation.
+Copyright (c) 2014 Big Nerd Ranch.
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+=================
+EXTERNAL LICENSES
+=================
+
+bspatch.c and bsdiff.c, from bsdiff 4.3 <http://www.daemonology.net/bsdiff/>:
+
+Copyright 2003-2005 Colin Percival
+All rights reserved
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted providing that the following conditions 
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+--
+
+sais.c and sais.h, from sais-lite (2010/08/07) <https://sites.google.com/site/yuta256/sais>:
+
+The sais-lite copyright is as follows:
+
+Copyright (c) 2008-2010 Yuta Mori All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+--
+
+Portable C implementation of Ed25519, from https://github.com/orlp/ed25519
+
+Copyright (c) 2015 Orson Peters <orsonpeters@gmail.com>
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the
+authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial
+applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the
+   original software. If you use this software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as
+   being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+--
+
+SUSignatureVerifier.m:
+
+Copyright (c) 2011 Mark Hamlin.
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted providing that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Unicode-3.0
+
+```text
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2020-2024 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+
+—
+
+Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
+ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
+```
+
+### Zlib
+
+```text
+zlib License
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+```
+
+### encoding_rs
+
+```text
+Copyright Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```

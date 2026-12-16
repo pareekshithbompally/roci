@@ -14,7 +14,7 @@ use crate::{Error, Result};
 
 pub const CONFIG_FILE: &str = "mcp_config.json";
 
-/// The parts of a server's entry whose values may be keys: encrypted in the file.
+/// The parts of a server's entry whose values may be keys: encrypted in the file, as is a `url` with a query.
 const SECRET_FIELDS: [&str; 2] = ["env", "headers"];
 /// Marks an encrypted value; one without it is plain (typed into the file by hand) until the next save.
 const SEALED_PREFIX: &str = "sealed:";
@@ -242,7 +242,7 @@ pub fn save_mcp_config(app_data: &Path, secrets: &Secrets, payload: &str) -> Res
     Ok(value)
 }
 
-/// Replaces every server's `SECRET_FIELDS` values with what `change` makes of them.
+/// Replaces every server's secret values (`SECRET_FIELDS`, a `url` with a query) with what `change` makes of them.
 fn change_secrets(config: &mut Value, change: impl Fn(&str) -> Result<String>) -> Result<()> {
     let servers = config.get_mut("mcpServers").and_then(Value::as_object_mut);
     let values = servers
@@ -250,15 +250,31 @@ fn change_secrets(config: &mut Value, change: impl Fn(&str) -> Result<String>) -
         .flat_map(|servers| servers.values_mut())
         .filter_map(Value::as_object_mut)
         .flat_map(|entry| entry.iter_mut())
-        .filter(|(field, _)| SECRET_FIELDS.contains(&field.as_str()))
-        .filter_map(|(_, pairs)| pairs.as_object_mut())
-        .flat_map(|pairs| pairs.values_mut());
+        .flat_map(|(field, value)| list_secret_values(field, value));
     for value in values {
         if let Value::String(text) = value {
             *text = change(text)?;
         }
     }
     Ok(())
+}
+
+/// The values in one field of a server's entry that may be keys.
+fn list_secret_values<'a>(field: &str, value: &'a mut Value) -> Vec<&'a mut Value> {
+    let is_secret_url = field == "url"
+        && value
+            .as_str()
+            .is_some_and(|url| url.contains('?') || url.starts_with(SEALED_PREFIX));
+    if is_secret_url {
+        return vec![value];
+    }
+    if !SECRET_FIELDS.contains(&field) {
+        return Vec::new();
+    }
+    value
+        .as_object_mut()
+        .map(|pairs| pairs.values_mut().collect())
+        .unwrap_or_default()
 }
 
 fn seal_value(secrets: &Secrets, text: &str) -> Result<String> {
@@ -312,7 +328,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let secrets = Secrets::from_key([7; 32]);
         let config = json!({
-            "mcpServers": { "a": { "type": "http", "url": "https://h", "headers": { "x-api-key": "s3cret" } } },
+            "mcpServers": { "a": { "type": "http", "url": "https://h?k=s3cret", "headers": { "x-api-key": "s3cret" } } },
             "mcpSettings": {},
         });
         let path = dir.path().join(CONFIG_FILE);

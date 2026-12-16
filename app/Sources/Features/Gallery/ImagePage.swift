@@ -53,8 +53,8 @@ struct ImagePage: View {
                 openDestination(.chat(id: chatId))
             }
         } accessory: {
-            ShareLink(item: url) { Label(GalleryCopy.share, systemImage: "square.and.arrow.up") }
-                .help(GalleryCopy.share)
+            ShareLink(item: url) { Label(FileMenuItems.share, systemImage: "square.and.arrow.up") }
+                .help(FileMenuItems.share)
             Menu {
                 if let item = model.item(path: current) {
                     GalleryActions(item: item, url: url, quickLook: $quickLook) { deleting = item }

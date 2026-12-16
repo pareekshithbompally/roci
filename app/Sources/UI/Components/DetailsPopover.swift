@@ -10,7 +10,7 @@ public struct DetailsPopover<Content: View, Actions: View>: View {
     private let content: Content
     private let actions: Actions
 
-    /// `title` heads it; `text` reads in full (a dictation); `content` is its own (a player); `actions`, its buttons.
+    /// `title` heads it; `text` reads in full (a dictation); `content` is its own (a player); `actions`, the main one first.
     public init(
         title: String? = nil, text: String? = nil, highlight: SpokenHighlight? = nil, facts: [Fact] = [],
         @ViewBuilder content: () -> Content,
@@ -47,14 +47,7 @@ public struct DetailsPopover<Content: View, Actions: View>: View {
                 Divider()
                 FactRows(facts: facts)
             }
-            Group(subviews: actions) { buttons in
-                if !buttons.isEmpty {
-                    HStack(spacing: Spacing.small) {
-                        Spacer(minLength: .zero)
-                        buttons
-                    }
-                }
-            }
+            DetailsActions { actions }
         }
         .font(Typography.body)
         .foregroundStyle(Palette.primaryText)
@@ -119,15 +112,28 @@ public struct InfoButton: View {
     VStack(alignment: .leading, spacing: Spacing.large) {
         DetailsPopover(
             title: "Send the revised call script to the vendor",
-            facts: [Fact("Due", "Yesterday"), Fact("Owner", "Me"), Fact("Meeting", "WLP weekly")]
+            facts: [
+                Fact("Due", "Yesterday"), Fact("Owner", "Me"),
+                Fact("Meeting", "Launch Readiness and Career Planning with the Platform Team"),
+            ]
         ) {
-            Button("Edit…") {}
+            ItemAction("Mark as Done", systemImage: "checkmark.circle") {}
+            ItemAction("Edit…", systemImage: "pencil") {}
+            Menu {
+                Button("In 1 Hour") {}
+            } label: {
+                Label("Remind Me", systemImage: "bell")
+            }
+            .fixedSize()
+            ItemAction("Open Meeting", systemImage: "arrow.up.forward") {}
+            ItemAction("Delete…", systemImage: "trash", role: .destructive) {}
         }
         DetailsPopover(
             text: "Draft the Crestline update email with the new meter numbers and the shipment date.",
             facts: [Fact("Length", "0:42"), Fact("Model", "Parakeet")]
         ) {
-            Button("Copy") {}
+            CopyButton("Draft", title: "Copy")
+            ItemAction("Delete…", systemImage: "trash", role: .destructive) {}
         }
         InfoButton(isVisible: true, details: .preview)
     }

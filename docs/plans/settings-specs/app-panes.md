@@ -72,18 +72,9 @@ on and needs-settings). Turning on: needs-settings → open pane, switch stays; 
   Pareekshith Bompally".
 - Section, footer "Run Setup Again shows the first-run steps, including choosing your AI.": "Version" (+ "Check for
   Updates" — with the release step's Sparkle); drill "Acknowledgements"; accent "Run Setup Again" (with onboarding).
-- Section "Trademarks" (plain captions): "Apple, the Apple logo, Apple Intelligence, Mac, macOS, iPhone, iPad, iOS and
-  iPadOS are trademarks of Apple Inc., registered in the U.S. and other countries and regions." / "Google, Gemini and
-  Gemma are trademarks of Google LLC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. Claude and Claude Code are
-  trademarks of Anthropic, PBC. Meta and Llama are trademarks of Meta Platforms, Inc. NVIDIA and Nemotron are
-  trademarks of NVIDIA Corporation. Qwen is a trademark of Alibaba Group. Mistral AI is a trademark of Mistral AI SAS.
-  DeepSeek is a trademark of DeepSeek. Hugging Face is a trademark of Hugging Face, Inc." / "All other product names,
-  logos and brands are the property of their respective owners." / "Roci is an independent app. It is not affiliated
-  with, sponsored by or endorsed by any of these companies. Their names and logos are used only to identify their
-  products and services, and Roci claims no ownership of them."
-- Acknowledgements page: trademarks, then groups (title, description footer, rows name + licence → detail: copyright
-  /notice, section "Licence" with full text (MIT, Apache-2.0, BSD-3-Clause, ISC in `config/licenses/`) or the name,
-  accent "Open Website"). The Mac app needs its own list (its Swift packages, Rust crates, models); old groups'
-  footers: "Parts of Roci's code come from these open-source apps, used under their licences." / "Interface …" etc.
-  Source of truth: `THIRD_PARTY_NOTICES.md` and the package manifests.
+- Section "Trademarks" (plain captions), on this page only.
+- Acknowledgements page: groups (title, description footer, rows name + licence at the end → detail: copyright/notice,
+  section "Licence" with its full text or name, accent "Open Website").
+  Source of truth for both: `app/Sources/Features/Resources/Acknowledgements.json`; `scripts/write-notices.sh` writes
+  `THIRD_PARTY_NOTICES.md` from it.
 - Version: `AppIdentity.version`. Copyright: add `NSHumanReadableCopyright` from the identity source.

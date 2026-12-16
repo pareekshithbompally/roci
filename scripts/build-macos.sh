@@ -52,6 +52,7 @@ grep -q "\.macOS(\.v$MAJOR)" app/Package.swift \
 # The design rules first: a design break fails the build before anything compiles (docs/adr/0025).
 command -v swiftlint >/dev/null || { echo "macos: swiftlint is missing (brew install swiftlint)" >&2; exit 1; }
 scripts/audit-design.sh lint
+scripts/write-notices.sh --check
 
 scripts/build-xcframework.sh ${FFI_FLAGS[@]+"${FFI_FLAGS[@]}"}
 scripts/build-llama-server.sh

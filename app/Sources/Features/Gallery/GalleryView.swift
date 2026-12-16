@@ -148,11 +148,9 @@ public struct GalleryView: View {
             DetailsPopover(text: item.text, highlight: model.spoken(in: item), facts: GalleryCopy.facts(item)) {
                 AudioPlayerControls(model.playback)
             } actions: {
-                if let text = item.text { CopyButton(text, title: GalleryCopy.copyText) }
-                Button(SharedCopy.deleteEllipsis, role: .destructive) {
-                    model.closeDetails()
-                    model.deleting = item
-                }
+                GalleryActions(
+                    item: item, url: model.fileURL(item), quickLook: $quickLook, onLeave: model.closeDetails
+                ) { model.deleting = item }
             }
         }
     }
@@ -173,12 +171,14 @@ public struct GalleryView: View {
     }
 }
 
-/// An image's or a recording's actions, the same in its context menu and its ⋯ menu: its words, its chat, the file's,
+/// An image's or a recording's actions, the same in its context menu, its ⋯ menu and its details: its words, its chat, the file's,
 /// then Delete (it asks first).
 struct GalleryActions: View {
     let item: GalleryItem
     let url: URL
     @Binding var quickLook: URL?
+    /// Closes the details these show in, before an action leaves them.
+    var onLeave: () -> Void = {}
     let onDelete: () -> Void
     @Environment(\.openDestination) private var openDestination
 
@@ -187,12 +187,27 @@ struct GalleryActions: View {
             CopyButton(text, title: GalleryCopy.copyText)
         }
         if let chatId = item.chatId {
-            Button(GalleryCopy.openChat) { openDestination(.chat(id: chatId)) }
+            ItemAction(GalleryCopy.openChat, systemImage: "arrow.up.forward") {
+                onLeave()
+                openDestination(.chat(id: chatId))
+            }
         }
-        Divider()
-        FileMenuItems(url: url, quickLook: $quickLook)
-        Divider()
-        Button(SharedCopy.deleteEllipsis, role: .destructive, action: onDelete)
+        Section { FileMenuItems(url: url, quickLook: preview) }
+        Section {
+            DeleteAction {
+                onLeave()
+                onDelete()
+            }
+        }
+    }
+
+    /// Quick Look, the details closed before it opens.
+    private var preview: Binding<URL?> {
+        Binding(
+            get: { quickLook },
+            set: {
+                onLeave(); quickLook = $0
+            })
     }
 }
 

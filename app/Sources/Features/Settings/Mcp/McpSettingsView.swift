@@ -43,7 +43,7 @@ struct McpSettingsView: View {
                 String(localized: "Limits"),
                 footer: String(
                     localized:
-                        "A tool call stops at the timeout. After the max tool calls, chat stops using tools and answers. Longer tool output is cut."
+                        "A tool call stops at the timeout, or later if its server sets a longer one. After the max tool calls, chat stops using tools and answers. Longer tool output is cut."
                 )
             ) {
                 limitRow(

@@ -27,7 +27,9 @@ public struct CopyButton: View {
     public var body: some View {
         Group {
             if let title {
-                Button(copied ? String(localized: "Copied") : title, action: copy)
+                ItemAction(
+                    copied ? String(localized: "Copied") : title, systemImage: copied ? "checkmark" : "doc.on.doc",
+                    action: copy)
             } else {
                 IconButton(copied ? "checkmark" : "doc.on.doc", help: help, action: copy)
             }

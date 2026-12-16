@@ -15,7 +15,7 @@ pub const MAX_OUTPUT_OPTIONS: [u64; 5] = [2_000, 4_000, 10_000, 40_000, 0];
 /// A remote server's connect timeout, in seconds (none: the default).
 pub const CONNECT_TIMEOUT_OPTIONS: [u64; 4] = [5, 10, 30, 60];
 
-/// Query parameters whose values are secrets: masked wherever a URL is shown.
+/// Endings of the query parameters whose values are secrets (`exaApiKey` too): masked wherever a URL is shown.
 const SECRET_PARAMS: &[&str] = &[
     "api_key",
     "apikey",
@@ -226,12 +226,21 @@ pub fn mask_url(url: &str) -> String {
     let pairs: Vec<(String, String)> = parsed
         .query_pairs()
         .map(|(k, v)| {
-            let secret = SECRET_PARAMS.contains(&k.to_lowercase().as_str());
+            let name = k.to_lowercase();
+            let secret = SECRET_PARAMS.iter().any(|param| name.ends_with(param));
             (k.into_owned(), if secret { MASK.to_string() } else { v.into_owned() })
         })
         .collect();
     parsed.query_pairs_mut().clear().extend_pairs(pairs);
     parsed.to_string().replace("%2A%2A%2A%2A%2A%2A", MASK)
+}
+
+/// An error's text with the query of the URL it is about hidden: errors are logged, and may repeat the URL.
+pub fn mask_query(text: &str, url: &str) -> String {
+    match url.split_once('?') {
+        Some((_, query)) if !query.is_empty() => text.replace(query, MASK),
+        _ => text.to_owned(),
+    }
 }
 
 // ── Changing ──

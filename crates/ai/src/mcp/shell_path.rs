@@ -12,16 +12,17 @@ use tokio::time::timeout;
 const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
 const FALLBACK_SHELL: &str = "/bin/zsh";
 
-/// The `PATH` last read; its lock is held while the shell is asked, so callers at once share one read.
-static LOGIN_PATH: Mutex<Option<String>> = Mutex::const_new(None);
+/// The answer last read (`Some(None)`: the shell couldn't say); its lock is held while the shell is asked, so callers at
+/// once share one read.
+static LOGIN_PATH: Mutex<Option<Option<String>>> = Mutex::const_new(None);
 
 /// `PATH` as the user's interactive login shell sets it, or `None` when the shell could not be asked.
 pub async fn login_path() -> Option<String> {
     let mut known = LOGIN_PATH.lock().await;
     if known.is_none() {
-        *known = query_login_path().await;
+        *known = Some(query_login_path().await);
     }
-    known.clone()
+    known.clone().flatten()
 }
 
 /// The program `name` runs: itself when it is a path, else the first on the user's `PATH`.
@@ -30,7 +31,12 @@ pub async fn find_program(name: &str) -> Option<PathBuf> {
         return Some(PathBuf::from(name)).filter(|path| is_executable(path));
     }
     let path = login_path().await.or_else(|| std::env::var("PATH").ok())?;
-    std::env::split_paths(&path)
+    find_on_path(name, &path)
+}
+
+/// The first executable `name` in the folders of `path`.
+pub fn find_on_path(name: &str, path: &str) -> Option<PathBuf> {
+    std::env::split_paths(path)
         .map(|dir| dir.join(name))
         .find(|program| is_executable(program))
 }

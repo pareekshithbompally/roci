@@ -7,6 +7,7 @@ struct McpLauncherSheet: View {
     let model: McpViewModel
     let missing: MissingLauncher
     @State private var busy = false
+    @State private var retrying: Task<Void, Never>?
     @State private var failure: String?
 
     private var launcher: McpLauncher { missing.launcher }
@@ -29,6 +30,7 @@ struct McpLauncherSheet: View {
                 Link(String(localized: "How to install \(launcher.tool)"), destination: page)
             }
         }
+        .onDisappear { retrying?.cancel() }
     }
 
     private var guidance: String {
@@ -47,7 +49,7 @@ struct McpLauncherSheet: View {
     private func retry() {
         busy = true
         failure = nil
-        Task {
+        retrying = Task {
             await model.setActive(missing.server, on: true)
             busy = false
             if model.missing != nil {

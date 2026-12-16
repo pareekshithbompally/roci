@@ -13,7 +13,6 @@ enum KnowledgeCopy {
     static let addFailed = String(localized: "Couldn’t add that file.")
     static let open = String(localized: "Open")
     static let openWithApp = String(localized: "Open with its app")
-    static let showInFinder = String(localized: "Show in Finder")
 
     static let deleteQuestion = String(localized: "Delete this file?")
     static let deleteMessage = String(localized: "Chats that used it keep their answers; it won’t be searched again.")

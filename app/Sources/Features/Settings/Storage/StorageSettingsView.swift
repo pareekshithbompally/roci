@@ -30,7 +30,7 @@ struct StorageSettingsView: View {
             SettingsSection(String(localized: "Location")) {
                 SettingsRow(model.settings.dataFolder, glyph: .symbol("folder")) {
                     CopyButton(model.settings.dataFolder, help: String(localized: "Copy path"))
-                    IconButton("arrow.up.forward.app", help: String(localized: "Show in Finder")) {
+                    IconButton("arrow.up.forward.app", help: ShowInFinderAction.title) {
                         model.revealDataFolder()
                     }
                 }
