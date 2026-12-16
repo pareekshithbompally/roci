@@ -35,6 +35,38 @@ public struct ComposerPage: SwiftUI.Layout {
     }
 }
 
+extension ComposerPage {
+    /// How much of the conversation's room lies under the composer's top edge: some while it is centred, none docked.
+    public static func roomUnderComposer(
+        pageHeight: CGFloat, composerHeight: CGFloat, bottomGap: CGFloat, isDocked: Bool
+    ) -> CGFloat {
+        isDocked ? 0 : max((pageHeight - composerHeight) / 2 - bottomGap, 0)
+    }
+
+    /// The conversation's visible band: down to the composer's top edge, and on up under the title bar.
+    public struct Band: Shape {
+        public var bottomInset: CGFloat
+        public let topOverflow: CGFloat
+
+        public init(bottomInset: CGFloat, topOverflow: CGFloat) {
+            self.bottomInset = bottomInset
+            self.topOverflow = topOverflow
+        }
+
+        public var animatableData: CGFloat {
+            get { bottomInset }
+            set { bottomInset = newValue }
+        }
+
+        public func path(in rect: CGRect) -> Path {
+            Path(
+                CGRect(
+                    x: rect.minX, y: rect.minY - topOverflow, width: rect.width,
+                    height: max(rect.height - bottomInset + topOverflow, 0)))
+        }
+    }
+}
+
 #Preview("Composer page", traits: .fixedLayout(width: Layout.chatColumn, height: Layout.previewShort)) {
     HStack(spacing: Spacing.large) {
         ForEach([false, true], id: \.self) { isDocked in

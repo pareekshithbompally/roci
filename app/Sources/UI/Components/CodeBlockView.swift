@@ -43,7 +43,8 @@ struct CodeBlockView: View {
                     .padding(.horizontal, Spacing.medium)
                     .padding(.vertical, Spacing.small)
             }
-            .scrollIndicators(.automatic)
+            // A scroller that takes room would make the block taller mid-stream: none until the code is whole.
+            .scrollIndicators(edge == nil ? .automatic : .never)
         }
         .background(Palette.raised, in: .rect(cornerRadius: Radius.block))
         .clipShape(.rect(cornerRadius: Radius.block))
@@ -57,6 +58,8 @@ struct CodeBlockView: View {
 
     /// The coloured code, then whatever came after it plain; the code plain when none of it is coloured yet.
     private var shown: AttributedString {
+        // A block just opened holds its first line's room, so it doesn't spring open when its words come.
+        guard !code.isEmpty else { return AttributedString(" ") }
         guard let colored, code.hasPrefix(colored.source) else { return AttributedString(code) }
         return colored.text + AttributedString(String(code.dropFirst(colored.source.count)))
     }

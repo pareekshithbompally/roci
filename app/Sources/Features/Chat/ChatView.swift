@@ -74,7 +74,7 @@ public struct ChatView: View {
 
     /// One page from the landing to the conversation: the composer is the same view throughout, so it glides.
     private var page: some View {
-        ComposerPage(isDocked: !isLanding, bottomGap: Spacing.medium) {
+        ComposerPage(isDocked: !isLanding, bottomGap: Self.composerGap) {
             ZStack {
                 if !model.turns.isEmpty {
                     conversation.transition(model.sentQuestion == nil ? .opacity : firstQuestionRise)
@@ -89,7 +89,8 @@ public struct ChatView: View {
             .motion(Motion.standard, value: model.isLoading)
             // The conversation comes out from the composer's top edge, wherever the composer is: never seen under it.
             // Upward it runs on, under the title bar.
-            .mask { Rectangle().padding(.bottom, belowComposerTop).padding(.top, -pageHeight) }
+            // A clip, not a mask: a mask redraws the whole conversation off screen on every frame words fade in.
+            .clipShape(ComposerPage.Band(bottomInset: belowComposerTop, topOverflow: pageHeight))
             composerColumn
                 .background(alignment: .top) {
                     if isLanding {
@@ -124,9 +125,13 @@ public struct ChatView: View {
         }
     }
 
+    /// The room under the docked composer, also what the conversation keeps clear of it.
+    private static let composerGap = Spacing.medium
+
     /// How much of the conversation's room lies under the composer's top edge: some while it is centred, none once docked.
     private var belowComposerTop: CGFloat {
-        isLanding ? max((pageHeight - composerHeight) / 2 - Spacing.medium, 0) : 0
+        ComposerPage.roomUnderComposer(
+            pageHeight: pageHeight, composerHeight: composerHeight, bottomGap: Self.composerGap, isDocked: !isLanding)
     }
 
     private var composerColumn: some View {
