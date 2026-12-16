@@ -35,7 +35,7 @@ Bold through its request bus.
 
 ## Consequences
 The engine is macOS only; iPhone notes need their own editor later, over the same Markdown. Underline is not offered:
-Markdown has none. Chat replies keep their streaming `MarkdownView`. The Mac scheme sets `MD_PERF=0`, so Debug runs
+Markdown has none. Chat replies keep their streaming `MarkdownView` (its parser: ADR 0031). The Mac scheme sets `MD_PERF=0`, so Debug runs
 don't print the engine's per-keystroke timings. ⌘F in notes and documents needs a find field that drives the engine's
 find requests; it isn't built yet.
 
