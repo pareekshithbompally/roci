@@ -73,8 +73,7 @@ import Testing
         #expect(await CodeHighlighter.colored("x", language: nil) == nil)
     }
 
-    /// While streaming, an open mark closes, a link shows as its words, a bare block marker waits for its word, code keeps
-    /// its marks: nothing shows as raw Markdown and then reflows.
+    /// While streaming, nothing shows as raw Markdown and then reflows; a bare marker waits; code keeps its marks.
     @Test func openMarksAreHealedWhileTheyStream() {
         let cases = [
             ("**What", "**What**"), ("**What's done ", "**What's done**"), ("Say **", "Say "),
@@ -86,8 +85,9 @@ import Testing
             ("Hello *it", "Hello *it*"), ("Hello _it", "Hello _it_"), ("a ~~strike", "a ~~strike~~"),
             ("**bold and *nested", "**bold and *nested***"), ("**bold*", "**bold**"), ("use `", "use "),
             ("snake_case_na", "snake_case_na"), ("2*3", "2*3"), ("Hello `a` and `b", "Hello `a` and `b`"),
-            // A link shows as its words, its address closed once begun; an image waits whole; a citation as written.
-            ("see [docs](https://exa", "see [docs](https://exa)"), ("see [docs", "see docs"), ("see [docs]", "see docs"),
+            // A link shows as its words, closed once its address begins; an image waits whole; a citation as is.
+            ("see [docs](https://exa", "see [docs](https://exa)"), ("see [docs", "see docs"),
+            ("see [docs]", "see docs"),
             ("**see [docs](https://exa", "**see [docs](https://exa)**"), ("an ![img](http://x", "an"),
             ("cite [1", "cite [1"), ("trail \\", "trail "),
             // A rule, an underline or a task's box waits for what it is.
