@@ -45,7 +45,7 @@ ProviderModels, ProviderStatus, LocalServersSection, OnDeviceDetail, ModelRowMen
 - Known ports (Mac scan): ollama 11434, lmstudio 1234, vllm 8000 (`/version`), jan 1337, llamacpp 8080 (`/props`),
   koboldcpp 5001 (`/api/extra/version`); base `http://127.0.0.1:{port}/v1`.
 - Header card: logo, title, switch "Enable {title}", description `host:port` (known app).
-- "Server app" picker for servers not on a known port: Llama, llama.cpp, Ollama, LM Studio, vLLM, Jan, KoboldCpp,
+- "Server app" picker for servers not on a known port: llama.cpp, Ollama, LM Studio, vLLM, Jan, KoboldCpp,
   SGLang, Other → `server_app`.
 - "Connection": "API Key" (value/placeholder `local`), "Base URL"; footer "Local servers ignore this unless started
   with a key. Replace it if yours requires one. OpenAI-compatible endpoint of the server on this Mac." No Test rows.

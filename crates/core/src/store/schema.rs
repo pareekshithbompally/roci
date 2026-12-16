@@ -5,7 +5,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 24;
+pub const SCHEMA_VERSION: u32 = 25;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -45,11 +45,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v23 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v24 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=23 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=24 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -151,7 +151,26 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 22 {
         upgrade_to_v23(conn)?;
     }
-    upgrade_to_v24(conn)
+    if version <= 23 {
+        upgrade_to_v24(conn)?;
+    }
+    upgrade_to_v25(conn)
+}
+
+/// v24 → v25: a server saved as "Llama" is llama.cpp: Llama is Meta's models, not an app that serves them.
+fn upgrade_to_v25(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v25: {}", e)))?;
+    tx.execute_batch(
+        "UPDATE providers SET data = json_set(data, '$.server_app', 'llamacpp')
+         WHERE CASE WHEN json_valid(data) THEN json_extract(data, '$.server_app') END = 'llama';",
+    )
+    .map_err(|e| Error::Database(format!("v25 server app: {}", e)))?;
+    write_schema_version(&tx, 25)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v25: {}", e)))?;
+    tracing::info!("Schema v24→v25 (servers saved as Llama are llama.cpp)");
+    Ok(())
 }
 
 /// v23 → v24: a meeting keeps why its recording stopped by itself (the recording check).
@@ -1072,6 +1091,44 @@ mod tests {
             data.contains(r#""path":"assets/x.png""#) && data.contains("see images/ folder"),
             "{data}"
         );
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+    }
+
+    /// v24 → v25: a server saved as "Llama" is llama.cpp, the rest of its row kept; no other provider changes.
+    #[test]
+    fn v25_servers_saved_as_llama_are_llama_cpp() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            r#"INSERT INTO providers (provider, active, base_url, data, updated_at, api_key) VALUES
+                 ('local:localhost:9931', 1, 'http://localhost:9931/v1', '{"server_app":"llama","models":[{"id":"a/b:Q8","name":"B"}]}', 7, x'01'),
+                 ('local:mac.ts.net', 1, 'https://mac.ts.net/v1', '{"server_app":"ollama"}', 7, NULL),
+                 ('openai', 1, NULL, NULL, 7, NULL), ('broken', 0, NULL, 'not json', 7, NULL);
+               UPDATE meta SET value = '24' WHERE key = 'schema_version';"#,
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        let row = |id: &str| -> (bool, Option<String>, Option<String>, i64, Option<Vec<u8>>) {
+            conn.query_row(
+                "SELECT active, base_url, data, updated_at, api_key FROM providers WHERE provider = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            row("local:localhost:9931"),
+            (
+                true,
+                Some("http://localhost:9931/v1".into()),
+                Some(r#"{"server_app":"llamacpp","models":[{"id":"a/b:Q8","name":"B"}]}"#.into()),
+                7,
+                Some(vec![1])
+            )
+        );
+        assert_eq!(row("local:mac.ts.net").2.as_deref(), Some(r#"{"server_app":"ollama"}"#));
+        assert_eq!(row("openai").2, None);
+        assert_eq!(row("broken").2.as_deref(), Some("not json"));
         assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 

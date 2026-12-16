@@ -223,7 +223,6 @@ const fn server_app(id: &'static str, title: &'static str, logo: Option<&'static
 
 /// Every server app a user can name their server as, in picker order.
 pub const SERVER_APPS: &[ServerApp] = &[
-    server_app("llama", "Llama", Some("meta")),
     server_app("llamacpp", "llama.cpp", Some("llamacpp")),
     // Its cloud and MLX-engine models ignore a schema; its docs advise putting the schema in the prompt too.
     ServerApp {
