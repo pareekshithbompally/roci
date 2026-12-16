@@ -317,7 +317,7 @@ extension HorizonView.Stage {
     }
 }
 
-// MARK: - Previews (internal: Prefire's snapshot tests copy the preview bodies)
+// MARK: - Previews
 
 let previewWords = VoicePill.Words(
     placeholder: "Listening…", transcribing: "Transcribing…", failed: "Couldn’t transcribe",

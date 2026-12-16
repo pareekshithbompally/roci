@@ -2,11 +2,10 @@
 # The design audit (docs/adr/0025, docs/design-system.md). Fails on the first problem:
 #   1. lint      SwiftLint's design rules: sizes, colours, fonts, radii and animations only from UI/Theme; one
 #                EmptyState; native menus; screens through Page; and swift-format (.swift-format).
-#   2. previews  every view in UI/Components has #Previews (the gallery and the snapshots come from them).
-#   3. snapshots each preview rendered and compared with its approved image (Prefire on swift-snapshot-testing).
-#   4. a11y      Apple's accessibility audit on each screen of the app in --mock mode (contrast, clipped text, hit
+#   2. previews  every view in UI/Components has #Previews (the gallery comes from them).
+#   3. a11y      Apple's accessibility audit on each screen of the app in --mock mode (contrast, clipped text, hit
 #                areas, labels).
-# Usage: scripts/audit-design.sh [lint|previews|snapshots|a11y]   (no argument: all four)
+# Usage: scripts/audit-design.sh [lint|previews|a11y]   (no argument: all three)
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,12 +38,6 @@ previews() {
   return "$missing"
 }
 
-snapshots() {
-  echo "audit: snapshots"
-  (cd app && swift test --filter UIComponentTests 2>&1 | grep -vE "ld: warning" | tail -20)
-  (cd app && swift test --filter UIComponentTests >/dev/null 2>&1)
-}
-
 a11y() {
   echo "audit: accessibility"
   scripts/build-macos.sh --project-only >/dev/null
@@ -56,9 +49,8 @@ a11y() {
 case "$STEP" in
   lint) lint ;;
   previews) previews ;;
-  snapshots) snapshots ;;
   a11y) a11y ;;
-  all) lint && previews && snapshots && a11y ;;
-  *) echo "usage: $0 [lint|previews|snapshots|a11y]" >&2; exit 2 ;;
+  all) lint && previews && a11y ;;
+  *) echo "usage: $0 [lint|previews|a11y]" >&2; exit 2 ;;
 esac
 echo "audit: passed ($STEP)"

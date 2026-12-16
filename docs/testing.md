@@ -32,7 +32,7 @@ copies of old-app tests, or the same rule again at a second layer.
 | S1 | Swift view model | `app/Tests/FeaturesTests` on `MockClient` | what the view model sends and shows | none |
 | S2 | Bindings smoke | `app/Tests/BindingsSmoke`, `scripts/check-bindings.sh` | the ffi starts and answers | none |
 | S3 | UI | `macos/UITests` on `--backend-temp` | a few key flows, plus the accessibility audit | local stub only |
-| S4 | Snapshots | `app/Tests/UIComponentTests` | shared components' `#Preview` states (ADR 0025) | none |
+| S4 | Component logic | `app/Tests/UIComponentTests` | what shared components compute (Markdown, outline, live words) | none |
 
 Push each test down to the lowest layer that can catch its bug. Rules live in Rust (R1/R2), never in a Swift test.
 

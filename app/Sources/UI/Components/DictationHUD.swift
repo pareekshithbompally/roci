@@ -152,7 +152,7 @@ public struct DictationHUD: View {
     }
 }
 
-// MARK: - Previews (internal: Prefire's snapshot tests copy the preview bodies)
+// MARK: - Previews
 
 struct DictationHUDPreview: View {
     let phase: VoicePill.Phase

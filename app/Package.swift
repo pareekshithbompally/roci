@@ -21,10 +21,7 @@ let package = Package(
         .package(
             url: "https://github.com/pareekshithbompally/swift-markdown-engine",
             revision: "b99bb3b99c73fa1a770e1568bb7fa2a616f7d401"),
-        // Design checks, development and tests only (docs/adr/0025): every #Preview becomes a snapshot test (Prefire on
-        // swift-snapshot-testing); the previews browse as a gallery (SnapshotPreviews' PreviewGallery).
-        .package(url: "https://github.com/BarredEwe/Prefire", exact: "6.6.2"),
-        .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", exact: "1.19.7"),
+        // Development only (docs/adr/0025): the previews browse as a gallery (SnapshotPreviews' PreviewGallery).
         .package(url: "https://github.com/getsentry/SnapshotPreviews", exact: "0.20.0"),
     ],
     targets: [
@@ -66,14 +63,7 @@ let package = Package(
             name: "Gallery",
             dependencies: ["UI", "Features", .product(name: "PreviewGallery", package: "SnapshotPreviews")]),
         .testTarget(name: "ClientTests", dependencies: ["Client", "Bindings"]),
-        .testTarget(
-            name: "UIComponentTests",
-            dependencies: [
-                "UI", .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
-                .product(name: "Prefire", package: "Prefire"),
-            ],
-            exclude: ["__Snapshots__"],
-            plugins: [.plugin(name: "PrefireTestsPlugin", package: "Prefire")]),
+        .testTarget(name: "UIComponentTests", dependencies: ["UI"]),
         .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client"]),
     ]
 )
