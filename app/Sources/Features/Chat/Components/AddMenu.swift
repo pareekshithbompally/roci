@@ -4,25 +4,26 @@ import UI
 
 /// The composer's + menu: files the model takes, a screenshot, a meeting to import or record, and Tools.
 struct AddMenu: View {
-    let options: AttachOptions?
+    let composer: ComposerViewModel
+    let isRecording: Bool
     /// Opens one file picker for every kind the model takes.
     let upload: () -> Void
     let screenshot: (ScreenCapture.Window?) -> Void
-    /// Importing a meeting; nil where the menu doesn't offer it (the compact panel).
-    var importMeeting: ((_ transcript: Bool) -> Void)?
-    /// Starting or stopping a meeting recording; nil where the menu doesn't offer it.
-    var record: (isRecording: Bool, action: () -> Void)?
-    let tools: ToolsMenu
+    let importMeeting: (_ transcript: Bool) -> Void
+    /// Starts or stops a meeting recording.
+    let record: () -> Void
+    let openSettings: (SettingsPane) -> Void
+    @State private var isToolsOpen = false
     @State private var windows: [ScreenCapture.Window] = []
 
     var body: some View {
         Menu {
-            if options?.items.isEmpty == false {
+            if composer.attach?.items.isEmpty == false {
                 Button(action: upload) {
                     MenuOption(String(localized: "Upload Files…"), systemImage: "paperclip")
                 }
             }
-            if options?.takesImages == true {
+            if composer.attach?.takesImages == true {
                 Menu {
                     Button {
                         screenshot(nil)
@@ -43,35 +44,32 @@ struct AddMenu: View {
                     MenuOption(String(localized: "Take Screenshot"), systemImage: "camera.viewfinder")
                 }
             }
-            if let importMeeting {
-                Menu {
-                    Button {
-                        importMeeting(false)
-                    } label: {
-                        MenuOption(String(localized: "From Audio Recording…"), systemImage: "waveform")
-                    }
-                    Button {
-                        importMeeting(true)
-                    } label: {
-                        MenuOption(
-                            String(localized: "From Transcript…"), systemImage: "captions.bubble")
-                    }
+            Menu {
+                Button {
+                    importMeeting(false)
                 } label: {
-                    MenuOption(
-                        String(localized: "Import Meeting"), systemImage: "square.and.arrow.down")
+                    MenuOption(String(localized: "From Audio Recording…"), systemImage: "waveform")
                 }
-            }
-            if let record {
-                Divider()
-                Button(action: record.action) {
-                    MenuOption(
-                        record.isRecording
-                            ? String(localized: "Stop Recording") : String(localized: "Start Recording"),
-                        systemImage: record.isRecording ? "stop.circle" : "record.circle")
+                Button {
+                    importMeeting(true)
+                } label: {
+                    MenuOption(String(localized: "From Transcript…"), systemImage: "captions.bubble")
                 }
+            } label: {
+                MenuOption(String(localized: "Import Meeting"), systemImage: "square.and.arrow.down")
             }
             Divider()
-            tools
+            Button(action: record) {
+                MenuOption(
+                    isRecording ? String(localized: "Stop Recording") : String(localized: "Start Recording"),
+                    systemImage: isRecording ? "stop.circle" : "record.circle")
+            }
+            Divider()
+            Button {
+                isToolsOpen = true
+            } label: {
+                MenuOption(String(localized: "Tools…"), systemImage: "wrench.and.screwdriver")
+            }
         } label: {
             Label(String(localized: "Add"), systemImage: "plus")
         }
@@ -81,5 +79,11 @@ struct AddMenu: View {
         .fixedSize()
         .help(String(localized: "Add files, a screenshot or a meeting; choose tools"))
         .onHover { if $0 { Task { windows = await ScreenCapture.listWindows() } } }
+        .menuPopover(isPresented: $isToolsOpen, arrowEdge: .bottom) {
+            ToolsList(composer: composer) { pane in
+                isToolsOpen = false
+                openSettings(pane)
+            }
+        }
     }
 }

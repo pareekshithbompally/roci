@@ -8,10 +8,9 @@ struct MarkdownTableView: View {
     /// Still arriving: a new row fades in.
     var isLive = false
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.textScale) private var textScale
 
     var body: some View {
-        let columns = TableColumns(header: header, first: rows.first ?? [], scale: textScale)
+        let columns = TableColumns(header: header, first: rows.first ?? [])
         // Settled from the width it is given, in one pass: it fills its place, or scrolls when its columns can't fit.
         ViewThatFits(in: .horizontal) {
             table(columns, isScrolling: false)
@@ -62,7 +61,7 @@ struct MarkdownTableView: View {
     }
 
     private func cell(_ text: InlineMarkdown) -> some View {
-        text.text(dark: colorScheme == .dark, scale: textScale, highlight: nil)
+        text.text(dark: colorScheme == .dark, highlight: nil)
             .padding(.horizontal, Spacing.medium)
             .padding(.vertical, Spacing.small)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -99,13 +98,13 @@ private struct TableColumns {
     var total: CGFloat { wanted.reduce(0, +) }
     var floor: CGFloat { least * CGFloat(wanted.count) }
 
-    init(header: [InlineMarkdown], first: [InlineMarkdown], scale: CGFloat) {
-        let least = Layout.tableColumnMin * scale
+    init(header: [InlineMarkdown], first: [InlineMarkdown]) {
+        let least = Layout.tableColumnMin
         self.least = least
         wanted = header.indices.map { index in
             let longest = max(header[index].shown.count, index < first.count ? first[index].shown.count : 0)
-            let text = CGFloat(longest) * Layout.tableCharacterWidth * scale + Spacing.medium * 2
-            return min(max(text, least), Layout.tableColumnMax * scale)
+            let text = CGFloat(longest) * Layout.tableCharacterWidth + Spacing.medium * 2
+            return min(max(text, least), Layout.tableColumnMax)
         }
     }
 

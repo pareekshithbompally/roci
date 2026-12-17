@@ -5,7 +5,7 @@ import SwiftUI
 import UI
 import UniformTypeIdentifiers
 
-/// The message box: + on the left; the model, mic and Send/Stop on the right (the model as its logo when compact).
+/// The message box: + on the left; the model, mic and Send/Stop on the right.
 struct ChatComposer: View {
     @Bindable var model: ChatViewModel
     @FocusState.Binding var focused: Bool
@@ -27,7 +27,6 @@ struct ChatComposer: View {
     /// The pill as drawn: follows `voiceUp` inside the animation whose completion says the pill has gone.
     @State private var pillShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.widthClass) private var widthClass
 
     /// The pill is up in this chat's composer (only the chat that started the dictation shows it).
     private var voiceUp: Bool { voice?.isShowing(in: model) == true }
@@ -108,8 +107,9 @@ struct ChatComposer: View {
                 .accessibilityIdentifier("chat.composer")
             HStack(spacing: Spacing.hairline) {
                 addMenu
-                Spacer()
-                ModelPicker(model: model)
+                Spacer(minLength: .zero)
+                // Offered the row's free width first, so its name shortens only when there is no more.
+                ModelPicker(model: model).layoutPriority(1)
                 if let usage = model.composer.usage, usage.level != .normal {
                     ContextRing(usage: usage, toolTokens: model.composer.tools?.tokensEachMessage)
                 }
@@ -250,14 +250,11 @@ struct ChatComposer: View {
         Task { await model.attachScreenshot(window) }
     }
 
-    /// The + menu; the compact panel leaves meetings to the wide chat.
     private var addMenu: some View {
-        let regular = widthClass == .regular
-        return AddMenu(
-            options: model.composer.attach, upload: { openPicker(.attach) }, screenshot: attachScreenshot,
-            importMeeting: regular ? { openPicker(.importMeeting(transcript: $0)) } : nil,
-            record: regular ? (recorder.meetingId != nil, onRecord) : nil,
-            tools: ToolsMenu(composer: model.composer, openSettings: openSettings))
+        AddMenu(
+            composer: model.composer, isRecording: recorder.meetingId != nil, upload: { openPicker(.attach) },
+            screenshot: attachScreenshot, importMeeting: { openPicker(.importMeeting(transcript: $0)) },
+            record: onRecord, openSettings: openSettings)
     }
 
     /// One round button: Stop while a reply streams, else Send, greyed until there is something to send.

@@ -7,9 +7,6 @@ public enum WidthClass: Sendable {
     /// The margin between a view's edges and its content.
     public var gutter: CGFloat { self == .compact ? Spacing.roomy : Layout.sectionGap }
 
-    /// The scale its text reads at.
-    public var textScale: CGFloat { self == .compact ? Typography.compactScale : 1 }
-
     init(width: CGFloat) {
         self = width > 0 && width < Layout.compactWidth ? .compact : .regular
     }
@@ -21,7 +18,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Measures this view's width: what it holds reads the width class and its text scale.
+    /// Measures this view's width: what it holds reads the width class.
     public func measuresWidthClass(_ widthClass: Binding<WidthClass>? = nil) -> some View {
         modifier(WidthClassReader(reported: widthClass))
     }
@@ -40,7 +37,6 @@ private struct WidthClassReader: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.widthClass, measured)
-            .environment(\.textScale, measured.textScale)
             .onGeometryChange(for: WidthClass.self) {
                 WidthClass(width: $0.size.width)
             } action: {

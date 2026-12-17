@@ -152,7 +152,7 @@ public struct ShellView: View {
     @ViewBuilder private func pane(_ shown: SurfacePane) -> some View {
         switch (model.page, shown) {
         case (.meeting(let id)?, .ask):
-            if let ask = model.meetingChat(id: id) { chat(ask, widthClass: .compact) }
+            if let ask = model.meetingChat(id: id) { chat(ask) }
         case (.meeting?, .form):
             if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
         case (.todos?, .form):
@@ -160,7 +160,7 @@ public struct ShellView: View {
         case (.entity?, .form):
             if let entity = model.shownEntity { TodoFormContent(model: entity.todos) }
         case (.document(let path, _)?, .ask):
-            if let ask = model.askModel(about: path) { chat(ask, widthClass: .compact) }
+            if let ask = model.askModel(about: path) { chat(ask) }
         default:
             EmptyView()
         }
@@ -317,14 +317,12 @@ public struct ShellView: View {
         }
     }
 
-    /// A chat; on its own page (not an Ask panel) with its ⋯ `actions`; `widthClass` is how it starts laid out.
-    private func chat(_ chat: ChatViewModel, actions: SessionActions? = nil, widthClass: WidthClass = .regular)
-        -> some View
-    {
+    /// A chat; on its own page (not an Ask panel) with its ⋯ `actions`.
+    private func chat(_ chat: ChatViewModel, actions: SessionActions? = nil) -> some View {
         ChatView(
             model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
             recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice,
-            actions: actions, widthClass: widthClass, openSettings: model.openSettings
+            actions: actions, openSettings: model.openSettings
         ) {
             Task { await model.toggleRecording() }
         }

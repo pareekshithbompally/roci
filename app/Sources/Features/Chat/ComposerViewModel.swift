@@ -2,7 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// What the composer shows about the chat's next reply, as Rust decides it: the + menu, the Tools menu, the context ring.
+/// What the composer shows about the chat's next reply, as Rust decides it: the + menu, Tools, the context ring.
 @Observable @MainActor
 public final class ComposerViewModel {
     public private(set) var tools: ChatToolsMenu?
@@ -38,25 +38,27 @@ public final class ComposerViewModel {
         return try? await client.getChatUsage(chatId: chatId)
     }
 
-    public func set(_ tool: ChatTool, on: Bool) async {
-        try? await client.updateDefaultModels(.setChatTool(tool, on: on))
+    /// Turns `switches` on or off together, then reads back what Rust made of it.
+    public func set(_ switches: [ToolSwitch], on: Bool) async {
+        var mcpKeys: [String] = []
+        for change in switches {
+            switch change {
+            case .builtIn(let tool): try? await client.updateDefaultModels(.setChatTool(tool, on: on))
+            case .memory: _ = try? await client.updatePersonalization(.setMemoryEnabled(on))
+            case .mcp(let key): mcpKeys.append(key)
+            case .askBeforeRunning: _ = try? await client.updateMcp(.setAllowAllTools(!on))
+            }
+        }
+        if !mcpKeys.isEmpty { try? await client.updateDefaultModels(.setMcpTools(keys: mcpKeys, on: on)) }
         await load(chatId: chatId)
     }
+}
 
-    /// Memory's tool follows Personalization's Memory switch.
-    public func setMemory(_ on: Bool) async {
-        _ = try? await client.updatePersonalization(.setMemoryEnabled(on))
-        await load(chatId: chatId)
-    }
-
-    /// MCP tools on or off together: one tool, or every tool of a server.
-    public func setMcpTools(_ keys: [String], on: Bool) async {
-        try? await client.updateDefaultModels(.setMcpTools(keys: keys, on: on))
-        await load(chatId: chatId)
-    }
-
-    public func setAskBeforeRunning(_ ask: Bool) async {
-        _ = try? await client.updateMcp(.setAllowAllTools(!ask))
-        await load(chatId: chatId)
-    }
+/// One switch in Tools, by the setting it writes.
+public enum ToolSwitch: Sendable, Hashable {
+    case builtIn(ChatTool)
+    /// Personalization's Memory switch.
+    case memory
+    case mcp(key: String)
+    case askBeforeRunning
 }

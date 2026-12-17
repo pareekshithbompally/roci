@@ -35,8 +35,7 @@ public struct ChatView: View {
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
         focusRequest: Int = 0, voice: VoiceViewModel? = nil, actions: SessionActions? = nil,
-        widthClass: WidthClass = .regular, openSettings: @escaping (SettingsPane) -> Void = { _ in },
-        onRecord: @escaping () -> Void = {}
+        openSettings: @escaping (SettingsPane) -> Void = { _ in }, onRecord: @escaping () -> Void = {}
     ) {
         self.actions = actions
         self.openSettings = openSettings
@@ -48,7 +47,6 @@ public struct ChatView: View {
         self.voice = voice
         self.focusRequest = focusRequest
         // Everything its first frame needs, known before it draws.
-        _widthClass = State(initialValue: widthClass)
         let spot = model.place.spot(last: model.turns.last?.id)
         _spot = State(initialValue: spot)
         _position = State(initialValue: Self.opening(spot, sent: model.sentQuestion).position)
@@ -57,13 +55,11 @@ public struct ChatView: View {
         _raisedQuestion = State(initialValue: model.sentQuestion)
     }
 
-    /// The chat's own width class: compact it lays out as on a phone.
-    @State private var widthClass: WidthClass
     @Environment(\.pageLoadDelay) private var loadDelay
-    private var isLanding: Bool { widthClass == .regular && model.turns.isEmpty && !model.isLoading }
+    private var isLanding: Bool { model.turns.isEmpty && !model.isLoading }
 
     public var body: some View {
-        page.measuresWidthClass($widthClass)
+        page.measuresWidthClass()
             .modifier(ChatSurface(actions: actions))
             .sheet(item: $model.pendingAttach) { pending in
                 AddFilesSheet(pending, onCancel: { model.pendingAttach = nil }) { keep, pictures in
@@ -81,8 +77,6 @@ public struct ChatView: View {
                 } else if model.isLoading {
                     // A slow chat: no scroll view yet, so it opens at its latest message.
                     opening
-                } else if !isLanding {
-                    compactStart
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -94,7 +88,7 @@ public struct ChatView: View {
                     if isLanding {
                         // Stands on the composer's top edge, and is gone before the question passes it.
                         landing
-                            .fixedSize()
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.bottom, Layout.sectionGap)
                             .frame(height: .zero, alignment: .bottom)
                             .transition(.opacity.animation(Motion.quick))
@@ -139,8 +133,7 @@ public struct ChatView: View {
                 model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
                 openSettings: openSettings, completionsEdge: isLanding ? .bottom : .top, voice: voice)
         }
-        .frame(maxWidth: Layout.chatColumn)
-        .padding(.horizontal, widthClass.gutter)
+        .pageColumn()
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
@@ -148,13 +141,16 @@ public struct ChatView: View {
         }
     }
 
-    /// The mark and greeting; the glow sits behind them without taking up room.
+    /// The mark, the greeting and what the chat is about; the glow sits behind them without taking up room.
     private var landing: some View {
         let voiceUp = voice?.isCapturing(in: model) == true
         let pose = voiceUp ? (reduceMotion ? Motion.Voice.faded : Motion.Voice.chromeAbove) : Motion.Voice.settled
         return VStack(spacing: Spacing.medium) {
             AppMark(size: IconSize.xLarge)
-            Text(model.greeting).font(Typography.greeting)
+            Text(model.greeting).font(Typography.greeting).multilineTextAlignment(.center)
+            if let scope = model.scope {
+                ContextChip(scope.filename, systemImage: SessionSymbol.of(mediaType: scope.mediaType))
+            }
         }
         .background { LandingGlow() }
         .opacity(pose.opacity)
@@ -172,22 +168,10 @@ public struct ChatView: View {
     private var opening: some View {
         LoadingGate(isLoading: true, delay: loadDelay) { _ in
             PlaceholderRows(.turn)
-                .frame(maxWidth: Layout.chatColumn)
-                .padding(.horizontal, widthClass.gutter)
                 .padding(.vertical, Spacing.large)
+                .pageColumn()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    /// A narrow chat before its first message: the mark, and what it is about (a document's Ask) as its chip.
-    private var compactStart: some View {
-        VStack(spacing: Spacing.medium) {
-            AppMark(size: IconSize.xLarge)
-            if let scope = model.scope {
-                ContextChip(scope.filename, systemImage: SessionSymbol.of(mediaType: scope.mediaType))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// The messages, opening at the latest, older pages arriving above in place; a sent question rises to the top once.
@@ -231,10 +215,8 @@ public struct ChatView: View {
                 }
             }
             .scrollTargetLayout()
-            .frame(maxWidth: Layout.chatColumn)
-            .padding(.horizontal, widthClass.gutter)
             .padding(.bottom, Spacing.large)
-            .frame(maxWidth: .infinity)
+            .pageColumn()
         }
         // Where it opens is its place's alone: set before it draws, and again once the rows have their real heights.
         .onAppear { Self.opening(spot, sent: model.sentQuestion).scroll(&position) }
@@ -323,8 +305,8 @@ public struct ChatView: View {
     /// The first question leaves the composer's top edge for the top of the view, as every later send does.
     private var firstQuestionRise: AnyTransition {
         guard !reduceMotion else { return .opacity }
-        let composerTop = widthClass == .regular ? (pageHeight - composerHeight) / 2 : pageHeight - composerHeight
-        return .asymmetric(insertion: .offset(y: max(composerTop, 0)), removal: .opacity)
+        return .asymmetric(
+            insertion: .offset(y: max((pageHeight - composerHeight) / 2, 0)), removal: .opacity)
     }
 
     /// The newest turn's least height.
@@ -356,6 +338,10 @@ public struct ChatView: View {
 }
 
 #Preview("Chat: landing", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
+    ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
+}
+
+#Preview("Chat: Ask panel", traits: .fixedLayout(width: Layout.paneWidth, height: Layout.previewWindowHeight)) {
     ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
 }
 

@@ -155,7 +155,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P104 | Thinking level menu: Default / Off / Low / Medium / High / Max (shown only when the model reasons) | Features/Chat/Components (Composer) | todo |
 | P105 | Tools picker (see the Chat tools section) | Features/Chat/Components (Composer) | todo |
 | P106 | Context ring: context usage %, tools' token share, chat cost breakdown | Features/Chat/Components (Composer) | todo |
-| P107 | Narrow composer shows icons only | Features/Chat/Components (Composer) | todo |
+| P107 | Narrow composer shows icons only | Features/Chat/Components (Composer) | dropped (the composer is the same at every width) |
 | P108 | iPhone + sheet: tiles for Record, attach types, imports; Chat rows for Context, Thinking, Web search, Image gen, Charts, tool groups | — | deferred (ADR 0021: iOS) |
 
 ## Chat: conversation & messages
@@ -839,7 +839,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P588 | "Needs setup" section; rows show "Download", "Downloading N%" or "Allow access" | Features/Chat (Model picker) | done |
 | P589 | iPhone/iPad: searchable popover "Search models…", "No models found", green dot for a loaded model | — | deferred (ADR 0021: iOS) |
 | P590 | Once a chat has answered, other providers' models are greyed and the menu says why | Features/Chat (Model picker) | done |
-| P591 | Icon-only or compact form for a narrow composer | Features/Chat (Model picker) | todo |
+| P591 | Icon-only or compact form for a narrow composer | Features/Chat (Model picker) | dropped (the composer is the same at every width) |
 | P592 | Model maker avatars, shown when the "showModelAvatars" setting is on | Features/Chat (Model picker) | done |
 
 ## Services (user-visible)

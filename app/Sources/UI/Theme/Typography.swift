@@ -83,9 +83,6 @@ public enum Typography {
 
     /// Letter spacing on every non-code style: offsets macOS's SF Pro tightening (−0.15 pt at 14).
     public static let tracking: CGFloat = 0.2
-
-    /// A narrow place's text scale (the side pane's chat): about a point smaller at reading sizes.
-    public static let compactScale: CGFloat = 0.9
 }
 
 /// One text style: a size from `Typography.Size`, a weight, a design.
@@ -104,9 +101,9 @@ public struct TextStyle: Sendable, Hashable {
         self.evenDigits = evenDigits
     }
 
-    /// The style's font at `scale`.
-    public func font(scale: CGFloat = 1) -> Font {
-        let font = Font.system(size: size * scale, weight: weight, design: design)
+    /// The style's font.
+    public func font() -> Font {
+        let font = Font.system(size: size, weight: weight, design: design)
         return evenDigits ? font.monospacedDigit() : font
     }
 
@@ -121,21 +118,9 @@ public struct TextStyle: Sendable, Hashable {
     public func monospacedDigit() -> TextStyle { TextStyle(size, weight: weight, design: design, evenDigits: true) }
 }
 
-extension EnvironmentValues {
-    /// How much text is scaled here: 1, or `Typography.compactScale` in a compact place (`WidthClass`).
-    @Entry public var textScale: CGFloat = 1
-}
-
 extension View {
-    /// Sets `style` at the environment's `textScale`.
-    public func font(_ style: TextStyle) -> some View { modifier(ScaledFont(style: style)) }
-}
-
-private struct ScaledFont: ViewModifier {
-    let style: TextStyle
-    @Environment(\.textScale) private var scale
-
-    func body(content: Content) -> some View {
-        content.font(style.font(scale: scale)).tracking(style.design == .monospaced ? 0 : Typography.tracking * scale)
+    /// Sets `style`'s font and tracking.
+    public func font(_ style: TextStyle) -> some View {
+        font(style.font()).tracking(style.design == .monospaced ? 0 : Typography.tracking)
     }
 }

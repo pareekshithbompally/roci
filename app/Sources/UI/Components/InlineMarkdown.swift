@@ -51,26 +51,26 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
         }.joined()
     }
 
-    /// The line drawn at `scale`, its formulas for `dark`, with Read Aloud's highlight where it falls; nothing is parsed.
-    @MainActor func text(dark: Bool, scale: CGFloat, highlight: SpokenHighlight?) -> Text {
+    /// The line, its formulas for `dark`, with Read Aloud's highlight where it falls; nothing is parsed.
+    @MainActor func text(dark: Bool, highlight: SpokenHighlight?) -> Text {
         pieces.reduce(Text(verbatim: "")) { line, piece in
             switch piece {
             case .text(let text):
-                return Text("\(line)\(Self.styled(text, scale: scale, highlight: highlight))")
+                return Text("\(line)\(Self.styled(text, highlight: highlight))")
             case .math(let latex):
-                return Text("\(line)\(Self.formula(latex, dark: dark, scale: scale))")
+                return Text("\(line)\(Self.formula(latex, dark: dark))")
             }
         }
     }
 
-    /// Parsed text in the kit's styles at `scale`.
-    @MainActor private static func styled(_ parsed: AttributedString, scale: CGFloat, highlight: SpokenHighlight?)
+    /// Parsed text in the kit's styles.
+    @MainActor private static func styled(_ parsed: AttributedString, highlight: SpokenHighlight?)
         -> Text
     {
         var attributed = parsed
         for run in attributed.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
-                attributed[run.range].font = Typography.inlineCode.font(scale: scale)
+                attributed[run.range].font = Typography.inlineCode.font()
                 attributed[run.range].backgroundColor = Palette.layer2
             }
             if run.link != nil { attributed[run.range].foregroundColor = Palette.accent }
@@ -88,8 +88,8 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
     }
 
     /// An inline formula as an image on the text's baseline; its LaTeX between `$` where it can't be drawn.
-    @MainActor private static func formula(_ latex: String, dark: Bool, scale: CGFloat) -> Text {
-        let size = Typography.proseSize * scale
+    @MainActor private static func formula(_ latex: String, dark: Bool) -> Text {
+        let size = Typography.proseSize
         guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
             return Text(verbatim: "$\(latex)$")
         }

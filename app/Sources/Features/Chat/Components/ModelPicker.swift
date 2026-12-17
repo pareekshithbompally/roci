@@ -6,10 +6,18 @@ import UI
 struct ModelPicker: View {
     let model: ChatViewModel
 
-    @Environment(\.widthClass) private var widthClass
     @State private var isUsageOpen = false
 
+    /// As wide as the model's name, which shortens only where there is no room for it.
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            menu.fixedSize()
+            menu
+        }
+        .factsPopover(isPresented: $isUsageOpen, sections: usageSections)
+    }
+
+    private var menu: some View {
         ModelMenu(title: String(localized: "Model"), value: model.modelTitle) {
             ModelMenuItems(
                 selection: model.selectedModel ?? "", groups: model.modelChoices.menuGroups(\.value),
@@ -26,18 +34,14 @@ struct ModelPicker: View {
             }
         } label: {
             HStack(spacing: Spacing.compact) {
-                let identity = model.selectedIdentity
-                if let identity { LogoTile(identity.logo, size: IconSize.small) }
-                // Narrow, the logo stands for the name; with no model there is only the words.
-                if widthClass == .regular || identity == nil { Text(model.modelTitle).lineLimit(1) }
+                if let identity = model.selectedIdentity { LogoTile(identity.logo, size: IconSize.small) }
+                Text(model.modelTitle).lineLimit(1)
             }
             // On the label: on the menu it would replace every row's own.
             .help(model.onlyProvider?.reason ?? "")
         }
         .buttonStyle(.chip)
         .menuIndicator(.visible)
-        .fixedSize()
-        .factsPopover(isPresented: $isUsageOpen, sections: usageSections)
     }
 
     private var usageSections: [FactSection] {

@@ -139,7 +139,6 @@ struct MarkdownBlockView: View, Equatable {
     var edge: MarkdownView.LiveEdge?
     var highlight: SpokenHighlight?
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.textScale) private var textScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static func == (lhs: MarkdownBlockView, rhs: MarkdownBlockView) -> Bool {
@@ -149,7 +148,7 @@ struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            writing(inline(text).font(style.headingFont(level: level).font(scale: textScale)))
+            writing(inline(text).font(style.headingFont(level: level).font()))
         case .paragraph(let text):
             writing(inline(text))
         case .bulletList(let items):
@@ -175,7 +174,7 @@ struct MarkdownBlockView: View, Equatable {
     }
 
     private func inline(_ text: InlineMarkdown) -> Text {
-        text.text(dark: colorScheme == .dark, scale: textScale, highlight: highlight)
+        text.text(dark: colorScheme == .dark, highlight: highlight)
     }
 
     /// The edge to fade in with; none under Reduce Motion.

@@ -143,7 +143,7 @@ public final class ShellViewModel {
     /// Starts the chat about meeting `id`, unless it has one.
     public func startMeetingAsk(id: String) {
         guard chat(.meetingChat(id)) == nil else { return }
-        let model = ChatViewModel(client: client, meetingId: id)
+        let model = ChatViewModel(client: client, meetingId: id, models: knownModels)
         model.placeholder = MeetingCopy.askPlaceholder
         keep(.meetingChat(id), .chat(model))
     }
@@ -207,7 +207,7 @@ public final class ShellViewModel {
     /// Starts the chat about the Knowledge file at `path` (Ask), the file attached as Search, unless it has one.
     public func startAsk(about path: String) {
         guard chat(.documentChat(path)) == nil, let item = knowledge.item(path: path) else { return }
-        let model = ChatViewModel(client: client)
+        let model = ChatViewModel(client: client, models: knownModels)
         model.scope = ChatAttachment(path: item.path, mediaType: item.mediaType, filename: item.name)
         model.placeholder = KnowledgeCopy.askPlaceholder
         keep(.documentChat(path), .chat(model))

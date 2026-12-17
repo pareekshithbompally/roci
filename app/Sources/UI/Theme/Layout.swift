@@ -4,7 +4,7 @@ import CoreGraphics
 public enum Layout {
     /// The reading column of chats and meetings: about 95 characters of prose a line.
     public static let chatColumn: CGFloat = 680
-    /// Below this width a view is `WidthClass.compact` and lays out as on a phone (the side pane, a narrow window).
+    /// Below this width a view is `WidthClass.compact` and its margins narrow (the side pane, a narrow window).
     public static let compactWidth: CGFloat = 560
     /// A facts popover's width (a reply's details, the context window).
     public static let factsPanelWidth: CGFloat = 300

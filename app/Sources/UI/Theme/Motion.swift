@@ -23,6 +23,8 @@ public enum Motion {
     public static let clockTick: TimeInterval = 1
     /// A section opening or closing (thinking, a tool call): its height and fade, as layout moves.
     public static let disclosure = standard
+    /// How long the pointer rests on a `SubmenuRow` before it opens, seconds.
+    public static let submenuRest: TimeInterval = 0.12
     /// One line sliding over to its next words (`Rolling`).
     public static let roll = standard
     /// One sweep of the shimmer across running work's label, seconds.

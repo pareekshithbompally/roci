@@ -69,10 +69,10 @@ public struct MockState: Sendable {
         model: "Mock", takesTools: true, webSearch: .init(on: true, available: false),
         imageGeneration: .init(on: true, available: false), audioGeneration: .init(on: true, available: true),
         resultViews: .init(on: true, available: true),
-        meetings: .init(on: true, available: true, toolCount: 2), todos: .init(on: true, available: true),
+        meetings: .init(on: true, available: true), todos: .init(on: true, available: true),
         memory: .init(on: true, available: true), settings: .init(on: true, available: true),
         appleNotes: .init(on: true, available: true),
-        appleCalendar: .init(on: true, available: true), servers: [], askBeforeRunning: true, toolsOn: 6,
+        appleCalendar: .init(on: true, available: true), servers: [], askBeforeRunning: true,
         tokensEachMessage: 0)
     public var codingAgents: [CodingAgent] = []
     /// Upcoming's occurrences, as Rust would hand them over.

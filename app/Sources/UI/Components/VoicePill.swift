@@ -63,7 +63,6 @@ public struct VoicePill: View {
     private let onStop: () -> Void
     private let onSend: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.widthClass) private var widthClass
     /// The live words' full height, measured, so their scroll view is as tall as they are up to the cap.
     @State private var liveTextHeight = Typography.spokenLineHeight
     /// Where the live words are scrolled; false `following` while the reader has scrolled back to reread.
@@ -112,23 +111,12 @@ public struct VoicePill: View {
             }
             .motion(Motion.quick, value: model != nil)
             .padding(.horizontal, Spacing.medium)
-            // Narrow, the line runs across the whole box on its own row; wide, the controls stand at its ends.
-            if widthClass == .compact {
+            HStack(spacing: Spacing.small) {
+                cancel
                 line
-                HStack(spacing: Spacing.small) {
-                    cancel
-                    Spacer(minLength: .zero)
-                    trailing
-                }
-                .padding(.horizontal, Spacing.medium)
-            } else {
-                HStack(spacing: Spacing.small) {
-                    cancel
-                    line
-                    trailing
-                }
-                .padding(.horizontal, Spacing.medium)
+                trailing
             }
+            .padding(.horizontal, Spacing.medium)
         }
         .padding(.vertical, Spacing.medium)
         .clipShape(.rect(cornerRadius: Radius.composer))

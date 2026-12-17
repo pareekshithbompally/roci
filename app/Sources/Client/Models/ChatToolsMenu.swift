@@ -9,15 +9,11 @@ public struct ChatToolsMenu: Sendable, Hashable {
         public var available: Bool
         /// What runs it: the web search's provider, the image model.
         public var source: String?
-        public var toolCount: Int
-        public var tokens: Int
 
-        public init(on: Bool, available: Bool, source: String? = nil, toolCount: Int = 1, tokens: Int = 0) {
+        public init(on: Bool, available: Bool, source: String? = nil) {
             self.on = on
             self.available = available
             self.source = source
-            self.toolCount = toolCount
-            self.tokens = tokens
         }
     }
 
@@ -26,21 +22,15 @@ public struct ChatToolsMenu: Sendable, Hashable {
         /// The key it is switched by (`DefaultModelsChange.setMcpTools`).
         public var key: String
         public var name: String
-        public var description: String?
         public var writes: Bool
         public var on: Bool
-        public var tokens: Int
         public var id: String { key }
 
-        public init(
-            key: String, name: String, description: String? = nil, writes: Bool = false, on: Bool, tokens: Int = 0
-        ) {
+        public init(key: String, name: String, writes: Bool = false, on: Bool) {
             self.key = key
             self.name = name
-            self.description = description
             self.writes = writes
             self.on = on
-            self.tokens = tokens
         }
     }
 
@@ -48,18 +38,12 @@ public struct ChatToolsMenu: Sendable, Hashable {
     public struct Server: Sendable, Hashable, Identifiable {
         public var name: String
         public var status: McpServerStatus
-        public var icon: String?
-        public var iconDark: String?
         public var tools: [McpTool]
         public var id: String { name }
 
-        public init(
-            name: String, status: McpServerStatus, icon: String? = nil, iconDark: String? = nil, tools: [McpTool]
-        ) {
+        public init(name: String, status: McpServerStatus, tools: [McpTool]) {
             self.name = name
             self.status = status
-            self.icon = icon
-            self.iconDark = iconDark
             self.tools = tools
         }
     }
@@ -80,13 +64,12 @@ public struct ChatToolsMenu: Sendable, Hashable {
     public var appleCalendar: BuiltIn
     public var servers: [Server]
     public var askBeforeRunning: Bool
-    public var toolsOn: Int
     public var tokensEachMessage: Int
 
     public init(
         model: String?, takesTools: Bool, webSearch: BuiltIn, imageGeneration: BuiltIn, audioGeneration: BuiltIn,
         resultViews: BuiltIn, meetings: BuiltIn, todos: BuiltIn, memory: BuiltIn, settings: BuiltIn,
-        appleNotes: BuiltIn, appleCalendar: BuiltIn, servers: [Server], askBeforeRunning: Bool, toolsOn: Int,
+        appleNotes: BuiltIn, appleCalendar: BuiltIn, servers: [Server], askBeforeRunning: Bool,
         tokensEachMessage: Int
     ) {
         self.model = model
@@ -103,7 +86,6 @@ public struct ChatToolsMenu: Sendable, Hashable {
         self.appleCalendar = appleCalendar
         self.servers = servers
         self.askBeforeRunning = askBeforeRunning
-        self.toolsOn = toolsOn
         self.tokensEachMessage = tokensEachMessage
     }
 }

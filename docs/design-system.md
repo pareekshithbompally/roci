@@ -77,8 +77,9 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 - **Radius:** small 6 (rows, chips), block 8 (code, tables, tool output), card 12, sheet 16, bubble 18, composer 12.
 - **Layout:** chat column 680 (about 95 characters of prose a line), sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
 - **Width class (one rule, in `WidthClass`):** a chat, a list page or the side pane measures its own width
-  (`measuresWidthClass`): under 560 it is `compact` (lays out as on a phone: controls as icons, text at 0.9, a 20
-  gutter), else `regular` (a 24 gutter). Every margin to a view's edge is its class's `gutter`, never a number of its
+  (`measuresWidthClass`): under 560 it is `compact` (a 20
+  gutter; a grid shows three tiles a row, Upcoming fewer days), else `regular` (a 24 gutter). A chat changes nothing but
+  the gutter: the same controls, words, text size and motion at every width. Every margin to a view's edge is its class's `gutter`, never a number of its
   own; on iOS the class is the system's horizontal size class. Trailing facts on a row (a time, a count) never wrap or
   shrink, and their digits are even; only the title truncates.
 
@@ -91,7 +92,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ActivityButton`, `ActivityRow`, `ActivityMark` | Live work. The button at the sidebar's foot: the leading task's mark on a 28 Liquid Glass circle tinted in its colour. A row: mark, then title, detail and bar, then buttons, centred on one line. One mark for both: the task's symbol and `symbolActivity` (a meeting's step takes its phase's, as in State marks), pulsing while it runs, still under Reduce Motion; never a spinner |
 | `Chip` (composer menus) | control sm height, 8 horizontal padding, body type, optional icon xs and chevron; hover `hover` |
 | `ChoiceMenu` (popover) | `raised` ground, radius 12, rows as `Row`, section labels caption tertiary, check in copper |
-| `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Leading: + (files, screenshot, meetings, Tools ▸). Trailing: model ▾ (Thinking Level ▸ and context in its menu), ring at warning only, mic, Send (copper; greyed while empty) ⇄ Stop. Compact: + · model logo · mic · Send; while dictating, the same box holds the words, the line across its full width and the controls under it |
+| `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Leading: + (files, screenshot, meetings, Tools…). Trailing: model ▾ (Thinking Level ▸ and context in its menu), ring at warning only, mic, Send (copper; greyed while empty) ⇄ Stop. The same in a chat and an Ask panel, at every width: only a long model name shortens. While dictating, the same box holds the words, and the line with ✕, the clock, Stop and Send in one row |
+| `menuPopover(isPresented:arrowEdge:width:rows:)`, `SwitchRow`, `SubmenuRow` | A menu whose switches keep it open (approved 2026-12-17): rows in the system popover, closed by Esc or a click outside. SwiftUI's own menu always closes on a click on the Mac. `SwitchRow`: a row with a switch. `SubmenuRow`: a row with its state under its name ("3 of 4 on", "Off") that opens its rows beside it when the pointer rests on it or on a click. Used by the composer's Tools (`ToolsList`, + ▸ Tools…): Web Search, then Roci, Create, Apple Apps and each connected MCP server, each led by All Tools (on while any of its tools is) |
 | `Bubble` | `layer2`, radius 18, prose, padding 8 / 14 |
 | `Disclosure` (thinking, tools) | `Row` sm; chevron xs rotates 90°; whole row clickable; content callout secondary, indent 16 |
 | `CodeBlock` | `raised` ground, radius 8, monospace 12.5, copy on hover |

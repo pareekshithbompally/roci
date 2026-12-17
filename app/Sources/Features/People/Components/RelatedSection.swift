@@ -40,7 +40,7 @@ struct RelatedSection: View {
         Button {
             openDestination(.meeting(id: meeting.id))
         } label: {
-            Row(meeting.title, detail: HighlightedText(text: why, ranges: []), systemImage: SessionSymbol.meeting) {
+            Row(meeting.title, detail: HighlightedText(text: why), systemImage: SessionSymbol.meeting) {
                 Text(PeopleCopy.day(meeting.createdAt))
                     .font(Typography.figure)
                     .foregroundStyle(Palette.secondaryText)

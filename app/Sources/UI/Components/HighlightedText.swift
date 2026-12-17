@@ -6,7 +6,7 @@ public struct HighlightedText: View {
     private let ranges: [Range<Int>]
 
     /// `ranges`: the matches as UTF-8 byte offsets into `text`; one out of bounds or splitting a character is ignored.
-    public init(text: String, ranges: [Range<Int>]) {
+    public init(text: String, ranges: [Range<Int>] = []) {
         self.text = text
         self.ranges = ranges
     }
