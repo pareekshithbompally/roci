@@ -67,6 +67,7 @@ public struct VoicePill: View {
     private let onStop: () -> Void
     private let onSend: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.widthClass) private var widthClass
     /// The live words' full height, measured, so their scroll view is as tall as they are up to the cap.
     @State private var liveTextHeight = Typography.spokenLineHeight
     /// Where the live words are scrolled; false `following` while the reader has scrolled back to reread.
@@ -119,28 +120,25 @@ public struct VoicePill: View {
                 if let model { model.transition(.opacity) }
             }
             .motion(Motion.quick, value: model != nil)
-            HStack(spacing: Spacing.small) {
-                // A fixed slot, so the line never moves as ✕ comes and goes.
-                ZStack {
-                    if isCapturing {
-                        RoundButton(systemImage: "xmark", role: .cancel, help: words.cancel, action: onCancel)
-                            .transition(beatTransition(afterSwap: false))
-                    }
+            .padding(.horizontal, Spacing.medium)
+            // Narrow, the line runs edge to edge on a row of its own; wide, the controls stand at its ends.
+            if widthClass == .compact {
+                line
+                HStack(spacing: Spacing.small) {
+                    cancel
+                    Spacer(minLength: .zero)
+                    trailing
                 }
-                .frame(width: Control.small, height: Control.small)
-                HorizonView(stage: stage, levels: levels, label: label)
-                    .frame(maxWidth: .infinity)
-                // The composer's control height, so the row never jumps as its end swaps.
-                ZStack(alignment: .trailing) {
-                    if let beat {
-                        end(beat).id(beat).transition(beatTransition(afterSwap: lastBeat != nil))
-                    }
+                .padding(.horizontal, Spacing.medium)
+            } else {
+                HStack(spacing: Spacing.small) {
+                    cancel
+                    line
+                    trailing
                 }
-                .frame(height: Control.small)
-                .onChange(of: beat, initial: true) { _, shown in lastBeat = shown }
+                .padding(.horizontal, Spacing.medium)
             }
         }
-        .padding(.horizontal, Spacing.medium)
         .padding(.bottom, Spacing.xSmall)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -172,6 +170,32 @@ public struct VoicePill: View {
     private var hasWords: Bool { !committed.isEmpty || !tentative.isEmpty }
 
     // MARK: Parts
+
+    private var line: some View {
+        HorizonView(stage: stage, levels: levels, label: label).frame(maxWidth: .infinity)
+    }
+
+    /// ✕ in a fixed slot, so the line never moves as it comes and goes.
+    private var cancel: some View {
+        ZStack {
+            if isCapturing {
+                RoundButton(systemImage: "xmark", role: .cancel, help: words.cancel, action: onCancel)
+                    .transition(beatTransition(afterSwap: false))
+            }
+        }
+        .frame(width: Control.small, height: Control.small)
+    }
+
+    /// The beat at the end, at the composer's control height, so the row never jumps as it swaps.
+    private var trailing: some View {
+        ZStack(alignment: .trailing) {
+            if let beat {
+                end(beat).id(beat).transition(beatTransition(afterSwap: lastBeat != nil))
+            }
+        }
+        .frame(height: Control.small)
+        .onChange(of: beat, initial: true) { _, shown in lastBeat = shown }
+    }
 
     @ViewBuilder private func end(_ beat: Beat) -> some View {
         switch beat {

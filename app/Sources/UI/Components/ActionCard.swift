@@ -43,7 +43,7 @@ public struct ActionCard<Rows: View, Choices: View>: View {
     public var body: some View {
         ContentCard {
             HStack(spacing: Spacing.medium) {
-                glyph.view(style: .tile, tint: Palette.accent, size: IconSize.large)
+                glyph.view(style: .tile, tint: Palette.primaryText, size: IconSize.large)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Spacing.hairline) {
                     Text(title).font(Typography.heading)

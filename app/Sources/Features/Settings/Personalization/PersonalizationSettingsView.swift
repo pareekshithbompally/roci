@@ -353,7 +353,7 @@ struct MemoryView: View {
                     HStack(spacing: Spacing.compact) {
                         if memory.pinned {
                             Image(systemName: "pin.fill")
-                                .foregroundStyle(Palette.secondaryText)
+                                .foregroundStyle(.secondary)
                                 .accessibilityLabel(String(localized: "Pinned"))
                         }
                         Text(memory.text).lineLimit(1)
@@ -371,7 +371,7 @@ struct MemoryView: View {
                 .width(min: Layout.labelColumn.min, ideal: Layout.labelColumn.ideal)
                 TableColumn(String(localized: "Updated")) {
                     Text($0.updatedAt.formatted(.relative(presentation: .named)))
-                        .foregroundStyle(Palette.secondaryText)
+                        .foregroundStyle(.secondary)
                 }
                 .width(min: Layout.dateColumn.min, ideal: Layout.dateColumn.ideal)
             }

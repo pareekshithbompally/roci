@@ -49,7 +49,7 @@ scratchpad `composer-mockups.html` (local only).
 ## The menus (the same content in both widths; native, so they may open past a narrow panel)
 
 - **`+`:** the file kinds the model takes · Take Screenshot ▸ · Import Meeting ▸ (regular) | Record a Meeting / Stop
-  Recording (regular) | Dictate (compact, where the mic isn't on the bar) | **Tools ▸** "N of M on".
+  Recording (regular) | **Tools ▸** "N of M on".
 - **Tools ▸:** one list, every row the same shape whatever its source: the switch's check, the set's tile (symbol or
   the MCP server's logo), its name, a grey line "N tools" (or "N of M tools", or why it can't be used). Sets on first,
   then off, then those that can't be used; an MCP server with per-tool switches opens its tools (`All Tools`, each tool,

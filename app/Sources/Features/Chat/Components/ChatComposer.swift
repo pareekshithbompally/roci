@@ -5,7 +5,7 @@ import SwiftUI
 import UI
 import UniformTypeIdentifiers
 
-/// The message box: + on the left; the model, mic and Send/Stop on the right (the model's logo and Send when compact).
+/// The message box: + on the left; the model, mic and Send/Stop on the right (the model as its logo when compact).
 struct ChatComposer: View {
     @Bindable var model: ChatViewModel
     @FocusState.Binding var focused: Bool
@@ -48,7 +48,10 @@ struct ChatComposer: View {
             .accessibilityHidden(voiceUp)
             .overlay(alignment: .bottom) {
                 if let voice, pillShown {
-                    pill(voice).transition(VoicePill.transition(exit: voice.exit, reduceMotion: reduceMotion))
+                    pill(voice)
+                        // Narrow, past the composer's margins to the panel's own edges.
+                        .padding(.horizontal, widthClass == .compact ? -widthClass.gutter : .zero)
+                        .transition(VoicePill.transition(exit: voice.exit, reduceMotion: reduceMotion))
                 }
             }
             .onChange(of: voiceUp, initial: true) { was, up in
@@ -112,7 +115,7 @@ struct ChatComposer: View {
                 if let usage = model.composer.usage, usage.level != .normal {
                     ContextRing(usage: usage, toolTokens: model.composer.tools?.tokensEachMessage)
                 }
-                if widthClass == .regular, let dictate {
+                if let dictate {
                     Button(VoiceCopy.voice, systemImage: "mic", action: dictate)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.chip)
@@ -254,14 +257,13 @@ struct ChatComposer: View {
         Task { await model.attachScreenshot(window) }
     }
 
-    /// The + menu; the compact panel leaves meetings to the wide chat and takes dictation in, as its bar has no mic.
+    /// The + menu; the compact panel leaves meetings to the wide chat.
     private var addMenu: some View {
         let regular = widthClass == .regular
         return AddMenu(
             options: model.composer.attach, upload: { openPicker(.attach) }, screenshot: attachScreenshot,
             importMeeting: regular ? { openPicker(.importMeeting(transcript: $0)) } : nil,
             record: regular ? (recorder.meetingId != nil, onRecord) : nil,
-            dictate: regular ? nil : dictate,
             tools: ToolsMenu(composer: model.composer, openSettings: openSettings))
     }
 

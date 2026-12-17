@@ -190,6 +190,10 @@ private struct SurfaceActionView: View {
     }
 
     @ViewBuilder private var label: some View {
-        if let image = action.systemImage { Label(action.title, systemImage: image) } else { Text(action.title) }
+        if let image = action.systemImage {
+            Label(action.title, systemImage: image).tint(Palette.primaryText)
+        } else {
+            Text(action.title)
+        }
     }
 }

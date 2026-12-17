@@ -57,9 +57,9 @@ extension ActivityItem {
         case .paused: ActivityMark("pause.circle.fill", tint: Palette.secondaryText)
         case .transcribing: phaseMark(.transcribing)
         case .summarizing: phaseMark(.summarizing)
-        case .importing: ActivityMark("square.and.arrow.down", tint: Palette.accent, activity: .pulse)
-        case .downloading: ActivityMark("arrow.down.circle", tint: Palette.accent, activity: .pulse)
-        case .indexing: ActivityMark("doc.text.magnifyingglass", tint: Palette.accent, activity: .pulse)
+        case .importing: ActivityMark("square.and.arrow.down", tint: Palette.primaryText, activity: .pulse)
+        case .downloading: ActivityMark("arrow.down.circle", tint: Palette.primaryText, activity: .pulse)
+        case .indexing: ActivityMark("doc.text.magnifyingglass", tint: Palette.primaryText, activity: .pulse)
         }
     }
 

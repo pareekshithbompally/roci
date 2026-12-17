@@ -17,10 +17,14 @@ public struct ItemAction: View {
     public var body: some View {
         Button(role: role, action: action) {
             Label(title, systemImage: systemImage)
-                .foregroundStyle(role == .destructive ? Palette.failure : Palette.primaryText)
+                .foregroundStyle(color)
         }
+        // In a menu the icon takes the tint, not the style.
+        .tint(color)
         .help(title)
     }
+
+    private var color: Color { role == .destructive ? Palette.failure : Palette.primaryText }
 }
 
 #Preview("Item actions") {

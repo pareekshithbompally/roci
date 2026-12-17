@@ -21,7 +21,8 @@ public struct MenuOption: View {
             Label {
                 Text(title)
             } icon: {
-                image
+                // In the text's colour: a menu tints template images, else with the app's copper.
+                image.tint(Palette.primaryText)
             }
             .labelStyle(.titleAndIcon)
         } else {
@@ -35,7 +36,7 @@ public struct MenuOption: View {
         self.init(title, detail: detail, image: Self.lineSymbol(systemImage))
     }
 
-    /// A template image, which the menu draws in its own text colour (a SwiftUI symbol would take the app's copper tint).
+    /// A template image, which the menu draws in the tint given.
     private static func lineSymbol(_ name: String) -> Image {
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil) else {
             return Image(systemName: name)

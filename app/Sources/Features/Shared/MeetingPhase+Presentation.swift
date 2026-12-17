@@ -34,11 +34,11 @@ extension MeetingPhase {
         }
     }
 
-    /// The mark's colour, as `StatusBadge`'s tones: red only for recording and failure, the accent while work runs.
+    /// The mark's colour, as `StatusBadge`'s tones: red only for recording and failure, the text's colour while work runs.
     public var tint: Color {
         switch self {
         case .recording: Palette.recording
-        case .transcribing, .summarizing: Palette.accent
+        case .transcribing, .summarizing: Palette.primaryText
         case .failed: Palette.failure
         case .captured, .transcribed, .ready: Palette.secondaryText
         }

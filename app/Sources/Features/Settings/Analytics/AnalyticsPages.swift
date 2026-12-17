@@ -172,8 +172,7 @@ struct PricesView: View {
                         TableColumn(String(localized: "Model")) { row in
                             VStack(alignment: .leading) {
                                 Text(row.name.label)
-                                Text(row.name.providerTitle).font(Typography.caption).foregroundStyle(
-                                    Palette.secondaryText)
+                                Text(row.name.providerTitle).font(Typography.caption).foregroundStyle(.secondary)
                             }
                         }
                         TableColumn(String(localized: "Input $ / 1M")) { rateCell($0, \.inputPer1m) }
@@ -181,7 +180,7 @@ struct PricesView: View {
                         TableColumn(String(localized: "Audio $ / min")) { row in
                             let price = row.yours ?? row.catalog
                             Text(AnalyticsWords.rate(price?.perMinute))
-                                .foregroundStyle(row.yours == nil ? Palette.secondaryText : Palette.primaryText)
+                                .foregroundStyle(row.yours == nil ? .secondary : .primary)
                         }
                         TableColumn(String(localized: "Source")) { Text(AnalyticsWords.source($0.source)) }
                     }
@@ -211,7 +210,7 @@ struct PricesView: View {
     private func rateCell(_ row: PriceRow, _ rate: KeyPath<ModelPrice, Double>) -> some View {
         let price = row.yours ?? row.catalog
         let text = row.source == .free ? AnalyticsWords.source(.free) : AnalyticsWords.rate(price?[keyPath: rate])
-        return Text(text).foregroundStyle(row.yours == nil ? Palette.secondaryText : Palette.primaryText)
+        return Text(text).foregroundStyle(row.yours == nil ? .secondary : .primary)
     }
 
     /// "$1.00 / $2.00", or the per-minute rate alone.

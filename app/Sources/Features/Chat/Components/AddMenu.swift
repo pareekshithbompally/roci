@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The composer's + menu: files the model takes, a screenshot, a meeting to import or record, dictation, and Tools.
+/// The composer's + menu: files the model takes, a screenshot, a meeting to import or record, and Tools.
 struct AddMenu: View {
     let options: AttachOptions?
     /// Opens one file picker for every kind the model takes.
@@ -12,8 +12,6 @@ struct AddMenu: View {
     var importMeeting: ((_ transcript: Bool) -> Void)?
     /// Starting or stopping a meeting recording; nil where the menu doesn't offer it.
     var record: (isRecording: Bool, action: () -> Void)?
-    /// Dictating into the box; nil where the mic is on the bar.
-    var dictate: (() -> Void)?
     let tools: ToolsMenu
     @State private var windows: [ScreenCapture.Window] = []
 
@@ -53,18 +51,13 @@ struct AddMenu: View {
                         String(localized: "Import Meeting"), systemImage: "square.and.arrow.down")
                 }
             }
-            if record != nil || dictate != nil { Divider() }
             if let record {
+                Divider()
                 Button(action: record.action) {
                     MenuOption(
                         record.isRecording
                             ? String(localized: "Stop Recording") : String(localized: "Start Recording"),
                         systemImage: record.isRecording ? "stop.circle" : "record.circle")
-                }
-            }
-            if let dictate {
-                Button(action: dictate) {
-                    MenuOption(VoiceCopy.voice, systemImage: "mic")
                 }
             }
             Divider()

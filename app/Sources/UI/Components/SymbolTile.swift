@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// An SF Symbol on a rounded tile in the panes' art style: copper on `tileGround`, corners and edge as a logo tile's.
+/// An SF Symbol on a rounded tile in the panes' art style: copper on `tileGround`, or `tint`, corners and edge as a logo tile's.
 /// A Settings row's icon, so a settings list reads in one style, as System Settings does (docs/design-system.md §5).
 public struct SymbolTile: View {
     private let name: String
     private let size: CGFloat
+    private let tint: Color
 
-    public init(_ name: String, size: CGFloat = IconSize.rowGlyph) {
+    public init(_ name: String, size: CGFloat = IconSize.rowGlyph, tint: Color = Palette.accent) {
         self.name = name
         self.size = size
+        self.tint = tint
     }
 
     public var body: some View {
@@ -16,7 +18,7 @@ public struct SymbolTile: View {
         Image(systemName: name)
             .symbolRenderingMode(.monochrome)
             .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.tile))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(Palette.tileGround, in: shape)
             .overlay(shape.strokeBorder(Palette.logoEdge))

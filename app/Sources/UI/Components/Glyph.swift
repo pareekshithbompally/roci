@@ -32,7 +32,7 @@ public enum Glyph {
                 .foregroundStyle(tint)
                 .frame(width: size, height: size)
         case (.symbol(let name), .tile):
-            SymbolTile(name, size: size)
+            SymbolTile(name, size: size, tint: tint)
         case (.symbol(let name), .solid):
             Image(systemName: name)
                 .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.control))
