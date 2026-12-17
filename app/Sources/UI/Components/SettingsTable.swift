@@ -44,6 +44,8 @@ public struct SettingsTable<Rows: View>: View {
             table
                 .tableStyle(.inset(alternatesRowBackgrounds: false))
                 .scrollContentBackground(.hidden)
+                // The card draws the line under the rows; the table's own would double it.
+                .listRowSeparator(.hidden)
                 .scrollDisabled(count <= maxRows)
                 .frame(height: height)
             if count == 0, let note {
@@ -53,6 +55,17 @@ public struct SettingsTable<Rows: View>: View {
                     .frame(maxWidth: .infinity, minHeight: Control.settingsRow)
             }
         }
+    }
+}
+
+/// A table cell's quieter text (a row's second column): grey, and light on the selected row.
+public struct TableDetail: View {
+    private let text: String
+
+    public init(_ text: String) { self.text = text }
+
+    public var body: some View {
+        Text(text).foregroundStyle(.secondary).lineLimit(1)
     }
 }
 

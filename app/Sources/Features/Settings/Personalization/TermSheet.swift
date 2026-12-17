@@ -33,6 +33,7 @@ struct TermSheet: View {
             action: existing == nil ? String(localized: "Add") : String(localized: "Save"),
             isDirty: term != (existing?.term ?? "")
                 || soundsLike != (existing?.soundsLike.joined(separator: ", ") ?? ""), failure: failure,
+            delete: existing.map { term in .init(String(localized: "Delete Term")) { delete(term) } },
             onCancel: done, onSubmit: save
         ) {
             SettingsSection(
@@ -53,18 +54,17 @@ struct TermSheet: View {
                         .frame(width: Layout.settingsField)
                 }
             }
-            if let existing {
-                SettingsAction(String(localized: "Delete Term"), role: .destructive) {
-                    Task {
-                        await model.change(.deleteTerm(existing.term))
-                        done()
-                    }
-                }
-            }
         }
         .onAppear {
             term = existing?.term ?? ""
             soundsLike = existing?.soundsLike.joined(separator: ", ") ?? ""
+        }
+    }
+
+    private func delete(_ existing: VocabularyTerm) {
+        Task {
+            await model.change(.deleteTerm(existing.term))
+            done()
         }
     }
 

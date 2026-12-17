@@ -38,7 +38,7 @@ struct SpeechVocabularyView: View {
                 TableColumn(String(localized: "Term"), value: \.term).width(
                     min: Layout.nameColumn.min, ideal: Layout.nameColumn.ideal)
                 TableColumn(String(localized: "Sounds Like")) {
-                    Text($0.soundsLike.joined(separator: ", ")).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                    TableDetail($0.soundsLike.joined(separator: ", "))
                 }
             }
         }

@@ -612,7 +612,8 @@ fn save_term(
             });
         }
         let same = |s: &String| s.to_lowercase() == spelling.to_lowercase();
-        if spelling.to_lowercase() != term.to_lowercase() && !spellings.iter().any(same) {
+        // Only the term itself is no spelling: one in another case is ("nemotron" is written Nemotron).
+        if spelling != term && !spellings.iter().any(same) {
             spellings.push(spelling);
         }
     }
@@ -710,12 +711,18 @@ mod tests {
     // T1: vocabulary rules: spellings cleaned, a repeat merges, an edit can't take another term's name, limits hold.
     #[test]
     fn vocabulary_follows_the_old_rules() {
-        let one = save_term(&[], None, "  Context7 ", "contact seven, Contact Seven,context7,  ").unwrap();
+        let one = save_term(
+            &[],
+            None,
+            "  Context7 ",
+            "contact seven, Contact Seven,Context7,context7,  ",
+        )
+        .unwrap();
         assert_eq!(one[0].term, "Context7");
-        assert_eq!(one[0].sounds_like, ["contact seven"]);
+        assert_eq!(one[0].sounds_like, ["contact seven", "context7"]);
         let merged = save_term(&one, None, "context7", "contact7").unwrap();
         assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].sounds_like, ["contact seven", "contact7"]);
+        assert_eq!(merged[0].sounds_like, ["contact seven", "context7", "contact7"]);
         let two = save_term(&merged, None, "Roci", "").unwrap();
         assert_eq!(
             save_term(&two, Some("Roci"), "Context7", ""),
