@@ -136,7 +136,10 @@ mod tests {
             views: true,
             apps: vec!["Linear".into(), "Exa".into()],
             memory: true,
-            apple: false,
+            todos: true,
+            notes: true,
+            calendar: false,
+            settings: true,
         };
         let personalization = full();
         let prompt = make_chat_system_prompt(&ChatPromptOptions {

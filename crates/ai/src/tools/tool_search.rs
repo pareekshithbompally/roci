@@ -16,7 +16,7 @@ pub const TOOL_SEARCH_TOOL: &str = "tool_search";
 /// Most tools one search reveals.
 const MAX_MATCHES: usize = 5;
 
-const DESCRIPTION: &str = "Find the tools of the user's connected apps by what they do: they are loaded only once found here. Give words for the task; the tools found can be called from your next step and stay loaded for the rest of the chat.";
+const DESCRIPTION: &str = "Find the tools that load only when needed (the app's own and the user's connected apps') by what they do. Give words for the task; the tools found can be called from your next step and stay loaded for the rest of the chat.";
 
 /// One deferred tool as the model is shown it once found.
 #[derive(Debug, Clone, PartialEq)]
@@ -122,7 +122,7 @@ impl AgentTool for ToolSearchTool {
         json!({
             "type": "object",
             "properties": {
-                "query": { "type": "string", "minLength": 1, "description": "Words for what the tool should do, e.g. \"chart\" or \"remember\"." }
+                "query": { "type": "string", "minLength": 1, "description": "Words for what the tool should do, e.g. \"draw an image\" or \"change settings\"." }
             },
             "required": ["query"]
         })

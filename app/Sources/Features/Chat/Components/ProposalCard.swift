@@ -2,14 +2,17 @@ import Client
 import SwiftUI
 import UI
 
-/// A to-do, memory or calendar change a tool proposed, under its step in the reply: the user edits its words, saves it
-/// or says not now, and the card keeps what they chose. Nothing is saved without them.
+/// A change a tool proposed: asked over the composer, then in its reply with what was chosen. The person edits it, saves
+/// it or says not now; nothing is saved without them.
 struct ProposalCard: View {
-    /// As its reply has it.
-    let asked: Proposal
+    /// As it now is, its answer taken in.
+    private let proposal: Proposal
     /// Its answer, when given since the reply was read.
-    let answer: ProposalAnswer?
-    let onAnswer: (_ approved: Bool, _ editedText: String?) -> Void
+    private let answer: ProposalAnswer?
+    private let place: ActionCardPlace
+    private let openSettings: (SettingsPane) -> Void
+    private let onAnswer: (_ approved: Bool, _ edits: ProposalEdits) -> Void
+    private let onUndo: () -> Void
     @Environment(\.appleApps) private var apps
     @Environment(\.openDestination) private var openDestination
     @Environment(\.calendar) private var calendar
@@ -17,24 +20,34 @@ struct ProposalCard: View {
     @State private var text = ""
 
     init(
-        proposal: Proposal, answer: ProposalAnswer?,
-        onAnswer: @escaping (_ approved: Bool, _ editedText: String?) -> Void
+        proposal: Proposal, answer: ProposalAnswer?, place: ActionCardPlace = .reply,
+        openSettings: @escaping (SettingsPane) -> Void = { _ in },
+        onAnswer: @escaping (_ approved: Bool, _ edits: ProposalEdits) -> Void, onUndo: @escaping () -> Void = {}
     ) {
-        asked = proposal
+        self.proposal = if case .settled(let settled) = answer { settled } else { proposal }
         self.answer = answer
+        self.place = place
+        self.openSettings = openSettings
         self.onAnswer = onAnswer
-    }
-
-    private var proposal: Proposal {
-        if case .settled(let settled) = answer { settled } else { asked }
+        self.onUndo = onUndo
     }
 
     private var isWaiting: Bool { proposal.decision == .proposed }
 
     var body: some View {
+        if proposal.kind == .settings {
+            SettingsProposalCard(
+                proposal: proposal, answer: answer, place: place, openSettings: openSettings, onAnswer: onAnswer,
+                onUndo: onUndo)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         ActionCard(
             editing && isWaiting ? text : proposal.text, glyph: glyph, outcome: outcome, facts: facts,
-            isWorking: answer == .saving,
+            isWorking: answer == .saving, place: place,
             onOpen: saved
         ) {
             if let original = proposal.originalText, proposal.action == .update, original != proposal.text {
@@ -56,8 +69,8 @@ struct ProposalCard: View {
             }
             Spacer()
         }
-        Button("Not Now") { onAnswer(false, nil) }
-        Button(words.confirm) { onAnswer(true, editing && text != proposal.text ? text : nil) }
+        Button("Not Now") { onAnswer(false, ProposalEdits()) }
+        Button(words.confirm) { onAnswer(true, ProposalEdits(text: editing && text != proposal.text ? text : nil)) }
             .buttonStyle(.borderedProminent)
     }
 
@@ -66,15 +79,15 @@ struct ProposalCard: View {
         case .todo: .symbol("checklist")
         case .memory: .symbol("brain")
         case .event: apps.glyph(.calendar)
+        case .settings: .symbol("gearshape")
         }
     }
 
     private var outcome: ActionOutcome? {
         switch proposal.decision {
         case .committed: .done(words.done)
-        case .declined: .declined(words.declined)
-        case .proposed where answer == .failed: .failed(String(localized: "Couldn’t save it. Nothing was changed."))
-        case .proposed: nil
+        case .declined, .undone: .declined(words.declined)
+        case .proposed: answer?.failure.map { .failed($0) }
         }
     }
 
@@ -109,7 +122,7 @@ struct ProposalCard: View {
                 String(localized: "Change To-do"), String(localized: "Changed in To-dos"),
                 String(localized: "Not changed")
             )
-        case (.todo, _):
+        case (.todo, _), (.settings, _):
             (String(localized: "Add To-do"), String(localized: "Added to To-dos"), String(localized: "Not added"))
         }
     }

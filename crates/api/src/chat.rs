@@ -13,6 +13,7 @@ use roci_ai::agent::r#loop::{
 };
 use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use roci_ai::mcp::McpSettings;
+use roci_ai::mcp::pasted::hold_back_keys;
 use roci_ai::prompts::chat_ending::ChatEnding;
 use roci_ai::prompts::meetings::load_mentioned_meetings;
 use roci_ai::prompts::personalization::MemoryLine;
@@ -29,10 +30,12 @@ use roci_ai::tools::apple_calendar::AppleCalendarTool;
 use roci_ai::tools::apple_notes::AppleNotesTool;
 use roci_ai::tools::generate_audio::{AudioGenerator, GENERATE_AUDIO_TOOL, GenerateAudioTool, RenderedSpeech};
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
+use roci_ai::tools::roci_settings::RociSettingsTool;
 use roci_ai::tools::show::ShowTool;
 use roci_ai::tools::suggest_memory::{SuggestMemoryTool, list_memory_lines};
+use roci_ai::tools::suggest_todo::SuggestTodoTool;
 use roci_ai::tools::{
-    Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_builtin_registry,
+    Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_lookup_registry,
 };
 use roci_core::meetings::MeetingId;
 use roci_core::memories::get_memory_graph;
@@ -56,15 +59,14 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use crate::chat_attachments::MAX_ATTACHMENTS;
-use crate::chat_parts::{
-    ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, fixes_model, read_message, read_tool, split_data,
-};
+use crate::chat_parts::{ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data};
 use crate::chat_tools::read_tool_choices;
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
 use crate::mcp::ReplyApprover;
 use crate::personalization::make_prompt_personalization;
 use crate::proposals::ReplyApproval;
+use crate::settings_catalog::SettingsCatalog;
 use crate::tool_activity::{ToolActivity, read_preparing};
 use crate::{ApiError, ApiResult, Backend};
 
@@ -288,18 +290,12 @@ struct Chat {
     id: String,
     title: String,
     meeting_id: Option<String>,
+    /// The model it runs on (`Backend::get_chat`).
+    model: Option<ModelRef>,
     messages: Vec<Message>,
 }
 
 impl Chat {
-    /// The model the chat keeps (`fixes_model`).
-    fn find_locked_model(&self) -> Option<ModelRef> {
-        self.messages.iter().find_map(|m| {
-            let failed = m.metadata.get("isError").and_then(Value::as_bool) == Some(true);
-            fixes_model(&m.role, failed, m.read_meta("provider"), m.read_meta("model"))
-        })
-    }
-
     /// Every kept file the messages show (attached files, what tools made): the chat owns exactly these.
     fn list_asset_paths(&self) -> Vec<String> {
         let is_asset = |path: &str| path.starts_with("assets/");
@@ -604,7 +600,8 @@ impl Backend {
 
     /// The question in its chat (a new one for none), saved.
     async fn post_question(&self, input: &ChatInput) -> ApiResult<PostedQuestion> {
-        let text = input.text.trim().to_string();
+        // Keys in a pasted MCP configuration stop here: neither the saved chat nor the model gets them.
+        let (text, keys) = hold_back_keys(input.text.trim());
         if text.is_empty() {
             return Err(ApiError::new("invalid_input", "a question needs text"));
         }
@@ -639,6 +636,7 @@ impl Backend {
         }
         let question_id = question.id.clone();
         chat.messages.push(question);
+        self.inner.pasted_keys.hold(&chat.id, keys);
         sessions::save_chat(self.store(), chat.to_input()).await?;
         drop(writing);
         Ok(PostedQuestion {
@@ -768,6 +766,7 @@ impl Backend {
                 id: roci_core::now_ms().to_string(),
                 title: make_draft_title(text),
                 meeting_id: input.meeting_id.clone(),
+                model: None,
                 messages: Vec::new(),
             });
         };
@@ -775,6 +774,7 @@ impl Backend {
     }
 
     async fn load_saved_chat(&self, id: String) -> ApiResult<Chat> {
+        let model = self.get_chat(id.clone()).await?.model;
         let saved = self
             .store()
             .write_blocking(move |conn| chats::get_chat(conn, &SessionId(id)))
@@ -783,6 +783,7 @@ impl Backend {
             id: saved.id.0,
             title: saved.title,
             meeting_id: saved.meeting_id.map(|m| m.0),
+            model,
             messages: saved.messages.iter().map(Message::from_row).collect(),
         })
     }
@@ -884,8 +885,7 @@ impl Backend {
         .text
     }
 
-    /// The model the reply runs on: a GGUF file in this process when asked (the CLI), else the chat's own (a chat keeps
-    /// the model of its first reply) or the chat model setting. The error is the reply the user is shown instead.
+    /// The model the reply runs on: a GGUF file in this process when asked (the CLI), else the chat's own (`Backend::get_chat`) or the chat model setting. The error is the reply the user is shown instead.
     async fn choose_chat_model(
         &self,
         input: &ChatInput,
@@ -919,13 +919,15 @@ impl Backend {
                 web_search: false,
             });
         }
-        let locked = chat.find_locked_model();
-        let Some((resolved, profile)) = self.resolve_reply_model(locked.as_ref(), settings, providers).await? else {
-            let message = match locked {
-                Some(locked) => format!(
-                    "This chat runs on {}, which isn't available now. Start a new chat to use another model.",
-                    locked.model
+        let kept = chat.model.as_ref();
+        let Some((resolved, profile)) = self.resolve_reply_model(kept, settings, providers).await? else {
+            let message = match kept {
+                Some(kept) if providers.iter().any(|p| p.provider == kept.provider && p.active) => format!(
+                    "{} isn't available now. Choose another {} model to go on.",
+                    kept.model,
+                    get_provider_title(&kept.provider, providers)
                 ),
+                Some(_) => "This chat's provider was removed. Start a new chat to use another.".into(),
                 None => NO_MODEL_REPLY.into(),
             };
             return Err(ApiError::new("setup_required", message));
@@ -971,15 +973,15 @@ impl Backend {
         })
     }
 
-    /// The model a chat's next reply runs on, with what it can do: its locked model, else the chat model setting.
+    /// The model a chat's next reply runs on, with what it can do: its own (`kept`), else the chat model setting.
     pub(crate) async fn resolve_reply_model(
         &self,
-        locked: Option<&ModelRef>,
+        kept: Option<&ModelRef>,
         settings: &SettingValues,
         providers: &[roci_core::models::registry::ModelProvider],
     ) -> ApiResult<Option<(ResolvedModel, ModelProfile)>> {
         let local = self.inner.models.list_models().await?;
-        let Some(resolved) = resolve_chat_model(settings, providers, locked, &local) else {
+        let Some(resolved) = resolve_chat_model(settings, providers, kept, &local) else {
             return Ok(None);
         };
         self.inner.models_dev.ensure_loaded().await;
@@ -1002,6 +1004,11 @@ impl Backend {
     /// generate_audio for a chat: the Read Aloud engine and voice chosen in Settings, saved as the chat's file.
     pub(crate) fn audio_tool(&self) -> GenerateAudioTool {
         GenerateAudioTool::new(Arc::new(AudioBridge(self.clone())), self.store().clone())
+    }
+
+    /// roci_settings: the app's settings, changed only on a card the user approves.
+    pub(crate) fn settings_tool(&self) -> RociSettingsTool {
+        RociSettingsTool::new(Arc::new(SettingsCatalog(self.clone())), self.inner.app_name.clone())
     }
 
     /// apple_notes, while the app can use Notes.
@@ -1047,8 +1054,16 @@ impl Backend {
         let choices = read_tool_choices(settings);
         let data = self.tool_data();
         if choices.meetings {
-            tools = build_builtin_registry(&data)?;
+            tools = build_lookup_registry(&data)?;
             toolset.meetings = true;
+        }
+        if choices.todos {
+            tools.register_tool(Arc::new(SuggestTodoTool::new(data.clone())))?;
+            toolset.todos = true;
+        }
+        if choices.settings {
+            tools.register_tool(Arc::new(self.settings_tool()))?;
+            toolset.settings = true;
         }
         if choices.image && has_image_model(settings) {
             tools.register_tool(Arc::new(self.image_tool()))?;
@@ -1066,13 +1081,13 @@ impl Backend {
             && let Some(tool) = self.notes_tool()
         {
             tools.register_tool(Arc::new(tool))?;
-            toolset.apple = true;
+            toolset.notes = true;
         }
         if choices.apple_calendar
             && let Some(tool) = self.calendar_tool()
         {
             tools.register_tool(Arc::new(tool))?;
-            toolset.apple = true;
+            toolset.calendar = true;
         }
         if memory_on {
             tools.register_tool(Arc::new(SuggestMemoryTool::new(data)))?;
@@ -1512,6 +1527,7 @@ async fn name_chat(store: &roci_core::store::Store, session_id: &str, sent_title
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ProposalEdits;
     use crate::chat_parts::MessagePart;
     use rig_agent::test_utils::{MockCompletionModel, MockStreamEvent};
 
@@ -1685,6 +1701,56 @@ mod tests {
         assert_eq!(saved.messages[1], *message);
     }
 
+    /// A chat goes on with any of its provider's models, kept however often it is opened; another provider's is refused,
+    /// and a model or provider removed since leaves it with none.
+    #[tokio::test]
+    async fn a_chat_switches_models_within_its_provider_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let save = |models: &'static str| {
+            let input = roci_core::settings::providers::ProviderUpsertInput {
+                provider: "openai".into(),
+                active: Some(true),
+                api_key: Some("key".into()),
+                base_url: Some("https://api.test.com".into()),
+                data: Some(format!("{{\"models\":[{models}]}}")),
+            };
+            backend.save_provider(input)
+        };
+        save(r#"{"id":"mock"},{"id":"other"}"#).await.unwrap();
+        let (stream, _) = ask_mock(
+            &backend,
+            vec![
+                MockStreamEvent::text("Hi"),
+                MockStreamEvent::final_response_with_total_tokens(1),
+            ],
+        )
+        .await;
+        let id = stream.session_id();
+        let runs_on = async || {
+            let next = backend.read_next_reply(Some(id.clone())).await.unwrap();
+            next.model.map(|(model, _)| model.model_id)
+        };
+        assert_eq!(runs_on().await.as_deref(), Some("mock"));
+
+        backend
+            .set_chat_model(id.clone(), "openai::other".into())
+            .await
+            .unwrap();
+        backend.rename_chat(id.clone(), "Renamed".into()).await.unwrap();
+        assert_eq!(runs_on().await.as_deref(), Some("other"));
+        for refused in ["anthropic::mock", "openai::gone", "other"] {
+            assert!(backend.set_chat_model(id.clone(), refused.into()).await.is_err());
+        }
+
+        save(r#"{"id":"mock"}"#).await.unwrap();
+        assert_eq!(runs_on().await, None);
+        backend.set_chat_model(id.clone(), "openai::mock".into()).await.unwrap();
+        assert_eq!(runs_on().await.as_deref(), Some("mock"));
+        backend.delete_provider("openai".into()).await.unwrap();
+        assert_eq!(runs_on().await, None);
+    }
+
     /// A file already in Knowledge is that copy in the chat, kept or not this time: no second copy, nothing read twice.
     #[tokio::test]
     async fn a_file_already_in_knowledge_is_used_as_it_is() {
@@ -1796,7 +1862,11 @@ mod tests {
             }
         }
         let answer = |call: &str, approved: bool, text: Option<&str>| {
-            backend.answer_proposal(reply.clone(), call.into(), approved, text.map(str::to_owned))
+            let edits = ProposalEdits {
+                text: text.map(str::to_owned),
+                ..ProposalEdits::default()
+            };
+            backend.answer_proposal(reply.clone(), call.into(), approved, edits)
         };
         answer("now", true, Some("Send the new deck")).await.unwrap();
         while stream.next_event().await.is_some() {}

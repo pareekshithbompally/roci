@@ -284,19 +284,19 @@ pub struct ToolOutput {
     pub meta: Option<ToolResultMeta>,
 }
 
-/// A chat's header: its row and the model it keeps; its messages come a page at a time.
+/// A chat's header: its row and its model; its messages come a page at a time.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChatThread {
     pub id: String,
     pub title: String,
     pub meeting_id: Option<String>,
     pub last_message_at: i64,
-    /// The model the chat keeps (`fixes_model`); None until a reply has gone through.
+    /// The model its next reply runs on (`Backend::get_chat`); None until a reply has gone through.
     pub model: Option<ModelRef>,
 }
 
 impl ChatThread {
-    /// The header of `chat`, which keeps `model`.
+    /// The header of `chat`, whose model is `model`.
     pub(crate) fn new(chat: ChatRow, model: Option<ModelRef>) -> Self {
         Self {
             id: chat.id.0,
@@ -368,23 +368,13 @@ impl ChatMessagePage {
     }
 }
 
-/// The model a saved reply fixes for its chat, if it does (`fixes_model`).
-pub(crate) fn fixes_model_of(row: &ChatMessageRow) -> Option<ModelRef> {
-    let message = read_row(row);
-    fixes_model(
-        &message.role,
-        message.error.is_some(),
-        message.provider.as_deref(),
-        message.model.as_deref(),
-    )
-}
-
-/// The model a message fixes for its chat, if it does: a chat keeps the model of its first reply that didn't fail.
-/// The one rule for which model a chat runs on, read by the chat on screen and by the next reply alike.
-pub(crate) fn fixes_model(role: &str, failed: bool, provider: Option<&str>, model: Option<&str>) -> Option<ModelRef> {
-    (role == "model" && !failed)
-        .then(|| Some(ModelRef::new(provider?, model?)))
-        .flatten()
+/// The model that wrote a saved reply, if it didn't fail.
+pub(crate) fn read_answering_model(row: &ChatMessageRow) -> Option<ModelRef> {
+    let reply = read_row(row);
+    if reply.error.is_some() {
+        return None;
+    }
+    Some(ModelRef::new(reply.provider.as_deref()?, reply.model.as_deref()?))
 }
 
 /// A stored row as the chat shows it.

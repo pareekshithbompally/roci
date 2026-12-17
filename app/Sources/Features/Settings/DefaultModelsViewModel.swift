@@ -38,6 +38,11 @@ public final class DefaultModelsViewModel {
     /// Empty: summaries use the chat model.
     public var summaryModel: String { models.analyzeModel }
     public var speech: SpeechKey? { models.transcription }
+    /// The speech model's name; nil when none is chosen.
+    public var speechName: String? {
+        guard let speech else { return nil }
+        return speechChoices.first { $0.provider == speech.provider && $0.model == speech.model }?.label ?? speech.model
+    }
     public var image: SpeechKey? { models.image }
     public var titles: Bool { models.chatTitles }
     public var followUps: Bool { models.followUps }
@@ -66,6 +71,13 @@ public final class DefaultModelsViewModel {
             self.sets = (try? await sets) ?? []
             voices = (try? await client.listVoices(engine: models.readAloud.engine)) ?? []
         }
+    }
+
+    /// The speech model and those to choose from, alone: what the composer's mic offers.
+    public func loadSpeech() async {
+        follow()
+        models = (try? await client.getDefaultModels()) ?? models
+        await reloadSpeech()
     }
 
     /// Follows the speech model as it is chosen elsewhere (the menu bar), and a chosen one's download to its end.

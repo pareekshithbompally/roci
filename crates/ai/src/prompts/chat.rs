@@ -14,13 +14,14 @@ use super::personalization::{
 /// The tool the model calls to load a tool that isn't sent until it is found.
 pub const TOOL_SEARCH_TOOL: &str = "tool_search";
 
-/// The tools a chat request actually carries. Meeting tools and web search are sent whole; the rest load through
-/// `tool_search`.
+/// The tools a chat request carries: some sent whole, some loaded through `tool_search` (docs/adr/0014).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ChatToolset {
-    /// The meeting, to-do and chat tools.
+    /// find and read: meetings, chats, to-dos, documents.
     pub meetings: bool,
+    /// suggest_todo.
+    pub todos: bool,
     /// The provider's own web search.
     pub web_search: bool,
     /// generate_image, with the image model chosen in Settings.
@@ -33,19 +34,25 @@ pub struct ChatToolset {
     pub apps: Vec<String>,
     /// suggest_memory, while Memory is on.
     pub memory: bool,
-    /// The Apple apps' tools (Notes, Calendar), when any is on.
-    pub apple: bool,
+    /// apple_notes and apple_calendar.
+    pub notes: bool,
+    pub calendar: bool,
+    /// roci_settings.
+    pub settings: bool,
 }
 
 pub const NO_TOOLS: ChatToolset = ChatToolset {
     meetings: false,
+    todos: false,
     web_search: false,
     image: false,
     audio: false,
     views: false,
     apps: Vec::new(),
     memory: false,
-    apple: false,
+    notes: false,
+    calendar: false,
+    settings: false,
 };
 
 /// What the model reads and writes, from the model catalog.
@@ -97,25 +104,27 @@ fn list_words(modalities: &[Modality]) -> Vec<&'static str> {
     modalities.iter().filter_map(|m| get_modality_word(*m)).collect()
 }
 
-/// The connected apps whose tools load through `tool_search`, by name (words their tools' descriptions carry). The
-/// built-in tools are always sent: a steady tool list keeps the prompt cache.
+/// What loads through `tool_search`, in words its tools' descriptions carry: the app's own, then the connected apps.
 fn list_deferred_tools(tools: &ChatToolset) -> Vec<&str> {
-    tools
-        .apps
-        .iter()
-        .map(String::as_str)
-        .filter(|app| !app.is_empty())
-        .collect()
+    [
+        tools.settings.then_some("the app's settings"),
+        tools.image.then_some("images"),
+        tools.audio.then_some("audio"),
+        tools.notes.then_some("Apple Notes"),
+        tools.calendar.then_some("Apple Calendar"),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(tools.apps.iter().map(String::as_str).filter(|app| !app.is_empty()))
+    .collect()
 }
 
 fn has_tools(tools: &ChatToolset) -> bool {
     tools.meetings
+        || tools.todos
         || tools.web_search
-        || tools.image
-        || tools.audio
         || tools.views
         || tools.memory
-        || tools.apple
         || !list_deferred_tools(tools).is_empty()
 }
 
@@ -168,7 +177,7 @@ fn make_deferred_line(tools: &ChatToolset) -> Option<String> {
     let names = list_deferred_tools(tools);
     (!names.is_empty()).then(|| {
         format!(
-            "- Connected apps' tools aren't loaded yet ({}). Call `{TOOL_SEARCH_TOOL}` with keywords for the task to load what it needs.",
+            "- Some tools load only when needed ({}). When the task needs one, call `{TOOL_SEARCH_TOOL}` with words for it first; never say you can't before looking.",
             names.join(", ")
         )
     })

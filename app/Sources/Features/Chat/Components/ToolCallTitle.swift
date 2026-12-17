@@ -36,6 +36,8 @@ enum ToolCallTitle {
         "apple_calendar.read": ("Reading event", "Read event"),
         "apple_calendar.create": ("Drafting event", "Drafted event"),
         "apple_calendar.update": ("Drafting event change", "Drafted event change"),
+        "roci_settings.read": ("Reading settings", "Read settings"),
+        "roci_settings.suggest": ("Drafting settings change", "Drafted settings change"),
         "show.chart": ("Drawing chart", "Drew chart"),
         "show.stats": ("Laying out figures", "Showed figures"),
         "show.table": ("Building table", "Showed table"),
@@ -72,6 +74,7 @@ enum ToolCallTitle {
         "suggest_memory": String(localized: "Drafting a memory…"),
         "apple_notes": String(localized: "Opening Notes…"),
         "apple_calendar": String(localized: "Opening Calendar…"),
+        "roci_settings": String(localized: "Opening settings…"),
         "show": String(localized: "Preparing a view…"),
         "generate_image": String(localized: "Making an image…"),
         "generate_audio": String(localized: "Making audio…"),
@@ -122,6 +125,7 @@ enum ToolCallTitle {
     private static let symbols = [
         "find": "magnifyingglass", "read": "doc.text", "suggest_todo": "checklist", "suggest_memory": "brain",
         "show": "chart.bar", "generate_image": "photo", "generate_audio": "waveform",
+        "roci_settings": "gearshape", "tool_search": "wrench.and.screwdriver",
         "apple_notes": AppleApp.notes.symbol, "apple_calendar": AppleApp.calendar.symbol,
     ]
 

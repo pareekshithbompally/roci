@@ -106,6 +106,8 @@ extension ChatTool {
     var bindings: Bindings.ChatTool {
         switch self {
         case .meetingTools: .meetingTools
+        case .todos: .todos
+        case .settings: .settings
         case .imageGeneration: .imageGeneration
         case .audioGeneration: .audioGeneration
         case .resultViews: .resultViews
@@ -130,6 +132,8 @@ extension DefaultModels {
         chatTitles = value.chatTitles
         followUps = value.followUps
         chatTools.meetingTools = value.chatTools.meetingTools
+        chatTools.todos = value.chatTools.todos
+        chatTools.settings = value.chatTools.settings
         chatTools.imageGeneration = value.chatTools.imageGeneration
         chatTools.audioGeneration = value.chatTools.audioGeneration
         chatTools.resultViews = value.chatTools.resultViews

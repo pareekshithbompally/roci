@@ -9,7 +9,7 @@ import SwiftUI
 ///
 ///     SelectionMenu(String(localized: "Chat"), value: model, selection: $model) { option in
 ///         Section("OpenAI") {
-///             option("gpt-4.1") { MenuOption("GPT-4.1", facts: ["Vision", "Tools"]) }
+///             option("gpt-4.1") { MenuOption("GPT-4.1") }
 ///         }
 ///     } label: { Text(model) }
 public struct SelectionMenu<Value: Hashable & Sendable, Options: View, Label: View>: View {
@@ -46,6 +46,10 @@ public struct SelectionMenu<Value: Hashable & Sendable, Options: View, Label: Vi
 @MainActor
 public struct MenuChoice<Value: Hashable & Sendable> {
     let selection: Binding<Value>
+
+    public init(selection: Binding<Value>) {
+        self.selection = selection
+    }
 
     public func callAsFunction(_ value: Value, @ViewBuilder content: () -> MenuOption) -> some View {
         Toggle(

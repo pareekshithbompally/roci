@@ -19,9 +19,12 @@ public protocol BackendClient: AnyObject, Sendable {
     func streamChat(_ input: ChatInput) async throws -> ChatReply
     /// Answers the chat's last question again in place: its failed or stopped reply is replaced, the question stays.
     func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply
-    /// Saves or declines what call `callId` of reply `messageId` proposed, in the words given on its card; returns it as
-    /// it now is.
-    func answerProposal(messageId: String, callId: String, approved: Bool, editedText: String?) async throws -> Proposal
+    /// Saves or declines what call `callId` of reply `messageId` proposed, with what was changed on its card; returns
+    /// it as it now is.
+    func answerProposal(messageId: String, callId: String, approved: Bool, edits: ProposalEdits) async throws
+        -> Proposal
+    /// Puts back the settings that call changed; returns the proposal as it now is.
+    func undoProposal(messageId: String, callId: String) async throws -> Proposal
 
     // MARK: Sessions
 
@@ -33,6 +36,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws -> SearchPage
     /// A chat's header (title, model, waiting proposals), without its messages.
     func getChat(id: String) async throws -> Chat
+    /// Picks the model a chat goes on with: any of its provider's, by its key (`provider::model`).
+    func setChatModel(id: String, model: String) async throws
     /// Up to `limit` of a chat's messages before `beforeSeq` (the latest when nil), oldest first.
     func getChatMessages(id: String, beforeSeq: Int64?, limit: Int) async throws -> ChatMessagePage
     func saveChat(_ input: ChatSaveInput) async throws

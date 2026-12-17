@@ -8,6 +8,7 @@ pub mod client;
 pub mod config;
 pub mod edit;
 pub mod launcher;
+pub mod pasted;
 pub mod relay;
 pub mod server;
 pub mod shell_path;

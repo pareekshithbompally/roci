@@ -14,13 +14,14 @@ const SCHEMA_V18: &str = include_str!("fixtures/schema_v18.sql");
 /// GraphQLite's tables, by how their names start.
 const GRAPH_TABLES: [&str; 5] = ["nodes", "edges", "node_", "edge_", "property_keys"];
 /// What the upgrades since v18 change.
-const UPGRADED_OBJECTS: [&str; 17] = [
+const UPGRADED_OBJECTS: [&str; 18] = [
     "chunks_ai",
     "chunks_ad",
     "chunks_au",
     "index_state",
     "dictations_chunks_ad",
     "dictations_index_state_ad",
+    "chats",
     "meetings",
     "notes",
     "idx_notes_meeting",

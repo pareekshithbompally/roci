@@ -69,12 +69,11 @@ struct DefaultModelsSettingsView: View {
                     let ref: (ModelChoice) -> ModelRef? = { .init(provider: $0.provider, model: $0.modelId) }
                     let name =
                         model.image.map { model.imageChoices.choice($0)?.label ?? $0.model } ?? String(localized: "Off")
-                    ModelMenu(
-                        title: String(localized: "Image generation"), value: name,
-                        selection: model.image, leading: [(nil, String(localized: "Off"))],
-                        groups: model.imageChoices.menuGroups(ref),
-                        choose: model.setImage
-                    ) {
+                    ModelMenu(title: String(localized: "Image generation"), value: name) {
+                        ModelMenuItems(
+                            selection: model.image, leading: [(nil, String(localized: "Off"))],
+                            groups: model.imageChoices.menuGroups(ref), choose: model.setImage)
+                    } label: {
                         Text(name)
                     }
                     .settingsMenu()
@@ -110,12 +109,12 @@ struct DefaultModelsSettingsView: View {
                     } else {
                         String(localized: "macOS voices")
                     }
-                ModelMenu(
-                    title: String(localized: "Speech"), value: name,
-                    selection: model.readAloudEngine, leading: [(.systemVoices, String(localized: "macOS voices"))],
-                    groups: model.speakChoices.menuGroups(engine),
-                    choose: model.setReadAloudEngine
-                ) {
+                ModelMenu(title: String(localized: "Speech"), value: name) {
+                    ModelMenuItems(
+                        selection: model.readAloudEngine,
+                        leading: [(.systemVoices, String(localized: "macOS voices"))],
+                        groups: model.speakChoices.menuGroups(engine), choose: model.setReadAloudEngine)
+                } label: {
                     Text(name)
                 }
                 .settingsMenu()
@@ -217,11 +216,11 @@ extension DefaultModelsSettingsView {
         _ title: String, _ value: String, none: String, choose: @escaping @MainActor (String) async -> Void
     ) -> some View {
         let name = value.isEmpty ? none : model.chatChoices.choice(value)?.label ?? value
-        return ModelMenu(
-            title: title, value: name, selection: value, leading: [("", none)],
-            groups: model.chatChoices.menuGroups(\.value),
-            choose: choose
-        ) {
+        return ModelMenu(title: title, value: name) {
+            ModelMenuItems(
+                selection: value, leading: [("", none)], groups: model.chatChoices.menuGroups(\.value),
+                choose: choose)
+        } label: {
             Text(name)
         }
         .settingsMenu()

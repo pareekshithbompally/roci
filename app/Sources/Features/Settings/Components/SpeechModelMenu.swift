@@ -15,21 +15,30 @@ struct SpeechModelMenu: View {
     }
 
     var body: some View {
-        let ref: (SpeechModelOption) -> ModelRef? = { .init(provider: $0.provider, model: $0.model) }
-        ModelMenu(
-            title: title, value: name, selection: model.speech, leading: [(nil, String(localized: "None"))],
-            groups: model.speechChoices.menuGroups(ref), progress: onDevice.progress, choose: model.setSpeech,
-            setUp: setUp
-        ) {
+        let name = model.speechName ?? String(localized: "None")
+        ModelMenu(title: title, value: name) {
+            SpeechModelItems(model: model, onDevice: onDevice, leading: [(nil, String(localized: "None"))]) {
+                EmptyView()
+            }
+        } label: {
             Text(name)
         }
         .settingsMenu()
     }
+}
 
-    private var name: String {
-        guard let speech = model.speech else { return String(localized: "None") }
-        return model.speechChoices.first { $0.provider == speech.provider && $0.model == speech.model }?.label
-            ?? speech.model
+/// The speech models to choose from: the settings' menu and the mic's right click.
+struct SpeechModelItems<Footer: View>: View {
+    let model: DefaultModelsViewModel
+    let onDevice: OnDeviceViewModel
+    var leading: [(value: ModelRef?, label: String)] = []
+    @ViewBuilder let footer: () -> Footer
+
+    var body: some View {
+        let ref: (SpeechModelOption) -> ModelRef? = { .init(provider: $0.provider, model: $0.model) }
+        ModelMenuItems(
+            selection: model.speech, leading: leading, groups: model.speechChoices.menuGroups(ref),
+            progress: onDevice.progress, choose: model.setSpeech, setUp: setUp, footer: footer)
     }
 
     /// Runs a model's step (its download, or Speech Recognition access); the model is chosen once it's ready.

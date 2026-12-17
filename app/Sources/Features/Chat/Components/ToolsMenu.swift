@@ -2,7 +2,8 @@ import Client
 import SwiftUI
 import UI
 
-/// The + menu's Tools submenu: every tool set in one list, built-in or MCP alike, on first, then off, then unusable.
+/// The + menu's Tools submenu: Web Search, Roci's own tools as one group (always ready, or loaded when needed), then the
+/// connected apps.
 struct ToolsMenu: View {
     let composer: ComposerViewModel
     let openSettings: (SettingsPane) -> Void
@@ -17,11 +18,13 @@ struct ToolsMenu: View {
         .accessibilityValue(summary ?? "")
     }
 
-    /// "N of M on", counting tool sets as the list shows them.
     private var summary: String? {
-        guard let menu = composer.tools else { return nil }
-        let sets = sets(menu)
-        return String(localized: "\(sets.count { $0.isOn }) of \(sets.count) on")
+        composer.tools.map { Self.count([webSearch($0)] + Self.always($0) + Self.whenNeeded($0) + servers($0)) }
+    }
+
+    /// "N of M on".
+    private static func count(_ sets: [ToolSet]) -> String {
+        String(localized: "\(sets.count { $0.isOn }) of \(sets.count) on")
     }
 
     @ViewBuilder private func items(_ menu: ChatToolsMenu) -> some View {
@@ -31,11 +34,21 @@ struct ToolsMenu: View {
                 detail: String(localized: "Pick a model with tool calling"), systemImage: "info.circle")
             Divider()
         }
-        ForEach(sets(menu).sorted { $0.rank < $1.rank }) { row($0) }
-        if menu.takesTools && menu.servers.isEmpty {
-            link(
-                String(localized: "Add MCP Server…"), ToolCallTitle.mcpSymbol,
-                detail: String(localized: "Files, browsers, APIs"), pane: .mcp)
+        row(webSearch(menu))
+        if menu.takesTools {
+            let (always, whenNeeded) = (Self.always(menu), Self.whenNeeded(menu))
+            Menu {
+                Section(String(localized: "Always Ready")) { ForEach(always) { row($0) } }
+                Section(String(localized: "Loaded When Needed")) { ForEach(whenNeeded) { row($0) } }
+            } label: {
+                MenuOption("Roci", detail: Self.count(always + whenNeeded), systemImage: "square.grid.2x2")
+            }
+            Section(String(localized: "Connected Apps")) {
+                ForEach(servers(menu)) { row($0) }
+                link(
+                    String(localized: "Add MCP Server…"), "plus",
+                    detail: menu.servers.isEmpty ? String(localized: "Files, browsers, APIs") : nil, pane: .mcp)
+            }
         }
         Text("What these find is sent to the chat’s model.")
         Divider()
@@ -45,31 +58,43 @@ struct ToolsMenu: View {
         link(String(localized: "Manage Tools…"), "gearshape", detail: nil, pane: .mcp)
     }
 
-    /// Every tool set the chat could use, one shape whatever its source.
-    private func sets(_ menu: ChatToolsMenu) -> [ToolSet] {
-        var sets = [
+    private func webSearch(_ menu: ChatToolsMenu) -> ToolSet {
+        ToolSet(
+            id: "web", name: String(localized: "Web Search"), symbol: "globe", kind: .builtIn(.webSearch),
+            tool: menu.webSearch)
+    }
+
+    /// The tools every reply is sent.
+    private static func always(_ menu: ChatToolsMenu) -> [ToolSet] {
+        [
             ToolSet(
-                id: "web", name: String(localized: "Web Search"), symbol: "globe", kind: .builtIn(.webSearch),
-                tool: menu.webSearch)
+                id: "meetings", name: String(localized: "Meetings & Chats"), symbol: SessionSymbol.meeting,
+                kind: .builtIn(.meetingTools), tool: menu.meetings),
+            ToolSet(
+                id: "todos", name: String(localized: "To-dos"), symbol: "checklist", kind: .builtIn(.todos),
+                tool: menu.todos),
+            ToolSet(
+                id: "memory", name: String(localized: "Memory"), symbol: "brain", kind: .memory, tool: menu.memory),
+            ToolSet(
+                id: "views", name: String(localized: "Charts & Tables"), symbol: "chart.bar",
+                kind: .builtIn(.resultViews), tool: menu.resultViews),
         ]
-        guard menu.takesTools else { return sets }
-        sets += [
+    }
+
+    /// The tools the model looks for when a question needs one.
+    private static func whenNeeded(_ menu: ChatToolsMenu) -> [ToolSet] {
+        [
             ToolSet(
-                id: "image", name: String(localized: "Image Generation"), symbol: "photo",
-                kind: .builtIn(.imageGeneration),
+                id: "settings", name: String(localized: "Settings"), symbol: "gearshape", kind: .builtIn(.settings),
+                tool: menu.settings),
+            ToolSet(
+                id: "image", name: String(localized: "Images"), symbol: "photo", kind: .builtIn(.imageGeneration),
                 tool: menu.imageGeneration,
                 unusable: menu.imageGeneration.source == nil ? String(localized: "Choose an image model") : nil,
                 fix: .defaultModels),
             ToolSet(
-                id: "audio", name: String(localized: "Audio Generation"), symbol: "waveform",
-                kind: .builtIn(.audioGeneration), tool: menu.audioGeneration),
-            ToolSet(
-                id: "views", name: String(localized: "Charts & Tables"), symbol: "chart.bar",
-                kind: .builtIn(.resultViews),
-                tool: menu.resultViews),
-            ToolSet(
-                id: "meetings", name: String(localized: "Meetings & Chats"), symbol: SessionSymbol.meeting,
-                kind: .builtIn(.meetingTools), tool: menu.meetings),
+                id: "audio", name: String(localized: "Audio"), symbol: "waveform", kind: .builtIn(.audioGeneration),
+                tool: menu.audioGeneration),
             ToolSet(
                 id: "notes", name: String(localized: "Apple Notes"), symbol: AppleApp.notes.symbol,
                 kind: .builtIn(.appleNotes), tool: menu.appleNotes),
@@ -77,13 +102,15 @@ struct ToolsMenu: View {
                 id: "calendar", name: String(localized: "Apple Calendar"), symbol: AppleApp.calendar.symbol,
                 kind: .builtIn(.appleCalendar), tool: menu.appleCalendar),
         ]
-        sets += menu.servers.map { server in
+    }
+
+    private func servers(_ menu: ChatToolsMenu) -> [ToolSet] {
+        menu.servers.map { server in
             ToolSet(
                 id: "mcp:" + server.name, name: server.name, symbol: ToolCallTitle.mcpSymbol, kind: .server(server),
                 on: server.tools.count { $0.on }, of: server.tools.count,
                 unusable: server.status == .connected ? nil : McpWords.status(server.status), fix: .mcp)
         }
-        return sets
     }
 
     /// One row: a switch, a submenu of switches tool by tool, or a link to its fix when it can't be used.
@@ -98,7 +125,11 @@ struct ToolsMenu: View {
             switch set.kind {
             case .builtIn(let kind):
                 Toggle(isOn: binding(set.isOn) { await composer.set(kind, on: $0) }) {
-                    MenuOption(set.name, detail: set.count, systemImage: set.symbol)
+                    MenuOption(set.name, systemImage: set.symbol)
+                }
+            case .memory:
+                Toggle(isOn: binding(set.isOn) { await composer.setMemory($0) }) {
+                    MenuOption(set.name, systemImage: set.symbol)
                 }
             case .server(let server):
                 Menu {
@@ -142,6 +173,7 @@ struct ToolsMenu: View {
 private struct ToolSet: Identifiable {
     enum Kind {
         case builtIn(ChatTool)
+        case memory
         case server(ChatToolsMenu.Server)
     }
 
@@ -179,9 +211,6 @@ private struct ToolSet: Identifiable {
     }
 
     var isOn: Bool { unusable == nil && on > 0 }
-
-    /// On first, then off, then those that can't be used.
-    var rank: Int { unusable != nil ? 2 : isOn ? 0 : 1 }
 
     /// "N tools", or "N of M tools" while only some are on.
     var count: String {

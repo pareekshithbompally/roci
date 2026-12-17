@@ -247,12 +247,14 @@ impl From<default_models::ReadAloud> for ReadAloud {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ChatTools {
     pub meeting_tools: bool,
+    pub todos: bool,
     pub image_generation: bool,
     pub audio_generation: bool,
     pub result_views: bool,
     pub web_search: bool,
     pub apple_notes: bool,
     pub apple_calendar: bool,
+    pub settings: bool,
     /// MCP tools switched off, by their tool key.
     pub disabled_mcp_tools: Vec<String>,
 }
@@ -261,12 +263,14 @@ impl From<default_models::ChatTools> for ChatTools {
     fn from(tools: default_models::ChatTools) -> Self {
         Self {
             meeting_tools: tools.meeting_tools,
+            todos: tools.todos,
             image_generation: tools.image_generation,
             audio_generation: tools.audio_generation,
             result_views: tools.result_views,
             web_search: tools.web_search,
             apple_notes: tools.apple_notes,
             apple_calendar: tools.apple_calendar,
+            settings: tools.settings,
             disabled_mcp_tools: tools.disabled_mcp_tools,
         }
     }
@@ -276,24 +280,28 @@ impl From<default_models::ChatTools> for ChatTools {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ChatTool {
     MeetingTools,
+    Todos,
     ImageGeneration,
     AudioGeneration,
     ResultViews,
     WebSearch,
     AppleNotes,
     AppleCalendar,
+    Settings,
 }
 
 impl From<ChatTool> for default_models::ChatTool {
     fn from(tool: ChatTool) -> Self {
         match tool {
             ChatTool::MeetingTools => Self::MeetingTools,
+            ChatTool::Todos => Self::Todos,
             ChatTool::ImageGeneration => Self::ImageGeneration,
             ChatTool::AudioGeneration => Self::AudioGeneration,
             ChatTool::ResultViews => Self::ResultViews,
             ChatTool::WebSearch => Self::WebSearch,
             ChatTool::AppleNotes => Self::AppleNotes,
             ChatTool::AppleCalendar => Self::AppleCalendar,
+            ChatTool::Settings => Self::Settings,
         }
     }
 }

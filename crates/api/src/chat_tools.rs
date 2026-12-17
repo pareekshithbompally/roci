@@ -6,7 +6,9 @@ use roci_ai::agent::r#loop::estimate_sent_tool_tokens;
 use roci_ai::mcp::{McpToolInfo, estimate_mcp_tool_tokens, make_mcp_tool_key};
 use roci_ai::providers::get_web_search_tools;
 use roci_ai::tools::show::ShowTool;
-use roci_ai::tools::{AgentTool, build_builtin_registry, estimate_tool_tokens};
+use roci_ai::tools::suggest_memory::SuggestMemoryTool;
+use roci_ai::tools::suggest_todo::SuggestTodoTool;
+use roci_ai::tools::{AgentTool, build_lookup_registry, estimate_tool_tokens};
 use roci_core::models::registry::images::read_image_choice;
 use roci_core::models::registry::profile::ModelProfile;
 use roci_core::models::registry::sources::ResolvedModel;
@@ -20,6 +22,8 @@ use crate::{ApiResult, Backend, McpServerStatus};
 /// The Tools menu's switches (every tool on until turned off).
 pub(crate) struct ToolChoices {
     pub(crate) meetings: bool,
+    pub(crate) todos: bool,
+    pub(crate) settings: bool,
     pub(crate) image: bool,
     pub(crate) audio: bool,
     pub(crate) views: bool,
@@ -34,6 +38,8 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
     let saved = read_default_models(settings).chat_tools;
     ToolChoices {
         meetings: saved.meeting_tools,
+        todos: saved.todos,
+        settings: saved.settings,
         image: saved.image_generation,
         audio: saved.audio_generation,
         views: saved.result_views,
@@ -92,6 +98,10 @@ pub struct ChatToolsMenu {
     pub audio_generation: BuiltInTool,
     pub result_views: BuiltInTool,
     pub meetings: BuiltInTool,
+    pub todos: BuiltInTool,
+    /// Its switch is Personalization's Memory.
+    pub memory: BuiltInTool,
+    pub settings: BuiltInTool,
     pub apple_notes: BuiltInTool,
     pub apple_calendar: BuiltInTool,
     pub servers: Vec<McpServerTools>,
@@ -119,11 +129,11 @@ impl Backend {
     /// What chat `chat_id`'s next reply runs with (a new chat's when none).
     pub(crate) async fn read_next_reply(&self, chat_id: Option<String>) -> ApiResult<NextReply> {
         let (settings, providers) = self.read_settings_and_providers().await?;
-        let locked = match chat_id {
+        let kept = match chat_id {
             Some(id) => self.get_chat(id).await?.model,
             None => None,
         };
-        let model = self.resolve_reply_model(locked.as_ref(), &settings, &providers).await?;
+        let model = self.resolve_reply_model(kept.as_ref(), &settings, &providers).await?;
         Ok(NextReply {
             settings,
             providers,
@@ -142,7 +152,7 @@ impl Backend {
         let takes_tools = next.takes_tools();
         let choices = read_tool_choices(settings);
 
-        let builtins = build_builtin_registry(&self.tool_data())?;
+        let builtins = build_lookup_registry(&self.tool_data())?;
         let meetings = BuiltInTool {
             on: choices.meetings,
             available: takes_tools,
@@ -153,6 +163,21 @@ impl Backend {
                 .iter()
                 .map(|t| count(estimate_tool_tokens(t.as_ref())))
                 .sum(),
+        };
+        let todos = BuiltInTool {
+            on: choices.todos,
+            available: takes_tools,
+            ..one_tool(&SuggestTodoTool::new(self.tool_data()))
+        };
+        let memory = BuiltInTool {
+            on: is_memory_on(settings),
+            available: takes_tools,
+            ..one_tool(&SuggestMemoryTool::new(self.tool_data()))
+        };
+        let roci_settings = BuiltInTool {
+            on: choices.settings,
+            available: takes_tools,
+            ..one_tool(&self.settings_tool())
         };
         let image_model = read_image_choice(settings).map(|(_, model)| model.to_owned());
         let image_generation = BuiltInTool {
@@ -236,6 +261,9 @@ impl Backend {
             audio_generation,
             result_views,
             meetings,
+            todos,
+            memory,
+            settings: roci_settings,
             apple_notes,
             apple_calendar,
             servers,

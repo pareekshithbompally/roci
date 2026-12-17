@@ -87,12 +87,14 @@ pub struct WordTimings {
 #[serde(default, rename_all = "camelCase")]
 pub struct ChatTools {
     pub meeting_tools: bool,
+    pub todos: bool,
     pub image_generation: bool,
     pub audio_generation: bool,
     pub result_views: bool,
     pub web_search: bool,
     pub apple_notes: bool,
     pub apple_calendar: bool,
+    pub settings: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
     pub disabled_mcp_tools: Vec<String>,
 }
@@ -101,12 +103,14 @@ impl Default for ChatTools {
     fn default() -> Self {
         ChatTools {
             meeting_tools: true,
+            todos: true,
             image_generation: true,
             audio_generation: true,
             result_views: true,
             web_search: true,
             apple_notes: true,
             apple_calendar: true,
+            settings: true,
             disabled_mcp_tools: Vec::new(),
         }
     }
@@ -116,12 +120,14 @@ impl Default for ChatTools {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChatTool {
     MeetingTools,
+    Todos,
     ImageGeneration,
     AudioGeneration,
     ResultViews,
     WebSearch,
     AppleNotes,
     AppleCalendar,
+    Settings,
 }
 
 impl ChatTool {
@@ -129,12 +135,14 @@ impl ChatTool {
     const fn stored_field(self) -> &'static str {
         match self {
             ChatTool::MeetingTools => "meetingTools",
+            ChatTool::Todos => "todos",
             ChatTool::ImageGeneration => "imageGeneration",
             ChatTool::AudioGeneration => "audioGeneration",
             ChatTool::ResultViews => "resultViews",
             ChatTool::WebSearch => "webSearch",
             ChatTool::AppleNotes => "appleNotes",
             ChatTool::AppleCalendar => "appleCalendar",
+            ChatTool::Settings => "settings",
         }
     }
 }

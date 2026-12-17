@@ -57,6 +57,8 @@ public final class ChatViewModel {
     public private(set) var modelChoices = ModelChoices(groups: [])
     /// The chat model setting: what a new chat runs on.
     private var defaultModel: String?
+    /// The choices were read, so a model missing from them is gone.
+    private var hasReadModels = false
     /// The question sent last from this view: the conversation puts it at the top once, its reply writing below.
     public private(set) var sentQuestion: String?
     /// The model this chat keeps, from Rust (`Chat.model`); nil until a reply has gone through.
@@ -140,11 +142,35 @@ public final class ChatViewModel {
         self.meetingId = meetingId
         // A saved chat is loading from its first frame: it never shows as the landing page.
         isLoading = sessionId != nil
-        if let models { (modelChoices, defaultModel) = (models.choices, models.defaultModel) }
+        if let models { (modelChoices, defaultModel, hasReadModels) = (models.choices, models.defaultModel, true) }
     }
 
-    /// The chat has answered: it keeps its model.
-    public var isModelLocked: Bool { chatModel != nil }
+    /// The provider an answered chat stays with, and the menu's words for it: what a chat holds is written for its
+    /// provider, so another's model takes a new chat. Nil: any model.
+    public var onlyProvider: (provider: String, reason: String)? {
+        guard let chatModel else { return nil }
+        guard let group = chatProvider else {
+            return (
+                chatModel.provider,
+                hasReadModels
+                    ? String(localized: "This chat’s provider was removed. Start a new chat to use another.") : ""
+            )
+        }
+        return (chatModel.provider, String(localized: "This chat stays with \(group.title)"))
+    }
+
+    /// The chat's provider, while it has a model ready.
+    private var chatProvider: ModelChoiceGroup? {
+        modelChoices.groups.first { $0.provider == chatModel?.provider && !$0.choices.isEmpty }
+    }
+
+    /// What the model button says: its model; with none, what to do about it.
+    public var modelTitle: String {
+        if let selectedChoice { return selectedChoice.label }
+        guard let chatModel else { return String(localized: "Choose a Model") }
+        guard hasReadModels else { return chatModel.model }
+        return chatProvider == nil ? String(localized: "No Model") : String(localized: "Choose a Model")
+    }
 
     public var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isStreaming
@@ -738,15 +764,26 @@ public final class ChatViewModel {
     // MARK: Models
 
     public func loadModels() async {
-        modelChoices = (try? await client.listModelChoices(.chat)) ?? modelChoices
+        if let read = try? await client.listModelChoices(.chat) { (modelChoices, hasReadModels) = (read, true) }
         defaultModel = (try? await client.getDefaultModels()).map(\.chatModel).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Picks the chat model (the default for new chats).
+    /// Picks the model: this chat's once it has answered (its provider's only), else the one new chats start with.
     public func choose(model: ModelChoice) async {
-        guard !isModelLocked, model.ready else { return }
-        defaultModel = model.value
-        try? await client.updateDefaultModels(.setChatModel(model.value))
+        guard model.ready else { return }
+        if let chatModel, let sessionId {
+            guard model.provider == chatModel.provider else { return }
+            self.chatModel = ModelRef(provider: model.provider, model: model.modelId)
+            do {
+                try await client.setChatModel(id: sessionId, model: model.value)
+            } catch {
+                self.chatModel = chatModel
+                failure = error as? ClientError
+            }
+        } else {
+            defaultModel = model.value
+            try? await client.updateDefaultModels(.setChatModel(model.value))
+        }
         await composer.load(chatId: sessionId)
     }
 
@@ -756,8 +793,8 @@ public final class ChatViewModel {
         await choose(model: choice)
     }
 
-    /// The model the next reply runs on: the chat's own once it has answered, else the chat model setting. Nil when
-    /// that model is no longer offered (the chat's model was removed): the next reply says so.
+    /// The model the next reply runs on: the chat's own once it has answered, else the chat model setting. Nil when that
+    /// model, or its provider, is gone.
     public var selectedChoice: ModelChoice? {
         let choices = modelChoices.groups.flatMap(\.choices)
         if let chatModel {
@@ -769,11 +806,11 @@ public final class ChatViewModel {
     /// The model menu's selection.
     public var selectedModel: String? { selectedChoice?.value }
 
-    /// The logo and name of the model the next reply runs on, as the menu shows it; a chat's model no longer offered
-    /// keeps its name. Nil while nothing is chosen.
+    /// The logo and name of the model the next reply runs on, as the menu shows it; nil when there is none.
     public var selectedIdentity: ModelIdentity? {
-        if let chatModel { return identity(provider: chatModel.provider, model: chatModel.model) }
-        return selectedChoice.map(identity(of:))
+        if let selectedChoice { return identity(of: selectedChoice) }
+        guard let chatModel, !hasReadModels else { return nil }
+        return identity(provider: chatModel.provider, model: chatModel.model)
     }
 
     /// The logo and name of the model that wrote `turn`, as the model menu shows them: "Provider · Model", one name
@@ -849,18 +886,80 @@ public final class ChatViewModel {
 
     // MARK: Approvals
 
+    /// A change the latest reply proposed and nobody has answered: asked above the composer, then shown in the reply.
+    public struct WaitingProposal: Identifiable {
+        public let turn: ChatTurn
+        public let callId: String
+        public let proposal: Proposal
+        /// Its place in `proposalAnswers`.
+        public let id: String
+    }
+
+    public var waitingProposals: [WaitingProposal] {
+        guard let turn = turns.last, !turn.isUser else { return [] }
+        let parts = turn.isStreaming ? live?.parts ?? turn.parts : turn.parts
+        return parts.compactMap { part in
+            guard case .tool(let call) = part, let proposal = call.output?.meta?.proposal,
+                isWaiting(proposal, callId: call.id, of: turn)
+            else { return nil }
+            return WaitingProposal(
+                turn: turn, callId: call.id, proposal: proposal, id: Self.stepKey(turn: turn.id, step: call.id))
+        }
+    }
+
+    /// Whether the composer is asking about this proposal, so the reply leaves it there.
+    func isAskedAtComposer(_ proposal: Proposal, callId: String, of turn: ChatTurn) -> Bool {
+        turn.id == turns.last?.id && isWaiting(proposal, callId: callId, of: turn)
+    }
+
+    private func isWaiting(_ proposal: Proposal, callId: String, of turn: ChatTurn) -> Bool {
+        if case .settled = proposalAnswers[Self.stepKey(turn: turn.id, step: callId)] { return false }
+        return proposal.decision == .proposed
+    }
+
     /// Saves or declines what call `callId` of a reply proposed; its card says how it went, and can be tried again.
-    public func answer(_ callId: String, of turn: ChatTurn, approved: Bool, editedText: String? = nil) async {
+    public func answer(
+        _ callId: String, of turn: ChatTurn, approved: Bool, edits: ProposalEdits = ProposalEdits()
+    ) async {
+        await settle(callId, of: turn) { client, messageId in
+            try await client.answerProposal(messageId: messageId, callId: callId, approved: approved, edits: edits)
+        }
+    }
+
+    /// Puts back the settings call `callId` changed.
+    public func undo(_ callId: String, of turn: ChatTurn) async {
+        await settle(callId, of: turn) { client, messageId in
+            try await client.undoProposal(messageId: messageId, callId: callId)
+        }
+    }
+
+    private func settle(
+        _ callId: String, of turn: ChatTurn,
+        _ save: @Sendable (any BackendClient, String) async throws -> Proposal
+    ) async {
         guard let messageId = turn.messageId else { return }
         let key = Self.stepKey(turn: turn.id, step: callId)
+        let before = proposalAnswers[key]
         proposalAnswers[key] = .saving
         do {
-            proposalAnswers[key] = .settled(
-                try await client.answerProposal(
-                    messageId: messageId, callId: callId, approved: approved, editedText: editedText))
+            let settled = try await save(client, messageId)
+            proposalAnswers[key] = .settled(settled)
+            // What it changed may be what this composer shows: the model, the tools.
+            if settled.kind == .settings { await loadModels(); await composer.load(chatId: sessionId) }
         } catch {
-            proposalAnswers[key] = .failed
+            let reason = (error as? ClientError)?.detail
+            if case .settled = before {
+                proposalAnswers[key] = before
+                failure = error as? ClientError
+            } else {
+                proposalAnswers[key] = .failed(reason)
+            }
         }
+    }
+
+    /// Shows what went wrong beside the composer (a speech model's download).
+    func show(failure sentence: String) {
+        failure = ClientError(code: .internal, detail: sentence)
     }
 
     public func answer(_ request: McpApprovalRequest, decision: McpDecision) async {
@@ -907,5 +1006,12 @@ public struct ModelIdentity: Hashable, Sendable {
 public enum ProposalAnswer: Hashable, Sendable {
     case saving
     case settled(Proposal)
-    case failed
+    /// Why, when the backend said.
+    case failed(String?)
+
+    /// What its card says when it failed.
+    var failure: String? {
+        guard case .failed(let reason) = self else { return nil }
+        return reason ?? String(localized: "Couldn’t save it. Nothing was changed.")
+    }
 }

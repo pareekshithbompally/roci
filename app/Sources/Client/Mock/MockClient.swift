@@ -235,17 +235,31 @@ public final class MockClient: BackendClient {
     }
 
     public func answerProposal(
-        messageId: String, callId: String, approved: Bool, editedText: String?
+        messageId: String, callId: String, approved: Bool, edits: ProposalEdits
     ) async throws -> Proposal {
         try enter()
-        let calls = store.withLock { $0.chatMessages.values.joined().first { $0.id == messageId }?.parts ?? [] }
-        let proposed = calls.lazy.compactMap { part -> Proposal? in
+        var proposal = try findProposal(messageId: messageId, callId: callId)
+        proposal.decision = approved ? .committed : .declined
+        guard approved else { return proposal }
+        if let text = edits.text { proposal.text = text }
+        for place in edits.leftOut { proposal.settings[place].leftOut = true }
+        return proposal
+    }
+
+    public func undoProposal(messageId: String, callId: String) async throws -> Proposal {
+        try enter()
+        var proposal = try findProposal(messageId: messageId, callId: callId)
+        proposal.decision = .undone
+        return proposal
+    }
+
+    private func findProposal(messageId: String, callId: String) throws -> Proposal {
+        let parts = store.withLock { $0.chatMessages.values.joined().first { $0.id == messageId }?.parts ?? [] }
+        let proposed = parts.lazy.compactMap { part -> Proposal? in
             if case .tool(let call) = part, call.id == callId { call.output?.meta?.proposal } else { nil }
         }.first
-        guard var proposal = proposed else { throw ClientError(code: .internal, detail: "nothing was proposed") }
-        proposal.decision = approved ? .committed : .declined
-        if approved, let editedText { proposal.text = editedText }
-        return proposal
+        guard let proposed else { throw ClientError(code: .internal, detail: "nothing was proposed") }
+        return proposed
     }
 
     // MARK: Sessions
@@ -319,14 +333,23 @@ public final class MockClient: BackendClient {
     public func getChat(id: String) async throws -> Chat {
         try enter()
         guard var chat = store.withLock({ $0.chats[id] }) else { throw notFound("chat") }
-        // The backend's rule: the model of the first reply that didn't fail.
+        // The backend's rule: the model picked for it, else that of the first reply that didn't fail.
         chat.model =
-            (store.withLock { $0.chatMessages[id] } ?? []).lazy.compactMap { message -> ModelRef? in
+            chat.model
+            ?? (store.withLock { $0.chatMessages[id] } ?? []).lazy.compactMap { message -> ModelRef? in
                 guard !message.isUser, message.error == nil, let provider = message.provider, let model = message.model
                 else { return nil }
                 return ModelRef(provider: provider, model: model)
             }.first
         return chat
+    }
+
+    public func setChatModel(id: String, model: String) async throws {
+        try enter()
+        store.withLock { state in
+            let choice = state.modelChoices[.chat]?.groups.flatMap(\.choices).first { $0.value == model }
+            state.chats[id]?.model = choice.map { ModelRef(provider: $0.provider, model: $0.modelId) }
+        }
     }
 
     /// The backend's paging: up to `limit` messages before `beforeSeq` (the latest when nil), oldest first.

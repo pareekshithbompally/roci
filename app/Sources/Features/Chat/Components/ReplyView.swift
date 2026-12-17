@@ -22,7 +22,11 @@ struct ReplyView: View {
     let isOpen: (String) -> Binding<Bool>
     /// What became of a proposal answered here, by its call's id.
     let proposalAnswer: (String) -> ProposalAnswer?
-    let onAnswer: (_ callId: String, _ approved: Bool, _ editedText: String?) -> Void
+    /// A proposal the composer is asking about: it shows here once answered.
+    let isAskedAtComposer: (_ proposal: Proposal, _ callId: String) -> Bool
+    let onAnswer: (_ callId: String, _ approved: Bool, _ edits: ProposalEdits) -> Void
+    let onUndo: (_ callId: String) -> Void
+    let openSettings: (SettingsPane) -> Void
     let onReadAloud: () -> Void
     let onSuggestion: (String) -> Void
     /// Continues a reply that stopped at a limit: the chat's last reply only, nil on earlier ones.
@@ -52,7 +56,11 @@ struct ReplyView: View {
                 case .apple(let result, _):
                     AppleResultCard(result: result, onAsk: onSuggestion)
                 case .proposal(let proposal, let callId, _):
-                    ProposalCard(proposal: proposal, answer: proposalAnswer(callId)) { onAnswer(callId, $0, $1) }
+                    if !isAskedAtComposer(proposal, callId) {
+                        ProposalCard(
+                            proposal: proposal, answer: proposalAnswer(callId), openSettings: openSettings,
+                            onAnswer: { onAnswer(callId, $0, $1) }, onUndo: { onUndo(callId) })
+                    }
                 case .media(let files, _):
                     ForEach(files, id: \.path) { ReplyMedia(media: $0, url: fileURL($0.path)) }
                 }

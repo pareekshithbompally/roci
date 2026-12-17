@@ -117,16 +117,21 @@ impl Backend {
 
     // ── Proposals ──
 
-    /// The user's answer to what call `call_id` of reply `message_id` proposed, with any text they edited; returns it as it now is.
+    /// The user's answer to what call `call_id` of reply `message_id` proposed, with what they changed on its card; returns it as it now is.
     pub async fn answer_proposal(
         &self,
         message_id: String,
         call_id: String,
         approved: bool,
-        edited_text: Option<String>,
+        edits: ProposalEdits,
     ) -> Result<ProposedWrite, ApiError> {
-        let answer = self.inner.answer_proposal(message_id, call_id, approved, edited_text);
+        let answer = self.inner.answer_proposal(message_id, call_id, approved, edits.into());
         Ok(answer.await?.into())
+    }
+
+    /// Puts back the settings that call `call_id` of reply `message_id` changed; returns it as it now is.
+    pub async fn undo_proposal(&self, message_id: String, call_id: String) -> Result<ProposedWrite, ApiError> {
+        Ok(self.inner.undo_proposal(message_id, call_id).await?.into())
     }
 
     // ── Chat ──
@@ -993,6 +998,11 @@ impl Backend {
     /// A chat's header (its row, its model), without its messages.
     pub async fn get_chat(&self, id: String) -> Result<ChatThread, ApiError> {
         Ok(self.inner.get_chat(id).await?.into())
+    }
+
+    /// Picks the model chat `id` goes on with: any of its provider's (`provider::model`).
+    pub async fn set_chat_model(&self, id: String, model: String) -> Result<(), ApiError> {
+        Ok(self.inner.set_chat_model(id, model).await?)
     }
 
     /// Up to `limit` of a chat's messages before `before_seq` (the latest when None), oldest first.

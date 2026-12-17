@@ -16,8 +16,25 @@ extension Proposal {
             meetingTitle: value.meetingTitle,
             aboutName: value.aboutName,
             aboutKind: value.aboutKind,
-            event: value.event.map(EventDraft.init)
+            event: value.event.map(EventDraft.init),
+            settings: value.settings.map(SettingChange.init),
+            problem: value.problem
         )
+    }
+}
+
+extension SettingChange {
+    init(_ value: Bindings.SettingChange) {
+        self.init(
+            section: value.section, label: value.label, before: value.before, after: value.after, runs: value.runs,
+            needs: value.needs.map { NeededKey(name: $0.name, held: $0.held) }, canUndo: value.canUndo,
+            leftOut: value.leftOut)
+    }
+}
+
+extension ProposalEdits {
+    var bindings: Bindings.ProposalEdits {
+        .init(text: text, leftOut: leftOut.sorted().map(UInt32.init), keys: keys)
     }
 }
 
@@ -38,6 +55,7 @@ extension Proposal.Kind {
         case .todo: self = .todo
         case .memory: self = .memory
         case .event: self = .event
+        case .settings: self = .settings
         }
     }
 }
@@ -48,6 +66,7 @@ extension Proposal.Decision {
         case .proposed: self = .proposed
         case .committed: self = .committed
         case .declined: self = .declined
+        case .undone: self = .undone
         }
     }
 }

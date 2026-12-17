@@ -68,6 +68,9 @@ struct ChatComposer: View {
                     voice?.pillGone()
                 }
             }
+            .onChange(of: voice?.speech.saving.failure) { _, failure in
+                if let failure { model.show(failure: failure) }
+            }
             .onChange(of: focused) { _, now in
                 if now, voiceUp { focused = false }
             }
@@ -115,12 +118,8 @@ struct ChatComposer: View {
                 if let usage = model.composer.usage, usage.level != .normal {
                     ContextRing(usage: usage, toolTokens: model.composer.tools?.tokensEachMessage)
                 }
-                if let dictate {
-                    Button(VoiceCopy.voice, systemImage: "mic", action: dictate)
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.chip)
-                        .help(VoiceCopy.voice)
-                        .accessibilityIdentifier("chat.voice")
+                if let voice, !model.isStreaming {
+                    MicButton(voice: voice, openSettings: openSettings) { Task { await voice.start(into: model) } }
                 }
                 trailing
             }
@@ -265,12 +264,6 @@ struct ChatComposer: View {
             importMeeting: regular ? { openPicker(.importMeeting(transcript: $0)) } : nil,
             record: regular ? (recorder.meetingId != nil, onRecord) : nil,
             tools: ToolsMenu(composer: model.composer, openSettings: openSettings))
-    }
-
-    /// Starts dictation into this chat; nil where the window offers none or while a reply streams.
-    private var dictate: (() -> Void)? {
-        guard let voice, !model.isStreaming else { return nil }
-        return { Task { await voice.start(into: model) } }
     }
 
     /// One round button: Stop while a reply streams, else Send, greyed until there is something to send.

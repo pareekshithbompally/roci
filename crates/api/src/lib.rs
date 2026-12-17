@@ -37,6 +37,7 @@ mod search;
 mod secrets;
 mod sessions;
 mod settings;
+mod settings_catalog;
 mod storage;
 mod tool_activity;
 mod transcription;
@@ -95,6 +96,7 @@ pub use personalization::{
     LanguageView, LanguagesUse, PersonalizationChange, PersonalizationProblem, PersonalizationView, SpeechModelView,
     TemplateView, TuningChange, TuningModelView,
 };
+pub use proposals::ProposalEdits;
 pub use providers::{
     AddServerOutcome, EngineSettingsView, ProviderModel, ProviderScan, ProviderSetting, ProviderSettings,
     ServerAppOption,
@@ -229,6 +231,7 @@ pub(crate) struct Inner {
     /// Held from reading a chat's saved messages to saving them changed, so no change is lost to another.
     pub(crate) chat_writes: tokio::sync::Mutex<()>,
     pub(crate) declined_memories: Arc<proposals::DeclinedMemories>,
+    pub(crate) pasted_keys: proposals::PastedKeys,
     pub(crate) todo_reminders: Arc<meetings::TodoReminders>,
     pub(crate) mcp: mcp::McpParts,
     /// Imported meetings waiting for and running their pipeline (Settings › General › Imports).
@@ -398,6 +401,7 @@ impl Backend {
                 last_probe: Mutex::default(),
                 chat_writes: tokio::sync::Mutex::default(),
                 declined_memories: Arc::default(),
+                pasted_keys: proposals::PastedKeys::default(),
                 todo_reminders,
                 mcp,
                 imports,

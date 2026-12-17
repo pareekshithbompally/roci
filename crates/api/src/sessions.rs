@@ -2,13 +2,14 @@
 
 use roci_core::library::assets;
 use roci_core::meetings::records::MeetingRow;
+use roci_core::models::registry::keys::{make_model_key, parse_model_key};
 use roci_core::sessions::chats::{self, ChatsUpsertInput};
 use roci_core::sessions::items::{self, ChatIndexRow, Item, ItemCounts, ItemCursor, ItemFilter, ItemKind};
 use roci_core::sessions::{self, SessionId};
 use serde::Serialize;
 
-use crate::chat_parts::{ChatMessagePage, ChatThread, fixes_model_of};
-use crate::{ApiResult, Backend};
+use crate::chat_parts::{ChatMessagePage, ChatThread, read_answering_model};
+use crate::{ApiError, ApiResult, Backend};
 
 /// One sidebar row: a meeting or a chat (the other is None), name, time and status only.
 #[derive(Debug, Serialize)]
@@ -68,16 +69,50 @@ impl Backend {
         Ok(self.store().read_blocking(items::count_items).await?)
     }
 
-    /// A chat's header (its row, its model), without its messages.
+    /// A chat's header, without its messages. Its model, which the next reply runs on, is the one picked for it, else
+    /// that of its first reply that didn't fail; None: not answered yet, so the chat model setting.
     pub async fn get_chat(&self, id: String) -> ApiResult<ChatThread> {
         let id = SessionId(id);
         Ok(self
             .store()
             .read_blocking(move |conn| {
-                let model = chats::find_chat_reply(conn, &id, fixes_model_of)?;
-                Ok(ChatThread::new(chats::get_chat_row(conn, &id)?, model))
+                let row = chats::get_chat_row(conn, &id)?;
+                let model = match row.model.as_deref().and_then(parse_model_key) {
+                    Some(picked) => Some(picked),
+                    None => chats::find_chat_reply(conn, &id, read_answering_model)?,
+                };
+                Ok(ChatThread::new(row, model))
             })
             .await?)
+    }
+
+    /// Picks the model chat `id` goes on with: any its provider offers. What a chat holds was written for its provider,
+    /// so another provider's needs a new chat.
+    pub async fn set_chat_model(&self, id: String, model: String) -> ApiResult<()> {
+        let _writing = self.inner.chat_writes.lock().await;
+        let Some(now) = self.get_chat(id.clone()).await?.model else {
+            return Err(ApiError::new(
+                "invalid_input",
+                "a chat not answered yet uses the chat model setting",
+            ));
+        };
+        let picked = parse_model_key(&model).filter(|picked| picked.provider == now.provider);
+        let (settings, providers) = self.read_settings_and_providers().await?;
+        let Some(picked) = picked else {
+            return Err(ApiError::new("invalid_input", "a chat stays with its provider"));
+        };
+        if self
+            .resolve_reply_model(Some(&picked), &settings, &providers)
+            .await?
+            .is_none()
+        {
+            return Err(ApiError::new("setup_required", "that model isn't available now"));
+        }
+        let id = SessionId(id);
+        self.store()
+            .write_blocking(move |conn| chats::set_chat_model(conn, &id, &make_model_key(&picked)))
+            .await?;
+        Ok(())
     }
 
     /// Up to `limit` of a chat's messages before `before_seq` (the latest when None), oldest first, as the chat shows them.

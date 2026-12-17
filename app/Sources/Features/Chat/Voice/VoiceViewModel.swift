@@ -30,6 +30,9 @@ public final class VoiceViewModel {
     }
 
     public let client: any BackendClient
+    /// The speech models the mic's right click offers: the one setting, and the downloads it can start.
+    public let speech: DefaultModelsViewModel
+    public let onDevice: OnDeviceViewModel
     private let system: any SystemServices
     /// Pastes into other apps; nil where there are none (previews, tests of the composer).
     private let inserter: (any TextInserter)?
@@ -96,7 +99,16 @@ public final class VoiceViewModel {
     public init(client: any BackendClient, system: any SystemServices, inserter: (any TextInserter)? = nil) {
         self.client = client
         self.system = system
+        speech = DefaultModelsViewModel(client: client, system: system)
+        onDevice = OnDeviceViewModel(client: client, system: system)
         self.inserter = inserter
+    }
+
+    /// Reads what the mic's right click offers, as it stands now.
+    public func loadSpeechModels() async {
+        async let speech: Void = speech.loadSpeech()
+        async let onDevice: Void = onDevice.load()
+        _ = await (speech, onDevice)
     }
 
     /// Capture is under way (the pill isn't just holding its ending).

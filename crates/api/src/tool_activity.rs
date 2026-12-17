@@ -5,6 +5,7 @@ use roci_ai::tools::apple_calendar::APPLE_CALENDAR_TOOL;
 use roci_ai::tools::apple_notes::APPLE_NOTES_TOOL;
 use roci_ai::tools::find::FIND_TOOL;
 use roci_ai::tools::read::READ_TOOL;
+use roci_ai::tools::roci_settings::ROCI_SETTINGS_TOOL;
 use roci_ai::tools::show::SHOW_TOOL;
 use roci_ai::tools::suggest_memory::SUGGEST_MEMORY_TOOL;
 use roci_ai::tools::suggest_todo::SUGGEST_TODO_TOOL;
@@ -15,13 +16,14 @@ use serde_json::Value;
 const WEB_SEARCH_TOOLS: [&str; 4] = ["webSearch", "web_search", "googleSearch", "browserSearch"];
 
 /// The argument that says which way a built-in tool went, by tool.
-const MODE_ARGUMENTS: [(&str, &str); 6] = [
+const MODE_ARGUMENTS: [(&str, &str); 7] = [
     (FIND_TOOL, "in"),
     (SUGGEST_TODO_TOOL, "action"),
     (SUGGEST_MEMORY_TOOL, "action"),
     (SHOW_TOOL, "kind"),
     (APPLE_NOTES_TOOL, "action"),
     (APPLE_CALENDAR_TOOL, "action"),
+    (ROCI_SETTINGS_TOOL, "action"),
 ];
 
 /// What a call did (`key`, such as `find.meetings`, `read.document`, `web_search` or `mcp`) and what it worked on.

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_ai::tools as ai_tools;
+use roci_ai::tools::roci_settings;
 use roci_ai::tools::suggest_memory::MemoryAction;
 use roci_ai::tools::suggest_todo::TodoAction;
 use roci_core::events as core_events;
@@ -272,6 +273,7 @@ pub enum ProposalKind {
     Todo,
     Memory,
     Event,
+    Settings,
 }
 
 /// What a proposal does to it: delete is a to-do's, forget a memory's.
@@ -290,6 +292,8 @@ pub enum Decision {
     Proposed,
     Committed,
     Declined,
+    /// Saved, then put back by the user.
+    Undone,
 }
 
 impl From<ai_tools::Decision> for Decision {
@@ -298,6 +302,73 @@ impl From<ai_tools::Decision> for Decision {
             ai_tools::Decision::Proposed => Self::Proposed,
             ai_tools::Decision::Committed => Self::Committed,
             ai_tools::Decision::Declined => Self::Declined,
+            ai_tools::Decision::Undone => Self::Undone,
+        }
+    }
+}
+
+/// A key an MCP server needs, by name.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NeededKey {
+    pub name: String,
+    /// The user's message had it, or it is saved already: nothing to type.
+    pub held: bool,
+}
+
+/// One settings change on a proposal's card.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SettingChange {
+    /// The section it is in (`personalization`, `mcp_servers`, …).
+    pub section: String,
+    pub label: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    /// What an MCP server runs or connects to, in full.
+    pub runs: Option<String>,
+    pub needs: Vec<NeededKey>,
+    pub can_undo: bool,
+    pub left_out: bool,
+}
+
+impl From<roci_settings::SettingChange> for SettingChange {
+    fn from(change: roci_settings::SettingChange) -> Self {
+        Self {
+            section: change.section,
+            label: change.label,
+            before: change.before,
+            after: change.after,
+            runs: change.runs,
+            needs: change
+                .needs
+                .into_iter()
+                .map(|key| NeededKey {
+                    name: key.name,
+                    held: key.held,
+                })
+                .collect(),
+            can_undo: change.undo.is_some(),
+            left_out: change.left_out,
+        }
+    }
+}
+
+/// What the user changed on a proposal's card before approving it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ProposalEdits {
+    /// The words they gave it.
+    pub text: Option<String>,
+    /// The settings changes they left out, by place.
+    pub left_out: Vec<u32>,
+    /// The keys they typed for an MCP server, by name.
+    pub keys: HashMap<String, String>,
+}
+
+impl From<ProposalEdits> for roci_api::ProposalEdits {
+    fn from(edits: ProposalEdits) -> Self {
+        Self {
+            text: edits.text,
+            left_out: edits.left_out,
+            keys: edits.keys,
         }
     }
 }
@@ -322,6 +393,10 @@ pub struct ProposedWrite {
     pub about_kind: Option<String>,
     /// The calendar event as it will be (its title is `text`).
     pub event: Option<EventDraft>,
+    /// The settings it changes.
+    pub settings: Vec<SettingChange>,
+    /// What couldn't be applied once approved.
+    pub problem: Option<String>,
 }
 
 impl ProposedWrite {
@@ -341,6 +416,8 @@ impl ProposedWrite {
             about_name: None,
             about_kind: None,
             event: None,
+            settings: Vec::new(),
+            problem: None,
         }
     }
 }
@@ -393,6 +470,11 @@ impl From<ai_tools::ProposedWrite> for ProposedWrite {
                     ..Self::new(ProposalKind::Event, action, decision, draft.title)
                 }
             }
+            ai_tools::Proposal::Settings(change) => Self {
+                settings: convert_all(change.changes),
+                problem: change.problem,
+                ..Self::new(ProposalKind::Settings, ProposalAction::Update, decision, String::new())
+            },
         }
     }
 }

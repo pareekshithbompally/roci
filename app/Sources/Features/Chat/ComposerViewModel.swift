@@ -43,6 +43,12 @@ public final class ComposerViewModel {
         await load(chatId: chatId)
     }
 
+    /// Memory's tool follows Personalization's Memory switch.
+    public func setMemory(_ on: Bool) async {
+        _ = try? await client.updatePersonalization(.setMemoryEnabled(on))
+        await load(chatId: chatId)
+    }
+
     /// MCP tools on or off together: one tool, or every tool of a server.
     public func setMcpTools(_ keys: [String], on: Bool) async {
         try? await client.updateDefaultModels(.setMcpTools(keys: keys, on: on))

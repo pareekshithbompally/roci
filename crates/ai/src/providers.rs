@@ -116,25 +116,25 @@ pub fn keyed_selection(value: &str, providers: &[ModelProvider]) -> String {
         )
 }
 
-/// The model a chat runs on, resolved against every model source: the one it is locked to, else the chat model setting
+/// The model a chat runs on, resolved against every model source: the one it keeps, else the chat model setting
 /// (a chat not yet answered). `local` is the curated models' state (`Models::list_models`).
 pub fn resolve_chat_model(
     settings: &SettingValues,
     providers: &[ModelProvider],
-    locked: Option<&ModelRef>,
+    kept: Option<&ModelRef>,
     local: &[ModelStatus],
 ) -> Option<ResolvedModel> {
     let sources = list_model_sources(providers, settings, local);
-    let Some(locked) = locked else {
+    let Some(kept) = kept else {
         return resolve_model(get_setting_text(settings, SettingKey::ChatModel), &sources);
     };
-    // The locked model as its provider still lists it: a model removed since is gone, so the chat says so.
+    // The kept model as its provider still lists it: a model removed since is gone, so the chat says so.
     let listed = sources
         .iter()
-        .find(|p| p.provider == locked.provider)
-        .is_some_and(|p| p.models.iter().any(|m| m.id == locked.model));
+        .find(|p| p.provider == kept.provider)
+        .is_some_and(|p| p.models.iter().any(|m| m.id == kept.model));
     if listed {
-        resolve_provider_model(&locked.provider, &locked.model, &sources)
+        resolve_provider_model(&kept.provider, &kept.model, &sources)
     } else {
         None
     }

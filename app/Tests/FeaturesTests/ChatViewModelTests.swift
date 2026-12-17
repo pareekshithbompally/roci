@@ -25,7 +25,7 @@ import UI
         #expect(model.turns.map(\.isUser) == [true, false])
         #expect(model.turns.last?.text == "You said: hello")
         #expect(model.draft.isEmpty)
-        #expect(model.isModelLocked)
+        #expect(model.onlyProvider != nil)
         model.stop()
     }
 
@@ -286,13 +286,15 @@ import UI
         await model.start()
         let turn = try #require(model.turns.first)
         #expect(turn.segments(showingTools: false).map(\.id) == ["proposal-0", "text-1"])
-        await model.answer("c1", of: turn, approved: true, editedText: "Ship it")
+        await model.answer("c1", of: turn, approved: true, edits: ProposalEdits(text: "Ship it"))
         let kept = Proposal(kind: .todo, action: .create, decision: .committed, text: "Ship it")
         #expect(model.proposalAnswers[ChatViewModel.stepKey(turn: turn.id, step: "c1")] == .settled(kept))
         model.stop()
     }
 
-    @Test func aChatKeepsTheModelItAnsweredWith() async {
+    /// Once it has answered, a chat switches within its provider only, and keeps what was picked; with its model gone it
+    /// names none, and with its provider gone it says so.
+    @Test func aChatSwitchesModelsWithinItsProviderOnly() async throws {
         let client = MockClient.demo()
         let model = ChatViewModel(client: client)
         await model.start()
@@ -300,7 +302,8 @@ import UI
         await model.choose(value: "openai:o4-mini")
         #expect(client.state.defaultModels.chatModel == "openai:o4-mini")
         await send("hi", on: model)
-        #expect(model.isModelLocked)
+        #expect(model.onlyProvider?.provider == "openai")
+
         // Another chat changes the default; this one, reopened, still shows and keeps its own.
         client.update { $0.defaultModels.chatModel = "anthropic:claude-haiku-4-5" }
         let reopened = ChatViewModel(client: client, sessionId: model.sessionId)
@@ -308,8 +311,65 @@ import UI
         #expect(reopened.selectedModel == "openai:o4-mini")
         await reopened.choose(value: "anthropic:claude-sonnet-4-5")
         #expect(reopened.selectedModel == "openai:o4-mini")
+        await reopened.choose(value: "openai:gpt-4.1-mini")
+        #expect(reopened.selectedModel == "openai:gpt-4.1-mini")
+        #expect(client.state.defaultModels.chatModel == "anthropic:claude-haiku-4-5")
+        await model.prepare()
+        #expect(model.selectedModel == "openai:gpt-4.1-mini")
+
+        // The model is removed, then its provider.
+        client.update { state in
+            for index in state.modelChoices[.chat]!.groups.indices {
+                state.modelChoices[.chat]!.groups[index].choices.removeAll { $0.value == "openai:gpt-4.1-mini" }
+            }
+        }
+        await model.prepare()
+        #expect(model.selectedIdentity == nil)
+        #expect(model.modelTitle == "Choose a Model")
+        client.update { $0.modelChoices[.chat]!.groups.removeAll { $0.provider == "openai" } }
+        await model.prepare()
+        #expect(model.selectedIdentity == nil)
+        #expect(model.modelTitle == "No Model")
         model.stop()
         reopened.stop()
+    }
+
+    /// What the latest reply proposes is asked at the composer; answered, it is the reply's, where settings can be undone.
+    @Test func settingsAreAskedAtTheComposerThenShownInTheReply() async throws {
+        let client = MockClient.demo()
+        let proposal = Proposal(
+            kind: .settings, action: .update, text: "",
+            settings: [
+                SettingChange(section: "personalization", label: "Reply Tone", before: "Default", after: "Friendly"),
+                SettingChange(section: "personalization", label: "Memory", before: "On", after: "Off"),
+            ])
+        let call = ToolCall(
+            id: "c1", name: "roci_settings", state: .done,
+            output: .init(content: "", meta: ToolResultMeta(toolName: "roci_settings", proposal: proposal)))
+        client.update {
+            $0.chatMessages["chat-launch"] = [
+                ChatMessage(id: "r1", role: "model", text: "", parts: [.tool(call)], createdAt: Date())
+            ]
+        }
+        let model = ChatViewModel(client: client, sessionId: "chat-launch")
+        await model.start()
+        let asked = try #require(model.waitingProposals.first)
+        #expect(model.isAskedAtComposer(proposal, callId: "c1", of: asked.turn))
+        await model.answer("c1", of: asked.turn, approved: true, edits: ProposalEdits(leftOut: [1]))
+        #expect(model.waitingProposals.isEmpty)
+        #expect(!model.isAskedAtComposer(proposal, callId: "c1", of: asked.turn))
+        guard case .settled(let kept) = model.proposalAnswers[asked.id] else {
+            Issue.record("not settled")
+            return
+        }
+        #expect(kept.settings.map(\.leftOut) == [false, true])
+        await model.undo("c1", of: asked.turn)
+        guard case .settled(let undone) = model.proposalAnswers[asked.id] else {
+            Issue.record("not settled")
+            return
+        }
+        #expect(undone.decision == .undone)
+        model.stop()
     }
 
     @Test func readAloudEndsWhenTheSpeechFinishes() async {

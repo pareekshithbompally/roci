@@ -14,6 +14,7 @@ pub mod find;
 pub mod generate_audio;
 pub mod generate_image;
 pub mod read;
+pub mod roci_settings;
 pub mod show;
 pub mod suggest_memory;
 pub mod suggest_todo;
@@ -329,13 +330,14 @@ pub(crate) fn access_off(app: AppleApp) -> ToolResult {
 
 // ── Approval ──
 
-/// What a write a tool proposes asks for: a to-do, memory or calendar change.
+/// What a write a tool proposes asks for: a to-do, memory, calendar or settings change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Proposal {
     Todo(suggest_todo::TodoChange),
     Memory(suggest_memory::MemoryChange),
     Event(EventDraft),
+    Settings(roci_settings::SettingsChange),
 }
 
 impl Proposal {
@@ -345,6 +347,7 @@ impl Proposal {
             Self::Todo(change) => suggest_todo::describe_todo_change(change),
             Self::Memory(change) => format!("{} memory \"{}\"", change.action.as_str(), change.text),
             Self::Event(draft) => apple_calendar::describe_event_draft(draft),
+            Self::Settings(change) => roci_settings::describe_settings_change(change),
         }
     }
 
@@ -355,6 +358,7 @@ impl Proposal {
             Self::Todo(change) => change.text = words,
             Self::Memory(change) => change.text = words,
             Self::Event(draft) => draft.title = words,
+            Self::Settings(_) => {}
         }
         self
     }
@@ -379,6 +383,7 @@ impl ProposedWrite {
             }
             Decision::Committed => format!("Done: {change}."),
             Decision::Declined => format!("Declined: {change}. The user said no."),
+            Decision::Undone => format!("Undone by the user after it was saved: {change}."),
         }
     }
 }
@@ -393,6 +398,8 @@ pub enum Decision {
     Committed,
     /// The user said no.
     Declined,
+    /// Saved, then put back by the user.
+    Undone,
 }
 
 /// Who confirms a write a tool proposes. Chat shows a card and answers `Proposed` at once (the card commits on approval);
@@ -447,6 +454,7 @@ pub async fn commit_proposal(
             let calendar = calendar.ok_or_else(|| roci_core::Error::Unavailable("no calendar here".into()))?;
             apple_calendar::commit_event(calendar, draft).await
         }
+        Proposal::Settings(_) => Err(roci_core::Error::Unavailable("settings are changed in the app".into()).into()),
     }
 }
 
@@ -569,13 +577,18 @@ impl ToolRegistry {
     }
 }
 
-/// The built-in tools every chat with meeting tools on gets, and the MCP server publishes: find, read, suggest_todo.
-/// generate_image, show, suggest_memory and the Apple apps' tools are chat only and built per chat.
+/// The built-in tools the MCP server publishes: find, read, suggest_todo. The rest are chat only and built per chat.
 pub fn build_builtin_registry(data: &ToolData) -> Result<ToolRegistry> {
+    let mut registry = build_lookup_registry(data)?;
+    registry.register_tool(Arc::new(suggest_todo::SuggestTodoTool::new(data.clone())))?;
+    Ok(registry)
+}
+
+/// find and read: what looks things up in the app.
+pub fn build_lookup_registry(data: &ToolData) -> Result<ToolRegistry> {
     let mut registry = ToolRegistry::new();
     registry.register_tool(Arc::new(find::FindTool::new(data.clone())))?;
     registry.register_tool(Arc::new(read::ReadTool::new(data.clone())))?;
-    registry.register_tool(Arc::new(suggest_todo::SuggestTodoTool::new(data.clone())))?;
     Ok(registry)
 }
 

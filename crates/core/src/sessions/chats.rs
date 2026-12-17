@@ -67,6 +67,8 @@ pub struct ChatRow {
     pub title: String,
     pub meeting_id: Option<MeetingId>,
     pub last_message_at: i64,
+    /// The model picked since its first reply, as a model key.
+    pub model: Option<String>,
 }
 
 /// A stretch of a chat's messages, oldest first, and whether older ones exist before it.
@@ -97,7 +99,7 @@ fn read_message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatMessageRow>
 /// A chat's row alone.
 pub fn get_chat_row(conn: &Connection, id: &SessionId) -> Result<ChatRow> {
     conn.query_row(
-        "SELECT id, title, meeting_id, last_message_at FROM chats WHERE id = ?1",
+        "SELECT id, title, meeting_id, last_message_at, model FROM chats WHERE id = ?1",
         [id],
         |row| {
             Ok(ChatRow {
@@ -105,10 +107,20 @@ pub fn get_chat_row(conn: &Connection, id: &SessionId) -> Result<ChatRow> {
                 title: row.get(1)?,
                 meeting_id: row.get(2)?,
                 last_message_at: row.get(3)?,
+                model: row.get(4)?,
             })
         },
     )
     .map_err(|_| Error::NotFound("Chat session not found".into()))
+}
+
+/// Keeps `model` (a model key) as the one the chat's next replies run on.
+pub fn set_chat_model(conn: &Connection, id: &SessionId, model: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE chats SET model = ?2 WHERE id = ?1",
+        rusqlite::params![id, model],
+    )?;
+    Ok(())
 }
 
 /// A chat with its messages, in order.

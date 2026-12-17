@@ -98,13 +98,17 @@ public final class LocalClient: BackendClient {
     }
 
     @concurrent public func answerProposal(
-        messageId: String, callId: String, approved: Bool, editedText: String?
+        messageId: String, callId: String, approved: Bool, edits: ProposalEdits
     ) async throws -> Proposal {
         try await ClientError.mapping {
             Proposal(
                 try await backend.answerProposal(
-                    messageId: messageId, callId: callId, approved: approved, editedText: editedText))
+                    messageId: messageId, callId: callId, approved: approved, edits: edits.bindings))
         }
+    }
+
+    @concurrent public func undoProposal(messageId: String, callId: String) async throws -> Proposal {
+        try await ClientError.mapping { Proposal(try await backend.undoProposal(messageId: messageId, callId: callId)) }
     }
 
     // MARK: Sessions
@@ -139,6 +143,10 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func getChat(id: String) async throws -> Chat {
         try await ClientError.mapping { Chat(try await backend.getChat(id: id)) }
+    }
+
+    @concurrent public func setChatModel(id: String, model: String) async throws {
+        try await ClientError.mapping { try await backend.setChatModel(id: id, model: model) }
     }
 
     @concurrent public func getChatMessages(id: String, beforeSeq: Int64?, limit: Int) async throws -> ChatMessagePage {

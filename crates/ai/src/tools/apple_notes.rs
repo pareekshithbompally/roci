@@ -82,6 +82,10 @@ impl AgentTool for AppleNotesTool {
         Some(PERMISSION_TIMEOUT)
     }
 
+    fn deferred(&self) -> bool {
+        true
+    }
+
     fn execute<'a>(&'a self, args: Value, _context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
         Box::pin(async move {
             let mut args = Args::new(args);

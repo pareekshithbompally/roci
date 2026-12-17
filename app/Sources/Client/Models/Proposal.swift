@@ -1,9 +1,9 @@
 import Foundation
 
-/// A to-do, memory or calendar change a chat tool proposed, and what the person made of it.
+/// A to-do, memory, calendar or settings change a chat tool proposed, and what the person made of it.
 public struct Proposal: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
-        case todo, memory, event
+        case todo, memory, event, settings
     }
 
     /// Delete is a to-do's, forget a memory's.
@@ -11,9 +11,9 @@ public struct Proposal: Sendable, Hashable {
         case create, update, delete, forget
     }
 
-    /// Committed is saved; until then nothing is.
+    /// Committed is saved, until then nothing is; undone was saved, then put back.
     public enum Decision: Sendable, Hashable {
-        case proposed, committed, declined
+        case proposed, committed, declined, undone
     }
 
     public var kind: Kind
@@ -32,6 +32,10 @@ public struct Proposal: Sendable, Hashable {
     public var aboutKind: String?
     /// The calendar event as it will be (its title is `text`).
     public var event: EventDraft?
+    /// The settings it changes.
+    public var settings: [SettingChange]
+    /// What couldn't be applied once approved.
+    public var problem: String?
 
     public init(
         kind: Kind,
@@ -46,7 +50,9 @@ public struct Proposal: Sendable, Hashable {
         meetingTitle: String? = nil,
         aboutName: String? = nil,
         aboutKind: String? = nil,
-        event: EventDraft? = nil
+        event: EventDraft? = nil,
+        settings: [SettingChange] = [],
+        problem: String? = nil
     ) {
         self.kind = kind
         self.action = action
@@ -61,5 +67,7 @@ public struct Proposal: Sendable, Hashable {
         self.aboutName = aboutName
         self.aboutKind = aboutKind
         self.event = event
+        self.settings = settings
+        self.problem = problem
     }
 }

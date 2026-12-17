@@ -9,7 +9,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 27;
+pub const SCHEMA_VERSION: u32 = 28;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -49,11 +49,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v26 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v27 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=26 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=27 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -170,7 +170,22 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 25 {
         upgrade_to_v26(conn)?;
     }
-    upgrade_to_v27(conn)
+    if version <= 26 {
+        upgrade_to_v27(conn)?;
+    }
+    upgrade_to_v28(conn)
+}
+
+/// v27 → v28: a chat keeps the model picked for it.
+fn upgrade_to_v28(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    if !has_column(&tx, "chats", "model")? {
+        tx.execute_batch("ALTER TABLE chats ADD COLUMN model TEXT;")?;
+    }
+    write_schema_version(&tx, 28)?;
+    tx.commit()?;
+    tracing::info!("Schema v27→v28 (a chat's picked model)");
+    Ok(())
 }
 
 /// The other names an entity goes by (a merged one's, an email, or "you" for the user), and the ids merged into it.
@@ -924,7 +939,9 @@ fn create_tables(conn: &Connection) -> Result<()> {
             title           TEXT    NOT NULL,
             meeting_id      TEXT REFERENCES meetings(id) ON DELETE SET NULL,
             created_at      INTEGER NOT NULL,
-            last_message_at INTEGER NOT NULL
+            last_message_at INTEGER NOT NULL,
+            -- The model picked since its first reply (`provider::model`); none: that reply's.
+            model           TEXT
         );
         CREATE INDEX idx_chats_last_message ON chats(last_message_at DESC);
         CREATE INDEX idx_chats_meeting ON chats(meeting_id);
@@ -1209,6 +1226,25 @@ mod tests {
         let refused = migrate_schema(&conn, &test_secrets()).unwrap_err();
         assert_eq!(refused.code(), "newer_data");
         assert_eq!(read_schema_version(&conn).unwrap(), newer);
+    }
+
+    /// v27 → v28: chats stay, with no model picked.
+    #[test]
+    fn v28_chats_stay_and_have_no_model_picked() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c', 'Plans', 1, 1);
+             ALTER TABLE chats DROP COLUMN model;
+             UPDATE meta SET value = '27' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        let kept: (String, Option<String>) = conn
+            .query_row("SELECT title, model FROM chats", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!(kept, ("Plans".into(), None));
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
     /// v26 → v27: topics and events go; one a memory is about becomes the project of that name, and links keep the name used.

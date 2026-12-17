@@ -14,13 +14,19 @@ enum CapabilityWords {
         return line.isEmpty ? nil : line
     }
 
-    /// A model menu row's facts: the capability line, then its marks (Live).
-    static func facts(_ shown: ShownCapabilities, marks: [String] = []) -> [String] {
-        [line(shown)].compactMap { $0 } + marks
+    /// What a model menu's row says on hover: what it takes, gives and can do, a line each, then its marks (Live).
+    static func tip(_ shown: ShownCapabilities, marks: [String] = []) -> String {
+        let lines: [(String, [String])] = [
+            (section(.takes(.text)), shown.takes.map { name($0.modality, guessed: $0.guessed) }),
+            (section(.gives(.text)), shown.gives.map { name($0.modality, guessed: $0.guessed) }),
+            (section(.can(.tools)), shown.can.map { shortName($0.ability, guessed: $0.guessed) }),
+        ]
+        let said = lines.filter { !$0.1.isEmpty }.map { "\($0.0): \($0.1.joined(separator: ", "))" }
+        return (said + marks).joined(separator: "\n")
     }
 
     /// The capabilities as the kit's icons, each named as VoiceOver and hover say it.
-    static func icons(_ shown: ShownCapabilities) -> CapabilityIcons {
+    @MainActor static func icons(_ shown: ShownCapabilities) -> CapabilityIcons {
         CapabilityIcons(
             takes: shown.takes.map {
                 glyph(symbol($0.modality), String(localized: "Takes \(name($0.modality))"), $0.guessed)

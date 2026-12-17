@@ -45,11 +45,6 @@ public struct MenuOption: View {
         return Image(nsImage: symbol)
     }
 
-    /// An option whose detail line lists `facts` in order (Vision · Tools · Thinking).
-    public init(_ title: String, facts: [String], image: Image? = nil) {
-        self.init(title, detail: facts.joined(separator: Self.factSeparator), image: image)
-    }
-
     /// Between the facts of one detail line, as the old app joined them.
     public nonisolated static let factSeparator = " · "
 }
@@ -58,7 +53,7 @@ public struct MenuOption: View {
     Menu("Options") {
         MenuOption("Title only")
         MenuOption("With detail", detail: "A grey line under the title")
-        MenuOption("With facts", facts: ["Vision", "Tools"], image: Image(systemName: "sparkle"))
+        MenuOption("With an image", image: Image(systemName: "sparkle"))
     }
     .fixedSize()
     .padding(Spacing.large)

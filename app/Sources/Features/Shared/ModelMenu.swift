@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// One model in a `ModelMenu`: its value, name, icon and grey line, or the step it needs first.
+/// One model in a `ModelMenu`: its value, name and icon, what hovering it says, or the step it needs first.
 struct ModelMenuItem<Value: Hashable & Sendable>: Identifiable {
     let value: Value
     let label: String
@@ -10,22 +10,22 @@ struct ModelMenuItem<Value: Hashable & Sendable>: Identifiable {
     let logo: String?
     /// The Hugging Face org that made it, while Model Icons is on (Rust leaves it out otherwise).
     let maker: String?
-    /// What it takes in and can do (Vision · Tools), for a ready model.
-    let facts: [String]
+    /// What it takes, gives and can do, said on hover: the row itself is its name alone.
+    let tip: String
     /// What it needs first, for one under Needs Setup.
     let step: SetupStep?
 
     var id: Value { value }
 
     init(
-        value: Value, label: String, logo: String?, maker: String? = nil, facts: [String] = [],
+        value: Value, label: String, logo: String?, maker: String? = nil, tip: String = "",
         step: SetupStep? = nil
     ) {
         self.value = value
         self.label = label
         self.logo = logo
         self.maker = maker
-        self.facts = facts
+        self.tip = tip
         self.step = step
     }
 }
@@ -35,14 +35,14 @@ extension ModelMenuItem {
     init(_ choice: ModelChoice, value: Value) {
         self.init(
             value: value, label: choice.label, logo: choice.logo, maker: choice.maker,
-            facts: CapabilityWords.facts(choice.capabilities), step: choice.step)
+            tip: CapabilityWords.tip(choice.capabilities), step: choice.step)
     }
 
     /// A speech model, saved as `value`.
     init(_ option: SpeechModelOption, value: Value) {
         self.init(
             value: value, label: option.label, logo: option.logo, maker: option.maker,
-            facts: CapabilityWords.facts(option.capabilities, marks: option.live ? [String(localized: "Live")] : []),
+            tip: CapabilityWords.tip(option.capabilities, marks: option.live ? [String(localized: "Live")] : []),
             step: option.step)
     }
 }
@@ -97,60 +97,56 @@ struct ModelMenuGroup<Value: Hashable & Sendable>: Identifiable {
     var needsSetup: [ModelMenuItem<Value>] = []
 }
 
-/// The one model menu (composer, Default Models): the chosen model on top, a submenu per provider, an optional footer.
-struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
-    /// The setting it chooses, and the chosen model's name, for VoiceOver.
-    let title: String
-    let value: String
+/// The one list of models, in any native menu (a button's, the mic's right click): the chosen one on top, a submenu per
+/// provider, an optional footer. A row is its model's name; hovering it says what the model can do.
+struct ModelMenuItems<Value: Hashable & Sendable, Footer: View>: View {
     let selection: Value
     var leading: [(value: Value, label: String)] = []
     let groups: [ModelMenuGroup<Value>]
     /// Downloads in progress by model id: the fraction done, nil while preparing.
     var progress: [String: Double?] = [:]
-    /// The models can't be changed (a chat that has answered); the footer still can.
-    var isLocked = false
+    /// The one provider offered, and why, when the others can't be (a chat that has answered); nil offers all.
+    var only: (provider: String, reason: String)?
     let choose: @MainActor (Value) async -> Void
     /// Runs a model's step (a download, Speech Recognition access); nil where the menu offers no setup.
     var setUp: (@MainActor (SetupStep, Value) async -> Void)?
-    @ViewBuilder let label: () -> Label
-    /// Rows after the providers (the composer's Thinking Level and context); empty in Settings.
+    /// Rows after the providers (the composer's Thinking Level and context).
     @ViewBuilder let footer: () -> Footer
 
     var body: some View {
-        SelectionMenu(title, value: value, selection: Binding(get: { selection }, set: pick)) { option in
-            ForEach(Array(leading.enumerated()), id: \.offset) { _, row in
-                option(row.value) { MenuOption(row.label) }
-            }
-            if let chosen {
-                option(chosen.value) { MenuOption(chosen.label, facts: chosen.facts, image: icon(chosen)) }
-            }
-            if !leading.isEmpty || chosen != nil { Divider() }
-            ForEach(groups) { group in
-                Menu {
-                    ForEach(group.items) { item in
-                        option(item.value) { MenuOption(item.label, facts: item.facts, image: icon(item)) }
-                    }
-                    if !group.needsSetup.isEmpty {
-                        Section(String(localized: "Needs Setup")) {
-                            ForEach(group.needsSetup) { item in
-                                option(item.value) {
-                                    MenuOption(item.label, detail: item.step.map(detail), image: icon(item))
-                                }
-                                .disabled(!canRun(item.step))
+        let option = MenuChoice(selection: Binding(get: { selection }, set: pick))
+        ForEach(Array(leading.enumerated()), id: \.offset) { _, row in
+            option(row.value) { MenuOption(row.label) }
+        }
+        if let chosen {
+            option(chosen.value) { MenuOption(chosen.label, image: icon(chosen)) }.help(chosen.tip)
+        }
+        if !leading.isEmpty || chosen != nil { Divider() }
+        if let only, !only.reason.isEmpty { Text(only.reason) }
+        ForEach(groups) { group in
+            Menu {
+                ForEach(group.items) { item in
+                    option(item.value) { MenuOption(item.label, image: icon(item)) }.help(item.tip)
+                }
+                if !group.needsSetup.isEmpty {
+                    Section(String(localized: "Needs Setup")) {
+                        ForEach(group.needsSetup) { item in
+                            option(item.value) {
+                                MenuOption(item.label, detail: item.step.map(detail), image: icon(item))
                             }
+                            .help(item.tip)
+                            .disabled(!canRun(item.step))
                         }
                     }
-                } label: {
-                    MenuOption(group.title, detail: summary(group), image: providerIcon(group))
                 }
-                .disabled(isLocked)
+            } label: {
+                MenuOption(group.title, detail: summary(group), image: providerIcon(group))
             }
-            if Footer.self != EmptyView.self {
-                Divider()
-                footer()
-            }
-        } label: {
-            label()
+            .disabled(only.map { $0.provider != group.id } ?? false)
+        }
+        if Footer.self != EmptyView.self {
+            Divider()
+            footer()
         }
     }
 
@@ -202,16 +198,28 @@ struct ModelMenu<Value: Hashable & Sendable, Label: View, Footer: View>: View {
     }
 }
 
-extension ModelMenu where Footer == EmptyView {
+extension ModelMenuItems where Footer == EmptyView {
     init(
-        title: String, value: String, selection: Value, leading: [(value: Value, label: String)] = [],
-        groups: [ModelMenuGroup<Value>], progress: [String: Double?] = [:],
-        choose: @escaping @MainActor (Value) async -> Void,
-        setUp: (@MainActor (SetupStep, Value) async -> Void)? = nil, @ViewBuilder label: @escaping () -> Label
+        selection: Value, leading: [(value: Value, label: String)] = [], groups: [ModelMenuGroup<Value>],
+        choose: @escaping @MainActor (Value) async -> Void
     ) {
-        self.init(
-            title: title, value: value, selection: selection, leading: leading, groups: groups, progress: progress,
-            choose: choose, setUp: setUp, label: label, footer: { EmptyView() })
+        self.init(selection: selection, leading: leading, groups: groups, choose: choose, footer: { EmptyView() })
+    }
+}
+
+/// A button that opens `ModelMenuItems` (the composer, Default Models).
+struct ModelMenu<Items: View, Label: View>: View {
+    /// The setting it chooses, and the chosen model's name, for VoiceOver.
+    let title: String
+    let value: String
+    @ViewBuilder let items: () -> Items
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        Menu(content: items, label: label)
+            .menuStyle(.button)
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
     }
 }
 

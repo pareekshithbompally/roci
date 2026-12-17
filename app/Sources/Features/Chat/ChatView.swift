@@ -139,7 +139,7 @@ public struct ChatView: View {
 
     private var composerColumn: some View {
         VStack(spacing: Spacing.small) {
-            permission
+            ComposerRequest(model: model, openSettings: openSettings)
             ChatComposer(
                 model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
                 openSettings: openSettings, completionsEdge: isLanding ? .bottom : .top, voice: voice)
@@ -301,9 +301,11 @@ public struct ChatView: View {
             readAloud: readAloud(of: turn), showToolActivity: showToolActivity, fileURL: model.fileURL(path:),
             isOpen: { step in openBinding(turn: turn, step: step) },
             proposalAnswer: { model.proposalAnswers[ChatViewModel.stepKey(turn: turn.id, step: $0)] },
-            onAnswer: { callId, approved, text in
-                Task { await model.answer(callId, of: turn, approved: approved, editedText: text) }
+            isAskedAtComposer: { model.isAskedAtComposer($0, callId: $1, of: turn) },
+            onAnswer: { callId, approved, edits in
+                Task { await model.answer(callId, of: turn, approved: approved, edits: edits) }
             },
+            onUndo: { callId in Task { await model.undo(callId, of: turn) } }, openSettings: openSettings,
             onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
             onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,
             recoveryAction: { recovery in recoveryAction(recovery, retrying: turn) }
@@ -341,15 +343,6 @@ public struct ChatView: View {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
         let below = viewportHeight - Layout.sentQuestionTop
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
-    }
-
-    /// The MCP tool call waiting for permission: its reply is held until it is answered, so it stays in sight.
-    @ViewBuilder private var permission: some View {
-        if let request = model.mcpApprovals.first {
-            McpApprovalBanner(request: request, waiting: model.mcpApprovals.count - 1) { decision in
-                Task { await model.answer(request, decision: decision) }
-            }
-        }
     }
 
     /// What a failure offers, as its button: the chat offers to open Settings or to ask again; nothing else.
