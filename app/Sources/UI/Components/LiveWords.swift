@@ -1,46 +1,115 @@
 import AppKit
 import SwiftUI
 
-/// The words being dictated, on one line beside the HUD: each shows whole, where it belongs, and stays there.
+/// The words being dictated, as the HUD and the composer show them: each shows whole, where it belongs, and stays there.
 struct LiveWords: View {
-    let committed: String
-    let tentative: String
-    @State private var line = LiveWordsLine(room: Self.room)
+    /// How the words are set, and how much of them shows.
+    struct Look: Equatable {
+        let text: TextStyle
+        let lineHeight: CGFloat
+        let lineSpacing: CGFloat
+        /// The room a line has; zero until it is measured.
+        let width: CGFloat
+        /// Every line shows, under the one before; otherwise one does, and a full one rolls away.
+        let showsAllLines: Bool
+
+        /// One line beside the HUD.
+        static let hud = Look(
+            text: Typography.callout, lineHeight: Layout.dictationHUDTextLine, lineSpacing: .zero,
+            width: Layout.dictationHUDTextWidth - 2 * Spacing.medium, showsAllLines: false)
+
+        /// The composer's box, `width` wide.
+        static func composer(width: CGFloat) -> Look {
+            Look(
+                text: Typography.spoken, lineHeight: Typography.spokenLineHeight - Typography.spokenLineSpacing,
+                lineSpacing: Typography.spokenLineSpacing, width: width, showsAllLines: true)
+        }
+
+        /// From one line's top to the next.
+        var pitch: CGFloat { lineHeight + lineSpacing }
+
+        /// `text`'s width as `LiveWord` draws it.
+        func measure(_ string: String) -> CGFloat {
+            let font = NSFont.systemFont(ofSize: text.size)
+            return NSAttributedString(string: string, attributes: [.font: font, .kern: Typography.tracking]).size()
+                .width
+        }
+    }
+
+    private let committed: String
+    private let tentative: String
+    private let look: Look
+    private let settling: Color
+    private let placeholder: String?
+    private let isOver: Bool
+    @State private var line: LiveWordsLine
     @State private var pace = LiveWordsPace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
 
-    private static let room = Layout.dictationHUDTextWidth - 2 * Spacing.medium
-    private static let height = Layout.dictationHUDTextLine
+    /// `settling` colours words that may still change; `isOver` shows every word at once: the speaking has stopped.
+    init(
+        committed: String, tentative: String, look: Look = .hud, settling: Color = Palette.secondaryText,
+        placeholder: String? = nil, isOver: Bool = false
+    ) {
+        self.committed = committed
+        self.tentative = tentative
+        self.look = look
+        self.settling = settling
+        self.placeholder = placeholder
+        self.isOver = isOver
+        _line = State(
+            initialValue: LiveWordsLine(
+                room: look.width, gap: look.showsAllLines ? look.measure(" ") : Spacing.xSmall,
+                showsAllLines: look.showsAllLines, width: look.measure))
+    }
 
     private struct Heard: Equatable {
         let committed: String
         let tentative: String
+        let width: CGFloat
+        let isOver: Bool
     }
 
     private var isStill: Bool { reduceMotion || motionHeld }
+    private var height: CGFloat {
+        look.showsAllLines ? CGFloat(line.current) * look.pitch + look.lineHeight : look.lineHeight
+    }
+    private var rolledAway: CGFloat { look.showsAllLines ? .zero : CGFloat(line.current) * look.pitch }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            if let placeholder, line.words.isEmpty {
+                Text(placeholder).font(look.text).foregroundStyle(Palette.tertiaryText).fixedSize()
+            }
             ForEach(line.drawn) { word in
-                LiveWord(word: word, hasLeft: word.line < line.current, isStill: isStill)
-                    .offset(y: CGFloat(word.line) * Self.height)
+                LiveWord(
+                    word: word, look: look, settling: settling,
+                    hasLeft: !look.showsAllLines && word.line < line.current, isStill: isStill
+                )
+                .offset(y: CGFloat(word.line) * look.pitch)
             }
         }
-        .frame(width: Self.room, height: Self.height, alignment: .topLeading)
-        .animation(isStill ? nil : Motion.Voice.wordRoll) { $0.offset(y: -CGFloat(line.current) * Self.height) }
-        .padding(.horizontal, Spacing.medium)
-        .padding(.vertical, Spacing.compact)
-        .clipShape(.capsule)
-        .glassEffect(.regular, in: .capsule)
-        .task(id: Heard(committed: committed, tentative: tentative)) { await stream() }
+        .animation(isStill ? nil : Motion.Voice.wordRoll) {
+            $0.frame(height: height, alignment: .topLeading).offset(y: -rolledAway)
+        }
+        .frame(width: look.width, alignment: .topLeading)
+        .accessibilityRepresentation {
+            Text(verbatim: line.words.isEmpty ? placeholder ?? "" : committed + tentative)
+                .accessibilityAddTraits(.updatesFrequently)
+        }
+        .task(id: Heard(committed: committed, tentative: tentative, width: look.width, isOver: isOver)) {
+            await stream()
+        }
     }
 
     /// Takes what is heard now, then shows the words still waiting, each when the pace lets it.
     private func stream() async {
+        guard look.width > 0 else { return }
         pace.rest(until: .now)
+        line.fit(room: look.width)
         withAnimation(isStill ? nil : Motion.Voice.wordChange) { line.hear(committed: committed, tentative: tentative) }
-        guard !isStill else { return line.showAll() }
+        guard !isStill, !isOver else { return line.showAll() }
         await showWaiting()
         // The newest word may still be going on: it waits for the next one, or for a rest.
         try? await Task.sleep(for: Motion.Voice.wordRest)
@@ -61,6 +130,8 @@ struct LiveWords: View {
 /// One word: it fades in once, where it stands; a better hearing of it cross-fades in the same place.
 private struct LiveWord: View {
     let word: LiveWordsLine.Word
+    let look: LiveWords.Look
+    let settling: Color
     /// Its line has rolled away.
     let hasLeft: Bool
     let isStill: Bool
@@ -73,14 +144,11 @@ private struct LiveWord: View {
                 .transition(.opacity)
         }
         .animation(isStill ? nil : Motion.Voice.wordChange, value: word.text)
-        .font(Typography.callout)
+        .font(look.text)
         .lineLimit(1)
-        .frame(
-            width: Layout.dictationHUDTextWidth - 2 * Spacing.medium, height: Layout.dictationHUDTextLine,
-            alignment: .leading
-        )
+        .frame(width: look.width, height: look.lineHeight, alignment: .leading)
         .animation(isStill ? nil : Motion.Voice.wordSettle) {
-            $0.foregroundStyle(word.isSettled ? Palette.primaryText : Palette.secondaryText)
+            $0.foregroundStyle(word.isSettled ? Palette.primaryText : settling)
         }
         .opacity(hasCome || isStill ? 1 : 0)
         .animation(isStill ? nil : Motion.Voice.wordRoll) { $0.opacity(hasLeft ? 0 : 1) }
@@ -101,6 +169,7 @@ struct LiveWordsLine {
         let index: Int
         var text: String
         var isSettled: Bool
+        var width: CGFloat
         var line = 0
         var x: CGFloat = 0
 
@@ -114,7 +183,9 @@ struct LiveWordsLine {
         var follows: Bool
     }
 
-    private let room: CGFloat
+    private var room: CGFloat
+    private let gap: CGFloat
+    private let showsAllLines: Bool
     private let width: (String) -> CGFloat
     private var heard: [Piece] = []
     private var settled = 0
@@ -122,15 +193,21 @@ struct LiveWordsLine {
     private var newestIsOpen = false
     private(set) var words: [Word] = []
 
-    init(room: CGFloat, width: @escaping (String) -> CGFloat = Self.measure) {
+    /// `gap` stands between two words; `showsAllLines` when the lines before the current one can still be seen.
+    init(
+        room: CGFloat, gap: CGFloat = Spacing.xSmall, showsAllLines: Bool = false, width: @escaping (String) -> CGFloat
+    ) {
         self.room = room
+        self.gap = gap
+        self.showsAllLines = showsAllLines
         self.width = width
     }
 
     /// The line showing.
     var current: Int { words.last?.line ?? 0 }
-    /// The line showing and the one rolling away above it.
+    /// The words on show: every line, or the current one and the one rolling away above it.
     var drawn: ArraySlice<Word> {
+        guard !showsAllLines else { return words[...] }
         let first = current - 1
         return words[(words.lastIndex { $0.line < first }.map { $0 + 1 } ?? 0)...]
     }
@@ -151,17 +228,26 @@ struct LiveWordsLine {
             words[index].isSettled = index < settled
             guard words[index].text != heard[index].text else { continue }
             words[index].text = heard[index].text
-            if words[index].line == current, moved == nil { moved = index }
+            words[index].width = width(heard[index].text)
+            if showsAllLines || words[index].line == current, moved == nil { moved = index }
         }
         guard let moved else { return }
-        // The line's first word keeps the line.
-        for index in words.indices[moved...] where words[index].x > 0 { place(index) }
+        // Alone on show, the line keeps its first word; with every line on show, the words after wrap as text does.
+        for index in words.indices[moved...] where showsAllLines || words[index].x > 0 { place(index) }
+    }
+
+    /// Wraps the words again when the room changes.
+    mutating func fit(room: CGFloat) {
+        guard room != self.room else { return }
+        self.room = room
+        for index in words.indices { place(index) }
     }
 
     mutating func showNext() {
         guard waiting > 0 else { return }
         let index = words.count
-        words.append(Word(index: index, text: heard[index].text, isSettled: index < settled))
+        let text = heard[index].text
+        words.append(Word(index: index, text: text, isSettled: index < settled, width: width(text)))
         place(index)
     }
 
@@ -177,8 +263,8 @@ struct LiveWordsLine {
     private mutating func place(_ index: Int) {
         guard index > 0 else { return }
         let before = words[index - 1]
-        let x = before.x + width(before.text) + (heard[index].follows ? .zero : Spacing.xSmall)
-        let fits = x + width(words[index].text) <= room
+        let x = before.x + before.width + (heard[index].follows ? .zero : gap)
+        let fits = x + words[index].width <= room
         words[index].line = fits ? before.line : before.line + 1
         words[index].x = fits ? x : .zero
     }
@@ -201,12 +287,6 @@ struct LiveWordsLine {
             }
             return pieces
         }
-    }
-
-    /// A word's width as `LiveWord` draws it.
-    private static func measure(_ text: String) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: Typography.callout.size)
-        return NSAttributedString(string: text, attributes: [.font: font, .kern: Typography.tracking]).size().width
     }
 }
 
@@ -255,6 +335,9 @@ struct LiveWordsPace {
             committed: "Ask Priya whether the meter shipment can move to Thursday because the warehouse is closed",
             tentative: "")
         LiveWords(committed: "木曜日に出荷できるか確認してください", tentative: "")
+        LiveWords(
+            committed: "Ask Priya whether the meter shipment can move to Thursday because", tentative: " the warehouse",
+            look: .composer(width: Layout.dictationHUDTextWidth), settling: Palette.tertiaryText)
     }
     .padding(Spacing.large)
     .background(Palette.page)

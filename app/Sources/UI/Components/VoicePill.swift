@@ -65,6 +65,8 @@ public struct VoicePill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The live words' full height, measured, so their scroll view is as tall as they are up to the cap.
     @State private var liveTextHeight = Typography.spokenLineHeight
+    /// The room the live words wrap in.
+    @State private var liveTextWidth: CGFloat = .zero
     /// Where the live words are scrolled; false `following` while the reader has scrolled back to reread.
     @State private var livePosition = ScrollPosition(edge: .bottom)
     @State private var following = true
@@ -213,7 +215,8 @@ public struct VoicePill: View {
                     Text(words.liveLost).font(Typography.callout).foregroundStyle(Palette.tertiaryText)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: .zero, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { liveTextWidth = $0 }
             .padding(.horizontal, Spacing.xSmall)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { liveTextHeight = $0 }
             // Its own measured height up to the cap, never the space it's offered (an overlay offers one line).
@@ -258,21 +261,12 @@ public struct VoicePill: View {
         }
     }
 
-    /// The words so far, the settling ones faint until capture ends; the placeholder while none have come.
+    /// The words so far, as the HUD shows them, the settling ones faint until capture ends; the placeholder before any.
     private var spoken: some View {
-        Group {
-            if hasWords {
-                Text(
-                    "\(Text(committed))\(Text(tentative).foregroundStyle(isListening ? Palette.tertiaryText : Palette.primaryText))"
-                )
-                .foregroundStyle(Palette.primaryText)
-            } else {
-                Text(words.placeholder).foregroundStyle(Palette.tertiaryText)
-            }
-        }
-        .font(Typography.spoken)
-        .lineSpacing(Typography.spokenLineSpacing)
-        .accessibilityAddTraits(.updatesFrequently)
+        LiveWords(
+            committed: committed, tentative: tentative, look: .composer(width: liveTextWidth),
+            settling: isListening ? Palette.tertiaryText : Palette.primaryText, placeholder: words.placeholder,
+            isOver: !isListening)
     }
 
     /// A beat swapping at the line's end: the old fades out to the left.

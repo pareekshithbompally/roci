@@ -106,7 +106,12 @@ public struct DictationHUD: View {
 
     /// The live words on one line, each staying where it lands (`LiveWords`).
     private var words: some View {
-        LiveWords(committed: committed, tentative: tentative).accessibilityHidden(true)
+        LiveWords(committed: committed, tentative: tentative)
+            .padding(.horizontal, Spacing.medium)
+            .padding(.vertical, Spacing.compact)
+            .clipShape(.capsule)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityHidden(true)
     }
 
     /// The composer's line at its own size, scaled into the pill; until the microphone is live it rests, dim.

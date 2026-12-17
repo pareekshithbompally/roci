@@ -3,7 +3,7 @@ import Testing
 
 @testable import UI
 
-/// The HUD's live words, ten points a character and room for twenty.
+/// The live words, ten points a character and room for twenty.
 @MainActor struct LiveWordsTests {
     private func line() -> LiveWordsLine { LiveWordsLine(room: 200) { CGFloat($0.count) * 10 } }
 
@@ -39,6 +39,20 @@ import Testing
         #expect(line.words.map(\.isSettled) == [true, true, false])
         line.hear(committed: "the meter", tentative: "")
         #expect(line.words.map(\.text) == ["the", "meter"])
+    }
+
+    /// With every line on show, a better hearing or a new width wraps the words again, none over another.
+    @Test func wordsOnShowWrapAgain() {
+        var line = LiveWordsLine(room: 100, gap: 10, showsAllLines: true) { CGFloat($0.count) * 10 }
+        line.hear(committed: "the ship can move now", tentative: "")
+        line.showAll()
+        #expect(line.words.map(\.line) == [0, 0, 1, 1, 2])
+        line.hear(committed: "the shipment can move now", tentative: "")
+        #expect(line.words.map(\.line) == [0, 1, 2, 2, 3])
+        #expect(line.words.map(\.x) == [0, 0, 0, 40, 0])
+        line.fit(room: 300)
+        #expect(line.words.allSatisfy { $0.line == 0 })
+        #expect(line.drawn.count == 5)
     }
 
     /// A word still being heard waits: it shows once the next one starts, or once it has rested.
