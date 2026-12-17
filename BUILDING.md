@@ -27,6 +27,8 @@ cargo run -p roci-cli -- search "launch date"
 cargo run -p roci-cli -- meetings list
 ```
 
+It also has `dictate`, `eval` and `retrieval`. It keeps its own data folder, beside the app's; `--data <folder>` picks another.
+
 The CLI prints the answer on stdout and tool calls on stderr; its logs go to `<data>/logs/cli.log`. `LLAMA_LOG=debug`
 lets llama.cpp's and transcribe.cpp's own messages into that log; `--base-url` points `--model` at any OpenAI-compatible
 server.
@@ -36,7 +38,12 @@ server.
 - `scripts/build-llama-server.sh` builds the `llama-server` binary the Mac app ships.
 - `scripts/build-xcframework.sh` builds the backend as an XCFramework into `app/Sources/FFI` and writes its Swift
   bindings into `app/Sources/Bindings`.
-- `scripts/security-scan.sh` runs gitleaks and Semgrep; the pre-commit hook in `.githooks` calls it.
+- `scripts/check-bindings.sh` starts the backend through the Swift bindings and lists meetings: a quick check of the two together.
+- `scripts/audit-design.sh` checks the design rules: `lint`, `previews`, `a11y`, or all three.
+- `scripts/open-gallery.sh` opens every component preview.
+- `scripts/write-notices.sh` writes `THIRD_PARTY_NOTICES.md` from the list About shows.
+- `scripts/security-scan.sh` runs gitleaks and Semgrep (`brew install gitleaks semgrep`). The pre-commit hook calls it; turn
+  the hook on once with `git config core.hooksPath .githooks`.
 
 ## The Mac app
 
@@ -50,3 +57,14 @@ It builds the backend's XCFramework and bindings and llama-server, checks the de
 `macos/Mac.xcodeproj` from `macos/project.yml` and builds the app. With a Developer ID certificate in
 the keychain it is signed with it, so it shares the installed app's macOS permissions; otherwise it is signed to run
 locally and macOS asks again after each build. Releases: `docs/release.md`.
+
+A Debug app can run away from your own data:
+
+```sh
+APP=target/xcode/Build/Products/Debug/Roci.app/Contents/MacOS/Roci
+$APP --mock                     # sample data, no backend
+$APP --backend-temp /tmp/roci   # the real backend on a test folder
+$APP --data /tmp/roci           # the app on another data folder
+```
+
+Release builds ignore these. What to test, and where, is in `docs/testing.md`.

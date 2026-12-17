@@ -22,18 +22,15 @@ and install 2.0.2 from its DMG once.
    ```sh
    RUN=$(gh run list --workflow release.yml --branch v2.0.0 --limit 1 --json databaseId --jq '.[0].databaseId')
    gh run download "$RUN" --name dmg --dir /tmp/roci-release
-   cp /tmp/roci-release/Roci-*.dmg /tmp/roci-release/Roci.dmg
    gh release create v2.0.0 /tmp/roci-release/*.dmg /tmp/roci-release/appcast.xml --verify-tag --title "Roci v2.0.0" --generate-notes
    ```
-   `Roci.dmg` is the same file under a name that never changes, for getroci.app/download. Published releases are
-   immutable, so it can't be added later; without it the site's Download button breaks.
 5. Open the DMG, drag the app to Applications.
 
 ## The website
 
-getroci.app lives in its own repo, `roci-site`, so the host's GitHub app has no access to this one. Its `/download`
-points at v2.2.5's own DMG, because that release has no `Roci.dmg`. Once the next release is out with one, point it at
-`releases/latest/download/Roci.dmg` (`public/_redirects` there); after that a release needs no change there.
+getroci.app lives in its own repo, `roci-site`, so the host's GitHub app has no access to this one. It asks GitHub for the
+latest release, shows its version and downloads its `Roci-<version>.dmg`, within 5 minutes of publishing. A release needs
+no change there, as long as the DMG keeps that name.
 
 ## What the workflow runs
 

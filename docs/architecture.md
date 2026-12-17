@@ -1,15 +1,15 @@
 # Architecture
 
-How the backend is put together after Phase 1. The rules (names, layout, dependency direction) are in
+How Roci is put together: a Rust backend and a native Mac app. The rules (names, layout, dependency direction) are in
 `docs/conventions.md`; the decisions behind this page are in `docs/adr/`; where each old file went is in
 `docs/migration.md`.
 
 ## The layers
 
 ```
-macos (Phase 2) ─┐
-cli ─────────────┼─► api ─► ai ─► core
-ffi ─────────────┘
+macos ─► Features ─► Client ─► ffi ─┐
+                                    ├─► api ─► ai ─► core
+                              cli ──┘
 ```
 
 | Crate | Package | What it is |
@@ -18,9 +18,22 @@ ffi ─────────────┘
 | `crates/ai` | `roci-ai` | The LLM layer on Rig 0.47.1 (ADR 0013): providers, the agent loop, tools, MCP, structured output, prompts. |
 | `crates/api` | `roci-api` | `Backend`, the one API the apps call: it starts everything, exposes async `verb_noun` methods by domain, `capabilities()`, `subscribe_events()` and `stream_chat()`. Every error is `ApiError { code, message }`. |
 | `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. The only crate that depends on uniffi. |
-| `crates/cli` | `roci-cli` | Developer CLI over `api`: `chat`, `search`, `meetings list`. |
+| `crates/cli` | `roci-cli` | Developer CLI over `api`: `chat`, `search`, `meetings list`, `dictate`, `eval`, `retrieval`. |
 
 A crate only calls the one below it. `cli` and `ffi` reach core's types through `roci_api::types`.
+
+## The Mac app
+
+| Where | What it is |
+|---|---|
+| `app/Sources/UI` | Theme tokens and shared components. Imports nothing else from this repo. |
+| `app/Sources/Client` | The `BackendClient` protocol views use, the domain models, and the platform protocols. `Local/` is `LocalClient`, the backend in this process; `Mock/` is sample data. |
+| `app/Sources/Features` | One folder per screen or feature: views and their view models. |
+| `app/Sources/Bindings`, `FFI` | Generated from `crates/ffi`. Never edited; only `Client` imports them. |
+| `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
+| `macos/Platform` | Apple frameworks behind `Client`'s protocols: Apple Intelligence and Speech, Calendar and Reminders, Notes, Spotlight, notifications, PDF text, the network, and typing a dictation into other apps. |
+
+`ios/` is a placeholder for the paired iPhone app (ADR 0030).
 
 ## core
 
@@ -45,9 +58,9 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 
 | Module | Holds |
 |---|---|
-| `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media_client` (the one provider switch for media: Rig's `DynModel` per operation), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
+| `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, ollama, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media_client` (the one provider switch for media: Rig's `DynModel` per operation), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
 | `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
-| `tools` | find, read, suggest_todo, suggest_memory, show, generate_image, tool_search; each calls core directly. Writes go through the `Approval` trait. |
+| `tools` | find, read, suggest_todo, suggest_memory, show, generate_image, generate_audio, apple_notes, apple_calendar, roci_settings, tool_search; each calls core directly. Writes go through the `Approval` trait. |
 | `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |
 | `structured` | Schema-checked output with one shorter retry; the meeting analysis. |
 | `prompts` | Every prompt text the model reads, one file per prompt, byte-identical to the old app's. The app's name comes from the identity values. |
@@ -59,9 +72,9 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 2. Open the store: migrate, then put kept files in order (old folders moved in, inline attachments written out, strays
    swept).
 3. Apply the saved model folder; start search; load models.dev's catalog in the background.
-4. Build transcription, live meeting transcription, read aloud, speech engines and notifications; replace a saved
-   cloud transcription choice with the default local engine (ADR 0016); watch memory pressure.
-5. Start call detection (macOS, when a notifier is given) and MCP: connect the active servers and start the app's own
+4. Build transcription, live meeting transcription, dictation, read aloud, the speech engines (on-device, Hex, Apple and
+   the cloud, ADR 0016) and notifications.
+5. Start call detection (macOS, when a notifier is given), meeting and to-do reminders, the Apple Notes writer and MCP: connect the active servers and start the app's own
    server. Coding agents' configs are not touched.
 
 `shutdown()` stops running meeting steps and chat replies, stops speech, frees in-process models (Metal's teardown
@@ -73,7 +86,7 @@ aborts otherwise), stops llama-server and MCP children, and finishes a running r
 the CLI), builds the system prompt and the tool registry (built-ins, then connected MCP servers' tools as deferred
 tools), and runs the agent. The reply's `ChatEvent`s are its one event path: `TextDelta`, `ReasoningDelta`,
 `ToolCallPreparing` and `ToolCallPrepared` (a call the model is still writing, by key), `ToolCall` (a call started or
-its result, as the saved part), `SourcesFound`, and `ModelLoad` (a local model's load, live only). It ends with
+its result, as the saved part), `SourcesFound`, `ModelLoad` (a local model's load, live only), and `ApprovalNeeded` and `ApprovalWithdrawn` (a tool call waiting for the user). It ends with
 `Finished` (then `Suggestions`), `Stopped` or `Failed`, each sent once the reply is saved. A provider that isn't on this
 device and stays silent for 60 s fails the reply (`provider_silent`; paused while a tool runs). The saved reply keeps its
 speed (`tokensPerSecond`: output tokens over the time the model spent streaming).
@@ -95,14 +108,14 @@ saved entry alone.
 ## A meeting
 
 `start_recording` opens capture and a live-audio channel; live transcription turns the chunks into a draft
-(`LiveTextUpdated`). On stop, `transcribe_meeting` runs the local pipeline on the recording and saves the transcript;
+(`LiveTextUpdated`). On stop, `transcribe_meeting` runs the recording through the chosen speech model (on-device unless the user picked a cloud one) and saves the transcript;
 then `ai::structured::analyze_meeting` writes the summary, to-dos and categories, saved by `meetings::save_summary`.
 Each step is recorded so an interrupted meeting resumes.
 
 ## Events
 
 Core sends `Event`s on one broadcast channel; `api` passes them to the app as `ApiEvent::Core` beside its own
-(`McpApprovalRequested`, `CalendarChanged`). A subscriber that falls more than 1,024 events behind
+(`CalendarChanged`, `MeetingRecordRequested`, `CallRecordRequested`, `RecordingCheck`, `HexSyncChanged`, `ActivityChanged`). A subscriber that falls more than 1,024 events behind
 gets `ApiEvent::Lagged { missed }` and reads what it shows again.
 
 The indexer is such a subscriber. When its receiver lags (`RecvError::Lagged`), it runs a reconcile pass at once:
@@ -130,16 +143,16 @@ words what comes back.
 ## What the Mac app supplies (ADR 0002)
 
 Traits the backend calls and the Mac app implements through UniFFI callback interfaces: `AppleOnDeviceModel`,
-`AppleSpeech`, `DocumentReader`, `CalendarSource`, `NotesStore`, `Notifier`. Without one, the feature reports itself unavailable in
-`capabilities()`; the CLI runs with none. Spotlight, the menu bar, shortcuts, App Intents and `roci://`
+`AppleSpeech`, `DocumentReader`, `CalendarSource`, `NotesStore`, `Notifier`, `AppLauncher`. Without one, the feature reports itself unavailable in
+`capabilities()`; the CLI runs with none. Spotlight, the menu bar, shortcuts and `roci://`
 links are the Mac app's own, on events and `api` calls (ADR 0011). Imported audio other than WAV is converted by the
 Mac app before it reaches `transcription` (core decodes WAV only).
 
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. An existing v18 database opens with its
-schema and rows unchanged; JSON already stored keeps its field names (ADR 0015).
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v28; databases from v10 on are
+upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors
 

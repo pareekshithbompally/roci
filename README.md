@@ -4,106 +4,74 @@
 
 <h1 align="center">Roci</h1>
 
-<p align="center">Private meeting notes, dictation and AI chat for the Mac.</p>
+<p align="center">Meeting notes, chat and dictation for the Mac. Private, with no account.</p>
 
 <p align="center">
-  <img alt="macOS 26" src="https://img.shields.io/badge/macOS-26-000000?logo=apple&logoColor=white">
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
+  <a href="https://getroci.app"><img alt="Download for Mac" src="https://img.shields.io/badge/Download_for_Mac-a9461f?logo=apple&logoColor=white"></a>
+  <img alt="Needs macOS 26 and Apple silicon" src="https://img.shields.io/badge/macOS_26,_Apple_silicon-444444">
+  <img alt="Built with Swift" src="https://img.shields.io/badge/Swift-444444?logo=swift&logoColor=white">
+  <img alt="Built with Rust" src="https://img.shields.io/badge/Rust-444444?logo=rust&logoColor=white">
 </p>
 
 <p align="center">
-  <img src=".github/assets/home.png" alt="Roci's home: chat, recent meetings and Record" width="860">
+  <img src=".github/assets/home.png" alt="Roci's home view" width="860">
 </p>
 
 ## What it does
 
-- **Records meetings.** Your microphone and the call's audio. The transcript appears while you talk. When another app
-  starts a call, Roci offers to record it; a calendar meeting's reminder has a Record button.
-- **Transcribes on the Mac and summarizes** with the text model you pick: a summary, action items and to-dos, and your
-  own notes filled in from what was said. Transcription never goes to the cloud: on-device models, Hex or Apple speech.
-  Save a recording for later and summarize it when you want.
-- **Chat.** Ask about your meetings, your files or anything else, with any model you've added. Answers about a meeting
-  point back to the meeting and the moment. Replies can make images and read themselves aloud. Add MCP servers, local or
-  remote, to give chat more tools, or paste a server's configuration and let chat set it up. Chat can change Roci's
-  settings too; you approve each change.
-- **Dictation.** Speak into any app with the same speech models. Every dictation is kept and searchable.
-- **Knowledge.** Add documents or save answers as notes. Chat reads them, and its answers cite the page.
-- **Gallery.** Every image and audio clip a chat made or you saved, with how it was made.
-- **To-dos.** From meetings, chat or your own typing, with reminders. They sync with Apple Reminders.
-- **Upcoming.** Your calendar's week, with a reminder before each meeting.
-- **Apple Notes and Calendar.** Ask the chat to write or find a note, or to look up, add or change an event (you confirm every change). Each meeting can be kept as a note too, updated when the meeting changes and left alone once you edit it.
-- **Search.** ⌘K finds meetings, chats and dictations by keyword and by meaning, in the app's own database.
-- **People & Projects.** Each meeting adds the people, organizations and projects it discussed, and how they relate. Each
-  has a page with its open to-dos, meetings and what you asked Roci to remember, and they all show as a graph. Before a
-  meeting, its event shows what is open between you and the people in it.
-- **Tracks what AI costs.** Every call is logged with its tokens or audio minutes and priced from models.dev or from your
-  own price. Usage shows cost by model, by use and over time.
-- **Works with coding agents.** They can connect to Roci's own MCP server to use its tools.
+- **Meetings.** Roci records your mic and the call, with no bot on the call. You get a transcript, a summary and to-dos.
+- **Chat.** Ask about your meetings and files. Each answer links to the meetings it used.
+- **Dictation.** Speak, and Roci types in any app.
+- **To-dos.** See the to-dos from every meeting in one list.
+- **People & Projects.** See who and what your meetings are about, as a list or a graph.
+- **Knowledge.** Add your own files, and chat can read them.
+- **Search.** Press ⌘K to find any meeting, chat or dictation.
 
 <p align="center">
-  <img src=".github/assets/meeting.png" alt="A meeting in Roci: transcript beside the AI summary" width="860">
+  <img src=".github/assets/meeting.png" alt="A meeting in Roci, with its summary, decisions and to-dos" width="860">
 </p>
 
-## Models: on the Mac, on your server, or in the cloud
+## Made for the Mac
 
-| Where | What runs there |
+Roci is a native Mac app, built with SwiftUI. It works with the Apple apps you already use.
+
+- **Calendar.** Get a reminder before each meeting, and record it with one click.
+- **Reminders.** Keep your to-dos in sync.
+- **Notes.** Save each meeting as a note.
+- **Spotlight.** Find a meeting from anywhere on your Mac.
+- **Apple Intelligence.** Chat with Apple's own model, on your Mac.
+- **Apple Speech.** Turn speech into text, on your Mac.
+
+iPhone and iPad will come later.
+
+<p align="center">
+  <img src=".github/assets/people.png" alt="People &amp; Projects in Roci, shown as a graph" width="860">
+</p>
+
+## Models
+
+Pick the model for each job. Speech turns into text on your Mac, unless you pick a cloud model for it.
+
+| Where | What you can use |
 |---|---|
-| **On this Mac** | Chat and search embeddings on [llama.cpp](https://github.com/ggml-org/llama.cpp). Speech recognition on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp). Read aloud with a voice model or the system voices. Apple Intelligence and Apple Speech. Nothing leaves the Mac and nothing is charged. |
-| **Your own server** | Any OpenAI-compatible server on your network, such as Ollama, LM Studio, Jan, llama.cpp, vLLM or SGLang. |
-| **Cloud** | OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, Deepgram and ElevenLabs, with your own API key. |
-
-What each model can do (text, images, audio in and out) and what it costs come from [models.dev](https://models.dev).
-A small built-in list covers the models it doesn't list yet.
-
-<p align="center">
-  <img src=".github/assets/providers.png" alt="Settings › Providers" width="860">
-</p>
-
-## Personalization
-
-Your own instructions and saved prompts, and a memory of what you've told it. Say which languages you speak, add
-a vocabulary of names and terms so transcripts spell them right, and tune the models you run.
-
-<p align="center">
-  <img src=".github/assets/personalization.png" alt="Settings › Personalization" width="860">
-</p>
+| **Your Mac** | Apple Intelligence, or an open model you download |
+| **Your server** | Ollama, LM Studio, or any server that works like OpenAI's |
+| **Cloud** | OpenAI, Anthropic, Google Gemini and more, with your own key |
 
 ## Privacy
 
-There is no account, no Roci server and no sync. Meetings, chats, recordings and settings are kept in one SQLite database
-on your Mac. API keys are encrypted in it with a key held in the macOS Keychain. Audio and text go only to the models you
-choose.
+Your meetings, chats and recordings stay on your Mac. Roci has no server of its own. If you pick a cloud model, the text
+or audio it needs goes to that company. Your keys are locked with the macOS Keychain.
 
-## What it doesn't do
+## For developers
 
-- It doesn't join calls as a bot. It records on your Mac.
-- iPhone and iPad come after the Mac; `ios/` is a placeholder for now.
+- [BUILDING.md](BUILDING.md): how to build and test Roci.
+- [docs/architecture.md](docs/architecture.md): how the code fits together.
+- [Releases](https://github.com/pareekshithbompally/roci/releases): every version.
 
-## Built with
-
-A Rust backend (`crates/`) holds the database, recording through Core Audio taps, transcription, search, the knowledge
-graph, every model call and the MCP host and server. A native SwiftUI app (`app/`, `macos/`) calls it through UniFFI
-and uses Apple's frameworks for the calendar, reminders, notifications, Apple Intelligence, Apple Speech and Quick Look.
-The database is SQLite, with sqlite-vec and GraphQLite for search and the graph.
-
-Roci is built with the help of AI coding agents. Portions of the code are ported from [Jan](https://github.com/janhq/jan) and [Hex](https://github.com/anomalyco/hex),
-under their licences (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
-
-## Download
-
-The latest Mac app is on the [Releases](https://github.com/pareekshithbompally/roci/releases/latest) page. It needs macOS 26
-or later on Apple silicon.
-
-## Build from source
-
-See [BUILDING.md](BUILDING.md) for what to install and how to build and test it. `docs/conventions.md` and
-`docs/architecture.md` describe how the code is laid out.
-
-## Contributing
-
-Roci is a personal project that I share as-is. **I'm not able to take on issues or pull requests**, but you're welcome to fork it and make it your own.
+The app is SwiftUI, on a Rust core. I share Roci as it is, so I can't take issues or pull requests. You're welcome to fork it.
 
 ## License
 
-MIT. See [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [TRADEMARK.md](TRADEMARK.md) for the
-name and icon. Security reports: [SECURITY.md](.github/SECURITY.md).
+[MIT](LICENSE). See also the [third-party notices](THIRD_PARTY_NOTICES.md), the [name and icon rules](TRADEMARK.md) and
+[how to report a security problem](.github/SECURITY.md).
