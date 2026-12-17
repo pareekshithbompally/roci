@@ -3,9 +3,9 @@ import SwiftUI
 /// What an SF Symbol does while its work runs (docs/design-system.md §7): nothing, a pulse, or variable colour.
 public enum SymbolActivity: Sendable, Hashable {
     case none
-    /// Recording.
+    /// Work under way: recording, transcribing, summarizing, a live task.
     case pulse
-    /// Listening or working (transcribing, summarizing).
+    /// Listening: only for symbols with variable levels (the waveform).
     case variableColor
 }
 

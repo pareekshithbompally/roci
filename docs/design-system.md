@@ -87,7 +87,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | Component | Spec |
 |---|---|
 | `Row` | 32 min, 4/10 padding, row-glyph column (line style), 8 gap, radius 6; hover `hover`, selected `pressed`; body type |
-| `IconButton` | control sm (28) square, icon sm, radius 6; secondary until hovered |
+| `IconButton`, `BoxedSymbol` | control sm (28) square, radius 6; secondary until hovered. Its symbol draws at `IconSize.glyphType` (13) and never outgrows `IconSize.glyphBox` (15): a bigger one is scaled down, a small one (✕, ‹) is never scaled up. A row ending in one trims its margin by `Control.iconInset` |
+| `ActivityButton`, `ActivityRow`, `ActivityMark` | Live work. The button at the sidebar's foot: the leading task's mark on a 28 Liquid Glass circle tinted in its colour. A row: mark, then title, detail and bar, then buttons, centred on one line. One mark for both: the task's symbol and `symbolActivity` (a meeting's step takes its phase's, as in State marks), pulsing while it runs, still under Reduce Motion; never a spinner |
 | `Chip` (composer menus) | control sm height, 8 horizontal padding, body type, optional icon xs and chevron; hover `hover` |
 | `ChoiceMenu` (popover) | `raised` ground, radius 12, rows as `Row`, section labels caption tertiary, check in copper |
 | `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Leading: + (files, screenshot, meetings, Tools ▸). Trailing: model ▾ (Thinking Level ▸ and context in its menu), ring at warning only, mic, Send (copper; greyed while empty) ⇄ Stop. Compact: + · model logo · Send |
@@ -110,7 +111,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ItemAction` | One of an item's actions, symbol and words: the same in its context menu, its ⋯ menu and its details popover. Every item action uses it |
 | `DatePickerButton` | A toolbar button (`calendar` symbol) that opens a month to pick a day from, Calendar.app's mini month, in a popover (approved 2026-12-10); picking a day closes it: Upcoming's Go to Date beside ‹ Today ›, whose Today stays in place, greyed while today shows |
 | `anchoredPopover`, `AnchoredPopover` | The one route to SwiftUI's popover, which every approved popover above takes (lint `design_native_menus` allows `.popover` only here). It keeps SwiftUI's popover type inside the kit: Xcode 27.2's SDK doesn't export it, so an optimised (Release) build that named it elsewhere fails to link (swiftlang/swift#92850) |
-| `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`). A page drilled into has its title in the toolbar beside Back. A row that opens a sheet ends in a button (**Edit…**, **View…**); a chevron means a page |
+| `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`). A page drilled into has its title in the toolbar beside Back. A drilled-into page with nothing to set passes `empty` (a `ListNote`), centred on the page. A row that opens a sheet ends in a button (**Edit…**, **View…**); a chevron means a page |
 | `SettingsTable`, `EditableList` | Every table in Settings, as System Settings draws one: its column headers, then only the rows it has (no stripes, no filler rows, nothing printed over them), scrolling past 10 on a page or 4 in a sheet. `EditableList` adds + and − under it; empty, it is the headers and + −. A list that can't be added to says why it is empty in a line under the headers. A page with one table doesn't repeat its title over it |
 | `SettingsTextRow`, `CommitField` | Words the user writes sit on the card itself, full width, growing as typed (`.plain`); keys and addresses keep a box (`.bordered`). Both save on Return, on leaving the field and on leaving the page |
 | `ListPage`, `GridPage`, `ColumnList`, `ListColumns`, `ColumnRow` | A list screen's body; its count, filters and search are its surface's (`pageSurface`); column titles over rows in `PageGroup`s; loading, failure, and empty or no match as `EmptyState` centred with no column titles |
@@ -131,7 +132,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `MeetingDock`, `AudioPlayback` | A meeting's audio in its page dock; compact (play and time, or the dot and clock) while notes are written. `.recording(clock, isPaused, isLive, hasWords, levels)` is a small pill: the red dot, the clock (paused time not counted), the live mic mark (`LevelMeter`'s three red bars, only while words are written live and the voice is heard; still under Reduce Motion), Pause or Resume (`.action(.secondary)`), Stop (`.action(.destructive)`), ⋯ with Save for Later (also Stop's context menu); no level meter. `.playing(AudioPlayback)` is the player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×), capped at the page column; it stops at the end and when the page is left. `.audioRemoved` is a quiet line. Stop morphs the pill into the player (`Motion.standard`); notices never sit on it. Spec `docs/plans/recording-ux.md` |
 | `OutlineRail`, `outlineRail(_:position:)`, `outlineAnchor(_:)`, `Outline` | A Markdown page's headings as ticks at its leading edge (3 or more, only where the margin beside the column fits the rail), the current section's strong; hovered, a glass panel lists them, indented by level, the current marked by a bar; a click scrolls a heading to the top on `Motion.standard`. Each renderer names its headings (`MarkdownView` from its blocks); chat lists each question with its reply's headings under it. VoiceOver: one Outline element with an action per heading |
 | `followsEnd(_:newest:)` (`FollowsEnd`) | The one at-end owner of a scroll view (chat, a live transcript): keeps to the newest content as `newest` changes unless the reader scrolled up, and shows the ↓ button (`RoundButton` `.overlay`, fading on `Motion.quick`) until the end is back in view |
-| `symbolActivity(_:)` (`SymbolActivity`) | What a symbol does while its work runs, with SF Symbols' own effects: `.pulse` (the sidebar's recording mark; the dock's dot stays still), `.variableColor` (listening, transcribing, summarizing), `.none`; held still under Reduce Motion |
+| `symbolActivity(_:)` (`SymbolActivity`) | What a symbol does while its work runs, with SF Symbols' own effects: `.pulse` (work under way: recording, transcribing, summarizing, a live task; the dock's dot stays still), `.variableColor` (listening: only symbols with variable levels), `.none`; held still under Reduce Motion |
 | `EmptyState` | The system's empty view centred on the page: a symbol (its `tint`, secondary by default; red for a recording, `Palette.recording`), a title, one line, an optional action |
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
 | `ResultList`, `ResultGroup`, `ResultItem` | Rows in titled groups (`SidebarSectionLabel`), each a `Row` with its matched words and excerpt, scrolling past a cap and as tall as its rows below it; one highlight that ↑↓ and a moving pointer move alike, kept in view; Return or a click takes it; `PhasedList` draws its empty and no-match notes. The ⌘K palette, and the composer's "@" (meetings and Knowledge files) and "/" (saved prompts), which float off the composer's edge on a `floatingSurface` (below the centred landing composer, above one at the bottom) so the box never moves; one crossfade as they open or close |
@@ -178,8 +179,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   | Phase | Symbol | Colour | Activity | Words |
   |---|---|---|---|---|
   | Recording | `record.circle.fill` | `Palette.recording` | `pulse` | Recording |
-  | Transcribing | `text.bubble` | accent | `variableColor` | Transcribing |
-  | Summarizing | `sparkles` | accent | `variableColor` | Summarizing |
+  | Transcribing | `text.bubble` | accent | `pulse` | Transcribing |
+  | Summarizing | `sparkles` | accent | `pulse` | Summarizing |
   | Not transcribed (`captured`) | `waveform` | secondary | none | Not transcribed (a normal state, no ⚠) |
   | Not summarized (`transcribed`) | `doc.text` | secondary | none | Not summarized |
   | Ready | the kind's own (`waveform`) | secondary | none | — |
@@ -230,21 +231,20 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     | Gallery | N items | grid in day groups | Kind | none |
     | Dictations | N dictations | column rows in day groups; open in place | none | none |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
-    | Meeting (item) | date · length | tabs (Summary, Transcript, Notes in the page column; To-dos the To-dos screen's list); the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
+    | Meeting (item) | date · length | tabs, all in the page column, notices over them; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
   - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,
     the chat's width), on every tab and in every bar: the notice, the content, the empty states, the bars' controls.
-    The one exception is a meeting's To-dos tab, which is the To-dos screen's list at its own width, notices on its
-    gutter. Text is the chat's size and spacing (`prose`): `MarkdownView` for what the AI writes, `MarkdownReader` and
-    `NotesEditor` for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never
-    from new colours.
+    A meeting's To-dos tab too: the To-dos screen's list in the column (`ColumnList(width: .reading)`). Text is
+    the chat's size and spacing (`prose`): `MarkdownView` for what the AI writes, `MarkdownReader` and `NotesEditor`
+    for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never from new colours.
   - **Meeting page** (docs/plans/meetings.md, mock `docs/plans/meetings-mock.html` v4):
     - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the segmented tabs centred: while recording
       **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Re-transcribe,
       Copy Summary, Copy Transcript, Export ▸, Show Recording in Finder, Delete…); 🔍 Find (⌘F) opening the `FindBar`
       under the toolbar; then, set apart, the side pane's toggle.
     - One frame for every tab, Summary's: `DestinationPage` (one scroll, its bar at the window's edge, both edges fading,
-      the page column, the page gutter). First in it, on every tab: the last failed action (`FailureNote`) and the
-      phase `Notice` while there is a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up
+      the page column, the page gutter). Over it, placed once for every tab and staying while the tab scrolls: the
+      last failed action (`FailureNote`) and the phase `Notice` while there is a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up
       AI when Rust says so). No tab scrolls inside the column.
     - Meeting (Hex's layout, no cards, no dividers): **Summary**: the overview as the lead paragraph, then each list as
       a `SectionHeading` over Markdown bullets (Key points, Decisions, To-dos' first 3 as rows with "All n To-dos",
@@ -261,8 +261,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       notifications are off ("Still recording?", Keep and Stop). After a stop by the check, "Stopped after N minutes
       with nothing heard" takes the phase notice's place, with its Run action (Rust's saved stop reason).
     - Notes: the `NotesEditor`, growing in the frame; its text on the column's edges.
-    - To-dos: the To-dos screen's own list (`ColumnList` + `TodoList`: To-do, Due, Owner, Reminder, its groups, the
-      whole width), filtered to the meeting: what the summary found and what was added here.
+    - To-dos: the To-dos screen's own list (`ColumnList` + `TodoList`: To-do, Due, Owner, its groups; the reminder is
+      in the ⓘ), filtered to the meeting: what the summary found and what was added here.
     - Empty tabs: the system's empty view centred, under the notice.
     - Bottom: its `pageDock`: `MeetingDock` (the pill while recording, the player once the file is whole, else a quiet
       line), then Ask; on Notes while writing, the Format tools. Stop morphs the pill into the player and crossfades

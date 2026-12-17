@@ -3,7 +3,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A meeting's page (design-system §7): every tab in Summary's frame, notices first, its dock at the bottom.
+/// A meeting's page (design-system §7): its notices, then the tab, all in the page column; its dock at the bottom.
 public struct MeetingView: View {
     @Bindable var model: MeetingViewModel
     private let openSettings: (SettingsPane) -> Void
@@ -33,28 +33,31 @@ public struct MeetingView: View {
 
     public var body: some View {
         // The body crossfades once per stage (docs/UI.md §6-7); the notices own their crossfade.
-        tab.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .motion(Motion.standard, value: model.bodyStage)
-            .pageSurface(surface, query: $model.findQuery, perform: perform)
-            .onChange(of: sidePane?.shown) { _, shown in if shown == .ask { onAsk() } }
-            // New To-do and a row's Edit open the form in the pane; saved or closed, the pane closes with it.
-            .formPane(isOpen: Bindable(model.todos).isFormOpen)
-            .modifier(TodoDeleteConfirmation(model: model.todos))
-            .measuresWidthClass($widthClass)
-            .fileExporter(
-                isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
-                document: exporting,
-                contentType: exporting?.contentType ?? .plainText, defaultFilename: model.detail?.title
-            ) { result in
-                exporting = nil
-                if case .failure = result { model.failure = MeetingCopy.actionFailed }
-            }
-            .task {
-                // Ask open from the page before: this meeting's chat beside it.
-                if sidePane?.shown == .ask { onAsk() }
-                await model.load()
-            }
-            .onDisappear { model.playback.pause() }
+        VStack(spacing: .zero) {
+            notices
+            tab.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .motion(Motion.standard, value: model.bodyStage)
+        .pageSurface(surface, query: $model.findQuery, perform: perform)
+        .onChange(of: sidePane?.shown) { _, shown in if shown == .ask { onAsk() } }
+        // New To-do and a row's Edit open the form in the pane; saved or closed, the pane closes with it.
+        .formPane(isOpen: Bindable(model.todos).isFormOpen)
+        .modifier(TodoDeleteConfirmation(model: model.todos))
+        .measuresWidthClass($widthClass)
+        .fileExporter(
+            isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
+            document: exporting,
+            contentType: exporting?.contentType ?? .plainText, defaultFilename: model.detail?.title
+        ) { result in
+            exporting = nil
+            if case .failure = result { model.failure = MeetingCopy.actionFailed }
+        }
+        .task {
+            // Ask open from the page before: this meeting's chat beside it.
+            if sidePane?.shown == .ask { onAsk() }
+            await model.load()
+        }
+        .onDisappear { model.playback.pause() }
     }
 
     /// The page's chrome (docs/plans/page-surface.md): its tabs, ⋯, Find, the dock and what the side pane holds.
@@ -180,7 +183,7 @@ public struct MeetingView: View {
         Task { if let text = await model.exportText(.markdown, part) { Clipboard.copy(text) } }
     }
 
-    /// The last failed action, the recording's notices and Rust's phase with its one action: first on every tab.
+    /// The last failed action, the recording's notices and Rust's phase with its one action: placed once, over every tab.
     @ViewBuilder private var notices: some View {
         // A stop by the recording check says so in the phase notice's place.
         let stoppedBySilence = model.notices.contains { if case .stoppedBySilence = $0 { true } else { false } }
@@ -190,17 +193,15 @@ public struct MeetingView: View {
             : model.detail.flatMap { detail in
                 MeetingCopy.notice(detail.phase, progress: model.progress).map { (detail.phase, $0.0, $0.1) }
             }
-        // To-do failures show on the To-dos tab's own list; elsewhere here.
-        let todoFailure = model.tab == .todos ? nil : model.todos.failure
         // A group, so the notices' own crossfade covers the block appearing too, and no block adds no gap.
         Group {
-            if model.failure != nil || model.notes.failure != nil || todoFailure != nil || notice != nil
+            if model.failure != nil || model.notes.failure != nil || model.todos.failure != nil || notice != nil
                 || !model.notices.isEmpty
             {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     if let failure = model.failure { FailureNote(failure) }
                     if let failure = model.notes.failure { FailureNote(failure) }
-                    if let todoFailure { FailureNote(todoFailure) }
+                    if let failure = model.todos.failure { FailureNote(failure) }
                     ForEach(model.notices) { recordingNotice($0) }
                     if let (phase, title, message) = notice {
                         Notice(
@@ -209,6 +210,8 @@ public struct MeetingView: View {
                         )
                     }
                 }
+                .pageColumn()
+                .padding(.top, widthClass.gutter)
             }
         }
         .motion(Motion.standard, value: model.notices)
@@ -297,18 +300,14 @@ public struct MeetingView: View {
                 loading
             }
         case .todos:
-            // The To-dos screen's own list, filtered to this meeting: the same columns, groups and width.
-            VStack(spacing: .zero) {
-                notices.padding([.horizontal, .top], widthClass.gutter)
-                ColumnList(
-                    columns: TodoList.columns(showsOwner: true), phase: model.todos.phase,
-                    empty: TodoList.empty(meeting: true), noMatch: TodoList.noMatch, failure: model.todos.failure,
-                    paging: model.todos.paging
-                ) {
-                    TodoList(model: model.todos)
-                }
-                .modifier(TodoKeys(model: model.todos))
+            // The To-dos screen's own list, filtered to this meeting, in the page column as every tab is.
+            ColumnList(
+                columns: TodoList.columns(showsOwner: true), width: .reading, phase: model.todos.phase,
+                empty: TodoList.empty(meeting: true), noMatch: TodoList.noMatch, paging: model.todos.paging
+            ) {
+                TodoList(model: model.todos)
             }
+            .modifier(TodoKeys(model: model.todos))
         }
     }
 
@@ -321,7 +320,6 @@ public struct MeetingView: View {
                 place: model.place
             ) {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
-                    notices
                     summarySections(detail, canPlay: canPlay)
                     if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript, systemImage: "text.bubble") }
                 }
@@ -377,17 +375,12 @@ public struct MeetingView: View {
         DestinationPage(isLoading: true, placeholder: .turns) { EmptyView() }
     }
 
-    /// A tab in the page's one frame: its notices, then its content, a section gap apart; `paging` pages its end.
+    /// A tab in the page's one frame.
     private func page(@ViewBuilder content: () -> some View) -> some View {
-        DestinationPage {
-            VStack(alignment: .leading, spacing: Layout.sectionGap) {
-                notices
-                content()
-            }
-        }
+        DestinationPage { content() }
     }
 
-    /// A tab with nothing yet: its notices on top, then the system's empty view centred; placeholders until it loads.
+    /// A tab with nothing yet: the system's empty view centred; placeholders until it loads.
     @ViewBuilder private func emptyOrLoading(
         _ title: String, systemImage: String, message: String, tint: Color = Palette.secondaryText,
         activity: SymbolActivity = .none
@@ -395,12 +388,9 @@ public struct MeetingView: View {
         if model.detail == nil {
             loading
         } else {
-            VStack(spacing: .zero) {
-                notices.pageColumn().padding(.top, widthClass.gutter)
-                EmptyState(title, systemImage: systemImage, message: message, tint: tint)
-                    .symbolActivity(activity)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            EmptyState(title, systemImage: systemImage, message: message, tint: tint)
+                .symbolActivity(activity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

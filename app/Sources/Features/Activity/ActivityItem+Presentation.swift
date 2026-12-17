@@ -41,20 +41,30 @@ extension ActivityItem {
     /// How far it is, for the bar; nil while not running or not measured.
     public var fraction: Double? { percent.map { Double($0) / 100 } }
 
-    /// The row's mark.
-    public var mark: ActivityMark {
+    /// The task's mark, in its row and on the activity button; a meeting's steps take their phase's own.
+    @MainActor var mark: ActivityMark {
         switch status {
-        case .failed: return .failed
-        case .complete: return .done
-        case .waiting: return .waiting
-        case .cancelled: return .done
-        case .active:
-            switch stage {
-            case .recording: return .recording
-            case .paused: return .paused
-            default: return .working
-            }
+        case .failed: ActivityMark("exclamationmark.circle.fill", tint: Palette.failure)
+        case .complete, .cancelled: ActivityMark("checkmark.circle.fill", tint: Palette.success)
+        case .waiting: ActivityMark("circle.dashed", tint: Palette.tertiaryText)
+        case .active: activeMark
         }
+    }
+
+    @MainActor private var activeMark: ActivityMark {
+        switch stage {
+        case .recording: phaseMark(.recording)
+        case .paused: ActivityMark("pause.circle.fill", tint: Palette.secondaryText)
+        case .transcribing: phaseMark(.transcribing)
+        case .summarizing: phaseMark(.summarizing)
+        case .importing: ActivityMark("square.and.arrow.down", tint: Palette.accent, activity: .pulse)
+        case .downloading: ActivityMark("arrow.down.circle", tint: Palette.accent, activity: .pulse)
+        case .indexing: ActivityMark("doc.text.magnifyingglass", tint: Palette.accent, activity: .pulse)
+        }
+    }
+
+    @MainActor private func phaseMark(_ phase: MeetingPhase) -> ActivityMark {
+        ActivityMark(phase.systemImage, tint: phase.tint, activity: phase.activity)
     }
 
     /// A button's symbol, words and tone.
@@ -114,10 +124,15 @@ extension ActivitySummary {
     public var heading: String {
         String(AttributedString(localized: "^[\(count) task](inflect: true)").characters)
     }
+}
 
-    /// The button's mark.
-    public var mark: ActivityMark {
-        if running { return .working }
-        return failed ? .failed : .done
+extension ActivityView {
+    /// The task the button stands for, by Rust's summary and order: the first at work, else one waiting, else a failed
+    /// one, else the first.
+    var lead: ActivityItem? {
+        if summary.running {
+            return items.first { $0.status == .active } ?? items.first { !$0.status.isSettled }
+        }
+        return summary.failed ? items.first { $0.status == .failed } : items.first
     }
 }

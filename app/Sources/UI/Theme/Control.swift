@@ -9,14 +9,17 @@ public enum Control {
     public static let large: CGFloat = 36
     /// Settings rows.
     public static let settingsRow: CGFloat = 44
+    /// The clear edge an icon button keeps round its glyph box: a row trims its margin by it, so the icon lines up.
+    public static let iconInset: CGFloat = (small - IconSize.glyphBox) / 2
 }
 
 /// Icon edges (docs/design-system.md §4).
 public enum IconSize {
     public static let xSmall: CGFloat = 14
     public static let small: CGFloat = 16
-    /// The box an icon button's symbol is fitted into, whatever the symbol's own shape.
+    /// The box an icon button's symbol never outgrows, and the type size whose circled symbols just fill it (measured).
     public static let glyphBox: CGFloat = 15
+    public static let glyphType: CGFloat = 13
     public static let medium: CGFloat = 20
     public static let large: CGFloat = 24
     public static let xLarge: CGFloat = 40

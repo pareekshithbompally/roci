@@ -14,6 +14,7 @@ public enum PagePlaceholder {
 
 public struct DestinationPage<Lead: View, Content: View>: View {
     private let width: PageWidth
+    private let isUnderHeader: Bool
     private let failure: String?
     private let isLoading: Bool
     private let placeholder: PagePlaceholder
@@ -28,15 +29,16 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     @Environment(\.widthClass) private var widthClass
     @Environment(\.pageLoadDelay) private var loadDelay
 
-    /// `failure` over the content, `placeholder` on a first load (docs/UI.md §6), `paging` pages, `outline` for the rail,
-    /// `place` where it was left; `lead` is what stands over the rows, laid out whole (a meeting's summary): as one tall
+    /// `isUnderHeader`: a list's column titles stand over it, so it starts close; `failure` over the content,
+    /// `placeholder` on a first load (docs/UI.md §6), `paging` pages, `outline` for the rail, `place` where it was left; `lead` is what stands over the rows, laid out whole (a meeting's summary): as one tall
     /// row among them it would throw off where the rest are guessed to be.
     public init(
-        width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
+        width: PageWidth = .reading, isUnderHeader: Bool = false, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
         place: PagePlace? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder content: () -> Content
     ) {
         self.width = width
+        self.isUnderHeader = isUnderHeader
         self.failure = failure
         self.isLoading = isLoading
         self.placeholder = placeholder
@@ -71,8 +73,8 @@ public struct DestinationPage<Lead: View, Content: View>: View {
                 .scrollTargetLayout(isEnabled: place?.holdsRows == true)
             }
             .frame(maxWidth: maxWidth, alignment: .leading)
-            .padding(width == .full ? [.horizontal, .bottom] : .all, widthClass.gutter)
-            .padding(.top, width == .full ? Spacing.small : .zero)
+            .padding([.horizontal, .bottom], widthClass.gutter)
+            .padding(.top, width == .full || isUnderHeader ? Spacing.small : widthClass.gutter)
             .frame(maxWidth: .infinity)
         }
         .scrollPosition($position)
@@ -96,12 +98,13 @@ public struct DestinationPage<Lead: View, Content: View>: View {
 extension DestinationPage where Lead == EmptyView {
     /// A page of rows alone.
     public init(
-        width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
+        width: PageWidth = .reading, isUnderHeader: Bool = false, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
         place: PagePlace? = nil, @ViewBuilder content: () -> Content
     ) {
         self.init(
-            width: width, failure: failure, isLoading: isLoading, placeholder: placeholder, paging: paging,
+            width: width, isUnderHeader: isUnderHeader, failure: failure, isLoading: isLoading,
+            placeholder: placeholder, paging: paging,
             outline: outline, place: place, lead: { EmptyView() }, content: content)
     }
 }

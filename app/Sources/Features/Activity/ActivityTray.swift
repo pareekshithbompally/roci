@@ -7,8 +7,8 @@ struct ActivityTray: View {
     let shell: ShellViewModel
 
     var body: some View {
-        if !shell.activity.items.isEmpty {
-            ActivityButton(mark: shell.activity.summary.mark, help: summary) { popover }
+        if let lead = shell.activity.view.lead {
+            ActivityButton(mark: lead.mark, help: summary) { popover }
                 .transition(.opacity)
         }
     }

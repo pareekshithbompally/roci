@@ -15,16 +15,11 @@ struct ModelTuningView: View {
     }
 
     var body: some View {
-        SettingsPage(String(localized: "Model Tuning"), failure: model.saving.failure, isLoading: !model.tuningLoaded) {
-            if let current {
-                content(current)
-            } else {
-                EmptyState(
-                    String(localized: "No On-Device Chat Models"), systemImage: "cpu",
-                    message: String(
-                        localized: "Download a chat model in Providers › On this device, then tune it here.")
-                )
-            }
+        SettingsPage(
+            String(localized: "Model Tuning"), failure: model.saving.failure, isLoading: !model.tuningLoaded,
+            empty: current == nil ? noModels : nil
+        ) {
+            if let current { content(current) }
         }
         .sheet(isPresented: $showingAdvanced) {
             if let current {
@@ -35,6 +30,12 @@ struct ModelTuningView: View {
         .task(id: current.map { MemoryKey(model: $0.id, kv: $0.resolved.memorySaver ?? .f16, tokens: 0) }) {
             await measure()
         }
+    }
+
+    private var noModels: ListNote {
+        ListNote(
+            String(localized: "No On-Device Chat Models"), systemImage: "cpu",
+            message: String(localized: "Download a chat model in Providers › On this device, then tune it here."))
     }
 
     @ViewBuilder private func content(_ m: TuningModel) -> some View {

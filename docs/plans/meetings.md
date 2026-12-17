@@ -37,8 +37,8 @@ Mock: `docs/plans/meetings-mock.html` (v4). Every element of the page is specifi
 - **Summary tab**: only what the AI wrote. The Overview, then Key points, Decisions and Next steps as plain lists,
   then "Your notes, filled in" (each line of your notes with the summary's filled-in text).
 - **To-dos tab** (count in the tab): the meeting's to-dos, the AI's action items and yours, as the To-dos screen's
-  `TodoRow`s (tick, remind, edit, the same everywhere and in Reminders). Columns: Due, Owner (the AI's owner) and
-  Reminder, in place of Meeting.
+  `TodoRow`s (tick, remind, edit, the same everywhere and in Reminders). Columns: Due and Owner (the AI's
+  owner), in the page column; the reminder is in the row's ⓘ.
 - **Transcript tab**: Rust's speaker turns with times and pause marks. Clicking a time plays from there, and the
   playing turn is marked. While recording it is the live transcript, with draft words faint.
 - **Notes tab**: one free-form rich page, like Apple Notes, on the system text view: Markdown-style lists and headings

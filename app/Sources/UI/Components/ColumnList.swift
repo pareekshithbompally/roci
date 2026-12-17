@@ -41,7 +41,8 @@ public struct ColumnList<Rows: View>: View {
                 VStack(spacing: .zero) {
                     header
                     DestinationPage(
-                        width: width, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,
+                        width: width, isUnderHeader: columns != nil, failure: failure ?? failedMessage,
+                        isLoading: phase.stage == .loading,
                         placeholder: .rows(columns), paging: paging, place: place
                     ) {
                         rows

@@ -47,8 +47,7 @@ extension MeetingPhase {
     /// What the mark does: it moves only while work runs.
     public var activity: SymbolActivity {
         switch self {
-        case .recording: .pulse
-        case .transcribing, .summarizing: .variableColor
+        case .recording, .transcribing, .summarizing: .pulse
         case .captured, .transcribed, .ready, .failed: .none
         }
     }

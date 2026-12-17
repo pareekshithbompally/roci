@@ -53,8 +53,8 @@ Colours come from `StatusBadge`'s tones (active = accent, failure = red); record
 | Phase | Symbol | Colour | Activity | Words (tooltip and notice) |
 |---|---|---|---|---|
 | Recording | `record.circle.fill` | `Palette.recording` (red, as the recorder's dot) | SF Symbols `pulse` effect | Recording |
-| Transcribing | `text.bubble` | accent | `variableColor` effect | Transcribing |
-| Summarizing | `sparkles` | accent | `variableColor` effect | Summarizing |
+| Transcribing | `text.bubble` | accent | `pulse` effect | Transcribing |
+| Summarizing | `sparkles` | accent | `pulse` effect | Summarizing |
 | Not transcribed (`captured`) | `waveform` | secondary | none | Not transcribed (a normal state: no ⚠) |
 | Not summarized (`transcribed`) | `doc.text` | secondary | none | Not summarized |
 | Ready | the kind's own symbol | secondary | none | — |

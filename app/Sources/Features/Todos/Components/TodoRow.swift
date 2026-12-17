@@ -2,11 +2,11 @@ import Client
 import SwiftUI
 import UI
 
-/// One to-do on a list: the tick, the to-do, due, meeting (or owner), reminder, and its ⓘ; right-click for its actions.
+/// One to-do on a list: the tick, the to-do, `TodoList.columns`' facts, and its ⓘ; right-click for its actions.
 struct TodoRow: View {
     let item: TodoItem
     let columns: ListColumns
-    /// A meeting's own list shows the owner in the meeting's place.
+    /// A meeting's own list shows the owner in place of the meeting and the reminder.
     let showsOwner: Bool
     let isSelected: Bool
     let onDone: (Bool) -> Void
@@ -19,11 +19,15 @@ struct TodoRow: View {
         } cells: {
             Text(TodosCopy.due(item))
                 .foregroundStyle(item.section == .overdue ? Palette.failure : Palette.secondaryText)
-            Text((showsOwner ? item.owner : item.meetingTitle) ?? "")
-            if item.reminder != nil && !item.completed {
-                Label(TodosCopy.reminder(item), systemImage: "bell.fill").labelStyle(.titleAndIcon)
+            if showsOwner {
+                Text(item.owner ?? "")
             } else {
-                Text(verbatim: "")
+                Text(item.meetingTitle ?? "")
+                if item.reminder != nil && !item.completed {
+                    Label(TodosCopy.reminder(item), systemImage: "bell.fill").labelStyle(.titleAndIcon)
+                } else {
+                    Text(verbatim: "")
+                }
             }
         }
         .opacity(item.completed ? Palette.hoverDim : 1)

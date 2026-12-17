@@ -98,8 +98,13 @@ extension View {
 
 #Preview("List popover: activity", traits: .fixedLayout(width: Layout.listPopoverWidth, height: Layout.previewShort)) {
     ListPopover("2 tasks", action: ("Clear Finished", {})) {
-        ActivityRow("Hiring sync", mark: .working, fraction: 0.4) { Text("Transcribing · 2/4 · 40%") }
-        ActivityRow("Parakeet TDT 0.6B", mark: .done) { Text("Downloaded") }
+        ActivityRow(
+            "Hiring sync", mark: ActivityMark("arrow.down.circle", tint: Palette.accent, activity: .pulse),
+            fraction: 0.4
+        ) { Text("Transcribing · 2/4 · 40%") }
+        ActivityRow("Parakeet TDT 0.6B", mark: ActivityMark("checkmark.circle.fill", tint: Palette.success)) {
+            Text("Downloaded")
+        }
     }
 }
 

@@ -124,6 +124,9 @@ Each phase runs the impl-phase checklist first. No build runs without your go.
 
 ## 8. As built (2026-12-14)
 
+- 2026-12-17: the button shows the leading task's mark on tinted Liquid Glass, pulsing, in place of the spinner; row and
+  button share `ActivityMark`; a row's mark, words and buttons centre on one line (design-system §5).
+
 - P1: `get_activity()` returns rows and summary from one moment (replaced two calls). `get_menu_model`, `record_next_meeting`, `clear_finished_activity`. Core 7 + api 4 tests.
 - P2: kit `ActivityRow`, `ActivityPopover`, `ActivityButton` (through `anchoredPopover`), shared `RecordingClockText`; `ActivityModel`, `ActivityTray`; popover heading is the count ("1 task"), the button's label the summary. Harness: none, one, seven (capped, scrolling), failed.
 - P3: Swift `MenuBarModel`/`MenuBarEntry` (named apart from the existing `MenuBarItem` setting key); words, keys and dots in `MenuBarEntry+Presentation`; `MenuBarMenuModel` reads Rust only when the menu opens (`NSMenu.didBeginTracking`, top-level menus other than the main menu) and on changes while open; Stop's clock ticks only while open. Icon: kit `StatusItemIcon`, the old app's template mark and red dot.

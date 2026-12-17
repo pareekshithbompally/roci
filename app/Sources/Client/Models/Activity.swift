@@ -72,7 +72,7 @@ public struct ActivityItem: Sendable, Hashable, Identifiable {
 /// The activity button's reading of the list.
 public struct ActivitySummary: Sendable, Hashable {
     public var count: Int
-    /// Some task isn't finished: the button spins.
+    /// Some task isn't finished: the button shows it running.
     public var running: Bool
     public var failed: Bool
 

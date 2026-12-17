@@ -6,15 +6,19 @@ import UI
 struct TodoList: View {
     @Bindable var model: TodosViewModel
 
-    /// The columns: due, then the meeting (the To-dos screen) or the owner (a meeting's own list), then the reminder.
+    /// The columns after due: the owner on a meeting's own list (the reminder is in the ⓘ, so the words keep the page
+    /// column's room); the meeting and the reminder on the To-dos screen.
     static func columns(showsOwner: Bool) -> ListColumns {
-        ListColumns(
-            name: TodosCopy.todoColumn, hasGlyph: true,
-            columns: [
-                .init(TodosCopy.dueColumn, width: Layout.listColumnWide),
-                .init(showsOwner ? TodosCopy.ownerColumn : TodosCopy.meetingColumn, width: Layout.listColumnBadge),
+        let facts: [ListColumns.Column] =
+            showsOwner
+            ? [.init(TodosCopy.ownerColumn, width: Layout.listColumnRegular)]
+            : [
+                .init(TodosCopy.meetingColumn, width: Layout.listColumnBadge),
                 .init(TodosCopy.reminderColumn, width: Layout.listColumnWide, alignment: .trailing),
-            ])
+            ]
+        return ListColumns(
+            name: TodosCopy.todoColumn, hasGlyph: true,
+            columns: [.init(TodosCopy.dueColumn, width: Layout.listColumnWide)] + facts)
     }
 
     /// What an empty list says: on a meeting page, where its to-dos come from; on To-dos, all of them.
