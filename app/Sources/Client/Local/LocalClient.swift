@@ -262,10 +262,6 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.removeTodoReminder(todoId: todoId) }
     }
 
-    @concurrent public func listDueReminders() async throws -> [DueReminder] {
-        try await ClientError.mapping { try await backend.listDueReminders().map(DueReminder.init) }
-    }
-
     @concurrent public func runMeeting(id: String) async throws -> StepOutcome {
         try await ClientError.mapping { StepOutcome(try await backend.runMeeting(id: id)) }
     }
@@ -973,8 +969,6 @@ public final class LocalClient: BackendClient {
         let untilMs = until.unixMs
         detached { $0.snoozeCalendarCall(keys: keys, untilMs: untilMs) }
     }
-
-    public func setCallDetectionMuted(_ muted: Bool) { detached { $0.setCallDetectionMuted(muted: muted) } }
 
     @concurrent public func getHexStatus() async throws -> HexStatus {
         try await ClientError.mapping { HexStatus(try await backend.getHexStatus()) }

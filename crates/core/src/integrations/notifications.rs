@@ -104,6 +104,8 @@ struct State {
     /// Set by the first [`Notifications::set_muted_kinds`]: until then `muted` is only a default.
     muted_known: bool,
     timed: Vec<(i64, Notice)>,
+    /// A timed notice couldn't be handed over, as macOS didn't allow notifications.
+    held_back: bool,
 }
 
 /// The notification state and its delivery. Create one at startup; share it.
@@ -161,6 +163,14 @@ impl Notifications {
             self.requeue_timed();
         }
         Ok(answer.status)
+    }
+
+    /// Hands over the timed notices held back while notifications weren't allowed, once they are.
+    pub fn send_held_back(&self) {
+        let held_back = self.state.lock().held_back;
+        if held_back && self.get_status() == NotificationStatus::Authorized {
+            self.requeue_timed();
+        }
     }
 
     // ── Posting ──
@@ -270,15 +280,21 @@ impl Notifications {
                     tracing::warn!("{} not shown: {error}", notice.id);
                 }
             }
-            status => tracing::info!("{} not shown: {status:?}", notice.id),
+            status => {
+                if at_ms.is_some() {
+                    self.state.lock().held_back = true;
+                }
+                tracing::info!("{} not shown: {status:?}", notice.id);
+            }
         }
     }
 
-    /// A switch changed: notices still waiting with the system follow it.
+    /// A switch or the permission changed: notices still waiting for their time follow it.
     fn requeue_timed(&self) {
         let now = now_ms();
         let waiting: Vec<(i64, Notice)> = {
             let mut state = self.state.lock();
+            state.held_back = false;
             state.timed.retain(|(at_ms, _)| *at_ms > now);
             state.timed.clone()
         };
@@ -336,11 +352,16 @@ mod tests {
     #[derive(Default)]
     struct FakeNotifier {
         shown: Mutex<Vec<(String, Option<i64>)>>,
+        denied: Mutex<bool>,
     }
 
     impl Notifier for FakeNotifier {
         fn get_status(&self) -> Result<NotificationStatus> {
-            Ok(NotificationStatus::Authorized)
+            Ok(if *self.denied.lock() {
+                NotificationStatus::Denied
+            } else {
+                NotificationStatus::Authorized
+            })
         }
         fn request_permission(&self) -> Result<PermissionAnswer> {
             Ok(PermissionAnswer {
@@ -363,9 +384,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_timed_notice_reaches_the_notifier_with_its_time() {
-        let notice = Notice {
+    fn make_test_notice() -> Notice {
+        Notice {
             id: "todo:1".into(),
             title: "Call Ana".into(),
             body: String::new(),
@@ -373,7 +393,28 @@ mod tests {
             user_info: HashMap::new(),
             kind: None,
             quiet_in_front: false,
-        };
+        }
+    }
+
+    // A reminder set while macOS refused notifications goes out once they are allowed in System Settings, and only once.
+    #[test]
+    fn a_held_back_notice_goes_out_once_allowed() {
+        let notifier = Arc::new(FakeNotifier::default());
+        let notifications = Notifications::new(Some(notifier.clone()), Events::new());
+        let at_ms = now_ms() + 60_000;
+        *notifier.denied.lock() = true;
+        notifications.schedule_notice(make_test_notice(), at_ms);
+        notifications.send_held_back();
+        assert!(notifier.shown.lock().is_empty());
+        *notifier.denied.lock() = false;
+        notifications.send_held_back();
+        notifications.send_held_back();
+        assert_eq!(*notifier.shown.lock(), [("todo:1".to_string(), Some(at_ms))]);
+    }
+
+    #[test]
+    fn a_timed_notice_reaches_the_notifier_with_its_time() {
+        let notice = make_test_notice();
         let notifier = Arc::new(FakeNotifier::default());
         let notifications = Notifications::new(Some(notifier.clone()), Events::new());
         notifications.schedule_notice(notice.clone(), 42);

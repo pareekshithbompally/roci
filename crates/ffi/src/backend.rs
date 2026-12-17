@@ -552,10 +552,6 @@ impl Backend {
         Ok(self.inner.remove_todo_reminder(todo_id).await?)
     }
 
-    pub async fn list_due_reminders(&self) -> Result<Vec<ReminderDueItem>, ApiError> {
-        Ok(convert_all(self.inner.list_due_reminders().await?))
-    }
-
     /// Creates a meeting from a WAV file or a transcript and starts its pipeline; returns its id.
     pub async fn import_meeting(&self, input: ImportInput) -> Result<String, ApiError> {
         Ok(self.inner.import_meeting(input.into()).await?)
@@ -1176,12 +1172,6 @@ impl Backend {
         self.inner.snooze_calendar_call(keys, until_ms);
     }
 
-    /// Mutes or unmutes call detection directly.
-    pub fn set_call_detection_muted(&self, muted: bool) {
-        let _runtime = self.runtime.enter();
-        self.inner.set_call_detection_muted(muted);
-    }
-
     // ── Hex ──
 
     /// Whether Hex is running, and its models.
@@ -1199,7 +1189,7 @@ impl Backend {
         Ok(self.inner.sync_hex().await?.into())
     }
 
-    /// The app came forward: Rust catches up with Hex when it's due.
+    /// The app came forward: reminders macOS refused go out if it allows them now, and Hex catches up when due.
     pub async fn note_app_active(&self) -> Result<(), ApiError> {
         Ok(self.inner.note_app_active().await?)
     }

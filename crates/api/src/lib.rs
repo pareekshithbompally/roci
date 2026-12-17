@@ -316,10 +316,6 @@ impl Backend {
 
         let notifications = Arc::new(Notifications::new(notifier.clone(), events.clone()));
         let call_detection = cfg!(target_os = "macos") && notifier.is_some();
-        if call_detection {
-            let watched = Arc::downgrade(&notifications);
-            notifications.on_muted_changed(move || apply_call_detection_mute(&watched));
-        }
         if let Err(error) = notifications.reload_muted_kinds(&store).await {
             tracing::error!("muted notification kinds not read: {error}");
         }
@@ -330,9 +326,6 @@ impl Backend {
         engine::follow_engine_settings(&store);
         let imports = ImportQueue::new(1);
         imports.follow_settings(&store);
-        if call_detection && let Err(error) = roci_core::meetings::call_detection::start_call_detection(&store) {
-            tracing::error!("call detection not started: {error}");
-        }
 
         let own_events = OwnEvents::new();
         let meeting_reminders =
@@ -345,12 +338,13 @@ impl Backend {
                 meeting_reminders.clone(),
                 &app_name,
             );
+            start_call_detection(&store, &notifications);
         }
         let todo_reminders = Arc::new(meetings::TodoReminders {
             store: store.clone(),
             notifications: notifications.clone(),
         });
-        meetings::follow_deleted_todos(&todo_reminders);
+        meetings::follow_todo_reminders(&todo_reminders);
         let notes = notes.map(|notes| NotesWriter::new(store.clone(), notes, app_name.clone()));
         if let Some(notes) = &notes {
             apple_notes::follow_meetings(&store, notes);
@@ -454,6 +448,15 @@ impl Backend {
         }
     }
 
+    /// The app came forward: reminders macOS refused go out if it allows them now, and Hex catches up when due.
+    pub async fn note_app_active(&self) -> ApiResult<()> {
+        let notifications = self.inner.notifications.clone();
+        tokio::task::spawn_blocking(move || notifications.send_held_back())
+            .await
+            .map_err(roci_core::Error::from)?;
+        self.sync_hex_if_due().await
+    }
+
     /// Which features run here.
     pub fn capabilities(&self) -> Capabilities {
         let inner = &self.inner;
@@ -517,6 +520,17 @@ impl Backend {
             on_device,
         })
     }
+}
+
+/// Starts call detection, then gives it its Notifications switch: one sent before it runs would be lost.
+fn start_call_detection(store: &Store, notifications: &Arc<Notifications>) {
+    if let Err(error) = roci_core::meetings::call_detection::start_call_detection(store) {
+        tracing::error!("call detection not started: {error}");
+        return;
+    }
+    let watched = Arc::downgrade(notifications);
+    notifications.on_muted_changed(move || apply_call_detection_mute(&watched));
+    apply_call_detection_mute(&Arc::downgrade(notifications));
 }
 
 /// The Notifications switch for detected calls reaches call detection, once Settings has given the switches.

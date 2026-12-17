@@ -7,13 +7,14 @@ use tokio::sync::broadcast::error::RecvError;
 
 use roci_core::events::Event;
 use roci_core::integrations::notifications::{Notice, Notifications};
+use roci_core::meetings::{MeetingId, TodoId};
 use roci_core::models::catalog;
 use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::store::Store;
 
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
 
-/// A notice of `kind`, opening `link` (`meeting:<id>`, `chat:<id>`) when clicked.
+/// A notice of `kind`, opening `link` (`meeting:<id>`, `chat:<id>`, `dictation:<id>`, `todo:<id>`) when clicked.
 pub(crate) fn make_notice(
     kind: NotificationKind,
     id: String,
@@ -63,6 +64,34 @@ pub(crate) fn make_unpasted_dictation_notice(id: &str, text: &str) -> Notice {
             Some(format!("dictation:{id}")),
         )
     }
+}
+
+/// A to-do's reminder, shown with the app in front too; its click opens the to-do's meeting, else To-dos.
+pub(crate) fn make_todo_reminder_notice(
+    id: &TodoId,
+    text: &str,
+    meeting_title: Option<&str>,
+    meeting_id: Option<&MeetingId>,
+) -> Notice {
+    let link = meeting_id.map_or_else(|| format!("todo:{}", id.0), |meeting| format!("meeting:{}", meeting.0));
+    Notice {
+        quiet_in_front: false,
+        ..make_notice(
+            NotificationKind::TodoReminders,
+            make_todo_reminder_id(id),
+            meeting_title.unwrap_or("To-do").into(),
+            text.into(),
+            Some(link),
+        )
+    }
+}
+
+/// Every to-do reminder's notice id starts with this.
+pub(crate) const TODO_REMINDER_PREFIX: &str = "todo-reminder:";
+
+/// A to-do reminder's notice id.
+pub(crate) fn make_todo_reminder_id(id: &TodoId) -> String {
+    format!("{TODO_REMINDER_PREFIX}{}", id.0)
 }
 
 /// Posts the notices that follow the backend's own events: models downloaded.

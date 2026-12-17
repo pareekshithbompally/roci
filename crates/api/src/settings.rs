@@ -508,11 +508,6 @@ impl Backend {
     pub fn snooze_calendar_call(&self, keys: Vec<String>, until_ms: i64) {
         call_detection::snooze_calendar_call(keys, until_ms);
     }
-
-    /// Mutes or unmutes call detection directly (it also follows Settings › Notifications' detected-calls switch).
-    pub fn set_call_detection_muted(&self, muted: bool) {
-        call_detection::set_call_detection_muted(muted);
-    }
 }
 
 // ── Hex ──

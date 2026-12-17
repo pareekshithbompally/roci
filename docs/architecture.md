@@ -74,8 +74,9 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 3. Apply the saved model folder; start search; load models.dev's catalog in the background.
 4. Build transcription, live meeting transcription, dictation, read aloud, the speech engines (on-device, Hex, Apple and
    the cloud, ADR 0016) and notifications.
-5. Start call detection (macOS, when a notifier is given), meeting and to-do reminders, the Apple Notes writer and MCP: connect the active servers and start the app's own
-   server. Coding agents' configs are not touched.
+5. Start meeting reminders, call detection (macOS, when a notifier is given; it gets its Notifications switch once it
+   runs), to-do reminders (the saved ones queued with macOS afresh), the Apple Notes writer and MCP: connect the active
+   servers and start the app's own server. Coding agents' configs are not touched.
 
 `shutdown()` stops running meeting steps and chat replies, stops speech, frees in-process models (Metal's teardown
 aborts otherwise), stops llama-server and MCP children, and finishes a running recording's tracks.

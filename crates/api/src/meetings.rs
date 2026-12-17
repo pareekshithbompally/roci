@@ -19,7 +19,7 @@ use roci_core::meetings::export::{ExportFormat, ExportPart, NoteHeadings, export
 use roci_core::meetings::find::{MeetingMatches, find_in_meeting};
 use roci_core::meetings::notes;
 use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, MeetingUpsertInput, NewTranscript};
-use roci_core::meetings::reminders::{self, ReminderDueItem};
+use roci_core::meetings::reminders;
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::todos::{self, TodoQuery, TodoSearchResult, TodoUpsertInput, TodoWithReminder};
 use roci_core::meetings::transcripts::{
@@ -38,6 +38,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::error::describe_failure;
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
+use crate::notices::{TODO_REMINDER_PREFIX, make_todo_reminder_id, make_todo_reminder_notice};
 use crate::personalization::make_prompt_personalization;
 use crate::{ApiError, ApiResult, Backend};
 use serde::Deserialize;
@@ -240,9 +241,9 @@ impl Backend {
 
     /// Ticks a to-do done or open again; done, its reminder is cancelled (it has nothing left to remind of).
     pub async fn set_todo_completed(&self, id: String, completed: bool) -> ApiResult<()> {
-        meetings::set_todo_completed(self.store(), TodoId(id.clone()), completed).await?;
+        meetings::set_todo_completed(self.store(), TodoId(id), completed).await?;
         if completed {
-            self.inner.todo_reminders.cancel(id).await?;
+            self.inner.todo_reminders.withdraw_finished().await?;
         }
         Ok(())
     }
@@ -259,11 +260,6 @@ impl Backend {
     /// Takes a to-do's reminder away: its notification and its row.
     pub async fn remove_todo_reminder(&self, todo_id: String) -> ApiResult<()> {
         self.inner.todo_reminders.cancel(todo_id).await
-    }
-
-    /// Reminders whose time has come.
-    pub async fn list_due_reminders(&self) -> ApiResult<Vec<ReminderDueItem>> {
-        Ok(self.store().read_blocking(reminders::list_due_reminders).await?)
     }
 }
 
@@ -526,17 +522,14 @@ impl TodoReminders {
             .into_iter()
             .next()
             .ok_or_else(|| ApiError::new("not_found", format!("no to-do {todo_id}")))?;
-        let notice_id = make_todo_notice_id(&todo_id);
-        self.notifications.schedule_notice(
-            crate::notices::make_notice(
-                roci_core::settings::notification_prefs::NotificationKind::TodoReminders,
-                notice_id.clone(),
-                todo.meeting_title.clone().unwrap_or_else(|| "To-do".into()),
-                todo.text.clone(),
-                todo.meeting_id.as_ref().map(|id| format!("meeting:{}", id.as_str())),
-            ),
-            at_ms,
+        let notice = make_todo_reminder_notice(
+            &todo.id,
+            &todo.text,
+            todo.meeting_title.as_deref(),
+            todo.meeting_id.as_ref(),
         );
+        let notice_id = notice.id.clone();
+        self.notifications.schedule_notice(notice, at_ms);
         // The notice's own id, hashed: the number the old app recorded as the notification's.
         let notification_id = notice_id
             .bytes()
@@ -546,8 +539,42 @@ impl TodoReminders {
 
     /// Withdraws a to-do's reminder notification and cancels its row; none is fine.
     pub(crate) async fn cancel(&self, todo_id: String) -> ApiResult<()> {
-        self.notifications.remove_notices(&[make_todo_notice_id(&todo_id)]);
-        Ok(meetings::cancel_todo_reminder(&self.store, TodoId(todo_id)).await?)
+        let id = TodoId(todo_id);
+        self.notifications.remove_notices(&[make_todo_reminder_id(&id)]);
+        Ok(meetings::cancel_todo_reminder(&self.store, id).await?)
+    }
+
+    /// Queues the saved reminders still ahead afresh, so their switch and permission apply to them in this run too.
+    async fn restore(&self) -> ApiResult<()> {
+        let saved = self.store.read_blocking(reminders::list_scheduled_reminders).await?;
+        self.notifications.remove_pending_with_prefix(TODO_REMINDER_PREFIX);
+        let now = roci_core::now_ms();
+        for reminder in saved.into_iter().filter(|reminder| reminder.fire_at > now) {
+            let notice = make_todo_reminder_notice(
+                &reminder.todo_id,
+                &reminder.todo_text,
+                reminder.meeting_title.as_deref(),
+                reminder.meeting_id.as_ref(),
+            );
+            self.notifications.schedule_notice(notice, reminder.fire_at);
+        }
+        Ok(())
+    }
+
+    /// Withdraws what no longer reminds of anything: to-dos done or deleted, by any route.
+    async fn withdraw_stale(&self) -> ApiResult<()> {
+        self.withdraw_finished().await?;
+        self.withdraw_owed().await
+    }
+
+    /// Cancels the reminders of to-dos already done, and withdraws their notices.
+    async fn withdraw_finished(&self) -> ApiResult<()> {
+        let finished = meetings::cancel_finished_reminders(&self.store).await?;
+        if !finished.is_empty() {
+            let notices: Vec<String> = finished.iter().map(make_todo_reminder_id).collect();
+            self.notifications.remove_notices(&notices);
+        }
+        Ok(())
     }
 
     /// Withdraws the notices still queued for deleted to-dos, then forgets them.
@@ -556,7 +583,7 @@ impl TodoReminders {
         if owed.is_empty() {
             return Ok(());
         }
-        let notices: Vec<String> = owed.iter().map(|one| make_todo_notice_id(&one.todo_id.0)).collect();
+        let notices: Vec<String> = owed.iter().map(|one| make_todo_reminder_id(&one.todo_id)).collect();
         self.notifications.remove_notices(&notices);
         let done: Vec<i64> = owed.iter().map(|one| one.id).collect();
         Ok(self
@@ -566,15 +593,21 @@ impl TodoReminders {
     }
 }
 
-/// Withdraws the notices of to-dos deleted by any route, at launch and after each delete.
-pub(crate) fn follow_deleted_todos(reminders: &Arc<TodoReminders>) {
+/// Keeps macOS's queue in line with the saved to-do reminders: restored at launch, stale ones withdrawn on each change.
+pub(crate) fn follow_todo_reminders(reminders: &Arc<TodoReminders>) {
     let mut events = reminders.store.events().subscribe_events();
     let reminders = Arc::downgrade(reminders);
     tokio::spawn(async move {
+        let mut restored = false;
         loop {
             let Some(reminders) = reminders.upgrade() else { return };
-            if let Err(error) = reminders.withdraw_owed().await {
-                tracing::warn!("deleted to-dos' reminders not withdrawn: {error}");
+            if let Err(error) = reminders.withdraw_stale().await {
+                tracing::warn!("done or deleted to-dos' reminders not withdrawn: {error}");
+            }
+            if !std::mem::replace(&mut restored, true)
+                && let Err(error) = reminders.restore().await
+            {
+                tracing::warn!("saved to-do reminders not queued again: {error}");
             }
             drop(reminders);
             if !wait_for_todo_change(&mut events).await {
@@ -584,7 +617,7 @@ pub(crate) fn follow_deleted_todos(reminders: &Arc<TodoReminders>) {
     });
 }
 
-/// Waits until to-dos may have been deleted; false once the store is gone.
+/// Waits until to-dos may have been done or deleted; false once the store is gone.
 async fn wait_for_todo_change(events: &mut broadcast::Receiver<Event>) -> bool {
     loop {
         match events.recv().await {
@@ -593,11 +626,6 @@ async fn wait_for_todo_change(events: &mut broadcast::Receiver<Event>) -> bool {
             Err(RecvError::Closed) => return false,
         }
     }
-}
-
-/// A to-do reminder's notice id.
-fn make_todo_notice_id(todo_id: &str) -> String {
-    format!("todo-reminder:{todo_id}")
 }
 
 impl ScheduleReminder for TodoReminders {
@@ -628,6 +656,9 @@ pub(crate) fn read_local_time(text: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use parking_lot::Mutex;
+    use roci_core::events::Events;
+    use roci_core::integrations::notifications::{Category, Notice, NotificationStatus, Notifier, PermissionAnswer};
 
     // A deleted to-do, alone or with its meeting, leaves no notice owed to macOS.
     #[tokio::test]
@@ -681,6 +712,80 @@ mod tests {
         backend.remove_todo_reminder("b".into()).await.unwrap();
         let todos = backend.get_todos(vec!["a".into(), "b".into()]).await.unwrap();
         assert!(todos.iter().all(|todo| todo.reminder.is_none()));
+    }
+
+    /// Records what is handed to macOS, and which queued notices are cleared.
+    #[derive(Default)]
+    struct FakeNotifier {
+        shown: Mutex<Vec<(Notice, Option<i64>)>>,
+        cleared: Mutex<Vec<String>>,
+    }
+
+    impl Notifier for FakeNotifier {
+        fn get_status(&self) -> roci_core::Result<NotificationStatus> {
+            Ok(NotificationStatus::Authorized)
+        }
+        fn request_permission(&self) -> roci_core::Result<PermissionAnswer> {
+            Ok(PermissionAnswer {
+                status: NotificationStatus::Authorized,
+                error: None,
+            })
+        }
+        fn set_categories(&self, _categories: Vec<Category>) -> roci_core::Result<()> {
+            Ok(())
+        }
+        fn show_notice(&self, notice: Notice, at_ms: Option<i64>) -> roci_core::Result<()> {
+            self.shown.lock().push((notice, at_ms));
+            Ok(())
+        }
+        fn remove_notices(&self, _ids: Vec<String>) -> roci_core::Result<()> {
+            Ok(())
+        }
+        fn remove_pending_with_prefix(&self, prefix: String) -> roci_core::Result<()> {
+            self.cleared.lock().push(prefix);
+            Ok(())
+        }
+    }
+
+    // A relaunch queues saved reminders afresh (shown in front too), but not one whose to-do was done elsewhere.
+    #[tokio::test]
+    async fn saved_reminders_are_queued_again_at_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let at_ms = roci_core::now_ms() + 3_600_000;
+        for id in ["open", "done"] {
+            let input = TodoUpsertInput {
+                id: TodoId(id.into()),
+                meeting_id: None,
+                text: format!("Do {id}"),
+                owner: None,
+                due_date: None,
+                completed: None,
+                source: None,
+                created_at: None,
+            };
+            backend.save_todo(input).await.unwrap();
+            backend.schedule_todo_reminder(id.into(), at_ms).await.unwrap();
+        }
+        // As chat and Apple's Reminders complete one: past the backend's own switch.
+        meetings::set_todo_completed(backend.store(), TodoId("done".into()), true)
+            .await
+            .unwrap();
+        let notifier = Arc::new(FakeNotifier::default());
+        let relaunched = TodoReminders {
+            store: backend.store().clone(),
+            notifications: Arc::new(Notifications::new(Some(notifier.clone()), Events::new())),
+        };
+        relaunched.withdraw_stale().await.unwrap();
+        relaunched.restore().await.unwrap();
+        assert_eq!(*notifier.cleared.lock(), [TODO_REMINDER_PREFIX]);
+        let shown = notifier.shown.lock();
+        let [(notice, at)] = shown.as_slice() else {
+            panic!("expected one reminder, got {shown:?}");
+        };
+        assert_eq!((notice.id.as_str(), *at), ("todo-reminder:open", Some(at_ms)));
+        assert!(!notice.quiet_in_front);
+        assert_eq!(notice.user_info.get("open").map(String::as_str), Some("todo:open"));
     }
 
     #[tokio::test]

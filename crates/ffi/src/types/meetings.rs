@@ -579,30 +579,6 @@ impl From<reminders::ReminderRow> for ReminderRow {
     }
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct ReminderDueItem {
-    pub todo_id: String,
-    /// The to-do's meeting and its title; none for a to-do of its own.
-    pub meeting_id: Option<String>,
-    pub todo_text: String,
-    pub meeting_title: Option<String>,
-    pub fire_at: i64,
-    pub notification_id: i32,
-}
-
-impl From<reminders::ReminderDueItem> for ReminderDueItem {
-    fn from(item: reminders::ReminderDueItem) -> Self {
-        Self {
-            todo_id: item.todo_id.0,
-            meeting_id: item.meeting_id.map(|id| id.0),
-            todo_text: item.todo_text,
-            meeting_title: item.meeting_title,
-            fire_at: item.fire_at,
-            notification_id: item.notification_id,
-        }
-    }
-}
-
 /// How a meeting step ended.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum StepOutcome {

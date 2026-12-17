@@ -12,7 +12,10 @@ struct NotificationsSettingsView: View {
         SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
             SettingsSection(
                 String(localized: "macOS notifications"),
-                footer: String(localized: "Roci notifies you while it is in the background.")
+                footer: String(
+                    localized:
+                        "Reminders, detected calls and dictations that couldn’t be pasted always show. The rest show while Roci is in the background."
+                )
             ) {
                 SettingsRow(String(localized: "Allow notifications")) {
                     PermissionAction(

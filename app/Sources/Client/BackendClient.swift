@@ -63,7 +63,6 @@ public protocol BackendClient: AnyObject, Sendable {
     func scheduleTodoReminder(todoId: String, fireAt: Date) async throws
     /// Takes a to-do's reminder away: its notification and its row.
     func removeTodoReminder(todoId: String) async throws
-    func listDueReminders() async throws -> [DueReminder]
     /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
     func runMeeting(id: String) async throws -> StepOutcome
     func cancelMeeting(id: String)
@@ -314,7 +313,6 @@ public protocol BackendClient: AnyObject, Sendable {
     func listUpcoming(start: Date, end: Date) async throws -> UpcomingWeek
     func reportCalendarChanged()
     func snoozeCalendarCall(keys: [String], until: Date)
-    func setCallDetectionMuted(_ muted: Bool)
     func getHexStatus() async throws -> HexStatus
     /// The Hex row's state: the meeting watcher and the last catch-up.
     func getHexSync() async -> HexSyncState

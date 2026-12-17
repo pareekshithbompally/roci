@@ -89,8 +89,8 @@ impl Backend {
         Ok(self.get_hex_sync())
     }
 
-    /// The app came forward: catches up when the Hex switch is on and the last catch-up is over a minute old.
-    pub async fn note_app_active(&self) -> ApiResult<()> {
+    /// Catches up when the Hex switch is on and the last catch-up is over a minute old.
+    pub(crate) async fn sync_hex_if_due(&self) -> ApiResult<()> {
         let due = self
             .get_hex_sync()
             .last_synced_at

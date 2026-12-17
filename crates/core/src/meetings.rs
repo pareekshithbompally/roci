@@ -246,6 +246,17 @@ pub async fn cancel_todo_reminder(store: &Store, id: TodoId) -> Result<()> {
     Ok(())
 }
 
+/// Cancels the reminders of to-dos done by any route, announces them and says whose they were.
+pub async fn cancel_finished_reminders(store: &Store) -> Result<Vec<TodoId>> {
+    let cancelled = store
+        .write_blocking(|conn| reminders::cancel_finished_reminders(conn))
+        .await?;
+    if !cancelled.is_empty() {
+        announce_todos(store, cancelled.iter().map(|id| id.0.clone()).collect());
+    }
+    Ok(cancelled)
+}
+
 /// An in-memory database at the current schema, for tests.
 #[cfg(test)]
 pub(crate) fn open_test_db() -> Connection {

@@ -15,16 +15,15 @@ pub struct ReminderRow {
     pub created_at: i64,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct ReminderDueItem {
+/// A reminder still to fire, with what its notice says.
+#[derive(Debug)]
+pub struct ScheduledReminder {
     pub todo_id: TodoId,
     /// The to-do's meeting and its title; none for a to-do of its own.
     pub meeting_id: Option<MeetingId>,
     pub todo_text: String,
     pub meeting_title: Option<String>,
     pub fire_at: i64,
-    pub notification_id: i32,
 }
 
 /// Schedules a to-do's reminder, replacing the one it had.
@@ -54,10 +53,23 @@ pub fn cancel_reminder(conn: &Connection, todo_id: &TodoId) -> Result<()> {
     Ok(())
 }
 
+/// Cancels the scheduled reminders of to-dos already done, and says whose they were.
+pub fn cancel_finished_reminders(conn: &Connection) -> Result<Vec<TodoId>> {
+    let cancelled = conn
+        .prepare(
+            "UPDATE reminders SET status = 'cancelled'
+             WHERE status = 'scheduled' AND todo_id IN (SELECT id FROM todos WHERE completed = 1)
+             RETURNING todo_id",
+        )?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(cancelled)
+}
+
 /// Every scheduled reminder, soonest first.
-pub fn list_due_reminders(conn: &Connection) -> Result<Vec<ReminderDueItem>> {
+pub fn list_scheduled_reminders(conn: &Connection) -> Result<Vec<ScheduledReminder>> {
     let mut stmt = conn.prepare(
-        "SELECT r.todo_id, t.meeting_id, t.text, m.title, r.fire_at, r.notification_id
+        "SELECT r.todo_id, t.meeting_id, t.text, m.title, r.fire_at
          FROM reminders r
          JOIN todos t ON t.id = r.todo_id
          LEFT JOIN meetings m ON m.id = t.meeting_id
@@ -66,13 +78,12 @@ pub fn list_due_reminders(conn: &Connection) -> Result<Vec<ReminderDueItem>> {
     )?;
     let items = collect_readable_rows(
         stmt.query_map([], |row| {
-            Ok(ReminderDueItem {
+            Ok(ScheduledReminder {
                 todo_id: row.get(0)?,
                 meeting_id: row.get(1)?,
                 todo_text: row.get(2)?,
                 meeting_title: row.get(3)?,
                 fire_at: row.get(4)?,
-                notification_id: row.get(5)?,
             })
         })?,
         "reminder",
@@ -126,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn reminders_due_returns_only_scheduled_ordered_by_fire_at() {
+    fn only_scheduled_reminders_are_listed_soonest_first() {
         let conn = open_test_db();
         seed_meeting(&conn, "m1");
         seed_todo(&conn, "a", "m1");
@@ -137,7 +148,7 @@ mod tests {
         save_reminder(&conn, &"c".into(), 3, 200).unwrap();
         cancel_reminder(&conn, &"c".into()).unwrap();
 
-        let due = list_due_reminders(&conn).expect("due ok");
+        let due = list_scheduled_reminders(&conn).expect("due ok");
         let ids: Vec<&str> = due.iter().map(|d| d.todo_id.as_str()).collect();
         assert_eq!(ids, vec!["b", "a"], "only scheduled, ordered by fire_at");
     }
