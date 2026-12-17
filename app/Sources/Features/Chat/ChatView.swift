@@ -51,7 +51,7 @@ public struct ChatView: View {
         _widthClass = State(initialValue: widthClass)
         let spot = model.place.spot(last: model.turns.last?.id)
         _spot = State(initialValue: spot)
-        _position = State(initialValue: spot.position)
+        _position = State(initialValue: Self.opening(spot, sent: model.sentQuestion).position)
         _viewportHeight = State(initialValue: model.place.viewportHeight)
         _sentQuestionHeight = State(initialValue: model.sentQuestionHeight)
     }
@@ -196,7 +196,8 @@ public struct ChatView: View {
     /// The messages, opening at the latest, older pages arriving above in place; a sent question rises to the top once.
     private var conversation: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Layout.turnGap) {
+            // Not lazy: guessed row heights, corrected as a question rises, make its motion drag.
+            VStack(alignment: .leading, spacing: .zero) {
                 if model.olderFailed {
                     FailureNote(
                         ReplyWords.olderFailed, action: (SharedCopy.tryAgain, { Task { await model.retryOlder() } }))
@@ -222,20 +223,23 @@ public struct ChatView: View {
                         }
                     }
                     .frame(minHeight: room(after: turn), alignment: .top)
+                    // In the row, so a question scrolled to the top rests clear of the edge's fade, with nowhere left to go.
+                    .padding(.top, turn.isUser ? Layout.sentQuestionTop : Layout.turnGap)
                     .holdsPlace(turn.id)
                 }
                 if let failure = model.failure {
                     FailureNote(failure.text, action: recoveryAction(failure.recovery, retrying: model.turns.last))
+                        .padding(.top, Layout.turnGap)
                 }
             }
             .scrollTargetLayout()
             .frame(maxWidth: Layout.chatColumn)
             .padding(.horizontal, widthClass.gutter)
-            .padding(.vertical, Spacing.large)
+            .padding(.bottom, Spacing.large)
             .frame(maxWidth: .infinity)
         }
         // Where it opens is its place's alone: set before it draws, and again once the rows have their real heights.
-        .onAppear { spot.scroll(&position) }
+        .onAppear { Self.opening(spot, sent: model.sentQuestion).scroll(&position) }
         .loadsMore(model.olderPaging, edge: .top)
         .scrollEdgeFade()
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -252,6 +256,13 @@ public struct ChatView: View {
         }
         .followsEnd($position)
         .outlineRail(outline, position: $position)
+    }
+
+    /// Where the conversation opens: a question just sent rests at the top, as the end would be followed while its reply
+    /// grows; else `spot`.
+    private static func opening(_ spot: PagePlace.Spot, sent question: String?) -> PagePlace.Spot {
+        guard case .end = spot, let question else { return spot }
+        return .row(question, anchor: .top)
     }
 
     /// The conversation's outline: the user's questions alone. A question stays the current one while its reply is read.
@@ -303,13 +314,12 @@ public struct ChatView: View {
         return .asymmetric(insertion: .offset(y: max(composerTop, 0)), removal: .opacity)
     }
 
-    /// The newest turn's least height, so the question just sent can sit at the top of the view however short its
-    /// reply still is. The view can scroll only as far as its content reaches, so this room is what lands the question
-    /// clear of the top edge's fade: the view's height less that fade, the question, and the column's bottom padding.
-    /// Every other turn takes its own height.
+    /// The newest turn's least height, so the question just sent can rest at the top of the view however short its reply
+    /// still is: the view's height less the question and its room above. The column's bottom padding comes on top, so the
+    /// view never rests on its end: there, SwiftUI follows what grows. Every other turn takes its own height.
     private func room(after turn: ChatTurn) -> CGFloat {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
-        let below = viewportHeight - Layout.sentQuestionTop - Spacing.large
+        let below = viewportHeight - Layout.sentQuestionTop
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
     }
 
