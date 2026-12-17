@@ -2,22 +2,26 @@ import Foundation
 
 public struct EntityRelation: Sendable, Hashable {
     public var relation: String
+    public var otherId: String
     public var other: String
     public var otherType: String
     public var outgoing: Bool
-    public var meetingId: String
+    /// The newest meeting that stated it.
+    public var meeting: MeetingRef
 
     public init(
         relation: String,
+        otherId: String,
         other: String,
         otherType: String,
         outgoing: Bool,
-        meetingId: String
+        meeting: MeetingRef
     ) {
         self.relation = relation
+        self.otherId = otherId
         self.other = other
         self.otherType = otherType
         self.outgoing = outgoing
-        self.meetingId = meetingId
+        self.meeting = meeting
     }
 }

@@ -177,6 +177,9 @@ public enum Palette {
         0x3987E5, 0xD95926, 0x199E70, 0xC98500, 0xD55181, 0x0CA30C, 0x9085E9, 0xE66767,
     ].map { Color(nsColor: hex($0)) }
 
+    /// What a graph's selection or search leaves unlit.
+    public static let graphUnlit: Double = 0.18
+
     // MARK: Primitives
 
     private enum Grey {

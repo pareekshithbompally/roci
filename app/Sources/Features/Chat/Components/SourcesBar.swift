@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// What a reply drew on: one chip per kind it has (meetings, documents, chats, notes, web), each opening its sources in a popover.
+/// What a reply drew on: one chip per kind it has (meetings, people and projects, documents, chats, notes, web), each opening its sources in a popover.
 struct SourcesBar: View {
     let sources: [ReplySource]
 
@@ -66,6 +66,7 @@ private struct SourceChip: View {
             id: "m1", title: "Atlas Pricing Review", at: at,
             excerpt: "Atlas Pro is set at 1,499 dollars, with no launch discount."),
         .meeting(id: "m2", title: "Atlas Weekly Sync", at: at, excerpt: "The launch moves to February 10."),
+        .entity(Entity(id: "e1", name: "Priya Raman", entityType: "person", meetings: 6)),
         .document(
             path: "assets/h.md", name: "Atlas field service handbook", page: 2,
             excerpt: "A battery swap takes 12 minutes."),

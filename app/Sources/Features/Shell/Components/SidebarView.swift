@@ -54,6 +54,7 @@ struct SidebarView: View {
     @ViewBuilder private var destinations: some View {
         destination(.todos, String(localized: "To-dos"), "checklist")
         if model.showsUpcoming { destination(.calendar, String(localized: "Upcoming"), "calendar") }
+        destination(.people, PeopleCopy.title, PeopleCopy.symbol)
         destination(.knowledge, String(localized: "Knowledge"), "books.vertical")
         destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
         destination(.dictations, String(localized: "Dictations"), "mic")

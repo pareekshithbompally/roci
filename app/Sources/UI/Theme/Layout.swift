@@ -51,6 +51,13 @@ public enum Layout {
     public static let listColumnRegular: CGFloat = 96
     public static let listColumnWide: CGFloat = 128
     public static let listColumnBadge: CGFloat = 160
+    /// A graph (`GraphCanvas`): its margin, a node's radius from least to most central, and how far round it a click lands.
+    public static let graphInset: CGFloat = 56
+    public static let graphNodeRadius: ClosedRange<CGFloat> = 4...14
+    public static let graphTapReach: CGFloat = 12
+    /// How far a graph zooms, and the most characters of a node's name it draws.
+    public static let graphZoom: ClosedRange<CGFloat> = 0.5...5
+    public static let graphLabelCharacters = 28
     /// The side pane (`sidePane`): its narrowest, first and widest widths.
     public static let paneMinWidth: CGFloat = 320
     public static let paneWidth: CGFloat = 400

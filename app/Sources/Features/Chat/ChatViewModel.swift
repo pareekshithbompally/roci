@@ -61,16 +61,14 @@ public final class ChatViewModel {
     public private(set) var sentQuestion: String?
     /// The model this chat keeps, from Rust (`Chat.model`); nil until a reply has gone through.
     public private(set) var chatModel: ModelRef?
-    /// To-do and memory proposals waiting for an answer.
-    public private(set) var approvals: [ApprovalRequest] = []
-    /// Where each answered proposal's answer is, by `approvalId`.
-    public private(set) var approvalProgress: [String: ApprovalProgress] = [:]
+    /// Where the answer to each proposal answered here is, by `stepKey(turn:step:)`.
+    public private(set) var proposalAnswers: [String: ProposalAnswer] = [:]
     /// MCP tool calls waiting for permission, oldest first.
     public private(set) var mcpApprovals: [McpApprovalRequest] = []
     /// The streaming reply's tool calls waiting for permission, by `ToolCall.name`.
     public var toolsAwaitingApproval: Set<String> { Set(mcpApprovals.map(\.offeredAs)) }
 
-    /// The work sections the user opened (thinking, tool calls, runs), by `thoughtKey(turn:step:)`.
+    /// The work sections the user opened (thinking, tool calls, runs), by `stepKey(turn:step:)`.
     public var openThoughts: Set<String> = []
     /// The landing page's greeting, picked once per chat.
     public let greeting = ChatViewModel.greetings.randomElement() ?? ""
@@ -114,8 +112,8 @@ public final class ChatViewModel {
         String(localized: "Press ⌘L to jump here"), String(localized: "Ask about your meetings…"),
     ]
 
-    /// The key of a work section's open state: its turn's identity on screen and the step.
-    public static func thoughtKey(turn: String, step: String) -> String { "\(turn):\(step)" }
+    /// The key of a step of a reply (a work section, a tool call): its turn’s identity on screen and the step.
+    public static func stepKey(turn: String, step: String) -> String { "\(turn):\(step)" }
 
     /// What the composer shows about this chat's next reply: the Tools menu and the context ring.
     public let composer: ComposerViewModel
@@ -574,8 +572,6 @@ public final class ChatViewModel {
                     }
                     await settle(message)
                     endReply(turnIds.reply)
-                case .proposed(let request):
-                    approvals.append(request)
                 case .approvalNeeded(let request):
                     mcpApprovals.append(request)
                 case .approvalWithdrawn(let callId):
@@ -675,8 +671,6 @@ public final class ChatViewModel {
             let page = try await client.getChatMessages(id: id, beforeSeq: nil, limit: shown)
             title = chat.title
             chatModel = chat.model
-            approvals =
-                chat.proposals + approvals.filter { [.saving, .saved].contains(approvalProgress[$0.approvalId]) }
             let loaded = await makeTurns(page.messages)
             let saved = Set(loaded.compactMap(\.messageId))
             // Older pages read while this one was on its way stay above it, with their own (older) cursor.
@@ -855,20 +849,17 @@ public final class ChatViewModel {
 
     // MARK: Approvals
 
-    /// A saved proposal stays as its receipt; a declined one goes.
-    public func answer(_ approval: ApprovalRequest, approved: Bool, editedText: String? = nil) async {
-        let id = approval.approvalId
-        approvalProgress[id] = .saving
+    /// Saves or declines what call `callId` of a reply proposed; its card says how it went, and can be tried again.
+    public func answer(_ callId: String, of turn: ChatTurn, approved: Bool, editedText: String? = nil) async {
+        guard let messageId = turn.messageId else { return }
+        let key = Self.stepKey(turn: turn.id, step: callId)
+        proposalAnswers[key] = .saving
         do {
-            try await client.answerApproval(approvalId: id, approved: approved, editedText: editedText)
-            if approved {
-                approvalProgress[id] = .saved
-            } else {
-                approvals.removeAll { $0.approvalId == id }
-                approvalProgress[id] = nil
-            }
+            proposalAnswers[key] = .settled(
+                try await client.answerProposal(
+                    messageId: messageId, callId: callId, approved: approved, editedText: editedText))
         } catch {
-            approvalProgress[id] = .failed
+            proposalAnswers[key] = .failed
         }
     }
 
@@ -912,7 +903,9 @@ public struct ModelIdentity: Hashable, Sendable {
     public let provider: String
 }
 
-/// Where an answered proposal's answer is: going, saved, or failed (its card offers the buttons again).
-public enum ApprovalProgress: Hashable, Sendable {
-    case saving, saved, failed
+/// Where the answer to a proposal is: going, kept (the proposal as it now is), or failed (its card asks again).
+public enum ProposalAnswer: Hashable, Sendable {
+    case saving
+    case settled(Proposal)
+    case failed
 }

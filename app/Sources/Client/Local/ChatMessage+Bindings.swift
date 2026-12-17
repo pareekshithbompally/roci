@@ -29,6 +29,8 @@ extension ReplySource {
         switch value {
         case .meeting(let id, let title, let at, let excerpt):
             self = .meeting(id: id, title: title, at: Date(unixMs: at), excerpt: excerpt)
+        case .entity(let entity):
+            self = .entity(Entity(entity))
         case .document(let path, let name, let page, let excerpt):
             self = .document(path: path, name: name, page: page.map(Int.init), excerpt: excerpt)
         case .chat(let id, let title, let excerpt):
@@ -98,6 +100,7 @@ extension ToolResultMeta {
             },
             view: value.view.map(ResultView.init),
             apple: value.apple.map(AppleResult.init),
+            proposal: value.proposed.map(Proposal.init),
             meetings: value.meetings.map {
                 FoundMeeting(id: $0.id, title: $0.title, date: $0.date, snippet: $0.snippet)
             },
@@ -148,7 +151,6 @@ extension ChatEvent {
         case .toolCallPreparing(let key, let name, let activity):
             self = .toolCallPreparing(key: key, name: name, activity: ToolCall.Activity(activity))
         case .toolCallPrepared(let key): self = .toolCallPrepared(key: key)
-        case .proposed(let request): self = .proposed(ApprovalRequest(request))
         case .approvalNeeded(let request): self = .approvalNeeded(McpApprovalRequest(request))
         case .approvalWithdrawn(let callId): self = .approvalWithdrawn(callId: callId)
         case .finished(let message): self = .finished(ChatMessage(message))

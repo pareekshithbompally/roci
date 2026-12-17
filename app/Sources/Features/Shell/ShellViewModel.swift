@@ -21,7 +21,9 @@ public final class ShellViewModel {
     }
     /// The page drawn: `destination`, once its first view is ready or has kept the page before waiting long enough
     /// (docs/UI.md §6). The sidebar follows `destination`, so a click shows at once.
-    public private(set) var page: Destination? = .newChat
+    public var page: Destination? { pagePath.last }
+    /// The screen at the stack's root, then the pages pushed over it; the last is the one drawn.
+    public private(set) var pagePath: [Destination] = [.newChat]
     /// How long the page shows nothing while it loads: none once it was held for (`Motion.pageHold`).
     public private(set) var pageLoadDelay = Motion.placeholderDelay
     /// Draws a slow page with its placeholders once the hold is over.
@@ -54,6 +56,7 @@ public final class ShellViewModel {
     /// permission handler.
     public let voice: VoiceViewModel
     public let dictations: DictationsViewModel
+    public let people: PeopleViewModel
     public let knowledge: KnowledgeViewModel
     public let gallery: GalleryViewModel
     public let upcoming: CalendarViewModel
@@ -77,10 +80,8 @@ public final class ShellViewModel {
     private var draftChat: ChatViewModel?
     /// The chat models as last read, so a new chat names its model from its first frame.
     private var knownModels: ChatViewModel.Models?
-    /// The screen a pushed page (a document, an image) was opened from, where its Back goes.
-    private var pushedFrom: Destination?
-    /// The screen under a pushed page: where it was opened from, else its sidebar row's screen.
-    public var pageReturn: Destination { pushedFrom ?? page?.section ?? .knowledge }
+    /// What a pushed page (a document, an image, a person) was opened from, the screen at the root first.
+    private var returns: [Destination] = []
 
     /// `inserter`: pastes dictations into other apps; nil leaves the system-wide dictation shortcut doing nothing.
     public init(
@@ -99,6 +100,7 @@ public final class ShellViewModel {
         activity = ActivityModel(client: client)
         menuBar = MenuBarMenuModel(client: client)
         dictations = DictationsViewModel(client: client)
+        people = PeopleViewModel(client: client)
         knowledge = KnowledgeViewModel(client: client)
         gallery = GalleryViewModel(client: client)
         upcoming = CalendarViewModel(client: client, system: system)
@@ -169,6 +171,14 @@ public final class ShellViewModel {
         return model
     }
 
+    /// The page of the person, organization or project `id`: the same instance while it is kept.
+    public func entityModel(id: String) -> EntityViewModel {
+        if let model = details.first(where: { $0.key == .entity(id) })?.entity { return model }
+        let model = EntityViewModel(client: client, id: id)
+        keep(.entity(id), .entity(model))
+        return model
+    }
+
     /// The chat for `destination` (`.newChat` or `.chat`): the same instance each time it is shown while it is kept.
     public func chatModel(for destination: Destination) -> ChatViewModel {
         if case .chat(let id) = destination {
@@ -212,6 +222,12 @@ public final class ShellViewModel {
         return details.first { $0.key == .meeting(id) }?.meeting
     }
 
+    /// The person, organization or project on screen, as kept; read only, as `shownMeeting` is.
+    public var shownEntity: EntityViewModel? {
+        guard case .entity(let id)? = page else { return nil }
+        return details.first { $0.key == .entity(id) }?.entity
+    }
+
     /// Starts the chat about the Knowledge file at `path` afresh (Ask's New Chat); the one before stays in the history.
     public func newAsk(about path: String) {
         release { $0.key == .documentChat(path) }
@@ -222,13 +238,13 @@ public final class ShellViewModel {
 
     /// A detail kept in memory: which screen it is, and its model.
     private struct Detail {
-        /// A chat by id, a meeting's or a document's Ask chat, or a meeting page.
+        /// A chat by id, a meeting's or a document's Ask chat, a meeting page, or a person's.
         enum Key: Equatable {
-            case chat(String), meetingChat(String), documentChat(String), meeting(String)
+            case chat(String), meetingChat(String), documentChat(String), meeting(String), entity(String)
         }
 
         enum Model {
-            case chat(ChatViewModel), meeting(MeetingViewModel)
+            case chat(ChatViewModel), meeting(MeetingViewModel), entity(EntityViewModel)
         }
 
         let key: Key
@@ -236,6 +252,7 @@ public final class ShellViewModel {
 
         var chat: ChatViewModel? { if case .chat(let chat) = model { chat } else { nil } }
         var meeting: MeetingViewModel? { if case .meeting(let meeting) = model { meeting } else { nil } }
+        var entity: EntityViewModel? { if case .entity(let entity) = model { entity } else { nil } }
     }
 
     /// The kept chat under `key`.
@@ -287,9 +304,9 @@ public final class ShellViewModel {
         return meeting.id == recorder.meetingId || meeting.notes.hasUnsaved
     }
 
-    /// Whether `detail` is on screen or coming to it: its chat or meeting page, or the page its Ask sits on.
+    /// Whether `detail` is on screen, under a pushed page or coming: its chat or page, or the page its Ask sits on.
     private func isShown(_ detail: Detail) -> Bool {
-        isShown(detail, on: destination) || isShown(detail, on: page)
+        isShown(detail, on: destination) || pagePath.contains { isShown(detail, on: $0) }
     }
 
     private func isShown(_ detail: Detail, on destination: Destination?) -> Bool {
@@ -297,6 +314,7 @@ public final class ShellViewModel {
         switch (detail.key, destination) {
         case (.meeting(let id), .meeting(let open)?), (.meetingChat(let id), .meeting(let open)?): return id == open
         case (.documentChat(let path), .document(let open, _)?): return path == open
+        case (.entity(let id), .entity(let open)?): return id == open
         default: return false
         }
     }
@@ -314,10 +332,8 @@ public final class ShellViewModel {
     public func open(_ destination: Destination) {
         let wasInSettings = settings != nil
         settings = nil
-        switch (destination, self.destination) {
-        case (let to, let from?) where to.isPushed && from.isPushed: break
-        case (let to, let from) where to.isPushed: pushedFrom = from
-        default: break
+        if destination.isPushed, let from = self.destination, from != destination {
+            returns = from.isPushed ? returns + [from] : [from]
         }
         self.destination = destination
         // Out of Settings there is no page on screen to hold.
@@ -331,7 +347,7 @@ public final class ShellViewModel {
     private func turn() {
         turning?.cancel()
         // Back has already left a pushed page for the one under it.
-        let isBack = page?.isPushed == true && destination == pageReturn
+        let isBack = pagePath.dropLast().last == destination
         guard !isBack, let target = destination, !isReady(target) else { return place() }
         turning = Task { [weak self] in
             try? await Task.sleep(for: Motion.pageHold)
@@ -347,9 +363,10 @@ public final class ShellViewModel {
     private func place(loadDelay: Duration = Motion.placeholderDelay) {
         turning?.cancel()
         pageLoadDelay = loadDelay
-        guard page != destination else { return }
+        guard let destination, page != destination else { return }
         sidePane.pageChanged()
-        page = destination
+        pagePath = destination.isPushed ? (returns.isEmpty ? [destination.section] : returns) : []
+        pagePath.append(destination)
     }
 
     /// `destination` can show whole now: opened before, or nothing to read.
@@ -358,6 +375,8 @@ public final class ShellViewModel {
         case .chat: !chatModel(for: destination).isLoading
         case .meeting(let id): !meetingModel(id: id).isOpening
         case .todos: todos.phase.stage != .loading
+        case .people: people.phase.stage != .loading
+        case .entity(let id): !entityModel(id: id).isOpening
         case .knowledge: knowledge.phase.stage != .loading
         case .library: gallery.phase.stage != .loading
         case .dictations: dictations.phase.stage != .loading
@@ -371,6 +390,8 @@ public final class ShellViewModel {
         case .chat: await chatModel(for: destination).prepare()
         case .meeting(let id): await meetingModel(id: id).prepare()
         case .todos: await todos.load()
+        case .people: await people.reload()
+        case .entity(let id): await entityModel(id: id).reload()
         case .knowledge: await knowledge.load()
         case .library: await gallery.load()
         case .dictations: await dictations.load()
@@ -378,9 +399,11 @@ public final class ShellViewModel {
         }
     }
 
-    /// Leaves a pushed page (a document, an image) for the screen it was opened from.
+    /// Leaves a pushed page (a document, an image, a person) for what it was opened from.
     public func closePage() {
-        open(pageReturn)
+        let back = returns.popLast() ?? destination?.section
+        settings = nil
+        destination = back
     }
 
     /// Asks the chat on screen to focus its composer; the chat view watches it.
@@ -475,12 +498,26 @@ public final class ShellViewModel {
         var destinations: [(Destination, String, String)] = [(.todos, String(localized: "To-dos"), "checklist")]
         if showsUpcoming { destinations.append((.calendar, String(localized: "Upcoming"), "calendar")) }
         destinations += [
+            (.people, PeopleCopy.title, PeopleCopy.symbol),
             (.knowledge, String(localized: "Knowledge"), "books.vertical"),
             (.library, String(localized: "Gallery"), "photo.on.rectangle"),
             (.dictations, String(localized: "Dictations"), "mic"),
         ]
         return actions
             + destinations.map { PaletteItem(id: "go-\($0.1)", title: $0.1, systemImage: $0.2, action: .open($0.0)) }
+    }
+
+    /// A new chat with `question` in its composer, never sent: a link or a page's Ask runs no prompt without the user.
+    public func startChat(with question: String) {
+        newChat()
+        chatModel(for: .newChat).draft = question
+        composerFocusRequest += 1
+    }
+
+    /// People & Projects' graph with `id` lit.
+    public func showInGraph(_ id: String) {
+        people.reveal(id)
+        open(.people)
     }
 
     /// Runs one of the app's links. Showing the window is the app's own part.
@@ -491,11 +528,7 @@ public final class ShellViewModel {
         case .show: break
         case .settings: openSettings()
         case .ask(let question):
-            // Put in the composer, not sent: a link from another app or a web page never runs a prompt (and its tools)
-            // without the user.
-            newChat()
-            chatModel(for: .newChat).draft = question
-            composerFocusRequest += 1
+            startChat(with: question)
         case .meeting(let id):
             if (try? await client.getMeeting(id: id)) != nil {
                 open(.meeting(id: id))

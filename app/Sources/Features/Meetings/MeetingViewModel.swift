@@ -28,6 +28,8 @@ public final class MeetingViewModel {
     public let id: String
     private let client: any BackendClient
     public private(set) var detail: MeetingDetail?
+    /// Who and what it discussed, and the meetings like it; nil until read.
+    public private(set) var relations: MeetingRelations?
     /// The transcript's turns read so far, from the first; the rest page in as the page scrolls down.
     public private(set) var turns: [Turn] = []
     /// How many turns the transcript has in all.
@@ -128,7 +130,12 @@ public final class MeetingViewModel {
             for await event in events {
                 guard let self else { return }
                 switch event {
-                case .meetingUpdated(let id) where id == self.id: await self.reload()
+                case .meetingUpdated(let id) where id == self.id:
+                    // What it relates to comes from its summary; its notes saving as they're written changes nothing there.
+                    let summary = self.detail?.summary
+                    await self.reload()
+                    if self.detail?.summary != summary { await self.refreshRelations() }
+                case .entitiesChanged: await self.refreshRelations()
                 case .transcriptionProgressed(let id, let current, let total) where id == self.id:
                     self.progress = (current, total)
                 case .recordingStarted(let id) where id == self.id, .recordingStopped(let id) where id == self.id:
@@ -160,6 +167,7 @@ public final class MeetingViewModel {
         await todos.load()
         await reload()
         await refreshRecorder()
+        await refreshRelations()
     }
 
     /// The tabs to show: while it records only what fills as it's spoken; after, the meeting, notes and to-dos.
@@ -246,6 +254,11 @@ public final class MeetingViewModel {
         } catch {
             failure = MeetingCopy.loadFailed
         }
+    }
+
+    /// Reads what it relates to; a failed read leaves what was shown, as the page stands without it.
+    private func refreshRelations() async {
+        if let read = try? await client.getMeetingRelations(meetingId: id) { relations = read }
     }
 
     /// The paging the transcript follows: the next turns once its end is near.

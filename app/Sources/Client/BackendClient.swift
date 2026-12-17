@@ -19,7 +19,9 @@ public protocol BackendClient: AnyObject, Sendable {
     func streamChat(_ input: ChatInput) async throws -> ChatReply
     /// Answers the chat's last question again in place: its failed or stopped reply is replaced, the question stays.
     func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply
-    func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws
+    /// Saves or declines what call `callId` of reply `messageId` proposed, in the words given on its card; returns it as
+    /// it now is.
+    func answerProposal(messageId: String, callId: String, approved: Bool, editedText: String?) async throws -> Proposal
 
     // MARK: Sessions
 
@@ -122,8 +124,20 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Knowledge and memories
 
-    func findEntities(query: String, limit: Int) async throws -> [Entity]
+    /// `kind`: person, organization or project only; nil for all.
+    func findEntities(query: String, kind: String?, limit: Int) async throws -> [FoundEntity]
     func getEntity(id: String) async throws -> EntityDetail?
+    /// The known people `event` is with, and what is open between them and the user.
+    func prepareMeeting(for event: CalendarEvent) async throws -> [PersonBrief]
+    func getMeetingRelations(meetingId: String) async throws -> MeetingRelations
+    /// Makes `other` the same entity as `keep`; it can't be undone.
+    func mergeEntities(keep: String, other: String) async throws
+    /// The person the user said they are; nil until they say.
+    func getSelf() async throws -> Entity?
+    /// Whose an open to-do is; nil when no one known goes by its owner's name.
+    func getTodoOwner(id: String) async throws -> Entity?
+    /// Says which person the user is.
+    func setSelf(person: String) async throws
     func getKnowledgeGraph(focus: String?, limit: Int) async throws -> KnowledgeGraph
     func getMemoryGraph() async throws -> MemoryGraph
     func saveMemory(_ input: MemoryInput) async throws -> Memory

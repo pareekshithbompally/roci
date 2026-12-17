@@ -271,17 +271,24 @@ import UI
         model.stop()
     }
 
-    @Test func aWaitingProposalLoadsWithItsChatAndStaysAsSavedOnceAnswered() async throws {
+    @Test func aProposalStandsInItsReplyAndKeepsItsAnswer() async throws {
         let client = MockClient.demo()
-        let request = ApprovalRequest(
-            approvalId: "a1", sessionId: "chat-launch", proposal: Proposal(kind: .todo, action: .create, text: "Ship"))
-        client.update { $0.chats["chat-launch"]?.proposals = [request] }
+        let proposal = Proposal(kind: .todo, action: .create, text: "Ship")
+        let call = ToolCall(
+            id: "c1", name: "suggest_todo", state: .done,
+            output: .init(content: "", meta: ToolResultMeta(toolName: "suggest_todo", proposal: proposal)))
+        client.update {
+            $0.chatMessages["chat-launch"] = [
+                ChatMessage(id: "r1", role: "model", text: "", parts: [.tool(call), .text("Done?")], createdAt: Date())
+            ]
+        }
         let model = ChatViewModel(client: client, sessionId: "chat-launch")
         await model.start()
-        #expect(model.approvals == [request])
-        await model.answer(request, approved: true)
-        #expect(model.approvals == [request])
-        #expect(model.approvalProgress["a1"] == .saved)
+        let turn = try #require(model.turns.first)
+        #expect(turn.segments(showingTools: false).map(\.id) == ["proposal-0", "text-1"])
+        await model.answer("c1", of: turn, approved: true, editedText: "Ship it")
+        let kept = Proposal(kind: .todo, action: .create, decision: .committed, text: "Ship it")
+        #expect(model.proposalAnswers[ChatViewModel.stepKey(turn: turn.id, step: "c1")] == .settled(kept))
         model.stop()
     }
 

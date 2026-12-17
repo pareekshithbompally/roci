@@ -56,6 +56,7 @@ public struct ShellView: View {
                 }
                 .navigationDestination(for: DocumentRoute.self) { document($0) }
                 .navigationDestination(for: ImageRoute.self) { image($0) }
+                .navigationDestination(for: EntityRoute.self) { entity($0) }
             }
             .id(model.settings?.pane)
             .inert(model.search != nil)
@@ -158,6 +159,8 @@ public struct ShellView: View {
             if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
         case (.todos?, .form):
             TodoFormContent(model: model.todos)
+        case (.entity?, .form):
+            if let entity = model.shownEntity { TodoFormContent(model: entity.todos) }
         case (.document(let path, _)?, .ask):
             if let ask = model.askModel(about: path) { chat(ask, widthClass: .compact) }
         default:
@@ -174,6 +177,8 @@ public struct ShellView: View {
             return model.shownMeeting.map { formTitle($0.todos) }
         case (.todos?, .form):
             return formTitle(model.todos)
+        case (.entity?, .form):
+            return model.shownEntity.map { formTitle($0.todos) }
         case (.document(let path, _)?, .ask):
             return askTitle(model.askModel(about: path), about: model.knowledge.item(path: path)?.name)
         default:
@@ -202,12 +207,7 @@ public struct ShellView: View {
     }
 
     /// The stack's root: the destination, or for a pushed page (a document, an image) the screen it was opened from.
-    @ViewBuilder private var detail: some View {
-        switch model.page {
-        case let pushed? where pushed.isPushed: screen(model.pageReturn)
-        default: screen(model.page)
-        }
-    }
+    private var detail: some View { screen(model.pagePath.first) }
 
     @ViewBuilder private func screen(_ destination: Destination?) -> some View {
         switch destination {
@@ -230,6 +230,10 @@ public struct ShellView: View {
             CalendarView(
                 model: model.upcoming, record: { event, join in Task { await model.record(event, join: join) } },
                 openSettings: { model.openSettings(.integrations) })
+        case .people:
+            PeopleView(model: model.people)
+        case .entity:
+            EmptyView()
         case .knowledge:
             KnowledgeView(model: model.knowledge)
         case .document:
@@ -243,22 +247,30 @@ public struct ShellView: View {
         }
     }
 
-    /// The detail's pushed pages: Settings' drill-ins, an open document or image; Back returns to where it was opened.
+    /// The detail's pushed pages: Settings' drill-ins, an open document, image or person; Back returns to where
+    /// it was opened.
     private var settingsPath: Binding<NavigationPath> {
         Binding(
             get: {
                 if let settings = model.settings { return settings.path }
-                switch model.page {
-                case .document(let path, let page): return NavigationPath([DocumentRoute(path: path, page: page)])
-                case .image(let path): return NavigationPath([ImageRoute(path: path)])
-                default: return NavigationPath()
+                var path = NavigationPath()
+                for pushed in model.pagePath.dropFirst() {
+                    switch pushed {
+                    case .document(let file, let page): path.append(DocumentRoute(path: file, page: page))
+                    case .image(let file): path.append(ImageRoute(path: file))
+                    case .entity(let id): path.append(EntityRoute(id: id))
+                    default: break
+                    }
                 }
+                return path
             },
             set: { path in
                 if let settings = model.settings {
                     settings.path = path
-                } else if path.isEmpty, model.page?.isPushed == true {
-                    model.closePage()
+                } else {
+                    // One for each page left: a long press on Back leaves several.
+                    let left = max(model.pagePath.count - 1 - path.count, .zero)
+                    for _ in 0..<left { model.closePage() }
                 }
             })
     }
@@ -280,6 +292,17 @@ public struct ShellView: View {
         }
     }
 
+    /// An open person, organization or project, as a page pushed on the detail's stack.
+    private func entity(_ route: EntityRoute) -> some View {
+        let entity = model.entityModel(id: route.id)
+        return Page(title: entity.title) {
+            EntityPage(
+                model: entity, client: model.client, onAsk: { model.startChat(with: PeopleCopy.question($0)) },
+                onShowInGraph: model.showInGraph)
+        }
+        .id(route.id)
+    }
+
     /// The detail's title: the settings pane, the chat's name (none on the landing), else the screen's name.
     private var pageTitle: String {
         if let settings = model.settings { return settings.pane.title }
@@ -289,6 +312,7 @@ public struct ShellView: View {
         case .meeting(let id): return model.meetingModel(id: id).title
         case .todos: return TodosCopy.title
         case .calendar: return String(localized: "Upcoming")
+        case .people, .entity: return PeopleCopy.title
         case .knowledge: return KnowledgeCopy.title
         case .document: return KnowledgeCopy.title
         case .library, .image: return GalleryCopy.title
@@ -376,4 +400,9 @@ private struct DocumentRoute: Hashable {
 /// An image opened on the detail's stack, by its app path.
 private struct ImageRoute: Hashable {
     let path: String
+}
+
+/// A person, organization or project opened on the detail's stack.
+private struct EntityRoute: Hashable {
+    let id: String
 }

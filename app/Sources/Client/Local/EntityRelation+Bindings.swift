@@ -5,10 +5,11 @@ extension EntityRelation {
     init(_ value: Bindings.EntityRelation) {
         self.init(
             relation: value.relation,
+            otherId: value.otherId,
             other: value.other,
             otherType: value.otherType,
             outgoing: value.outgoing,
-            meetingId: value.meetingId
+            meeting: MeetingRef(value.meeting)
         )
     }
 }

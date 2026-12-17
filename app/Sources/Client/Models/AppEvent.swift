@@ -23,6 +23,8 @@ public enum AppEvent: Sendable, Hashable {
     case callDetected(appName: String, bundleId: String)
     /// To-dos were added, changed or deleted (any source): read them again.
     case todosChanged(todoIds: [String])
+    /// People, organizations, projects or the memories about them changed other than with a meeting: read them again.
+    case entitiesChanged
     case callOfferWithdrawn(bundleId: String)
     case chatSaved(sessionId: String)
     case chatDeleted(sessionId: String)

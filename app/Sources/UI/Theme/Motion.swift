@@ -15,7 +15,12 @@ public enum Motion {
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
     /// A sent message moving to the top of the conversation, the first one and every one after: a curve with an end, as a
     /// spring's last points crawl in under the reply already starting.
-    public static let messageSend = Animation.timingCurve(0.3, 0, 0.2, 1, duration: 0.32)
+    public static let messageSend = messageSend(share: 1)
+    /// The same move over a `share` of the view's height: a shorter way takes less time, so every question rises at about
+    /// the same speed, down to half the time, under which it would snap.
+    public static func messageSend(share: Double) -> Animation {
+        .timingCurve(0.3, 0, 0.2, 1, duration: 0.32 * min(max(share, 0.5), 1))
+    }
     /// A running clock's tick (a dictation's time, a reply's wait), seconds.
     public static let clockTick: TimeInterval = 1
     /// A section opening or closing (thinking, a tool call): its height and fade, as layout moves.

@@ -2,11 +2,13 @@ import Client
 import SwiftUI
 import UI
 
-/// A to-do, memory or calendar event the model proposes: the user edits its words, saves it or says not now. Nothing is
-/// saved without them.
-struct ApprovalCard: View {
-    let request: ApprovalRequest
-    let progress: ApprovalProgress?
+/// A to-do, memory or calendar change a tool proposed, under its step in the reply: the user edits its words, saves it
+/// or says not now, and the card keeps what they chose. Nothing is saved without them.
+struct ProposalCard: View {
+    /// As its reply has it.
+    let asked: Proposal
+    /// Its answer, when given since the reply was read.
+    let answer: ProposalAnswer?
     let onAnswer: (_ approved: Bool, _ editedText: String?) -> Void
     @Environment(\.appleApps) private var apps
     @Environment(\.openDestination) private var openDestination
@@ -14,18 +16,31 @@ struct ApprovalCard: View {
     @State private var editing = false
     @State private var text = ""
 
-    private var proposal: Proposal { request.proposal }
+    init(
+        proposal: Proposal, answer: ProposalAnswer?,
+        onAnswer: @escaping (_ approved: Bool, _ editedText: String?) -> Void
+    ) {
+        asked = proposal
+        self.answer = answer
+        self.onAnswer = onAnswer
+    }
+
+    private var proposal: Proposal {
+        if case .settled(let settled) = answer { settled } else { asked }
+    }
+
+    private var isWaiting: Bool { proposal.decision == .proposed }
 
     var body: some View {
         ActionCard(
-            editing ? text : proposal.text, glyph: glyph, outcome: outcome, facts: facts,
-            isWorking: progress == .saving,
+            editing && isWaiting ? text : proposal.text, glyph: glyph, outcome: outcome, facts: facts,
+            isWorking: answer == .saving,
             onOpen: saved
         ) {
             if let original = proposal.originalText, proposal.action == .update, original != proposal.text {
                 Text(original).strikethrough().font(Typography.callout).foregroundStyle(Palette.secondaryText)
             }
-            if editing, progress != .saved {
+            if editing, isWaiting {
                 TextField("Text", text: $text, axis: .vertical).textFieldStyle(.roundedBorder)
             }
         } choices: {
@@ -44,7 +59,6 @@ struct ApprovalCard: View {
         Button("Not Now") { onAnswer(false, nil) }
         Button(words.confirm) { onAnswer(true, editing && text != proposal.text ? text : nil) }
             .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
     }
 
     private var glyph: Glyph {
@@ -56,16 +70,17 @@ struct ApprovalCard: View {
     }
 
     private var outcome: ActionOutcome? {
-        switch progress {
-        case .saved: .done(words.done)
-        case .failed: .failed(String(localized: "Couldn’t save it. Nothing was changed."))
-        case .saving, nil: nil
+        switch proposal.decision {
+        case .committed: .done(words.done)
+        case .declined: .declined(words.declined)
+        case .proposed where answer == .failed: .failed(String(localized: "Couldn’t save it. Nothing was changed."))
+        case .proposed: nil
         }
     }
 
     /// Opens where it was saved, once it is; a memory or something deleted has nowhere to open.
     private var saved: (() -> Void)? {
-        guard progress == .saved else { return nil }
+        guard proposal.decision == .committed else { return nil }
         switch (proposal.kind, proposal.action) {
         case (.event, _): return { openDestination(.calendar) }
         case (.todo, .create), (.todo, .update): return { openDestination(.todos) }
@@ -73,16 +88,29 @@ struct ApprovalCard: View {
         }
     }
 
-    /// The button that saves it, and what is said once it has.
-    private var words: (confirm: String, done: String) {
+    /// The button that saves it, and what is said once it has, or hasn’t.
+    private var words: (confirm: String, done: String, declined: String) {
         switch (proposal.kind, proposal.action) {
-        case (.event, .update): (String(localized: "Change Event"), String(localized: "Changed in Calendar"))
-        case (.event, _): (String(localized: "Add Event"), String(localized: "Added to Calendar"))
-        case (.memory, .forget): (String(localized: "Forget"), String(localized: "Forgotten"))
-        case (.memory, _): (String(localized: "Remember"), String(localized: "Remembered"))
-        case (.todo, .delete): (String(localized: "Delete To-do"), String(localized: "Deleted"))
-        case (.todo, .update): (String(localized: "Change To-do"), String(localized: "Changed in To-dos"))
-        case (.todo, _): (String(localized: "Add To-do"), String(localized: "Added to To-dos"))
+        case (.event, .update):
+            (
+                String(localized: "Change Event"), String(localized: "Changed in Calendar"),
+                String(localized: "Not changed")
+            )
+        case (.event, _):
+            (String(localized: "Add Event"), String(localized: "Added to Calendar"), String(localized: "Not added"))
+        case (.memory, .forget):
+            (String(localized: "Forget"), String(localized: "Forgotten"), String(localized: "Kept"))
+        case (.memory, _):
+            (String(localized: "Remember"), String(localized: "Remembered"), String(localized: "Not remembered"))
+        case (.todo, .delete):
+            (String(localized: "Delete To-do"), String(localized: "Deleted"), String(localized: "Not deleted"))
+        case (.todo, .update):
+            (
+                String(localized: "Change To-do"), String(localized: "Changed in To-dos"),
+                String(localized: "Not changed")
+            )
+        case (.todo, _):
+            (String(localized: "Add To-do"), String(localized: "Added to To-dos"), String(localized: "Not added"))
         }
     }
 
@@ -119,7 +147,7 @@ struct ApprovalCard: View {
     }
 }
 
-#Preview("Approval cards", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
+#Preview("Proposal cards", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
     let start = Date(timeIntervalSince1970: 1_797_586_200)
     let hour: TimeInterval = 3600
     let event = EventDraft(
@@ -131,17 +159,12 @@ struct ApprovalCard: View {
                 Proposal(kind: .event, action: .update, text: "Pricing review", event: event),
                 Proposal(kind: .todo, action: .create, text: "Email Ana", dueDate: "2026-12-18"),
                 Proposal(kind: .memory, action: .create, text: "Ana leads pricing", aboutName: "Ana"),
+                Proposal(kind: .todo, action: .create, decision: .committed, text: "Book the room"),
+                Proposal(kind: .todo, action: .create, decision: .declined, text: "Buy a boat"),
             ], id: \.self
         ) { proposal in
-            ApprovalCard(request: ApprovalRequest(approvalId: proposal.text, proposal: proposal), progress: nil) {
-                _, _ in
-            }
+            ProposalCard(proposal: proposal, answer: nil) { _, _ in }
         }
-        ApprovalCard(
-            request: ApprovalRequest(
-                approvalId: "saved", proposal: Proposal(kind: .todo, action: .create, text: "Book the room")),
-            progress: .saved
-        ) { _, _ in }
     }
     .padding(Spacing.large)
     .background(Palette.page)

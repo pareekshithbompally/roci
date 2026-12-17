@@ -321,6 +321,7 @@ public struct MeetingView: View {
             ) {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     summarySections(detail, canPlay: canPlay)
+                    if let relations = model.relations { RelatedSection(relations: relations) }
                     if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript, systemImage: "text.bubble") }
                 }
                 .padding(.bottom, Spacing.small)

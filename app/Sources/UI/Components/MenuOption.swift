@@ -50,8 +50,7 @@ public struct MenuOption: View {
     }
 
     /// Between the facts of one detail line, as the old app joined them.
-    public static let factSeparator = " · "
-
+    public nonisolated static let factSeparator = " · "
 }
 
 #Preview("Menu options") {

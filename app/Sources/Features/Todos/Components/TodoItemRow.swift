@@ -8,6 +8,8 @@ struct TodoItemRow: View {
     let model: TodosViewModel
     let columns: ListColumns
     var isSelected = false
+    /// Offers its owner's page; off on that page itself.
+    var offersOwner = true
     @Environment(\.openDestination) private var openDestination
 
     var body: some View {
@@ -21,7 +23,11 @@ struct TodoItemRow: View {
         TodoActions(
             item: item, reminderChoices: model.reminderChoices(for: item), onDone: setDone,
             onEdit: { model.startEdit(item) }, onRemind: remind,
-            onOpenMeeting: openMeeting,
+            onOpenMeeting: openMeeting, owner: offersOwner ? model.owner(of: item) : nil,
+            onOpenOwner: { id in
+                model.closeDetails()
+                openDestination(.entity(id: id))
+            },
             onDelete: {
                 model.closeDetails()
                 model.deleting = item

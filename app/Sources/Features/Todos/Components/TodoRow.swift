@@ -44,6 +44,9 @@ struct TodoActions: View {
     let onRemind: (Date?) -> Void
     /// Opens the meeting it came from; nil when there is none to open.
     let onOpenMeeting: (() -> Void)?
+    /// Whose it is, when Roci knows them.
+    let owner: Entity?
+    let onOpenOwner: (String) -> Void
     let onDelete: () -> Void
 
     var body: some View {
@@ -63,6 +66,9 @@ struct TodoActions: View {
         }
         if let onOpenMeeting {
             ItemAction(SharedCopy.openMeeting, systemImage: "arrow.up.forward", action: onOpenMeeting)
+        }
+        if let owner {
+            ItemAction(PeopleCopy.openEntity(owner), systemImage: SessionSymbol.of(owner)) { onOpenOwner(owner.id) }
         }
         DeleteAction(action: onDelete)
     }

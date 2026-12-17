@@ -20,6 +20,9 @@ struct ReplyView: View {
     let fileURL: (String) -> URL
     /// A work section's open state, by its key in the reply.
     let isOpen: (String) -> Binding<Bool>
+    /// What became of a proposal answered here, by its call's id.
+    let proposalAnswer: (String) -> ProposalAnswer?
+    let onAnswer: (_ callId: String, _ approved: Bool, _ editedText: String?) -> Void
     let onReadAloud: () -> Void
     let onSuggestion: (String) -> Void
     /// Continues a reply that stopped at a limit: the chat's last reply only, nil on earlier ones.
@@ -48,6 +51,8 @@ struct ReplyView: View {
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
                 case .apple(let result, _):
                     AppleResultCard(result: result, onAsk: onSuggestion)
+                case .proposal(let proposal, let callId, _):
+                    ProposalCard(proposal: proposal, answer: proposalAnswer(callId)) { onAnswer(callId, $0, $1) }
                 case .media(let files, _):
                     ForEach(files, id: \.path) { ReplyMedia(media: $0, url: fileURL($0.path)) }
                 }

@@ -40,6 +40,8 @@ public final class TodosViewModel {
     }
     /// The row the keys act on, and the one whose details show.
     public private(set) var selection = ListSelection()
+    /// Whose the to-do with its details open is, when Roci knows them.
+    private var detailsOwner: (todoId: String, owner: Entity)?
     /// The last failed action, over the list.
     public var failure: String?
     /// Asked before it's deleted.
@@ -164,9 +166,26 @@ public final class TodosViewModel {
     // MARK: Rows
 
     public func select(_ id: String) { selection.select(id) }
-    public func toggleDetails(_ id: String) { selection.toggleDetails(id) }
-    public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
+    public func toggleDetails(_ id: String) {
+        selection.toggleDetails(id)
+        Task { await findOwner() }
+    }
+    public func toggleSelectedDetails() {
+        if let id = selection.selectedId { toggleDetails(id) }
+    }
     public func closeDetails() { selection.closeDetails() }
+
+    /// Whose `item` is, once its details are open.
+    func owner(of item: TodoItem) -> Entity? {
+        detailsOwner?.todoId == item.id ? detailsOwner?.owner : nil
+    }
+
+    private func findOwner() async {
+        guard let id = selection.detailsId else { return }
+        let owner = try? await client.getTodoOwner(id: id)
+        guard selection.detailsId == id else { return }
+        detailsOwner = owner.map { (id, $0) }
+    }
 
     /// ↑↓ over the rows shown.
     public func move(_ step: Int) {

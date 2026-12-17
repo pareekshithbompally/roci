@@ -12,8 +12,11 @@ enum ToolCallTitle {
         "find.todos.list": ("Reading to-dos", "Read to-dos"),
         "find.memories": ("Searching memories", "Searched memories"),
         "find.memories.list": ("Reading memories", "Read memories"),
-        "find.knowledge": ("Searching knowledge", "Searched knowledge"),
-        "find.knowledge.list": ("Reading knowledge", "Read knowledge"),
+        "find.people_and_projects": ("Searching people and projects", "Searched people and projects"),
+        "find.people_and_projects.list": ("Listing people and projects", "Listed people and projects"),
+        // Chats saved before the scope was renamed.
+        "find.knowledge": ("Searching people and projects", "Searched people and projects"),
+        "find.knowledge.list": ("Listing people and projects", "Listed people and projects"),
         "find.documents": ("Searching documents", "Searched documents"),
         "find.documents.list": ("Listing documents", "Listed documents"),
         "read.meeting": ("Retrieving meeting", "Retrieved meeting"),

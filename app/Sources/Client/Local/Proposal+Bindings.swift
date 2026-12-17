@@ -1,17 +1,12 @@
 import Bindings
 import Foundation
 
-extension ApprovalRequest {
-    init(_ value: Bindings.ApprovalRequest) {
-        self.init(approvalId: value.approvalId, sessionId: value.sessionId, proposal: Proposal(value.proposal))
-    }
-}
-
 extension Proposal {
-    init(_ value: Bindings.ProposalView) {
+    init(_ value: Bindings.ProposedWrite) {
         self.init(
             kind: Kind(value.kind),
             action: Action(value.action),
+            decision: Decision(value.decision),
             text: value.text,
             originalText: value.originalText,
             dueDate: value.dueDate,
@@ -43,6 +38,16 @@ extension Proposal.Kind {
         case .todo: self = .todo
         case .memory: self = .memory
         case .event: self = .event
+        }
+    }
+}
+
+extension Proposal.Decision {
+    init(_ value: Bindings.Decision) {
+        switch value {
+        case .proposed: self = .proposed
+        case .committed: self = .committed
+        case .declined: self = .declined
         }
     }
 }

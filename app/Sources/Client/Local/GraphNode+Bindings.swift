@@ -7,8 +7,7 @@ extension GraphNode {
             id: value.id,
             label: value.label,
             kind: value.kind,
-            rank: value.rank,
-            group: Int(value.group)
+            rank: value.rank
         )
     }
 }

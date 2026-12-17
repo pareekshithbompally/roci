@@ -3,10 +3,13 @@ import SwiftUI
 /// How an `ActionCard`'s action went, said before its facts.
 public enum ActionOutcome: Hashable, Sendable {
     case done(String)
+    /// The person said no.
+    case declined(String)
     case failed(String)
 
-    fileprivate var isDone: Bool {
-        if case .done = self { true } else { false }
+    /// Nothing is left to choose.
+    fileprivate var isSettled: Bool {
+        if case .failed = self { false } else { true }
     }
 }
 
@@ -61,9 +64,9 @@ public struct ActionCard<Rows: View, Choices: View>: View {
         .motion(Motion.standard, value: isWorking)
     }
 
-    /// Its choices go once one is made and it worked; after a failure they stay, to try again.
+    /// Its choices go once one is made; after a failure they stay, to try again.
     private var hasChoices: Bool {
-        Choices.self != EmptyView.self && !isWorking && outcome?.isDone != true
+        Choices.self != EmptyView.self && !isWorking && outcome?.isSettled != true
     }
 
     @ViewBuilder private var line: some View {
@@ -79,6 +82,8 @@ public struct ActionCard<Rows: View, Choices: View>: View {
         switch outcome {
         case .done(let words):
             Text("\(Image(systemName: "checkmark.circle.fill")) \(words)").foregroundStyle(Palette.success)
+        case .declined(let words):
+            Text("\(Image(systemName: "minus.circle")) \(words)")
         case .failed(let words):
             Text("\(Image(systemName: "exclamationmark.triangle")) \(words)").foregroundStyle(Palette.failure)
         }
@@ -97,6 +102,7 @@ public struct ActionCard<Rows: View, Choices: View>: View {
                 Button("Add Event") {}.buttonStyle(.borderedProminent)
             })
         ActionCard("Email Ana", glyph: .symbol("checklist"), facts: Text("Due 18 December"), isWorking: true)
+        ActionCard("Buy a boat", glyph: .symbol("checklist"), outcome: .declined("Not added"))
         ActionCard("Pricing review", glyph: .symbol("calendar"), outcome: .failed("Couldn’t save it"))
     }
     .padding(Spacing.large)

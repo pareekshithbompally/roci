@@ -97,9 +97,13 @@ public final class LocalClient: BackendClient {
             stop: { stream.cancel() })
     }
 
-    @concurrent public func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws {
+    @concurrent public func answerProposal(
+        messageId: String, callId: String, approved: Bool, editedText: String?
+    ) async throws -> Proposal {
         try await ClientError.mapping {
-            try await backend.answerApproval(approvalId: approvalId, approved: approved, editedText: editedText)
+            Proposal(
+                try await backend.answerProposal(
+                    messageId: messageId, callId: callId, approved: approved, editedText: editedText))
         }
     }
 
@@ -409,14 +413,44 @@ public final class LocalClient: BackendClient {
 
     // MARK: Knowledge and memories
 
-    @concurrent public func findEntities(query: String, limit: Int) async throws -> [Entity] {
+    @concurrent public func findEntities(
+        query: String, kind: String?, limit: Int
+    ) async throws -> [FoundEntity] {
         try await ClientError.mapping {
-            try await backend.findEntities(query: query, limit: Int64(limit)).map(Entity.init)
+            try await backend.findEntities(query: query, kind: kind, limit: Int64(limit)).map(FoundEntity.init)
         }
     }
 
     @concurrent public func getEntity(id: String) async throws -> EntityDetail? {
         try await ClientError.mapping { try await backend.getEntity(id: id).map(EntityDetail.init) }
+    }
+
+    @concurrent public func prepareMeeting(for event: CalendarEvent) async throws -> [PersonBrief] {
+        try await ClientError.mapping {
+            try await backend.prepareMeeting(event: event.bindings).map(PersonBrief.init)
+        }
+    }
+
+    @concurrent public func getMeetingRelations(meetingId: String) async throws -> MeetingRelations {
+        try await ClientError.mapping {
+            MeetingRelations(try await backend.getMeetingRelations(meetingId: meetingId))
+        }
+    }
+
+    @concurrent public func mergeEntities(keep: String, other: String) async throws {
+        try await ClientError.mapping { try await backend.mergeEntities(keep: keep, other: other) }
+    }
+
+    @concurrent public func getSelf() async throws -> Entity? {
+        try await ClientError.mapping { try await backend.getSelf().map(Entity.init) }
+    }
+
+    @concurrent public func getTodoOwner(id: String) async throws -> Entity? {
+        try await ClientError.mapping { try await backend.getTodoOwner(id: id).map(Entity.init) }
+    }
+
+    @concurrent public func setSelf(person: String) async throws {
+        try await ClientError.mapping { try await backend.setSelf(person: person) }
     }
 
     @concurrent public func getKnowledgeGraph(focus: String?, limit: Int) async throws -> KnowledgeGraph {

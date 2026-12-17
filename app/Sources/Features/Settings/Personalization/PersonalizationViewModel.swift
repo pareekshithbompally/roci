@@ -13,12 +13,14 @@ public final class PersonalizationViewModel {
 
     public private(set) var settings = Personalization()
     public private(set) var memories = MemoryGraph(entities: [], memories: [])
+    /// The person the user said they are in meetings.
+    public private(set) var user: Entity?
     public private(set) var tuning = ModelTuningSettings()
     public private(set) var tuningLoaded = false
     public private(set) var restartPending = false
     public let saving = SaveTracker()
 
-    private let client: any BackendClient
+    let client: any BackendClient
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient) {
@@ -33,6 +35,7 @@ public final class PersonalizationViewModel {
             self.settings = try await settings
             self.memories = (try? await memories) ?? self.memories
         }
+        await refreshUser()
     }
 
     private func refresh() async {
@@ -48,6 +51,9 @@ public final class PersonalizationViewModel {
                 switch event {
                 case .settingChanged(.transcriptionModel), .settingChanged(.transcriptionProvider):
                     await self?.refresh()
+                case .entitiesChanged:
+                    await self?.reloadMemories()
+                    await self?.refreshUser()
                 default: break
                 }
             }
@@ -62,6 +68,17 @@ public final class PersonalizationViewModel {
         await refresh()
         if let problem { return PersonalizationWords.problem(problem) }
         return ok ? nil : saving.failure
+    }
+
+    // MARK: You in meetings
+
+    public func setSelf(_ person: Entity) async {
+        await saving.run { try await client.setSelf(person: person.id) }
+        await refreshUser()
+    }
+
+    private func refreshUser() async {
+        user = try? await client.getSelf()
     }
 
     // MARK: Memory

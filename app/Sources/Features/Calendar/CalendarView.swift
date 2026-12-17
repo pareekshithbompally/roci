@@ -74,7 +74,7 @@ public struct CalendarView: View {
 
     private func popover(_ upcoming: UpcomingEvent) -> some View {
         EventPopover(
-            upcoming: upcoming,
+            upcoming: upcoming, briefs: model.briefs,
             onJoin: { model.join(upcoming.event) },
             onRecord: { join in
                 model.selection = nil
@@ -83,6 +83,10 @@ public struct CalendarView: View {
             onOpenMeeting: { id in
                 model.selection = nil
                 openDestination(.meeting(id: id))
+            },
+            onOpenEntity: { id in
+                model.selection = nil
+                openDestination(.entity(id: id))
             })
     }
 

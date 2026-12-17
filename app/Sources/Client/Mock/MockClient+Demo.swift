@@ -46,6 +46,7 @@ extension MockClient {
         state.memories["memory-role"] = Memory(
             id: "memory-role", text: "Leads the launch team.", source: "user", pinned: true, createdAt: now,
             updatedAt: now)
+        addDemoEntities(to: &state, standup: standup, review: review)
         let prompts = ["A lighthouse at dusk, copper light on the water", "A fox in fresh snow", "A city map in ink"]
         for index in 0..<12 {
             let id = "image-\(index)"
@@ -109,6 +110,55 @@ extension MockClient {
             occurrence("crit", "Design crit", dayOffset: 0, start: 11.5, end: 12.5, color: "#e5484d"),
             occurrence("offsite", "Offsite", dayOffset: 1, start: 0, end: 48, color: "#30a46c", allDay: true),
         ]
+    }
+
+    /// Who and what the demo's meetings are about: their pages, the graph, a brief and each meeting's relations.
+    private static func addDemoEntities(to state: inout MockState, standup: MeetingDetail, review: MeetingDetail) {
+        let meetings = [standup, review].map { MeetingRef(id: $0.id, title: $0.title, createdAt: $0.createdAt) }
+        let sam = Entity(id: "entity-sam", name: "Sam Rivera", entityType: "person", meetings: 2)
+        let asha = Entity(id: "entity-asha", name: "Asha Rao", entityType: "person", meetings: 1)
+        let crestline = Entity(id: "entity-crestline", name: "Crestline", entityType: "organization", meetings: 1)
+        let launch = Entity(id: "entity-launch", name: "Beta Launch", entityType: "project", meetings: 2)
+        let everyone = [sam, launch, asha, crestline]
+        let todos = state.todos.values.filter { $0.owner == "Sam" }
+        func relation(_ words: String, _ other: Entity, outgoing: Bool = true) -> EntityRelation {
+            EntityRelation(
+                relation: words, otherId: other.id, other: other.name, otherType: other.entityType, outgoing: outgoing,
+                meeting: meetings[0])
+        }
+        let relations = [
+            sam.id: [relation("writes the docs for", launch)],
+            launch.id: [relation("writes the docs for", sam, outgoing: false), relation("is for", crestline)],
+            asha.id: [relation("works at", crestline)],
+            crestline.id: [relation("works at", asha, outgoing: false), relation("is for", launch, outgoing: false)],
+        ]
+        for entity in everyone {
+            let isSam = entity == sam
+            let related = relations[entity.id] ?? []
+            state.entities[entity.id] = EntityDetail(
+                entity: entity, otherNames: isSam ? ["Sam"] : [], facts: isSam ? ["Prefers Slack over email."] : [],
+                factCount: isSam ? 1 : 0, openTodos: isSam ? todos : [], openTodoCount: isSam ? todos.count : 0,
+                relations: related, relationCount: related.count, meetings: Array(meetings.prefix(entity.meetings)))
+        }
+        state.personBriefs = [
+            PersonBrief(
+                person: sam, theirTodos: todos, yourTodos: [], lastMeeting: meetings[0],
+                facts: ["Prefers Slack over email."])
+        ]
+        state.meetingRelations[standup.id] = MeetingRelations(
+            entities: everyone, shared: [SharedMeeting(meeting: meetings[1], names: [sam.name, launch.name])],
+            similar: [])
+        let nodes =
+            everyone.map { GraphNode(id: $0.id, label: $0.name, kind: $0.entityType, rank: 0.2) }
+            + meetings.map { GraphNode(id: $0.id, label: $0.title, kind: "meeting", rank: 0.1) }
+        let discussed = everyone.flatMap { entity in
+            meetings.prefix(entity.meetings).map { GraphEdge(source: $0.id, target: entity.id, relation: "discussed") }
+        }
+        let stated = everyone.flatMap { entity in
+            (relations[entity.id] ?? []).filter(\.outgoing)
+                .map { GraphEdge(source: entity.id, target: $0.otherId, relation: $0.relation) }
+        }
+        state.knowledgeGraph = KnowledgeGraph(nodes: nodes, edges: discussed + stated)
     }
 
     static var demoChatChoices: ModelChoices {

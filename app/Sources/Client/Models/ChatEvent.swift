@@ -12,8 +12,8 @@ public enum ChatEvent: Sendable, Hashable {
     case toolCallPreparing(key: String, name: String, activity: ToolCall.Activity)
     /// The tool call `key` is fully written; it runs next as `toolCall`.
     case toolCallPrepared(key: String)
-    /// A chat tool proposed a write: its card, answered with `answerApproval`.
-    case proposed(ApprovalRequest)
+    /// Never sent: a proposal comes in its `toolCall`. Goes once the frozen `LiveReply` no longer names it.
+    case proposed
     /// An MCP tool asks to run; unanswered, it is denied after the limit.
     case approvalNeeded(McpApprovalRequest)
     /// The approval `callId` is no longer waiting (its time ran out, or the reply stopped).

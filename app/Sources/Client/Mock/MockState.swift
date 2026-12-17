@@ -14,6 +14,10 @@ public struct MockState: Sendable {
     public var memoryEntities: [MemoryEntity] = []
     public var knowledgeGraph = KnowledgeGraph(nodes: [], edges: [])
     public var entities: [String: EntityDetail] = [:]
+    /// The entity the user said they are.
+    public var selfId: String?
+    public var personBriefs: [PersonBrief] = []
+    public var meetingRelations: [String: MeetingRelations] = [:]
     public var dictations: [String: Dictation] = [:]
     public var assets: [String: Asset] = [:]
     /// The Gallery's images and kept speech, by id.

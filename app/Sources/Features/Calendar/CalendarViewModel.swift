@@ -27,7 +27,11 @@ public final class CalendarViewModel {
     /// Calendars switched off in the filter menu, by name (for this session, as Mail's filters).
     public var hiddenCalendars: Set<String> = []
     /// The event whose popover is open.
-    public var selection: String?
+    public var selection: String? {
+        didSet { if selection != oldValue { Task { await readBriefs() } } }
+    }
+    /// Who the open event is with, as far as Roci knows them.
+    public private(set) var briefs: [PersonBrief] = []
     private var listening: Task<Void, Never>?
     /// Wakes the read when Rust said an offer opens or closes (a one-off wait, rescheduled with each read).
     private var nextChange: Task<Void, Never>?
@@ -107,6 +111,13 @@ public final class CalendarViewModel {
                 default: .accessDenied
                 }
         }
+    }
+
+    private func readBriefs() async {
+        briefs = []
+        guard let id = selection, let event = upcoming(id)?.event else { return }
+        let read = (try? await client.prepareMeeting(for: event)) ?? []
+        if selection == id { briefs = read }
     }
 
     /// Reads again when an offer next opens or closes.

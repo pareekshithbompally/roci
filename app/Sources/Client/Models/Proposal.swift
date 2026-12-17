@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a to-do, memory or calendar approval proposes.
+/// A to-do, memory or calendar change a chat tool proposed, and what the person made of it.
 public struct Proposal: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
         case todo, memory, event
@@ -11,8 +11,14 @@ public struct Proposal: Sendable, Hashable {
         case create, update, delete, forget
     }
 
+    /// Committed is saved; until then nothing is.
+    public enum Decision: Sendable, Hashable {
+        case proposed, committed, declined
+    }
+
     public var kind: Kind
     public var action: Action
+    public var decision: Decision
     public var text: String
     public var originalText: String?
     public var dueDate: String?
@@ -30,6 +36,7 @@ public struct Proposal: Sendable, Hashable {
     public init(
         kind: Kind,
         action: Action,
+        decision: Decision = .proposed,
         text: String,
         originalText: String? = nil,
         dueDate: String? = nil,
@@ -43,6 +50,7 @@ public struct Proposal: Sendable, Hashable {
     ) {
         self.kind = kind
         self.action = action
+        self.decision = decision
         self.text = text
         self.originalText = originalText
         self.dueDate = dueDate

@@ -234,7 +234,19 @@ public final class MockClient: BackendClient {
         }
     }
 
-    public func answerApproval(approvalId: String, approved: Bool, editedText: String?) async throws { try enter() }
+    public func answerProposal(
+        messageId: String, callId: String, approved: Bool, editedText: String?
+    ) async throws -> Proposal {
+        try enter()
+        let calls = store.withLock { $0.chatMessages.values.joined().first { $0.id == messageId }?.parts ?? [] }
+        let proposed = calls.lazy.compactMap { part -> Proposal? in
+            if case .tool(let call) = part, call.id == callId { call.output?.meta?.proposal } else { nil }
+        }.first
+        guard var proposal = proposed else { throw ClientError(code: .internal, detail: "nothing was proposed") }
+        proposal.decision = approved ? .committed : .declined
+        if approved, let editedText { proposal.text = editedText }
+        return proposal
+    }
 
     // MARK: Sessions
 
@@ -889,18 +901,56 @@ public final class MockClient: BackendClient {
 
     // MARK: Knowledge and memories
 
-    public func findEntities(query: String, limit: Int) async throws -> [Entity] {
+    public func findEntities(query: String, kind: String?, limit: Int) async throws -> [FoundEntity] {
         try enter()
         let needle = query.lowercased()
         return store.withLock { state in
-            state.entities.values.map(\.entity).filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
-                .prefix(limit).map { $0 }
+            state.entities.values.map(\.entity)
+                .filter { kind == nil || $0.entityType == kind }
+                .filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
+                .prefix(limit).map { FoundEntity(entity: $0, prominent: $0.meetings > 1) }
         }
     }
 
     public func getEntity(id: String) async throws -> EntityDetail? {
         try enter()
         return store.withLock { $0.entities[id] }
+    }
+
+    public func prepareMeeting(for event: CalendarEvent) async throws -> [PersonBrief] {
+        try enter()
+        return store.withLock { $0.personBriefs }
+    }
+
+    public func getMeetingRelations(meetingId: String) async throws -> MeetingRelations {
+        try enter()
+        return store.withLock {
+            $0.meetingRelations[meetingId] ?? MeetingRelations(entities: [], shared: [], similar: [])
+        }
+    }
+
+    public func mergeEntities(keep: String, other: String) async throws {
+        try enter()
+        _ = store.withLock { $0.entities.removeValue(forKey: other) }
+        send(.entitiesChanged)
+    }
+
+    public func getSelf() async throws -> Entity? {
+        try enter()
+        return store.withLock { state in state.selfId.flatMap { state.entities[$0]?.entity } }
+    }
+
+    public func getTodoOwner(id: String) async throws -> Entity? {
+        try enter()
+        return store.withLock { state in
+            state.entities.values.first { $0.openTodos.contains { $0.id == id } }?.entity
+        }
+    }
+
+    public func setSelf(person: String) async throws {
+        try enter()
+        store.withLock { $0.selfId = person }
+        send(.entitiesChanged)
     }
 
     public func getKnowledgeGraph(focus: String?, limit: Int) async throws -> KnowledgeGraph {
@@ -915,6 +965,7 @@ public final class MockClient: BackendClient {
 
     public func saveMemory(_ input: MemoryInput) async throws -> Memory {
         try enter()
+        defer { send(.entitiesChanged) }
         return store.withLock { state in
             let now = Date()
             let id = input.id ?? UUID().uuidString
@@ -943,6 +994,7 @@ public final class MockClient: BackendClient {
     public func deleteMemory(id: String) async throws {
         try enter()
         _ = store.withLock { $0.memories.removeValue(forKey: id) }
+        send(.entitiesChanged)
     }
 
     public func deleteAllMemories() async throws {
@@ -951,6 +1003,7 @@ public final class MockClient: BackendClient {
             $0.memories = [:]
             $0.memoryEntities = []
         }
+        send(.entitiesChanged)
     }
 
     // MARK: Library

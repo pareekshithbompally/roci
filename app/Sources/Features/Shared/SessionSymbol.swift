@@ -1,6 +1,6 @@
 import Client
 
-/// The one symbol for a meeting, chat, document, note or web page, wherever it is listed (docs/design-system.md §5).
+/// The one symbol for a meeting, chat, document, note, web page, person, organization, project or memory, wherever it is listed (docs/design-system.md §5).
 public enum SessionSymbol {
     public static let meeting = "waveform"
     public static let chat = "bubble.left"
@@ -8,6 +8,7 @@ public enum SessionSymbol {
     public static let document = "doc.text"
     public static let note = "note.text"
     public static let web = "globe"
+    public static let memory = "brain"
 
     /// A file's symbol by its type: a note, a PDF, an image, a sound or video, or any other document.
     public static func of(mediaType: String, isNote: Bool = false) -> String {
@@ -24,6 +25,14 @@ public enum SessionSymbol {
         case .chat: chat
         case .dictation: dictation
         case .file: chat
+        }
+    }
+
+    public static func of(_ entity: Entity) -> String {
+        switch entity.entityType {
+        case "organization": "building.2"
+        case "project": "folder"
+        default: "person"
         }
     }
 

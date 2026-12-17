@@ -88,6 +88,8 @@ public struct ToolResultMeta: Sendable, Hashable {
     public var view: ResultView?
     /// What it did in an Apple app, shown as a card.
     public var apple: AppleResult?
+    /// The write it proposed, shown as a card.
+    public var proposal: Proposal?
     public var meetings: [FoundMeeting]
     public var revealedTools: [String]
     /// The call never ran: refused as a repeat or past the turn's call limit (not a failure).
@@ -96,7 +98,7 @@ public struct ToolResultMeta: Sendable, Hashable {
     public init(
         toolName: String, executionMs: Int = 0, resultCount: Int? = nil, citations: [MeetingCitation] = [],
         documentCitations: [DocumentCitation] = [], media: [Media] = [], view: ResultView? = nil,
-        apple: AppleResult? = nil,
+        apple: AppleResult? = nil, proposal: Proposal? = nil,
         meetings: [FoundMeeting] = [], revealedTools: [String] = [], skipped: Bool = false
     ) {
         self.toolName = toolName
@@ -107,6 +109,7 @@ public struct ToolResultMeta: Sendable, Hashable {
         self.media = media
         self.view = view
         self.apple = apple
+        self.proposal = proposal
         self.meetings = meetings
         self.revealedTools = revealedTools
         self.skipped = skipped

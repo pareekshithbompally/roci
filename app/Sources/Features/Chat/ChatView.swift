@@ -25,6 +25,8 @@ public struct ChatView: View {
     /// Neither changes while a reply streams.
     @State private var viewportHeight: CGFloat
     @State private var sentQuestionHeight: CGFloat
+    /// The sent question that has risen: each does once.
+    @State private var raisedQuestion: String?
     /// The chat's whole height: with the composer's, how far the first question rises.
     @State private var pageHeight: CGFloat = 0
     /// The composer's height, so the first question can rise from its edge as later ones are pushed from it.
@@ -54,6 +56,7 @@ public struct ChatView: View {
         _position = State(initialValue: Self.opening(spot, sent: model.sentQuestion).position)
         _viewportHeight = State(initialValue: model.place.viewportHeight)
         _sentQuestionHeight = State(initialValue: model.sentQuestionHeight)
+        _raisedQuestion = State(initialValue: model.sentQuestion)
     }
 
     /// The chat's own width class: compact (the side pane, a narrow window) it lays out as on a phone: no landing, the
@@ -136,7 +139,7 @@ public struct ChatView: View {
 
     private var composerColumn: some View {
         VStack(spacing: Spacing.small) {
-            approvals
+            permission
             ChatComposer(
                 model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
                 openSettings: openSettings, completionsEdge: isLanding ? .bottom : .top, voice: voice)
@@ -211,12 +214,13 @@ public struct ChatView: View {
                         if turn.isUser {
                             QuestionView(turn: turn, fileStates: model.fileStates, fileProgress: model.fileProgress)
                                 .outlineAnchor(turn.id, identified: true)
-                                .onGeometryChange(for: CGFloat.self) {
-                                    $0.size.height
-                                } action: { height in
+                                .onGeometryChange(for: CGRect.self) { [sent = model.sentQuestion] in
+                                    turn.id == sent ? $0.frame(in: .scrollView) : .zero
+                                } action: { frame in
                                     guard turn.id == model.sentQuestion else { return }
-                                    sentQuestionHeight = height
-                                    model.sentQuestionHeight = height
+                                    sentQuestionHeight = frame.height
+                                    model.sentQuestionHeight = frame.height
+                                    raise(turn.id, over: frame.minY - Layout.sentQuestionTop)
                                 }
                         } else {
                             reply(turn).outlineAnchor(turn.id, identified: true)
@@ -248,14 +252,26 @@ public struct ChatView: View {
             viewportHeight = height
         }
         .keepsPlace(model.place, last: model.turns.last?.id)
-        .onChange(of: model.sentQuestion) { _, question in
-            guard let question else { return }
-            withAnimation(Motion.animation(Motion.messageSend, reduceMotion: reduceMotion)) {
+        .followsEnd($position)
+        .outlineRail(outline, position: $position)
+    }
+
+    /// The question just sent rises to the top, once, from where it was laid out `distance` below it; one sent from far up
+    /// the chat comes in from the view's lower edge.
+    private func raise(_ question: String, over distance: CGFloat) {
+        guard raisedQuestion != question else { return }
+        raisedQuestion = question
+        guard distance > 0, viewportHeight > 0 else { return }
+        let rise = {
+            let move = Motion.messageSend(share: distance / viewportHeight)
+            withAnimation(Motion.animation(move, reduceMotion: reduceMotion)) {
                 position.scrollTo(id: question, anchor: .top)
             }
         }
-        .followsEnd($position)
-        .outlineRail(outline, position: $position)
+        guard distance > viewportHeight else { return rise() }
+        position.scrollTo(id: question, anchor: .bottom)
+        // Once the jump has been laid out: in one update with it, the rise would cross the whole way.
+        Task { rise() }
     }
 
     /// Where the conversation opens: a question just sent rests at the top, as the end would be followed while its reply
@@ -284,6 +300,10 @@ public struct ChatView: View {
             suggestions: turn.id == model.turns.last?.id ? model.suggestions : [],
             readAloud: readAloud(of: turn), showToolActivity: showToolActivity, fileURL: model.fileURL(path:),
             isOpen: { step in openBinding(turn: turn, step: step) },
+            proposalAnswer: { model.proposalAnswers[ChatViewModel.stepKey(turn: turn.id, step: $0)] },
+            onAnswer: { callId, approved, text in
+                Task { await model.answer(callId, of: turn, approved: approved, editedText: text) }
+            },
             onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
             onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,
             recoveryAction: { recovery in recoveryAction(recovery, retrying: turn) }
@@ -298,7 +318,7 @@ public struct ChatView: View {
 
     /// A work section's open state, kept by the chat so it outlives the reply's view.
     private func openBinding(turn: ChatTurn, step: String) -> Binding<Bool> {
-        let key = ChatViewModel.thoughtKey(turn: turn.id, step: step)
+        let key = ChatViewModel.stepKey(turn: turn.id, step: step)
         return Binding(
             get: { model.openThoughts.contains(key) },
             set: { open in
@@ -323,15 +343,11 @@ public struct ChatView: View {
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
     }
 
-    @ViewBuilder private var approvals: some View {
+    /// The MCP tool call waiting for permission: its reply is held until it is answered, so it stays in sight.
+    @ViewBuilder private var permission: some View {
         if let request = model.mcpApprovals.first {
             McpApprovalBanner(request: request, waiting: model.mcpApprovals.count - 1) { decision in
                 Task { await model.answer(request, decision: decision) }
-            }
-        }
-        ForEach(model.approvals) { request in
-            ApprovalCard(request: request, progress: model.approvalProgress[request.approvalId]) { approved, edited in
-                Task { await model.answer(request, approved: approved, editedText: edited) }
             }
         }
     }

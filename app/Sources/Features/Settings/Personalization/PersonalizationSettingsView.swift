@@ -59,6 +59,7 @@ struct PromptsView: View {
     let model: PersonalizationViewModel
     @State private var editing: PromptTemplate?
     @State private var showingPrompt = false
+    @State private var choosingSelf = false
 
     var body: some View {
         let s = model.settings
@@ -77,6 +78,11 @@ struct PromptsView: View {
                     String(localized: "Your Work"),
                     placeholder: String(localized: "Your role, your team, what you work on"), text: s.about
                 ) { about in Task { await model.change(.setAbout(about)) } }
+                SettingsRow(PeopleCopy.youInMeetings, detail: PeopleCopy.youInMeetingsDetail) {
+                    SettingsValue(model.user?.name ?? PeopleCopy.notChosen)
+                    Button(PeopleCopy.chooseEllipsis) { choosingSelf = true }
+                        .accessibilityLabel(PeopleCopy.youInMeetings)
+                }
             }
             SettingsSection(
                 String(localized: "Custom Instructions"),
@@ -116,6 +122,14 @@ struct PromptsView: View {
         }
         .sheet(item: $editing) { template in
             TemplateSheet(model: model, template: template) { editing = nil }
+        }
+        .sheet(isPresented: $choosingSelf) {
+            EntityPicker(
+                title: PeopleCopy.youInMeetings, kind: PeopleShow.person.rawValue, client: model.client
+            ) { person in
+                choosingSelf = false
+                if let person { Task { await model.setSelf(person) } }
+            }
         }
         .sheet(isPresented: $showingPrompt) {
             SystemPromptSheet(model: model) { showingPrompt = false }
@@ -287,8 +301,8 @@ struct SavedPromptSheet: View {
 
 struct MemoryView: View {
     let model: PersonalizationViewModel
-    @State private var view = 0
     @State private var editing: MemorySheet.Target?
+    @Environment(\.openDestination) private var openDestination
     @State private var confirmingDeleteAll = false
 
     var body: some View {
@@ -307,10 +321,7 @@ struct MemoryView: View {
                     .settingsSwitch()
                 }
             }
-            SegmentedChoice(
-                String(localized: "View"), selection: $view,
-                options: [(0, String(localized: "List")), (1, String(localized: "Graph"))])
-            if view == 0 { list } else { graph }
+            list
         }
         .sheet(item: $editing) { target in MemorySheet(model: model, target: target) { editing = nil } }
         .confirmationDialog(
@@ -348,8 +359,16 @@ struct MemoryView: View {
                         Text(memory.text).lineLimit(1)
                     }
                 }
-                TableColumn(String(localized: "About")) { Text(PersonalizationWords.about(model.entity(of: $0))) }
-                    .width(min: Layout.labelColumn.min, ideal: Layout.labelColumn.ideal)
+                TableColumn(String(localized: "About")) { memory in
+                    let entity = model.entity(of: memory)
+                    if let entity {
+                        Button(PersonalizationWords.about(entity)) { openDestination(.entity(id: entity.id)) }
+                            .buttonStyle(.link)
+                    } else {
+                        Text(PersonalizationWords.about(nil))
+                    }
+                }
+                .width(min: Layout.labelColumn.min, ideal: Layout.labelColumn.ideal)
                 TableColumn(String(localized: "Updated")) {
                     Text($0.updatedAt.formatted(.relative(presentation: .named)))
                         .foregroundStyle(Palette.secondaryText)
@@ -360,30 +379,6 @@ struct MemoryView: View {
                 SettingsSection {
                     SettingsAction(String(localized: "Delete All Memories…"), role: .destructive) {
                         confirmingDeleteAll = true
-                    }
-                }
-            }
-        }
-    }
-
-    /// The memories by what they're about: you, then each person, organization and project.
-    private var graph: some View {
-        let groups = Dictionary(grouping: model.memories.memories) { $0.entityId ?? "" }
-        let keys = groups.keys.sorted { a, b in
-            a.isEmpty
-                || (!b.isEmpty
-                    && (model.memories.entities.first { $0.id == a }?.name ?? "")
-                        < (model.memories.entities.first { $0.id == b }?.name ?? ""))
-        }
-        return VStack(alignment: .leading, spacing: Layout.sectionGap) {
-            if keys.isEmpty {
-                SettingsSection { SettingsRow(String(localized: "No memories yet")) }
-            }
-            ForEach(keys, id: \.self) { key in
-                let entity = model.memories.entities.first { $0.id == key }
-                SettingsSection(PersonalizationWords.about(entity)) {
-                    ForEach(groups[key] ?? []) { memory in
-                        SettingsRow(memory.text).lineLimit(2)
                     }
                 }
             }
