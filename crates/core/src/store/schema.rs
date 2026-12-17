@@ -1,11 +1,15 @@
 use rusqlite::{Connection, OptionalExtension};
 
+use serde_json::json;
+
+use crate::knowledge::graph::{query_rows, run_cypher};
+use crate::knowledge::{EntityId, EntityRef, PROJECT, move_links, resolve_entity};
 use crate::meetings::due::normalize_due;
 use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 26;
+pub const SCHEMA_VERSION: u32 = 27;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -45,11 +49,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v25 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v26 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=25 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=26 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -157,7 +161,59 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 24 {
         upgrade_to_v25(conn)?;
     }
-    upgrade_to_v26(conn)
+    if version <= 25 {
+        upgrade_to_v26(conn)?;
+    }
+    upgrade_to_v27(conn)
+}
+
+/// The other names an entity goes by: a merged one's, an email, or "you" for the user.
+const CREATE_ENTITY_NAMES: &str = "
+        CREATE TABLE IF NOT EXISTS entity_names (
+            kind      TEXT NOT NULL,
+            name_key  TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            PRIMARY KEY (kind, name_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_entity_names_entity ON entity_names(entity_id);";
+
+/// v26 → v27: entities are people, organizations and projects; a topic or event with a memory becomes a project.
+fn upgrade_to_v27(conn: &Connection) -> Result<()> {
+    #[derive(serde::Deserialize)]
+    struct Subject {
+        id: EntityId,
+        name: String,
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(CREATE_ENTITY_NAMES)?;
+    // "You" is the user, whom a memory is about when it names no one.
+    run_cypher(
+        &tx,
+        "MATCH (e) WHERE e.kind IS NOT NULL AND e.key = 'you' DETACH DELETE e",
+        json!({}),
+    )?;
+    run_cypher(&tx, "MATCH (:Meeting)-[r:DISCUSSED]->(e) SET r.name = e.key", json!({}))?;
+    let subjects: Vec<Subject> = query_rows(
+        &tx,
+        "MATCH (:Fact)-[:ABOUT]->(e) WHERE e.kind IN ['topic', 'event'] RETURN DISTINCT e.id AS id, e.name AS name",
+        json!({}),
+    )?;
+    for Subject { id, name } in subjects {
+        let project = EntityRef {
+            name,
+            entity_type: PROJECT.into(),
+        };
+        move_links(&tx, &id, &resolve_entity(&tx, &project, crate::now_ms())?)?;
+    }
+    run_cypher(
+        &tx,
+        "MATCH (e) WHERE e.kind IN ['topic', 'event'] DETACH DELETE e",
+        json!({}),
+    )?;
+    write_schema_version(&tx, 27)?;
+    tx.commit()?;
+    tracing::info!("Schema v26→v27 (people, organizations and projects)");
+    Ok(())
 }
 
 /// The notes Roci wrote to Apple Notes: what was sent, and the content Notes returned, which tells an edit.
@@ -767,7 +823,9 @@ fn write_schema_version(conn: &Connection, version: u32) -> Result<()> {
 fn create_baseline(conn: &Connection) -> Result<()> {
     create_tables(conn)?;
     conn.execute_batch(CREATE_APPLE_NOTES)
-        .map_err(|e| Error::Database(format!("create apple_notes: {}", e)))
+        .map_err(|e| Error::Database(format!("create apple_notes: {}", e)))?;
+    conn.execute_batch(CREATE_ENTITY_NAMES)
+        .map_err(|e| Error::Database(format!("create entity_names: {}", e)))
 }
 
 fn create_tables(conn: &Connection) -> Result<()> {
@@ -1132,6 +1190,50 @@ mod tests {
         assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 
+    /// v26 → v27: topics and events go; one a memory is about becomes the project of that name, and links keep the name used.
+    #[test]
+    fn v27_keeps_what_memories_are_about_and_drops_other_topics() {
+        let conn = open_test_db();
+        init_db(&conn);
+        for cypher in [
+            "CREATE (:Meeting {id: 'm'}), (:Fact {id: 'f', text: 'Owns it'})",
+            "CREATE (:Person {id: 'p', key: 'priya', name: 'Priya', kind: 'person'})",
+            "CREATE (:Project {id: 'j', key: 'pricing', name: 'Pricing', kind: 'project'})",
+            "CREATE (:Topic {id: 't', key: 'pricing', name: 'Pricing', kind: 'topic'})",
+            "CREATE (:Event {id: 'e', key: 'offsite', name: 'Offsite', kind: 'event'})",
+            "CREATE (:Topic {id: 'h', key: 'hiring', name: 'Hiring', kind: 'topic'})",
+            "CREATE (:Person {id: 'y', key: 'you', name: 'You', kind: 'person'})",
+            "MATCH (f:Fact), (h {id: 'h'}) CREATE (f)-[:ABOUT]->(h)",
+            "MATCH (f:Fact), (y {id: 'y'}) CREATE (f)-[:ABOUT]->(y)",
+            "MATCH (f:Fact), (t {id: 't'}) CREATE (f)-[:ABOUT]->(t)",
+            "MATCH (m:Meeting), (e) WHERE e.kind IS NOT NULL CREATE (m)-[:DISCUSSED]->(e)",
+        ] {
+            run_cypher(&conn, cypher, json!({})).unwrap();
+        }
+        conn.execute_batch("DROP TABLE entity_names; UPDATE meta SET value = '26' WHERE key = 'schema_version';")
+            .unwrap();
+
+        migrate_schema(&conn, &test_secrets()).unwrap();
+
+        let read = |cypher: &str| run_cypher(&conn, cypher, json!({})).unwrap();
+        assert_eq!(
+            read("MATCH (:Meeting)-[r:DISCUSSED]->(e) RETURN e.kind AS kind, r.name AS name ORDER BY name"),
+            [
+                json!({"kind": "project", "name": "hiring"}),
+                json!({"kind": "project", "name": "pricing"}),
+                json!({"kind": "person", "name": "priya"}),
+            ]
+        );
+        assert_eq!(
+            read("MATCH (:Fact)-[:ABOUT]->(e) RETURN e.name AS name, e.kind AS kind ORDER BY name"),
+            [
+                json!({"name": "Hiring", "kind": "project"}),
+                json!({"name": "Pricing", "kind": "project"})
+            ]
+        );
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+    }
+
     /// v25 → v26: the notes sync starts from now, so meetings already in Apple Notes aren't written twice.
     #[test]
     fn v26_the_notes_sync_starts_from_now() {
@@ -1388,6 +1490,7 @@ mod tests {
             "vec_chunks",
             "usage_log",
             "tool_calls",
+            "entity_names",
             // GraphQLite's own (it creates and owns them; an update that renames them fails here).
             "nodes",
             "edges",

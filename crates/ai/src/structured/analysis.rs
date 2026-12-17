@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use roci_core::knowledge::MeetingKnowledge;
+use roci_core::knowledge::{ENTITY_KINDS, MeetingKnowledge};
 use roci_core::models::Catalog;
 use roci_core::models::llama_server::ModelOptions as ModelTuning;
 use roci_core::models::registry::profile::read_profile;
@@ -24,8 +24,6 @@ use crate::providers::apple_on_device::{AppleOnDeviceModel, read_status};
 use crate::providers::{ProviderModel, ProviderType, get_provider_type};
 use crate::{Error, Result};
 
-/// What an entity can be, as the knowledge graph names it.
-const ENTITY_KINDS: [&str; 5] = ["person", "organization", "project", "event", "topic"];
 /// Tokens kept free for the model's answer.
 const OUTPUT_TOKENS: u64 = 1_000;
 /// The opening's share of an excerpt; the rest is the end.
@@ -147,19 +145,16 @@ fn make_knowledge_schema() -> Field {
             Field::list(Field::object(vec![
                 (
                     "name",
-                    Field::line().describe(
-                        "The name as the meeting used it: \"Priya Raman\", \"Acme\", \"Q3 Launch\", \"Pricing\".",
-                    ),
+                    Field::line()
+                        .describe("The name as the meeting used it: \"Priya Raman\", \"Acme\", \"Q3 Launch\"."),
                 ),
                 (
                     "entity_type",
                     Field::choice(&ENTITY_KINDS)
-                        .describe("topic: a subject that may come up in later meetings, not a sentence."),
+                        .describe("project: a named piece of work, product or deal, not a subject talked about."),
                 ),
             ]))
-            .describe(
-                "The people, organizations, projects, events and topics this meeting was about, each once, at most 12.",
-            ),
+            .describe("The people, organizations and projects this meeting was about, each once, at most 12."),
         ),
         (
             "relations",

@@ -1,7 +1,7 @@
 //! read: one meeting (chosen parts: summary, notes, to-dos with their ids, transcript), one earlier chat (its latest
-//! messages when long), one document (its pages, the first ones when long) or one entity (what the user approved about it,
-//! its relations, the meetings that discussed it), by the id `find` returned; read from the database as it is now, and a
-//! meeting being recorded reads its transcript so far.
+//! messages when long), one document (its pages, the first ones when long) or one entity (its open to-dos, what the user
+//! approved about it, its relations, the meetings that discussed it), by the id `find` returned; read from the database
+//! as it is now, and a meeting being recorded reads its transcript so far.
 
 use crate::prompts::meetings::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;
@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 
 use super::{
     AgentTool, Args, ChatCitation, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS,
-    MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line,
-    format_tool_date, meeting_not_found, more_of, ok, ok_counted, read_document, take_chars,
+    MAX_TODOS_FOR_LLM, MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail,
+    format_todo_line, format_tool_date, meeting_not_found, more_of, ok, ok_counted, read_document, take_chars,
 };
 use crate::Result;
 
@@ -415,6 +415,18 @@ impl ReadTool {
             entity.meetings,
             entity.id.as_str()
         )];
+        if !detail.other_names.is_empty() {
+            sections.push(format!("Also called: {}", detail.other_names.join(", ")));
+        }
+        if !detail.open_todos.is_empty() {
+            let shown = detail.open_todos.iter().take(MAX_TODOS_FOR_LLM);
+            let todos: Vec<String> = shown.map(format_todo_line).collect();
+            sections.push(format!(
+                "### Open to-dos ({})\n{}",
+                detail.open_todos.len(),
+                todos.join("\n")
+            ));
+        }
         if !detail.facts.is_empty() {
             let facts: Vec<String> = detail.facts.iter().map(|f| format!("- {f}")).collect();
             sections.push(format!("### What the user approved about it\n{}", facts.join("\n")));

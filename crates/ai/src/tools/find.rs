@@ -13,7 +13,7 @@ use roci_core::library::assets::list_assets;
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::find_meeting;
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos, list_todos};
-use roci_core::memories::get_memory_graph;
+use roci_core::memories::{get_memory_graph, is_memory_on};
 use roci_core::search::{FileHit, MatchReport, MatchStrength, SCORE_HIGH, SCORE_MEDIUM, SearchHit, assess_match};
 use roci_core::sessions::items::{Item, ItemFilter, ItemKind, list_items};
 use serde_json::{Value, json};
@@ -728,15 +728,15 @@ impl FindTool {
     // ── Memories ──
 
     async fn find_memories(&self, query: Option<&str>) -> Result<ToolResult> {
-        if !self.data.memory_on {
-            return Ok(ok_counted(make_memory_off(&self.data.app_name), 0));
-        }
         let graph = self
             .data
             .store
-            .read_blocking(get_memory_graph)
+            .read_blocking(|conn| is_memory_on(conn)?.then(|| get_memory_graph(conn)).transpose())
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
+        let Some(graph) = graph else {
+            return Ok(ok_counted(make_memory_off(&self.data.app_name), 0));
+        };
         let all = super::suggest_memory::list_memory_lines(&graph);
         let found: Vec<&(String, String)> = match query {
             Some(query) => rank_by_words(all.iter().collect(), query, |(_, text)| text.as_str()),
@@ -775,6 +775,7 @@ impl FindTool {
         }
         let lines: Vec<String> = found
             .iter()
+            .map(|f| &f.entity)
             .map(|e| {
                 format!(
                     "- {} ({}) — {} meeting(s) — id: {}",
@@ -870,6 +871,7 @@ mod tests {
     use crate::tools::testing::{chat_context, insert_meeting, open_test_data};
     use roci_core::meetings::TodoId;
     use roci_core::meetings::todos::{TodoUpsertInput, save_todo};
+    use roci_core::settings::values::{SettingsSetInput, set_setting};
 
     async fn find(tool: &FindTool, args: Value) -> ToolResult {
         run_tool(tool, args, &chat_context().0, "call").await
@@ -1035,7 +1037,7 @@ mod tests {
 
     #[tokio::test]
     async fn memories_and_knowledge_say_when_there_is_nothing() {
-        let mut data = open_test_data();
+        let data = open_test_data();
         let tool = FindTool::new(data.clone());
         assert_eq!(
             find(&tool, json!({"in": "memories"})).await.content,
@@ -1049,8 +1051,11 @@ mod tests {
             find(&tool, json!({"in": "documents"})).await.content,
             "No documents in Knowledge yet."
         );
-        data.memory_on = false;
-        let tool = FindTool::new(data);
+        let off = SettingsSetInput {
+            key: "personalization".into(),
+            value: r#"{"memory":{"enabled":false}}"#.into(),
+        };
+        data.store.write_now(|conn| set_setting(conn, &off)).unwrap();
         assert_eq!(
             find(&tool, json!({"in": "memories"})).await.content,
             "Memory is off in TestApp."

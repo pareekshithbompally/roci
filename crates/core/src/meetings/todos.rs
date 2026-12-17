@@ -22,7 +22,7 @@ pub struct TodoUpsertInput {
     pub created_at: Option<i64>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct TodoWithReminder {
     pub id: TodoId,

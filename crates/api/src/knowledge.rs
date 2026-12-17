@@ -1,4 +1,4 @@
-//! Knowledge: the people, organizations and topics meetings mention, and how they relate.
+//! Knowledge: the people, organizations and projects meetings mention, and how they relate.
 
 use roci_core::knowledge::{self, EntityDetail, EntityHit, EntityId, GraphView};
 
@@ -7,10 +7,11 @@ use crate::{ApiResult, Backend};
 impl Backend {
     /// Entities whose name matches `query`.
     pub async fn find_entities(&self, query: String, limit: i64) -> ApiResult<Vec<EntityHit>> {
-        Ok(self
+        let found = self
             .store()
             .read_blocking(move |conn| knowledge::find_entities(conn, &query, limit))
-            .await?)
+            .await?;
+        Ok(found.into_iter().map(|f| f.entity).collect())
     }
 
     /// One entity with its facts, relations and meetings; None when it is gone.

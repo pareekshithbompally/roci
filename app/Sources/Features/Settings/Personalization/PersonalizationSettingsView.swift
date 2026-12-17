@@ -366,7 +366,7 @@ struct MemoryView: View {
         }
     }
 
-    /// The memories by what they're about: you, then each person, organization, project, event and topic.
+    /// The memories by what they're about: you, then each person, organization and project.
     private var graph: some View {
         let groups = Dictionary(grouping: model.memories.memories) { $0.entityId ?? "" }
         let keys = groups.keys.sorted { a, b in
@@ -402,9 +402,6 @@ struct MemorySheet: View {
             }
         }
     }
-
-    /// What a memory can be about.
-    private static let kinds = ["you", "person", "organization", "project", "event", "topic"]
 
     let model: PersonalizationViewModel
     let target: Target

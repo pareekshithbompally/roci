@@ -8,7 +8,9 @@ use serde_json::json;
 
 use super::entities::list_meetings_by_id;
 use super::graph::{query_ids, query_rows, run_algorithm};
+use super::pages::match_known;
 use crate::Result;
+use crate::memories::is_memory_on;
 
 /// Most nodes one graph view draws (the most central first).
 const MAX_DRAWN: i64 = 300;
@@ -55,18 +57,24 @@ struct Drawn {
     kind: String,
 }
 
-/// Every drawable node: entities, the memories about them, and meetings by their title in `meetings` now.
+/// Every drawable node: entities, the memories about them (while Memory is on), and meetings by their title now.
 fn list_drawable(conn: &Connection) -> Result<Vec<Drawn>> {
+    let memory_on = is_memory_on(conn)?;
     let mut nodes: Vec<Drawn> = query_rows(
         conn,
-        "MATCH (e) WHERE e.kind IS NOT NULL RETURN e.id AS id, e.name AS label, e.kind AS kind",
+        &format!(
+            "{} WHERE e.kind IS NOT NULL RETURN DISTINCT e.id AS id, e.name AS label, e.kind AS kind",
+            match_known(memory_on)
+        ),
         json!({}),
     )?;
-    nodes.extend(query_rows::<Drawn>(
-        conn,
-        "MATCH (f:Fact)-[:ABOUT]->() RETURN DISTINCT f.id AS id, f.text AS label, 'fact' AS kind",
-        json!({}),
-    )?);
+    if memory_on {
+        nodes.extend(query_rows::<Drawn>(
+            conn,
+            "MATCH (f:Fact)-[:ABOUT]->() RETURN DISTINCT f.id AS id, f.text AS label, 'fact' AS kind",
+            json!({}),
+        )?);
+    }
     let ids = query_ids(conn, "MATCH (m:Meeting) RETURN m.id AS id", json!({}))?;
     nodes.extend(list_meetings_by_id(conn, &ids)?.into_iter().map(|m| Drawn {
         id: m.id.0,
@@ -124,7 +132,7 @@ pub fn get_knowledge_graph(conn: &Connection, focus: Option<&str>, limit: i64) -
     let edges = query_rows::<GraphEdge>(
         conn,
         "MATCH (a)-[r]->(b) WHERE a.id IN $ids AND b.id IN $ids
-         RETURN a.id AS source, b.id AS target, coalesce(r.type, toLower(type(r))) AS relation",
+         RETURN DISTINCT a.id AS source, b.id AS target, coalesce(r.type, toLower(type(r))) AS relation",
         json!({ "ids": shown }),
     )?;
     Ok(GraphView { nodes, edges })

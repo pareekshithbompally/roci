@@ -8,8 +8,10 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::knowledge::graph::{query_ids, query_rows, run_cypher};
-use crate::knowledge::{EntityId, EntityRef, check_text, delete_orphans, find_or_create_entity};
+use crate::knowledge::graph::{ABOUT, link_nodes, query_ids, query_rows, run_cypher};
+use crate::knowledge::{EntityId, EntityRef, check_text, delete_orphans, resolve_entity};
+use crate::settings::personalization::read_personalization;
+use crate::settings::values::read_setting_values;
 use crate::{Error, Result, define_id};
 
 define_id!(
@@ -70,6 +72,11 @@ const EVERY_FACT: &str = "MATCH (f:Fact)";
 const MEMORY_FIELDS: &str = "f.id AS id, f.text AS text, f.source AS source, e.id AS entity_id, f.pinned AS pinned, \
                              f.created_at AS created_at, f.updated_at AS updated_at";
 
+/// Whether Memory is on: while it is off, nothing but its settings page reads a fact.
+pub fn is_memory_on(conn: &Connection) -> Result<bool> {
+    Ok(read_personalization(&read_setting_values(conn)?).memory.enabled)
+}
+
 /// Every memory and the entities they are about.
 pub fn get_memory_graph(conn: &Connection) -> Result<MemoryGraph> {
     let entities = query_rows(
@@ -106,7 +113,7 @@ pub fn save_memory(conn: &Connection, input: &MemoryInput, now: i64) -> Result<M
     let entity = input
         .about
         .as_ref()
-        .map(|about| find_or_create_entity(&tx, about, now))
+        .map(|about| resolve_entity(&tx, about, now))
         .transpose()?;
     let fact = json!({ "id": id, "text": text, "source": input.source, "pinned": input.pinned, "now": now });
     run_cypher(
@@ -127,11 +134,7 @@ pub fn save_memory(conn: &Connection, input: &MemoryInput, now: i64) -> Result<M
         json!({ "id": id }),
     )?;
     if let Some(entity) = &entity {
-        run_cypher(
-            &tx,
-            "MATCH (f:Fact {id: $id}), (e {id: $entity}) WHERE e.kind IS NOT NULL CREATE (f)-[:ABOUT]->(e)",
-            json!({ "id": id, "entity": entity }),
-        )?;
+        link_nodes(&tx, id.as_str(), entity.as_str(), ABOUT, json!({}))?;
     }
     delete_orphans(&tx, &was_about)?;
     let saved = query_rows(

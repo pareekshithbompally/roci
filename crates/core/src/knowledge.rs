@@ -3,39 +3,40 @@
 mod entities;
 pub mod graph;
 mod meetings;
+mod names;
+mod pages;
 mod view;
 
 use serde::{Deserialize, Serialize};
 
-pub use entities::{EntityDetail, EntityHit, EntityRelation, MeetingRef, find_entities, get_entity};
-pub(crate) use entities::{delete_orphans, find_or_create_entity};
+pub use entities::{EntityHit, MeetingRef, merge_entities};
+pub(crate) use entities::{delete_orphans, move_links};
+pub(crate) use meetings::invite_people;
 pub use meetings::{MeetingKnowledge, RelationRef, forget_meeting_knowledge, record_meeting_knowledge};
+pub(crate) use names::resolve_entity;
+pub use names::set_self;
+pub use pages::{
+    EntityDetail, EntityRelation, FoundEntity, MeetingRelations, PersonBrief, SharedMeeting, find_entities, get_entity,
+    get_meeting_relations, list_meeting_entities, prepare_meeting,
+};
 pub use view::{GraphEdge, GraphNode, GraphView, get_knowledge_graph};
 
 use crate::{Error, Result, define_id};
 
 define_id!(
-    /// An entity on the knowledge graph: a person, organisation, project, event or topic.
+    /// An entity on the knowledge graph: a person, organization or project.
     EntityId
 );
 
 /// Longest entity name or relation.
 const MAX_NAME_CHARS: usize = 100;
-/// What an entity can be, as the apps name it and as the graph labels it.
-const ENTITY_KINDS: [(&str, &str); 5] = [
-    ("person", "Person"),
-    ("organization", "Organization"),
-    ("project", "Project"),
-    ("event", "Event"),
-    ("topic", "Topic"),
-];
-
+pub(crate) const PERSON: &str = "person";
+pub(crate) const ORGANIZATION: &str = "organization";
+pub(crate) const PROJECT: &str = "project";
 /// The kinds an entity can be, in the order the apps offer them.
-pub fn list_entity_kinds() -> Vec<String> {
-    ENTITY_KINDS.iter().map(|(kind, _)| kind.to_string()).collect()
-}
+pub const ENTITY_KINDS: [&str; 3] = [PERSON, ORGANIZATION, PROJECT];
 
-/// An entity named by the model or the user; found by kind and name (any case), created when new.
+/// An entity named by the model or the user; `resolve_entity` finds or creates it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct EntityRef {
@@ -55,15 +56,15 @@ pub(crate) fn check_text(text: &str, max: usize, what: &str) -> Result<String> {
     Ok(text.to_string())
 }
 
-fn find_label(entity_type: &str) -> Result<&'static str> {
-    ENTITY_KINDS
-        .iter()
-        .find(|(kind, _)| *kind == entity_type)
-        .map(|(_, label)| *label)
-        .ok_or_else(|| {
-            Error::InvalidInput(format!(
-                "An entity is one of: {}",
-                ENTITY_KINDS.map(|(kind, _)| kind).join(", ")
-            ))
-        })
+/// The graph's label for a kind.
+fn find_label(kind: &str) -> Result<&'static str> {
+    match kind {
+        PERSON => Ok("Person"),
+        ORGANIZATION => Ok("Organization"),
+        PROJECT => Ok("Project"),
+        _ => Err(Error::InvalidInput(format!(
+            "An entity is one of: {}",
+            ENTITY_KINDS.join(", ")
+        ))),
+    }
 }

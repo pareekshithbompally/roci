@@ -11,10 +11,8 @@ use roci_core::{Paths, now_ms};
 use rusqlite::{Connection, params};
 
 const SCHEMA_V18: &str = include_str!("fixtures/schema_v18.sql");
-/// What the v18 → v19 upgrade changes: index state's kinds, and the triggers that clear a deleted dictation's index.
-/// What the upgrades since v18 change: v19 the dictation index, v21 Set up AI on meetings and one notes document,
-/// v26 the notes written to Apple Notes.
-const UPGRADED_OBJECTS: [&str; 12] = [
+/// What the upgrades since v18 change.
+const UPGRADED_OBJECTS: [&str; 15] = [
     "chunks_ai",
     "chunks_ad",
     "chunks_au",
@@ -27,6 +25,9 @@ const UPGRADED_OBJECTS: [&str; 12] = [
     "apple_notes",
     "sqlite_autoindex_apple_notes_1",
     "sqlite_autoindex_apple_notes_2",
+    "entity_names",
+    "sqlite_autoindex_entity_names_1",
+    "idx_entity_names_entity",
 ];
 /// The vector table, its shadow tables and their indexes, remade when search's model changes.
 const VECTORS: &str = "vec_chunks";

@@ -6,7 +6,7 @@ use serde::Serialize;
 use crate::meetings::{MeetingId, TodoId, collect_readable_rows};
 use crate::{Result, now_ms};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ReminderRow {
     pub notification_id: i32,

@@ -376,8 +376,6 @@ enum PersonalizationWords {
         case "person": String(localized: "A Person")
         case "organization": String(localized: "An Organization")
         case "project": String(localized: "A Project")
-        case "event": String(localized: "An Event")
-        case "topic": String(localized: "A Topic")
         default: kind
         }
     }

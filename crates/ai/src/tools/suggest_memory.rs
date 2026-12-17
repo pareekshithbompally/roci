@@ -1,9 +1,9 @@
-//! suggest_memory: save a lasting fact (about the user, or about a person, organization, project or event in their work),
+//! suggest_memory: save a lasting fact (about the user, or about a person, organization or project in their work),
 //! correct one, or forget one. The user approves it on a card above the chat box; nothing is written until they do. Chat
 //! only: memory is never written from outside the app.
 
 use futures::future::BoxFuture;
-use roci_core::knowledge::EntityRef;
+use roci_core::knowledge::{ENTITY_KINDS, EntityRef};
 use roci_core::memories::{
     MemoryGraph, MemoryId, MemoryInput, MemoryRow, delete_memory, get_memory_graph, save_memory,
 };
@@ -20,7 +20,6 @@ pub const SUGGEST_MEMORY_TOOL: &str = "suggest_memory";
 
 const ACTIONS: [&str; 2] = ["save", "forget"];
 /// The kinds an entity may be (the knowledge graph's, which refuses any other).
-const ENTITY_KINDS: [&str; 5] = ["person", "organization", "project", "event", "topic"];
 /// Longest memory and longest name, in characters.
 const MAX_MEMORY_CHARS: usize = 500;
 const MAX_NAME_CHARS: usize = 100;

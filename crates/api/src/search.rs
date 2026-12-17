@@ -1,8 +1,8 @@
 //! Search: meetings, chats and documents by meaning and words, and the index behind it.
 
 use roci_core::search::{
-    ChatSearchHit, FileHit, IndexStats, RelatedSource, Scope, SearchHit, SearchKind, SearchPage, SearchParams,
-    SourceStatus, get_index_stats, list_index_states, list_related_sources, search_text,
+    ChatSearchHit, FileHit, IndexStats, RELATED_KINDS, RelatedSource, Scope, SearchHit, SearchKind, SearchPage,
+    SearchParams, SourceStatus, get_index_stats, list_index_states, list_related_sources, search_text,
 };
 use roci_core::sessions::items::ItemKind;
 
@@ -73,7 +73,9 @@ impl Backend {
     ) -> ApiResult<Vec<RelatedSource>> {
         Ok(self
             .store()
-            .read_blocking(move |conn| list_related_sources(conn, kind, &id, min_score, to_usize(limit)))
+            .read_blocking(move |conn| {
+                list_related_sources(conn, kind, &id, &RELATED_KINDS, min_score, to_usize(limit))
+            })
             .await?)
     }
 

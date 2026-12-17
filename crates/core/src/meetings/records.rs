@@ -3,9 +3,10 @@
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::knowledge::forget_meeting_knowledge;
+use crate::knowledge::{forget_meeting_knowledge, invite_people};
 use crate::library::AssetId;
 use crate::library::assets::{extract_recording_filename, insert_recording};
+use crate::meetings::calendar_meta::CalendarMeta;
 use crate::meetings::categories::{
     list_categories_for_meetings, list_meeting_categories, save_categories, sync_meeting_categories,
 };
@@ -483,6 +484,9 @@ pub fn create_meeting(conn: &Connection, input: &MeetingCreateInput) -> Result<b
     }
     if let Some(transcript) = &input.transcript {
         write_transcript(&tx, &input.id, transcript)?;
+    }
+    if let Some(event) = CalendarMeta::read(input.calendar_meta.as_deref()) {
+        invite_people(&tx, &input.id, &event, created_at)?;
     }
     tx.commit()?;
     Ok(true)

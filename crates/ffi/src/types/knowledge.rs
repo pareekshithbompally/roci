@@ -157,7 +157,7 @@ impl From<memories::MemoryGraph> for MemoryGraph {
         Self {
             entities: convert_all(graph.entities),
             memories: convert_all(graph.memories),
-            entity_kinds: roci_core::knowledge::list_entity_kinds(),
+            entity_kinds: roci_core::knowledge::ENTITY_KINDS.map(String::from).to_vec(),
         }
     }
 }

@@ -18,7 +18,7 @@ pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_
 pub use index::{ChunkData, FileHit, IndexStats, get_index_stats};
 pub use indexer::{DocumentPages, Indexer, Scope};
 pub use sources::{
-    IndexState, KnowledgeFile, KnowledgeShow, RelatedSource, SourceState, SourceStatus, count_knowledge,
+    IndexState, KnowledgeFile, KnowledgeShow, RELATED_KINDS, RelatedSource, SourceState, SourceStatus, count_knowledge,
     get_knowledge_file, list_index_states, list_knowledge, list_knowledge_files, list_related_sources,
 };
 pub use strength::{MatchReport, MatchStrength, assess_match};

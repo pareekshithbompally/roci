@@ -33,6 +33,8 @@ pub enum MetaParticipant {
         email: Option<String>,
         #[serde(default)]
         status: Option<String>,
+        #[serde(default, rename = "isCurrentUser", skip_serializing_if = "Option::is_none")]
+        is_current_user: Option<bool>,
     },
     Name(String),
 }
@@ -49,6 +51,18 @@ impl MetaParticipant {
         match self {
             Self::Person { email, .. } => email.as_deref(),
             Self::Name(_) => None,
+        }
+    }
+
+    /// Someone else who hasn't declined.
+    pub fn is_coming_guest(&self) -> bool {
+        match self {
+            Self::Person {
+                status,
+                is_current_user,
+                ..
+            } => *is_current_user != Some(true) && status.as_deref() != Some("declined"),
+            Self::Name(_) => true,
         }
     }
 
@@ -73,6 +87,7 @@ pub fn make_calendar_meta(event: &CalendarEvent) -> CalendarMeta {
                 name: attendee.name.clone(),
                 email: attendee.email.clone(),
                 status: Some(attendee.status.clone()),
+                is_current_user: attendee.is_current_user,
             })
             .collect(),
         scheduled_start: Some(event.start_date.clone()),

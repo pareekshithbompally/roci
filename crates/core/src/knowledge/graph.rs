@@ -20,6 +20,24 @@ pub(crate) fn run_cypher(conn: &Connection, cypher: &str, params: Value) -> Resu
     }
 }
 
+/// The links the graph holds, each with the parameters it is written with.
+pub(crate) const DISCUSSED: &str = "DISCUSSED {name: $name}";
+pub(crate) const INVITED: &str = "INVITED {name: $name}";
+pub(crate) const RELATES: &str = "RELATES {type: $type, source: $source}";
+pub(crate) const ABOUT: &str = "ABOUT";
+
+/// Links two nodes by id, once: the same link written again changes nothing.
+pub(crate) fn link_nodes(conn: &Connection, from: &str, to: &str, link: &str, mut params: Value) -> Result<()> {
+    params["from"] = from.into();
+    params["to"] = to.into();
+    run_cypher(
+        conn,
+        &format!("MATCH (a {{id: $from}}), (b {{id: $to}}) MERGE (a)-[:{link}]->(b)"),
+        params,
+    )?;
+    Ok(())
+}
+
 /// `run_cypher`, each row read as a `T`.
 pub(crate) fn query_rows<T: DeserializeOwned>(conn: &Connection, cypher: &str, params: Value) -> Result<Vec<T>> {
     run_cypher(conn, cypher, params)?

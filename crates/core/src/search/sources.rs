@@ -80,7 +80,7 @@ pub struct RelatedSource {
 }
 
 /// The kinds a related source can be, searched one partition at a time.
-const KINDS: [ItemKind; 3] = [ItemKind::Meeting, ItemKind::Chat, ItemKind::File];
+pub const RELATED_KINDS: [ItemKind; 3] = [ItemKind::Meeting, ItemKind::Chat, ItemKind::File];
 /// Pieces each kind's nearest-vector search returns before they're grouped by owner.
 const NEIGHBOURS: i64 = 64;
 
@@ -413,11 +413,12 @@ pub fn get_source_title(conn: &Connection, kind: ItemKind, id: &str) -> Result<O
         .optional()?)
 }
 
-/// The sources about the same thing as this one (itself left out), at least `min_score` alike, best first, at most `limit`.
+/// The sources of `kinds` about the same thing as this one (itself left out), at least `min_score` alike, best first, at most `limit`.
 pub fn list_related_sources(
     conn: &Connection,
     owner: ItemKind,
     id: &str,
+    kinds: &[ItemKind],
     min_score: f64,
     limit: usize,
 ) -> Result<Vec<RelatedSource>> {
@@ -425,7 +426,7 @@ pub fn list_related_sources(
         return Ok(Vec::new());
     };
     let mut found = Vec::new();
-    for kind in KINDS {
+    for &kind in kinds {
         for (other, score) in find_nearest_owners(conn, kind, &vector, id)? {
             if score < min_score {
                 continue;
@@ -501,7 +502,7 @@ mod tests {
         store
             .write_now(|conn| {
                 seed(conn);
-                let related = list_related_sources(conn, ItemKind::File, "f1", 0.5, 5).unwrap();
+                let related = list_related_sources(conn, ItemKind::File, "f1", &RELATED_KINDS, 0.5, 5).unwrap();
                 assert_eq!(
                     related
                         .iter()
@@ -641,7 +642,7 @@ mod tests {
                     })
                     .collect();
                 save_pieces(conn, ItemKind::File, "f1", &own).unwrap();
-                let related = list_related_sources(conn, ItemKind::File, "f1", 0.5, 5).unwrap();
+                let related = list_related_sources(conn, ItemKind::File, "f1", &RELATED_KINDS, 0.5, 5).unwrap();
                 assert_eq!(related.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["m1"]);
                 Ok(())
             })
