@@ -22,9 +22,20 @@ and install 2.0.2 from its DMG once.
    ```sh
    RUN=$(gh run list --workflow release.yml --branch v2.0.0 --limit 1 --json databaseId --jq '.[0].databaseId')
    gh run download "$RUN" --name dmg --dir /tmp/roci-release
+   cp /tmp/roci-release/Roci-*.dmg /tmp/roci-release/Roci.dmg
    gh release create v2.0.0 /tmp/roci-release/*.dmg /tmp/roci-release/appcast.xml --verify-tag --title "Roci v2.0.0" --generate-notes
    ```
+   `Roci.dmg` is the same file under a name that never changes, for getroci.app/download. Published releases are
+   immutable, so it can't be added later; without it the site's Download button breaks.
 5. Open the DMG, drag the app to Applications.
+
+## The website
+
+`site/` is getroci.app: static files, served by Cloudflare Workers (`site/wrangler.jsonc`). Cloudflare deploys it when a
+push to `main` changes `site/`.
+
+`/download` (`site/public/_redirects`) points at v2.2.5's own DMG, because that release has no `Roci.dmg`. Once the next
+release is out with one, point it at `releases/latest/download/Roci.dmg`; after that a release needs no change there.
 
 ## What the workflow runs
 
