@@ -1,14 +1,14 @@
-//! find: the user's own meetings, chats, documents, to-dos, memories or knowledge — searched when there is a query, newest
+//! find: the user's own meetings, chats, documents, to-dos, memories, or people and projects — searched when there is a query, newest
 //! first when there isn't. Meetings, chats and documents search the hybrid index (meaning and keywords; a document's passages
 //! each with its page, in the Knowledge library or one file attached to the chat); to-dos are read from the database;
-//! memories are matched word for word (a short list, already in chat's prompt); knowledge (people, projects, topics…) by
-//! name in the graph. Every result carries the id `read` and the suggest tools take.
+//! memories are matched word for word (a short list, already in chat's prompt); people and projects by
+//! name in the graph, else by the meetings closest to the words. Every result carries the id `read` and the suggest tools take.
 
 use crate::prompts::tool_results::{make_find_scopes, make_memory_off, make_unsearchable_document};
 use std::collections::{HashMap, HashSet};
 
 use futures::future::BoxFuture;
-use roci_core::knowledge::find_entities;
+use roci_core::knowledge::{EntityHit, find_entities, list_meeting_entities};
 use roci_core::library::assets::list_assets;
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::find_meeting;
@@ -28,7 +28,14 @@ use crate::Result;
 
 pub const FIND_TOOL: &str = "find";
 
-const SCOPES: [&str; 6] = ["meetings", "chats", "documents", "todos", "memories", "knowledge"];
+const SCOPES: [&str; 6] = [
+    "meetings",
+    "chats",
+    "documents",
+    "todos",
+    "memories",
+    "people_and_projects",
+];
 const STATUSES: [&str; 3] = ["open", "done", "all"];
 
 /// Default and most results: a search returns the best few, a list the newest.
@@ -37,6 +44,10 @@ const LIST_COUNT: (i64, i64) = (10, 50);
 
 /// A to-do not from a meeting is listed under this heading (the to-dos screen's name for them).
 const GENERAL: &str = "General";
+/// How many people and projects a search names beside its meetings.
+const ENTITIES_SHOWN: usize = 5;
+/// Passages whose meetings say which people and projects some words are about.
+const ENTITY_PASSAGES: usize = 10;
 /// How many matching passages a meeting search shows per meeting.
 const PASSAGES_PER_MEETING: usize = 2;
 /// A passage's length in characters: enough to hold the fact the search matched, around where it matched.
@@ -96,7 +107,7 @@ pub(super) fn take_passage(text: &str, query: &str) -> String {
     passage
 }
 
-const DESCRIPTION: &str = "Find the user's own meetings, chats, documents, to-dos, memories or knowledge (the people, projects and topics in them); not for facts about the world. Set `in`: meetings, unless the question is about to-dos, memories, documents, knowledge or past chats. With a query: the best matches, by meaning and keywords, each with a snippet. Without: the newest. Results carry ids; read one only when the snippets do not answer.";
+const DESCRIPTION: &str = "Find the user's own meetings, chats, documents, to-dos, memories, or the people and projects in them; not for facts about the world. Set `in`: meetings, unless the question is about to-dos, memories, documents, a person or project, or past chats. With a query: the best matches, by meaning and keywords, each with a snippet. Without: the newest. Results carry ids; read one only when the snippets do not answer.";
 
 /// The call, checked.
 struct Input {
@@ -181,7 +192,10 @@ impl AgentTool for FindTool {
                 "documents" => self.find_documents(&input).await,
                 "todos" => self.find_todos(&input).await,
                 "memories" => self.find_memories(input.query.as_deref()).await,
-                _ => self.find_knowledge(input.query.as_deref(), input.count()).await,
+                _ => {
+                    self.find_people_and_projects(input.query.as_deref(), input.count())
+                        .await
+                }
             }
         })
     }
@@ -217,6 +231,22 @@ fn describe_range(input: &Input) -> String {
         input.from_date.as_deref().unwrap_or("the first"),
         input.to_date.as_deref().unwrap_or("today")
     )
+}
+
+fn format_entity_lines(entities: &[EntityHit]) -> String {
+    let lines: Vec<String> = entities
+        .iter()
+        .map(|e| {
+            format!(
+                "- {} ({}) — {} meeting(s) — id: {}",
+                e.name,
+                e.entity_type,
+                e.meetings,
+                e.id.as_str()
+            )
+        })
+        .collect();
+    lines.join("\n")
 }
 
 fn one_line(text: &str) -> String {
@@ -312,6 +342,14 @@ impl FindTool {
                 ));
             }
             lines.push(String::new());
+        }
+        let ids = order.iter().map(|id| MeetingId((*id).to_owned())).collect();
+        let entities = self.list_discussed(ids, ENTITIES_SHOWN).await?;
+        if !entities.is_empty() {
+            lines.push(format!(
+                "People and projects in them:\n{}",
+                format_entity_lines(&entities)
+            ));
         }
         // Sources show only the truly relevant meetings.
         let citations = hits
@@ -754,39 +792,64 @@ impl FindTool {
         Ok(ok_counted(lines.join("\n"), found.len()))
     }
 
-    // ── Knowledge ──
+    // ── People and projects ──
 
-    async fn find_knowledge(&self, query: Option<&str>, count: usize) -> Result<ToolResult> {
-        let text = query.unwrap_or_default().to_owned();
-        let limit = i64::try_from(count).unwrap_or(i64::MAX);
-        let found = self
+    /// What these meetings discussed, at most `count`.
+    async fn list_discussed(&self, meetings: Vec<MeetingId>, count: usize) -> Result<Vec<EntityHit>> {
+        let mut entities = self
             .data
             .store
-            .read_blocking(move |conn| find_entities(conn, &text, limit))
+            .read_blocking(move |conn| list_meeting_entities(conn, &meetings))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
-        if found.is_empty() {
-            let empty = if query.is_some() {
-                "No person, project or topic matches that name."
-            } else {
-                "Nothing is known yet."
-            };
-            return Ok(ok_counted(empty, 0));
+        entities.truncate(count);
+        Ok(entities)
+    }
+
+    /// The people, organizations and projects whose name matches; when none does, those in the meetings closest to the words.
+    async fn find_people_and_projects(&self, query: Option<&str>, count: usize) -> Result<ToolResult> {
+        let name = query.unwrap_or_default().to_owned();
+        let limit = i64::try_from(count).unwrap_or(i64::MAX);
+        let named = self
+            .data
+            .store
+            .read_blocking(move |conn| find_entities(conn, &name, None, limit))
+            .await
+            .map_err(|e| core_error(FIND_TOOL, e))?;
+        if !named.is_empty() {
+            let named: Vec<EntityHit> = named.into_iter().map(|found| found.entity).collect();
+            return Ok(ok(
+                format_entity_lines(&named),
+                ToolResultMeta {
+                    result_count: Some(named.len()),
+                    // A list of everyone is no source; those asked for by name are.
+                    entity_citations: if query.is_some() { named } else { Vec::new() },
+                    ..ToolResultMeta::default()
+                },
+            ));
         }
-        let lines: Vec<String> = found
-            .iter()
-            .map(|f| &f.entity)
-            .map(|e| {
-                format!(
-                    "- {} ({}) — {} meeting(s) — id: {}",
-                    e.name,
-                    e.entity_type,
-                    e.meetings,
-                    e.id.as_str()
-                )
-            })
-            .collect();
-        Ok(ok_counted(lines.join("\n"), found.len()))
+        let Some(query) = query else {
+            return Ok(ok_counted("No people or projects are known yet.", 0));
+        };
+        let passages = self
+            .data
+            .indexer
+            .search_meetings(query.to_owned(), ENTITY_PASSAGES, None)
+            .await
+            .map_err(|e| core_error(FIND_TOOL, e))?;
+        let close = passages.into_iter().filter(|hit| hit.score >= SCORE_MEDIUM);
+        let meetings = close.map(|hit| MeetingId(hit.meeting_id)).collect();
+        let discussed = self.list_discussed(meetings, count).await?;
+        if discussed.is_empty() {
+            return Ok(ok_counted("No person, organization or project matches.", 0));
+        }
+        Ok(ok_counted(
+            format!(
+                "None has that name. Those in the meetings closest to it:\n{}",
+                format_entity_lines(&discussed)
+            ),
+            discussed.len(),
+        ))
     }
 }
 
@@ -869,8 +932,10 @@ mod tests {
     use super::*;
     use crate::tools::run_tool;
     use crate::tools::testing::{chat_context, insert_meeting, open_test_data};
+    use roci_core::knowledge::{EntityRef, MeetingKnowledge};
     use roci_core::meetings::TodoId;
     use roci_core::meetings::todos::{TodoUpsertInput, save_todo};
+    use roci_core::meetings::transcripts::{SummarySaveInput, save_summary};
     use roci_core::settings::values::{SettingsSetInput, set_setting};
 
     async fn find(tool: &FindTool, args: Value) -> ToolResult {
@@ -1035,8 +1100,45 @@ mod tests {
         );
     }
 
+    // T8: words that are nobody's name find who and what the meetings about them discussed, and a search names them too.
     #[tokio::test]
-    async fn memories_and_knowledge_say_when_there_is_nothing() {
+    async fn people_and_projects_are_found_by_what_their_meetings_say() {
+        let data = open_test_data();
+        insert_meeting(&data.store, "m1", "Budget review", 1_000);
+        let summary = SummarySaveInput {
+            meeting_id: "m1".into(),
+            title: "Budget review".into(),
+            overview: "Agreed.".into(),
+            data: "{}".into(),
+            categories: Vec::new(),
+            action_items: Vec::new(),
+            knowledge: Some(MeetingKnowledge {
+                entities: vec![EntityRef {
+                    name: "Priya Raman".into(),
+                    entity_type: "person".into(),
+                }],
+                relations: Vec::new(),
+            }),
+        };
+        data.store.write_now(|conn| save_summary(conn, &summary)).unwrap();
+        index_passage(&data, "m1", "We agreed the marketing budget");
+        let tool = FindTool::new(data);
+        let priya = "- Priya Raman (person) — 1 meeting(s)";
+        let by_name = find(&tool, json!({"in": "people_and_projects", "query": "priya"})).await;
+        assert!(by_name.content.starts_with(priya), "{}", by_name.content);
+        let by_work = find(&tool, json!({"in": "people_and_projects", "query": "marketing budget"})).await;
+        assert!(
+            by_work.content.starts_with("None has that name."),
+            "{}",
+            by_work.content
+        );
+        assert!(by_work.content.contains(priya));
+        let meetings = find(&tool, json!({"in": "meetings", "query": "marketing budget"})).await;
+        assert!(meetings.content.contains(priya), "{}", meetings.content);
+    }
+
+    #[tokio::test]
+    async fn memories_and_people_say_when_there_is_nothing() {
         let data = open_test_data();
         let tool = FindTool::new(data.clone());
         assert_eq!(
@@ -1044,8 +1146,8 @@ mod tests {
             "Nothing is saved in memory yet."
         );
         assert_eq!(
-            find(&tool, json!({"in": "knowledge"})).await.content,
-            "Nothing is known yet."
+            find(&tool, json!({"in": "people_and_projects"})).await.content,
+            "No people or projects are known yet."
         );
         assert_eq!(
             find(&tool, json!({"in": "documents"})).await.content,

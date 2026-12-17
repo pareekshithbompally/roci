@@ -55,6 +55,11 @@ pub fn now_ms() -> i64 {
         .unwrap_or_default()
 }
 
+/// `text` on one line: every run of whitespace, line breaks included, as one space.
+pub fn collapse_spaces(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A new random id, as every row id is made.
 pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()

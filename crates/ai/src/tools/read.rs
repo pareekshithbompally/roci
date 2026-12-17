@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 
 use super::{
     AgentTool, Args, ChatCitation, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS,
-    MAX_TODOS_FOR_LLM, MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail,
-    format_todo_line, format_tool_date, meeting_not_found, more_of, ok, ok_counted, read_document, take_chars,
+    MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line,
+    format_tool_date, meeting_not_found, more_of, ok, read_document, take_chars,
 };
 use crate::Result;
 
@@ -27,10 +27,12 @@ pub const READ_TOOL: &str = "read";
 const PARTS: [&str; 4] = ["summary", "notes", "todos", "transcript"];
 const DEFAULT_PARTS: [&str; 3] = ["summary", "notes", "todos"];
 
+/// Most of an entity's meetings listed to a model.
+const MAX_ENTITY_MEETINGS: usize = 20;
 /// Longest message text read back from a chat.
 const MESSAGE_CHARS: usize = 800;
 
-const DESCRIPTION: &str = "Read one meeting, chat, document or entity in full, by the id find returned. A meeting gives its summary, notes and to-dos (its transcript only when asked for); a document its pages (the first ones when long); an entity gives what the user approved about it, its relations and every meeting that discussed it, newest first.";
+const DESCRIPTION: &str = "Read one meeting, chat, document or entity in full, by the id find returned. A meeting gives its summary, notes and to-dos (its transcript only when asked for); a document its pages (the first ones when long); an entity gives its open to-dos, what the user approved about it, its relations and the meetings that discussed it, the newest of each.";
 
 pub struct ReadTool {
     data: ToolData,
@@ -57,7 +59,7 @@ impl AgentTool for ReadTool {
             "properties": {
                 "meeting_id": { "type": "string", "minLength": 1, "description": "The meeting to read. Copy it exactly from find in meetings." },
                 "chat_id": { "type": "string", "minLength": 1, "description": "The chat to read. Copy it exactly from find in chats." },
-                "entity_id": { "type": "string", "minLength": 1, "description": "The person, project or topic to read. Copy it exactly from find in knowledge." },
+                "entity_id": { "type": "string", "minLength": 1, "description": "The person, organization or project to read. Copy it exactly from find in people_and_projects." },
                 "document_id": { "type": "string", "minLength": 1, "description": "The document to read. Copy it exactly from find in documents or the attached file's note." },
                 "parts": {
                     "type": "array",
@@ -397,17 +399,10 @@ impl ReadTool {
             .map_err(|e| core_error(READ_TOOL, e))?;
         let Some(detail) = detail else {
             return Ok(fail(format!(
-                "Nothing known has the ID \"{id}\". Get IDs from find in knowledge."
+                "Nothing known has the ID \"{id}\". Get IDs from find in people_and_projects."
             )));
         };
         let entity = &detail.entity;
-        let title_of = |meeting_id: &MeetingId| {
-            detail
-                .meetings
-                .iter()
-                .find(|m| m.id == *meeting_id)
-                .map_or("a meeting", |m| m.title.as_str())
-        };
         let mut sections = vec![format!(
             "## {} ({}) — discussed in {} meeting(s) — ID: {}",
             entity.name,
@@ -419,17 +414,20 @@ impl ReadTool {
             sections.push(format!("Also called: {}", detail.other_names.join(", ")));
         }
         if !detail.open_todos.is_empty() {
-            let shown = detail.open_todos.iter().take(MAX_TODOS_FOR_LLM);
-            let todos: Vec<String> = shown.map(format_todo_line).collect();
+            let todos: Vec<String> = detail.open_todos.iter().map(format_todo_line).collect();
             sections.push(format!(
                 "### Open to-dos ({})\n{}",
-                detail.open_todos.len(),
+                detail.open_todo_count,
                 todos.join("\n")
             ));
         }
         if !detail.facts.is_empty() {
             let facts: Vec<String> = detail.facts.iter().map(|f| format!("- {f}")).collect();
-            sections.push(format!("### What the user approved about it\n{}", facts.join("\n")));
+            sections.push(format!(
+                "### What the user approved about it ({})\n{}",
+                detail.fact_count,
+                facts.join("\n")
+            ));
         }
         if !detail.relations.is_empty() {
             let relations: Vec<String> = detail
@@ -441,15 +439,20 @@ impl ReadTool {
                     } else {
                         format!("{} {} {}", r.other, r.relation, entity.name)
                     };
-                    format!("- {said} (from \"{}\")", title_of(&r.meeting_id))
+                    format!("- {said} (from \"{}\")", r.meeting.title)
                 })
                 .collect();
-            sections.push(format!("### Relations\n{}", relations.join("\n")));
+            sections.push(format!(
+                "### Relations ({})\n{}",
+                detail.relation_count,
+                relations.join("\n")
+            ));
         }
         if !detail.meetings.is_empty() {
             let meetings: Vec<String> = detail
                 .meetings
                 .iter()
+                .take(MAX_ENTITY_MEETINGS)
                 .map(|m| {
                     format!(
                         "- \"{}\" — {} — ID: {}",
@@ -459,9 +462,20 @@ impl ReadTool {
                     )
                 })
                 .collect();
-            sections.push(format!("### Meetings, newest first\n{}", meetings.join("\n")));
+            sections.push(format!(
+                "### Meetings ({}), newest first\n{}",
+                entity.meetings,
+                meetings.join("\n")
+            ));
         }
-        Ok(ok_counted(sections.join("\n\n"), 1))
+        Ok(ok(
+            sections.join("\n\n"),
+            ToolResultMeta {
+                result_count: Some(1),
+                entity_citations: vec![detail.entity],
+                ..ToolResultMeta::default()
+            },
+        ))
     }
 }
 
@@ -539,7 +553,7 @@ mod tests {
         );
         assert_eq!(
             read(&tool, json!({"entity_id": "nope"})).await.content,
-            "Nothing known has the ID \"nope\". Get IDs from find in knowledge."
+            "Nothing known has the ID \"nope\". Get IDs from find in people_and_projects."
         );
         assert_eq!(
             read(&tool, json!({"document_id": "assets/x.pdf"})).await.content,

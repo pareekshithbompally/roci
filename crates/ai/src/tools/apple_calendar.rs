@@ -249,7 +249,7 @@ impl AppleCalendarTool {
             notes: input.notes.or(event.notes),
             calendar_name: Some(event.calendar_name),
         };
-        submit_event(draft, "change", context).await
+        submit_event(draft, context).await
     }
 }
 
@@ -267,21 +267,26 @@ async fn suggest_new(input: Input, context: &ToolContext) -> Result<ToolResult> 
         notes: input.notes,
         calendar_name: input.calendar,
     };
-    submit_event(draft, "add", context).await
+    submit_event(draft, context).await
 }
 
-async fn submit_event(draft: EventDraft, verb: &str, context: &ToolContext) -> Result<ToolResult> {
+async fn submit_event(draft: EventDraft, context: &ToolContext) -> Result<ToolResult> {
     if draft.end_ms < draft.start_ms {
         return Ok(fail("end is before start."));
     }
-    let summary = format!(
+    submit_proposal(Proposal::Event(draft), context).await
+}
+
+/// An event to add or change in one line, as the model reads it.
+pub(super) fn describe_event_draft(draft: &EventDraft) -> String {
+    let verb = if draft.original.is_some() { "change" } else { "add" };
+    format!(
         "{verb} event \"{}\", {} to {}{}",
         draft.title,
         format_local_date_time(draft.start_ms),
         format_local_date_time(draft.end_ms),
         if draft.is_all_day { ", all day" } else { "" }
-    );
-    submit_proposal(Proposal::Event(draft), context, &summary).await
+    )
 }
 
 /// Saves a change the user approved.

@@ -29,7 +29,8 @@ use jiff::tz::TimeZone;
 use rig_core::message::ToolName;
 use rig_core::tool::{ContextValue, DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput};
 use roci_core::Error as CoreError;
-use roci_core::integrations::calendar::{CalendarEvent, EventDraft};
+use roci_core::integrations::calendar::{CalendarEvent, CalendarSource, EventDraft};
+use roci_core::knowledge::EntityHit;
 use roci_core::library::assets::{AUDIO_KIND, IMAGE_KIND};
 use roci_core::meetings::todos::TodoWithReminder;
 use roci_core::search::Indexer;
@@ -97,6 +98,9 @@ pub struct ToolResultMeta {
     /// The earlier chats a find or read drew on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chat_citations: Vec<ChatCitation>,
+    /// The people, organizations and projects a read was about or a find matched by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entity_citations: Vec<EntityHit>,
     /// The files the tool made (an image, audio), shown in the reply where it ran.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub media: Vec<ToolMedia>,
@@ -105,6 +109,9 @@ pub struct ToolResultMeta {
     /// What an Apple app's tool did, shown as a card or the reply's sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apple: Option<AppleResult>,
+    /// The write the tool proposed, shown as a card, with what the user made of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<Box<ProposedWrite>>,
     /// The meetings a meeting find returned, listed in its row.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meetings: Vec<MeetingRow>,
@@ -331,6 +338,51 @@ pub enum Proposal {
     Event(EventDraft),
 }
 
+impl Proposal {
+    /// The change in one line, as the model reads it.
+    fn describe(&self) -> String {
+        match self {
+            Self::Todo(change) => suggest_todo::describe_todo_change(change),
+            Self::Memory(change) => format!("{} memory \"{}\"", change.action.as_str(), change.text),
+            Self::Event(draft) => apple_calendar::describe_event_draft(draft),
+        }
+    }
+
+    /// The same change with the words the user gave it.
+    #[must_use]
+    pub fn with_text(mut self, words: String) -> Self {
+        match &mut self {
+            Self::Todo(change) => change.text = words,
+            Self::Memory(change) => change.text = words,
+            Self::Event(draft) => draft.title = words,
+        }
+        self
+    }
+}
+
+/// A write a tool proposed and what became of it, kept in its call's result: the chat's card and the model's history
+/// both read it there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ProposedWrite {
+    pub proposal: Proposal,
+    pub decision: Decision,
+}
+
+impl ProposedWrite {
+    /// What the model reads of it.
+    pub fn describe(&self) -> String {
+        let change = self.proposal.describe();
+        match self.decision {
+            Decision::Proposed => {
+                format!("Proposed: {change}.\nThe user decides on its card in the chat; it is not saved until they do.")
+            }
+            Decision::Committed => format!("Done: {change}."),
+            Decision::Declined => format!("Declined: {change}. The user said no."),
+        }
+    }
+}
+
 /// What became of a proposed write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -346,11 +398,10 @@ pub enum Decision {
 /// Who confirms a write a tool proposes. Chat shows a card and answers `Proposed` at once (the card commits on approval);
 /// an MCP agent already asked its user, so its calls commit at once ([`CommitAtOnce`]).
 pub trait Approval: Send + Sync {
-    /// Asks for `proposal`, made in the chat `session_id` (none for an MCP agent's call).
-    fn ask<'a>(&'a self, proposal: &'a Proposal, session_id: Option<&'a SessionId>) -> BoxFuture<'a, Result<Decision>>;
+    fn ask<'a>(&'a self, proposal: &'a Proposal) -> BoxFuture<'a, Result<Decision>>;
 
-    /// The text of a memory still waiting for the user in this chat, if any (at most one per reply).
-    fn waiting_memory(&self, _session_id: Option<&SessionId>) -> Option<String> {
+    /// The memory this reply suggested already, if any (at most one per reply).
+    fn suggested_memory(&self) -> Option<String> {
         None
     }
 
@@ -361,15 +412,16 @@ pub trait Approval: Send + Sync {
 }
 
 /// Hands a change to whoever confirms it: proposed on a card in chat, saved at once for an MCP agent.
-pub(crate) async fn submit_proposal(proposal: Proposal, context: &ToolContext, summary: &str) -> Result<ToolResult> {
-    let content = match context.approval.ask(&proposal, context.session_id.as_ref()).await? {
-        Decision::Proposed => format!(
-            "Proposed: {summary}.\nThe user confirms it on the card below the chat; it is not saved until they do."
-        ),
-        Decision::Committed => format!("Done: {summary}."),
-        Decision::Declined => format!("Declined: {summary}. The user said no."),
-    };
-    Ok(ok(content, ToolResultMeta::default()))
+pub(crate) async fn submit_proposal(proposal: Proposal, context: &ToolContext) -> Result<ToolResult> {
+    let decision = context.approval.ask(&proposal).await?;
+    let write = ProposedWrite { proposal, decision };
+    Ok(ok(
+        write.describe(),
+        ToolResultMeta {
+            proposed: Some(Box::new(write)),
+            ..ToolResultMeta::default()
+        },
+    ))
 }
 
 /// Schedules a to-do's reminder: the app's notifications. Without one, a committed to-do keeps no reminder.
@@ -381,6 +433,23 @@ pub trait ScheduleReminder: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
+/// Saves a proposed write.
+pub async fn commit_proposal(
+    proposal: &Proposal,
+    store: &Store,
+    reminders: Option<&dyn ScheduleReminder>,
+    calendar: Option<&Arc<dyn CalendarSource>>,
+) -> Result<()> {
+    match proposal {
+        Proposal::Todo(change) => suggest_todo::commit_todo_change(store, change, reminders).await,
+        Proposal::Memory(change) => suggest_memory::commit_memory_change(store, change).await,
+        Proposal::Event(draft) => {
+            let calendar = calendar.ok_or_else(|| roci_core::Error::Unavailable("no calendar here".into()))?;
+            apple_calendar::commit_event(calendar, draft).await
+        }
+    }
+}
+
 /// Commits every proposal at once, through the same writes the chat's cards use: for an MCP agent, which asked its user
 /// already.
 #[derive(Clone)]
@@ -390,20 +459,10 @@ pub struct CommitAtOnce {
 }
 
 impl Approval for CommitAtOnce {
-    fn ask<'a>(
-        &'a self,
-        proposal: &'a Proposal,
-        _session_id: Option<&'a SessionId>,
-    ) -> BoxFuture<'a, Result<Decision>> {
+    fn ask<'a>(&'a self, proposal: &'a Proposal) -> BoxFuture<'a, Result<Decision>> {
         Box::pin(async move {
-            match proposal {
-                Proposal::Todo(change) => {
-                    suggest_todo::commit_todo_change(&self.store, change, self.reminders.as_deref()).await?
-                }
-                Proposal::Memory(change) => suggest_memory::commit_memory_change(&self.store, change).await?,
-                // apple_calendar is chat only.
-                Proposal::Event(_) => return Err(Error::InvalidInput("Events are changed in the app's chat".into())),
-            }
+            // apple_calendar is chat only, so there is no calendar to save to.
+            commit_proposal(proposal, &self.store, self.reminders.as_deref(), None).await?;
             Ok(Decision::Committed)
         })
     }
@@ -424,8 +483,6 @@ pub struct ToolData {
     pub indexer: Indexer,
     /// The meeting being recorded now, when one is.
     pub live: Option<Arc<dyn LiveTranscript>>,
-    /// Memory is on in Settings (find in memories says so when off).
-    pub memory_on: bool,
     /// The app's display name, from the identity values (docs/adr/0012): some tool texts name the app.
     pub app_name: String,
 }
@@ -1124,7 +1181,6 @@ pub(crate) mod testing {
             store,
             indexer,
             live: None,
-            memory_on: true,
             app_name: "TestApp".to_string(),
         }
     }
@@ -1136,11 +1192,7 @@ pub(crate) mod testing {
     }
 
     impl Approval for RecordingApproval {
-        fn ask<'a>(
-            &'a self,
-            proposal: &'a Proposal,
-            _session_id: Option<&'a SessionId>,
-        ) -> BoxFuture<'a, Result<Decision>> {
+        fn ask<'a>(&'a self, proposal: &'a Proposal) -> BoxFuture<'a, Result<Decision>> {
             self.asked.lock().push(proposal.clone());
             Box::pin(async move { Ok(self.decision) })
         }
@@ -1332,9 +1384,9 @@ mod tests {
         // find, then read only when the find did not answer.
         assert!(description("find").contains("read one only when the snippets do not answer"));
         assert!(description("read").contains("by the id find returned"));
-        // find is for the user's own things, knowledge included; suggest_todo names no tool it may not have.
+        // find is for the user's own things, people and projects included; suggest_todo names no tool it may not have.
         assert!(description("find").contains("not for facts about the world"));
-        assert!(description("find").contains("knowledge"));
+        assert!(description("find").contains("people and projects"));
         assert!(!description("suggest_todo").contains("suggest_memory"));
     }
 

@@ -91,6 +91,16 @@ kind = "multi"
 turns = [{ ask = "Who is Priya, and which of our meetings was she in?", must = ["launch owner|launch"], max_calls = 3 }]
 
 [[question]]
+id = "people-todos"
+kind = "multi"
+turns = [{ ask = "What does Sara still have to do?", must = ["battery|Voltaro|CE|certification"], max_calls = 2 }]
+
+[[question]]
+id = "people-by-work"
+kind = "multi"
+turns = [{ ask = "Who is involved in the pricing work?", must = ["Dana", "Priya"], max_calls = 2 }]
+
+[[question]]
 id = "src-chat"
 kind = "single"
 turns = [{ ask = "In an earlier chat I mentioned the team offsite. Where is it and who is organising it?", must = ["Goa", "Meera"], max_calls = 2 }]

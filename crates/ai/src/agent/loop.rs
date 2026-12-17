@@ -7,6 +7,7 @@
 //! the model can take it, and calls to tools this run doesn't have (turned off since) left out, as providers refuse a
 //! history naming tools they weren't given.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -46,6 +47,7 @@ use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
 use super::ending::{Ending, EndingFilter};
 use super::step_guard::{CallBudget, CallVerdict, DEFAULT_MAX_TOOL_CALLS, append_final_answer, make_final_step};
 use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
+use crate::prompts::chat_ending::write_follow_ups;
 use crate::providers::{CallSettings, TOOL_CONFIG_PARAM};
 use crate::tools::tool_search::{DeferredTools, TOOL_SEARCH_TOOL, ToolSearchTool};
 use crate::tools::{
@@ -107,6 +109,24 @@ impl ChatMessage {
 
     fn is_user(&self) -> bool {
         self.role == "user"
+    }
+
+    /// A reply's parts as its model wrote them: its last words end with its follow-ups, which are kept beside them.
+    fn parts_with_follow_ups(&self) -> Cow<'_, [Value]> {
+        let saved = self.metadata.get("suggestions").and_then(Value::as_array);
+        let follow_ups: Vec<&str> = saved.into_iter().flatten().filter_map(Value::as_str).collect();
+        let words = self.parts.iter().rposition(|part| str_field(part, "type") == "text");
+        let (false, Some(words)) = (follow_ups.is_empty(), words) else {
+            return Cow::Borrowed(&self.parts);
+        };
+        let mut parts = self.parts.clone();
+        let text = format!(
+            "{}\n\n{}",
+            str_field(&parts[words], "text"),
+            write_follow_ups(&follow_ups)
+        );
+        parts[words]["text"] = json!(text);
+        Cow::Owned(parts)
     }
 
     /// A settled question or model reply; replies still streaming, errors and the app's own notices (no model) stay out.
@@ -462,7 +482,7 @@ pub async fn to_model_messages(
     let mut converted = Vec::new();
     for message in messages.iter().filter(|m| m.is_conversation()) {
         if !message.is_user() {
-            converted.extend(convert_reply(&message.parts));
+            converted.extend(convert_reply(&message.parts_with_follow_ups()));
             continue;
         }
         let mut parts = Vec::with_capacity(message.parts.len());
@@ -1573,7 +1593,7 @@ mod tests {
                 json!({"type": "step-start"}),
                 json!({"type": "text", "text": "Nothing open."}),
             ],
-            metadata: json!({}),
+            metadata: json!({"suggestions": ["Add one", "Why?"]}),
         };
         let streaming = ChatMessage {
             role: "model".into(),
@@ -1599,7 +1619,9 @@ mod tests {
             text.contains("\"none\"") && !text.contains("gone") && !text.contains("half"),
             "{text}"
         );
-        assert!(matches!(&out[3], Message::Assistant(turn) if turn.text() == "Nothing open."));
+        assert!(
+            matches!(&out[3], Message::Assistant(turn) if turn.text() == "Nothing open.\n\n<next_steps>\n- Add one\n- Why?\n</next_steps>")
+        );
     }
 
     #[tokio::test]

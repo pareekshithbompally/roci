@@ -68,18 +68,16 @@ impl Backend {
         Ok(self.store().read_blocking(items::count_items).await?)
     }
 
-    /// A chat's header (its row, its model, its waiting proposals), without its messages.
+    /// A chat's header (its row, its model), without its messages.
     pub async fn get_chat(&self, id: String) -> ApiResult<ChatThread> {
         let id = SessionId(id);
-        let mut thread = self
+        Ok(self
             .store()
             .read_blocking(move |conn| {
                 let model = chats::find_chat_reply(conn, &id, fixes_model_of)?;
                 Ok(ChatThread::new(chats::get_chat_row(conn, &id)?, model))
             })
-            .await?;
-        thread.proposals = self.inner.approvals.list_waiting(&thread.id);
-        Ok(thread)
+            .await?)
     }
 
     /// Up to `limit` of a chat's messages before `before_seq` (the latest when None), oldest first, as the chat shows them.
@@ -103,11 +101,14 @@ impl Backend {
 
     /// Saves a chat whole (its messages replace the stored ones).
     pub async fn save_chat(&self, input: ChatsUpsertInput) -> ApiResult<()> {
+        let _writing = self.inner.chat_writes.lock().await;
         Ok(sessions::save_chat(self.store(), input).await?)
     }
 
     pub async fn rename_chat(&self, id: String, title: String) -> ApiResult<()> {
         let id = SessionId(id);
+        // A reply being saved writes its chat whole: never between its read and its write.
+        let _writing = self.inner.chat_writes.lock().await;
         Ok(self
             .store()
             .write_blocking(move |conn| chats::rename_chat(conn, &id, &title))
@@ -116,6 +117,7 @@ impl Backend {
 
     /// Deletes a chat and everything it owns.
     pub async fn delete_chat(&self, id: String) -> ApiResult<()> {
+        let _writing = self.inner.chat_writes.lock().await;
         Ok(sessions::delete_chat(self.store(), SessionId(id)).await?)
     }
 }

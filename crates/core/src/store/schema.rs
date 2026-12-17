@@ -167,7 +167,7 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     upgrade_to_v27(conn)
 }
 
-/// The other names an entity goes by: a merged one's, an email, or "you" for the user.
+/// The other names an entity goes by (a merged one's, an email, or "you" for the user), and the ids merged into it.
 const CREATE_ENTITY_NAMES: &str = "
         CREATE TABLE IF NOT EXISTS entity_names (
             kind      TEXT NOT NULL,
@@ -175,7 +175,11 @@ const CREATE_ENTITY_NAMES: &str = "
             entity_id TEXT NOT NULL,
             PRIMARY KEY (kind, name_key)
         );
-        CREATE INDEX IF NOT EXISTS idx_entity_names_entity ON entity_names(entity_id);";
+        CREATE INDEX IF NOT EXISTS idx_entity_names_entity ON entity_names(entity_id);
+        CREATE TABLE IF NOT EXISTS merged_entities (
+            id        TEXT PRIMARY KEY,
+            entity_id TEXT NOT NULL
+        );";
 
 /// v26 → v27: entities are people, organizations and projects; a topic or event with a memory becomes a project.
 fn upgrade_to_v27(conn: &Connection) -> Result<()> {
@@ -1210,7 +1214,7 @@ mod tests {
         ] {
             run_cypher(&conn, cypher, json!({})).unwrap();
         }
-        conn.execute_batch("DROP TABLE entity_names; UPDATE meta SET value = '26' WHERE key = 'schema_version';")
+        conn.execute_batch("DROP TABLE entity_names; DROP TABLE merged_entities; UPDATE meta SET value = '26' WHERE key = 'schema_version';")
             .unwrap();
 
         migrate_schema(&conn, &test_secrets()).unwrap();
@@ -1491,6 +1495,7 @@ mod tests {
             "usage_log",
             "tool_calls",
             "entity_names",
+            "merged_entities",
             // GraphQLite's own (it creates and owns them; an update that renames them fails here).
             "nodes",
             "edges",

@@ -23,6 +23,7 @@ pub(crate) fn delete_orphans(conn: &Connection, among: &[String]) -> Result<()> 
     for id in &orphans {
         run_cypher(conn, "MATCH (e {id: $id}) DELETE e", json!({ "id": id }))?;
         conn.execute("DELETE FROM entity_names WHERE entity_id = ?1", [id])?;
+        conn.execute("DELETE FROM merged_entities WHERE entity_id = ?1", [id])?;
     }
     Ok(())
 }
@@ -92,12 +93,20 @@ pub fn merge_entities(conn: &Connection, keep: &EntityId, other: &EntityId) -> R
         rusqlite::params![keep, other],
     )?;
     add_other_name(&tx, &merged.kind, &merged.key, keep)?;
+    tx.execute(
+        "UPDATE merged_entities SET entity_id = ?1 WHERE entity_id = ?2",
+        rusqlite::params![keep, other],
+    )?;
+    tx.execute(
+        "INSERT INTO merged_entities (id, entity_id) VALUES (?1, ?2)",
+        rusqlite::params![other, keep],
+    )?;
     tx.commit()?;
     Ok(())
 }
 
 /// An entity as lists show it: what it is, and how many meetings discussed it.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct EntityHit {
     pub id: EntityId,
@@ -107,7 +116,7 @@ pub struct EntityHit {
 }
 
 /// A meeting that discussed an entity, as `meetings` has it now.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct MeetingRef {
     pub id: MeetingId,

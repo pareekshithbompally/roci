@@ -1,5 +1,7 @@
 //! A reply's markdown as plain sentences, one chunk each, so playback starts after the first and each lights alone.
 
+use crate::collapse_spaces;
+
 /// Sentences shorter than this pack with the next, so a fragment isn't a chunk (and a request) of its own.
 const MIN_CHUNK_CHARS: usize = 60;
 /// Longest chunk: a longer sentence is cut at a space (a cloud voice takes a few thousand characters a request).
@@ -82,10 +84,6 @@ fn split_link(text: &str) -> Option<(&str, &str)> {
     let after = body[label_end + 1..].strip_prefix('(')?;
     let url_end = after.find(')')?;
     Some((&body[..label_end], &after[url_end + 1..]))
-}
-
-fn collapse_spaces(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The text as chunks of one sentence each: short ones packed with the next on their line, long ones cut at a space.

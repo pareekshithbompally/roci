@@ -9,19 +9,22 @@ use serde_json::json;
 use super::entities::{EntityHit, MeetingRef, list_meetings_by_id};
 use super::graph::{query_ids, query_rows};
 use super::names::{
-    SELF_NAME, find_entity, find_ids_by_other_name, find_self, list_other_names, list_person_names, normalize_name,
+    SELF_NAME, find_current_id, find_entity, find_ids_by_other_name, find_self, list_other_names, list_person_names,
+    normalize_name,
 };
-use super::{EntityId, PERSON};
+use super::{EntityId, MAX_INVITED, PERSON};
 use crate::Result;
-use crate::meetings::MeetingId;
 use crate::meetings::calendar_meta::CalendarMeta;
 use crate::meetings::todos::{TodoWithReminder, list_todos_with_reminders};
+use crate::meetings::{MeetingId, TodoId};
 use crate::memories::is_memory_on;
 use crate::search::list_related_sources;
 use crate::sessions::items::ItemKind;
 
 /// Most entities one find returns.
-const MAX_FOUND: i64 = 50;
+const MAX_FOUND: i64 = 500;
+/// Most of each thing an entity's page or a person's brief lists.
+const MAX_LISTED: usize = 20;
 /// Most meetings listed as sharing names with one, and as similar to it.
 const MAX_RELATED: usize = 5;
 /// How close in meaning (cosine) a meeting is to be called similar.
@@ -37,18 +40,19 @@ pub struct FoundEntity {
 }
 
 /// A relation of an entity's, seen from it: `outgoing` when it is the subject ("Priya leads Q3 Launch").
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct EntityRelation {
     pub relation: String,
+    pub other_id: EntityId,
     pub other: String,
     pub other_type: String,
     pub outgoing: bool,
-    /// The meeting that stated it.
-    pub meeting_id: MeetingId,
+    /// The newest meeting that stated it.
+    pub meeting: MeetingRef,
 }
 
-/// Everything known about one entity.
+/// What is known about one entity: the newest of each and how many there are in all, and every meeting.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct EntityDetail {
@@ -56,9 +60,12 @@ pub struct EntityDetail {
     pub other_names: Vec<String>,
     /// What the user approved; none while Memory is off.
     pub facts: Vec<String>,
+    pub fact_count: i64,
     pub open_todos: Vec<TodoWithReminder>,
+    pub open_todo_count: i64,
     pub relations: Vec<EntityRelation>,
-    /// Newest first.
+    pub relation_count: i64,
+    /// All of them, newest first.
     pub meetings: Vec<MeetingRef>,
 }
 
@@ -109,6 +116,8 @@ fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
         name: String,
         id: EntityId,
     }
+    let (todos, _) = list_todos_with_reminders(conn, None, Some(false), Some(u32::MAX), None)?;
+    // Every meeting's people in one read: a list of ids inside the query is slower than them all.
     let used: HashMap<(MeetingId, String), EntityId> = query_rows::<Used>(
         conn,
         "MATCH (m:Meeting)-[r:DISCUSSED]->(p:Person) RETURN m.id AS meeting, r.name AS name, p.id AS id",
@@ -121,7 +130,6 @@ fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
         .into_iter()
         .map(|person| (person.name, person.id))
         .collect();
-    let (todos, _) = list_todos_with_reminders(conn, None, Some(false), Some(u32::MAX), None)?;
     Ok(todos
         .into_iter()
         .map(|todo| {
@@ -148,20 +156,21 @@ pub(super) fn match_known(memory_on: bool) -> &'static str {
     }
 }
 
-/// Entities one of whose names contains `query` (all when empty), most discussed first, then the most recent.
-pub fn find_entities(conn: &Connection, query: &str, limit: i64) -> Result<Vec<FoundEntity>> {
+/// Entities (of `kind`, when given) one of whose names contains `query` (all when empty), most discussed first, then newest.
+pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: i64) -> Result<Vec<FoundEntity>> {
     let query = normalize_name(query);
     let memory_on = is_memory_on(conn)?;
+    let of_kind = if kind.is_some() { "= $kind" } else { "IS NOT NULL" };
     let found: Vec<EntityHit> = query_rows(
         conn,
         &format!(
-            "{} WHERE e.kind IS NOT NULL AND (e.key CONTAINS $query OR e.id IN $named)
+            "{} WHERE e.kind {of_kind} AND (e.key CONTAINS $query OR e.id IN $named)
              OPTIONAL MATCH (m:Meeting)-[:DISCUSSED]->(e)
              RETURN e.id AS id, e.name AS name, e.kind AS entity_type, count(DISTINCT m) AS meetings, e.updated_at AS updated_at
              ORDER BY meetings DESC, updated_at DESC LIMIT $limit",
             match_known(memory_on)
         ),
-        json!({ "query": query, "named": find_ids_by_other_name(conn, &query)?, "limit": limit.clamp(1, MAX_FOUND) }),
+        json!({ "query": query, "kind": kind, "named": find_ids_by_other_name(conn, &query)?, "limit": limit.clamp(1, MAX_FOUND) }),
     )?;
     let mut active: HashSet<EntityId> = list_owned_todos(conn)?.into_iter().filter_map(|t| t.owner).collect();
     if memory_on {
@@ -181,13 +190,20 @@ pub fn find_entities(conn: &Connection, query: &str, limit: i64) -> Result<Vec<F
         .collect())
 }
 
+/// The first `MAX_LISTED` of `items`, and how many there were.
+fn take_listed<T>(mut items: Vec<T>) -> (Vec<T>, i64) {
+    let count = i64::try_from(items.len()).unwrap_or(i64::MAX);
+    items.truncate(MAX_LISTED);
+    (items, count)
+}
+
 /// What the user approved about an entity, newest first; nothing while Memory is off.
-fn list_facts(conn: &Connection, id: &EntityId) -> Result<Vec<String>> {
+fn list_facts(conn: &Connection, id: &EntityId, memory_on: bool) -> Result<Vec<String>> {
     #[derive(Deserialize)]
     struct Fact {
         text: String,
     }
-    if !is_memory_on(conn)? {
+    if !memory_on {
         return Ok(Vec::new());
     }
     let facts = query_rows::<Fact>(
@@ -198,30 +214,61 @@ fn list_facts(conn: &Connection, id: &EntityId) -> Result<Vec<String>> {
     Ok(facts.into_iter().map(|fact| fact.text).collect())
 }
 
-/// The entity as lists show it; none when it is gone.
-fn get_hit(conn: &Connection, id: &EntityId) -> Result<Option<EntityHit>> {
+/// The entity as lists show it; none when it is gone, or known only from a memory while Memory is off.
+fn get_hit(conn: &Connection, id: &EntityId, memory_on: bool) -> Result<Option<EntityHit>> {
     Ok(query_rows(
         conn,
-        "MATCH (e {id: $id}) WHERE e.kind IS NOT NULL OPTIONAL MATCH (m:Meeting)-[:DISCUSSED]->(e)
-         RETURN e.id AS id, e.name AS name, e.kind AS entity_type, count(DISTINCT m) AS meetings",
+        &format!(
+            "{} WHERE e.id = $id AND e.kind IS NOT NULL OPTIONAL MATCH (m:Meeting)-[:DISCUSSED]->(e)
+             RETURN e.id AS id, e.name AS name, e.kind AS entity_type, count(DISTINCT m) AS meetings",
+            match_known(memory_on)
+        ),
         json!({ "id": id }),
     )?
     .pop())
 }
 
-/// Everything about the entity with this id; none when there is no such entity.
-pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetail>> {
-    let Some(entity) = get_hit(conn, id)? else {
+/// The person the user said they are; none until they say.
+pub fn get_self(conn: &Connection) -> Result<Option<EntityHit>> {
+    let Some(id) = find_self(conn)? else {
         return Ok(None);
     };
-    let mut relations: Vec<EntityRelation> = query_rows(
+    get_hit(conn, &id, is_memory_on(conn)?)
+}
+
+/// Whose an open to-do is; none when no one known goes by its owner's name.
+pub fn get_todo_owner(conn: &Connection, id: &TodoId) -> Result<Option<EntityHit>> {
+    let owned = list_owned_todos(conn)?.into_iter().find(|t| t.todo.id == *id);
+    let Some(owner) = owned.and_then(|t| t.owner) else {
+        return Ok(None);
+    };
+    get_hit(conn, &owner, is_memory_on(conn)?)
+}
+
+/// What is known about the entity with this id, or the one it was merged into; none when there is no such entity.
+pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetail>> {
+    #[derive(Deserialize)]
+    struct Stated {
+        relation: String,
+        other_id: EntityId,
+        other: String,
+        other_type: String,
+        outgoing: bool,
+        meeting_id: MeetingId,
+    }
+    let id = &find_current_id(conn, id)?;
+    let memory_on = is_memory_on(conn)?;
+    let Some(entity) = get_hit(conn, id, memory_on)? else {
+        return Ok(None);
+    };
+    let mut stated: Vec<Stated> = query_rows(
         conn,
-        "MATCH ({id: $id})-[r:RELATES]->(o) RETURN r.type AS relation, o.name AS other, o.kind AS other_type, true AS outgoing, r.source AS meeting_id",
+        "MATCH ({id: $id})-[r:RELATES]->(o) RETURN r.type AS relation, o.id AS other_id, o.name AS other, o.kind AS other_type, true AS outgoing, r.source AS meeting_id",
         json!({ "id": id }),
     )?;
-    relations.extend(query_rows::<EntityRelation>(
+    stated.extend(query_rows::<Stated>(
         conn,
-        "MATCH ({id: $id})<-[r:RELATES]-(o) RETURN r.type AS relation, o.name AS other, o.kind AS other_type, false AS outgoing, r.source AS meeting_id",
+        "MATCH ({id: $id})<-[r:RELATES]-(o) RETURN r.type AS relation, o.id AS other_id, o.name AS other, o.kind AS other_type, false AS outgoing, r.source AS meeting_id",
         json!({ "id": id }),
     )?);
     let meetings = query_ids(
@@ -229,18 +276,46 @@ pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetai
         "MATCH (m:Meeting)-[:DISCUSSED]->({id: $id}) RETURN DISTINCT m.id AS id",
         json!({ "id": id }),
     )?;
+    let meetings = list_meetings_by_id(conn, &meetings)?;
+    let order: HashMap<&MeetingId, usize> = meetings.iter().enumerate().map(|(at, m)| (&m.id, at)).collect();
+    stated.sort_by_key(|r| order.get(&r.meeting_id).copied().unwrap_or(usize::MAX));
+    // Each once, however many meetings stated it: as the newest did.
+    let mut seen = HashSet::new();
+    stated.retain(|r| seen.insert((r.relation.to_lowercase(), r.other_id.clone(), r.outgoing)));
+    let relations = stated.into_iter().filter_map(|r| {
+        let meeting = meetings.get(*order.get(&r.meeting_id)?)?.clone();
+        Some(EntityRelation {
+            relation: r.relation,
+            other_id: r.other_id,
+            other: r.other,
+            other_type: r.other_type,
+            outgoing: r.outgoing,
+            meeting,
+        })
+    });
+    let (relations, relation_count) = take_listed(relations.collect());
+    let (facts, fact_count) = take_listed(list_facts(conn, id, memory_on)?);
+    let todos = list_owned_todos(conn)?;
+    let (open_todos, open_todo_count) = take_listed(pick_todos(&todos, |t| t.owner.as_ref() == Some(id)));
     Ok(Some(EntityDetail {
         entity,
         other_names: list_other_names(conn, id)?,
-        facts: list_facts(conn, id)?,
-        open_todos: pick_todos(&list_owned_todos(conn)?, |t| t.owner.as_ref() == Some(id)),
+        facts,
+        fact_count,
+        open_todos,
+        open_todo_count,
         relations,
-        meetings: list_meetings_by_id(conn, &meetings)?,
+        relation_count,
+        meetings,
     }))
 }
 
-/// Who a calendar event is with, of the people already known, in the event's order.
+/// Who a calendar event is with, of the people already known, in the event's order; no one for a large event.
 pub fn prepare_meeting(conn: &Connection, event: &CalendarMeta) -> Result<Vec<PersonBrief>> {
+    if event.participants.len() > MAX_INVITED {
+        return Ok(Vec::new());
+    }
+    let memory_on = is_memory_on(conn)?;
     let user = find_self(conn)?;
     let mut people: Vec<EntityId> = Vec::new();
     for guest in event.participants.iter().filter(|p| p.is_coming_guest()) {
@@ -256,7 +331,9 @@ pub fn prepare_meeting(conn: &Connection, event: &CalendarMeta) -> Result<Vec<Pe
     let todos = list_owned_todos(conn)?;
     let mut briefs = Vec::with_capacity(people.len());
     for id in people {
-        let Some(person) = get_hit(conn, &id)? else { continue };
+        let Some(person) = get_hit(conn, &id, memory_on)? else {
+            continue;
+        };
         let met = query_ids(
             conn,
             "MATCH (m:Meeting)-->({id: $id}) RETURN DISTINCT m.id AS id",
@@ -266,23 +343,27 @@ pub fn prepare_meeting(conn: &Connection, event: &CalendarMeta) -> Result<Vec<Pe
         let is_with_them = |t: &OwnedTodo| met.iter().any(|m| Some(&m.id) == t.todo.meeting_id.as_ref());
         briefs.push(PersonBrief {
             person,
-            their_todos: pick_todos(&todos, |t| t.owner.as_ref() == Some(&id)),
-            your_todos: pick_todos(&todos, |t| t.yours && is_with_them(t)),
+            their_todos: take_listed(pick_todos(&todos, |t| t.owner.as_ref() == Some(&id))).0,
+            your_todos: take_listed(pick_todos(&todos, |t| t.yours && is_with_them(t))).0,
             last_meeting: met.into_iter().next(),
-            facts: list_facts(conn, &id)?,
+            facts: take_listed(list_facts(conn, &id, memory_on)?).0,
         });
     }
     Ok(briefs)
 }
 
-/// The entities these meetings discussed, the most discussed first.
+/// What these meetings discussed, the user left out: first what most of them did, then the most discussed of all.
 pub fn list_meeting_entities(conn: &Connection, meetings: &[MeetingId]) -> Result<Vec<EntityHit>> {
-    query_rows(
+    let mut entities: Vec<EntityHit> = query_rows(
         conn,
         "MATCH (given:Meeting)-[:DISCUSSED]->(e) WHERE given.id IN $ids OPTIONAL MATCH (m:Meeting)-[:DISCUSSED]->(e)
-         RETURN e.id AS id, e.name AS name, e.kind AS entity_type, count(DISTINCT m) AS meetings ORDER BY meetings DESC",
+         RETURN e.id AS id, e.name AS name, e.kind AS entity_type, count(DISTINCT m) AS meetings, count(DISTINCT given) AS shared
+         ORDER BY shared DESC, meetings DESC",
         json!({ "ids": meetings }),
-    )
+    )?;
+    let user = find_self(conn)?;
+    entities.retain(|e| Some(&e.id) != user.as_ref());
+    Ok(entities)
 }
 
 /// What a meeting discussed, the meetings it shares that with (rarer names count more; the user never does), and similar ones.
@@ -292,9 +373,7 @@ pub fn get_meeting_relations(conn: &Connection, id: &MeetingId) -> Result<Meetin
         meeting: String,
         entity: EntityId,
     }
-    let user = find_self(conn)?;
-    let mut entities = list_meeting_entities(conn, std::slice::from_ref(id))?;
-    entities.retain(|e| Some(&e.id) != user.as_ref());
+    let entities = list_meeting_entities(conn, std::slice::from_ref(id))?;
     let ids: Vec<&EntityId> = entities.iter().map(|e| &e.id).collect();
     let links: Vec<Discussed> = query_rows(
         conn,
@@ -348,6 +427,7 @@ pub fn get_meeting_relations(conn: &Connection, id: &MeetingId) -> Result<Meetin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::knowledge::testing::find_id;
     use crate::knowledge::{EntityRef, MeetingKnowledge, get_knowledge_graph, record_meeting_knowledge, set_self};
     use crate::meetings::open_test_db;
     use crate::memories::{MemoryInput, save_memory};
@@ -369,11 +449,6 @@ mod tests {
             relations: vec![],
         };
         record_meeting_knowledge(conn, &id.into(), &knowledge, at).unwrap();
-    }
-
-    fn find_id(conn: &Connection, name: &str) -> EntityId {
-        let found = find_entities(conn, name, 50).unwrap();
-        found.into_iter().find(|f| f.entity.name == name).unwrap().entity.id
     }
 
     fn read_event(participants: &str) -> CalendarMeta {
@@ -399,28 +474,29 @@ mod tests {
             save_memory(&conn, &memory, 2).unwrap();
         }
         let priya = find_id(&conn, "Priya");
-        let event = read_event(r#"["Priya"]"#);
+        let event = read_event(r#"["Priya", "Zed"]"#);
         let count_seen = || {
             let drawn = get_knowledge_graph(&conn, None, 50).unwrap().nodes;
+            let briefs = prepare_meeting(&conn, &event).unwrap();
             (
                 get_entity(&conn, &priya).unwrap().unwrap().facts.len(),
-                prepare_meeting(&conn, &event).unwrap()[0].facts.len(),
+                briefs.iter().map(|b| b.facts.len()).collect::<Vec<_>>(),
                 drawn.iter().filter(|node| node.kind == "fact").count(),
-                find_entities(&conn, "", 50)
+                find_entities(&conn, "", None, 50)
                     .unwrap()
                     .iter()
                     .map(|f| f.prominent)
                     .collect::<Vec<_>>(),
             )
         };
-        assert_eq!(count_seen(), (1, 1, 2, vec![true, true]));
+        assert_eq!(count_seen(), (1, vec![1, 1], 2, vec![true, true]));
 
         let off = SettingsSetInput {
             key: "personalization".into(),
             value: r#"{"memory":{"enabled":false}}"#.into(),
         };
         set_setting(&conn, &off).unwrap();
-        assert_eq!(count_seen(), (0, 0, 0, vec![false]));
+        assert_eq!(count_seen(), (0, vec![0], 0, vec![false]));
     }
 
     // T6: a person's open to-dos are found under every name they go by, beside the user's own from meetings with them.
@@ -450,6 +526,9 @@ mod tests {
             read_brief(),
             (vec!["full".to_string(), "first".to_string()], vec!["mine".to_string()])
         );
+        let find_owner = |id: &str| get_todo_owner(&conn, &TodoId(id.into())).unwrap().map(|e| e.name);
+        assert_eq!(find_owner("full").as_deref(), Some("Priya Raman"));
+        assert_eq!(find_owner("mine"), None, "no one has said who the user is");
 
         conn.execute("UPDATE todos SET owner = 'Sam' WHERE id = 'full'", [])
             .unwrap();
@@ -465,7 +544,9 @@ mod tests {
         insert_discussed(&conn, "common", 2, &["Common"]);
         insert_discussed(&conn, "commoner", 3, &["Common"]);
         insert_discussed(&conn, "mine", 4, &["Me"]);
+        assert!(get_self(&conn).unwrap().is_none());
         set_self(&conn, &find_id(&conn, "Me")).unwrap();
+        assert_eq!(get_self(&conn).unwrap().unwrap().name, "Me");
 
         let related = get_meeting_relations(&conn, &"now".into()).unwrap();
 
@@ -476,5 +557,46 @@ mod tests {
             .collect();
         assert_eq!(shared, [("rare", "Rare"), ("commoner", "Common"), ("common", "Common")]);
         assert_eq!(related.entities.len(), 2, "the user isn't listed");
+    }
+    // A year and more of work: every read a screen waits on stays quick as the graph grows.
+    #[test]
+    #[ignore = "a speed check, for a release build"]
+    fn reads_stay_quick_on_a_big_graph() {
+        let conn = open_test_db();
+        for m in 0..500_usize {
+            // Two people in most meetings, some in a few, and the rest in one.
+            let mut people = vec!["Common 0".to_string(), format!("Common {}", m % 2 + 1)];
+            people.extend((0..6).map(|n| format!("Some {}", (m * 7 + n * 31) % 300)));
+            people.extend((0..4).map(|n| format!("Once {m}-{n}")));
+            let names: Vec<&str> = people.iter().map(String::as_str).collect();
+            insert_discussed(&conn, &format!("m{m}"), m as i64, &names);
+            conn.execute(
+                "INSERT INTO todos (id, meeting_id, text, owner, completed, source, created_at) VALUES (?1, ?2, 'Do it', ?3, 0, 'ai', 1)",
+                rusqlite::params![format!("t{m}"), format!("m{m}"), people[2]],
+            )
+            .unwrap();
+        }
+        let common = find_id(&conn, "Common 0");
+        let event = read_event(r#"["Common 0", "Common 1", "Some 7"]"#);
+        let time = |what: &str, read: &dyn Fn()| {
+            let start = std::time::Instant::now();
+            read();
+            eprintln!("{what}: {:?}", start.elapsed());
+        };
+        time("list", &|| drop(find_entities(&conn, "", None, 500).unwrap()));
+        time("find", &|| drop(find_entities(&conn, "some 2", None, 5).unwrap()));
+        time("page", &|| drop(get_entity(&conn, &common).unwrap()));
+        time("owner", &|| drop(get_todo_owner(&conn, &TodoId("t9".into())).unwrap()));
+        time("brief", &|| drop(prepare_meeting(&conn, &event).unwrap()));
+        time("related", &|| {
+            drop(get_meeting_relations(&conn, &"m250".into()).unwrap())
+        });
+        time("graph", &|| drop(get_knowledge_graph(&conn, None, 300).unwrap()));
+        time("around", &|| {
+            drop(get_knowledge_graph(&conn, Some(common.as_str()), 300).unwrap())
+        });
+        time("record", &|| {
+            insert_discussed(&conn, "new", 999, &["Common 0", "Some 7", "New"])
+        });
     }
 }

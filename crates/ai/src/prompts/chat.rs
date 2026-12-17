@@ -180,7 +180,7 @@ fn make_how_to_work(tools: &ChatToolset, has_meetings: bool) -> String {
         [
             with_tools.then(|| "- Check this conversation first: when an earlier answer or tool result already covers the question, answer from it without calling a tool.".into()),
             make_meetings_line(tools, has_meetings),
-            tools.meetings.then(|| "- Search to-dos, memories, documents, knowledge or past chats only when the question is about them.".into()),
+            tools.meetings.then(|| "- Search to-dos, memories, documents, people and projects or past chats only when the question is about them.".into()),
             tools
                 .web_search
                 .then(|| "- Anything that may have changed (news, prices, people, releases): search the web first.".into()),

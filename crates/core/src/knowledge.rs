@@ -1,26 +1,29 @@
 //! The knowledge graph: the people, organizations and projects in the user's work, on GraphQLite (docs/plans/people-and-projects.md).
 
 mod entities;
-pub mod graph;
+pub(crate) mod graph;
 mod meetings;
 mod names;
 mod pages;
 mod view;
 
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 pub use entities::{EntityHit, MeetingRef, merge_entities};
 pub(crate) use entities::{delete_orphans, move_links};
-pub(crate) use meetings::invite_people;
-pub use meetings::{MeetingKnowledge, RelationRef, forget_meeting_knowledge, record_meeting_knowledge};
-pub(crate) use names::resolve_entity;
+pub use meetings::{MeetingKnowledge, RelationRef};
+pub(crate) use meetings::{forget_meeting_knowledge, invite_people, record_meeting_knowledge};
 pub use names::set_self;
+pub(crate) use names::{is_self, resolve_entity};
 pub use pages::{
     EntityDetail, EntityRelation, FoundEntity, MeetingRelations, PersonBrief, SharedMeeting, find_entities, get_entity,
-    get_meeting_relations, list_meeting_entities, prepare_meeting,
+    get_meeting_relations, get_self, get_todo_owner, list_meeting_entities, prepare_meeting,
 };
 pub use view::{GraphEdge, GraphNode, GraphView, get_knowledge_graph};
 
+use crate::events::Event;
+use crate::store::Store;
 use crate::{Error, Result, define_id};
 
 define_id!(
@@ -28,8 +31,23 @@ define_id!(
     EntityId
 );
 
+/// Runs `write` on the blocking pool, then announces that entities or the memories about them changed.
+pub async fn write_entities<T, F>(store: &Store, write: F) -> Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&mut Connection) -> Result<T> + Send + 'static,
+{
+    let written = store.write_blocking(write).await?;
+    store.events().send_event(Event::EntitiesChanged);
+    Ok(written)
+}
+
 /// Longest entity name or relation.
-const MAX_NAME_CHARS: usize = 100;
+pub const MAX_NAME_CHARS: usize = 100;
+/// Most entities kept from one meeting.
+pub const MAX_MEETING_ENTITIES: usize = 12;
+/// Most people an event invites for its invitations to say who works together.
+const MAX_INVITED: usize = 15;
 pub(crate) const PERSON: &str = "person";
 pub(crate) const ORGANIZATION: &str = "organization";
 pub(crate) const PROJECT: &str = "project";
@@ -66,5 +84,16 @@ fn find_label(kind: &str) -> Result<&'static str> {
             "An entity is one of: {}",
             ENTITY_KINDS.join(", ")
         ))),
+    }
+}
+
+#[cfg(test)]
+mod testing {
+    use super::*;
+
+    /// The id of the entity with exactly this name.
+    pub(super) fn find_id(conn: &Connection, name: &str) -> EntityId {
+        let found = find_entities(conn, name, None, 50).unwrap();
+        found.into_iter().find(|f| f.entity.name == name).unwrap().entity.id
     }
 }

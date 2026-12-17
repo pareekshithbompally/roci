@@ -7,13 +7,13 @@ use std::collections::HashSet;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
 use roci_ai::tools::{AppleResult, ToolMedia, ToolResultMeta};
+use roci_core::knowledge::EntityHit;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::ApiError;
-use crate::approvals::ApprovalRequest;
 use crate::excerpt::{SOURCE_CHARS, make_excerpt};
 use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pretty_output, read_activity};
 
@@ -54,7 +54,7 @@ pub struct ChatMessageView {
     pub context: Option<ContextTokens>,
 }
 
-/// A source a reply drew on (docs/adr/0028): a meeting, document, chat or Apple note its tools cited, or a page searched.
+/// A source a reply drew on (docs/adr/0028): a meeting, document, chat, Apple note, or a person, organization or project its tools cited, or a page searched.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReplySource {
@@ -64,6 +64,10 @@ pub enum ReplySource {
         /// When it happened (Unix ms).
         at: i64,
         excerpt: String,
+    },
+    /// A person, organization or project.
+    Entity {
+        entity: EntityHit,
     },
     Document {
         path: String,
@@ -89,14 +93,15 @@ pub enum ReplySource {
 }
 
 impl ReplySource {
-    /// Where it sits in the list: meetings, documents, chats, notes, then the web.
+    /// Where it sits in the list: meetings, people and projects, documents, chats, notes, then the web.
     fn rank(&self) -> u8 {
         match self {
             Self::Meeting { .. } => 0,
-            Self::Document { .. } => 1,
-            Self::Chat { .. } => 2,
-            Self::Note { .. } => 3,
-            Self::Web { .. } => 4,
+            Self::Entity { .. } => 1,
+            Self::Document { .. } => 2,
+            Self::Chat { .. } => 3,
+            Self::Note { .. } => 4,
+            Self::Web { .. } => 5,
         }
     }
 }
@@ -135,6 +140,10 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
                         excerpt: make_excerpt(&c.excerpt, SOURCE_CHARS),
                     };
                     add(format!("meeting:{}", c.meeting_id), c.score, source);
+                }
+                for entity in &meta.entity_citations {
+                    let source = ReplySource::Entity { entity: entity.clone() };
+                    add(format!("entity:{}", entity.id.as_str()), 0.0, source);
                 }
                 for c in &meta.document_citations {
                     let source = ReplySource::Document {
@@ -275,7 +284,7 @@ pub struct ToolOutput {
     pub meta: Option<ToolResultMeta>,
 }
 
-/// A chat's header: its row, the model it keeps and its waiting proposals; its messages come a page at a time.
+/// A chat's header: its row and the model it keeps; its messages come a page at a time.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChatThread {
     pub id: String,
@@ -284,8 +293,6 @@ pub struct ChatThread {
     pub last_message_at: i64,
     /// The model the chat keeps (`fixes_model`); None until a reply has gone through.
     pub model: Option<ModelRef>,
-    /// The cards its replies proposed that still wait for an answer.
-    pub proposals: Vec<ApprovalRequest>,
 }
 
 impl ChatThread {
@@ -297,7 +304,6 @@ impl ChatThread {
             meeting_id: chat.meeting_id.map(|id| id.0),
             last_message_at: chat.last_message_at,
             model,
-            proposals: Vec::new(),
         }
     }
 }
@@ -585,7 +591,9 @@ mod tests {
             ),
             tool(
                 "b",
-                json!({ "tool_name": "read", "execution_ms": 1, "citations": [meeting(1.0, "the decision")],
+                json!({ "tool_name": "read", "execution_ms": 1,
+                "entity_citations": [{ "id": "e1", "name": "Priya", "entity_type": "person", "meetings": 2 }],
+                "citations": [meeting(1.0, "the decision")],
                 "document_citations": [{ "path": "assets/h.md", "name": "Handbook", "page": null,
                                          "excerpt": "12 minutes", "score": 0.8 }] }),
             ),
@@ -599,6 +607,14 @@ mod tests {
                     title: "Pricing".into(),
                     at: 5,
                     excerpt: "the decision".into()
+                },
+                ReplySource::Entity {
+                    entity: EntityHit {
+                        id: "e1".into(),
+                        name: "Priya".into(),
+                        entity_type: "person".into(),
+                        meetings: 2
+                    }
                 },
                 ReplySource::Document {
                     path: "assets/h.md".into(),

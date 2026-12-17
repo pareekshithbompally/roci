@@ -4,7 +4,6 @@
 
 mod activity;
 mod apple_notes;
-mod approvals;
 mod calendar;
 mod call_offers;
 pub mod chat;
@@ -30,6 +29,7 @@ mod menu_bar;
 mod models;
 mod notices;
 mod personalization;
+mod proposals;
 mod providers;
 mod recording;
 mod recording_check;
@@ -75,7 +75,6 @@ use roci_core::{KeychainItem, Paths};
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
 
-pub use approvals::{ApprovalRequest, ProposalAction, ProposalKind, ProposalView};
 pub use calendar::{UpcomingEvent, UpcomingWeek};
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
 pub use chat_attachments::{AttachItem, AttachOptions, AttachmentKind};
@@ -139,7 +138,6 @@ pub mod types {
     pub use roci_core::{KeychainItem, Paths};
 }
 
-use approvals::ChatApprovals;
 use events::OwnEvents;
 
 /// What the app hands the backend at startup: where everything lives, the Keychain item for API keys, the app's
@@ -227,8 +225,10 @@ pub(crate) struct Inner {
     /// Each server's last probe (Settings › Providers), shown again by a listing that doesn't probe.
     pub(crate) last_probe: Mutex<HashMap<String, roci_ai::providers::openai_compatible::LocalServer>>,
     /// Chat replies still running (a reply's title and follow-ups run after it finishes), to stop at shutdown.
-    pub(crate) replies: Mutex<Vec<(CancelToken, tokio::task::JoinHandle<()>)>>,
-    pub(crate) approvals: Arc<ChatApprovals>,
+    pub(crate) replies: Mutex<Vec<chat::RunningReply>>,
+    /// Held from reading a chat's saved messages to saving them changed, so no change is lost to another.
+    pub(crate) chat_writes: tokio::sync::Mutex<()>,
+    pub(crate) declined_memories: Arc<proposals::DeclinedMemories>,
     pub(crate) todo_reminders: Arc<meetings::TodoReminders>,
     pub(crate) mcp: mcp::McpParts,
     /// Imported meetings waiting for and running their pipeline (Settings › General › Imports).
@@ -353,11 +353,6 @@ impl Backend {
             store: store.clone(),
             notifications: notifications.clone(),
         });
-        let approvals = Arc::new(ChatApprovals::new(
-            store.clone(),
-            todo_reminders.clone(),
-            calendar.clone(),
-        ));
         let notes = notes.map(|notes| NotesWriter::new(store.clone(), notes, app_name.clone()));
         if let Some(notes) = &notes {
             apple_notes::follow_meetings(&store, notes);
@@ -401,7 +396,8 @@ impl Backend {
                 running: Mutex::default(),
                 replies: Mutex::default(),
                 last_probe: Mutex::default(),
-                approvals,
+                chat_writes: tokio::sync::Mutex::default(),
+                declined_memories: Arc::default(),
                 todo_reminders,
                 mcp,
                 imports,
@@ -433,11 +429,11 @@ impl Backend {
         }
         // Replies still running (their title and follow-ups use the reply's model) stop and end before models are freed.
         let replies = std::mem::take(&mut *self.inner.replies.lock());
-        for (cancel, _) in &replies {
-            cancel.cancel();
+        for reply in &replies {
+            reply.cancel.cancel();
         }
-        for (_, task) in replies {
-            if tokio::time::timeout(std::time::Duration::from_secs(10), task)
+        for reply in replies {
+            if tokio::time::timeout(std::time::Duration::from_secs(10), reply.task)
                 .await
                 .is_err()
             {

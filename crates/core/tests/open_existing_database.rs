@@ -11,8 +11,10 @@ use roci_core::{Paths, now_ms};
 use rusqlite::{Connection, params};
 
 const SCHEMA_V18: &str = include_str!("fixtures/schema_v18.sql");
+/// GraphQLite's tables, by how their names start.
+const GRAPH_TABLES: [&str; 5] = ["nodes", "edges", "node_", "edge_", "property_keys"];
 /// What the upgrades since v18 change.
-const UPGRADED_OBJECTS: [&str; 15] = [
+const UPGRADED_OBJECTS: [&str; 17] = [
     "chunks_ai",
     "chunks_ad",
     "chunks_au",
@@ -27,6 +29,8 @@ const UPGRADED_OBJECTS: [&str; 15] = [
     "sqlite_autoindex_apple_notes_2",
     "entity_names",
     "sqlite_autoindex_entity_names_1",
+    "merged_entities",
+    "sqlite_autoindex_merged_entities_1",
     "idx_entity_names_entity",
 ];
 /// The vector table, its shadow tables and their indexes, remade when search's model changes.
@@ -197,10 +201,10 @@ async fn an_existing_v18_database_opens_with_its_schema_and_rows_unchanged() {
 }
 
 /// The user's own database, copied first so it is never touched: `CORE_TEST_DATABASE=<path> cargo test -- --ignored`.
-/// Opening it must change neither its schema nor any row count.
+/// Opening it must keep every table's schema and row count but for what the upgrades change: their own objects, and the graph.
 #[tokio::test]
 #[ignore = "reads a real database named by CORE_TEST_DATABASE"]
-async fn a_copy_of_a_real_database_opens_unchanged() {
+async fn a_copy_of_a_real_database_keeps_its_rows() {
     let source = std::env::var("CORE_TEST_DATABASE").expect("CORE_TEST_DATABASE names a database");
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("copy.db");
@@ -242,6 +246,19 @@ async fn a_copy_of_a_real_database_opens_unchanged() {
         .await
         .unwrap();
 
-    assert_eq!(schema_after, schema_before);
-    assert_eq!(counts_after, counts_before);
+    let upgraded = |name: &str| UPGRADED_OBJECTS.contains(&name) || name.contains(VECTORS);
+    let is_graph = |name: &str| GRAPH_TABLES.iter().any(|prefix| name.starts_with(prefix));
+    let kept_schema = |schema: &[(String, String, Option<String>)]| -> Vec<_> {
+        schema.iter().filter(|(_, name, _)| !upgraded(name)).cloned().collect()
+    };
+    let kept_counts = |counts: &[(String, i64)]| -> Vec<_> {
+        let kept = |name: &str| !upgraded(name) && !is_graph(name);
+        counts.iter().filter(|(name, _)| kept(name)).cloned().collect()
+    };
+    for (name, after) in counts_after.iter().filter(|(name, _)| is_graph(name)) {
+        let before = counts_before.iter().find(|(n, _)| n == name).map(|(_, count)| count);
+        println!("{name}: {before:?} -> {after}");
+    }
+    assert_eq!(kept_schema(&schema_after), kept_schema(&schema_before));
+    assert_eq!(kept_counts(&counts_after), kept_counts(&counts_before));
 }

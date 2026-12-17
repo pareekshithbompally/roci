@@ -8,17 +8,16 @@ use serde_json::json;
 
 use super::entities::delete_orphans;
 use super::graph::{DISCUSSED, INVITED, RELATES, link_nodes, query_ids, query_rows, run_cypher};
-use super::names::{NamedId, add_other_name, find_by_other_name, find_full_name, normalize_name, resolve_entity};
-use super::{EntityId, EntityRef, MAX_NAME_CHARS, PERSON, check_text};
+use super::names::{
+    NamedId, add_other_name, find_by_other_name, find_full_name, mark_seen, normalize_name, resolve_entity,
+};
+use super::{EntityId, EntityRef, MAX_INVITED, MAX_MEETING_ENTITIES, MAX_NAME_CHARS, PERSON, check_text};
 use crate::meetings::MeetingId;
 use crate::meetings::calendar_meta::CalendarMeta;
 use crate::{Error, Result};
 
-/// Most entities and relations kept from one meeting; the rest of a runaway answer is dropped.
-const MAX_ENTITIES: usize = 12;
+/// Most relations kept from one meeting; the rest of a runaway answer is dropped.
 const MAX_RELATIONS: usize = 24;
-/// Most people an event invites for its invitations to say who works together.
-const MAX_INVITED: usize = 15;
 
 /// A lasting fact a meeting stated between two of its entities (by name): "Priya" leads "Q3 Launch".
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,7 +56,7 @@ fn delete_relations(conn: &Connection, meeting_id: &MeetingId) -> Result<()> {
 }
 
 /// Removes everything a meeting added, and the entities left without any links.
-pub fn forget_meeting_knowledge(conn: &Connection, meeting_id: &MeetingId) -> Result<()> {
+pub(crate) fn forget_meeting_knowledge(conn: &Connection, meeting_id: &MeetingId) -> Result<()> {
     let linked = list_linked(conn, meeting_id)?;
     delete_relations(conn, meeting_id)?;
     run_cypher(
@@ -137,20 +136,17 @@ fn resolve_person(
     now: i64,
 ) -> Result<Option<EntityId>> {
     let name = normalize_name(&person.name);
-    if let Some(id) = invited.get(&name) {
-        return Ok(Some(id.clone()));
-    }
     let names = listed.keys().chain(invited.keys()).map(String::as_str);
     let full_name = find_full_name(&name, names);
-    if let Some(id) = full_name.and_then(|full| invited.get(full)) {
-        return Ok(Some(id.clone()));
+    if let Some(id) = invited.get(&name).or_else(|| invited.get(full_name?)) {
+        return mark_seen(conn, id.clone(), now).map(Some);
     }
     let meant = full_name.and_then(|full| listed.get(full)).copied().unwrap_or(person);
     resolve_valid(conn, meant, now)
 }
 
 /// Replaces a meeting's knowledge in the caller's transaction: invalid names are skipped, a failed write is an error.
-pub fn record_meeting_knowledge(
+pub(crate) fn record_meeting_knowledge(
     conn: &Connection,
     meeting_id: &MeetingId,
     knowledge: &MeetingKnowledge,
@@ -172,7 +168,7 @@ pub fn record_meeting_knowledge(
         .map(|e| (normalize_name(&e.name), e))
         .collect();
     let mut ids = HashMap::new();
-    for entity in knowledge.entities.iter().take(MAX_ENTITIES) {
+    for entity in knowledge.entities.iter().take(MAX_MEETING_ENTITIES) {
         let found = if entity.entity_type == PERSON {
             resolve_person(conn, entity, &listed, &invited, now)?
         } else {
@@ -210,6 +206,7 @@ pub fn record_meeting_knowledge(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::knowledge::testing::find_id;
     use crate::knowledge::{find_entities, get_entity, get_knowledge_graph, merge_entities, set_self};
     use crate::meetings::open_test_db;
 
@@ -237,10 +234,19 @@ mod tests {
         run_cypher(conn, cypher, json!({})).unwrap()[0]["n"].as_i64().unwrap()
     }
 
+    fn insert_meeting(conn: &Connection, id: &str, at: i64) {
+        conn.execute(
+            "INSERT INTO meetings (id, title, created_at, updated_at) VALUES (?1, ?1, ?2, ?2)",
+            rusqlite::params![id, at],
+        )
+        .unwrap();
+    }
+
     #[test]
     fn a_meeting_is_recorded_replaced_and_forgotten_without_touching_memory() {
         let conn = open_test_db();
         let m1 = MeetingId::from("m1");
+        insert_meeting(&conn, "m1", 1);
         let memory = crate::memories::MemoryInput {
             id: None,
             text: "Prefers Slack".into(),
@@ -278,7 +284,7 @@ mod tests {
             "a repeated relation is kept once; one to an entity not listed is skipped"
         );
 
-        let priya = find_entities(&conn, "priya", 10).unwrap();
+        let priya = find_entities(&conn, "priya", None, 10).unwrap();
         assert_eq!((priya.len(), priya[0].entity.meetings), (1, 1));
         let detail = get_entity(&conn, &priya[0].entity.id).unwrap().unwrap();
         assert_eq!(
@@ -286,22 +292,22 @@ mod tests {
             (1, 1),
             "her approved fact and the meeting's relation"
         );
-        assert!(
-            detail.meetings.is_empty(),
-            "m1 isn't in `meetings` here, so no row to show"
+        assert_eq!(
+            (detail.meetings.len(), detail.relations[0].meeting.title.as_str()),
+            (1, "m1")
         );
 
         record_meeting_knowledge(&conn, &m1, &first, 3).unwrap();
         assert_eq!(
-            find_entities(&conn, "priya", 10).unwrap()[0].entity.id,
+            find_entities(&conn, "priya", None, 10).unwrap()[0].entity.id,
             priya[0].entity.id,
             "analysed again, an entity keeps its id"
         );
         let view = get_knowledge_graph(&conn, Some(priya[0].entity.id.as_str()), 50).unwrap();
         assert_eq!(
             view.nodes.len(),
-            4,
-            "Priya, her memory, Q3 Launch and Acme (via m1, which has no row in `meetings` to title it)"
+            5,
+            "Priya, her memory, m1, and Q3 Launch and Acme through it"
         );
         assert_eq!(view.edges.iter().filter(|e| e.relation == "leads").count(), 1);
         assert!(view.nodes.iter().all(|n| n.rank > 0.0), "ranked by PageRank");
@@ -333,7 +339,7 @@ mod tests {
 
     /// Each person and how many meetings discussed them, by name.
     fn list_persons(conn: &Connection) -> Vec<(String, i64)> {
-        let mut people: Vec<_> = find_entities(conn, "", 50)
+        let mut people: Vec<_> = find_entities(conn, "", None, 50)
             .unwrap()
             .into_iter()
             .map(|f| f.entity)
@@ -342,11 +348,6 @@ mod tests {
             .collect();
         people.sort();
         people
-    }
-
-    fn find_id(conn: &Connection, name: &str) -> EntityId {
-        let found = find_entities(conn, name, 50).unwrap();
-        found.into_iter().find(|f| f.entity.name == name).unwrap().entity.id
     }
 
     // T1: a first name is the one person in that meeting who has it, never a guess.
@@ -369,6 +370,8 @@ mod tests {
     #[test]
     fn merged_people_keep_their_links_and_later_summaries_follow() {
         let conn = open_test_db();
+        insert_meeting(&conn, "m1", 1);
+        insert_meeting(&conn, "m2", 2);
         let launch = ("Q3 Launch", "project");
         let said = knowledge(&[("Priya", PERSON), launch], &[("Priya", "leads", "Q3 Launch")]);
         record_meeting_knowledge(&conn, &"m1".into(), &said, 1).unwrap();
@@ -406,6 +409,8 @@ mod tests {
             .collect();
         relations.sort_unstable();
         assert_eq!(relations, [("leads", true), ("led by", false)], "no link to themselves");
+        let by_old_id = get_entity(&conn, &other).unwrap().unwrap();
+        assert_eq!(by_old_id.entity.id, keep, "a saved reply still opens who it cited");
 
         record_meeting_knowledge(&conn, &"m3".into(), &said, 4).unwrap();
         assert_eq!(list_persons(&conn), [("P. Raman".to_string(), 3)]);

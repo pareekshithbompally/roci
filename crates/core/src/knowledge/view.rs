@@ -1,4 +1,4 @@
-//! The graph as drawn: its nodes ranked and grouped by GraphQLite's algorithms, and the links between them.
+//! The graph as drawn: its nodes ranked by GraphQLite's PageRank, and the links between them.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,9 +14,8 @@ use crate::memories::is_memory_on;
 
 /// Most nodes one graph view draws (the most central first).
 const MAX_DRAWN: i64 = 300;
-/// GraphQLite's algorithms as the view runs them: PageRank (damping, iterations) and Louvain (resolution).
+/// GraphQLite's PageRank as the view runs it (damping, iterations).
 const PAGERANK: &str = "pageRank(0.85, 20)";
-const LOUVAIN: &str = "louvain(1.0)";
 
 /// One node: an entity, a meeting (by its current title) or a memory linked to an entity.
 #[derive(Debug, Serialize)]
@@ -28,8 +27,6 @@ pub struct GraphNode {
     pub kind: String,
     /// PageRank: how central it is.
     pub rank: f64,
-    /// Its Louvain community.
-    pub group: i64,
 }
 
 /// One link: a relation's name, `discussed` (a meeting) or `about` (a memory).
@@ -101,18 +98,9 @@ pub fn get_knowledge_graph(conn: &Connection, focus: Option<&str>, limit: i64) -
         user_id: String,
         score: f64,
     }
-    #[derive(Deserialize)]
-    struct Community {
-        user_id: String,
-        community: i64,
-    }
     let rank: HashMap<String, f64> = run_algorithm::<Score>(conn, PAGERANK)?
         .into_iter()
         .map(|s| (s.user_id, s.score))
-        .collect();
-    let group: HashMap<String, i64> = run_algorithm::<Community>(conn, LOUVAIN)?
-        .into_iter()
-        .map(|c| (c.user_id, c.community))
         .collect();
     let near = focus.map(|id| find_neighbourhood(conn, id)).transpose()?;
     let mut nodes: Vec<GraphNode> = list_drawable(conn)?
@@ -120,7 +108,6 @@ pub fn get_knowledge_graph(conn: &Connection, focus: Option<&str>, limit: i64) -
         .filter(|n| near.as_ref().is_none_or(|near| near.contains(&n.id)))
         .map(|n| GraphNode {
             rank: rank.get(&n.id).copied().unwrap_or(0.0),
-            group: group.get(&n.id).copied().unwrap_or(0),
             id: n.id,
             label: n.label,
             kind: n.kind,
@@ -128,12 +115,13 @@ pub fn get_knowledge_graph(conn: &Connection, focus: Option<&str>, limit: i64) -
         .collect();
     nodes.sort_by(|a, b| b.rank.total_cmp(&a.rank));
     nodes.truncate(limit.clamp(1, MAX_DRAWN) as usize);
-    let shown: Vec<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
-    let edges = query_rows::<GraphEdge>(
+    let shown: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    // Every link read and the drawn ones kept: matching two lists of ids inside the query is ten times slower.
+    let mut edges = query_rows::<GraphEdge>(
         conn,
-        "MATCH (a)-[r]->(b) WHERE a.id IN $ids AND b.id IN $ids
-         RETURN DISTINCT a.id AS source, b.id AS target, coalesce(r.type, toLower(type(r))) AS relation",
-        json!({ "ids": shown }),
+        "MATCH (a)-[r]->(b) RETURN DISTINCT a.id AS source, b.id AS target, coalesce(r.type, toLower(type(r))) AS relation",
+        json!({}),
     )?;
+    edges.retain(|e| shown.contains(e.source.as_str()) && shown.contains(e.target.as_str()));
     Ok(GraphView { nodes, edges })
 }

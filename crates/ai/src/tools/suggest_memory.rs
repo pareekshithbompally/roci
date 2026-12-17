@@ -1,28 +1,22 @@
 //! suggest_memory: save a lasting fact (about the user, or about a person, organization or project in their work),
-//! correct one, or forget one. The user approves it on a card above the chat box; nothing is written until they do. Chat
+//! correct one, or forget one. The user approves it on a card in the chat; nothing is written until they do. Chat
 //! only: memory is never written from outside the app.
 
 use futures::future::BoxFuture;
-use roci_core::knowledge::{ENTITY_KINDS, EntityRef};
+use roci_core::knowledge::{ENTITY_KINDS, EntityRef, MAX_NAME_CHARS, write_entities};
 use roci_core::memories::{
-    MemoryGraph, MemoryId, MemoryInput, MemoryRow, delete_memory, get_memory_graph, save_memory,
+    MAX_MEMORY_CHARS, MemoryGraph, MemoryId, MemoryInput, MemoryRow, delete_memory, get_memory_graph, save_memory,
 };
 use roci_core::store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{
-    AgentTool, Args, Decision, Proposal, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, ok,
-};
+use super::{AgentTool, Args, Proposal, ToolContext, ToolData, ToolResult, core_error, fail, submit_proposal};
 use crate::Result;
 
 pub const SUGGEST_MEMORY_TOOL: &str = "suggest_memory";
 
 const ACTIONS: [&str; 2] = ["save", "forget"];
-/// The kinds an entity may be (the knowledge graph's, which refuses any other).
-/// Longest memory and longest name, in characters.
-const MAX_MEMORY_CHARS: usize = 500;
-const MAX_NAME_CHARS: usize = 100;
 
 const FROM: &str = "the memories in your instructions";
 
@@ -38,7 +32,7 @@ pub enum MemoryAction {
 }
 
 impl MemoryAction {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             MemoryAction::Create => "create",
             MemoryAction::Update => "update",
@@ -91,39 +85,38 @@ pub fn list_memory_lines(graph: &MemoryGraph) -> Vec<(String, String)> {
 /// was deleted meanwhile).
 pub async fn commit_memory_change(store: &Store, change: &MemoryChange) -> Result<()> {
     let change = change.clone();
-    store
-        .write_blocking(move |conn| {
-            if change.action == MemoryAction::Forget {
-                return match &change.memory_id {
-                    Some(id) => delete_memory(conn, &MemoryId(id.clone())),
-                    None => Ok(()),
-                };
-            }
-            let graph = get_memory_graph(conn)?;
-            let saved = graph
-                .memories
-                .iter()
-                .find(|m| Some(m.id.as_str()) == change.memory_id.as_deref());
-            let about = change
-                .about
-                .map(|(name, entity_type)| EntityRef { name, entity_type })
-                .or_else(|| {
-                    let entity_id = saved.and_then(|m| m.entity_id.as_ref())?;
-                    graph.entities.iter().find(|e| e.id == *entity_id).map(|e| EntityRef {
-                        name: e.name.clone(),
-                        entity_type: e.entity_type.clone(),
-                    })
-                });
-            let input = MemoryInput {
-                id: change.memory_id.clone().map(MemoryId),
-                text: change.text.clone(),
-                source: saved.map_or_else(|| "chat".to_owned(), |m| m.source.clone()),
-                about,
-                pinned: saved.is_some_and(|m| m.pinned),
+    write_entities(store, move |conn| {
+        if change.action == MemoryAction::Forget {
+            return match &change.memory_id {
+                Some(id) => delete_memory(conn, &MemoryId(id.clone())),
+                None => Ok(()),
             };
-            save_memory(conn, &input, roci_core::now_ms()).map(|_| ())
-        })
-        .await?;
+        }
+        let graph = get_memory_graph(conn)?;
+        let saved = graph
+            .memories
+            .iter()
+            .find(|m| Some(m.id.as_str()) == change.memory_id.as_deref());
+        let about = change
+            .about
+            .map(|(name, entity_type)| EntityRef { name, entity_type })
+            .or_else(|| {
+                let entity_id = saved.and_then(|m| m.entity_id.as_ref())?;
+                graph.entities.iter().find(|e| e.id == *entity_id).map(|e| EntityRef {
+                    name: e.name.clone(),
+                    entity_type: e.entity_type.clone(),
+                })
+            });
+        let input = MemoryInput {
+            id: change.memory_id.clone().map(MemoryId),
+            text: change.text.clone(),
+            source: saved.map_or_else(|| "chat".to_owned(), |m| m.source.clone()),
+            about,
+            pinned: saved.is_some_and(|m| m.pinned),
+        };
+        save_memory(conn, &input, roci_core::now_ms()).map(|_| ())
+    })
+    .await?;
     Ok(())
 }
 
@@ -158,7 +151,10 @@ fn read_about(args: &mut Args) -> Option<(String, String)> {
     let name = name.filter(|n| n.chars().count() <= MAX_NAME_CHARS);
     let kind = inner.require_choice("type", &ENTITY_KINDS);
     if inner.has_problems() || name.is_none() {
-        args.add_problem("about", "Give its name (at most 100 characters) and its type.");
+        args.add_problem(
+            "about",
+            format!("Give its name (at most {MAX_NAME_CHARS} characters) and its type."),
+        );
         return None;
     }
     Some((name.unwrap_or_default(), kind.unwrap_or("person").to_owned()))
@@ -229,11 +225,11 @@ impl SuggestMemoryTool {
         Ok(graph.memories)
     }
 
-    /// Why a fact can't be suggested now: one waits already, the user declined it, or it is saved.
+    /// Why a fact can't be suggested now: this reply suggested one already, the user declined it, or it is saved.
     async fn check_refusal(&self, fact: &str, context: &ToolContext) -> Result<Option<ToolResult>> {
-        if let Some(waiting) = context.approval.waiting_memory(context.session_id.as_ref()) {
+        if let Some(suggested) = context.approval.suggested_memory() {
             return Ok(Some(fail(format!(
-                "The user is still deciding on \"{waiting}\". Suggest at most one memory per reply."
+                "You suggested \"{suggested}\" in this reply already. Suggest at most one memory per reply."
             ))));
         }
         if context.approval.declined_memory(fact) {
@@ -253,19 +249,6 @@ impl SuggestMemoryTool {
         Ok(found.ok_or_else(|| fail(format!("No memory has id {id}. Copy one from {FROM}."))))
     }
 
-    async fn suggest(&self, change: MemoryChange, context: &ToolContext) -> Result<ToolResult> {
-        let line = format!("{} \"{}\"", change.action.as_str(), change.text);
-        let proposal = Proposal::Memory(change);
-        let content = match context.approval.ask(&proposal, context.session_id.as_ref()).await? {
-            Decision::Proposed => {
-                format!("Suggested: {line}. The user decides on the card; it is not saved until they approve.")
-            }
-            Decision::Committed => format!("Done: {line}."),
-            Decision::Declined => format!("Declined: {line}. The user said no."),
-        };
-        Ok(ok(content, ToolResultMeta::default()))
-    }
-
     async fn save(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
         let Some(fact) = input.text else {
             return Ok(fail("save needs text: the fact."));
@@ -281,7 +264,7 @@ impl SuggestMemoryTool {
                 text: fact,
                 about: input.about,
             };
-            return self.suggest(change, context).await;
+            return submit_proposal(Proposal::Memory(change), context).await;
         };
         let memory = match self.find_memory(&replaces).await? {
             Ok(memory) => memory,
@@ -294,7 +277,7 @@ impl SuggestMemoryTool {
             text: fact,
             about: input.about,
         };
-        self.suggest(change, context).await
+        submit_proposal(Proposal::Memory(change), context).await
     }
 
     async fn forget(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
@@ -312,7 +295,7 @@ impl SuggestMemoryTool {
             text: memory.text.clone(),
             about: None,
         };
-        self.suggest(change, context).await
+        submit_proposal(Proposal::Memory(change), context).await
     }
 }
 
@@ -337,7 +320,7 @@ mod tests {
         .await;
         assert_eq!(
             out.content,
-            "Suggested: create \"Leads the Q3 launch\". The user decides on the card; it is not saved until they approve."
+            "Proposed: create memory \"Leads the Q3 launch\".\nThe user decides on its card in the chat; it is not saved until they do."
         );
         let Proposal::Memory(change) = approval.asked.lock()[0].clone() else {
             panic!("a memory proposal")
@@ -380,7 +363,7 @@ mod tests {
             "No memory has id nope. Copy one from the memories in your instructions."
         );
         let out = run_tool(&tool, json!({"action": "forget", "memory_id": id}), &context, "c").await;
-        assert_eq!(out.content, "Done: forget \"Likes tea\".");
+        assert_eq!(out.content, "Done: forget memory \"Likes tea\".");
         assert!(
             data.store
                 .write_now(|conn| get_memory_graph(conn))

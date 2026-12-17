@@ -1,26 +1,74 @@
 //! Knowledge: the people, organizations and projects meetings mention, and how they relate.
 
-use roci_core::knowledge::{self, EntityDetail, EntityHit, EntityId, GraphView};
+use roci_core::integrations::calendar::CalendarEvent;
+use roci_core::knowledge::{
+    self, EntityDetail, EntityHit, EntityId, FoundEntity, GraphView, MeetingRelations, PersonBrief, write_entities,
+};
+use roci_core::meetings::calendar_meta::make_calendar_meta;
+use roci_core::meetings::{MeetingId, TodoId};
 
 use crate::{ApiResult, Backend};
 
 impl Backend {
-    /// Entities whose name matches `query`.
-    pub async fn find_entities(&self, query: String, limit: i64) -> ApiResult<Vec<EntityHit>> {
-        let found = self
+    /// Entities (of `kind`, when given) one of whose names matches `query`.
+    pub async fn find_entities(&self, query: String, kind: Option<String>, limit: i64) -> ApiResult<Vec<FoundEntity>> {
+        Ok(self
             .store()
-            .read_blocking(move |conn| knowledge::find_entities(conn, &query, limit))
-            .await?;
-        Ok(found.into_iter().map(|f| f.entity).collect())
+            .read_blocking(move |conn| knowledge::find_entities(conn, &query, kind.as_deref(), limit))
+            .await?)
     }
 
-    /// One entity with its facts, relations and meetings; None when it is gone.
+    /// Everything known about one entity; None when it is gone.
     pub async fn get_entity(&self, id: String) -> ApiResult<Option<EntityDetail>> {
         let id = EntityId(id);
         Ok(self
             .store()
             .read_blocking(move |conn| knowledge::get_entity(conn, &id))
             .await?)
+    }
+
+    /// The known people `event` is with, and what is open between them and the user.
+    pub async fn prepare_meeting(&self, event: CalendarEvent) -> ApiResult<Vec<PersonBrief>> {
+        let event = make_calendar_meta(&event);
+        Ok(self
+            .store()
+            .read_blocking(move |conn| knowledge::prepare_meeting(conn, &event))
+            .await?)
+    }
+
+    /// What a meeting discussed, and the meetings that relate to it.
+    pub async fn get_meeting_relations(&self, meeting_id: String) -> ApiResult<MeetingRelations> {
+        let id = MeetingId(meeting_id);
+        Ok(self
+            .store()
+            .read_blocking(move |conn| knowledge::get_meeting_relations(conn, &id))
+            .await?)
+    }
+
+    /// Makes `other` the same entity as `keep`; it can't be undone.
+    pub async fn merge_entities(&self, keep: String, other: String) -> ApiResult<()> {
+        let (keep, other) = (EntityId(keep), EntityId(other));
+        Ok(write_entities(self.store(), move |conn| knowledge::merge_entities(conn, &keep, &other)).await?)
+    }
+
+    /// The person the user said they are; None until they say.
+    pub async fn get_self(&self) -> ApiResult<Option<EntityHit>> {
+        Ok(self.store().read_blocking(knowledge::get_self).await?)
+    }
+
+    /// Whose an open to-do is; None when no one known goes by its owner's name.
+    pub async fn get_todo_owner(&self, id: String) -> ApiResult<Option<EntityHit>> {
+        let id = TodoId(id);
+        Ok(self
+            .store()
+            .read_blocking(move |conn| knowledge::get_todo_owner(conn, &id))
+            .await?)
+    }
+
+    /// Says which person the user is.
+    pub async fn set_self(&self, person: String) -> ApiResult<()> {
+        let person = EntityId(person);
+        Ok(write_entities(self.store(), move |conn| knowledge::set_self(conn, &person)).await?)
     }
 
     /// The graph around `focus` (an entity id), or the whole graph's top `limit` nodes.

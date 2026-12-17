@@ -581,11 +581,6 @@ fn apply_tuning(own: ModelTuning, change: TuningChange) -> ModelTuning {
     }
 }
 
-/// Collapses runs of whitespace.
-fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// The vocabulary with one term added or edited, by the old app's rules: an existing term (any case) merges the new
 /// spellings, an edit keeps the term's place, and the limits hold.
 fn save_term(
@@ -594,7 +589,7 @@ fn save_term(
     term: &str,
     sounds_like: &str,
 ) -> Result<Vec<VocabularyEntry>, PersonalizationProblem> {
-    let term = collapse(term);
+    let term = roci_core::collapse_spaces(term);
     if term.is_empty() {
         return Err(PersonalizationProblem::EmptyTerm);
     }
@@ -605,7 +600,11 @@ fn save_term(
         });
     }
     let mut spellings: Vec<String> = Vec::new();
-    for spelling in sounds_like.split(',').map(collapse).filter(|s| !s.is_empty()) {
+    for spelling in sounds_like
+        .split(',')
+        .map(roci_core::collapse_spaces)
+        .filter(|s| !s.is_empty())
+    {
         if spelling.chars().count() > TERM_MAX {
             return Err(PersonalizationProblem::TermTooLong {
                 text: spelling,

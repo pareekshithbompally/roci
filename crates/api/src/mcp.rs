@@ -106,7 +106,6 @@ pub(crate) fn start_mcp(start: McpStart<'_>) -> ApiResult<McpParts> {
         store: start.store.clone(),
         indexer: start.indexer.clone(),
         live: Some(Arc::new(LiveTail(start.meeting_live.clone()))),
-        memory_on: true,
         app_name: start.app_name.to_string(),
     };
     let registry = build_builtin_registry(&data)?;

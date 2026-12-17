@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::integrations::calendar::{CalendarEvent, occurrence_key};
+use crate::integrations::calendar::{Attendee, CalendarEvent, occurrence_key};
 use crate::meetings::call_links::{CallLink, find_call_link, key_matches};
 
 /// How late a reminder may still show, for a meeting added (or a recording stopped) after it started.
@@ -49,29 +49,29 @@ impl CalendarMeeting {
             title: event.title.trim().to_string(),
             start_at: event.start_ms as i64,
             end_at: event.end_ms as i64,
-            attendees: others(event),
+            attendees: others(event)
+                .filter(|other| !other.is_declined())
+                .filter_map(Attendee::label)
+                .map(str::to_string)
+                .collect(),
             link: find_call_link(event),
         }
     }
 }
 
-/// Everyone else invited, by name (EventKit lists the user too).
-fn others(event: &CalendarEvent) -> Vec<String> {
+/// Everyone else invited (EventKit lists the user too).
+fn others(event: &CalendarEvent) -> impl Iterator<Item = &Attendee> {
     event
         .attendees
         .iter()
         .filter(|attendee| attendee.is_current_user != Some(true))
-        .filter_map(|attendee| attendee.name.as_deref().or(attendee.email.as_deref()))
-        .map(|name| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .collect()
 }
 
 fn declined(event: &CalendarEvent) -> bool {
     event
         .attendees
         .iter()
-        .any(|attendee| attendee.is_current_user == Some(true) && attendee.status == "declined")
+        .any(|attendee| attendee.is_current_user == Some(true) && attendee.is_declined())
 }
 
 /// An event the user will attend with other people or a call link: not all-day, declined, cancelled or free.
@@ -82,7 +82,7 @@ pub fn is_meeting(event: &CalendarEvent) -> bool {
     if event.end_ms <= event.start_ms {
         return false;
     }
-    !others(event).is_empty() || find_call_link(event).is_some()
+    others(event).any(|other| other.label().is_some()) || find_call_link(event).is_some()
 }
 
 /// The meetings among `events`, soonest first.

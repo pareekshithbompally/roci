@@ -312,7 +312,7 @@ fn quick_section(meetings: &[(String, String)], dictations: &[(String, String)])
             .iter()
             .map(|(id, text)| MenuItem::RecentDictation {
                 id: id.clone(),
-                title: truncated(&opening_words(text), TITLE_MAX_CHARS),
+                title: truncated(&roci_core::collapse_spaces(text), TITLE_MAX_CHARS),
                 text: text.clone(),
             })
             .collect();
@@ -322,11 +322,6 @@ fn quick_section(meetings: &[(String, String)], dictations: &[(String, String)])
         });
     }
     rows
-}
-
-/// A dictation's opening words on one line: its whitespace, line breaks included, as single spaces.
-fn opening_words(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Open, Settings, the update row, then Quit.

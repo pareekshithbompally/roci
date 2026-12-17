@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::integrations::calendar::CalendarEvent;
+use crate::integrations::calendar::{CalendarEvent, pick_label};
 
 /// A recorded meeting's calendar event, as stored.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -68,11 +68,7 @@ impl MetaParticipant {
 
     /// The name, else the address; None when both are blank.
     pub fn label(&self) -> Option<&str> {
-        [self.name(), self.email()]
-            .into_iter()
-            .flatten()
-            .map(str::trim)
-            .find(|text| !text.is_empty())
+        pick_label(self.name(), self.email())
     }
 }
 

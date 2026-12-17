@@ -27,6 +27,6 @@ pub fn make_unreadable_document(app_name: &str) -> String {
 /// find's description of its `in` argument.
 pub fn make_find_scopes(app_name: &str) -> String {
     format!(
-        "meetings: what was said or decided. chats: only when the user means an earlier chat. documents: the files the user added to Knowledge, or one attached to this chat (give its document id), searched passage by passage, each with its page. todos: their to-dos. memories: what {app_name} remembers. knowledge: the people, organizations, projects, events and topics across meetings and memory, each with how many meetings discussed it; read one by its id for everything about it."
+        "meetings: what was said or decided. chats: only when the user means an earlier chat. documents: the files the user added to Knowledge, or one attached to this chat (give its document id), searched passage by passage, each with its page. todos: their to-dos. memories: what {app_name} remembers. people_and_projects: the people, organizations and projects across meetings and memory, by name or by what they work on; read one by its id for its open to-dos, relations and meetings."
     )
 }

@@ -1,5 +1,6 @@
 //! Memories: lasting facts about the user and the people and projects in their work.
 
+use roci_core::knowledge::write_entities;
 use roci_core::memories::{self, MemoryGraph, MemoryId, MemoryInput, MemoryRow};
 
 use crate::{ApiResult, Backend};
@@ -12,24 +13,18 @@ impl Backend {
 
     /// Saves a new memory or a memory's changes.
     pub async fn save_memory(&self, input: MemoryInput) -> ApiResult<MemoryRow> {
-        Ok(self
-            .store()
-            .write_blocking(move |conn| memories::save_memory(conn, &input, roci_core::now_ms()))
-            .await?)
+        Ok(write_entities(self.store(), move |conn| {
+            memories::save_memory(conn, &input, roci_core::now_ms())
+        })
+        .await?)
     }
 
     pub async fn delete_memory(&self, id: String) -> ApiResult<()> {
         let id = MemoryId(id);
-        Ok(self
-            .store()
-            .write_blocking(move |conn| memories::delete_memory(conn, &id))
-            .await?)
+        Ok(write_entities(self.store(), move |conn| memories::delete_memory(conn, &id)).await?)
     }
 
     pub async fn delete_all_memories(&self) -> ApiResult<()> {
-        Ok(self
-            .store()
-            .write_blocking(|conn| memories::delete_all_memories(conn))
-            .await?)
+        Ok(write_entities(self.store(), |conn| memories::delete_all_memories(conn)).await?)
     }
 }

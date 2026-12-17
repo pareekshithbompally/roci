@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use roci_core::knowledge::{ENTITY_KINDS, MeetingKnowledge};
+use roci_core::knowledge::{ENTITY_KINDS, MAX_MEETING_ENTITIES, MeetingKnowledge};
 use roci_core::models::Catalog;
 use roci_core::models::llama_server::ModelOptions as ModelTuning;
 use roci_core::models::registry::profile::read_profile;
@@ -154,7 +154,9 @@ fn make_knowledge_schema() -> Field {
                         .describe("project: a named piece of work, product or deal, not a subject talked about."),
                 ),
             ]))
-            .describe("The people, organizations and projects this meeting was about, each once, at most 12."),
+            .describe(&format!(
+                "The people, organizations and projects this meeting was about, each once, at most {MAX_MEETING_ENTITIES}."
+            )),
         ),
         (
             "relations",

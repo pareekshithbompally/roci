@@ -32,8 +32,9 @@
 - **Upcoming.** Your calendar's week, with a reminder before each meeting.
 - **Apple Notes and Calendar.** Ask the chat to write or find a note, or to look up, add or change an event (you confirm every change). Each meeting can be kept as a note too, updated when the meeting changes and left alone once you edit it.
 - **Search.** ⌘K finds meetings, chats and dictations by keyword and by meaning, in the app's own database.
-- **A knowledge graph that builds up over time.** Each meeting adds the people, organizations, projects and topics it
-  discussed, and how they relate.
+- **People & Projects.** Each meeting adds the people, organizations and projects it discussed, and how they relate. Each
+  has a page with its open to-dos, meetings and what you asked Roci to remember, and they all show as a graph. Before a
+  meeting, its event shows what is open between you and the people in it.
 - **Tracks what AI costs.** Every call is logged with its tokens or audio minutes and priced from models.dev or from your
   own price. Usage shows cost by model, by use and over time.
 - **Works with coding agents.** They can connect to Roci's own MCP server to use its tools.

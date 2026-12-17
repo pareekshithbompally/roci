@@ -2,10 +2,10 @@
 
 use roci_core::{knowledge, memories};
 
-use super::convert_all;
+use super::{TodoWithReminder, convert_all};
 
 /// An entity as find lists it: what it is, and how many meetings discussed it.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct EntityHit {
     pub id: String,
     pub name: String,
@@ -24,12 +24,35 @@ impl From<knowledge::EntityHit> for EntityHit {
     }
 }
 
-/// Everything the graph holds about one entity.
+/// An entity found by name.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FoundEntity {
+    pub entity: EntityHit,
+    /// One of the main ones: in two or more meetings, or with an open to-do or a saved fact.
+    pub prominent: bool,
+}
+
+impl From<knowledge::FoundEntity> for FoundEntity {
+    fn from(found: knowledge::FoundEntity) -> Self {
+        Self {
+            entity: found.entity.into(),
+            prominent: found.prominent,
+        }
+    }
+}
+
+/// What is known about one entity: the newest of each, and how many there are in all (its meetings, on `entity`).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntityDetail {
     pub entity: EntityHit,
+    pub other_names: Vec<String>,
+    /// What the user approved; none while Memory is off.
     pub facts: Vec<String>,
+    pub fact_count: i64,
+    pub open_todos: Vec<TodoWithReminder>,
+    pub open_todo_count: i64,
     pub relations: Vec<EntityRelation>,
+    pub relation_count: i64,
     /// Newest first.
     pub meetings: Vec<MeetingRef>,
 }
@@ -38,9 +61,74 @@ impl From<knowledge::EntityDetail> for EntityDetail {
     fn from(detail: knowledge::EntityDetail) -> Self {
         Self {
             entity: detail.entity.into(),
+            other_names: detail.other_names,
             facts: detail.facts,
+            fact_count: detail.fact_count,
+            open_todos: convert_all(detail.open_todos),
+            open_todo_count: detail.open_todo_count,
             relations: convert_all(detail.relations),
+            relation_count: detail.relation_count,
             meetings: convert_all(detail.meetings),
+        }
+    }
+}
+
+/// Someone a coming meeting is with, and what is open between them and the user.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PersonBrief {
+    pub person: EntityHit,
+    pub their_todos: Vec<TodoWithReminder>,
+    /// The user's own, from meetings with them.
+    pub your_todos: Vec<TodoWithReminder>,
+    pub last_meeting: Option<MeetingRef>,
+    /// What the user approved; none while Memory is off.
+    pub facts: Vec<String>,
+}
+
+impl From<knowledge::PersonBrief> for PersonBrief {
+    fn from(brief: knowledge::PersonBrief) -> Self {
+        Self {
+            person: brief.person.into(),
+            their_todos: convert_all(brief.their_todos),
+            your_todos: convert_all(brief.your_todos),
+            last_meeting: brief.last_meeting.map(Into::into),
+            facts: brief.facts,
+        }
+    }
+}
+
+/// Another meeting that discussed the same people, organizations or projects.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SharedMeeting {
+    pub meeting: MeetingRef,
+    /// What both discussed, the rarest first.
+    pub names: Vec<String>,
+}
+
+impl From<knowledge::SharedMeeting> for SharedMeeting {
+    fn from(shared: knowledge::SharedMeeting) -> Self {
+        Self {
+            meeting: shared.meeting.into(),
+            names: shared.names,
+        }
+    }
+}
+
+/// What a meeting relates to.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MeetingRelations {
+    pub entities: Vec<EntityHit>,
+    pub shared: Vec<SharedMeeting>,
+    /// Close in meaning, sharing no names.
+    pub similar: Vec<MeetingRef>,
+}
+
+impl From<knowledge::MeetingRelations> for MeetingRelations {
+    fn from(relations: knowledge::MeetingRelations) -> Self {
+        Self {
+            entities: convert_all(relations.entities),
+            shared: convert_all(relations.shared),
+            similar: convert_all(relations.similar),
         }
     }
 }
@@ -49,21 +137,23 @@ impl From<knowledge::EntityDetail> for EntityDetail {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntityRelation {
     pub relation: String,
+    pub other_id: String,
     pub other: String,
     pub other_type: String,
     pub outgoing: bool,
     /// The meeting that stated it.
-    pub meeting_id: String,
+    pub meeting: MeetingRef,
 }
 
 impl From<knowledge::EntityRelation> for EntityRelation {
     fn from(relation: knowledge::EntityRelation) -> Self {
         Self {
             relation: relation.relation,
+            other_id: relation.other_id.0,
             other: relation.other,
             other_type: relation.other_type,
             outgoing: relation.outgoing,
-            meeting_id: relation.meeting_id.0,
+            meeting: relation.meeting.into(),
         }
     }
 }
@@ -110,8 +200,6 @@ pub struct GraphNode {
     pub kind: String,
     /// PageRank: how central it is.
     pub rank: f64,
-    /// Its Louvain community.
-    pub group: i64,
 }
 
 impl From<knowledge::GraphNode> for GraphNode {
@@ -121,7 +209,6 @@ impl From<knowledge::GraphNode> for GraphNode {
             label: node.label,
             kind: node.kind,
             rank: node.rank,
-            group: node.group,
         }
     }
 }

@@ -106,6 +106,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete, in a confirmation). A list row carries no action icons: its actions are its right-click menu, its keys and its details popover |
 | `ModelCard` | A model's card from its info button (`modelCard(isPresented:)`, the one approved popover): logo, name, repository, facts, its Hugging Face link, its actions |
+| `FlowLayout` | Chips in a line that wraps (a meeting's people and projects) |
+| `GraphCanvas` (`GraphLayout` places it) | Things and their links as a map in one Canvas (People & Projects): colours from `Palette.categories`, size by how central; a click lights what a point touches, a double-click opens it, drag moves, pinch zooms, a double-click on the ground shows it whole; names that would overlap wait for a zoom |
 | `WeekGrid`, `EventBlock` | Upcoming's days as Calendar draws them: week number, day headers (today's date in `today` red), an all-day strip when needed, hours with the now line, events in their calendar's colour side by side where they overlap; an event opens its `DetailsPopover` |
 | `DetailsPopover`, `detailsPopover(isPresented:)`, `InfoButton` | An item's details beside it, as Calendar and Reminders show them (approved 2026-12-10): title or full text, its own content (a player, a call row), facts as label–value rows (`FactRows`, a long value wraps), its actions in one line (`DetailsActions`: the first in words, the rest as symbols with tooltips, Delete last in red); the system popover's glass and motion, a sheet on iPhone. Opened by a row's ⓘ (fades in on hover or selection), Return or a double-click; it always pops out from the ⓘ, which a row is given as its `RowDetails`. Every list uses it; nothing expands inside a list |
 | `ItemAction` | One of an item's actions, symbol and words: the same in its context menu, its ⋯ menu and its details popover. Every item action uses it |
@@ -227,9 +229,11 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     |---|---|---|---|---|
     | To-dos | N open · N done | column rows in due sections | Show | ＋ New To-do (form) |
     | Upcoming | this week's range | time grid (week; day on iPhone) | Calendars | none |
+    | People & Projects | N main · N in all | tabs: column rows in Main and Others, or the graph; drills in | Show | none |
     | Knowledge | N files | column rows in day groups; drills in | Show | ＋ Add files (picker) |
     | Gallery | N items | grid in day groups | Kind | none |
     | Dictations | N dictations | column rows in day groups; open in place | none | none |
+    | Person, organization, project (item) | kind · N meetings · other names | sections in the page column; ⋯ menu | none | none |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
     | Meeting (item) | date · length | tabs, all in the page column, notices over them; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
   - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,

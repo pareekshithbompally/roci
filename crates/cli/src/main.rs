@@ -209,7 +209,6 @@ async fn run_chat(
             | ChatEvent::ModelLoad { .. }
             | ChatEvent::ToolCallPreparing { .. }
             | ChatEvent::ToolCallPrepared { .. }
-            | ChatEvent::Proposed { .. }
             | ChatEvent::ApprovalNeeded { .. }
             | ChatEvent::ApprovalWithdrawn { .. } => {}
             ChatEvent::ToolCall { call } => match call.output {

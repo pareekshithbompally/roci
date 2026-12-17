@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::knowledge::graph::{ABOUT, link_nodes, query_ids, query_rows, run_cypher};
-use crate::knowledge::{EntityId, EntityRef, check_text, delete_orphans, resolve_entity};
+use crate::knowledge::{EntityId, EntityRef, check_text, delete_orphans, is_self, resolve_entity};
 use crate::settings::personalization::read_personalization;
 use crate::settings::values::read_setting_values;
 use crate::{Error, Result, define_id};
@@ -20,7 +20,7 @@ define_id!(
 );
 
 /// Longest memory, in characters: one fact, not a document.
-const MAX_CHARS: usize = 500;
+pub const MAX_MEMORY_CHARS: usize = 500;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -98,7 +98,7 @@ pub fn get_memory_graph(conn: &Connection) -> Result<MemoryGraph> {
 
 /// Saves a memory (and its entity) in one transaction; returns it as saved.
 pub fn save_memory(conn: &Connection, input: &MemoryInput, now: i64) -> Result<MemoryRow> {
-    let text = check_text(&input.text, MAX_CHARS, "memory")?;
+    let text = check_text(&input.text, MAX_MEMORY_CHARS, "memory")?;
     if input.source != "you" && input.source != "chat" {
         return Err(Error::InvalidInput("A memory comes from 'you' or 'chat'".into()));
     }
@@ -113,6 +113,7 @@ pub fn save_memory(conn: &Connection, input: &MemoryInput, now: i64) -> Result<M
     let entity = input
         .about
         .as_ref()
+        .filter(|about| !is_self(about))
         .map(|about| resolve_entity(&tx, about, now))
         .transpose()?;
     let fact = json!({ "id": id, "text": text, "source": input.source, "pinned": input.pinned, "now": now });
@@ -226,6 +227,13 @@ mod tests {
     }
 
     #[test]
+    fn a_memory_about_you_is_about_the_user() {
+        let conn = open_test_db();
+        let saved = save_memory(&conn, &input("Prefers Slack", Some(("You", "person"))), 1).unwrap();
+        assert!(saved.entity_id.is_none());
+    }
+
+    #[test]
     fn an_entity_goes_with_its_last_memory() {
         let conn = open_test_db();
         let m = save_memory(&conn, &input("Works at Acme", Some(("Priya", "person"))), 1).unwrap();
@@ -237,7 +245,7 @@ mod tests {
     fn refuses_empty_long_unknown_sources_and_types() {
         let conn = open_test_db();
         assert!(save_memory(&conn, &input("   ", None), 1).is_err());
-        assert!(save_memory(&conn, &input(&"x".repeat(MAX_CHARS + 1), None), 1).is_err());
+        assert!(save_memory(&conn, &input(&"x".repeat(MAX_MEMORY_CHARS + 1), None), 1).is_err());
         assert!(
             save_memory(
                 &conn,

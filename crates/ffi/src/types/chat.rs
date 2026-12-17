@@ -4,6 +4,9 @@ use std::collections::HashMap;
 
 use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
+use roci_ai::tools as ai_tools;
+use roci_ai::tools::suggest_memory::MemoryAction;
+use roci_ai::tools::suggest_todo::TodoAction;
 use roci_core::events as core_events;
 
 use super::{ChatMessageView, EventDraft, McpApprovalRequest, SettingKey, ToolActivity, ToolCallPart, convert_all};
@@ -96,6 +99,10 @@ impl From<ReasoningEffort> for ai_providers::ReasoningEffort {
 
 /// One event of a reply, in order.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a UniFFI enum's fields cross by value; one event at a time is passed"
+)]
 pub enum ChatEvent {
     TextDelta {
         text: String,
@@ -124,10 +131,6 @@ pub enum ChatEvent {
     /// The tool call `key` is fully written.
     ToolCallPrepared {
         key: String,
-    },
-    /// A chat tool proposed a write: its card, answered with `Backend.answer_approval`.
-    Proposed {
-        request: ApprovalRequest,
     },
     /// An MCP tool asks to run: answer with `Backend.answer_mcp_approval`; unanswered, it is denied after the limit.
     ApprovalNeeded {
@@ -174,9 +177,6 @@ impl From<roci_api::ChatEvent> for ChatEvent {
                 activity: activity.into(),
             },
             Api::ToolCallPrepared { key } => Self::ToolCallPrepared { key },
-            Api::Proposed { request } => Self::Proposed {
-                request: request.into(),
-            },
             Api::ApprovalNeeded { request } => Self::ApprovalNeeded {
                 request: request.into(),
             },
@@ -266,41 +266,12 @@ impl From<ai_agent::TokenUsage> for TokenUsage {
     }
 }
 
-/// A write a chat tool proposed, waiting for the user (`Backend.answer_approval`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ApprovalRequest {
-    pub approval_id: String,
-    /// The chat it was proposed in.
-    pub session_id: Option<String>,
-    pub proposal: ProposalView,
-}
-
-impl From<roci_api::ApprovalRequest> for ApprovalRequest {
-    fn from(request: roci_api::ApprovalRequest) -> Self {
-        Self {
-            approval_id: request.approval_id,
-            session_id: request.session_id,
-            proposal: request.proposal.into(),
-        }
-    }
-}
-
 /// What a proposal writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ProposalKind {
     Todo,
     Memory,
     Event,
-}
-
-impl From<roci_api::ProposalKind> for ProposalKind {
-    fn from(kind: roci_api::ProposalKind) -> Self {
-        match kind {
-            roci_api::ProposalKind::Todo => Self::Todo,
-            roci_api::ProposalKind::Memory => Self::Memory,
-            roci_api::ProposalKind::Event => Self::Event,
-        }
-    }
 }
 
 /// What a proposal does to it: delete is a to-do's, forget a memory's.
@@ -312,22 +283,31 @@ pub enum ProposalAction {
     Forget,
 }
 
-impl From<roci_api::ProposalAction> for ProposalAction {
-    fn from(action: roci_api::ProposalAction) -> Self {
-        match action {
-            roci_api::ProposalAction::Create => Self::Create,
-            roci_api::ProposalAction::Update => Self::Update,
-            roci_api::ProposalAction::Delete => Self::Delete,
-            roci_api::ProposalAction::Forget => Self::Forget,
+/// What became of a proposed write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Decision {
+    /// Waiting for the user (`Backend.answer_proposal`).
+    Proposed,
+    Committed,
+    Declined,
+}
+
+impl From<ai_tools::Decision> for Decision {
+    fn from(decision: ai_tools::Decision) -> Self {
+        match decision {
+            ai_tools::Decision::Proposed => Self::Proposed,
+            ai_tools::Decision::Committed => Self::Committed,
+            ai_tools::Decision::Declined => Self::Declined,
         }
     }
 }
 
-/// What a write proposes, flat for its card.
+/// A write a chat tool proposed and what became of it, flat for its card.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ProposalView {
+pub struct ProposedWrite {
     pub kind: ProposalKind,
     pub action: ProposalAction,
+    pub decision: Decision,
     pub text: String,
     pub original_text: Option<String>,
     pub due_date: Option<String>,
@@ -344,21 +324,75 @@ pub struct ProposalView {
     pub event: Option<EventDraft>,
 }
 
-impl From<roci_api::ProposalView> for ProposalView {
-    fn from(proposal: roci_api::ProposalView) -> Self {
+impl ProposedWrite {
+    /// What every kind has; the rest is empty.
+    fn new(kind: ProposalKind, action: ProposalAction, decision: Decision, text: String) -> Self {
         Self {
-            kind: proposal.kind.into(),
-            action: proposal.action.into(),
-            text: proposal.text,
-            original_text: proposal.original_text,
-            due_date: proposal.due_date,
-            reminder_at: proposal.reminder_at,
-            owner: proposal.owner,
-            done: proposal.done,
-            meeting_title: proposal.meeting_title,
-            about_name: proposal.about_name,
-            about_kind: proposal.about_kind,
-            event: proposal.event.map(Into::into),
+            kind,
+            action,
+            decision,
+            text,
+            original_text: None,
+            due_date: None,
+            reminder_at: None,
+            owner: None,
+            done: None,
+            meeting_title: None,
+            about_name: None,
+            about_kind: None,
+            event: None,
+        }
+    }
+}
+
+impl From<ai_tools::ProposedWrite> for ProposedWrite {
+    fn from(write: ai_tools::ProposedWrite) -> Self {
+        let decision = write.decision.into();
+        match write.proposal {
+            ai_tools::Proposal::Todo(change) => {
+                let action = match change.action {
+                    TodoAction::Create => ProposalAction::Create,
+                    TodoAction::Update => ProposalAction::Update,
+                    TodoAction::Delete => ProposalAction::Delete,
+                };
+                Self {
+                    original_text: change.original_text,
+                    due_date: change.due_date,
+                    reminder_at: change
+                        .reminder_date_time
+                        .as_deref()
+                        .and_then(ai_tools::parse_local_date_time)
+                        .and_then(ai_tools::local_ms),
+                    owner: change.owner,
+                    done: change.done,
+                    meeting_title: change.meeting_title,
+                    ..Self::new(ProposalKind::Todo, action, decision, change.text)
+                }
+            }
+            ai_tools::Proposal::Memory(change) => {
+                let action = match change.action {
+                    MemoryAction::Create => ProposalAction::Create,
+                    MemoryAction::Update => ProposalAction::Update,
+                    MemoryAction::Forget => ProposalAction::Forget,
+                };
+                let (about_name, about_kind) = change.about.unzip();
+                Self {
+                    original_text: change.original_text,
+                    about_name,
+                    about_kind,
+                    ..Self::new(ProposalKind::Memory, action, decision, change.text)
+                }
+            }
+            ai_tools::Proposal::Event(draft) => {
+                let action = match draft.original {
+                    Some(_) => ProposalAction::Update,
+                    None => ProposalAction::Create,
+                };
+                Self {
+                    event: Some(draft.clone().into()),
+                    ..Self::new(ProposalKind::Event, action, decision, draft.title)
+                }
+            }
         }
     }
 }
@@ -435,6 +469,8 @@ pub enum Event {
     TodosChanged {
         todo_ids: Vec<String>,
     },
+    /// People, organizations, projects or the memories about them changed other than with a meeting; read them again.
+    EntitiesChanged,
 
     // sessions
     ChatSaved {
@@ -639,6 +675,7 @@ impl From<core_events::Event> for Event {
             Core::MeetingDeleted { meeting_id } => Self::MeetingDeleted { meeting_id },
             Core::CallDetected { app_name, bundle_id } => Self::CallDetected { app_name, bundle_id },
             Core::TodosChanged { todo_ids } => Self::TodosChanged { todo_ids },
+            Core::EntitiesChanged => Self::EntitiesChanged,
             Core::ChatSaved { session_id } => Self::ChatSaved { session_id },
             Core::ChatDeleted { session_id } => Self::ChatDeleted { session_id },
             Core::DictationSaved { id } => Self::DictationSaved { id },

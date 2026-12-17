@@ -27,6 +27,8 @@ pub enum Event {
     CallDetected { app_name: String, bundle_id: String },
     /// To-dos were added, changed or deleted (any source: the app, a summary, chat, Reminders); read them again.
     TodosChanged { todo_ids: Vec<String> },
+    /// People, organizations, projects or what is remembered about them changed other than with a meeting; read them again.
+    EntitiesChanged,
 
     // sessions
     /// A chat's messages were saved.

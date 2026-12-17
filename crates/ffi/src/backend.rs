@@ -115,16 +115,18 @@ impl Backend {
         Arc::new(EventStream::new(self.inner.subscribe_events()))
     }
 
-    // ── Approvals ──
+    // ── Proposals ──
 
-    /// The user approved or declined a proposed write, with the text they edited on the card, if they did.
-    pub async fn answer_approval(
+    /// The user's answer to what call `call_id` of reply `message_id` proposed, with any text they edited; returns it as it now is.
+    pub async fn answer_proposal(
         &self,
-        approval_id: String,
+        message_id: String,
+        call_id: String,
         approved: bool,
         edited_text: Option<String>,
-    ) -> Result<(), ApiError> {
-        Ok(self.inner.answer_approval(approval_id, approved, edited_text).await?)
+    ) -> Result<ProposedWrite, ApiError> {
+        let answer = self.inner.answer_proposal(message_id, call_id, approved, edited_text);
+        Ok(answer.await?.into())
     }
 
     // ── Chat ──
@@ -147,14 +149,49 @@ impl Backend {
 
     // ── Knowledge ──
 
-    /// Entities whose name matches `query`.
-    pub async fn find_entities(&self, query: String, limit: i64) -> Result<Vec<EntityHit>, ApiError> {
-        Ok(convert_all(self.inner.find_entities(query, limit).await?))
+    /// Entities (of `kind`, when given) one of whose names matches `query`.
+    pub async fn find_entities(
+        &self,
+        query: String,
+        kind: Option<String>,
+        limit: i64,
+    ) -> Result<Vec<FoundEntity>, ApiError> {
+        Ok(convert_all(self.inner.find_entities(query, kind, limit).await?))
     }
 
-    /// One entity with its facts, relations and meetings; nil when it is gone.
+    /// Everything known about one entity; nil when it is gone.
     pub async fn get_entity(&self, id: String) -> Result<Option<EntityDetail>, ApiError> {
         Ok(self.inner.get_entity(id).await?.map(Into::into))
+    }
+
+    /// The known people `event` is with, and what is open between them and the user.
+    pub async fn prepare_meeting(&self, event: CalendarEvent) -> Result<Vec<PersonBrief>, ApiError> {
+        Ok(convert_all(self.inner.prepare_meeting(event.into()).await?))
+    }
+
+    /// What a meeting discussed, and the meetings that relate to it.
+    pub async fn get_meeting_relations(&self, meeting_id: String) -> Result<MeetingRelations, ApiError> {
+        Ok(self.inner.get_meeting_relations(meeting_id).await?.into())
+    }
+
+    /// Makes `other` the same entity as `keep`; it can't be undone.
+    pub async fn merge_entities(&self, keep: String, other: String) -> Result<(), ApiError> {
+        Ok(self.inner.merge_entities(keep, other).await?)
+    }
+
+    /// The person the user said they are; nil until they say.
+    pub async fn get_self(&self) -> Result<Option<EntityHit>, ApiError> {
+        Ok(self.inner.get_self().await?.map(Into::into))
+    }
+
+    /// Whose an open to-do is; nil when no one known goes by its owner's name.
+    pub async fn get_todo_owner(&self, id: String) -> Result<Option<EntityHit>, ApiError> {
+        Ok(self.inner.get_todo_owner(id).await?.map(Into::into))
+    }
+
+    /// Says which person the user is.
+    pub async fn set_self(&self, person: String) -> Result<(), ApiError> {
+        Ok(self.inner.set_self(person).await?)
     }
 
     /// The graph around `focus` (an entity id), or the whole graph's top `limit` nodes.
@@ -953,7 +990,7 @@ impl Backend {
             .into())
     }
 
-    /// A chat's header (its row, its model, its waiting proposals), without its messages.
+    /// A chat's header (its row, its model), without its messages.
     pub async fn get_chat(&self, id: String) -> Result<ChatThread, ApiError> {
         Ok(self.inner.get_chat(id).await?.into())
     }

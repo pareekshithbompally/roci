@@ -78,8 +78,9 @@ its result, as the saved part), `SourcesFound`, and `ModelLoad` (a local model's
 device and stays silent for 60 s fails the reply (`provider_silent`; paused while a tool runs). The saved reply keeps its
 speed (`tokensPerSecond`: output tokens over the time the model spent streaming).
 
-Chat writes are proposed on a card (`ApiEvent::ApprovalRequested`; `answer_approval` commits or drops them). MCP tool
-calls wait for `answer_mcp_approval`. Over the app's own MCP server, writes commit at once (the agent asked the user).
+A write a chat tool proposes is kept in its call's result (`ToolResultMeta.proposed`) with the user's decision: its card
+in the reply and the model's history both read it there, and `answer_proposal` changes it there. MCP tool calls wait for
+`answer_mcp_approval`. Over the app's own MCP server, writes commit at once (the agent asked the user).
 
 ## A meeting
 
@@ -91,7 +92,7 @@ Each step is recorded so an interrupted meeting resumes.
 ## Events
 
 Core sends `Event`s on one broadcast channel; `api` passes them to the app as `ApiEvent::Core` beside its own
-(`ApprovalRequested`, `McpApprovalRequested`, `CalendarChanged`). A subscriber that falls more than 1,024 events behind
+(`McpApprovalRequested`, `CalendarChanged`). A subscriber that falls more than 1,024 events behind
 gets `ApiEvent::Lagged { missed }` and reads what it shows again.
 
 The indexer is such a subscriber. When its receiver lags (`RecvError::Lagged`), it runs a reconcile pass at once:

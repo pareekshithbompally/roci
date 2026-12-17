@@ -102,7 +102,7 @@ pub fn strip_non_speech(text: &str) -> String {
             }
         }
     }
-    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+    crate::collapse_spaces(&kept)
 }
 
 #[cfg(test)]

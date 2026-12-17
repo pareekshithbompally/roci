@@ -51,6 +51,24 @@ pub struct TodoChange {
     pub meeting_title: Option<String>,
 }
 
+/// A to-do change in one line, as the model reads it.
+pub(super) fn describe_todo_change(change: &TodoChange) -> String {
+    let verb = match (change.action, change.done) {
+        (TodoAction::Create, _) => "create",
+        (TodoAction::Delete, _) => return format!("delete to-do \"{}\"", change.text),
+        (TodoAction::Update, Some(true)) => "mark done",
+        (TodoAction::Update, Some(false)) => "reopen",
+        (TodoAction::Update, None) => "update",
+    };
+    let was = change.original_text.as_ref().unwrap_or(&change.text);
+    let reworded = if *was == change.text {
+        String::new()
+    } else {
+        format!(" to \"{}\"", change.text)
+    };
+    format!("{verb} to-do \"{was}\"{reworded}{}", format_change_details(change))
+}
+
 /// ` — due 2026-11-20, reminder 2026-11-19T09:00, owner Sam, in "Standup"` for the proposal's one-line summary.
 pub fn format_change_details(change: &TodoChange) -> String {
     let mut details = Vec::new();
@@ -290,7 +308,7 @@ impl SuggestTodoTool {
             action: TodoAction::Create,
             todo_id: None,
             original_text: None,
-            text: task.clone(),
+            text: task,
             due_date: input.due_date,
             reminder_date_time: input.reminder_at,
             owner: input.owner,
@@ -298,8 +316,7 @@ impl SuggestTodoTool {
             meeting_id: meeting.as_ref().map(|(id, _)| id.clone()),
             meeting_title: meeting.map(|(_, title)| title),
         };
-        let summary = format!("create to-do \"{task}\"{}", format_change_details(&change));
-        submit_proposal(Proposal::Todo(change), context, &summary).await
+        submit_proposal(Proposal::Todo(change), context).await
     }
 
     async fn update_todo(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
@@ -331,13 +348,7 @@ impl SuggestTodoTool {
             meeting_id: todo.meeting_id.as_ref().map(|m| m.0.clone()),
             meeting_title: todo.meeting_title.clone(),
         };
-        let verb = match input.done {
-            Some(true) => "mark done",
-            Some(false) => "reopen",
-            None => "update",
-        };
-        let summary = format!("{verb} to-do \"{}\"{}", todo.text, format_change_details(&change));
-        submit_proposal(Proposal::Todo(change), context, &summary).await
+        submit_proposal(Proposal::Todo(change), context).await
     }
 
     async fn delete_todo(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
@@ -357,8 +368,7 @@ impl SuggestTodoTool {
             meeting_id: todo.meeting_id.as_ref().map(|m| m.0.clone()),
             meeting_title: todo.meeting_title.clone(),
         };
-        let summary = format!("delete to-do \"{}\"", todo.text);
-        submit_proposal(Proposal::Todo(change), context, &summary).await
+        submit_proposal(Proposal::Todo(change), context).await
     }
 }
 
@@ -385,7 +395,7 @@ mod tests {
         .await;
         assert_eq!(
             out.content,
-            "Proposed: create to-do \"Send the deck\" — due 2026-11-20, in \"Standup\".\nThe user confirms it on the card below the chat; it is not saved until they do."
+            "Proposed: create to-do \"Send the deck\" — due 2026-11-20, in \"Standup\".\nThe user decides on its card in the chat; it is not saved until they do."
         );
         let asked = approval.asked.lock();
         let Proposal::Todo(change) = &asked[0] else {

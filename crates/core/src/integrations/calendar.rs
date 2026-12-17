@@ -99,6 +99,25 @@ pub struct Attendee {
     pub is_current_user: Option<bool>,
 }
 
+/// How a person invited is shown: their name, else their address; None when both are blank.
+pub fn pick_label<'a>(name: Option<&'a str>, email: Option<&'a str>) -> Option<&'a str> {
+    [name, email]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|text| !text.is_empty())
+}
+
+impl Attendee {
+    pub fn label(&self) -> Option<&str> {
+        pick_label(self.name.as_deref(), self.email.as_deref())
+    }
+
+    pub fn is_declined(&self) -> bool {
+        self.status == "declined"
+    }
+}
+
 /// One occurrence of an event (a recurring event's share its id): `id@start`, as reminders and recordings key it.
 pub fn occurrence_key(event_id: &str, start_at: i64) -> String {
     format!("{event_id}@{start_at}")
@@ -154,15 +173,9 @@ pub fn list_invitees(event: &CalendarEvent) -> (Vec<String>, u32) {
     let people: Vec<String> = event
         .attendees
         .iter()
-        .filter(|attendee| attendee.status != "declined")
-        .filter_map(|attendee| {
-            [attendee.name.as_deref(), attendee.email.as_deref()]
-                .into_iter()
-                .flatten()
-                .map(str::trim)
-                .find(|text| !text.is_empty())
-                .map(str::to_string)
-        })
+        .filter(|attendee| !attendee.is_declined())
+        .filter_map(Attendee::label)
+        .map(str::to_string)
         .collect();
     let more = people.len().saturating_sub(INVITEES_SHOWN);
     (

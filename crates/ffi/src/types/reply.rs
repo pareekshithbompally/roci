@@ -5,10 +5,10 @@
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::show as ai_show;
 
-use super::{ApprovalRequest, CalendarEvent, ModelRef, TokenUsage, WebSource, convert_all};
+use super::{CalendarEvent, EntityHit, ModelRef, ProposedWrite, TokenUsage, WebSource, convert_all};
 use crate::ApiError;
 
-/// A chat's header: its row, the model it keeps and its waiting proposals (its messages: `get_chat_messages`).
+/// A chat's header: its row and the model it keeps (its messages: `get_chat_messages`).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ChatThread {
     pub id: String,
@@ -17,8 +17,6 @@ pub struct ChatThread {
     pub last_message_at: i64,
     /// The model the chat keeps; None until a reply has gone through.
     pub model: Option<ModelRef>,
-    /// The cards its replies proposed that still wait for an answer.
-    pub proposals: Vec<ApprovalRequest>,
 }
 
 impl From<roci_api::ChatThread> for ChatThread {
@@ -29,7 +27,6 @@ impl From<roci_api::ChatThread> for ChatThread {
             meeting_id: chat.meeting_id,
             last_message_at: chat.last_message_at,
             model: chat.model.map(Into::into),
-            proposals: convert_all(chat.proposals),
         }
     }
 }
@@ -83,7 +80,7 @@ pub struct ChatMessageView {
     pub sources: Vec<ReplySource>,
 }
 
-/// A source a reply drew on: a meeting, a document, an earlier chat, an Apple note or a web page.
+/// A source a reply drew on: a meeting, a person, organization or project, a document, an earlier chat, an Apple note or a web page.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum ReplySource {
     Meeting {
@@ -92,6 +89,9 @@ pub enum ReplySource {
         /// When it happened (Unix ms).
         at: i64,
         excerpt: String,
+    },
+    Entity {
+        entity: EntityHit,
     },
     Document {
         path: String,
@@ -120,6 +120,7 @@ impl From<roci_api::chat_parts::ReplySource> for ReplySource {
         use roci_api::chat_parts::ReplySource as Api;
         match source {
             Api::Meeting { id, title, at, excerpt } => Self::Meeting { id, title, at, excerpt },
+            Api::Entity { entity } => Self::Entity { entity: entity.into() },
             Api::Document {
                 path,
                 name,
@@ -320,6 +321,8 @@ pub struct ToolResultMeta {
     pub view: Option<ResultView>,
     /// What it did in an Apple app, shown as a card.
     pub apple: Option<AppleResult>,
+    /// The write it proposed, shown as a card.
+    pub proposed: Option<ProposedWrite>,
     pub meetings: Vec<FoundMeeting>,
     pub revealed_tools: Vec<String>,
     /// The call never ran: refused as a repeat or past the turn's call limit.
@@ -337,6 +340,7 @@ impl From<ai_tools::ToolResultMeta> for ToolResultMeta {
             media: convert_all(meta.media),
             view: meta.view.map(Into::into),
             apple: meta.apple.and_then(AppleResult::new),
+            proposed: meta.proposed.map(|write| (*write).into()),
             meetings: convert_all(meta.meetings),
             revealed_tools: meta.revealed_tools,
             skipped: meta.skipped,

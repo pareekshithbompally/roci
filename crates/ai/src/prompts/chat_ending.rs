@@ -37,6 +37,12 @@ const SUGGESTION_RULES: &str = r#"Each "- " line is a short follow-up the user m
 - Different from each other and new: not a rewording of the question or something you already covered.
 - Each under 12 words, in the language the user writes in."#;
 
+/// The block `follow_ups` came in, put back in an earlier reply: a model that sees its answers without one stops writing it.
+pub fn write_follow_ups(follow_ups: &[&str]) -> String {
+    let lines: Vec<String> = follow_ups.iter().map(|text| format!("- {text}")).collect();
+    format!("{ENDING_OPEN}\n{}\n{ENDING_CLOSE}", lines.join("\n"))
+}
+
 /// The system prompt's section on the block; None when a reply ends with nothing.
 pub fn make_chat_ending(want: ChatEnding, personalization: &PromptPersonalization) -> Option<String> {
     let when = match (want.title, want.suggestions) {

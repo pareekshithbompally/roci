@@ -142,7 +142,7 @@ impl Backend {
         let takes_tools = next.takes_tools();
         let choices = read_tool_choices(settings);
 
-        let builtins = build_builtin_registry(&self.tool_data(false))?;
+        let builtins = build_builtin_registry(&self.tool_data())?;
         let meetings = BuiltInTool {
             on: choices.meetings,
             available: takes_tools,

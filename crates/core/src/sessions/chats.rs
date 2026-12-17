@@ -155,6 +155,22 @@ pub fn get_chat_messages(
     Ok(ChatMessagePage { messages, has_older })
 }
 
+/// One message, by its id.
+pub fn get_chat_message(conn: &Connection, id: &str) -> Result<ChatMessageRow> {
+    conn.query_row(
+        &format!("SELECT {MESSAGE_COLUMNS} FROM chat_messages WHERE id = ?1"),
+        [id],
+        read_message_row,
+    )
+    .map_err(|_| Error::NotFound("Chat message not found".into()))
+}
+
+/// Replaces a message's parts and metadata; its words and place stay.
+pub fn update_message_data(conn: &Connection, id: &str, data: &str) -> Result<()> {
+    conn.execute("UPDATE chat_messages SET data = ?2 WHERE id = ?1", [id, data])?;
+    Ok(())
+}
+
 /// The first of a chat's replies, in order, that `pick` takes something from; replies after it are not read.
 pub fn find_chat_reply<T>(
     conn: &Connection,

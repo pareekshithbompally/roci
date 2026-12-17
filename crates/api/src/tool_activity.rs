@@ -91,7 +91,10 @@ pub(crate) fn read_activity(
                     .map(|c| c.chat_title.clone()),
             )
         } else if input.get("entity_id").is_some() {
-            ("read.entity", None)
+            (
+                "read.entity",
+                meta.and_then(|m| m.entity_citations.first()).map(|e| e.name.clone()),
+            )
         } else if input.get("document_id").is_some() {
             (
                 "read.document",

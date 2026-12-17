@@ -4,9 +4,9 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::graph::{query_ids, query_rows};
+use super::graph::{query_ids, query_rows, run_cypher};
 use super::{EntityId, EntityRef, MAX_NAME_CHARS, PERSON, check_text, find_label};
-use crate::{Error, Result, new_id};
+use crate::{Error, Result, collapse_spaces, new_id};
 
 /// What a summary calls the user: never an entity of its own, only another name of the person the user said they are.
 pub(super) const SELF_NAME: &str = "you";
@@ -20,7 +20,7 @@ pub(super) struct NamedId {
 
 /// A name as every lookup compares it: single spaces, lower case.
 pub(crate) fn normalize_name(name: &str) -> String {
-    name.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    collapse_spaces(name).to_lowercase()
 }
 
 /// The entity of `kind` that also goes by `name`.
@@ -47,6 +47,21 @@ pub(super) fn find_entity(conn: &Connection, kind: &str, name: &str) -> Result<O
     Ok(found.into_iter().next().map(EntityId))
 }
 
+/// The entity `id` is now: itself, or the one it was merged into (a saved reply still cites the id it had).
+pub(super) fn find_current_id(conn: &Connection, id: &EntityId) -> Result<EntityId> {
+    let merged = conn
+        .query_row("SELECT entity_id FROM merged_entities WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(merged.unwrap_or_else(|| id.clone()))
+}
+
+/// Whether this names the user, whom a memory is about when it names no one.
+pub(crate) fn is_self(entity: &EntityRef) -> bool {
+    entity.entity_type == PERSON && normalize_name(&entity.name) == SELF_NAME
+}
+
 /// The person the user said they are.
 pub(super) fn find_self(conn: &Connection) -> Result<Option<EntityId>> {
     find_by_other_name(conn, PERSON, SELF_NAME)
@@ -60,11 +75,11 @@ pub(super) fn find_ids_by_other_name(conn: &Connection, query: &str) -> Result<V
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// The other names an entity goes by.
+/// The other names an entity goes by, as they are matched (that it is the user is no name).
 pub(super) fn list_other_names(conn: &Connection, id: &EntityId) -> Result<Vec<String>> {
     Ok(conn
-        .prepare("SELECT name_key FROM entity_names WHERE entity_id = ?1 ORDER BY name_key")?
-        .query_map([id], |row| row.get(0))?
+        .prepare("SELECT name_key FROM entity_names WHERE entity_id = ?1 AND name_key <> ?2 ORDER BY name_key")?
+        .query_map([id.as_str(), SELF_NAME], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
@@ -107,13 +122,23 @@ pub fn set_self(conn: &Connection, person: &EntityId) -> Result<()> {
     add_other_name(conn, PERSON, SELF_NAME, person)
 }
 
+/// Notes that an entity came up at `now`, so lists put it among the recent.
+pub(super) fn mark_seen(conn: &Connection, id: EntityId, now: i64) -> Result<EntityId> {
+    run_cypher(
+        conn,
+        "MATCH (e {id: $id}) SET e.updated_at = $now",
+        json!({ "id": id, "now": now }),
+    )?;
+    Ok(id)
+}
+
 /// The entity this name means, by its other names, then its own; created when new.
 pub(crate) fn resolve_entity(conn: &Connection, entity: &EntityRef, now: i64) -> Result<EntityId> {
     let name = check_text(&entity.name, MAX_NAME_CHARS, "name")?;
     let kind = entity.entity_type.as_str();
     let label = find_label(kind)?;
     if let Some(id) = find_by_other_name(conn, kind, &name)? {
-        return Ok(id);
+        return mark_seen(conn, id, now);
     }
     let key = normalize_name(&name);
     if key == SELF_NAME {
@@ -137,7 +162,8 @@ pub(crate) fn resolve_entity(conn: &Connection, entity: &EntityRef, now: i64) ->
 
 /// The one full name among `names` (normalized) that the first name `first` stands for; none when several do.
 pub(super) fn find_full_name<'a>(first: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    let mut full = names.filter(|name| name.split_once(' ').is_some_and(|(given, _)| given == first));
+    let mut full =
+        names.filter(|name| first != SELF_NAME && name.split_once(' ').is_some_and(|(given, _)| given == first));
     let found = full.next()?;
     full.all(|other| other == found).then_some(found)
 }
