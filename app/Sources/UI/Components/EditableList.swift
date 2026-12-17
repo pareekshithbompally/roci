@@ -54,26 +54,31 @@ where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.Table
 
     public var body: some View {
         SettingsSection(title, footer: footer) {
-            SettingsTable(
-                count: shown.count, maxRows: maxRows, searchPrompt: items.isEmpty ? nil : searchPrompt, query: $query,
-                note: items.isEmpty ? nil : String(localized: "No matches")
-            ) {
-                Table(shown, selection: $selection) { columns }
-                    .contextMenu(forSelectionType: Item.ID.self) { _ in
-                    } primaryAction: { ids in
-                        if let onOpen, let item = shown.first(where: { ids.contains($0.id) }) { onOpen(item) }
-                    }
-                    .onDeleteCommand(perform: removeSelected)
+            VStack(spacing: 0) {
+                SettingsTable(
+                    count: shown.count, maxRows: maxRows, searchPrompt: items.isEmpty ? nil : searchPrompt,
+                    query: $query,
+                    note: items.isEmpty ? nil : String(localized: "No matches")
+                ) {
+                    Table(shown, selection: $selection) { columns }
+                        .contextMenu(forSelectionType: Item.ID.self) { _ in
+                        } primaryAction: { ids in
+                            if let onOpen, let item = shown.first(where: { ids.contains($0.id) }) { onOpen(item) }
+                        }
+                        .onDeleteCommand(perform: removeSelected)
+                }
+                // Under the rows; an empty table ends at its headers' own line.
+                if !items.isEmpty { Divider().overlay(Palette.hairline) }
+                HStack(spacing: Spacing.hairline) {
+                    IconButton("plus", help: addHelp, action: onAdd)
+                    Divider().frame(height: IconSize.small)
+                    IconButton("minus", help: removeHelp, action: removeSelected)
+                        .disabled(selected == nil)
+                    Spacer()
+                }
+                .padding(.horizontal, Spacing.small)
+                .padding(.vertical, Spacing.xSmall)
             }
-            HStack(spacing: Spacing.hairline) {
-                IconButton("plus", help: addHelp, action: onAdd)
-                Divider().frame(height: IconSize.small)
-                IconButton("minus", help: removeHelp, action: removeSelected)
-                    .disabled(selected == nil)
-                Spacer()
-            }
-            .padding(.horizontal, Spacing.small)
-            .padding(.vertical, Spacing.xSmall)
         }
     }
 

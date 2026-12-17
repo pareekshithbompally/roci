@@ -32,23 +32,26 @@ public struct SettingsTable<Rows: View>: View {
         return Layout.tableHeader + 2 * Layout.tableInset + rowHeight * CGFloat(min(count, maxRows))
     }
 
+    // One row of its card: the table draws its own lines, so the card adds none beside them.
     public var body: some View {
-        if let searchPrompt {
-            TextField(searchPrompt, text: $query)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, Spacing.medium)
-                .padding(.vertical, Spacing.small)
-        }
-        table
-            .tableStyle(.inset(alternatesRowBackgrounds: false))
-            .scrollContentBackground(.hidden)
-            .scrollDisabled(count <= maxRows)
-            .frame(height: height)
-        if count == 0, let note {
-            Text(note)
-                .font(Typography.callout)
-                .foregroundStyle(Palette.secondaryText)
-                .frame(maxWidth: .infinity, minHeight: Control.settingsRow)
+        VStack(spacing: 0) {
+            if let searchPrompt {
+                TextField(searchPrompt, text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, Spacing.medium)
+                    .padding(.vertical, Spacing.small)
+            }
+            table
+                .tableStyle(.inset(alternatesRowBackgrounds: false))
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(count <= maxRows)
+                .frame(height: height)
+            if count == 0, let note {
+                Text(note)
+                    .font(Typography.callout)
+                    .foregroundStyle(Palette.secondaryText)
+                    .frame(maxWidth: .infinity, minHeight: Control.settingsRow)
+            }
         }
     }
 }

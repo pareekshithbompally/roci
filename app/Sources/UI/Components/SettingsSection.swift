@@ -34,7 +34,8 @@ public struct SettingsSection<Content: View>: View {
                             row
                         }
                     }
-                    .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
+                    .background(Palette.raised)
+                    .clipShape(.rect(cornerRadius: Radius.card))
                     .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.hairline))
                 }
             }
