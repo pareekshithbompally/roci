@@ -30,23 +30,20 @@ public enum Motion {
     /// the light round a working model's logo, and the band across running work's label.
     public static let workingRingTurn = Animation.linear(duration: workingRingPeriod).repeatForever(autoreverses: false)
     public static let shimmerSweep = Animation.linear(duration: shimmerPeriod).repeatForever(autoreverses: false)
-    /// A reply's text appearing as it streams, measured from Claude's desktop app (a screen recording at 30 and 60 fps,
-    /// 2026-12-08): what has arrived is released in a chunk on an even beat, and each chunk brightens evenly from faint
-    /// to full, so about three chunks are fading at any moment: the glide (`LiveReply`, `RevealFade`).
+    /// Text as it arrives. A reply shows a whole line at a time, laid out where it stays, its words swept in from first
+    /// to last, each rising as it fades in (`LiveReply`, `RevealFade`; timed from a 60 fps recording, 2026-12-17).
     public enum Reveal {
-        /// The beat chunks are released on, seconds (Claude: every 3 to 4 frames at 30 fps).
+        /// The beat text is released on, seconds.
         public static let chunkInterval: Double = 0.1
         /// A beat this little early still counts, seconds: skipped, the next one would show double.
         public static let beatSlack: Double = 0.001
-        /// The most a chunk holds, characters (Claude: never more than about 7 words); a burst waits for the next beats.
-        public static let chunkMax: Double = 40
-        /// The flow (`RevealPace`): how far behind the writer it runs, seconds, so gaps in what arrives never show; its
-        /// slowest and fastest, characters a second; and what may show at once when words start.
-        public static let lead: Double = 0.45
-        public static let rates: ClosedRange<Double> = 30...(chunkMax / chunkInterval)
-        public static let firstShare: Double = 8
-        /// A last word with nothing after it is whole once nothing has arrived for this long, seconds.
-        public static let wordRest: Double = 0.35
+        /// How fast a line's words are swept in, characters a second.
+        public static let sweepRate: Double = 700
+        /// How far below its place a swept word starts, and how long it takes to rise and fade in, seconds.
+        public static let rise: CGFloat = 8
+        public static let riseDuration: Double = 0.45
+        /// A line with no end yet is taken as whole once nothing has arrived for this long, seconds.
+        public static let lineRest: Double = 1
         /// Words a beat releases where the whole text is already there (`WrittenOn`).
         public static let writtenWords = 2
         /// A new chunk starts at this opacity and brightens evenly to full over this long, seconds (Claude: about 14%,

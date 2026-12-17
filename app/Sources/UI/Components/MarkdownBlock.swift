@@ -80,7 +80,7 @@ public enum MarkdownBlock: Hashable, Sendable {
                 if !isClosed, code.last?.isEmpty == true { code.removeLast() }
                 let body = code.joined(separator: "\n")
                 blocks.append(
-                    language.lowercased() == "math" || language.lowercased() == "latex"
+                    isFormulaFence(trimmed)
                         ? .math(body) : .code(language: language.isEmpty ? nil : language, code: body))
             } else if let closer = formulaCloser(of: trimmed) {
                 endParagraph()
@@ -162,6 +162,11 @@ public enum MarkdownBlock: Hashable, Sendable {
         }
         endParagraph()
         return blocks
+    }
+
+    /// Whether the code fence `line` opens holds a display formula.
+    static func isFormulaFence(_ line: String) -> Bool {
+        ["math", "latex"].contains(line.dropFirst(3).trimmingCharacters(in: .whitespaces).lowercased())
     }
 
     /// What ends the display formula `line` opens; nil when it opens none.

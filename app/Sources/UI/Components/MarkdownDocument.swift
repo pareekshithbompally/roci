@@ -40,7 +40,7 @@ public struct MarkdownDocument: Equatable, Sendable {
         if isBlockMarker(text[lineStart...]) { return String(text[..<lineStart]) }
         if let open = scan(text[...]).open {
             // Code shows as it arrives; a formula can't be drawn until it is whole.
-            return open.closer == "```" ? text : String(text[..<open.start])
+            return open.isFormula ? String(text[..<open.start]) : text
         }
         return heldTable(text, lineStart: lineStart) ?? text
     }
@@ -88,6 +88,7 @@ public struct MarkdownDocument: Equatable, Sendable {
     private struct OpenBlock {
         let closer: String
         let start: Substring.Index
+        let isFormula: Bool
     }
 
     /// Where the last blank line outside a fence or formula ends, when more text follows it (everything before it is
@@ -103,7 +104,9 @@ public struct MarkdownDocument: Equatable, Sendable {
             if let closer = open?.closer {
                 if line.hasPrefix(closer) || (closer != "```" && line.hasSuffix(closer)) { open = nil }
             } else if let closer = closer(openedBy: line) {
-                open = OpenBlock(closer: closer, start: lineStart)
+                open = OpenBlock(
+                    closer: closer, start: lineStart,
+                    isFormula: closer != "```" || MarkdownBlock.isFormulaFence(line))
             } else if line.isEmpty, next < text.endIndex {
                 boundary = next
             }

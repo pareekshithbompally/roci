@@ -3,11 +3,9 @@ import Foundation
 import Observation
 import UI
 
-/// The reply streaming in, as shown, the way Claude's desktop app shows it (measured from a screen recording): what has
-/// arrived is released on an even beat (`Motion.Reveal.chunkInterval`) at an even pace (`RevealPace`), whole words only,
-/// and each
-/// chunk brightens evenly from faint to full (`ages(of:at:)`, `RevealFade`) while what is on screen holds still. Tool
-/// calls and sources show when the text before them has. Only the streaming reply's view reads it.
+/// The reply streaming in, as shown: its text a whole line at a time (a paragraph, a list item, a line of code), laid out
+/// where it stays, then its words swept in (`ages(of:at:)`, `RevealFade`), so nothing on screen wraps again. Tool calls
+/// and sources show when the text before them has. Only the streaming reply's view reads it.
 @Observable @MainActor
 final class LiveReply {
     /// The reply's parts shown so far.
@@ -28,15 +26,15 @@ final class LiveReply {
     @ObservationIgnored private var waiting: [ChatEvent] = []
     /// The run of text being written, until the reply moves on from it.
     @ObservationIgnored private var openRun: Int?
-    /// When the last chunk was released.
+    /// The last beat that released something, and when the newest line's sweep ends: the next line's starts there.
     @ObservationIgnored private var lastRelease: Date?
-    @ObservationIgnored private var pace = RevealPace()
-    /// Something arrived since the last beat, and when that last was: a word with nothing after it for a while is whole.
+    @ObservationIgnored private var sweptBy: Date = .distantPast
+    /// Something arrived since the last beat, and when that last was: a line with nothing after it for a while is whole.
     @ObservationIgnored private var hasArrived = false
     @ObservationIgnored private var lastArrival: Date?
-    /// The model is done: a word still arriving may show whole.
+    /// The model is done: its last line is whole.
     @ObservationIgnored private var finished = false
-    /// When each run of text's words showed, by the index of its first part, while they still fade in.
+    /// How each run of text's words come in, by the index of its first part, while they still do.
     @ObservationIgnored private var steps: [Int: TextReveal] = [:]
     /// The beat, while anything moves; none when the caller advances it (tests).
     @ObservationIgnored private var beat: Task<Void, Never>?
@@ -66,7 +64,7 @@ final class LiveReply {
         keepTime()
     }
 
-    /// The model is done: what's left shows on the next beats, a word still arriving included.
+    /// The model is done: what's left shows on the next beats, its last line included.
     func finish() {
         finished = true
         keepTime()
@@ -77,7 +75,7 @@ final class LiveReply {
         beat?.cancel()
         beat = nil
         steps = [:]
-        _ = reveal(budget: .infinity, finishing: true, at: nil)
+        reveal(finishing: true, at: nil)
         load = nil
         preparing = []
         prepared = []
@@ -89,19 +87,20 @@ final class LiveReply {
         await beat?.value
     }
 
-    /// One beat: the pace's share of what has arrived is released, whole words only (the rest waits for the next beats);
-    /// the reply stops moving once nothing waits and the last chunk has faded in.
+    /// One beat: the whole lines that have arrived are released, each once the sweep before it is done; the reply stops
+    /// moving once nothing waits and its last words are in place.
     func advance(to now: Date) {
         let onBeat =
             lastRelease.map { now.timeIntervalSince($0) >= Motion.Reveal.chunkInterval - Motion.Reveal.beatSlack }
             ?? true
         if onBeat, !waiting.isEmpty {
-            release(at: now)
+            if hasArrived { lastArrival = now }
+            hasArrived = false
+            let rested = lastArrival.map { now.timeIntervalSince($0) >= Motion.Reveal.lineRest } ?? false
+            reveal(finishing: finished || rested, at: now)
             lastRelease = now
         }
-        if waiting.isEmpty { pace.rest() }
-        let fading = lastRelease.map { now.timeIntervalSince($0) < Motion.Reveal.fadeDuration } ?? false
-        isMoving = !waiting.isEmpty || fading
+        isMoving = !waiting.isEmpty || now.timeIntervalSince(sweptBy) < Motion.Reveal.riseDuration
     }
 
     /// The newest characters' ages in text run `run` at `now`, newest first: those still fading in.
@@ -110,16 +109,6 @@ final class LiveReply {
     }
 
     // MARK: Revealing
-
-    private func release(at now: Date) {
-        if hasArrived { lastArrival = now }
-        hasArrived = false
-        let rested = lastArrival.map { now.timeIntervalSince($0) >= Motion.Reveal.wordRest } ?? false
-        let characters = waiting.reduce(0) { $0 + $1.writtenCount }
-        let isWhole = finished || rested || waiting.last?.writtenCount == 0
-        let share = pace.share(at: now, waiting: characters, isWhole: isWhole)
-        pace.spend(reveal(budget: share, finishing: finished || rested, at: now))
-    }
 
     /// Runs the beat while anything moves; it ends by itself once everything has shown and faded in.
     private func keepTime() {
@@ -134,47 +123,108 @@ final class LiveReply {
         }
     }
 
-    /// Shows whole words, and the events between them, up to `budget` characters. A word still arriving (no space after
-    /// it yet) waits for its end unless the reply is finishing. Returns how many characters showed.
-    private func reveal(budget: Double, finishing: Bool, at now: Date?) -> Int {
-        var shown = 0
-        events: while let event = waiting.first {
+    /// Shows what waits, in order, until a line still arriving (unless the reply is `finishing`) or one still being swept
+    /// in; all of it at once with no `now`.
+    private func reveal(finishing: Bool, at now: Date?) {
+        while let event = waiting.first {
+            if let now, sweptBy > now + Motion.Reveal.chunkInterval { return }
             switch event {
-            case .textDelta(let text), .reasoningDelta(let text):
-                let isReasoning = if case .reasoningDelta = event { true } else { false }
-                let more = waiting.count > 1 || finishing
-                let take = TextReveal.wholeWords(of: text, within: budget - Double(shown), complete: more)
-                guard take > 0 || text.isEmpty else { break events }
-                append(String(text.prefix(take)), reasoning: isReasoning, at: now)
-                shown += take
-                let rest = String(text.dropFirst(take))
-                if rest.isEmpty {
-                    waiting.removeFirst()
-                } else {
-                    waiting[0] = isReasoning ? .reasoningDelta(rest) : .textDelta(rest)
-                }
+            case .textDelta:
+                guard finishing || hasWholeLine else { return }
+                revealLine(at: now)
                 continue
-            case .toolCall(let call):
-                load = nil
-                settleText()
-                start(call)
-                parts.apply(event)
-            case .sourcesFound:
-                load = nil
-                parts.apply(event)
-            case .toolCallPreparing:
-                prepare(event)
-            case .toolCallPrepared(let key):
-                prepared.insert(key)
-            case .modelLoad, .proposed, .approvalNeeded, .approvalWithdrawn, .finished, .stopped,
-                .failed:
-                break
+            case .reasoningDelta(let text):
+                guard revealThinking(text, finishing: finishing, at: now) else { return }
+                continue
+            default:
+                show(event)
             }
             waiting.removeFirst()
         }
         // Over, not just resting: a table's last row may still be coming.
-        if finished || now == nil, waiting.isEmpty { settleText() }
-        return shown
+        if finished || now == nil { settleText() }
+    }
+
+    /// Whether the text waiting first has its line's end, or the reply has moved on from it; sources don't end a line.
+    private var hasWholeLine: Bool {
+        var line = ""
+        for event in waiting {
+            switch event {
+            case .textDelta(let text):
+                if Self.lineEnd(in: text, after: line) != nil { return true }
+                line += text
+            case .sourcesFound: continue
+            default: return true
+            }
+        }
+        return false
+    }
+
+    /// Where the line begun with `line` ends in `text`. Blank lines go with the line after them: shown alone, they would
+    /// take the place of what the reply waits on, with nothing to see.
+    private static func lineEnd(in text: String, after line: String) -> String.Index? {
+        let isBlank = line.allSatisfy(\.isWhitespace)
+        guard let start = isBlank ? text.firstIndex(where: { !$0.isWhitespace }) : text.startIndex else { return nil }
+        return text[start...].firstIndex(where: \.isNewline)
+    }
+
+    /// Shows the text waiting first up to its line's end, with the sources found along it.
+    private func revealLine(at now: Date?) {
+        var line = ""
+        var words = ""
+        loop: while let event = waiting.first {
+            switch event {
+            case .textDelta(let text):
+                waiting.removeFirst()
+                let end = Self.lineEnd(in: text, after: line)
+                let part = end.map { String(text[...$0]) } ?? text
+                line += part
+                words += part
+                guard end != nil else { continue }
+                if part.count < text.count { waiting.insert(.textDelta(String(text.dropFirst(part.count))), at: 0) }
+                break loop
+            case .sourcesFound:
+                append(words, reasoning: false, at: now)
+                words = ""
+                show(waiting.removeFirst())
+            default:
+                break loop
+            }
+        }
+        append(words, reasoning: false, at: now)
+    }
+
+    /// Shows thinking's whole words as they arrive; false when its last word is still arriving.
+    private func revealThinking(_ text: String, finishing: Bool, at now: Date?) -> Bool {
+        let take = TextReveal.wholeWords(of: text, complete: waiting.count > 1 || finishing)
+        append(String(text.prefix(take)), reasoning: true, at: now)
+        guard take < text.count else {
+            waiting.removeFirst()
+            return true
+        }
+        waiting[0] = .reasoningDelta(String(text.dropFirst(take)))
+        return false
+    }
+
+    /// Shows an event that isn't words.
+    private func show(_ event: ChatEvent) {
+        switch event {
+        case .toolCall(let call):
+            load = nil
+            settleText()
+            start(call)
+            parts.apply(event)
+        case .sourcesFound:
+            load = nil
+            parts.apply(event)
+        case .toolCallPreparing:
+            prepare(event)
+        case .toolCallPrepared(let key):
+            prepared.insert(key)
+        case .textDelta, .reasoningDelta, .modelLoad, .proposed, .approvalNeeded, .approvalWithdrawn, .finished,
+            .stopped, .failed:
+            break
+        }
     }
 
     private func prepare(_ event: ChatEvent) {
@@ -215,10 +265,10 @@ final class LiveReply {
         let before = document.shownCount
         document.update(runText(from: run), streaming: true)
         documents[run] = document
-        // Only what shows fades in: a table's rows and text held back would fade the words above them again.
+        // Only what shows is swept in: a table's rows and text held back would sweep the words above them again.
         let arrived = document.shownCount - before
         guard let now, arrived > 0 else { return }
-        steps[run, default: TextReveal()].record(arrived, at: now)
+        sweptBy = steps[run, default: TextReveal()].sweep(arrived, from: max(now, sweptBy))
     }
 
     /// The first part of the run of text ending at `index`: text parts with only sources between them.
@@ -240,16 +290,6 @@ final class LiveReply {
             }
         }
         return words
-    }
-}
-
-extension ChatEvent {
-    /// The characters it writes; none for anything but words.
-    fileprivate var writtenCount: Int {
-        switch self {
-        case .textDelta(let text), .reasoningDelta(let text): text.count
-        default: 0
-        }
     }
 }
 

@@ -82,6 +82,11 @@ Built as `LiveReply` (release on `Motion.Reveal.chunkInterval` 0.1 s, to the las
 list's last item, never earlier items or markers), finished blocks parse once, open `**` and backticks are healed.
 Reduce Motion: no fade. The demo (`--mock`) streams at about 220 characters a second.
 
+**Replaced 2026-12-17: whole lines, swept in.** Adding words to a line already on screen lays it out again on every beat,
+so lines wrapped again and the reply jumped. A line (a paragraph, a list item, a line of code) now waits until it is
+whole, is laid out once, and its words are swept in (`Motion.Reveal.sweepRate`, `rise`, `riseDuration`). A model that
+pauses mid-line for `lineRest` shows what it has. Formulas wait until whole; tables grow by whole rows.
+
 ## Tranche 3: providers and structured output
 
 - **Ollama on rig's native client** (local and Remote): JSON schema as `format`, `think` from the thinking level,

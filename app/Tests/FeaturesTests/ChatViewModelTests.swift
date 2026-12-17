@@ -94,7 +94,7 @@ import UI
         #expect(turn.segments(showingTools: false, preparing: live.preparing).isEmpty)
 
         live.receive(.toolCallPrepared(key: "1.0"))
-        live.receive(.textDelta("Found it. "))
+        live.receive(.textDelta("Found it.\n"))
         live.advance(to: Date())
         #expect(live.preparing.isEmpty)
         #expect(live.load == nil)
@@ -153,75 +153,85 @@ import UI
         #expect(live.preparing.isEmpty)
     }
 
-    /// As a fast model streams, what has arrived shows in chunks on an even beat, never mid-word, each chunk starting to
-    /// fade in; once the model is done the rest shows on the next beat and the clock stops after its fade.
-    @Test func streamedTextShowsInChunksOnAnEvenBeat() {
+    /// However its words arrive, a reply shows whole lines only, each swept in after the one before; the last line shows
+    /// once the model is done, and the clock stops when its words are in place.
+    @Test func streamedTextShowsAWholeLineAtATime() {
         let live = LiveReply(keepsTime: false)
-        let word = "word "
-        let frame = 1.0 / 60
+        let line = String(repeating: "word ", count: 40) + "end\n"
+        let reply = Array(String(repeating: line, count: 4) + "Done")
         var now = Date(timeIntervalSinceReferenceDate: 0)
         var shown = 0
-        var lastChange: Date?
-        for index in 0..<120 {
-            // About 300 characters a second, a few letters a frame, words split across frames.
-            live.receive(.textDelta(String(Array(String(repeating: word, count: 120))[index * 5..<index * 5 + 5])))
-            now += frame
+        for start in stride(from: 0, to: reply.count, by: 5) {
+            live.receive(.textDelta(String(reply[start..<min(start + 5, reply.count)])))
+            now += 1.0 / 60
             live.advance(to: now)
-            let total = live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0
-            if total > shown {
-                if let lastChange { #expect(now.timeIntervalSince(lastChange) >= Motion.Reveal.chunkInterval - 1e-9) }
-                #expect(total.isMultiple(of: word.count), "a word was cut")
-                #expect(live.ages(of: 0, at: now).first == 0, "a new chunk didn't start fading in")
-                lastChange = now
-            }
+            let total = Self.text(of: live).count
+            #expect(total.isMultiple(of: line.count), "a line was cut")
+            #expect(total - shown <= line.count, "a line came before the last was in")
+            if total > shown { #expect((live.ages(of: 0, at: now).first ?? 0) < 0, "a line showed at once") }
             shown = total
         }
-        // A burst (a model that sends a lot at once) still comes in chunks of at most a chunk's worth, on the beat.
-        let burst = String(repeating: word, count: 40)
-        live.receive(.textDelta(burst))
-        var released = 0
-        // As many frames as the burst takes at a chunk a beat, and a few more.
-        let burstFrames = Int(Double(burst.count) / Motion.Reveal.chunkMax * Motion.Reveal.chunkInterval / frame) + 90
-        for _ in 0..<burstFrames {
-            now += frame
-            live.advance(to: now)
-            let total = live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0
-            #expect(Double(total - shown) <= Motion.Reveal.chunkMax, "a chunk held more than its worth")
-            if total > shown { released += 1 }
-            shown = total
-        }
-        #expect(released > 1, "the burst came in one piece")
-        live.receive(.textDelta("end"))
         live.finish()
-        for _ in 0..<60 {
-            now += frame
+        for _ in 0..<240 {
+            now += 1.0 / 60
             live.advance(to: now)
         }
-        #expect(live.parts == [.text(String(repeating: word, count: 160) + "end")])
-        #expect(!live.isMoving)
+        #expect(Self.text(of: live) == String(reply))
+        #expect(!live.isMoving && live.ages(of: 0, at: now).isEmpty)
     }
 
-    /// A slow model's words arrive in clumps with gaps between; they show at an even pace, with no beat left empty, and the
-    /// last one shows without waiting for the reply to end (its follow-ups are still being written).
-    @Test func unevenWordsShowAtAnEvenPace() {
+    /// A source cited mid-line doesn't cut the line, and a last line shows without waiting for the reply to end (its
+    /// follow-ups are still being written).
+    @Test func aLineWaitsThroughItsSourcesButNotForever() {
         let live = LiveReply(keepsTime: false)
         var now = Date(timeIntervalSinceReferenceDate: 0)
-        var shown: [Int] = []
-        // 100 characters a second, all of them every third beat.
-        for beat in 0..<60 {
-            if beat.isMultiple(of: 3) { live.receive(.textDelta(String(repeating: "word ", count: 6))) }
-            live.advance(to: now)
-            now += Motion.Reveal.chunkInterval
-            shown.append(live.parts.first.map { if case .text(let text) = $0 { text.count } else { 0 } } ?? 0)
-        }
-        let steady = zip(shown.dropFirst(15), shown.dropFirst(14)).map { $0 - $1 }
-        #expect(steady.allSatisfy { (5...15).contains($0) }, "\(steady)")
-        live.receive(.textDelta("last"))
-        for _ in 0..<20 {
-            live.advance(to: now)
-            now += Motion.Reveal.chunkInterval
-        }
-        #expect(live.parts == [.text(String(repeating: "word ", count: 120) + "last")])
+        live.receive(.textDelta("It is so"))
+        live.receive(.sourcesFound([WebSource(url: "https://example.com", title: "Example")]))
+        live.receive(.textDelta(" today."))
+        live.advance(to: now)
+        #expect(live.parts.isEmpty)
+        now += Motion.Reveal.lineRest
+        live.advance(to: now)
+        #expect(Self.text(of: live) == "It is so today.")
+
+        // Cited at its very end, a line still ends there: the next one waits for its own.
+        let cited = LiveReply(keepsTime: false)
+        cited.receive(.textDelta("It is so."))
+        cited.receive(.sourcesFound([WebSource(url: "https://example.com", title: "Example")]))
+        cited.receive(.textDelta("\nAnd th"))
+        cited.advance(to: now)
+        #expect(Self.text(of: cited) == "It is so.\n")
+    }
+
+    /// Stopped mid-line, followed by a tool call, or written with Windows line ends, a reply loses nothing it wrote.
+    @Test func aLineCutShortStillShows() {
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        let stopped = LiveReply(keepsTime: false)
+        stopped.receive(.reasoningDelta("Hm"))
+        stopped.receive(.textDelta("One\nHalf a li"))
+        stopped.showAll()
+        #expect(stopped.parts == [.reasoning("Hm"), .text("One\nHalf a li")])
+        #expect(!stopped.isMoving)
+
+        let called = LiveReply(keepsTime: false)
+        called.receive(.textDelta("Let me look"))
+        called.receive(.toolCall(ToolCall(id: "c1", name: "find", arguments: [], state: .running)))
+        called.advance(to: now)
+        #expect(called.parts.count == 2 && Self.text(of: called) == "Let me look")
+
+        let blank = LiveReply(keepsTime: false)
+        blank.receive(.textDelta("\n\nOne"))
+        blank.advance(to: now)
+        #expect(blank.parts.isEmpty, "blank lines took the waiting line's place")
+
+        let windows = LiveReply(keepsTime: false)
+        windows.receive(.textDelta("One\r\nTw"))
+        windows.advance(to: now)
+        #expect(Self.text(of: windows) == "One\r\n")
+    }
+
+    private static func text(of live: LiveReply) -> String {
+        live.parts.map { if case .text(let text) = $0 { text } else { "" } }.joined()
     }
 
     @Test func aReplyEndsWithItsFollowUps() async {

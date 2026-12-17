@@ -65,6 +65,8 @@ public struct MarkdownView: View {
         .lineSpacing(style.lineSpacing)
         .foregroundStyle(style.color)
         .modifier(SelectableText(isOn: edge == nil))
+        // Its own full height, always: at the height from before a new line, the text is cut and the reply jumps.
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -187,7 +189,7 @@ struct MarkdownBlockView: View, Equatable {
     /// Text still arriving: its newest words fade in, `later` characters from the block's end. Other text, as is.
     @ViewBuilder private func writing(_ text: Text, later: Int = 0) -> some View {
         if let live {
-            text.textRenderer(RevealFade(ages: Array(live.ages.dropFirst(later))))
+            text.textRenderer(RevealFade(ages: Array(live.ages.dropFirst(later)), rises: true))
         } else {
             text
         }

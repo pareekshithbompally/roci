@@ -53,7 +53,7 @@ struct CodeBlockView: View {
     }
 
     @ViewBuilder private var codeText: some View {
-        if let edge { Text(shown).textRenderer(RevealFade(ages: edge.ages)) } else { Text(shown) }
+        if let edge { Text(shown).textRenderer(RevealFade(ages: edge.ages, rises: true)) } else { Text(shown) }
     }
 
     /// The coloured code, then whatever came after it plain; the code plain when none of it is coloured yet.
