@@ -8,6 +8,7 @@ extension ChatInput {
             text: text,
             meetingId: meetingId,
             mentionedMeetingIds: mentionedMeetingIds,
+            mentionedEntityIds: mentionedEntityIds,
             reasoningEffort: reasoningEffort.bindings,
             modelFile: modelFile,
             attachments: attachments.map(\.bindings)

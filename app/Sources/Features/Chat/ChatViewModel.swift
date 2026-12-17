@@ -8,8 +8,6 @@ import UI
 public final class ChatViewModel {
     public let client: any BackendClient
     public private(set) var sessionId: String?
-    /// The meeting this chat is about (a meeting's chat panel).
-    public let meetingId: String?
     public private(set) var title = ""
     public private(set) var turns: [ChatTurn] = []
     public private(set) var isLoading = false
@@ -42,7 +40,8 @@ public final class ChatViewModel {
     @ObservationIgnored private var completionTask: Task<Void, Never>?
     /// The user's saved prompts, for "/".
     private var savedPrompts: [SavedPrompt] = []
-    public var mentions: [Meeting] = []
+    /// Meetings, people and projects to send with the next question.
+    public var mentions: [ChatMention] = []
     /// Files to send with the next question.
     public var attachments: [ChatAttachment] = []
     /// Documents picked, waiting on the add sheet.
@@ -75,9 +74,9 @@ public final class ChatViewModel {
     /// The landing page's greeting, picked once per chat.
     public let greeting = ChatViewModel.greetings.randomElement() ?? ""
     /// The composer's hint, picked once per chat.
-    public var placeholder = ChatViewModel.hints.randomElement() ?? ""
-    /// What this chat is about (a document's Ask): sent with its first message, never a chip in the composer.
-    public var scope: ChatAttachment?
+    public let placeholder: String
+    /// What this chat is about, when Ask opened it: attached to its first message, and it starts with no landing.
+    public let context: ChatContext?
 
     /// The reply being read aloud, and whether its voice is still getting ready.
     public private(set) var readingAloud: String?
@@ -133,12 +132,18 @@ public final class ChatViewModel {
     }
 
     public init(
-        client: any BackendClient, sessionId: String? = nil, meetingId: String? = nil, models: Models? = nil
+        client: any BackendClient, sessionId: String? = nil, context: ChatContext? = nil, models: Models? = nil
     ) {
         self.client = client
         composer = ComposerViewModel(client: client)
         self.sessionId = sessionId
-        self.meetingId = meetingId
+        self.context = context
+        placeholder = context?.placeholder ?? Self.hints.randomElement() ?? ""
+        switch context {
+        case .mention(let mention): mentions = [mention]
+        case .file(let file): attachments = [file]
+        case nil: break
+        }
         // A saved chat is loading from its first frame: it never shows as the landing page.
         isLoading = sessionId != nil
         if let models { (modelChoices, defaultModel, hasReadModels) = (models.choices, models.defaultModel, true) }
@@ -269,28 +274,34 @@ public final class ChatViewModel {
         sendWithComposerContext(suggestion)
     }
 
-    /// Sends `text` with the meetings and files the composer holds, which then empties.
+    /// Sends `text` with the mentions and files the composer holds, which then empties.
     private func sendWithComposerContext(_ text: String) {
-        let scoped = turns.isEmpty ? [scope].compactMap(\.self) : []
-        let (mentions, attachments) = (self.mentions, scoped + self.attachments)
+        let (mentions, attachments) = (self.mentions, self.attachments)
         self.mentions = []
         self.attachments = []
         send(text, mentions: mentions, attachments: attachments)
     }
 
-    private func send(_ text: String, mentions: [Meeting], attachments: [ChatAttachment]) {
+    /// The meeting a new chat is filed under: the one Ask opened it on, unless its chip was removed.
+    private func meetingId(among attached: [String]) -> String? {
+        guard case .mention(let mention)? = context, let id = mention.meetingId else { return nil }
+        return attached.contains(id) ? id : nil
+    }
+
+    private func send(_ text: String, mentions: [ChatMention], attachments: [ChatAttachment]) {
         failure = nil
         var question = ChatTurn(id: "question-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
         question.mentions = mentions
-        if !mentions.isEmpty { question.parts.append(.mentions(mentions.map(\.id))) }
+        let (meetings, entities) = (mentions.compactMap(\.meetingId), mentions.compactMap(\.entityId))
+        if !mentions.isEmpty { question.parts.append(.mentions(meetings: meetings, entities: entities)) }
         question.parts += attachments.map {
             .file(AttachedFile(path: $0.path, filename: $0.filename, mediaType: $0.mediaType))
         }
         turns.append(question)
         sentQuestion = question.id
         let input = ChatInput(
-            sessionId: sessionId, text: text, meetingId: meetingId, mentionedMeetingIds: mentions.map(\.id),
-            reasoningEffort: reasoningEffort, attachments: attachments)
+            sessionId: sessionId, text: text, meetingId: meetingId(among: meetings), mentionedMeetingIds: meetings,
+            mentionedEntityIds: entities, reasoningEffort: reasoningEffort, attachments: attachments)
         let turnIds = (question: question.id, reply: startReplyTurn())
         Task { [weak self] in
             await self?.stream(turnIds: turnIds, savesFiles: !attachments.isEmpty) { client in
@@ -373,8 +384,8 @@ public final class ChatViewModel {
         attachments.removeAll { $0 == attachment }
     }
 
-    public func removeMention(_ meeting: Meeting) {
-        mentions.removeAll { $0.id == meeting.id }
+    public func removeMention(_ mention: ChatMention) {
+        mentions.removeAll { $0 == mention }
     }
 
     // MARK: Completions
@@ -424,7 +435,7 @@ public final class ChatViewModel {
         switch completion {
         case .meeting(let meeting):
             dropMentionWord()
-            if !mentions.contains(where: { $0.id == meeting.id }) { mentions.append(meeting) }
+            if !mentions.contains(where: { $0.id == meeting.id }) { mentions.append(.meeting(meeting)) }
         case .file(let file):
             dropMentionWord()
             if !attachments.contains(where: { $0.path == file.path }) {
@@ -545,7 +556,7 @@ public final class ChatViewModel {
                 : ImportInput(title: title, audioPath: url.path)
             let id = try await client.importMeeting(input)
             let found = try await client.getItems(kind: .meeting, ids: [id])
-            mentions += found.compactMap { if case .meeting(let meeting) = $0 { meeting } else { nil } }
+            mentions += found.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
         } catch let error as ClientError {
             failure = error
         } catch {
@@ -740,21 +751,34 @@ public final class ChatViewModel {
         olderCursor = page.olderCursor
     }
 
-    /// Saved messages as turns: one already on screen keeps its identity; the meetings they mention are looked up.
+    /// Saved messages as turns: one already on screen keeps its identity; what was attached to them is looked up.
     private func makeTurns(_ messages: [ChatMessage]) async -> [ChatTurn] {
         var made = messages.map { message in
             guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
             turn.apply(message)
             return turn
         }
-        let ids = Array(Set(made.filter { $0.mentions.isEmpty }.flatMap(\.mentionIds)))
-        guard !ids.isEmpty else { return made }
-        let found = (try? await client.getItems(kind: .meeting, ids: ids)) ?? []
-        let meetings = found.compactMap { if case .meeting(let meeting) = $0 { meeting } else { nil } }
+        let unresolved = made.filter(\.mentions.isEmpty)
+        let found = await findMentions(
+            meetings: Set(unresolved.flatMap(\.meetingIds)), entities: Set(unresolved.flatMap(\.entityIds)))
         for index in made.indices where made[index].mentions.isEmpty {
-            made[index].mentions = meetings.filter { made[index].mentionIds.contains($0.id) }
+            let ids = made[index].meetingIds + made[index].entityIds
+            made[index].mentions = ids.compactMap { id in found.first { $0.id == id } }
         }
         return made
+    }
+
+    /// The meetings, people and projects with these ids, as they are now; one gone is left out.
+    private func findMentions(meetings: Set<String>, entities: Set<String>) async -> [ChatMention] {
+        var found: [ChatMention] = []
+        if !meetings.isEmpty {
+            let items = (try? await client.getItems(kind: .meeting, ids: Array(meetings))) ?? []
+            found += items.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
+        }
+        for id in entities {
+            if let entity = try? await client.getEntity(id: id)?.entity { found.append(.entity(entity)) }
+        }
+        return found
     }
 
     // MARK: Models

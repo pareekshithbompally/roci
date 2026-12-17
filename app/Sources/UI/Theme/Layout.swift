@@ -112,6 +112,17 @@ public enum Layout {
     public static let composerMaxLines = 10
     /// The "@" and "/" completions floating by the composer: six rows, then they scroll.
     public static let completionListMaxHeight: CGFloat = Control.medium * 6
+    /// A native menu's switch rows, measured on macOS's own: one line, two lines, the text's and the highlight's insets.
+    static let menuRow: CGFloat = 24
+    static let menuTallRow: CGFloat = 36
+    static let menuRowInset: CGFloat = 16
+    static let menuSelectionInset: CGFloat = 5
+    /// A switch row's icon, in the column macOS gives its own rows' icons, and the room after it.
+    static let menuIconColumn: CGFloat = 13
+    static let menuIconGap: CGFloat = 8
+    /// A menu's switch, the small system switch's size.
+    static let menuSwitch = CGSize(width: 44, height: 20)
+    static let menuSwitchKnob = CGSize(width: 26, height: 16)
     public static let menuMinWidth: CGFloat = 240
     public static let menuMaxWidth: CGFloat = 340
     public static let menuMaxHeight: CGFloat = 420

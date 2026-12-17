@@ -11,7 +11,6 @@ public struct DocumentPage: View {
     let onBack: () -> Void
     /// Starts the file's Ask chat, unless it has one.
     let onAsk: () -> Void
-    @Environment(\.sidePane) private var sidePane
     /// The file Delete is asking about; its own question, as the page sits over Knowledge.
     @State private var deleting: KnowledgeFile?
     /// The path looked up last; until it is, a missing file isn't said to be missing.
@@ -30,12 +29,10 @@ public struct DocumentPage: View {
     public var body: some View {
         content
             .pageSurface(surface, perform: perform)
-            .onChange(of: sidePane?.shown == .ask) { _, isAsking in if isAsking { onAsk() } }
+            .askPane(about: model.item(path: path)?.path, start: onAsk)
             .task(id: path) {
                 await model.find(path: path)
                 lookedUp = path
-                // Ask open from the file before: this file's chat beside it.
-                if sidePane?.shown == .ask { onAsk() }
             }
             .deleteConfirmation(
                 $deleting, title: { _ in KnowledgeCopy.deleteQuestion }, message: { _ in KnowledgeCopy.deleteMessage }

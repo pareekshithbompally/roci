@@ -39,6 +39,16 @@ extension MockClient {
                 id: "m2", role: "model", text: "The docs are still open; the beta ships Friday.",
                 provider: "mock", model: "mock", createdAt: now.addingTimeInterval(-3 * hour)),
         ]
+        state.chats["chat-formulas"] = Chat(
+            id: "chat-formulas", title: "Navier–Stokes", lastMessageAt: now.addingTimeInterval(-30 * hour))
+        state.chatMessages["chat-formulas"] = [
+            ChatMessage(
+                id: "f1", role: "user", text: "Explain the Navier–Stokes equation",
+                createdAt: now.addingTimeInterval(-30 * hour)),
+            ChatMessage(
+                id: "f2", role: "model", text: demoFormulas, provider: "mock", model: "mock",
+                createdAt: now.addingTimeInterval(-30 * hour)),
+        ]
         state.todos["todo-docs"] = TodoItem(
             id: "todo-docs", meetingId: standup.id, meetingTitle: standup.title, meetingCreatedAt: standup.createdAt,
             text: "Finish the docs", owner: "Sam", completed: false, source: "ai",
@@ -71,6 +81,17 @@ extension MockClient {
         ]
         state.modelChoices[.chat] = demoChatChoices
         state.defaultModels.chatModel = "openai:gpt-4.1-mini"
+        state.attachOptions.takesImages = true
+        state.chatTools.servers = [
+            .init(
+                name: "Docs", status: .connected,
+                tools: [
+                    .init(key: "docs/search", name: "search", on: true),
+                    .init(key: "docs/save_page", name: "save_page", writes: true, on: true),
+                ]),
+            .init(
+                name: "Web Reader", status: .connected, tools: [.init(key: "web/read", name: "read_page", on: false)]),
+        ]
         state.codingAgents = [CodingAgentKind.claudeCode, .codex].map {
             CodingAgent(id: $0, installed: true, registration: .none, configPath: "~/.\($0.rawValue)", available: true)
         }
@@ -203,4 +224,18 @@ extension MockClient {
                     ]),
             ])
     }
+
+    /// A reply with formulas in a line and on their own, and a code block that names no language.
+    private static let demoFormulas = #"""
+        Newton's second law for a small parcel of fluid, with constant density \(\rho\) and viscosity \(\mu\):
+
+        $$\rho\left(\frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u}\right) = -\nabla p + \mu\nabla^2\mathbf{u} + \mathbf{f}$$
+
+        Mass is conserved, so \(\nabla\cdot\mathbf{u} = 0\). One step of a solver:
+
+        ```
+        u = u + dt * (viscosity - advection + force)
+        u = project(u)
+        ```
+        """#
 }

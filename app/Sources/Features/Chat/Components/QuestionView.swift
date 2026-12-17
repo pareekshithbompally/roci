@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A sent question: a bubble on the right, its meetings and files as chips above it, 6 lines until Show more.
+/// A sent question: a bubble on the right, its mentions and files as chips above it, 6 lines until Show more.
 struct QuestionView: View {
     let turn: ChatTurn
     /// Each sent document's index state, and how far one being read has come, by its app path.
@@ -16,7 +16,7 @@ struct QuestionView: View {
 
     private var bubble: some View {
         VStack(alignment: .trailing, spacing: Spacing.compact) {
-            if !turn.mentionIds.isEmpty || !turn.files.isEmpty { chips }
+            if !turn.meetingIds.isEmpty || !turn.entityIds.isEmpty || !turn.files.isEmpty { chips }
             ExpandableText(turn.text)
                 .font(Typography.prose)
                 .lineSpacing(Typography.proseLineSpacing)
@@ -30,13 +30,12 @@ struct QuestionView: View {
 
     private var chips: some View {
         HStack(spacing: Spacing.compact) {
-            ForEach(turn.mentionIds, id: \.self) { id in
-                if let meeting = turn.mentions.first(where: { $0.id == id }) {
-                    ContextChip(meeting.title, systemImage: SessionSymbol.meeting)
-                } else {
+            ForEach(turn.meetingIds, id: \.self) { id in
+                if !turn.mentions.contains(where: { $0.id == id }) {
                     ContextChip(String(localized: "Removed meeting"), systemImage: "waveform.slash")
                 }
             }
+            ForEach(turn.mentions) { ContextChip($0.title, systemImage: $0.symbol) }
             ForEach(turn.files, id: \.path) { file in
                 let chip = ContextChip(
                     file.filename, systemImage: SessionSymbol.of(mediaType: file.mediaType), status: status(of: file))

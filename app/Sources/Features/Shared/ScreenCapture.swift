@@ -14,12 +14,12 @@ enum ScreenCapture {
         let processID: pid_t
 
         /// The app's own icon at a menu row's size.
-        @MainActor var icon: Image? {
+        @MainActor var icon: NSImage? {
             guard let icon = NSRunningApplication(processIdentifier: processID)?.icon?.copy() as? NSImage else {
                 return nil
             }
             icon.size = NSSize(width: IconSize.small, height: IconSize.small)
-            return Image(nsImage: icon)
+            return icon
         }
     }
 

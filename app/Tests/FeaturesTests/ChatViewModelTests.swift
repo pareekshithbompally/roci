@@ -409,22 +409,40 @@ import UI
         #expect(model.turns[2].text == "Tell me more")
     }
 
+    @Test func askSendsWhatItsPageIsAbout() async {
+        let client = MockClient.demo()
+        let sam = client.state.entities["entity-sam"]!.entity
+        let shell = ShellViewModel(client: client, appName: "App")
+        await shell.entityModel(id: sam.id).reload()
+        shell.startAsk(on: .entity(id: sam.id))
+        let ask = shell.askChat(on: .entity(id: sam.id))!
+        #expect(ask.mentions == [.entity(sam)])
+        await ask.start()
+        await send("What is open?", on: ask)
+        #expect(ask.mentions.isEmpty)
+        let reopened = ChatViewModel(client: client, sessionId: ask.sessionId)
+        await reopened.start()
+        #expect(reopened.turns.first?.mentions == [.entity(sam)])
+        ask.stop()
+        reopened.stop()
+    }
+
     @Test func mentionChipsComeBackWithTheChat() async {
         let client = MockClient.demo()
         let model = ChatViewModel(client: client)
         await model.start()
         let standup = client.state.meetings["meeting-standup"]!.row
         model.mentions = [
-            standup,
-            Meeting(
-                id: "gone", title: "Gone", phase: .ready,
-                createdAt: .now, updatedAt: .now, categories: []),
+            .meeting(standup),
+            .meeting(
+                Meeting(
+                    id: "gone", title: "Gone", phase: .ready, createdAt: .now, updatedAt: .now, categories: [])),
         ]
         await send("What was decided?", on: model)
         let reopened = ChatViewModel(client: client, sessionId: model.sessionId)
         await reopened.start()
         let question = reopened.turns.first
-        #expect(question?.mentionIds == ["meeting-standup", "gone"])
+        #expect(question?.meetingIds == ["meeting-standup", "gone"])
         #expect(question?.mentions.map(\.title) == ["Weekly standup"])
         model.stop()
         reopened.stop()

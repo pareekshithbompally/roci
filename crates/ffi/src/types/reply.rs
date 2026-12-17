@@ -183,9 +183,10 @@ pub enum MessagePart {
         filename: String,
         media_type: String,
     },
-    /// The meetings @-mentioned with a question.
+    /// The meetings, people and projects attached to a question.
     Mentions {
         meeting_ids: Vec<String>,
+        entity_ids: Vec<String>,
     },
 }
 
@@ -206,7 +207,13 @@ impl From<roci_api::MessagePart> for MessagePart {
                 filename,
                 media_type,
             },
-            Api::Mentions { meeting_ids } => Self::Mentions { meeting_ids },
+            Api::Mentions {
+                meeting_ids,
+                entity_ids,
+            } => Self::Mentions {
+                meeting_ids,
+                entity_ids,
+            },
         }
     }
 }

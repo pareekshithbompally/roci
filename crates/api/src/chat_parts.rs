@@ -242,9 +242,10 @@ pub enum MessagePart {
         filename: String,
         media_type: String,
     },
-    /// The meetings @-mentioned with a question.
+    /// The meetings, people and projects attached to a question.
     Mentions {
         meeting_ids: Vec<String>,
+        entity_ids: Vec<String>,
     },
 }
 
@@ -520,14 +521,16 @@ fn read_part(part: &Value) -> Option<MessagePart> {
                 .to_string(),
         }),
         "data-meetings" => {
-            let ids: Vec<String> = part
-                .pointer("/data/ids")?
-                .as_array()?
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect();
-            (!ids.is_empty()).then_some(MessagePart::Mentions { meeting_ids: ids })
+            let ids = |field: &str| -> Vec<String> {
+                let listed = part.pointer(field).and_then(Value::as_array).into_iter().flatten();
+                listed.filter_map(Value::as_str).map(str::to_string).collect()
+            };
+            let (meeting_ids, entity_ids) = (ids("/data/ids"), ids("/data/entity_ids"));
+            let is_empty = meeting_ids.is_empty() && entity_ids.is_empty();
+            (!is_empty).then_some(MessagePart::Mentions {
+                meeting_ids,
+                entity_ids,
+            })
         }
         _ => read_tool(part).map(|call| MessagePart::Tool { call: Box::new(call) }),
     }

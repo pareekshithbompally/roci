@@ -67,7 +67,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 - **Row glyphs (one rule, in `Glyph`):** every row's leading glyph sits in one column, `IconSize.rowGlyph` (20), so
   titles line up whatever the symbol's shape. A list draws all its glyphs in one style, chosen by its kit component,
   never by a screen:
-  - **line** (`Row`: app sidebar, ⌘K palette; native menus through `MenuOption(systemImage:)`, never a tile; a brand
+  - **line** (`Row`: app sidebar, ⌘K palette; native menus through `MenuOption(systemImage:)` or `MenuIcon`, never a tile; a brand
     keeps its logo tile): an SF Symbol in the row's own font and weight
     (`.imageScale(.medium)`), grey, so it balances with its title as SF Symbols are designed to;
   - **tile** (`SettingsRow`, the Settings sidebar): a rounded tile like the panes' art, as System Settings does. A
@@ -92,11 +92,11 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ActivityButton`, `ActivityRow`, `ActivityMark` | Live work. The button at the sidebar's foot: the leading task's mark on a 28 Liquid Glass circle tinted in its colour. A row: mark, then title, detail and bar, then buttons, centred on one line. One mark for both: the task's symbol and `symbolActivity` (a meeting's step takes its phase's, as in State marks), pulsing while it runs, still under Reduce Motion; never a spinner |
 | `Chip` (composer menus) | control sm height, 8 horizontal padding, body type, optional icon xs and chevron; hover `hover` |
 | `ChoiceMenu` (popover) | `raised` ground, radius 12, rows as `Row`, section labels caption tertiary, check in copper |
-| `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Leading: + (files, screenshot, meetings, Tools…). Trailing: model ▾ (Thinking Level ▸ and context in its menu), ring at warning only, mic, Send (copper; greyed while empty) ⇄ Stop. The same in a chat and an Ask panel, at every width: only a long model name shortens. While dictating, the same box holds the words (`LiveWords`, the HUD's own: each fades in whole, at a steady pace), and the line with ✕, the clock, Stop and Send in one row |
-| `menuPopover(isPresented:arrowEdge:width:rows:)`, `SwitchRow`, `SubmenuRow` | A menu whose switches keep it open (approved 2026-12-17): rows in the system popover, closed by Esc or a click outside. SwiftUI's own menu always closes on a click on the Mac. `SwitchRow`: a row with a switch. `SubmenuRow`: a row with its state under its name ("3 of 4 on", "Off") that opens its rows beside it when the pointer rests on it or on a click. Used by the composer's Tools (`ToolsList`, + ▸ Tools…): Web Search, then Roci, Create, Apple Apps and each connected MCP server, each led by All Tools (on while any of its tools is) |
+| `Composer` | `bar` ground, radius 12, hairline, shadow `bar`. Text: prose, padding 12 top / 12 sides / 4 bottom, min 36, grows to 10 lines. Controls row: 12 sides, 8 bottom, 2 gap, controls sm (28). Leading: + (files, screenshot, meetings, Tools ▸). Trailing: model ▾ (Thinking Level ▸ and context in its menu), ring at warning only, mic, Send (copper; greyed while empty) ⇄ Stop. The same in a chat and an Ask panel, at every width: only a long model name shortens. While dictating, the same box holds the words (`LiveWords`, the HUD's own: each fades in whole, at a steady pace), and the line with ✕, the clock, Stop and Send in one row |
+| `MenuButton`, `MenuEntry` | The Mac's own menu (`NSMenu`, in `NativeMenu`), for a menu with switches: flipping one keeps it open, where SwiftUI's `Menu` always closes. Entries: an action, a switch, a submenu that opens beside its row with its state under its name ("3 of 4 on", "Off"), a section, a divider. macOS does the highlight, keys, Esc and screen edges; a switch row is drawn at its rows' sizes (`Layout.menuRow`…), in copper, since the system switch turns grey in a menu. Used by the composer's + menu (`AddMenu`): Tools ▸ (`ToolsMenu`) lists Web Search, then Roci, Create, Apple Apps and each connected MCP server, each led by All Tools (on while any of its tools is). Every other menu stays SwiftUI's `Menu` |
 | `Bubble` | `layer2`, radius 18, prose, padding 8 / 14 |
 | `Disclosure` (thinking, tools) | `Row` sm; chevron xs rotates 90°; whole row clickable; content callout secondary, indent 16 |
-| `CodeBlock` | `raised` ground, radius 8, monospace 12.5, copy on hover |
+| `CodeBlock` | `raised` ground, radius 8, monospace 12.5, a header only to name its language, copy on hover in the top right |
 | `MarkdownTableView` | Header on `layer2`, rows alternating `page` and `raised`, a hairline edge, radius 8; cells wrap; columns set once from the header and first row; wider than its place it scrolls sideways with the first column held |
 | `ListPopover`, `ListPopoverRow`, `listPopover(isPresented:)` | The one popover of rows (the activity tray, a reply's sources): title, one action, rows that hug up to six, then scroll |
 | `PagePlace`, `keepsPlace`, `holdsPlace` | Where a page was left, kept by its model: it opens there again, by its offset or, where rows are uneven (turns), by its top row; a conversation with something newer opens at its end |
@@ -193,7 +193,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Settings:** in the main window. The sidebar swaps to Back to App (Esc) and the panes in their groups (App,
   AI, Data, then About on its own) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
-  glow behind them (they never move the composer).
+  glow behind them (they never move the composer). A chat about something (Ask: `ChatContext`) has no landing: its composer
+  starts at the bottom, where every chat goes next, with the page's item as its chip.
 - **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, never at the bottom, so what scrolls under a page's dock shows through its glass; nothing at rest is faded. The system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14).
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
@@ -223,7 +224,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     | Nothing to create | no ＋ | — |
     | One form | ＋ | the form in the side pane (`formPane`) |
     | One system picker | ＋ | the picker directly (file importer) |
-    | Ask | the Ask chip | the chat in the side pane, about this item |
+    | Ask | the Ask chip | the chat in the side pane, its composer at the bottom with this item attached |
     | Several of these | ＋ | a native `Menu`; each entry then opens as above |
 
   - **Per screen:**
@@ -236,7 +237,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     | Knowledge | N files | column rows in day groups; drills in | Show | ＋ Add files (picker) |
     | Gallery | N items | grid in day groups | Kind | none |
     | Dictations | N dictations | column rows in day groups; open in place | none | none |
-    | Person, organization, project (item) | kind · N meetings · other names | sections in the page column; ⋯ menu | none | none |
+    | Person, organization, project (item) | kind · N meetings · other names | sections in the page column; ⋯ menu | none | ✦ Ask |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
     | Meeting (item) | date · length | tabs, all in the page column, notices over them; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
   - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,

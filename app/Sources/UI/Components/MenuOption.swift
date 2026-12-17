@@ -35,11 +35,7 @@ public struct MenuOption: View {
 
     /// A template image, which the menu draws in the tint given.
     private static func lineSymbol(_ name: String) -> Image {
-        guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil) else {
-            return Image(systemName: name)
-        }
-        symbol.isTemplate = true
-        return Image(nsImage: symbol)
+        NSImage.menuSymbol(name).map(Image.init(nsImage:)) ?? Image(systemName: name)
     }
 
     /// Between the facts of one detail line, as the old app joined them.

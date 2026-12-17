@@ -27,7 +27,8 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
    shared pattern changes it everywhere, so it needs a spec and approval first (§2).
 6. **Works at every width.** A component is correct in the narrow side pane and the full window. Layouts adapt in
    the kit (`WidthClass`, `ViewThatFits`), never per screen. Narrow is the same design with less room: an Ask panel is
-   the chat, with the same start, composer, menus and motion.
+   the chat, with the same composer, menus and motion. What its page shows is already attached (`ChatContext`), so it
+   starts with the composer at the bottom, never at the landing.
 
 ## 2. Process
 

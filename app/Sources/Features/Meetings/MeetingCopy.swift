@@ -27,7 +27,6 @@ enum MeetingCopy {
     }
 
     /// Ask and the to-do form.
-    static let askPlaceholder = String(localized: "Ask about this meeting…")
     static let newTodo = String(localized: "New To-do")
     static func allTodos(_ count: Int) -> String { String(localized: "All \(count) To-dos") }
 

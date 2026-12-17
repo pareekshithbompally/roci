@@ -8,7 +8,10 @@ import Testing
     @Test func startLoadsHistoryNewestFirst() async {
         let model = ShellViewModel(client: MockClient.demo(now: Date(unixMs: 10_000_000)), appName: "App")
         await model.start()
-        #expect(model.history.map(\.id) == ["meeting:meeting-standup", "chat:chat-launch", "meeting:meeting-review"])
+        #expect(
+            model.history.map(\.id) == [
+                "meeting:meeting-standup", "chat:chat-launch", "meeting:meeting-review", "chat:chat-formulas",
+            ])
         model.stop()
     }
 

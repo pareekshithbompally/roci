@@ -14,7 +14,7 @@ use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use roci_ai::mcp::McpSettings;
 use roci_ai::mcp::pasted::hold_back_keys;
 use roci_ai::prompts::chat_ending::ChatEnding;
-use roci_ai::prompts::meetings::load_mentioned_meetings;
+use roci_ai::prompts::meetings::{load_mentioned_entities, load_mentioned_meetings};
 use roci_ai::prompts::personalization::MemoryLine;
 use roci_ai::prompts::{
     ChatModalities, ChatPromptOptions, ChatToolset, format_chat_time_context, make_chat_system_prompt,
@@ -36,6 +36,7 @@ use roci_ai::tools::suggest_todo::SuggestTodoTool;
 use roci_ai::tools::{
     Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_lookup_registry,
 };
+use roci_core::knowledge::EntityId;
 use roci_core::meetings::MeetingId;
 use roci_core::memories::get_memory_graph;
 use roci_core::models::registry::SettingValues;
@@ -92,6 +93,9 @@ pub struct ChatInput {
     /// Meetings the user @-mentioned: their summary, notes and to-dos go with the question.
     #[serde(default)]
     pub mentioned_meeting_ids: Vec<String>,
+    /// People, organizations and projects it is about (Ask on their page): what is known of them goes with it.
+    #[serde(default)]
+    pub mentioned_entity_ids: Vec<String>,
     /// A new chat's thinking level (a chat keeps the one it started with).
     #[serde(default)]
     pub reasoning_effort: ReasoningEffort,
@@ -100,6 +104,12 @@ pub struct ChatInput {
     /// Files sent with the question: documents kept in Knowledge, images the chat's own.
     #[serde(default)]
     pub attachments: Vec<ChatAttachment>,
+}
+
+impl ChatInput {
+    fn has_mentions(&self) -> bool {
+        !self.mentioned_meeting_ids.is_empty() || !self.mentioned_entity_ids.is_empty()
+    }
 }
 
 /// A file sent with a question.
@@ -623,11 +633,15 @@ impl Backend {
         };
         question.parts.extend(self.save_attachments(&input.attachments).await?);
         let mentioned = self.load_mentions(&chat, input).await;
-        if !mentioned.is_empty() || !input.mentioned_meeting_ids.is_empty() {
-            // `ids` names the meetings for the chips the chat shows; messages saved before it have only `context`.
+        if !mentioned.is_empty() || input.has_mentions() {
+            // `ids` and `entity_ids` name them for the chips the chat shows; messages saved before it have only `context`.
             question.parts.push(json!({
                 "type": "data-meetings",
-                "data": { "context": mentioned, "ids": input.mentioned_meeting_ids },
+                "data": {
+                    "context": mentioned,
+                    "ids": input.mentioned_meeting_ids,
+                    "entity_ids": input.mentioned_entity_ids,
+                },
             }));
         }
         let question_id = question.id.clone();
@@ -856,8 +870,22 @@ impl Backend {
         Ok(parts)
     }
 
-    /// The @-mentioned meetings as prompt text; empty when there are none.
+    /// The meetings, people and projects attached to the question, as prompt text; empty when there are none.
     async fn load_mentions(&self, chat: &Chat, input: &ChatInput) -> String {
+        let entity_ids = input.mentioned_entity_ids.iter().cloned().map(EntityId).collect();
+        let texts = [
+            self.load_meeting_mentions(chat, input).await,
+            load_mentioned_entities(self.store(), entity_ids).await,
+        ];
+        texts
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n---\n\n")
+    }
+
+    /// The @-mentioned meetings, and the chat's own while it records.
+    async fn load_meeting_mentions(&self, chat: &Chat, input: &ChatInput) -> String {
         let live = &self.inner.meeting_live;
         let mut ids: Vec<String> = input.mentioned_meeting_ids.clone();
         if let Some(own) = &chat.meeting_id
@@ -1791,6 +1819,7 @@ mod tests {
         let input = ChatInput {
             text: "Summarize these".into(),
             mentioned_meeting_ids: vec!["m1".into()],
+            mentioned_entity_ids: vec!["e1".into()],
             attachments: vec![ChatAttachment {
                 path: source.display().to_string(),
                 media_type: "text/markdown".into(),
@@ -1813,6 +1842,7 @@ mod tests {
         assert!(backend.has_asset(url.into()).await.unwrap());
         let mentions = question.parts.iter().find(|p| p["type"] == "data-meetings").unwrap();
         assert_eq!(mentions["data"]["ids"], json!(["m1"]));
+        assert_eq!(mentions["data"]["entity_ids"], json!(["e1"]));
     }
     /// What a reply proposes is answered while the reply still runs, or once it is saved.
     #[tokio::test]

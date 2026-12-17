@@ -188,6 +188,7 @@ async fn run_chat(
             text: prompt,
             meeting_id: None,
             mentioned_meeting_ids: Vec::new(),
+            mentioned_entity_ids: Vec::new(),
             reasoning_effort: Default::default(),
             model_file: model_file.map(|p| p.display().to_string()),
             attachments: Vec::new(),

@@ -137,21 +137,32 @@ public final class ShellViewModel {
         destination = .newChat
     }
 
-    /// The chat about meeting `id` (its dock's Ask), once it was started.
-    public func meetingChat(id: String) -> ChatViewModel? { chat(.meetingChat(id)) }
+    /// The chat Ask opened on `page`, once it was started.
+    public func askChat(on page: Destination) -> ChatViewModel? { chat(.ask(page.item)) }
 
-    /// Starts the chat about meeting `id`, unless it has one.
-    public func startMeetingAsk(id: String) {
-        guard chat(.meetingChat(id)) == nil else { return }
-        let model = ChatViewModel(client: client, meetingId: id, models: knownModels)
-        model.placeholder = MeetingCopy.askPlaceholder
-        keep(.meetingChat(id), .chat(model))
+    /// Starts the chat about what `page` shows, unless it has one.
+    public func startAsk(on page: Destination) {
+        guard askChat(on: page) == nil, let context = askContext(of: page) else { return }
+        keep(.ask(page.item), .chat(ChatViewModel(client: client, context: context, models: knownModels)))
     }
 
-    /// Starts the chat about meeting `id` afresh (Ask's New Chat); the one before stays in the history.
-    public func newMeetingAsk(id: String) {
-        release { $0.key == .meetingChat(id) }
-        startMeetingAsk(id: id)
+    /// Starts the chat about what `page` shows afresh (Ask's New Chat); the one before stays in the history.
+    public func newAsk(on page: Destination) {
+        release { $0.key == .ask(page.item) }
+        startAsk(on: page)
+    }
+
+    /// What Ask is about on `page`; nil where there is no Ask, or before the page is read.
+    private func askContext(of page: Destination) -> ChatContext? {
+        switch page {
+        case .meeting(let id): meetingModel(id: id).detail.map { .mention(.meeting($0.row)) }
+        case .entity(let id): entityModel(id: id).detail.map { .mention(.entity($0.entity)) }
+        case .document(let path, _):
+            knowledge.item(path: path).map {
+                .file(ChatAttachment(path: $0.path, mediaType: $0.mediaType, filename: $0.name))
+            }
+        default: nil
+        }
     }
 
     /// Writes what is still on its way before the app quits: every kept meeting's notes.
@@ -199,20 +210,6 @@ public final class ShellViewModel {
         return model
     }
 
-    /// The chat about the Knowledge file at `path`, once Ask started it; nil when it is no longer kept.
-    public func askModel(about path: String) -> ChatViewModel? {
-        knowledge.item(path: path) == nil ? nil : chat(.documentChat(path))
-    }
-
-    /// Starts the chat about the Knowledge file at `path` (Ask), the file attached as Search, unless it has one.
-    public func startAsk(about path: String) {
-        guard chat(.documentChat(path)) == nil, let item = knowledge.item(path: path) else { return }
-        let model = ChatViewModel(client: client, models: knownModels)
-        model.scope = ChatAttachment(path: item.path, mediaType: item.mediaType, filename: item.name)
-        model.placeholder = KnowledgeCopy.askPlaceholder
-        keep(.documentChat(path), .chat(model))
-    }
-
     /// The meeting on screen, as kept; read only, so drawing the window never creates or reorders a detail.
     public var shownMeeting: MeetingViewModel? {
         guard case .meeting(let id)? = page else { return nil }
@@ -225,19 +222,13 @@ public final class ShellViewModel {
         return details.first { $0.key == .entity(id) }?.entity
     }
 
-    /// Starts the chat about the Knowledge file at `path` afresh (Ask's New Chat); the one before stays in the history.
-    public func newAsk(about path: String) {
-        release { $0.key == .documentChat(path) }
-        startAsk(about: path)
-    }
-
     // MARK: Retention
 
     /// A detail kept in memory: which screen it is, and its model.
     private struct Detail {
-        /// A chat by id, a meeting's or a document's Ask chat, a meeting page, or a person's.
+        /// A chat by id, a page's Ask chat, a meeting page, or a person's.
         enum Key: Equatable {
-            case chat(String), meetingChat(String), documentChat(String), meeting(String), entity(String)
+            case chat(String), ask(Destination), meeting(String), entity(String)
         }
 
         enum Model {
@@ -309,8 +300,8 @@ public final class ShellViewModel {
     private func isShown(_ detail: Detail, on destination: Destination?) -> Bool {
         if let id = detail.chat?.sessionId, destination == .chat(id: id) { return true }
         switch (detail.key, destination) {
-        case (.meeting(let id), .meeting(let open)?), (.meetingChat(let id), .meeting(let open)?): return id == open
-        case (.documentChat(let path), .document(let open, _)?): return path == open
+        case (.ask(let page), let open?): return page == open.item
+        case (.meeting(let id), .meeting(let open)?): return id == open
         case (.entity(let id), .entity(let open)?): return id == open
         default: return false
         }
@@ -721,7 +712,7 @@ public final class ShellViewModel {
             if destination == .chat(id: id) { destination = .newChat }
             recents.remove { $0.id == SessionItem.chatId(id) }
         case .notificationAnswered(_, "open", let userInfo):
-            // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`, `dictation:<id>`).
+            // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`, `dictation:<id>`, `todo:<id>`).
             let target = userInfo["open"]?.split(separator: ":", maxSplits: 1).map(String.init) ?? []
             if target.count == 2 {
                 switch target[0] {
@@ -730,6 +721,7 @@ public final class ShellViewModel {
                 case "dictation":
                     dictations.reveal(target[1])
                     open(.dictations)
+                case "todo": open(.todos)
                 default: break
                 }
             }

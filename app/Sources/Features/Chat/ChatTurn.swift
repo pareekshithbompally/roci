@@ -30,8 +30,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     /// The failure a reply ended with; its parts are what it did before.
     public var error: ClientError?
     public var isStreaming = false
-    /// The meetings @-mentioned with it, as they are now; one missing was deleted.
-    public var mentions: [Meeting] = []
+    /// What was attached to it, as it is now; one missing was deleted.
+    public var mentions: [ChatMention] = []
 
     /// The words, without tool calls or reasoning.
     public var text: String {
@@ -46,9 +46,14 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         parts.compactMap { if case .tool(let call) = $0 { call } else { nil } }
     }
 
-    /// The meetings @-mentioned with it, by id.
-    public var mentionIds: [String] {
-        parts.flatMap { part -> [String] in if case .mentions(let ids) = part { ids } else { [] } }
+    /// The meetings attached to it, by id.
+    public var meetingIds: [String] {
+        parts.flatMap { part -> [String] in if case .mentions(let ids, _) = part { ids } else { [] } }
+    }
+
+    /// The people, organizations and projects attached to it, by id.
+    public var entityIds: [String] {
+        parts.flatMap { part -> [String] in if case .mentions(_, let ids) = part { ids } else { [] } }
     }
 
     init(_ message: ChatMessage) {
@@ -63,7 +68,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
     }
 
-    /// Takes on the saved message, keeping its identity on screen and the meetings it resolved.
+    /// Takes on the saved message, keeping its identity on screen and the mentions it resolved.
     mutating func apply(_ message: ChatMessage) {
         messageId = message.id
         parts = message.parts

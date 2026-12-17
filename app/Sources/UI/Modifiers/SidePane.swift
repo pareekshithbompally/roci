@@ -109,6 +109,25 @@ extension View {
     }
 }
 
+extension View {
+    /// Starts a page's Ask once the side pane shows it and `item`, what the page is about, has been read.
+    public func askPane(about item: String?, start: @escaping () -> Void) -> some View {
+        modifier(AskPane(item: item, start: start))
+    }
+}
+
+private struct AskPane: ViewModifier {
+    let item: String?
+    let start: () -> Void
+    @Environment(\.sidePane) private var pane
+
+    func body(content: Content) -> some View {
+        content.onChange(of: pane?.shown == .ask ? item : nil, initial: true) { _, asked in
+            if asked != nil { start() }
+        }
+    }
+}
+
 private struct FormPane: ViewModifier {
     @Binding var isOpen: Bool
     @Environment(\.sidePane) private var pane

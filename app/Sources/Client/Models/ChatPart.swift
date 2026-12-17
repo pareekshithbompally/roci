@@ -6,8 +6,8 @@ public enum ChatPart: Sendable, Hashable {
     case reasoning(String)
     case tool(ToolCall)
     case source(WebSource)
-    /// The meetings @-mentioned with a question, by id.
-    case mentions([String])
+    /// The meetings, people and projects attached to a question, by id.
+    case mentions(meetings: [String], entities: [String])
     /// A file sent with a question.
     case file(AttachedFile)
 }

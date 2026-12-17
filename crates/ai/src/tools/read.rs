@@ -3,7 +3,7 @@
 use crate::prompts::meetings::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;
 use futures::future::BoxFuture;
-use roci_core::knowledge::{EntityId, get_entity};
+use roci_core::knowledge::{EntityDetail, EntityId, get_entity};
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::{MeetingDetail, SummaryRow, find_meeting};
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos};
@@ -399,74 +399,8 @@ impl ReadTool {
                 "Nothing known has the ID \"{id}\". Get IDs from find in people_and_projects."
             )));
         };
-        let entity = &detail.entity;
-        let mut sections = vec![format!(
-            "## {} ({}) — discussed in {} meeting(s) — ID: {}",
-            entity.name,
-            entity.entity_type,
-            entity.meetings,
-            entity.id.as_str()
-        )];
-        if !detail.other_names.is_empty() {
-            sections.push(format!("Also called: {}", detail.other_names.join(", ")));
-        }
-        if !detail.open_todos.is_empty() {
-            let todos: Vec<String> = detail.open_todos.iter().map(format_todo_line).collect();
-            sections.push(format!(
-                "### Open to-dos ({})\n{}",
-                detail.open_todo_count,
-                todos.join("\n")
-            ));
-        }
-        if !detail.facts.is_empty() {
-            let facts: Vec<String> = detail.facts.iter().map(|f| format!("- {f}")).collect();
-            sections.push(format!(
-                "### What the user approved about it ({})\n{}",
-                detail.fact_count,
-                facts.join("\n")
-            ));
-        }
-        if !detail.relations.is_empty() {
-            let relations: Vec<String> = detail
-                .relations
-                .iter()
-                .map(|r| {
-                    let said = if r.outgoing {
-                        format!("{} {} {}", entity.name, r.relation, r.other)
-                    } else {
-                        format!("{} {} {}", r.other, r.relation, entity.name)
-                    };
-                    format!("- {said} (from \"{}\")", r.meeting.title)
-                })
-                .collect();
-            sections.push(format!(
-                "### Relations ({})\n{}",
-                detail.relation_count,
-                relations.join("\n")
-            ));
-        }
-        if !detail.meetings.is_empty() {
-            let meetings: Vec<String> = detail
-                .meetings
-                .iter()
-                .take(MAX_ENTITY_MEETINGS)
-                .map(|m| {
-                    format!(
-                        "- \"{}\" — {} — ID: {}",
-                        m.title,
-                        format_tool_date(m.created_at),
-                        m.id.as_str()
-                    )
-                })
-                .collect();
-            sections.push(format!(
-                "### Meetings ({}), newest first\n{}",
-                entity.meetings,
-                meetings.join("\n")
-            ));
-        }
         Ok(ok(
-            sections.join("\n\n"),
+            format_entity(&detail),
             ToolResultMeta {
                 result_count: Some(1),
                 entity_citations: vec![detail.entity],
@@ -474,6 +408,77 @@ impl ReadTool {
             },
         ))
     }
+}
+
+/// An entity as the model reads it: its open to-dos, what the user approved, its relations and its meetings.
+pub fn format_entity(detail: &EntityDetail) -> String {
+    let entity = &detail.entity;
+    let mut sections = vec![format!(
+        "## {} ({}) — discussed in {} meeting(s) — ID: {}",
+        entity.name,
+        entity.entity_type,
+        entity.meetings,
+        entity.id.as_str()
+    )];
+    if !detail.other_names.is_empty() {
+        sections.push(format!("Also called: {}", detail.other_names.join(", ")));
+    }
+    if !detail.open_todos.is_empty() {
+        let todos: Vec<String> = detail.open_todos.iter().map(format_todo_line).collect();
+        sections.push(format!(
+            "### Open to-dos ({})\n{}",
+            detail.open_todo_count,
+            todos.join("\n")
+        ));
+    }
+    if !detail.facts.is_empty() {
+        let facts: Vec<String> = detail.facts.iter().map(|f| format!("- {f}")).collect();
+        sections.push(format!(
+            "### What the user approved about it ({})\n{}",
+            detail.fact_count,
+            facts.join("\n")
+        ));
+    }
+    if !detail.relations.is_empty() {
+        let relations: Vec<String> = detail
+            .relations
+            .iter()
+            .map(|r| {
+                let said = if r.outgoing {
+                    format!("{} {} {}", entity.name, r.relation, r.other)
+                } else {
+                    format!("{} {} {}", r.other, r.relation, entity.name)
+                };
+                format!("- {said} (from \"{}\")", r.meeting.title)
+            })
+            .collect();
+        sections.push(format!(
+            "### Relations ({})\n{}",
+            detail.relation_count,
+            relations.join("\n")
+        ));
+    }
+    if !detail.meetings.is_empty() {
+        let meetings: Vec<String> = detail
+            .meetings
+            .iter()
+            .take(MAX_ENTITY_MEETINGS)
+            .map(|m| {
+                format!(
+                    "- \"{}\" — {} — ID: {}",
+                    m.title,
+                    format_tool_date(m.created_at),
+                    m.id.as_str()
+                )
+            })
+            .collect();
+        sections.push(format!(
+            "### Meetings ({}), newest first\n{}",
+            entity.meetings,
+            meetings.join("\n")
+        ));
+    }
+    sections.join("\n\n")
 }
 
 #[cfg(test)]

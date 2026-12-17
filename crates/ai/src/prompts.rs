@@ -14,7 +14,7 @@ pub mod transcription;
 
 pub use chat::{
     ChatModalities, ChatPromptOptions, ChatToolset, FINAL_ANSWER_PROMPT, NO_TOOLS, TOOL_SEARCH_TOOL,
-    make_attached_file_text, make_attached_meetings_text, make_chat_system_prompt, make_searchable_file_text,
+    make_attached_context_text, make_attached_file_text, make_chat_system_prompt, make_searchable_file_text,
     make_unreadable_file_text,
 };
 pub use chat_ending::{ChatEnding, make_chat_ending};
@@ -284,7 +284,7 @@ mod tests {
         );
         assert_eq!(make_searchable_file_text("Plan.pdf", "doc-1"), expected("searchable"));
         assert_eq!(make_unreadable_file_text("a.bin"), expected("unreadable"));
-        assert_eq!(make_attached_meetings_text("## Meeting: Sync"), expected("meetings"));
+        assert_eq!(make_attached_context_text("## Meeting: Sync"), expected("meetings"));
         assert_eq!(
             make_terminology_hint(&["Acme".into(), read_display_name()]),
             Some(expected("hint"))

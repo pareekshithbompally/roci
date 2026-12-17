@@ -14,7 +14,6 @@ public struct MeetingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text the save panel is writing, while it is open.
     @State private var exporting: TextFile?
-    @Environment(\.sidePane) private var sidePane
     /// Where the live transcript is scrolled: at its newest line unless the reader scrolled up.
     @State private var livePosition = ScrollPosition(edge: .bottom)
 
@@ -39,7 +38,7 @@ public struct MeetingView: View {
         }
         .motion(Motion.standard, value: model.bodyStage)
         .pageSurface(surface, query: $model.findQuery, perform: perform)
-        .onChange(of: sidePane?.shown) { _, shown in if shown == .ask { onAsk() } }
+        .askPane(about: model.detail?.id, start: onAsk)
         // New To-do and a row's Edit open the form in the pane; saved or closed, the pane closes with it.
         .formPane(isOpen: Bindable(model.todos).isFormOpen)
         .modifier(TodoDeleteConfirmation(model: model.todos))
@@ -52,11 +51,7 @@ public struct MeetingView: View {
             exporting = nil
             if case .failure = result { model.failure = MeetingCopy.actionFailed }
         }
-        .task {
-            // Ask open from the page before: this meeting's chat beside it.
-            if sidePane?.shown == .ask { onAsk() }
-            await model.load()
-        }
+        .task { await model.load() }
         .onDisappear { model.playback.pause() }
     }
 

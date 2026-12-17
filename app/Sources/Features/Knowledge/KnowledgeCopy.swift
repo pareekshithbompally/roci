@@ -21,8 +21,6 @@ enum KnowledgeCopy {
     static let notSaved = String(localized: "Your changes aren’t saved yet. They’ll be saved again as you write.")
     static let placeholder = String(localized: "Write")
     static let ready = String(localized: "Ready")
-    /// The Ask chat's field hint, and the control that puts its panel away.
-    public static let askPlaceholder = String(localized: "Ask about this document")
     static let notSearched = String(localized: "Not searched")
     static func indexingPictures(_ file: KnowledgeFile) -> String {
         String(localized: "Indexing pictures \(file.picturesDone) of \(file.picturesTotal)")

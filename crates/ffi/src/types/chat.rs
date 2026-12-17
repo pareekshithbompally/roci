@@ -23,6 +23,8 @@ pub struct ChatInput {
     pub meeting_id: Option<String>,
     /// Meetings the user @-mentioned.
     pub mentioned_meeting_ids: Vec<String>,
+    /// People, organizations and projects it is about.
+    pub mentioned_entity_ids: Vec<String>,
     /// A new chat's thinking level (a chat keeps the one it started with).
     pub reasoning_effort: ReasoningEffort,
     /// Runs the reply on the GGUF chat model at this path, in this process, instead of the chosen model.
@@ -66,6 +68,7 @@ impl From<ChatInput> for roci_api::ChatInput {
             text: input.text,
             meeting_id: input.meeting_id,
             mentioned_meeting_ids: input.mentioned_meeting_ids,
+            mentioned_entity_ids: input.mentioned_entity_ids,
             reasoning_effort: input.reasoning_effort.into(),
             model_file: input.model_file,
             attachments: input.attachments.into_iter().map(Into::into).collect(),

@@ -94,13 +94,15 @@ public final class MockClient: BackendClient {
         "Draft the beta invite", "Turn the open items into to-dos", "What happens if the docs slip?",
     ]
 
-    /// A question as the backend saves it: its text, files and mentioned meetings.
+    /// A question as the backend saves it: its text, files and mentions.
     static func question(_ input: ChatInput, id: String, at date: Date) -> ChatMessage {
         var parts: [ChatPart] = [.text(input.text)]
         parts += input.attachments.map {
             .file(AttachedFile(path: "assets/" + $0.filename, filename: $0.filename, mediaType: $0.mediaType))
         }
-        if !input.mentionedMeetingIds.isEmpty { parts.append(.mentions(input.mentionedMeetingIds)) }
+        if !input.mentionedMeetingIds.isEmpty || !input.mentionedEntityIds.isEmpty {
+            parts.append(.mentions(meetings: input.mentionedMeetingIds, entities: input.mentionedEntityIds))
+        }
         return ChatMessage(id: id, role: "user", text: input.text, parts: parts, createdAt: date)
     }
 
@@ -589,11 +591,6 @@ public final class MockClient: BackendClient {
         try enter()
         store.withLock { $0.todos[todoId]?.reminder = nil }
         send(.todosChanged(todoIds: [todoId]))
-    }
-
-    public func listDueReminders() async throws -> [DueReminder] {
-        try enter()
-        return []
     }
 
     public func runMeeting(id: String) async throws -> StepOutcome {
@@ -1417,7 +1414,9 @@ public final class MockClient: BackendClient {
             case .setTone(let v): state.personalization.tone = v
             case .setFormat(let v): state.personalization.format = v
             case .setCustomInstructions(let v): state.personalization.customInstructions = v
-            case .setMemoryEnabled(let v): state.personalization.memoryEnabled = v
+            case .setMemoryEnabled(let v):
+                state.personalization.memoryEnabled = v
+                state.chatTools.memory.on = v
             case .setRecognitionBoost(let v): state.personalization.recognitionBoost = v
             case .setLanguageSpoken(let code, let spoken):
                 for i in state.personalization.languages.indices where state.personalization.languages[i].code == code {
@@ -1468,7 +1467,9 @@ public final class MockClient: BackendClient {
         try enter()
         store.withLock { state in
             switch change {
-            case .setAllowAllTools(let on): state.mcp.allowAllTools = on
+            case .setAllowAllTools(let on):
+                state.mcp.allowAllTools = on
+                state.chatTools.askBeforeRunning = !on
             case .setToolTimeout(let s): state.mcp.toolTimeoutSeconds = s
             case .setMaxToolCalls(let n): state.mcp.maxToolCalls = n
             case .setMaxOutput(let n): state.mcp.maxOutputChars = n
@@ -1650,7 +1651,11 @@ public final class MockClient: BackendClient {
             case .setFollowUps(let on):
                 state.defaultModels.followUps = on
                 return .followUps
-            case .setChatTool, .setMcpTools:
+            case .setChatTool(let tool, let on):
+                state.chatTools.set(tool, on: on)
+                return .chatTools
+            case .setMcpTools(let keys, let on):
+                state.chatTools.set(keys: keys, on: on)
                 return .chatTools
             }
         }
@@ -1806,8 +1811,6 @@ public final class MockClient: BackendClient {
     }
 
     public func snoozeCalendarCall(keys: [String], until: Date) { log() }
-
-    public func setCallDetectionMuted(_ muted: Bool) { log() }
 
     public func getHexStatus() async throws -> HexStatus {
         try enter()

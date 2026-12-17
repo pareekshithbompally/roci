@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A code block, as the old app framed it: a slim header over the code in monospace, coloured by its language.
+/// A code block: the code in monospace, coloured by its language, which a slim header names when there is one.
 struct CodeBlockView: View {
     let language: String?
     let code: String
@@ -20,18 +20,14 @@ struct CodeBlockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(language ?? "")
+            if let language {
+                Text(language)
                     .font(Typography.label)
                     .foregroundStyle(Palette.tertiaryText)
-                Spacer()
-                CopyButton(code)
-                    .opacity(isHovered ? 1 : 0)
+                    .padding(.horizontal, Spacing.medium)
+                    .frame(minHeight: Control.small)
+                Divider()
             }
-            .padding(.leading, Spacing.medium)
-            .padding(.trailing, Spacing.xSmall)
-            .frame(minHeight: Control.small)
-            Divider()
             ScrollView(.horizontal) {
                 codeText
                     .font(Typography.code)
@@ -42,6 +38,15 @@ struct CodeBlockView: View {
             }
             // A scroller that takes room would make the block taller mid-stream: none until the code is whole.
             .scrollIndicators(edge == nil ? .automatic : .never)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            // On the block's own ground, so it reads over a long first line.
+            CopyButton(code)
+                .background(Palette.raised, in: .rect(cornerRadius: Radius.small))
+                .padding(.trailing, Spacing.xSmall)
+                .frame(minHeight: Control.small)
+                .opacity(isHovered ? 1 : 0)
         }
         .background(Palette.raised, in: .rect(cornerRadius: Radius.block))
         .clipShape(.rect(cornerRadius: Radius.block))
@@ -73,6 +78,13 @@ struct CodeBlockView: View {
         else { return }
         colored = (code, text)
     }
+}
+
+#Preview("Code block, no language") {
+    CodeBlockView(language: nil, code: "one line\nanother")
+        .frame(width: Layout.chatColumn)
+        .padding(Spacing.large)
+        .background(Palette.page)
 }
 
 #Preview("Code block") {

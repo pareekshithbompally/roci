@@ -20,6 +20,11 @@ public enum Destination: Hashable, Sendable {
     case image(path: String)
     case dictations
 
+    /// What the page shows, wherever in it: a document's page number is left out.
+    var item: Destination {
+        if case .document(let path, _) = self { .document(path: path, page: nil) } else { self }
+    }
+
     /// A page pushed over the screen it was opened from (Back returns there): a document, an image, a person.
     public var isPushed: Bool {
         switch self {

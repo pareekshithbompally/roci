@@ -316,6 +316,7 @@ async fn ask_turn(backend: &Backend, session: Option<String>, turn: &Turn) -> Re
             text: turn.ask.clone(),
             meeting_id: None,
             mentioned_meeting_ids: Vec::new(),
+            mentioned_entity_ids: Vec::new(),
             reasoning_effort: Default::default(),
             model_file: None,
             attachments: Vec::new(),

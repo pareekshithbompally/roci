@@ -5,6 +5,7 @@ public struct ChatInput: Sendable, Hashable {
     public var text: String
     public var meetingId: String?
     public var mentionedMeetingIds: [String]
+    public var mentionedEntityIds: [String]
     public var reasoningEffort: ReasoningEffort
     public var modelFile: String?
     public var attachments: [ChatAttachment]
@@ -14,6 +15,7 @@ public struct ChatInput: Sendable, Hashable {
         text: String,
         meetingId: String? = nil,
         mentionedMeetingIds: [String],
+        mentionedEntityIds: [String] = [],
         reasoningEffort: ReasoningEffort,
         modelFile: String? = nil,
         attachments: [ChatAttachment] = []
@@ -22,6 +24,7 @@ public struct ChatInput: Sendable, Hashable {
         self.text = text
         self.meetingId = meetingId
         self.mentionedMeetingIds = mentionedMeetingIds
+        self.mentionedEntityIds = mentionedEntityIds
         self.reasoningEffort = reasoningEffort
         self.modelFile = modelFile
         self.attachments = attachments

@@ -49,7 +49,7 @@ use crate::tools::{
 use crate::{Error, Result};
 
 use crate::prompts::chat::{
-    CALL_LIMIT_TEXT, REPEATED_CALL_TEXT, make_attached_file_text, make_attached_meetings_text,
+    CALL_LIMIT_TEXT, REPEATED_CALL_TEXT, make_attached_context_text, make_attached_file_text,
     make_searchable_file_text, make_unreadable_file_text,
 };
 
@@ -314,7 +314,7 @@ fn file_content(part: &Value) -> Option<UserContent> {
     })
 }
 
-/// What the model reads for a question's own data parts: when it was sent, and its attached meetings.
+/// What the model reads for a question's own data parts: when it was sent, and the meetings, people and projects attached.
 fn data_part_text(part: &Value) -> Option<String> {
     let data = part.get("data")?;
     if str_field(part, "type") == "data-sentAt" {
@@ -322,7 +322,7 @@ fn data_part_text(part: &Value) -> Option<String> {
     }
     data.get("context")
         .and_then(Value::as_str)
-        .map(make_attached_meetings_text)
+        .map(make_attached_context_text)
 }
 
 fn convert_question(parts: &[Value]) -> Option<Message> {

@@ -42,6 +42,14 @@ public enum Palette {
     public static let hoverDim: Double = 0.8
     /// How much a row that can't be used dims.
     public static let disabledDim: Double = 0.5
+    /// The row the pointer or the keys are on in a native menu, as macOS draws its own.
+    static let menuSelection = Color(nsColor: .controlAccentColor)
+    static let menuSelectedText = Color(nsColor: .selectedMenuItemTextColor)
+    /// A menu's switch (`NativeMenu`): its track when off, on the highlighted row, and its knob.
+    static let menuSwitchOff = role(light: Overlay.black(0.15), dark: Overlay.white(0.15))
+    static let menuSwitchSelectedOn = Color(nsColor: Overlay.white(0.5))
+    static let menuSwitchSelectedOff = Color(nsColor: Overlay.white(0.25))
+    static let menuSwitchKnob = Color(nsColor: Overlay.white(1))
     /// A hovered row or control.
     public static let fill = role(light: Overlay.black(0.04), dark: Overlay.white(0.06))
     public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))

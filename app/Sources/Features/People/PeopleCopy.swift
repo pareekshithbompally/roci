@@ -84,8 +84,6 @@ enum PeopleCopy {
     /// A page's ⋯ menu.
     static let more = String(localized: "More")
     static let thisIsMe = String(localized: "This Is Me")
-    static func ask(_ entity: Entity) -> String { String(localized: "Ask About \(entity.name)") }
-    static func question(_ entity: Entity) -> String { String(localized: "What should I know about \(entity.name)?") }
     static let showInGraph = String(localized: "Show in Graph")
     static func openEntity(_ entity: Entity) -> String { String(localized: "Open \(entity.name)") }
 

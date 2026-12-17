@@ -1,5 +1,6 @@
-//! The meetings attached to a chat question: read by id through core::meetings with only the fields asked for.
+//! What is attached to a chat question: meetings with only the fields asked for, and people and projects, by id.
 
+use roci_core::knowledge::{EntityId, get_entity};
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::get_meeting;
 use roci_core::store::Store;
@@ -8,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::Result;
 use crate::structured::{MeetingSummary, excerpt_transcript, parse_meeting_summary};
 use crate::tools::MAX_TRANSCRIPT_FOR_LLM;
+use crate::tools::read::format_entity;
 
 /// A meeting's transcript as the model reads it: whole, or its opening and end with how to reach the middle.
 pub fn make_transcript_section(transcript: &str, meeting_id: &str) -> String {
@@ -266,6 +268,26 @@ pub async fn load_mentioned_meetings(
     MentionedMeetings {
         text,
         meeting_ids: references.into_iter().map(|r| r.id).collect(),
+    }
+}
+
+/// The attached people, organizations and projects, as `read` gives them; one gone or unreadable is left out.
+pub async fn load_mentioned_entities(store: &Store, ids: Vec<EntityId>) -> String {
+    if ids.is_empty() {
+        return String::new();
+    }
+    let read = store
+        .read_blocking(move |conn| ids.iter().map(|id| get_entity(conn, id)).collect::<Result<Vec<_>, _>>())
+        .await;
+    match read {
+        Ok(found) => {
+            let entities: Vec<String> = found.iter().flatten().map(format_entity).collect();
+            entities.join("\n\n---\n\n")
+        }
+        Err(error) => {
+            tracing::error!("mentioned entities failed (fail-open): {error}");
+            String::new()
+        }
     }
 }
 

@@ -6,8 +6,8 @@ import UI
 struct EntityPage: View {
     @Bindable var model: EntityViewModel
     let client: any BackendClient
-    /// Starts a chat about it, the question ready to send.
-    let onAsk: (Entity) -> Void
+    /// Starts the chat about it as Ask opens.
+    let onAsk: () -> Void
     let onShowInGraph: (String) -> Void
     @Environment(\.openDestination) private var openDestination
     @State private var showsAllMeetings = false
@@ -19,6 +19,7 @@ struct EntityPage: View {
     var body: some View {
         content
             .pageSurface(surface, perform: perform)
+            .askPane(about: model.detail?.entity.id, start: onAsk)
             .formPane(isOpen: Bindable(model.todos).isFormOpen)
             .modifier(TodoDeleteConfirmation(model: model.todos))
             .task(id: model.id) { await model.follow() }
@@ -51,9 +52,11 @@ struct EntityPage: View {
         }
     }
 
-    /// The page's chrome: its kind and counts, its ⋯ menu, a to-do's form in the pane.
+    /// The page's chrome: its kind and counts, its ⋯ menu, Ask in the dock, its chat or a to-do's form in the pane.
     private var surface: PageSurface {
-        guard let detail = model.detail else { return PageSurface() }
+        guard let detail = model.detail else {
+            return PageSurface(dock: SurfaceDock(hasAsk: true, isReady: false), pane: [.ask])
+        }
         let entity = detail.entity
         var who = [SurfaceAction(Action.same.rawValue, title: PeopleCopy.same(entity))]
         if entity.entityType == PeopleShow.person.rawValue {
@@ -68,24 +71,22 @@ struct EntityPage: View {
                     Action.more.rawValue, title: PeopleCopy.more, systemImage: "ellipsis",
                     kind: .menu([
                         SurfaceSection(items: [
-                            SurfaceAction(Action.ask.rawValue, title: PeopleCopy.ask(entity)),
-                            SurfaceAction(Action.graph.rawValue, title: PeopleCopy.showInGraph),
+                            SurfaceAction(Action.graph.rawValue, title: PeopleCopy.showInGraph)
                         ]),
                         SurfaceSection(items: who),
                     ]))
             ],
-            pane: detail.openTodos.isEmpty ? [] : [.form])
+            dock: SurfaceDock(hasAsk: true), pane: detail.openTodos.isEmpty ? [.ask] : [.ask, .form])
     }
 
     /// The page's actions, by their ids in the surface.
     private enum Action: String {
-        case more, ask, graph, isMe, same
+        case more, graph, isMe, same
     }
 
     private func perform(_ event: SurfaceEvent) {
         guard case .action(let id) = event, let entity = model.detail?.entity else { return }
         switch Action(rawValue: id) {
-        case .ask: onAsk(entity)
         case .graph: onShowInGraph(entity.id)
         case .isMe: if !model.isSelf { Task { await model.setSelf() } }
         case .same:
@@ -184,7 +185,7 @@ struct EntityPage: View {
     let client = MockClient.demo()
     Page(title: "Sam Rivera") {
         EntityPage(
-            model: EntityViewModel(client: client, id: "entity-sam"), client: client, onAsk: { _ in },
+            model: EntityViewModel(client: client, id: "entity-sam"), client: client, onAsk: {},
             onShowInGraph: { _ in })
     }
 }

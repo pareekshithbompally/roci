@@ -56,7 +56,8 @@ public struct ChatView: View {
     }
 
     @Environment(\.pageLoadDelay) private var loadDelay
-    private var isLanding: Bool { model.turns.isEmpty && !model.isLoading }
+    /// The centred start; a chat about something (`ChatContext`) starts at the bottom, where every chat goes next.
+    private var isLanding: Bool { model.context == nil && model.turns.isEmpty && !model.isLoading }
 
     public var body: some View {
         page.measuresWidthClass()
@@ -141,16 +142,13 @@ public struct ChatView: View {
         }
     }
 
-    /// The mark, the greeting and what the chat is about; the glow sits behind them without taking up room.
+    /// The mark and the greeting; the glow sits behind them without taking up room.
     private var landing: some View {
         let voiceUp = voice?.isCapturing(in: model) == true
         let pose = voiceUp ? (reduceMotion ? Motion.Voice.faded : Motion.Voice.chromeAbove) : Motion.Voice.settled
         return VStack(spacing: Spacing.medium) {
             AppMark(size: IconSize.xLarge)
             Text(model.greeting).font(Typography.greeting).multilineTextAlignment(.center)
-            if let scope = model.scope {
-                ContextChip(scope.filename, systemImage: SessionSymbol.of(mediaType: scope.mediaType))
-            }
         }
         .background { LandingGlow() }
         .opacity(pose.opacity)
@@ -305,8 +303,10 @@ public struct ChatView: View {
     /// The first question leaves the composer's top edge for the top of the view, as every later send does.
     private var firstQuestionRise: AnyTransition {
         guard !reduceMotion else { return .opacity }
-        return .asymmetric(
-            insertion: .offset(y: max((pageHeight - composerHeight) / 2, 0)), removal: .opacity)
+        // From where its composer stood: centred on the landing, at the bottom when the chat is about something.
+        let room = pageHeight - composerHeight
+        let composerTop = model.context == nil ? room / 2 : room - Self.composerGap
+        return .asymmetric(insertion: .offset(y: max(composerTop, .zero)), removal: .opacity)
     }
 
     /// The newest turn's least height.
@@ -342,7 +342,8 @@ public struct ChatView: View {
 }
 
 #Preview("Chat: Ask panel", traits: .fixedLayout(width: Layout.paneWidth, height: Layout.previewWindowHeight)) {
-    ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
+    let file = ChatAttachment(path: "plan.pdf", mediaType: "application/pdf", filename: "Launch plan.pdf")
+    ChatView(model: ChatViewModel(client: MockClient.demo(), context: .file(file)), appName: "App")
 }
 
 /// A chat page's chrome: its ⋯ menu; a chat in the side pane (no `actions`) has none.

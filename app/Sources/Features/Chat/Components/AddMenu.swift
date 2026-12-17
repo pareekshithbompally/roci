@@ -13,77 +13,61 @@ struct AddMenu: View {
     /// Starts or stops a meeting recording.
     let record: () -> Void
     let openSettings: (SettingsPane) -> Void
-    @State private var isToolsOpen = false
     @State private var windows: [ScreenCapture.Window] = []
 
     var body: some View {
-        Menu {
-            if composer.attach?.items.isEmpty == false {
-                Button(action: upload) {
-                    MenuOption(String(localized: "Upload Files…"), systemImage: "paperclip")
-                }
-            }
-            if composer.attach?.takesImages == true {
-                Menu {
-                    Button {
-                        screenshot(nil)
-                    } label: {
-                        MenuOption(String(localized: "Full Screen"), systemImage: "display")
-                    }
-                    if !windows.isEmpty {
-                        Divider()
-                        ForEach(windows) { window in
-                            Button {
-                                screenshot(window)
-                            } label: {
-                                MenuOption(window.app, image: window.icon)
-                            }
-                        }
-                    }
-                } label: {
-                    MenuOption(String(localized: "Take Screenshot"), systemImage: "camera.viewfinder")
-                }
-            }
-            Menu {
-                Button {
-                    importMeeting(false)
-                } label: {
-                    MenuOption(String(localized: "From Audio Recording…"), systemImage: "waveform")
-                }
-                Button {
-                    importMeeting(true)
-                } label: {
-                    MenuOption(String(localized: "From Transcript…"), systemImage: "captions.bubble")
-                }
-            } label: {
-                MenuOption(String(localized: "Import Meeting"), systemImage: "square.and.arrow.down")
-            }
-            Divider()
-            Button(action: record) {
-                MenuOption(
-                    isRecording ? String(localized: "Stop Recording") : String(localized: "Start Recording"),
-                    systemImage: isRecording ? "stop.circle" : "record.circle")
-            }
-            Divider()
-            Button {
-                isToolsOpen = true
-            } label: {
-                MenuOption(String(localized: "Tools…"), systemImage: "wrench.and.screwdriver")
-            }
-        } label: {
+        MenuButton(entries: entries) {
             Label(String(localized: "Add"), systemImage: "plus")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.chip)
-        .menuIndicator(.hidden)
         .fixedSize()
         .help(String(localized: "Add files, a screenshot or a meeting; choose tools"))
         .onHover { if $0 { Task { windows = await ScreenCapture.listWindows() } } }
-        .menuPopover(isPresented: $isToolsOpen, arrowEdge: .bottom) {
-            ToolsList(composer: composer) { pane in
-                isToolsOpen = false
-                openSettings(pane)
-            }
+    }
+
+    private func entries() -> [MenuEntry] {
+        attachments + [
+            .submenu(
+                String(localized: "Import Meeting"), icon: .symbol("square.and.arrow.down"),
+                entries: [
+                    .action(String(localized: "From Audio Recording…"), icon: .symbol("waveform")) {
+                        importMeeting(false)
+                    },
+                    .action(String(localized: "From Transcript…"), icon: .symbol("captions.bubble")) {
+                        importMeeting(true)
+                    },
+                ]),
+            .divider,
+            .action(
+                isRecording ? String(localized: "Stop Recording") : String(localized: "Start Recording"),
+                icon: .symbol(isRecording ? "stop.circle" : "record.circle")
+            ) { record() },
+            .divider,
+            .submenu(
+                String(localized: "Tools"), icon: .symbol("wrench.and.screwdriver"),
+                entries: ToolsMenu(composer: composer, openSettings: openSettings).entries),
+        ]
+    }
+
+    /// What the model takes: files, and a screenshot when it sees pictures.
+    private var attachments: [MenuEntry] {
+        var entries: [MenuEntry] = []
+        if composer.attach?.items.isEmpty == false {
+            entries.append(.action(String(localized: "Upload Files…"), icon: .symbol("paperclip")) { upload() })
         }
+        if composer.attach?.takesImages == true {
+            let screen = MenuEntry.action(String(localized: "Full Screen"), icon: .symbol("display")) {
+                screenshot(nil)
+            }
+            let apps = windows.map { window in
+                MenuEntry.action(window.app, icon: window.icon.map(MenuIcon.image)) { screenshot(window) }
+            }
+            entries.append(
+                .submenu(
+                    String(localized: "Take Screenshot"), icon: .symbol("camera.viewfinder"),
+                    entries: [screen] + (apps.isEmpty ? [] : [.divider]) + apps))
+        }
+        return entries
     }
 }

@@ -167,12 +167,12 @@ struct ChatComposer: View {
         }
     }
 
-    /// The next message's meetings and files, each a chip whose menu previews it, sets how a document goes, or removes it.
+    /// The next message's mentions and files, each a chip whose menu previews it, sets how a document goes, or removes it.
     private var attachments: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.small) {
-                ForEach(model.mentions) { meeting in
-                    ContextChip(meeting.title, systemImage: SessionSymbol.meeting) { model.removeMention(meeting) }
+                ForEach(model.mentions) { mention in
+                    ContextChip(mention.title, systemImage: mention.symbol) { model.removeMention(mention) }
                 }
                 ForEach(model.attachments, id: \.path) { attachment in
                     Menu {
