@@ -21,12 +21,18 @@ struct RootView: View {
             case .failed(let error):
                 EmptyState(
                     "\(session.identity.displayName) couldn't start", systemImage: "exclamationmark.triangle",
-                    message: error.text
+                    message: error.text, action: error.code == .newerData ? update : nil
                 )
                 .transition(.opacity)
             }
         }
         .motion(value: isStarting)
+    }
+
+    /// What opens data a newer version saved.
+    private var update: PageAction {
+        PageAction(
+            String(localized: "Check for Updates…"), systemImage: "arrow.down.circle", action: session.updates.check)
     }
 
     private var isStarting: Bool {

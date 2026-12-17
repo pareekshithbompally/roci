@@ -63,6 +63,8 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .notFound: String(localized: "It's no longer there.")
         case .checksumMismatch: String(localized: "The download was damaged and was deleted. Download it again.")
         case .keychain: String(localized: "Couldn't use the Keychain. Allow access when macOS asks, then try again.")
+        case .newerData:
+            String(localized: "Your data was saved by a newer version. Update to open it. Nothing was lost.")
         case .cancelled: String(localized: "Stopped.")
         case .micBusyMeeting: String(localized: "A recording is using the microphone.")
         case .micBusyDictation: String(localized: "A dictation is using the microphone.")
@@ -91,7 +93,7 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .checksumMismatch: return .downloadAgain
         case .keychain: return .allowKeychain
         case .contextTooLong, .toolFailed, .unavailable, .invalidAddress, .needsHttps, .notFound, .conflict,
-            .constraint, .invalidInput, .database,
+            .constraint, .invalidInput, .database, .newerData,
             .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation:
             return .none
         }

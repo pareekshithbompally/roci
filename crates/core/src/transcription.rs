@@ -240,7 +240,9 @@ pub(crate) fn describe_error(error: &Error) -> String {
         | Error::Unavailable(m)
         | Error::SetupRequired { message: m, .. }
         | Error::Internal(m) => m.clone(),
-        Error::Io(_) | Error::Cancelled | Error::InvalidAddress(_) | Error::MicBusy(_) => error.to_string(),
+        Error::Io(_) | Error::NewerData { .. } | Error::Cancelled | Error::InvalidAddress(_) | Error::MicBusy(_) => {
+            error.to_string()
+        }
     }
 }
 

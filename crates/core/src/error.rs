@@ -51,6 +51,9 @@ pub enum Error {
     Constraint(String),
     #[error("database: {0}")]
     Database(String),
+    /// A newer build of the app wrote the data: only an update can open it.
+    #[error("the data is schema v{found}, newer than this build's v{supported}")]
+    NewerData { found: u32, supported: u32 },
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("network: {0}")]
@@ -88,6 +91,7 @@ impl Error {
             Error::InvalidInput(_) => "invalid_input",
             Error::Constraint(_) => "constraint",
             Error::Database(_) => "database",
+            Error::NewerData { .. } => "newer_data",
             Error::Io(_) => "io",
             Error::Network(_) => "network",
             Error::ChecksumMismatch(_) => "checksum_mismatch",

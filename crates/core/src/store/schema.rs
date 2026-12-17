@@ -55,6 +55,12 @@ pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
         0 => create_schema(conn)?,
         version @ 10..=26 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
+        found if found > SCHEMA_VERSION => {
+            return Err(Error::NewerData {
+                found,
+                supported: SCHEMA_VERSION,
+            });
+        }
         other => {
             let e =
                 format!("the database is schema v{other}, this build is v{SCHEMA_VERSION}: remove it to start fresh");
@@ -1192,6 +1198,17 @@ mod tests {
             "{data}"
         );
         assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn data_from_a_newer_build_is_refused_and_left_alone() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let newer = SCHEMA_VERSION + 1;
+        write_schema_version(&conn, newer).unwrap();
+        let refused = migrate_schema(&conn, &test_secrets()).unwrap_err();
+        assert_eq!(refused.code(), "newer_data");
+        assert_eq!(read_schema_version(&conn).unwrap(), newer);
     }
 
     /// v26 → v27: topics and events go; one a memory is about becomes the project of that name, and links keep the name used.

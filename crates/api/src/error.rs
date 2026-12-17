@@ -126,6 +126,7 @@ mod tests {
             (Core::InvalidInput("x".into()).into(), "invalid_input"),
             (Core::Constraint("x".into()).into(), "constraint"),
             (Core::Database("x".into()).into(), "database"),
+            (Core::NewerData { found: 2, supported: 1 }.into(), "newer_data"),
             (Core::Io(std::io::Error::other("x")).into(), "io"),
             (Core::Network("x".into()).into(), "network"),
             (Core::ChecksumMismatch("x".into()).into(), "checksum_mismatch"),
@@ -197,6 +198,7 @@ mod tests {
             | Core::InvalidInput(_)
             | Core::Constraint(_)
             | Core::Database(_)
+            | Core::NewerData { .. }
             | Core::Io(_)
             | Core::Network(_)
             | Core::ChecksumMismatch(_)

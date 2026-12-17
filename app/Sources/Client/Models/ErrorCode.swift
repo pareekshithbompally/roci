@@ -24,6 +24,8 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case checksumMismatch = "checksum_mismatch"
     case keychain
     case database
+    /// A newer version of the app wrote the data: only an update can open it.
+    case newerData = "newer_data"
     case io
     case `internal`
     case cancelled
