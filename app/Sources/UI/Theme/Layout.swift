@@ -40,9 +40,8 @@ public enum Layout {
     public static let imagePageSide: CGFloat = 1600
     /// The lines an image page's prompt shows under the picture; the rest is in its tooltip.
     public static let imageCaptionLines = 3
-    /// A recording's words in a list (`AudioRow`): closed, and open with its player.
+    /// A recording's words in a list (`AudioRow`).
     public static let audioRowLines = 2
-    public static let audioRowOpenLines = 4
     /// The page under the notes' text: a click there writes on (Apple Notes' page goes on below the words).
     public static let notesPageBelow: CGFloat = 240
     /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
@@ -124,7 +123,6 @@ public enum Layout {
     static let menuSwitch = CGSize(width: 44, height: 20)
     static let menuSwitchKnob = CGSize(width: 26, height: 16)
     public static let menuMinWidth: CGFloat = 240
-    public static let menuMaxWidth: CGFloat = 340
     public static let menuMaxHeight: CGFloat = 420
     public static let paletteWidth: CGFloat = 576
     /// The palette's rows scroll past this height.
