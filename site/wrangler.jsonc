@@ -1,7 +1,0 @@
-{
-  // getroci.app: static files only. Cloudflare deploys this folder when main changes it.
-  "name": "getroci",
-  "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" },
-  "routes": [{ "pattern": "getroci.app", "custom_domain": true }]
-}

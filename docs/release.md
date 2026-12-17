@@ -31,11 +31,9 @@ and install 2.0.2 from its DMG once.
 
 ## The website
 
-`site/` is getroci.app: static files, served by Cloudflare Workers (`site/wrangler.jsonc`). Cloudflare deploys it when a
-push to `main` changes `site/`.
-
-`/download` (`site/public/_redirects`) points at v2.2.5's own DMG, because that release has no `Roci.dmg`. Once the next
-release is out with one, point it at `releases/latest/download/Roci.dmg`; after that a release needs no change there.
+getroci.app lives in its own repo, `roci-site`, so the host's GitHub app has no access to this one. Its `/download`
+points at v2.2.5's own DMG, because that release has no `Roci.dmg`. Once the next release is out with one, point it at
+`releases/latest/download/Roci.dmg` (`public/_redirects` there); after that a release needs no change there.
 
 ## What the workflow runs
 
