@@ -8,6 +8,8 @@
 //! Built-in tools are registered in a [`ToolRegistry`]; MCP tools join the same registry later, as deferred tools
 //! ([`AgentTool::deferred`]) with their own source, limits and approval.
 
+pub mod apple_calendar;
+pub mod apple_notes;
 pub mod find;
 pub mod generate_audio;
 pub mod generate_image;
@@ -27,6 +29,7 @@ use jiff::tz::TimeZone;
 use rig_core::message::ToolName;
 use rig_core::tool::{ContextValue, DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput};
 use roci_core::Error as CoreError;
+use roci_core::integrations::calendar::{CalendarEvent, EventDraft};
 use roci_core::library::assets::{AUDIO_KIND, IMAGE_KIND};
 use roci_core::meetings::todos::TodoWithReminder;
 use roci_core::search::Indexer;
@@ -99,6 +102,9 @@ pub struct ToolResultMeta {
     pub media: Vec<ToolMedia>,
     /// A chart, figures or table `show` drew, shown in the reply where the tool ran.
     pub view: Option<show::ResultView>,
+    /// What an Apple app's tool did, shown as a card or the reply's sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apple: Option<AppleResult>,
     /// The meetings a meeting find returned, listed in its row.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meetings: Vec<MeetingRow>,
@@ -155,6 +161,51 @@ pub struct MeetingRow {
     pub date: String,
     /// The passage that matched, for a search.
     pub snippet: Option<String>,
+}
+
+/// An Apple app a tool works in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppleApp {
+    Notes,
+    Calendar,
+}
+
+/// What a tool did in an Apple app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AppleResult {
+    NoteSaved {
+        id: String,
+        title: String,
+    },
+    /// The user edited the note since it was written: it was left as it is.
+    NoteEdited {
+        id: String,
+        title: String,
+    },
+    NotesFound {
+        notes: Vec<FoundNote>,
+    },
+    /// The events between two times (Unix ms).
+    Events {
+        start_at: i64,
+        end_at: i64,
+        events: Vec<CalendarEvent>,
+    },
+    /// macOS doesn't let Roci use the app.
+    AccessOff {
+        app: AppleApp,
+    },
+}
+
+/// A note an answer drew on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct FoundNote {
+    pub id: String,
+    pub title: String,
+    pub excerpt: String,
 }
 
 /// What kind of file a tool made: an image or audio, each kept as an asset of its kind.
@@ -242,14 +293,42 @@ pub fn fail(content: impl Into<String>) -> ToolResult {
     }
 }
 
+/// A result with what an Apple app's tool did.
+pub(crate) fn ok_apple(content: impl Into<String>, apple: AppleResult) -> ToolResult {
+    ok(
+        content,
+        ToolResultMeta {
+            apple: Some(apple),
+            ..ToolResultMeta::default()
+        },
+    )
+}
+
+/// A failure an Apple app's card explains.
+pub(crate) fn fail_apple(content: impl Into<String>, apple: AppleResult) -> ToolResult {
+    ToolResult {
+        is_error: true,
+        ..ok_apple(content, apple)
+    }
+}
+
+/// The failure when macOS doesn't let Roci use `app`; its card opens System Settings.
+pub(crate) fn access_off(app: AppleApp) -> ToolResult {
+    fail_apple(
+        "macOS doesn't allow this yet, so nothing was read or changed. The chat shows the user a button to allow it in System Settings; say only that access is off.",
+        AppleResult::AccessOff { app },
+    )
+}
+
 // ── Approval ──
 
-/// What a write a tool proposes asks for: a to-do change, or a memory change.
+/// What a write a tool proposes asks for: a to-do, memory or calendar change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Proposal {
     Todo(suggest_todo::TodoChange),
     Memory(suggest_memory::MemoryChange),
+    Event(EventDraft),
 }
 
 /// What became of a proposed write.
@@ -281,6 +360,18 @@ pub trait Approval: Send + Sync {
     }
 }
 
+/// Hands a change to whoever confirms it: proposed on a card in chat, saved at once for an MCP agent.
+pub(crate) async fn submit_proposal(proposal: Proposal, context: &ToolContext, summary: &str) -> Result<ToolResult> {
+    let content = match context.approval.ask(&proposal, context.session_id.as_ref()).await? {
+        Decision::Proposed => format!(
+            "Proposed: {summary}.\nThe user confirms it on the card below the chat; it is not saved until they do."
+        ),
+        Decision::Committed => format!("Done: {summary}."),
+        Decision::Declined => format!("Declined: {summary}. The user said no."),
+    };
+    Ok(ok(content, ToolResultMeta::default()))
+}
+
 /// Schedules a to-do's reminder: the app's notifications. Without one, a committed to-do keeps no reminder.
 pub trait ScheduleReminder: Send + Sync {
     fn schedule_reminder<'a>(
@@ -310,6 +401,8 @@ impl Approval for CommitAtOnce {
                     suggest_todo::commit_todo_change(&self.store, change, self.reminders.as_deref()).await?
                 }
                 Proposal::Memory(change) => suggest_memory::commit_memory_change(&self.store, change).await?,
+                // apple_calendar is chat only.
+                Proposal::Event(_) => return Err(Error::InvalidInput("Events are changed in the app's chat".into())),
             }
             Ok(Decision::Committed)
         })
@@ -420,7 +513,7 @@ impl ToolRegistry {
 }
 
 /// The built-in tools every chat with meeting tools on gets, and the MCP server publishes: find, read, suggest_todo.
-/// generate_image, show and suggest_memory are chat only and built per chat.
+/// generate_image, show, suggest_memory and the Apple apps' tools are chat only and built per chat.
 pub fn build_builtin_registry(data: &ToolData) -> Result<ToolRegistry> {
     let mut registry = ToolRegistry::new();
     registry.register_tool(Arc::new(find::FindTool::new(data.clone())))?;

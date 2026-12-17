@@ -46,6 +46,8 @@ struct ReplyView: View {
                     }
                 case .view(let call, _):
                     if let view = call.output?.meta?.view { ResultViewCard(view: view) }
+                case .apple(let result, _):
+                    AppleResultCard(result: result, onAsk: onSuggestion)
                 case .media(let files, _):
                     ForEach(files, id: \.path) { ReplyMedia(media: $0, url: fileURL($0.path)) }
                 }

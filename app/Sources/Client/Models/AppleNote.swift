@@ -1,26 +1,35 @@
 import Foundation
 
-/// A meeting as an Apple Notes note (Rust decides and renders it): the app puts the meeting's date, in the user's
-/// locale, between `headHtml` and `bodyHtml`, and writes it to `folder`, updating the note that has `tag`.
+/// A note as Apple Notes has it.
 public struct AppleNote: Sendable, Hashable {
-    public var folder: String
-    public var tag: String
+    public var id: String
     public var title: String
-    public var createdAt: Date
-    public var headHtml: String
-    public var bodyHtml: String
+    /// Its words, without formatting.
+    public var text: String
 
-    public init(folder: String, tag: String, title: String, createdAt: Date, headHtml: String, bodyHtml: String) {
-        self.folder = folder
-        self.tag = tag
+    public init(id: String, title: String, text: String) {
+        self.id = id
         self.title = title
-        self.createdAt = createdAt
-        self.headHtml = headHtml
-        self.bodyHtml = bodyHtml
+        self.text = text
     }
 }
 
-/// A meeting's section headings, in the user's language (Rust renders Apple Notes notes and exports with them).
+/// How a meeting's note is worded, in the user's language and locale (Rust renders it).
+public struct NoteWording: Sendable, Hashable {
+    public var headings: NoteHeadings
+    /// The meeting's date and time.
+    public var date: String
+    /// The link back to the meeting, as Markdown.
+    public var openLink: String
+
+    public init(headings: NoteHeadings = .standard, date: String, openLink: String) {
+        self.headings = headings
+        self.date = date
+        self.openLink = openLink
+    }
+}
+
+/// A meeting's section headings, in the user's language (Rust writes Apple Notes notes and exports with them).
 public struct NoteHeadings: Sendable, Hashable {
     /// The app's own wording.
     public static let standard = NoteHeadings(

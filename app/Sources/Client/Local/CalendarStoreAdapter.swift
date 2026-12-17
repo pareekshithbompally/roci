@@ -15,4 +15,15 @@ final class CalendarStoreAdapter: CalendarSource {
             try store.events(start: Date(unixMs: startAt), end: Date(unixMs: endAt)).map(\.bindings)
         }
     }
+
+    func requestAccess() throws -> Bool {
+        if CallbackThread.assertOffMain() != nil { throw PlatformError.Failed(message: "called on the main thread") }
+        let store = store
+        return try PlatformError.bridging { try BlockingCall.run { await store.requestAccess() } }
+    }
+
+    func saveEvent(draft: Bindings.EventDraft) throws {
+        if CallbackThread.assertOffMain() != nil { throw PlatformError.Failed(message: "called on the main thread") }
+        try PlatformError.bridging { try store.save(EventDraft(draft)) }
+    }
 }

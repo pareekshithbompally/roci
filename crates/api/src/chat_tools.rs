@@ -24,6 +24,8 @@ pub(crate) struct ToolChoices {
     pub(crate) audio: bool,
     pub(crate) views: bool,
     pub(crate) web_search: bool,
+    pub(crate) apple_notes: bool,
+    pub(crate) apple_calendar: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
     pub(crate) disabled_mcp_tools: BTreeSet<String>,
 }
@@ -36,12 +38,14 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
         audio: saved.audio_generation,
         views: saved.result_views,
         web_search: saved.web_search,
+        apple_notes: saved.apple_notes,
+        apple_calendar: saved.apple_calendar,
         disabled_mcp_tools: saved.disabled_mcp_tools.into_iter().collect(),
     }
 }
 
 /// A built-in tool, or the meeting tools as one group, as the menu shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BuiltInTool {
     pub on: bool,
     /// The chat's model can use it now.
@@ -88,6 +92,8 @@ pub struct ChatToolsMenu {
     pub audio_generation: BuiltInTool,
     pub result_views: BuiltInTool,
     pub meetings: BuiltInTool,
+    pub apple_notes: BuiltInTool,
+    pub apple_calendar: BuiltInTool,
     pub servers: Vec<McpServerTools>,
     /// MCP tools ask before they run (Settings › MCP's "Run tools without asking" off).
     pub ask_before_running: bool,
@@ -166,6 +172,18 @@ impl Backend {
             available: takes_tools,
             ..one_tool(&ShowTool)
         };
+        let notes_tool = self.notes_tool();
+        let apple_notes = BuiltInTool {
+            on: choices.apple_notes,
+            available: takes_tools && notes_tool.is_some(),
+            ..one_optional_tool(notes_tool)
+        };
+        let calendar_tool = self.calendar_tool();
+        let apple_calendar = BuiltInTool {
+            on: choices.apple_calendar,
+            available: takes_tools && calendar_tool.is_some(),
+            ..one_optional_tool(calendar_tool)
+        };
         // The provider runs its own search: it adds no schema to the message.
         let search_provider = model
             .as_ref()
@@ -218,6 +236,8 @@ impl Backend {
             audio_generation,
             result_views,
             meetings,
+            apple_notes,
+            apple_calendar,
             servers,
         })
     }
@@ -226,12 +246,15 @@ impl Backend {
 /// A single tool's count and cost.
 fn one_tool(tool: &dyn AgentTool) -> BuiltInTool {
     BuiltInTool {
-        on: false,
-        available: false,
-        source: None,
         tool_count: 1,
         tokens: count(estimate_tool_tokens(tool)),
+        ..BuiltInTool::default()
     }
+}
+
+/// A tool that only some devices have.
+fn one_optional_tool(tool: Option<impl AgentTool>) -> BuiltInTool {
+    tool.map(|tool| one_tool(&tool)).unwrap_or_default()
 }
 
 fn make_switch(tool: &McpToolInfo, disabled: &BTreeSet<String>) -> McpToolSwitch {

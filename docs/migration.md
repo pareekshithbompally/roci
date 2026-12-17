@@ -378,10 +378,11 @@ The backend can't reach these Apple frameworks from Rust, so it defines a trait 
 | `AppleOnDeviceModel` | ai::providers::apple_on_device | FoundationModels | On-device chat and structured output |
 | `AppleSpeech` | core::transcription | SpeechAnalyzer | On-device transcription, file and live |
 | `DocumentReader` | core::library | PDFKit | Text of PDF pages, for search |
-| `CalendarSource` | core::integrations | EventKit | Events for reminders and call detection |
+| `CalendarSource` | core::integrations | EventKit | Events for reminders, call detection and the chat |
+| `NotesStore` | core::integrations | Scripting Bridge | Notes the backend writes and the chat reads (ADR 0032) |
 | `Notifier` | core::integrations | UserNotifications | Reminders, call detection, updates |
 
-Spotlight, Apple Notes, the menu bar, shortcuts and App Intents need no trait: the Mac app does them on `core::events` and `api` calls (ADR 0011).
+Spotlight, the menu bar, shortcuts and App Intents need no trait: the Mac app does them on `core::events` and `api` calls (ADR 0011).
 
 ## 6. Map corrections
 

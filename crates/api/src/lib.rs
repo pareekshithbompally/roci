@@ -3,6 +3,7 @@
 //! numbers, lists, enums) so `crates/ffi` can export them unchanged.
 
 mod activity;
+mod apple_notes;
 mod approvals;
 mod calendar;
 mod call_offers;
@@ -50,6 +51,7 @@ use roci_ai::providers::apple_on_device::AppleOnDeviceModel;
 use roci_ai::providers::audio::CloudAudio;
 use roci_ai::providers::{OnDeviceRuntime, ProviderType, Runtimes, get_provider_type};
 use roci_core::events::{Event, Events};
+use roci_core::integrations::apple_notes::{NotesStore, NotesWriter};
 use roci_core::integrations::calendar::CalendarSource;
 use roci_core::integrations::hex::HexWatch;
 use roci_core::integrations::notifications::{Notifications, Notifier};
@@ -153,6 +155,7 @@ pub struct BackendConfig {
     pub apple_speech: Option<Arc<dyn AppleSpeech>>,
     pub document_reader: Option<Arc<dyn DocumentReader>>,
     pub calendar: Option<Arc<dyn CalendarSource>>,
+    pub notes: Option<Arc<dyn NotesStore>>,
     pub notifier: Option<Arc<dyn Notifier>>,
     /// The user's home folder, where coding agents keep their configs.
     pub home_dir: PathBuf,
@@ -213,6 +216,8 @@ pub(crate) struct Inner {
     pub(crate) apple_speech: Option<Arc<dyn AppleSpeech>>,
     pub(crate) document_reader: bool,
     pub(crate) calendar: Option<Arc<dyn CalendarSource>>,
+    /// Apple Notes, while the app can use it.
+    pub(crate) notes: Option<NotesWriter>,
     pub(crate) hex_watch: HexWatch,
     pub(crate) hex_sync: hex::HexSync,
     pub(crate) notifier: bool,
@@ -256,6 +261,7 @@ impl Backend {
             apple_speech,
             document_reader,
             calendar,
+            notes,
             notifier,
             home_dir,
             mcp_command,
@@ -347,7 +353,15 @@ impl Backend {
             store: store.clone(),
             notifications: notifications.clone(),
         });
-        let approvals = Arc::new(ChatApprovals::new(store.clone(), todo_reminders.clone()));
+        let approvals = Arc::new(ChatApprovals::new(
+            store.clone(),
+            todo_reminders.clone(),
+            calendar.clone(),
+        ));
+        let notes = notes.map(|notes| NotesWriter::new(store.clone(), notes, app_name.clone()));
+        if let Some(notes) = &notes {
+            apple_notes::follow_meetings(&store, notes);
+        }
         let mcp = mcp::start_mcp(mcp::McpStart {
             store: &store,
             indexer: &indexer,
@@ -379,6 +393,7 @@ impl Backend {
                 apple_speech,
                 document_reader: document_reader.is_some(),
                 calendar,
+                notes,
                 hex_watch: HexWatch::default(),
                 hex_sync: hex::HexSync::default(),
                 notifier: notifier.is_some(),
@@ -614,6 +629,7 @@ pub(crate) mod testing {
             apple_speech: None,
             document_reader: None,
             calendar: None,
+            notes: None,
             notifier: None,
             home_dir: dir.join("home"),
             mcp_command: None,

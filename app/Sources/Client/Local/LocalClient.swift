@@ -22,6 +22,7 @@ public final class LocalClient: BackendClient {
                 appleSpeech: platform.speechRecognizer.map { SpeechRecognizerAdapter($0) },
                 documentReader: platform.pdfReader.map { PDFTextReaderAdapter($0) },
                 calendar: platform.calendar.map { CalendarStoreAdapter($0) },
+                notes: platform.notes.map { NotesStoreAdapter($0) },
                 notifier: platform.notices.map { NoticeCenterAdapter($0) }
             )
         }
@@ -882,10 +883,8 @@ public final class LocalClient: BackendClient {
         }
     }
 
-    @concurrent public func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote? {
-        try await ClientError.mapping {
-            try await backend.makeAppleNote(meetingId: meetingId, headings: headings.bindings).map(AppleNote.init)
-        }
+    @concurrent public func showAppleNote(id: String) async throws {
+        try await ClientError.mapping { try await backend.showAppleNote(id: id) }
     }
 
     @concurrent public func getStorageSettings() async throws -> StorageSettings {

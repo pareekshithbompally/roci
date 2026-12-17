@@ -110,6 +110,8 @@ extension ChatTool {
         case .audioGeneration: .audioGeneration
         case .resultViews: .resultViews
         case .webSearch: .webSearch
+        case .appleNotes: .appleNotes
+        case .appleCalendar: .appleCalendar
         }
     }
 }
@@ -132,6 +134,8 @@ extension DefaultModels {
         chatTools.audioGeneration = value.chatTools.audioGeneration
         chatTools.resultViews = value.chatTools.resultViews
         chatTools.webSearch = value.chatTools.webSearch
+        chatTools.appleNotes = value.chatTools.appleNotes
+        chatTools.appleCalendar = value.chatTools.appleCalendar
         chatTools.disabledMcpTools = value.chatTools.disabledMcpTools
     }
 }

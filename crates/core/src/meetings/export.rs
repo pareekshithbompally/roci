@@ -1,4 +1,4 @@
-//! A meeting's content read once and written out: Markdown, plain text or JSON (Copy, Export), or Apple Notes' HTML.
+//! A meeting's content read once and written out: Markdown (Copy, Export, Apple Notes), plain text or JSON.
 
 use serde::{Deserialize, Serialize};
 
@@ -6,6 +6,7 @@ use super::records::MeetingDetail;
 use super::transcripts::SummarySections;
 use crate::transcription::format::format_clock;
 use crate::transcription::meeting::read_stored_segments;
+use crate::transcription::turns::make_turns;
 
 /// The section headings, in the user's language (the apps word them).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +40,7 @@ pub struct ContentList {
     pub items: Vec<String>,
 }
 
-/// One line of the transcript, with its speaker when known.
+/// One turn of the transcript, with its speaker when known.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TranscriptLine {
     pub speaker: Option<String>,
@@ -120,15 +121,15 @@ pub fn read_meeting_content(meeting: &MeetingDetail, headings: &NoteHeadings) ->
     }
 }
 
-/// The transcript a line each: its segments with their speakers, else its plain lines.
+/// The transcript's speaker turns, as its page shows them; else its plain lines.
 fn read_transcript_lines(meeting: &MeetingDetail) -> Vec<TranscriptLine> {
     let segments = read_stored_segments(meeting);
     if !segments.is_empty() {
-        return segments
+        return make_turns(&segments)
             .into_iter()
-            .map(|s| TranscriptLine {
-                speaker: s.speaker,
-                text: s.text,
+            .map(|turn| TranscriptLine {
+                speaker: turn.speaker,
+                text: turn.text,
             })
             .collect();
     }
@@ -174,6 +175,8 @@ struct TextStyle {
     heading: &'static str,
     item: &'static str,
     speaker: fn(&str) -> String,
+    /// Between two turns: Markdown needs a blank line to keep them apart.
+    turn_break: &'static str,
 }
 
 const MARKDOWN: TextStyle = TextStyle {
@@ -181,16 +184,18 @@ const MARKDOWN: TextStyle = TextStyle {
     heading: "## ",
     item: "- ",
     speaker: markdown_speaker,
+    turn_break: "\n\n",
 };
 const PLAIN: TextStyle = TextStyle {
     title: "",
     heading: "",
     item: "• ",
     speaker: plain_speaker,
+    turn_break: "\n",
 };
 
 fn markdown_speaker(speaker: &str) -> String {
-    format!("**{speaker}:** ")
+    format!("**{speaker}**  \n")
 }
 
 fn plain_speaker(speaker: &str) -> String {
@@ -230,7 +235,7 @@ fn write_text(
             "{}{}\n\n{}",
             style.heading,
             headings.transcript,
-            lines.join("\n")
+            lines.join(style.turn_break)
         ));
     }
     blocks.join("\n\n") + "\n"
@@ -274,7 +279,7 @@ mod tests {
         let all = export_meeting(&content(), &h, ExportFormat::Markdown, ExportPart::All);
         assert_eq!(
             all,
-            "# Planning\n\n## Summary\n\nWe agreed to ship.\n\n## Decisions\n\n- Ship Friday\n\n## Transcript\n\n**Ana:** Let's ship.\n"
+            "# Planning\n\n## Summary\n\nWe agreed to ship.\n\n## Decisions\n\n- Ship Friday\n\n## Transcript\n\n**Ana**  \nLet's ship.\n"
         );
         let transcript = export_meeting(&content(), &h, ExportFormat::PlainText, ExportPart::Transcript);
         assert_eq!(transcript, "Planning\n\nTranscript\n\nAna: Let's ship.\n");

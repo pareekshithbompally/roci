@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
+use roci_ai::tools::apple_calendar::commit_event;
 use roci_ai::tools::suggest_memory::{MemoryAction, commit_memory_change, is_same_memory};
 use roci_ai::tools::suggest_todo::{TodoAction, commit_todo_change};
 use roci_ai::tools::{Approval, Decision, Proposal};
+use roci_core::integrations::calendar::{CalendarSource, EventDraft};
 use roci_core::sessions::SessionId;
 use roci_core::store::Store;
 use serde::Serialize;
@@ -33,6 +35,7 @@ pub struct ApprovalRequest {
 pub enum ProposalKind {
     Todo,
     Memory,
+    Event,
 }
 
 /// What a proposal does to it: delete is a to-do's, forget a memory's.
@@ -63,6 +66,8 @@ pub struct ProposalView {
     pub about_name: Option<String>,
     /// A memory's subject: its kind (`person`, `project`, …).
     pub about_kind: Option<String>,
+    /// The calendar event as it will be (its title is `text`).
+    pub event: Option<EventDraft>,
 }
 
 impl From<&Proposal> for ProposalView {
@@ -84,6 +89,7 @@ impl From<&Proposal> for ProposalView {
                 meeting_title: change.meeting_title.clone(),
                 about_name: None,
                 about_kind: None,
+                event: None,
             },
             Proposal::Memory(change) => Self {
                 kind: ProposalKind::Memory,
@@ -101,6 +107,24 @@ impl From<&Proposal> for ProposalView {
                 meeting_title: None,
                 about_name: change.about.as_ref().map(|(name, _)| name.clone()),
                 about_kind: change.about.as_ref().map(|(_, kind)| kind.clone()),
+                event: None,
+            },
+            Proposal::Event(draft) => Self {
+                kind: ProposalKind::Event,
+                action: match draft.original {
+                    Some(_) => ProposalAction::Update,
+                    None => ProposalAction::Create,
+                },
+                text: draft.title.clone(),
+                original_text: None,
+                due_date: None,
+                reminder_at: None,
+                owner: None,
+                done: None,
+                meeting_title: None,
+                about_name: None,
+                about_kind: None,
+                event: Some(draft.clone()),
             },
         }
     }
@@ -115,15 +139,17 @@ struct Waiting {
 pub(crate) struct ChatApprovals {
     store: Store,
     reminders: Arc<TodoReminders>,
+    calendar: Option<Arc<dyn CalendarSource>>,
     waiting: Mutex<Vec<(String, Waiting)>>,
     declined: Mutex<HashSet<String>>,
 }
 
 impl ChatApprovals {
-    pub(crate) fn new(store: Store, reminders: Arc<TodoReminders>) -> Self {
+    pub(crate) fn new(store: Store, reminders: Arc<TodoReminders>, calendar: Option<Arc<dyn CalendarSource>>) -> Self {
         Self {
             store,
             reminders,
+            calendar,
             waiting: Mutex::default(),
             declined: Mutex::default(),
         }
@@ -174,6 +200,7 @@ impl ChatApprovals {
             match &mut waiting.proposal {
                 Proposal::Todo(change) => change.text = text,
                 Proposal::Memory(change) => change.text = text,
+                Proposal::Event(draft) => draft.title = text,
             }
         }
         let committed = match (&waiting.proposal, approved) {
@@ -181,6 +208,10 @@ impl ChatApprovals {
                 commit_todo_change(&self.store, change, Some(self.reminders.as_ref())).await
             }
             (Proposal::Memory(change), true) => commit_memory_change(&self.store, change).await,
+            (Proposal::Event(draft), true) => match &self.calendar {
+                Some(calendar) => commit_event(calendar, draft).await,
+                None => Err(roci_core::Error::Unavailable("no calendar on this device".into()).into()),
+            },
             (Proposal::Memory(change), false) if change.action != MemoryAction::Forget => {
                 self.declined.lock().insert(change.text.trim().to_lowercase());
                 Ok(())

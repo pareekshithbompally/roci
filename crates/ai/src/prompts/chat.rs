@@ -33,6 +33,8 @@ pub struct ChatToolset {
     pub apps: Vec<String>,
     /// suggest_memory, while Memory is on.
     pub memory: bool,
+    /// The Apple apps' tools (Notes, Calendar), when any is on.
+    pub apple: bool,
 }
 
 pub const NO_TOOLS: ChatToolset = ChatToolset {
@@ -43,6 +45,7 @@ pub const NO_TOOLS: ChatToolset = ChatToolset {
     views: false,
     apps: Vec::new(),
     memory: false,
+    apple: false,
 };
 
 /// What the model reads and writes, from the model catalog.
@@ -112,6 +115,7 @@ fn has_tools(tools: &ChatToolset) -> bool {
         || tools.audio
         || tools.views
         || tools.memory
+        || tools.apple
         || !list_deferred_tools(tools).is_empty()
 }
 

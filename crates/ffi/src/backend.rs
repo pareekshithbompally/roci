@@ -9,7 +9,8 @@ use tokio::runtime::Handle;
 use crate::error::ApiError;
 use crate::platform::{
     AppleOnDeviceModel, AppleOnDeviceModelAdapter, AppleSpeech, AppleSpeechAdapter, CalendarSource,
-    CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, Notifier, NotifierAdapter,
+    CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, NotesStore, NotesStoreAdapter, Notifier,
+    NotifierAdapter,
 };
 use crate::streams::{ChatStream, DictationLevelsStream, EventStream};
 use crate::types::*;
@@ -62,6 +63,7 @@ impl Backend {
         apple_speech: Option<Arc<dyn AppleSpeech>>,
         document_reader: Option<Arc<dyn DocumentReader>>,
         calendar: Option<Arc<dyn CalendarSource>>,
+        notes: Option<Arc<dyn NotesStore>>,
         notifier: Option<Arc<dyn Notifier>>,
     ) -> Result<Arc<Self>, ApiError> {
         let config = roci_api::BackendConfig {
@@ -83,6 +85,7 @@ impl Backend {
             apple_speech: apple_speech.map(|speech| Arc::new(AppleSpeechAdapter(speech)) as _),
             document_reader: document_reader.map(|reader| Arc::new(DocumentReaderAdapter(reader)) as _),
             calendar: calendar.map(|calendar| Arc::new(CalendarSourceAdapter(calendar)) as _),
+            notes: notes.map(|notes| Arc::new(NotesStoreAdapter(notes)) as _),
             notifier: notifier.map(|notifier| Arc::new(NotifierAdapter(notifier)) as _),
             home_dir: PathBuf::from(config.home_dir),
             mcp_command: config.mcp_command,
@@ -1076,17 +1079,9 @@ impl Backend {
         Ok(self.inner.import_reminders_sent(todo_ids).await?)
     }
 
-    /// The Apple Notes note for a saved meeting, when the Notes switch exports it; the app writes it.
-    pub async fn make_apple_note(
-        &self,
-        meeting_id: String,
-        headings: NoteHeadings,
-    ) -> Result<Option<AppleNote>, ApiError> {
-        Ok(self
-            .inner
-            .make_apple_note(meeting_id, headings.into())
-            .await?
-            .map(Into::into))
+    /// Opens a note in Apple Notes.
+    pub async fn show_apple_note(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.show_apple_note(id).await?)
     }
 
     /// Settings › Storage.

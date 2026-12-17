@@ -67,7 +67,7 @@ fn describe_match(report: &MatchReport) -> String {
 
 /// The part of `text` a search result shows: `PASSAGE_CHARS` around the first word of `query` it contains (the start
 /// when none), with "…" where it was cut.
-fn take_passage(text: &str, query: &str) -> String {
+pub(super) fn take_passage(text: &str, query: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() <= PASSAGE_CHARS {
         return text.to_owned();

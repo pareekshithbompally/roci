@@ -277,8 +277,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func updateNotifications(_ change: NotificationsChange) async throws
     func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting
     func updateIntegration(_ kind: IntegrationKind, _ change: IntegrationChange) async throws
-    /// The Apple Notes note for a saved meeting, when the Notes switch exports it; nil otherwise.
-    func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote?
+    /// Opens a note in Apple Notes.
+    func showAppleNote(id: String) async throws
     /// Where `query` matches in a meeting's chapters and transcript turns (⌘F on its page).
     func findInMeeting(id: String, query: String) async throws -> MeetingMatches
     /// `part` of a meeting written in `format`, under the app's headings (Copy and Export).

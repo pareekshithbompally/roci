@@ -2,6 +2,7 @@
 
 use roci_core::integrations::hex;
 use roci_core::integrations::reminders as core_reminders;
+use roci_core::integrations::{apple_notes, calendar};
 use roci_core::meetings::due as core_due;
 use roci_core::models::registry::{defaults as core_defaults, keys};
 use roci_core::settings::{default_models, general, integrations, notification_prefs, storage as storage_settings};
@@ -250,6 +251,8 @@ pub struct ChatTools {
     pub audio_generation: bool,
     pub result_views: bool,
     pub web_search: bool,
+    pub apple_notes: bool,
+    pub apple_calendar: bool,
     /// MCP tools switched off, by their tool key.
     pub disabled_mcp_tools: Vec<String>,
 }
@@ -262,6 +265,8 @@ impl From<default_models::ChatTools> for ChatTools {
             audio_generation: tools.audio_generation,
             result_views: tools.result_views,
             web_search: tools.web_search,
+            apple_notes: tools.apple_notes,
+            apple_calendar: tools.apple_calendar,
             disabled_mcp_tools: tools.disabled_mcp_tools,
         }
     }
@@ -275,6 +280,8 @@ pub enum ChatTool {
     AudioGeneration,
     ResultViews,
     WebSearch,
+    AppleNotes,
+    AppleCalendar,
 }
 
 impl From<ChatTool> for default_models::ChatTool {
@@ -285,6 +292,8 @@ impl From<ChatTool> for default_models::ChatTool {
             ChatTool::AudioGeneration => Self::AudioGeneration,
             ChatTool::ResultViews => Self::ResultViews,
             ChatTool::WebSearch => Self::WebSearch,
+            ChatTool::AppleNotes => Self::AppleNotes,
+            ChatTool::AppleCalendar => Self::AppleCalendar,
         }
     }
 }
@@ -1088,27 +1097,90 @@ impl From<roci_api::HexSyncState> for HexSyncState {
     }
 }
 
-/// A meeting as an Apple Notes note: the app puts the meeting's date, in the user's locale, between `head_html` and
-/// `body_html`, and writes it to `folder`, updating the note that has `tag`.
+/// A note as Apple Notes has it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AppleNote {
-    pub folder: String,
-    pub tag: String,
+    pub id: String,
     pub title: String,
-    pub created_at: i64,
-    pub head_html: String,
-    pub body_html: String,
+    /// Its words, without formatting.
+    pub text: String,
 }
 
-impl From<roci_core::integrations::apple_notes::AppleNote> for AppleNote {
-    fn from(note: roci_core::integrations::apple_notes::AppleNote) -> Self {
+impl From<AppleNote> for apple_notes::Note {
+    fn from(note: AppleNote) -> Self {
         Self {
-            folder: note.folder,
-            tag: note.tag,
+            id: note.id,
             title: note.title,
-            created_at: note.created_at,
-            head_html: note.head_html,
-            body_html: note.body_html,
+            text: note.text,
+        }
+    }
+}
+
+/// How a meeting's note is worded, in the user's language and locale.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NoteWording {
+    pub headings: NoteHeadings,
+    /// The meeting's date and time.
+    pub date: String,
+    /// The link back to the meeting, as Markdown.
+    pub open_link: String,
+}
+
+impl From<NoteWording> for apple_notes::NoteWording {
+    fn from(wording: NoteWording) -> Self {
+        Self {
+            headings: wording.headings.into(),
+            date: wording.date,
+            open_link: wording.open_link,
+        }
+    }
+}
+
+/// One occurrence of a saved event, when it is now (Unix ms).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Occurrence {
+    pub event_id: String,
+    pub start_ms: i64,
+    pub end_ms: i64,
+}
+
+impl From<calendar::Occurrence> for Occurrence {
+    fn from(occurrence: calendar::Occurrence) -> Self {
+        Self {
+            event_id: occurrence.event_id,
+            start_ms: occurrence.start_ms,
+            end_ms: occurrence.end_ms,
+        }
+    }
+}
+
+/// An event to add or change, whole: what it will be.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EventDraft {
+    /// The occurrence it changes; None for a new event.
+    pub original: Option<Occurrence>,
+    pub title: String,
+    /// Unix ms; an all-day event's are its first and last days' starts.
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub is_all_day: bool,
+    pub location: Option<String>,
+    pub notes: Option<String>,
+    /// The calendar a new event goes to (None: the user's default), or the one it is in.
+    pub calendar_name: Option<String>,
+}
+
+impl From<calendar::EventDraft> for EventDraft {
+    fn from(draft: calendar::EventDraft) -> Self {
+        Self {
+            original: draft.original.map(Into::into),
+            title: draft.title,
+            start_ms: draft.start_ms,
+            end_ms: draft.end_ms,
+            is_all_day: draft.is_all_day,
+            location: draft.location,
+            notes: draft.notes,
+            calendar_name: draft.calendar_name,
         }
     }
 }

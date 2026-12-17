@@ -5,13 +5,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use roci_ai::providers::apple_on_device as apple_model;
-use roci_core::integrations::{calendar, notifications};
+use roci_core::integrations::{apple_notes, calendar, notifications};
 use roci_core::transcription::apple as apple_speech;
 
 use crate::error::{AppleModelError, AppleSpeechError, PlatformError};
 use crate::types::{
-    AppleAvailability, AppleChatRequest, AppleSpeechStatus, CalendarEvent, LiveText, Notice, NotificationCategory,
-    NotificationStatus, PermissionAnswer, Timed, convert_all,
+    AppleAvailability, AppleChatRequest, AppleNote, AppleSpeechStatus, CalendarEvent, EventDraft, LiveText,
+    NoteWording, Notice, NotificationCategory, NotificationStatus, PermissionAnswer, Timed, convert_all,
 };
 
 /// Apple's on-device language model (FoundationModels). Calls block until done; `cancel` stops the call with that
@@ -183,11 +183,15 @@ impl roci_core::library::DocumentReader for DocumentReaderAdapter {
     }
 }
 
-/// Reads calendar events (EventKit); without one, there are no calendar events.
+/// Reads and writes calendar events (EventKit); without one, there are no calendar events.
 #[uniffi::export(foreign)]
 pub trait CalendarSource: Send + Sync {
+    /// Whether the calendar may be used; asks the user while undecided and blocks until they answer.
+    fn request_access(&self) -> Result<bool, PlatformError>;
     /// Events between two Unix-ms times, across every calendar.
     fn list_events(&self, start_at: i64, end_at: i64) -> Result<Vec<CalendarEvent>, PlatformError>;
+    /// Adds an event, or changes the one occurrence `draft.original` names.
+    fn save_event(&self, draft: EventDraft) -> Result<(), PlatformError>;
 }
 
 pub(crate) struct CalendarSourceAdapter(pub(crate) Arc<dyn CalendarSource>);
@@ -195,6 +199,71 @@ pub(crate) struct CalendarSourceAdapter(pub(crate) Arc<dyn CalendarSource>);
 impl calendar::CalendarSource for CalendarSourceAdapter {
     fn list_events(&self, start_at: i64, end_at: i64) -> roci_core::Result<Vec<calendar::CalendarEvent>> {
         Ok(convert_all(self.0.list_events(start_at, end_at)?))
+    }
+
+    fn request_access(&self) -> roci_core::Result<bool> {
+        Ok(self.0.request_access()?)
+    }
+
+    fn save_event(&self, draft: &calendar::EventDraft) -> roci_core::Result<()> {
+        Ok(self.0.save_event(draft.clone().into())?)
+    }
+}
+
+/// Reads and writes Apple Notes (Automation). Calls block until Notes answers.
+#[uniffi::export(foreign)]
+pub trait NotesStore: Send + Sync {
+    /// Whether Notes may be used; asks the user while undecided and blocks until they answer.
+    fn request_access(&self) -> Result<bool, PlatformError>;
+    /// Every note but locked and deleted ones.
+    fn list_notes(&self) -> Result<Vec<AppleNote>, PlatformError>;
+    /// The note; None when it is gone or locked.
+    fn read_note(&self, id: String) -> Result<Option<AppleNote>, PlatformError>;
+    /// The note's content as Notes returns it; None when it is gone or locked.
+    fn read_body(&self, id: String) -> Result<Option<String>, PlatformError>;
+    /// A new note in `folder`, made when missing; its id.
+    fn create_note(&self, folder: String, html: String) -> Result<String, PlatformError>;
+    /// Replaces a note's content.
+    fn replace_note(&self, id: String, html: String) -> Result<(), PlatformError>;
+    /// Shows the note in Notes.
+    fn show_note(&self, id: String) -> Result<(), PlatformError>;
+    /// How a meeting's note is worded, in the user's language and locale.
+    fn word_note(&self, meeting_id: String, created_at: i64) -> NoteWording;
+}
+
+pub(crate) struct NotesStoreAdapter(pub(crate) Arc<dyn NotesStore>);
+
+impl apple_notes::NotesStore for NotesStoreAdapter {
+    fn request_access(&self) -> roci_core::Result<bool> {
+        Ok(self.0.request_access()?)
+    }
+
+    fn list_notes(&self) -> roci_core::Result<Vec<apple_notes::Note>> {
+        Ok(convert_all(self.0.list_notes()?))
+    }
+
+    fn read_note(&self, id: &str) -> roci_core::Result<Option<apple_notes::Note>> {
+        Ok(self.0.read_note(id.to_owned())?.map(Into::into))
+    }
+
+    fn read_body(&self, id: &str) -> roci_core::Result<Option<String>> {
+        Ok(self.0.read_body(id.to_owned())?)
+    }
+
+    fn create_note(&self, folder: &str, html: &str) -> roci_core::Result<String> {
+        Ok(self.0.create_note(folder.to_owned(), html.to_owned())?)
+    }
+
+    fn replace_note(&self, id: &str, html: &str) -> roci_core::Result<()> {
+        Ok(self.0.replace_note(id.to_owned(), html.to_owned())?)
+    }
+
+    fn show_note(&self, id: &str) -> roci_core::Result<()> {
+        Ok(self.0.show_note(id.to_owned())?)
+    }
+
+    fn word_note(&self, meeting_id: &str, created_at: i64) -> apple_notes::NoteWording {
+        self.0.word_note(meeting_id.to_owned(), created_at).into()
     }
 }
 

@@ -37,6 +37,7 @@ struct ToolsMenu: View {
                 String(localized: "Add MCP Server…"), ToolCallTitle.mcpSymbol,
                 detail: String(localized: "Files, browsers, APIs"), pane: .mcp)
         }
+        Text("What these find is sent to the chat’s model.")
         Divider()
         Toggle(isOn: binding(menu.askBeforeRunning) { await composer.setAskBeforeRunning($0) }) {
             MenuOption(String(localized: "Ask Before Running MCP Tools"), systemImage: "hand.raised")
@@ -69,6 +70,12 @@ struct ToolsMenu: View {
             ToolSet(
                 id: "meetings", name: String(localized: "Meetings & Chats"), symbol: SessionSymbol.meeting,
                 kind: .builtIn(.meetingTools), tool: menu.meetings),
+            ToolSet(
+                id: "notes", name: String(localized: "Apple Notes"), symbol: AppleApp.notes.symbol,
+                kind: .builtIn(.appleNotes), tool: menu.appleNotes),
+            ToolSet(
+                id: "calendar", name: String(localized: "Apple Calendar"), symbol: AppleApp.calendar.symbol,
+                kind: .builtIn(.appleCalendar), tool: menu.appleCalendar),
         ]
         sets += menu.servers.map { server in
             ToolSet(

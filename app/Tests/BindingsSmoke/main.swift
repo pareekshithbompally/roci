@@ -34,7 +34,8 @@ var failed = false
 Task {
     do {
         let backend = try await Backend.start(
-            config: config, appleOnDevice: nil, appleSpeech: nil, documentReader: nil, calendar: nil, notifier: nil)
+            config: config, appleOnDevice: nil, appleSpeech: nil, documentReader: nil, calendar: nil,
+            notes: nil, notifier: nil)
         let counts = try await backend.countItems()
         let meetings = try await backend.listItems(
             before: nil, limit: 5,

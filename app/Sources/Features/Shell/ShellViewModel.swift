@@ -589,6 +589,25 @@ public final class ShellViewModel {
         } catch {}
     }
 
+    /// What the chat's cards about Apple's apps show and open.
+    var appleApps: AppleApps {
+        AppleApps(
+            appName: appName,
+            icon: { [system] app in IntegrationApps.bundleId(app.integration).flatMap(system.icon(bundleId:)) },
+            openNote: { [weak self] id in Task { await self?.openNote(id) } },
+            openSettings: { [system] app in
+                IntegrationApps.permission(app.integration).map { system.openSettings($0.settingsPane) }
+            })
+    }
+
+    private func openNote(_ id: String) async {
+        do {
+            try await client.showAppleNote(id: id)
+        } catch let error as ClientError {
+            notice = error
+        } catch {}
+    }
+
     /// An activity row's button: recording and opening run here, downloads in `activity`.
     public func run(_ action: ActivityAction, on item: ActivityItem) async {
         switch action {

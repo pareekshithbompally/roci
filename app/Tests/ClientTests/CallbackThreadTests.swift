@@ -61,6 +61,8 @@ final class RecordingCalendar: CalendarStore {
     let calls = Counter()
     let mainThreadCalls = Counter()
 
+    func requestAccess() async -> Bool { true }
+    func save(_ draft: EventDraft) throws {}
     func events(start: Date, end: Date) throws -> [CalendarEvent] {
         calls.add()
         if Thread.isMainThread { mainThreadCalls.add() }

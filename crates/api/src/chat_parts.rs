@@ -4,8 +4,9 @@
 
 use std::collections::HashSet;
 
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
-use roci_ai::tools::{ToolMedia, ToolResultMeta};
+use roci_ai::tools::{AppleResult, ToolMedia, ToolResultMeta};
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow};
 use serde::Serialize;
@@ -53,7 +54,7 @@ pub struct ChatMessageView {
     pub context: Option<ContextTokens>,
 }
 
-/// A source a reply drew on (docs/adr/0028): a meeting, document or chat its tools cited, or a page searched.
+/// A source a reply drew on (docs/adr/0028): a meeting, document, chat or Apple note its tools cited, or a page searched.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReplySource {
@@ -76,6 +77,11 @@ pub enum ReplySource {
         title: String,
         excerpt: String,
     },
+    Note {
+        id: String,
+        title: String,
+        excerpt: String,
+    },
     Web {
         url: String,
         title: Option<String>,
@@ -83,13 +89,14 @@ pub enum ReplySource {
 }
 
 impl ReplySource {
-    /// Where it sits in the list: meetings, documents, chats, then the web.
+    /// Where it sits in the list: meetings, documents, chats, notes, then the web.
     fn rank(&self) -> u8 {
         match self {
             Self::Meeting { .. } => 0,
             Self::Document { .. } => 1,
             Self::Chat { .. } => 2,
-            Self::Web { .. } => 3,
+            Self::Note { .. } => 3,
+            Self::Web { .. } => 4,
         }
     }
 }
@@ -146,12 +153,65 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
                     };
                     add(format!("chat:{}", c.chat_id), c.score, source);
                 }
+                if let Some(AppleResult::NotesFound { notes }) = &meta.apple {
+                    for note in notes {
+                        let source = ReplySource::Note {
+                            id: note.id.clone(),
+                            title: note.title.clone(),
+                            excerpt: make_excerpt(&note.excerpt, SOURCE_CHARS),
+                        };
+                        add(format!("note:{}", note.id), 0.0, source);
+                    }
+                }
             }
             _ => {}
         }
     }
+    for (url, title) in list_tool_pages(parts) {
+        let source = ReplySource::Web {
+            url: url.clone(),
+            title: Some(title),
+        };
+        add(format!("web:{url}"), 0.0, source);
+    }
     found.sort_by_key(|(_, _, source)| source.rank());
     found.into_iter().map(|(_, _, source)| source).collect()
+}
+
+/// The web pages a reply links to that one of its tools returned (an MCP server's search), as (address, link words).
+fn list_tool_pages(parts: &[MessagePart]) -> Vec<(String, String)> {
+    let returned = |url: &str| {
+        parts.iter().any(|part| match part {
+            MessagePart::Tool { call } => call.output.as_ref().is_some_and(|o| o.content.contains(url)),
+            _ => false,
+        })
+    };
+    let links = parts.iter().flat_map(|part| match part {
+        MessagePart::Text { text } => list_links(text),
+        _ => Vec::new(),
+    });
+    links
+        .filter(|(url, _)| url.starts_with("http") && returned(url))
+        .collect()
+}
+
+/// A Markdown text's links, as (address, words).
+fn list_links(markdown: &str) -> Vec<(String, String)> {
+    let mut links = Vec::new();
+    let mut open: Option<(String, String)> = None;
+    for event in Parser::new(markdown) {
+        match event {
+            Event::Start(Tag::Link { dest_url, .. }) => open = Some((dest_url.into_string(), String::new())),
+            Event::End(TagEnd::Link) => links.extend(open.take()),
+            Event::Text(words) | Event::Code(words) => {
+                if let Some((_, title)) = &mut open {
+                    title.push_str(&words);
+                }
+            }
+            _ => {}
+        }
+    }
+    links
 }
 
 /// One piece of a message, in order.
@@ -557,6 +617,22 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// A page an MCP server's search returned is a source once the reply links to it, and once only.
+    #[test]
+    fn a_page_a_tool_returned_is_a_source_when_the_reply_links_to_it() {
+        let parts = [
+            json!({ "type": "tool-web_search_exa", "toolCallId": "a", "state": "output-available", "input": {},
+                    "output": { "content": "URL: https://a.com/x?p=1&q=2\nURL: https://unused.com", "isError": false } }),
+            json!({ "type": "text", "text": "Said ([Guardian](https://a.com/x?p=1&q=2)), [again](https://a.com/x?p=1&q=2), [made up](https://b.com)." }),
+        ];
+        let message = read_message("r", "model", 0, &parts, &json!({}));
+        let source = ReplySource::Web {
+            url: "https://a.com/x?p=1&q=2".into(),
+            title: Some("Guardian".into()),
+        };
+        assert_eq!(message.sources, vec![source]);
     }
 
     /// Every stored shape the chat reads: steps' boundaries skipped, a tool call in each of its states (legacy ones

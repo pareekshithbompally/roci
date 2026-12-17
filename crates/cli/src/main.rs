@@ -147,6 +147,7 @@ fn build_config(data: Option<PathBuf>) -> Result<BackendConfig, ApiError> {
         apple_speech: None,
         document_reader: None,
         calendar: None,
+        notes: None,
         notifier: None,
         home_dir: home,
         mcp_command: None,

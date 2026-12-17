@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::fetch_provider_models;
 use roci_ai::providers::openai_compatible::detect_local_servers;
-use roci_core::integrations::apple_notes::{AppleNote, NoteHeadings, make_apple_note};
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
@@ -441,17 +440,6 @@ impl Backend {
     /// The to-dos the Mac app had marked as sent to Reminders (its old state), handed over once.
     pub async fn import_reminders_sent(&self, todo_ids: Vec<String>) -> ApiResult<()> {
         Ok(reminders::import_sent_todos(self.store(), todo_ids).await?)
-    }
-
-    /// The Apple Notes note for a saved meeting, when the Notes switch exports it (on, and the meeting created after it
-    /// went on); the Mac app writes it.
-    pub async fn make_apple_note(&self, meeting_id: String, headings: NoteHeadings) -> ApiResult<Option<AppleNote>> {
-        let setting = self.get_integration(IntegrationKind::AppleNotes).await?;
-        if !setting.enabled {
-            return Ok(None);
-        }
-        let meeting = self.get_meeting(meeting_id).await?;
-        Ok(make_apple_note(&meeting, &setting, &self.inner.app_name, &headings))
     }
 }
 

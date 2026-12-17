@@ -1,9 +1,9 @@
 import Foundation
 
-/// What a to-do or memory approval proposes.
+/// What a to-do, memory or calendar approval proposes.
 public struct Proposal: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
-        case todo, memory
+        case todo, memory, event
     }
 
     /// Delete is a to-do's, forget a memory's.
@@ -24,6 +24,8 @@ public struct Proposal: Sendable, Hashable {
     public var aboutName: String?
     /// A memory's subject: its kind (`person`, `project`, …).
     public var aboutKind: String?
+    /// The calendar event as it will be (its title is `text`).
+    public var event: EventDraft?
 
     public init(
         kind: Kind,
@@ -36,7 +38,8 @@ public struct Proposal: Sendable, Hashable {
         done: Bool? = nil,
         meetingTitle: String? = nil,
         aboutName: String? = nil,
-        aboutKind: String? = nil
+        aboutKind: String? = nil,
+        event: EventDraft? = nil
     ) {
         self.kind = kind
         self.action = action
@@ -49,5 +52,6 @@ public struct Proposal: Sendable, Hashable {
         self.meetingTitle = meetingTitle
         self.aboutName = aboutName
         self.aboutKind = aboutKind
+        self.event = event
     }
 }

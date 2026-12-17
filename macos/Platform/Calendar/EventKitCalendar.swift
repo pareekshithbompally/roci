@@ -2,12 +2,17 @@ import Client
 import EventKit
 import Foundation
 
-/// The user's calendars through EventKit, for reminders, call detection and the Upcoming screen.
+/// The user's calendars through EventKit, for reminders, call detection, the Upcoming screen and the chat.
 final class EventKitCalendar: CalendarStore {
     private let eventKit: EventKitStore
 
     init(eventKit: EventKitStore) {
         self.eventKit = eventKit
+    }
+
+    func requestAccess() async -> Bool {
+        if eventKit.access(to: .event) == .authorized { return true }
+        return (try? await eventKit.requestAccess(to: .event)) ?? false
     }
 
     func events(start: Date, end: Date) throws -> [Client.CalendarEvent] {
@@ -19,6 +24,50 @@ final class EventKitCalendar: CalendarStore {
             let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
             return store.events(matching: predicate).map(Self.event)
         }
+    }
+
+    func save(_ draft: EventDraft) throws {
+        guard eventKit.access(to: .event) == .authorized else {
+            throw PlatformFailure.unavailable("calendar access is off")
+        }
+        try eventKit.sync { store in
+            let event = try draft.original.map { try Self.find($0, in: store) } ?? Self.make(draft, in: store)
+            event.title = draft.title
+            event.isAllDay = draft.isAllDay
+            event.startDate = draft.start
+            event.endDate = draft.end
+            event.location = draft.location
+            event.notes = draft.notes
+            do {
+                try store.save(event, span: .thisEvent, commit: true)
+            } catch {
+                throw PlatformFailure.failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// A new event in the calendar `draft` names, else the default one.
+    private static func make(_ draft: EventDraft, in store: EKEventStore) -> EKEvent {
+        let event = EKEvent(eventStore: store)
+        let named = store.calendars(for: .event).first { calendar in
+            calendar.allowsContentModifications
+                && draft.calendarName.map { calendar.title.localizedCaseInsensitiveCompare($0) == .orderedSame } == true
+        }
+        event.calendar = named ?? store.defaultCalendarForNewEvents
+        return event
+    }
+
+    /// The occurrence as the store has it now (`eventIdentifier` alone gives a repeating event's first one).
+    private static func find(_ occurrence: EventDraft.Occurrence, in store: EKEventStore) throws -> EKEvent {
+        let end = max(occurrence.end, occurrence.start.addingTimeInterval(1))
+        let events = store.events(
+            matching: store.predicateForEvents(withStart: occurrence.start, end: end, calendars: nil))
+        let found = events.first { event in
+            [event.eventIdentifier, event.calendarItemIdentifier].contains(occurrence.eventId)
+                && event.startDate == occurrence.start
+        }
+        guard let found else { throw PlatformFailure.failed("the event is gone") }
+        return found
     }
 
     private static func event(_ event: EKEvent) -> Client.CalendarEvent {

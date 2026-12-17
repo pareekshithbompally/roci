@@ -1644,10 +1644,7 @@ public final class MockClient: BackendClient {
 
     public func importRemindersSent(_ todoIds: [String]) async throws { try enter() }
 
-    public func makeAppleNote(meetingId: String, headings: NoteHeadings) async throws -> AppleNote? {
-        try enter()
-        return nil
-    }
+    public func showAppleNote(id: String) async throws { try enter() }
 
     /// The mock's find: each turn holding the query, any case, as one range over its first occurrence.
     public func findInMeeting(id: String, query: String) async throws -> MeetingMatches {

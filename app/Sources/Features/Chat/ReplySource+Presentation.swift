@@ -8,6 +8,7 @@ extension ReplySource.Kind {
         case .meeting: SessionSymbol.meeting
         case .document: SessionSymbol.document
         case .chat: SessionSymbol.chat
+        case .note: AppleApp.notes.symbol
         case .web: SessionSymbol.web
         }
     }
@@ -17,6 +18,7 @@ extension ReplySource.Kind {
         case .meeting: count == 1 ? String(localized: "1 meeting") : String(localized: "\(count) meetings")
         case .document: count == 1 ? String(localized: "1 document") : String(localized: "\(count) documents")
         case .chat: count == 1 ? String(localized: "1 chat") : String(localized: "\(count) chats")
+        case .note: count == 1 ? String(localized: "1 note") : String(localized: "\(count) notes")
         case .web: count == 1 ? String(localized: "1 web source") : String(localized: "\(count) web sources")
         }
     }
@@ -30,13 +32,14 @@ extension ReplySource {
         case .meeting(let id, _, _, _): "meeting:\(id)"
         case .document(let path, _, _, _): "document:\(path)"
         case .chat(let id, _, _): "chat:\(id)"
+        case .note(let id, _, _): "note:\(id)"
         case .web(let url, _): "web:\(url)"
         }
     }
 
     var title: String {
         switch self {
-        case .meeting(_, let title, _, _), .chat(_, let title, _): title
+        case .meeting(_, let title, _, _), .chat(_, let title, _), .note(_, let title, _): title
         case .document(_, let name, _, _): name
         case .web(let url, let title): title?.isEmpty == false ? title ?? url : URL(string: url)?.host() ?? url
         }
@@ -47,7 +50,7 @@ extension ReplySource {
         switch self {
         case .meeting(_, _, let at, _): at.formatted(date: .abbreviated, time: .omitted)
         case .document(_, _, let page, _): page.map { String(localized: "p. \($0)") }
-        case .chat: nil
+        case .chat, .note: nil
         case .web(let url, _): URL(string: url)?.host()
         }
     }
@@ -55,19 +58,21 @@ extension ReplySource {
     /// The words it was drawn on; none for a web page.
     var excerpt: String? {
         switch self {
-        case .meeting(_, _, _, let excerpt), .document(_, _, _, let excerpt), .chat(_, _, let excerpt):
+        case .meeting(_, _, _, let excerpt), .document(_, _, _, let excerpt), .chat(_, _, let excerpt),
+            .note(_, _, let excerpt):
             excerpt.isEmpty ? nil : excerpt
         case .web: nil
         }
     }
 
-    /// The screen it opens: its meeting, chat, or the document at its page; none for a web page (the browser opens it).
+    /// The screen it opens: its meeting, chat, or the document at its page; none for a note (Notes opens it) or a web
+    /// page (the browser does).
     var destination: Destination? {
         switch self {
         case .meeting(let id, _, _, _): .meeting(id: id)
         case .chat(let id, _, _): .chat(id: id)
         case .document(let path, _, let page, _): .document(path: path, page: page)
-        case .web: nil
+        case .note, .web: nil
         }
     }
 

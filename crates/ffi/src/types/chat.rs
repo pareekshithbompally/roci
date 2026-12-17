@@ -6,7 +6,7 @@ use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_core::events as core_events;
 
-use super::{ChatMessageView, McpApprovalRequest, SettingKey, ToolActivity, ToolCallPart, convert_all};
+use super::{ChatMessageView, EventDraft, McpApprovalRequest, SettingKey, ToolActivity, ToolCallPart, convert_all};
 use crate::ApiError;
 
 /// A question to send.
@@ -290,6 +290,7 @@ impl From<roci_api::ApprovalRequest> for ApprovalRequest {
 pub enum ProposalKind {
     Todo,
     Memory,
+    Event,
 }
 
 impl From<roci_api::ProposalKind> for ProposalKind {
@@ -297,6 +298,7 @@ impl From<roci_api::ProposalKind> for ProposalKind {
         match kind {
             roci_api::ProposalKind::Todo => Self::Todo,
             roci_api::ProposalKind::Memory => Self::Memory,
+            roci_api::ProposalKind::Event => Self::Event,
         }
     }
 }
@@ -338,6 +340,8 @@ pub struct ProposalView {
     pub about_name: Option<String>,
     /// A memory's subject: its kind (`person`, `project`, …).
     pub about_kind: Option<String>,
+    /// The calendar event as it will be (its title is `text`).
+    pub event: Option<EventDraft>,
 }
 
 impl From<roci_api::ProposalView> for ProposalView {
@@ -354,6 +358,7 @@ impl From<roci_api::ProposalView> for ProposalView {
             meeting_title: proposal.meeting_title,
             about_name: proposal.about_name,
             about_kind: proposal.about_kind,
+            event: proposal.event.map(Into::into),
         }
     }
 }

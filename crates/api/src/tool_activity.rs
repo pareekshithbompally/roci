@@ -1,6 +1,8 @@
 //! What a tool call did and on what, its arguments as lines, and its output as text: read here so the app parses none.
 
 use roci_ai::tools::ToolResultMeta;
+use roci_ai::tools::apple_calendar::APPLE_CALENDAR_TOOL;
+use roci_ai::tools::apple_notes::APPLE_NOTES_TOOL;
 use roci_ai::tools::find::FIND_TOOL;
 use roci_ai::tools::read::READ_TOOL;
 use roci_ai::tools::show::SHOW_TOOL;
@@ -13,11 +15,13 @@ use serde_json::Value;
 const WEB_SEARCH_TOOLS: [&str; 4] = ["webSearch", "web_search", "googleSearch", "browserSearch"];
 
 /// The argument that says which way a built-in tool went, by tool.
-const MODE_ARGUMENTS: [(&str, &str); 4] = [
+const MODE_ARGUMENTS: [(&str, &str); 6] = [
     (FIND_TOOL, "in"),
     (SUGGEST_TODO_TOOL, "action"),
     (SUGGEST_MEMORY_TOOL, "action"),
     (SHOW_TOOL, "kind"),
+    (APPLE_NOTES_TOOL, "action"),
+    (APPLE_CALENDAR_TOOL, "action"),
 ];
 
 /// What a call did (`key`, such as `find.meetings`, `read.document`, `web_search` or `mcp`) and what it worked on.
@@ -131,7 +135,7 @@ pub(crate) fn read_activity(
         },
         _ => ToolActivity {
             key: format!("{name}.{mode}"),
-            subject: text("text"),
+            subject: text("text").or_else(|| text("title")).or(query),
         },
     }
 }

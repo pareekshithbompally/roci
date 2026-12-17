@@ -109,7 +109,7 @@ public struct WordTimings: Sendable, Hashable {
 }
 
 public enum ChatTool: Sendable, Hashable {
-    case meetingTools, imageGeneration, audioGeneration, resultViews, webSearch
+    case meetingTools, imageGeneration, audioGeneration, resultViews, webSearch, appleNotes, appleCalendar
 }
 
 public struct ChatTools: Sendable, Hashable {
@@ -118,6 +118,8 @@ public struct ChatTools: Sendable, Hashable {
     public var audioGeneration = true
     public var resultViews = true
     public var webSearch = true
+    public var appleNotes = true
+    public var appleCalendar = true
     public var disabledMcpTools: [String] = []
 
     public init() {}

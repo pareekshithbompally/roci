@@ -24,6 +24,8 @@ use roci_ai::providers::{
     get_web_search_tools, make_chat_settings, resolve_chat_model,
 };
 use roci_ai::structured::find_context_tokens;
+use roci_ai::tools::apple_calendar::AppleCalendarTool;
+use roci_ai::tools::apple_notes::AppleNotesTool;
 use roci_ai::tools::generate_audio::{AudioGenerator, GENERATE_AUDIO_TOOL, GenerateAudioTool, RenderedSpeech};
 use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
 use roci_ai::tools::show::ShowTool;
@@ -934,6 +936,18 @@ impl Backend {
         GenerateAudioTool::new(Arc::new(AudioBridge(self.clone())), self.store().clone())
     }
 
+    /// apple_notes, while the app can use Notes.
+    pub(crate) fn notes_tool(&self) -> Option<AppleNotesTool> {
+        let notes = self.inner.notes.clone()?;
+        Some(AppleNotesTool::new(notes, self.store().clone()))
+    }
+
+    /// apple_calendar, while there is a calendar.
+    pub(crate) fn calendar_tool(&self) -> Option<AppleCalendarTool> {
+        let calendar = self.inner.calendar.clone()?;
+        Some(AppleCalendarTool::new(calendar, self.inner.app_name.clone()))
+    }
+
     /// What the built-in tools read and write through.
     pub(crate) fn tool_data(&self, memory_on: bool) -> ToolData {
         ToolData {
@@ -980,6 +994,18 @@ impl Backend {
         if choices.views {
             tools.register_tool(Arc::new(ShowTool))?;
             toolset.views = true;
+        }
+        if choices.apple_notes
+            && let Some(tool) = self.notes_tool()
+        {
+            tools.register_tool(Arc::new(tool))?;
+            toolset.apple = true;
+        }
+        if choices.apple_calendar
+            && let Some(tool) = self.calendar_tool()
+        {
+            tools.register_tool(Arc::new(tool))?;
+            toolset.apple = true;
         }
         if memory_on {
             tools.register_tool(Arc::new(SuggestMemoryTool::new(data)))?;

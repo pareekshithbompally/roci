@@ -5,7 +5,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 25;
+pub const SCHEMA_VERSION: u32 = 26;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -45,11 +45,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v24 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v25 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=24 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=25 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         other => {
             let e =
@@ -154,7 +154,39 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 23 {
         upgrade_to_v24(conn)?;
     }
-    upgrade_to_v25(conn)
+    if version <= 24 {
+        upgrade_to_v25(conn)?;
+    }
+    upgrade_to_v26(conn)
+}
+
+/// The notes Roci wrote to Apple Notes: what was sent, and the content Notes returned, which tells an edit.
+const CREATE_APPLE_NOTES: &str = "
+        CREATE TABLE IF NOT EXISTS apple_notes (
+            note_id    TEXT PRIMARY KEY,
+            meeting_id TEXT UNIQUE REFERENCES meetings(id) ON DELETE SET NULL,
+            sent_hash  TEXT NOT NULL,
+            body_hash  TEXT NOT NULL
+        );";
+
+/// v25 → v26: notes written to Apple Notes are remembered. Meetings already there have none, so the sync starts from
+/// now rather than writing each a second time.
+fn upgrade_to_v26(conn: &Connection) -> Result<()> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| Error::Database(format!("begin v26: {}", e)))?;
+    tx.execute_batch(CREATE_APPLE_NOTES)
+        .map_err(|e| Error::Database(format!("v26 apple_notes: {}", e)))?;
+    tx.execute(
+        "UPDATE settings SET value = json_set(value, '$.since', ?1)
+         WHERE key = 'appleNotesIntegration' AND CASE WHEN json_valid(value) THEN json_extract(value, '$.enabled') END",
+        [crate::now_ms()],
+    )
+    .map_err(|e| Error::Database(format!("v26 notes sync: {}", e)))?;
+    write_schema_version(&tx, 26)?;
+    tx.commit().map_err(|e| Error::Database(format!("commit v26: {}", e)))?;
+    tracing::info!("Schema v25→v26 (notes written to Apple Notes)");
+    Ok(())
 }
 
 /// v24 → v25: a server saved as "Llama" is llama.cpp: Llama is Meta's models, not an app that serves them.
@@ -733,6 +765,12 @@ fn write_schema_version(conn: &Connection, version: u32) -> Result<()> {
 
 /// Baseline DDL (migration v1): creates every table in one transaction.
 fn create_baseline(conn: &Connection) -> Result<()> {
+    create_tables(conn)?;
+    conn.execute_batch(CREATE_APPLE_NOTES)
+        .map_err(|e| Error::Database(format!("create apple_notes: {}", e)))
+}
+
+fn create_tables(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "
         -- ── Metadata ──────────────────────────────────────────────────────
@@ -1091,6 +1129,27 @@ mod tests {
             data.contains(r#""path":"assets/x.png""#) && data.contains("see images/ folder"),
             "{data}"
         );
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+    }
+
+    /// v25 → v26: the notes sync starts from now, so meetings already in Apple Notes aren't written twice.
+    #[test]
+    fn v26_the_notes_sync_starts_from_now() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            r#"DROP TABLE apple_notes;
+               INSERT INTO settings (key, value, updated_at) VALUES ('appleNotesIntegration', '{"enabled":true,"since":5}', 1);
+               UPDATE meta SET value = '25' WHERE key = 'schema_version';"#,
+        )
+        .unwrap();
+        let before = crate::now_ms();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        let since: i64 = conn
+            .query_row("SELECT json_extract(value, '$.since') FROM settings", [], |r| r.get(0))
+            .unwrap();
+        assert!(since >= before);
+        assert!(has_column(&conn, "apple_notes", "body_hash").unwrap());
         assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
     }
 

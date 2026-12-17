@@ -33,6 +33,8 @@ extension ReplySource {
             self = .document(path: path, name: name, page: page.map(Int.init), excerpt: excerpt)
         case .chat(let id, let title, let excerpt):
             self = .chat(id: id, title: title, excerpt: excerpt)
+        case .note(let id, let title, let excerpt):
+            self = .note(id: id, title: title, excerpt: excerpt)
         case .web(let url, let title):
             self = .web(url: url, title: title)
         }
@@ -95,12 +97,25 @@ extension ToolResultMeta {
                     durationSeconds: $0.durationSeconds, removed: $0.removed)
             },
             view: value.view.map(ResultView.init),
+            apple: value.apple.map(AppleResult.init),
             meetings: value.meetings.map {
                 FoundMeeting(id: $0.id, title: $0.title, date: $0.date, snippet: $0.snippet)
             },
             revealedTools: value.revealedTools,
             skipped: value.skipped
         )
+    }
+}
+
+extension AppleResult {
+    init(_ value: Bindings.AppleResult) {
+        switch value {
+        case .noteSaved(let id, let title): self = .noteSaved(id: id, title: title)
+        case .noteEdited(let id, let title): self = .noteEdited(id: id, title: title)
+        case .events(let startAt, let endAt, let events):
+            self = .events(start: Date(unixMs: startAt), end: Date(unixMs: endAt), events.map(CalendarEvent.init))
+        case .accessOff(let app): self = .accessOff(app == .notes ? .notes : .calendar)
+        }
     }
 }
 

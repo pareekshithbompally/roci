@@ -2,10 +2,12 @@ import Bindings
 import Foundation
 
 extension AppleNote {
-    init(_ value: Bindings.AppleNote) {
-        self.init(
-            folder: value.folder, tag: value.tag, title: value.title, createdAt: Date(unixMs: value.createdAt),
-            headHtml: value.headHtml, bodyHtml: value.bodyHtml)
+    var bindings: Bindings.AppleNote { Bindings.AppleNote(id: id, title: title, text: text) }
+}
+
+extension NoteWording {
+    var bindings: Bindings.NoteWording {
+        Bindings.NoteWording(headings: headings.bindings, date: date, openLink: openLink)
     }
 }
 

@@ -119,8 +119,8 @@ words what comes back.
 ## What the Mac app supplies (ADR 0002)
 
 Traits the backend calls and the Mac app implements through UniFFI callback interfaces: `AppleOnDeviceModel`,
-`AppleSpeech`, `DocumentReader`, `CalendarSource`, `Notifier`. Without one, the feature reports itself unavailable in
-`capabilities()`; the CLI runs with none. Spotlight, Apple Notes, the menu bar, shortcuts, App Intents and `roci://`
+`AppleSpeech`, `DocumentReader`, `CalendarSource`, `NotesStore`, `Notifier`. Without one, the feature reports itself unavailable in
+`capabilities()`; the CLI runs with none. Spotlight, the menu bar, shortcuts, App Intents and `roci://`
 links are the Mac app's own, on events and `api` calls (ADR 0011). Imported audio other than WAV is converted by the
 Mac app before it reaches `transcription` (core decodes WAV only).
 

@@ -43,6 +43,7 @@ final class AppSession {
             speechRecognizer: AnalyzerSpeechRecognizer(appName: identity.displayName),
             pdfReader: PDFKitTextReader(),
             calendar: EventKitCalendar(eventKit: eventKit),
+            notes: NotesAutomation(identity: identity),
             notices: UserNotificationCenter())
     }
 

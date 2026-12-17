@@ -33,6 +33,7 @@ async fn starts_on_an_empty_folder_and_reports_the_apple_features_absent() {
         apple_speech: None,
         document_reader: None,
         calendar: None,
+        notes: None,
         notifier: None,
         home_dir: dir.path().join("home"),
         mcp_command: None,

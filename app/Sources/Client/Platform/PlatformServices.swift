@@ -5,16 +5,19 @@ public struct PlatformServices: Sendable {
     public var speechRecognizer: (any SpeechRecognizer)?
     public var pdfReader: (any PDFTextReader)?
     public var calendar: (any CalendarStore)?
+    public var notes: (any NotesStore)?
     public var notices: (any NoticeCenter)?
 
     public init(
         onDeviceModel: (any OnDeviceModel)? = nil, speechRecognizer: (any SpeechRecognizer)? = nil,
-        pdfReader: (any PDFTextReader)? = nil, calendar: (any CalendarStore)? = nil, notices: (any NoticeCenter)? = nil
+        pdfReader: (any PDFTextReader)? = nil, calendar: (any CalendarStore)? = nil,
+        notes: (any NotesStore)? = nil, notices: (any NoticeCenter)? = nil
     ) {
         self.onDeviceModel = onDeviceModel
         self.speechRecognizer = speechRecognizer
         self.pdfReader = pdfReader
         self.calendar = calendar
+        self.notes = notes
         self.notices = notices
     }
 }

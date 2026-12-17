@@ -39,16 +39,53 @@ public enum CalendarCopy {
         return (first..<last).formatted(.interval.day().month(.abbreviated).year())
     }
 
-    /// When an event is: "All day", "11:00 – 12:00", or across days "Mon 7 Dec, 22:00 – Tue 8 Dec, 01:00".
+    /// When an event is: "All day", "Mon 7 Dec · 11:00 – 12:00", or across days "Mon 7 Dec, 22:00 – Tue 8 Dec, 01:00".
     static func when(_ event: CalendarEvent, calendar: Calendar) -> String {
-        let start = Date(timeIntervalSince1970: event.startMs / 1000)
-        let end = Date(timeIntervalSince1970: event.endMs / 1000)
-        if event.isAllDay { return allDay }
-        if calendar.isDate(start, inSameDayAs: end) {
-            return start.formatted(.dateTime.weekday(.abbreviated).day().month()) + " · "
-                + (start..<end).formatted(.interval.hour().minute())
-        }
+        event.isAllDay ? allDay : when(from: event.start, to: event.end, calendar: calendar)
+    }
+
+    static func when(from start: Date, to end: Date, calendar: Calendar) -> String {
+        if calendar.isDate(start, inSameDayAs: end) { return day(start) + " · " + time(from: start, to: end) }
         return (start..<end).formatted(.interval.weekday(.abbreviated).day().month().hour().minute())
+    }
+
+    /// When a suggested event is, its day named even when it lasts all day.
+    static func when(_ draft: EventDraft, calendar: Calendar) -> String {
+        guard draft.isAllDay else { return when(from: draft.start, to: draft.end, calendar: calendar) }
+        let days =
+            calendar.isDate(draft.start, inSameDayAs: draft.end)
+            ? day(draft.start) : (draft.start..<draft.end).formatted(.interval.day().month(.abbreviated))
+        return days + " · " + allDay
+    }
+
+    /// An event's hours, on a list that names its day: "11:00 – 12:00".
+    static func time(_ event: CalendarEvent, calendar: Calendar) -> String {
+        guard !event.isAllDay, calendar.isDate(event.start, inSameDayAs: event.end) else {
+            return when(event, calendar: calendar)
+        }
+        return time(from: event.start, to: event.end)
+    }
+
+    private static func day(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).day().month())
+    }
+
+    private static func time(from start: Date, to end: Date) -> String {
+        (start..<end).formatted(.interval.hour().minute())
+    }
+
+    /// The days from `start` up to `end`, named as the toolbar names them.
+    static func span(from start: Date, to end: Date, calendar: Calendar) -> String {
+        let last = calendar.startOfDay(for: end.addingTimeInterval(-1))
+        return span(calendar.isDate(start, inSameDayAs: last) ? [start] : [start, last])
+    }
+
+    static func count(_ events: Int) -> String {
+        switch events {
+        case 0: String(localized: "No events")
+        case 1: String(localized: "1 event")
+        default: String(localized: "\(events) events")
+        }
     }
 
     /// An occurrence's details: when, where, who's invited, and its calendar.
@@ -66,4 +103,9 @@ public enum CalendarCopy {
         let names = upcoming.invitees.formatted(.list(type: .and, width: .narrow))
         return upcoming.moreInvitees > 0 ? "\(names) +\(upcoming.moreInvitees)" : names
     }
+}
+
+extension CalendarEvent {
+    var start: Date { Date(timeIntervalSince1970: startMs / 1000) }
+    var end: Date { Date(timeIntervalSince1970: endMs / 1000) }
 }

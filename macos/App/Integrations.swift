@@ -1,12 +1,11 @@
 import Client
 import Foundation
 
-/// Runs the system integrations on the backend's events (ADR 0011): Spotlight, Apple Notes and Reminders. Each
-/// checks its own switch, so turning one off in Settings stops it at the next event.
+/// Runs the system integrations on the backend's events (ADR 0011): Spotlight and Reminders (Rust keeps
+/// Apple Notes itself). Each checks its own switch, so turning one off in Settings stops it at the next event.
 @MainActor
 final class Integrations {
     let spotlight: SpotlightIndexer
-    let notes: NotesExporter
     let reminders: RemindersSync
     private let client: any BackendClient
     private var listening: Task<Void, Never>?
@@ -17,7 +16,6 @@ final class Integrations {
     init(client: any BackendClient, identity: AppIdentity, eventKit: EventKitStore) {
         self.client = client
         spotlight = SpotlightIndexer(client: client, bundleId: identity.bundleId)
-        notes = NotesExporter(client: client)
         reminders = RemindersSync(
             client: client, eventKit: eventKit, scheme: identity.urlScheme, appName: identity.displayName)
     }
@@ -42,7 +40,6 @@ final class Integrations {
         switch event {
         case .meetingUpdated(let id):
             await spotlight.meetingSaved(id)
-            await notes.meetingSaved(id)
             syncReminders()
         case .meetingDeleted(let id):
             await spotlight.meetingDeleted(id)

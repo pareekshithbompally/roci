@@ -91,6 +91,8 @@ pub struct ChatTools {
     pub audio_generation: bool,
     pub result_views: bool,
     pub web_search: bool,
+    pub apple_notes: bool,
+    pub apple_calendar: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
     pub disabled_mcp_tools: Vec<String>,
 }
@@ -103,6 +105,8 @@ impl Default for ChatTools {
             audio_generation: true,
             result_views: true,
             web_search: true,
+            apple_notes: true,
+            apple_calendar: true,
             disabled_mcp_tools: Vec::new(),
         }
     }
@@ -116,6 +120,8 @@ pub enum ChatTool {
     AudioGeneration,
     ResultViews,
     WebSearch,
+    AppleNotes,
+    AppleCalendar,
 }
 
 impl ChatTool {
@@ -127,6 +133,8 @@ impl ChatTool {
             ChatTool::AudioGeneration => "audioGeneration",
             ChatTool::ResultViews => "resultViews",
             ChatTool::WebSearch => "webSearch",
+            ChatTool::AppleNotes => "appleNotes",
+            ChatTool::AppleCalendar => "appleCalendar",
         }
     }
 }

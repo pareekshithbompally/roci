@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// What a reply drew on: one chip per kind it has (meetings, documents, chats, web), each opening its sources in a popover.
+/// What a reply drew on: one chip per kind it has (meetings, documents, chats, notes, web), each opening its sources in a popover.
 struct SourcesBar: View {
     let sources: [ReplySource]
 
@@ -22,6 +22,7 @@ private struct SourceChip: View {
     let sources: [ReplySource]
     @Environment(\.openURL) private var openURL
     @Environment(\.openDestination) private var openDestination
+    @Environment(\.appleApps) private var apps
     @State private var isOpen = false
 
     var body: some View {
@@ -41,7 +42,7 @@ private struct SourceChip: View {
                         isOpen = false
                         open(source)
                     }
-                    .disabled(source.destination == nil && source.webURL == nil)
+                    .disabled(source.kind == .web && source.webURL == nil)
                 }
             }
         }
@@ -52,6 +53,8 @@ private struct SourceChip: View {
             openDestination(destination)
         } else if let url = source.webURL {
             openURL(url)
+        } else if case .note(let id, _, _) = source {
+            apps.openNote(id)
         }
     }
 }

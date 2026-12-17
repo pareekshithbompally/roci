@@ -30,7 +30,7 @@
 - **Gallery.** Every image and audio clip a chat made or you saved, with how it was made.
 - **To-dos.** From meetings, chat or your own typing, with reminders. They sync with Apple Reminders.
 - **Upcoming.** Your calendar's week, with a reminder before each meeting.
-- **Apple Notes.** Each meeting can be kept as a note in its own folder, updated when the meeting changes.
+- **Apple Notes and Calendar.** Ask the chat to write or find a note, or to look up, add or change an event (you confirm every change). Each meeting can be kept as a note too, updated when the meeting changes and left alone once you edit it.
 - **Search.** ⌘K finds meetings, chats and dictations by keyword and by meaning, in the app's own database.
 - **A knowledge graph that builds up over time.** Each meeting adds the people, organizations, projects and topics it
   discussed, and how they relate.

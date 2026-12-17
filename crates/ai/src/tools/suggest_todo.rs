@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    AgentTool, Args, Decision, Proposal, ScheduleReminder, ToolContext, ToolData, ToolResult, ToolResultMeta,
-    core_error, fail, format_local_date_time, is_past, local_ms, meeting_not_found, ok, parse_local_date_time,
+    AgentTool, Args, Proposal, ScheduleReminder, ToolContext, ToolData, ToolResult, core_error, fail,
+    format_local_date_time, is_past, local_ms, meeting_not_found, parse_local_date_time, submit_proposal,
     todo_not_found,
 };
 use crate::{Error, Result};
@@ -79,25 +79,6 @@ pub fn check_reminder(reminder_at: &str) -> Option<ToolResult> {
         "reminder_at {reminder_at} has already passed; it is now {}. Give a later time.",
         format_local_date_time(roci_core::now_ms())
     )))
-}
-
-/// Hands the change to whoever confirms it: proposed on a card in chat, saved at once for an MCP agent.
-pub async fn submit_todo_change(change: TodoChange, context: &ToolContext, summary: &str) -> Result<ToolResult> {
-    let proposal = Proposal::Todo(change);
-    let result = match context.approval.ask(&proposal, context.session_id.as_ref()).await? {
-        Decision::Proposed => ok(
-            format!(
-                "Proposed: {summary}.\nThe user confirms it on the card below the chat; it is not saved until they do."
-            ),
-            ToolResultMeta::default(),
-        ),
-        Decision::Committed => ok(format!("Done: {summary}."), ToolResultMeta::default()),
-        Decision::Declined => ok(
-            format!("Declined: {summary}. The user said no."),
-            ToolResultMeta::default(),
-        ),
-    };
-    Ok(result)
 }
 
 /// Writes one approved change: a new to-do (and its reminder), its fields over the stored one (marking it done or open
@@ -318,7 +299,7 @@ impl SuggestTodoTool {
             meeting_title: meeting.map(|(_, title)| title),
         };
         let summary = format!("create to-do \"{task}\"{}", format_change_details(&change));
-        submit_todo_change(change, context, &summary).await
+        submit_proposal(Proposal::Todo(change), context, &summary).await
     }
 
     async fn update_todo(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
@@ -356,7 +337,7 @@ impl SuggestTodoTool {
             None => "update",
         };
         let summary = format!("{verb} to-do \"{}\"{}", todo.text, format_change_details(&change));
-        submit_todo_change(change, context, &summary).await
+        submit_proposal(Proposal::Todo(change), context, &summary).await
     }
 
     async fn delete_todo(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
@@ -377,7 +358,7 @@ impl SuggestTodoTool {
             meeting_title: todo.meeting_title.clone(),
         };
         let summary = format!("delete to-do \"{}\"", todo.text);
-        submit_todo_change(change, context, &summary).await
+        submit_proposal(Proposal::Todo(change), context, &summary).await
     }
 }
 

@@ -5,7 +5,7 @@
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::show as ai_show;
 
-use super::{ApprovalRequest, ModelRef, TokenUsage, WebSource, convert_all};
+use super::{ApprovalRequest, CalendarEvent, ModelRef, TokenUsage, WebSource, convert_all};
 use crate::ApiError;
 
 /// A chat's header: its row, the model it keeps and its waiting proposals (its messages: `get_chat_messages`).
@@ -83,7 +83,7 @@ pub struct ChatMessageView {
     pub sources: Vec<ReplySource>,
 }
 
-/// A source a reply drew on: a meeting, a document, an earlier chat or a web page.
+/// A source a reply drew on: a meeting, a document, an earlier chat, an Apple note or a web page.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum ReplySource {
     Meeting {
@@ -100,6 +100,11 @@ pub enum ReplySource {
         excerpt: String,
     },
     Chat {
+        id: String,
+        title: String,
+        excerpt: String,
+    },
+    Note {
         id: String,
         title: String,
         excerpt: String,
@@ -127,6 +132,7 @@ impl From<roci_api::chat_parts::ReplySource> for ReplySource {
                 excerpt,
             },
             Api::Chat { id, title, excerpt } => Self::Chat { id, title, excerpt },
+            Api::Note { id, title, excerpt } => Self::Note { id, title, excerpt },
             Api::Web { url, title } => Self::Web { url, title },
         }
     }
@@ -312,6 +318,8 @@ pub struct ToolResultMeta {
     /// The files it made (an image, audio), shown where it ran.
     pub media: Vec<ToolMedia>,
     pub view: Option<ResultView>,
+    /// What it did in an Apple app, shown as a card.
+    pub apple: Option<AppleResult>,
     pub meetings: Vec<FoundMeeting>,
     pub revealed_tools: Vec<String>,
     /// The call never ran: refused as a repeat or past the turn's call limit.
@@ -328,10 +336,69 @@ impl From<ai_tools::ToolResultMeta> for ToolResultMeta {
             document_citations: convert_all(meta.document_citations),
             media: convert_all(meta.media),
             view: meta.view.map(Into::into),
+            apple: meta.apple.and_then(AppleResult::new),
             meetings: convert_all(meta.meetings),
             revealed_tools: meta.revealed_tools,
             skipped: meta.skipped,
         }
+    }
+}
+
+/// An Apple app a tool works in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AppleApp {
+    Notes,
+    Calendar,
+}
+
+/// What a tool did in an Apple app, shown as a card.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum AppleResult {
+    NoteSaved {
+        id: String,
+        title: String,
+    },
+    /// The user edited the note since it was written: it was left as it is.
+    NoteEdited {
+        id: String,
+        title: String,
+    },
+    /// The events between two times (Unix ms).
+    Events {
+        start_at: i64,
+        end_at: i64,
+        events: Vec<CalendarEvent>,
+    },
+    /// macOS doesn't let Roci use the app.
+    AccessOff {
+        app: AppleApp,
+    },
+}
+
+impl AppleResult {
+    /// None for notes found: the reply's sources show them.
+    fn new(result: ai_tools::AppleResult) -> Option<Self> {
+        use ai_tools::AppleResult as Ai;
+        Some(match result {
+            Ai::NoteSaved { id, title } => Self::NoteSaved { id, title },
+            Ai::NoteEdited { id, title } => Self::NoteEdited { id, title },
+            Ai::NotesFound { .. } => return None,
+            Ai::Events {
+                start_at,
+                end_at,
+                events,
+            } => Self::Events {
+                start_at,
+                end_at,
+                events: convert_all(events),
+            },
+            Ai::AccessOff { app } => Self::AccessOff {
+                app: match app {
+                    ai_tools::AppleApp::Notes => AppleApp::Notes,
+                    ai_tools::AppleApp::Calendar => AppleApp::Calendar,
+                },
+            },
+        })
     }
 }
 

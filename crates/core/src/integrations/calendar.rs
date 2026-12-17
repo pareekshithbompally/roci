@@ -15,10 +15,40 @@ use crate::meetings::calendar_meta::CalendarMeta;
 /// How many invitees an event lists before "+N".
 pub const INVITEES_SHOWN: usize = 5;
 
-/// Reads calendar events. The Mac app implements it with EventKit; without one, there are no calendar events.
+/// Reads and writes calendar events. The Mac app implements it with EventKit; without one, there are no calendar events.
 pub trait CalendarSource: Send + Sync {
+    /// Whether the calendar may be used, asking the user while undecided.
+    fn request_access(&self) -> Result<bool>;
     /// Events between two Unix-ms times, across every calendar.
     fn list_events(&self, start_at: i64, end_at: i64) -> Result<Vec<CalendarEvent>>;
+    /// Adds an event, or changes the one occurrence `draft.original` names.
+    fn save_event(&self, draft: &EventDraft) -> Result<()>;
+}
+
+/// An event to add or change, whole: what it will be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct EventDraft {
+    /// The occurrence it changes; None for a new event.
+    pub original: Option<Occurrence>,
+    pub title: String,
+    /// Unix ms; an all-day event's are its first and last days' starts.
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub is_all_day: bool,
+    pub location: Option<String>,
+    pub notes: Option<String>,
+    /// The calendar a new event goes to (None: the user's default), or the one it is in.
+    pub calendar_name: Option<String>,
+}
+
+/// One occurrence of a saved event, when it is now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct Occurrence {
+    pub event_id: String,
+    pub start_ms: i64,
+    pub end_ms: i64,
 }
 
 /// A calendar event from macOS EventKit.
@@ -72,6 +102,11 @@ pub struct Attendee {
 /// One occurrence of an event (a recurring event's share its id): `id@start`, as reminders and recordings key it.
 pub fn occurrence_key(event_id: &str, start_at: i64) -> String {
     format!("{event_id}@{start_at}")
+}
+
+/// The start in an occurrence's key.
+pub fn read_occurrence_start(key: &str) -> Option<i64> {
+    key.rsplit_once('@')?.1.parse().ok()
 }
 
 impl CalendarEvent {
