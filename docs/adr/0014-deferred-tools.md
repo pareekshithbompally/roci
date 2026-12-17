@@ -33,3 +33,13 @@ A model sees an MCP tool only after asking for it, as before. The narrowing inte
   recorded, never how many, and apps and their tools come in name order.
 - One builder (`build_reply_prompt`) makes the prompt for the reply and for Full System Prompt.
 - Still one miss each: finding a connected app's tool, saving a memory, changing Personalization.
+
+## Amendment, 2026-12-17: the app's occasional tools are deferred too
+
+- Always ready: `find`, `read`, `suggest_todo`, `suggest_memory`, `show`, `tool_search`, and web search. Most chats use
+  them, so the cached prefix holds.
+- Loaded when needed, through `tool_search`: `roci_settings`, `generate_image`, `generate_audio`, `apple_notes`,
+  `apple_calendar`. Each says so itself (`AgentTool::deferred`); the Tools menu shows the same two groups.
+- `roci_settings` is one tool for every setting (read a section, suggest changes), not one per setting. It only
+  proposes: the user approves on a card. It never reads or sets API keys, trusts a server, stops tools from asking,
+  shortens how long things are kept or grants permissions, and outside agents don't get it.

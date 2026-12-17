@@ -151,7 +151,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P100 | Per-document "How it's sent" menu: Search (default) / Send whole · N tokens | Features/Chat/Components (Composer) | todo |
 | P101 | Max 10 attachments; "attach failed" toast | Features/Chat/Components (Composer) | todo |
 | P102 | Model picker (native menu on Mac: icons, facts line, check, "Needs setup" group, loaded dot) | Features/Chat/Components (Composer) | todo |
-| P103 | Model locked after the first reply (tooltip: "This chat keeps its model…") | Features/Chat/Components (Composer) | todo |
+| P103 | After the first reply a chat stays with its provider; any of that provider's models can be picked | Features/Chat/Components (ModelPicker) | done |
 | P104 | Thinking level menu: Default / Off / Low / Medium / High / Max (shown only when the model reasons) | Features/Chat/Components (Composer) | todo |
 | P105 | Tools picker (see the Chat tools section) | Features/Chat/Components (Composer) | todo |
 | P106 | Context ring: context usage %, tools' token share, chat cost breakdown | Features/Chat/Components (Composer) | todo |
@@ -838,7 +838,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P587 | Facts line: Vision · Audio · Video · PDF · Tools · Thinking · Loaded | Features/Chat (Model picker) | todo |
 | P588 | "Needs setup" section; rows show "Download", "Downloading N%" or "Allow access" | Features/Chat (Model picker) | done |
 | P589 | iPhone/iPad: searchable popover "Search models…", "No models found", green dot for a loaded model | — | deferred (ADR 0021: iOS) |
-| P590 | Picker is locked once a chat has answered (tooltip explains why) | Features/Chat (Model picker) | done |
+| P590 | Once a chat has answered, other providers' models are greyed and the menu says why | Features/Chat (Model picker) | done |
 | P591 | Icon-only or compact form for a narrow composer | Features/Chat (Model picker) | todo |
 | P592 | Model maker avatars, shown when the "showModelAvatars" setting is on | Features/Chat (Model picker) | done |
 

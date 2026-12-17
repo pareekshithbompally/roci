@@ -95,3 +95,18 @@ Recording" in another.
 | 2 | One highlight in the palette: the pointer moves the selection, the row draws no hover of its own | `UI` (`Row(hovers:)`), Search |
 | 3 | + menu: one "Upload Files…" whose picker takes every kind the model takes | Chat (`AddMenu`, `FilePick`) |
 | 4 | One name: Start Recording / Stop Recording | Chat (`AddMenu`) |
+
+## v3, 2026-12-17: tools in groups, models by name, the mic's models
+
+Where this differs from v2 above, this holds.
+
+- **Tools ▸:** Web Search · **Roci ▸** ("N of M on": Always Ready, then Loaded When Needed) · Connected Apps, Add MCP
+  Server… · Ask Before Running MCP Tools · Manage Tools…
+- **Model rows** carry the name only; what a model takes, gives and can do is the row's hover tip. A tip on the menu
+  itself would replace every row's, so the menu's own sits on its label.
+- **An answered chat** stays with its provider: that provider's models can be picked, the others are greyed under
+  "This chat stays with X". A chat whose model or provider was removed reads "Choose a Model" or "No Model".
+- **The mic:** a click dictates, a right click opens the speech-to-text models (`SpeechModelItems`, shared with Default
+  Models). It is the one speech setting, so meetings use it too.
+- **Asking:** whatever waits for the user (a to-do, a settings change, an MCP tool call) sits above the composer, one at
+  a time with "N more waiting"; once answered, its card is in the reply, settings with Undo and Open.

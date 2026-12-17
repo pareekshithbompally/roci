@@ -69,7 +69,7 @@ aborts otherwise), stops llama-server and MCP children, and finishes a running r
 
 ## A chat turn
 
-`stream_chat` saves the question, picks the model (the chat's locked one, the chat model setting, or a GGUF file for
+`stream_chat` saves the question, picks the model (the chat's own, the chat model setting, or a GGUF file for
 the CLI), builds the system prompt and the tool registry (built-ins, then connected MCP servers' tools as deferred
 tools), and runs the agent. The reply's `ChatEvent`s are its one event path: `TextDelta`, `ReasoningDelta`,
 `ToolCallPreparing` and `ToolCallPrepared` (a call the model is still writing, by key), `ToolCall` (a call started or
@@ -81,6 +81,16 @@ speed (`tokensPerSecond`: output tokens over the time the model spent streaming)
 A write a chat tool proposes is kept in its call's result (`ToolResultMeta.proposed`) with the user's decision: its card
 in the reply and the model's history both read it there, and `answer_proposal` changes it there. MCP tool calls wait for
 `answer_mcp_approval`. Over the app's own MCP server, writes commit at once (the agent asked the user).
+
+A chat's model is the one picked for it (`chats.model`, schema v28), else its first reply's that didn't fail, else the
+chat model setting. `Backend::get_chat` decides it, and `set_chat_model` takes only models of the same provider once the
+chat has a reply.
+
+`roci_settings` reads and proposes through `SettingsAccess`, which api's `settings_catalog` implements over the same
+changes the Settings panes make: every value is checked when it is proposed and again when it is applied, and
+`undo_proposal` puts it back. Keys in a pasted MCP configuration are held back before the question is saved
+(`mcp::pasted`): the chat and the model see `{{NAME}}`, and the key goes from memory, or the card, into the server's
+saved entry alone.
 
 ## A meeting
 

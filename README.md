@@ -24,7 +24,8 @@
   Save a recording for later and summarize it when you want.
 - **Chat.** Ask about your meetings, your files or anything else, with any model you've added. Answers about a meeting
   point back to the meeting and the moment. Replies can make images and read themselves aloud. Add MCP servers, local or
-  remote, to give chat more tools.
+  remote, to give chat more tools, or paste a server's configuration and let chat set it up. Chat can change Roci's
+  settings too; you approve each change.
 - **Dictation.** Speak into any app with the same speech models. Every dictation is kept and searchable.
 - **Knowledge.** Add documents or save answers as notes. Chat reads them, and its answers cite the page.
 - **Gallery.** Every image and audio clip a chat made or you saved, with how it was made.
