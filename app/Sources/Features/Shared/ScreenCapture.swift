@@ -2,28 +2,54 @@ import AppKit
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
+import SwiftUI
+import UI
 
 /// Screenshots to attach: the whole screen or one window, captured by ScreenCaptureKit and saved as a PNG.
 enum ScreenCapture {
-    /// A window that can be captured, as the menu names it.
+    /// An app's front window, as the menu shows it.
     struct Window: Identifiable, Hashable {
         let id: CGWindowID
-        let title: String
+        let app: String
+        let processID: pid_t
+
+        /// The app's own icon at a menu row's size.
+        @MainActor var icon: Image? {
+            guard let icon = NSRunningApplication(processIdentifier: processID)?.icon?.copy() as? NSImage else {
+                return nil
+            }
+            icon.size = NSSize(width: IconSize.small, height: IconSize.small)
+            return Image(nsImage: icon)
+        }
     }
 
-    /// The other apps' windows on screen; none until screen recording is allowed, so the menu never asks by itself.
+    /// One window per other app on screen; none until screen recording is allowed, so the menu never asks by itself.
     static func listWindows() async -> [Window] {
         guard CGPreflightScreenCaptureAccess(),
             let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         else { return [] }
         let own = Bundle.main.bundleIdentifier
-        return content.windows.compactMap { window in
-            guard let app = window.owningApplication, app.bundleIdentifier != own, window.windowLayer == 0 else {
-                return nil
-            }
-            let title = [app.applicationName, window.title].compactMap { $0 }.filter { !$0.isEmpty }
-            return Window(id: window.windowID, title: title.joined(separator: " — "))
+        let ranks = frontToBack()
+        // A window without a title is an app's last choice: it is often a hidden helper.
+        let place = { (window: SCWindow) in
+            (window.title?.isEmpty == false ? 0 : 1, ranks[window.windowID, default: .max])
         }
+        let windows = content.windows.filter { $0.windowLayer == 0 }.sorted { place($0) < place($1) }
+        var seen: Set<pid_t> = []
+        return windows.compactMap { window in
+            guard let app = window.owningApplication, app.bundleIdentifier != own, !app.applicationName.isEmpty,
+                seen.insert(app.processID).inserted
+            else { return nil }
+            return Window(id: window.windowID, app: app.applicationName, processID: app.processID)
+        }
+    }
+
+    /// Each on-screen window's place from the front, which ScreenCaptureKit doesn't promise.
+    private static func frontToBack() -> [CGWindowID: Int] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        let listed = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        let ids = listed.compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
+        return Dictionary(zip(ids, ids.indices), uniquingKeysWith: min)
     }
 
     /// Captures `window`, or the main display when nil; returns the PNG's file.

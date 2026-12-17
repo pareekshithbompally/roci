@@ -11,6 +11,7 @@ use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
 use roci_ai::tools::ScheduleReminder;
 use roci_ai::tools::suggest_todo::TodoChange;
+use roci_core::events::Event;
 use roci_core::integrations::notifications::Notifications;
 use roci_core::library::assets;
 use roci_core::meetings::calendar_meta::CalendarMeta;
@@ -34,6 +35,8 @@ use roci_core::transcription::format::parse_clock;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
 use roci_core::transcription::turns::TurnPage;
+
+use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::error::describe_failure;
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
@@ -551,6 +554,50 @@ impl TodoReminders {
         self.notifications.remove_notices(&[make_todo_notice_id(&todo_id)]);
         Ok(meetings::cancel_todo_reminder(&self.store, TodoId(todo_id)).await?)
     }
+
+    /// Withdraws the notices still queued for deleted to-dos, then forgets them.
+    async fn withdraw_owed(&self) -> ApiResult<()> {
+        let owed = self.store.read_blocking(assets::list_owed_notices).await?;
+        if owed.is_empty() {
+            return Ok(());
+        }
+        let notices: Vec<String> = owed.iter().map(|one| make_todo_notice_id(&one.todo_id.0)).collect();
+        self.notifications.remove_notices(&notices);
+        let done: Vec<i64> = owed.iter().map(|one| one.id).collect();
+        Ok(self
+            .store
+            .write_blocking(move |conn| assets::clear_notices(conn, &done))
+            .await?)
+    }
+}
+
+/// Withdraws the notices of to-dos deleted by any route, at launch and after each delete.
+pub(crate) fn follow_deleted_todos(reminders: &Arc<TodoReminders>) {
+    let mut events = reminders.store.events().subscribe_events();
+    let reminders = Arc::downgrade(reminders);
+    tokio::spawn(async move {
+        loop {
+            let Some(reminders) = reminders.upgrade() else { return };
+            if let Err(error) = reminders.withdraw_owed().await {
+                tracing::warn!("deleted to-dos' reminders not withdrawn: {error}");
+            }
+            drop(reminders);
+            if !wait_for_todo_change(&mut events).await {
+                return;
+            }
+        }
+    });
+}
+
+/// Waits until to-dos may have been deleted; false once the store is gone.
+async fn wait_for_todo_change(events: &mut broadcast::Receiver<Event>) -> bool {
+    loop {
+        match events.recv().await {
+            Ok(Event::TodosChanged { .. } | Event::MeetingDeleted { .. }) | Err(RecvError::Lagged(_)) => return true,
+            Ok(_) => {}
+            Err(RecvError::Closed) => return false,
+        }
+    }
 }
 
 /// A to-do reminder's notice id.
@@ -586,6 +633,32 @@ pub(crate) fn read_local_time(text: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A deleted to-do, alone or with its meeting, leaves no notice owed to macOS.
+    #[tokio::test]
+    async fn a_deleted_to_do_has_its_reminder_withdrawn() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let input = TodoUpsertInput {
+            id: TodoId("gone".into()),
+            meeting_id: None,
+            text: "Call Ana".into(),
+            owner: None,
+            due_date: None,
+            completed: None,
+            source: None,
+            created_at: None,
+        };
+        backend.save_todo(input).await.unwrap();
+        backend
+            .schedule_todo_reminder("gone".into(), 1_900_000_000_000)
+            .await
+            .unwrap();
+        backend.delete_todo("gone".into()).await.unwrap();
+        backend.inner.todo_reminders.withdraw_owed().await.unwrap();
+        let owed = backend.store().read_blocking(assets::list_owed_notices).await.unwrap();
+        assert!(owed.is_empty());
+    }
 
     // A to-do ticked done loses its reminder (nothing left to remind of); removing one takes it away too.
     #[tokio::test]

@@ -1270,4 +1270,9 @@ impl Backend {
     pub async fn request_apple_speech_access(&self) -> Result<bool, ApiError> {
         Ok(self.inner.request_apple_speech_access().await?)
     }
+
+    /// Downloads Apple's speech model for the user's language when it is missing.
+    pub async fn prepare_apple_speech(&self) -> Result<(), ApiError> {
+        Ok(self.inner.prepare_apple_speech().await?)
+    }
 }

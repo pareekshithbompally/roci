@@ -146,7 +146,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | P095 | "/" at line start opens the saved-prompts menu (searchable); choosing one replaces the "/" | Features/Chat/Components (Composer) | todo |
 | P096 | + menu: attach Images, PDFs, Text files, Audio (only the types the model accepts) | Features/Chat/Components (Composer) | todo |
 | P097 | + menu: Import meeting submenu | Features/Chat/Components (Composer) | todo |
-| P098 | + menu: Take Screenshot ▸ Full Screen or a specific window | Features/Chat/Components (Composer) | todo |
+| P098 | + menu: Take Screenshot ▸ Full Screen or an app's front window, by its icon and name | Features/Chat/Components (AddMenu) | done |
 | P099 | Attachment strip: thumbnail or file icon, name, remove ✕, image opens in a viewer | Features/Chat/Components (Composer) | todo |
 | P100 | Per-document "How it's sent" menu: Search (default) / Send whole · N tokens | Features/Chat/Components (Composer) | todo |
 | P101 | Max 10 attachments; "attach failed" toast | Features/Chat/Components (Composer) | todo |

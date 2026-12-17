@@ -121,7 +121,7 @@ public struct VoicePill: View {
             }
             .motion(Motion.quick, value: model != nil)
             .padding(.horizontal, Spacing.medium)
-            // Narrow, the line runs edge to edge on a row of its own; wide, the controls stand at its ends.
+            // Narrow, the line runs across the whole box on its own row; wide, the controls stand at its ends.
             if widthClass == .compact {
                 line
                 HStack(spacing: Spacing.small) {
@@ -139,7 +139,9 @@ public struct VoicePill: View {
                 .padding(.horizontal, Spacing.medium)
             }
         }
-        .padding(.bottom, Spacing.xSmall)
+        .padding(.vertical, Spacing.medium)
+        .clipShape(.rect(cornerRadius: Radius.composer))
+        .floatingSurface(cornerRadius: Radius.composer)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }

@@ -11,7 +11,9 @@ use roci_core::recording::permissions::{PermissionKind, PermissionRow, find_miss
 use roci_core::settings::general::read_general;
 use roci_core::settings::personalization::{Personalization, read_personalization};
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
-use roci_core::transcription::apple::{AppleSpeechStatus, get_apple_speech_status, request_apple_speech_access};
+use roci_core::transcription::apple::{
+    AppleSpeechStatus, get_apple_speech_status, prepare_apple_speech, request_apple_speech_access,
+};
 use roci_core::transcription::catalog::{
     ModelCredit, SpeechModelOption, SpeechSources, credit_speech_model, list_speech_model_options,
     require_speech_selection,
@@ -179,11 +181,21 @@ impl Backend {
 
     /// Whether Apple speech can run in the language it would be told.
     pub async fn get_apple_speech_status(&self) -> ApiResult<AppleSpeechStatus> {
+        let language = self.read_apple_language().await?;
+        Ok(get_apple_speech_status(self.inner.apple_speech.as_ref(), &language).await?)
+    }
+
+    /// Downloads Apple's speech model for the user's language when it is missing.
+    pub async fn prepare_apple_speech(&self) -> ApiResult<()> {
+        let language = self.read_apple_language().await?;
+        Ok(prepare_apple_speech(self.inner.apple_speech.as_ref(), &language).await?)
+    }
+
+    /// The language Apple speech is told.
+    async fn read_apple_language(&self) -> ApiResult<String> {
         let settings = self.store().read_blocking(read_setting_values).await?;
         let spoken = read_personalization(&settings).spoken_languages;
-        let apple = self.inner.apple_speech.as_ref();
-        let language = choose_apple_language(apple, &spoken).await;
-        Ok(get_apple_speech_status(apple, &language).await?)
+        Ok(choose_apple_language(self.inner.apple_speech.as_ref(), &spoken).await)
     }
 
     /// The Speech Recognition prompt (only while undecided); whether it's granted.

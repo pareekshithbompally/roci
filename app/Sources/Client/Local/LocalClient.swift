@@ -377,6 +377,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.requestAppleSpeechAccess() }
     }
 
+    @concurrent public func prepareAppleSpeech() async throws {
+        try await ClientError.mapping { try await backend.prepareAppleSpeech() }
+    }
+
     // MARK: Search
 
     @concurrent public func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit] {

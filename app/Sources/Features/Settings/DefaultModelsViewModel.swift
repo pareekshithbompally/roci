@@ -126,6 +126,17 @@ public final class DefaultModelsViewModel {
         await reloadSpeech()
     }
 
+    /// Apple's speech model for the spoken language is downloading.
+    public private(set) var isDownloadingSpeechLanguage = false
+
+    /// Downloads Apple's speech model for the spoken language, then uses it if it was the one chosen.
+    public func downloadSpeechLanguage() async {
+        guard !isDownloadingSpeechLanguage else { return }
+        isDownloadingSpeechLanguage = true
+        defer { isDownloadingSpeechLanguage = false }
+        if await saving.run({ try await client.prepareAppleSpeech() }) { await reloadSpeech() }
+    }
+
     public func setChatModel(_ value: String) async {
         models.chatModel = value
         await save(.setChatModel(value))

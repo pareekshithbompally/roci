@@ -81,12 +81,13 @@ private struct SidePaneHost<Pane: View>: ViewModifier {
                 .onExitCommand { pane.show(nil) }
                 .toolbar {
                     if pane.isShowing, let shown = pane.shown {
-                        // Its title shortens to fit the pane, so its control never spills into the overflow menu.
+                        // Plain text, never a glass button, shortened to fit beside the pane's control.
                         if let title = title(shown) {
                             ToolbarItem {
                                 Text(title).font(Typography.section).lineLimit(1).truncationMode(.middle)
                                     .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
                             }
+                            .sharedBackgroundVisibility(.hidden)
                         }
                         ToolbarSpacer(.flexible)
                         if let action = action(shown) {

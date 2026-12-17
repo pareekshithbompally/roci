@@ -116,6 +116,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func listSpeechModels() async throws -> [SpeechModelOption]
     func getAppleSpeechStatus() async throws -> AppleSpeechStatus
     func requestAppleSpeechAccess() async throws -> Bool
+    /// Downloads Apple's speech model for the user's language when it is missing.
+    func prepareAppleSpeech() async throws
 
     // MARK: Search
 

@@ -139,7 +139,9 @@ pub async fn transcribe_with_apple_speech(
             .unwrap_or_default();
         let path = std::env::temp_dir().join(format!("apple-speech-{}-{stamp}.wav", std::process::id()));
         std::fs::write(&path, &wav)?;
-        let result = speech.transcribe_file(path.to_string_lossy().into_owned(), language);
+        let result = speech
+            .prepare_language(language.clone())
+            .and_then(|()| speech.transcribe_file(path.to_string_lossy().into_owned(), language));
         let _ = std::fs::remove_file(&path);
         Ok(result?)
     })

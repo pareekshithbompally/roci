@@ -854,6 +854,8 @@ public final class MockClient: BackendClient {
         return true
     }
 
+    public func prepareAppleSpeech() async throws { try enter() }
+
     // MARK: Search
 
     public func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit] {

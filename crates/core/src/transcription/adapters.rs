@@ -9,7 +9,7 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 
 use super::Transcription;
-use super::apple::{AppleSpeech, transcribe_with_apple_speech};
+use super::apple::{AppleSpeech, prepare_apple_speech, transcribe_with_apple_speech};
 use super::audio::encode_wav;
 use super::catalog::{CHOOSE_SPEECH_MODEL, CHOOSE_TRANSCRIPTION, HEX_PROVIDER, SpeechAdapter, find_speech_adapter};
 use super::hex::{describe_hex_error, find_default_hex_model};
@@ -148,14 +148,17 @@ impl SpeechJob {
         &self.model
     }
 
-    /// Loads an on-device model ahead of its first run; the other engines need nothing.
+    /// Gets the model ready ahead of its first run: loaded on device, or downloaded by Apple.
     pub async fn warm_model(&self) -> Result<()> {
         match self.adapter {
             SpeechAdapter::OnDevice => {
                 let model = ModelId(self.model.clone());
                 self.engines.transcription.warm_model(&self.paths, &model).await
             }
-            SpeechAdapter::Hex | SpeechAdapter::AppleSpeech | SpeechAdapter::Cloud => Ok(()),
+            SpeechAdapter::AppleSpeech => {
+                prepare_apple_speech(self.engines.apple_speech.as_ref(), self.told_language()).await
+            }
+            SpeechAdapter::Hex | SpeechAdapter::Cloud => Ok(()),
         }
     }
 

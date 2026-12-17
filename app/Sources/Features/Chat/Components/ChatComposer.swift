@@ -49,8 +49,6 @@ struct ChatComposer: View {
             .overlay(alignment: .bottom) {
                 if let voice, pillShown {
                     pill(voice)
-                        // Narrow, past the composer's margins to the panel's own edges.
-                        .padding(.horizontal, widthClass == .compact ? -widthClass.gutter : .zero)
                         .transition(VoicePill.transition(exit: voice.exit, reduceMotion: reduceMotion))
                 }
             }
@@ -152,7 +150,7 @@ struct ChatComposer: View {
         }
     }
 
-    /// The pill, on the page's ground so a conversation behind it never shows through its words; Esc cancels.
+    /// The pill in the box's place, on the same surface; Esc cancels.
     private func pill(_ voice: VoiceViewModel) -> some View {
         TimelineView(.periodic(from: voice.startedAt ?? .now, by: Motion.clockTick)) { context in
             VoicePill(
@@ -164,7 +162,6 @@ struct ChatComposer: View {
                 onSend: model.isStreaming ? nil : { voice.stop(.send) })
         }
         .fixedSize(horizontal: false, vertical: true)
-        .background(Palette.page)
         .background {
             Button(action: voice.cancel) { EmptyView() }
                 .buttonStyle(.plain)

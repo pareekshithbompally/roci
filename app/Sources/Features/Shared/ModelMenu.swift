@@ -103,7 +103,7 @@ struct ModelMenuItems<Value: Hashable & Sendable, Footer: View>: View {
     let selection: Value
     var leading: [(value: Value, label: String)] = []
     let groups: [ModelMenuGroup<Value>]
-    /// Downloads in progress by model id: the fraction done, nil while preparing.
+    /// Downloads in progress by the step's `downloadKey`: the fraction done, nil while preparing.
     var progress: [String: Double?] = [:]
     /// The one provider offered, and why, when the others can't be (a chat that has answered); nil offers all.
     var only: (provider: String, reason: String)?
@@ -175,14 +175,13 @@ struct ModelMenuItems<Value: Hashable & Sendable, Footer: View>: View {
     private func canRun(_ step: SetupStep?) -> Bool {
         guard setUp != nil, let step else { return false }
         switch step {
-        case .download(let model, _): return progress[model] == nil
         case .allowSpeechRecognition: return true
-        default: return false
+        default: return step.downloadKey.map { progress[$0] == nil } ?? false
         }
     }
 
     private func detail(_ step: SetupStep) -> String {
-        if case .download(let model, _) = step, let fraction = progress[model] {
+        if let key = step.downloadKey, let fraction = progress[key] {
             return ModelWords.downloading(fraction)
         }
         return ModelWords.step(step)
@@ -220,6 +219,17 @@ struct ModelMenu<Items: View, Label: View>: View {
             .menuStyle(.button)
             .accessibilityLabel(title)
             .accessibilityValue(value)
+    }
+}
+
+extension SetupStep {
+    /// What the download it runs is followed by in `progress`; nil when it downloads nothing here.
+    var downloadKey: String? {
+        switch self {
+        case .download(let model, _): model
+        case .downloadSpeechLanguage: "speech-language"
+        default: nil
+        }
     }
 }
 

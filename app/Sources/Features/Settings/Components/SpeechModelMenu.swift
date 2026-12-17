@@ -38,7 +38,16 @@ struct SpeechModelItems<Footer: View>: View {
         let ref: (SpeechModelOption) -> ModelRef? = { .init(provider: $0.provider, model: $0.model) }
         ModelMenuItems(
             selection: model.speech, leading: leading, groups: model.speechChoices.menuGroups(ref),
-            progress: onDevice.progress, choose: model.setSpeech, setUp: setUp, footer: footer)
+            progress: progress, choose: model.setSpeech, setUp: setUp, footer: footer)
+    }
+
+    /// This Mac's downloads, and Apple's, which reports no fraction.
+    private var progress: [String: Double?] {
+        var all = onDevice.progress
+        if model.isDownloadingSpeechLanguage, let key = SetupStep.downloadSpeechLanguage.downloadKey {
+            all.updateValue(nil, forKey: key)
+        }
+        return all
     }
 
     /// Runs a model's step (its download, or Speech Recognition access); the model is chosen once it's ready.
@@ -48,6 +57,7 @@ struct SpeechModelItems<Footer: View>: View {
         case .download(let id, _):
             if let failure = await onDevice.download(id) { model.saving.report(failure) }
         case .allowSpeechRecognition: await model.allowSpeechRecognition()
+        case .downloadSpeechLanguage: await model.downloadSpeechLanguage()
         default: break
         }
     }

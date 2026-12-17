@@ -24,10 +24,20 @@ struct AddMenu: View {
             }
             if options?.takesImages == true {
                 Menu {
-                    Button(String(localized: "Full Screen")) { screenshot(nil) }
+                    Button {
+                        screenshot(nil)
+                    } label: {
+                        MenuOption(String(localized: "Full Screen"), systemImage: "display")
+                    }
                     if !windows.isEmpty {
                         Divider()
-                        ForEach(windows) { window in Button(window.title) { screenshot(window) } }
+                        ForEach(windows) { window in
+                            Button {
+                                screenshot(window)
+                            } label: {
+                                MenuOption(window.app, image: window.icon)
+                            }
+                        }
                     }
                 } label: {
                     MenuOption(String(localized: "Take Screenshot"), systemImage: "camera.viewfinder")

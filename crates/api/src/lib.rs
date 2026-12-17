@@ -355,6 +355,7 @@ impl Backend {
             store: store.clone(),
             notifications: notifications.clone(),
         });
+        meetings::follow_deleted_todos(&todo_reminders);
         let notes = notes.map(|notes| NotesWriter::new(store.clone(), notes, app_name.clone()));
         if let Some(notes) = &notes {
             apple_notes::follow_meetings(&store, notes);
