@@ -1,7 +1,4 @@
-//! The native engines' logs (llama.cpp with ggml, and transcribe.cpp), which otherwise go straight to stderr, forwarded
-//! into `tracing` under the targets `llama` and `transcribe`. One threshold applies to both: messages below the level
-//! `LLAMA_LOG` names (`error`, `warn`, `info`, `debug`; default `warn`) are dropped here, so Metal pipeline compiles and
-//! per-token grammar notes never show unless asked for.
+//! The native engines' logs, forwarded into `tracing`; messages below the level `LLAMA_LOG` names (`warn`) are dropped.
 
 use std::ffi::CStr;
 use std::os::raw::{c_char, c_int, c_void};
@@ -95,8 +92,7 @@ static THRESHOLD: AtomicU8 = AtomicU8::new(NativeLevel::Warn as u8);
 /// The level of the last message, which a continuation takes.
 static LAST_LEVEL: AtomicU8 = AtomicU8::new(NativeLevel::Info as u8);
 
-/// Installs the callbacks, once per process, before any model loads (transcribe.cpp's contract). transcribe.cpp's goes
-/// first because it also sets ggml's; llama.cpp's then takes ggml's over, so ggml's messages arrive as `llama`.
+/// Installs the callbacks once, before any model loads: transcribe.cpp's first, as it also sets ggml's.
 pub fn install_native_logging() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -118,8 +114,7 @@ unsafe extern "C" fn forward_transcribe_log(level: transcribe_log_level, text: *
     forward_native_log(Source::Transcribe, read_transcribe_level(level), text);
 }
 
-/// One message: its level settled (a continuation takes the previous one's), filtered, and sent to `tracing`. A panic
-/// must not unwind into C.
+/// One message: its level settled (a continuation takes the previous one's), filtered, and sent to `tracing`.
 fn forward_native_log(source: Source, raw: RawLevel, text: *const c_char) {
     let _ = std::panic::catch_unwind(|| {
         let level = match raw {

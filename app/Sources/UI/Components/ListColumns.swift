@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A list page's columns (`ListPage`): the name column, which takes the room left, after an optional glyph column,
-/// then fact columns at their `Layout` widths, aligned through every row and the header line.
+/// A list page's columns: the name column takes the room left, then fact columns at their `Layout` widths.
 public struct ListColumns: Sendable {
     /// A fact column: its title in the header, its width, and where its facts sit (figures and times trail).
     public struct Column: Sendable, Identifiable {

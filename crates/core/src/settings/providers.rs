@@ -1,10 +1,4 @@
-//! The AI provider rows: whether each is on, its base URL and settings, and its API key sealed in the row
-//! (`secrets`).
-//!
-//! The UI changes a row by one `ProviderChange` at a time (`update_provider`): one transaction reads the row, changes
-//! the column or the one path of its `data` JSON the change is about, and saves it, so the rest of the row and the
-//! fields the app doesn't know survive, and two changes at once both land. `data` that isn't a JSON object is never
-//! overwritten: the change fails instead.
+//! The AI provider rows; a change writes only its own column or `data` path, and never overwrites unreadable `data`.
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -65,8 +59,7 @@ pub fn list_providers(conn: &Connection, secrets: &Secrets) -> Result<Vec<Provid
         .collect())
 }
 
-/// The row with its decrypted key, in `api_key` and in its settings' API-key field. A key that can't be decrypted reads as
-/// none (logged): its provider asks for the key again instead of hiding every provider.
+/// The row with its decrypted key, in `api_key` and in its settings' API-key field.
 fn open_provider_key(row: ProviderRow, sealed: Option<&[u8]>, secrets: &Secrets) -> ProviderRow {
     let key = match sealed.map(|sealed| secrets.open_key(sealed)) {
         Some(Ok(key)) => key,
@@ -216,8 +209,7 @@ pub enum ProviderStatus {
     Unchecked,
 }
 
-/// A cloud or remote provider's status, checked in the old app's order: off, no key (or no address), last check
-/// failed, else on. `saved` is its row, if it has one.
+/// A cloud or remote provider's status, checked in the old app's order: off, no key, last check failed, else on.
 pub fn read_provider_status(saved: Option<&ModelProvider>, check: Option<&ConnectionCheck>) -> ProviderStatus {
     let Some(provider) = saved.filter(|p| p.active) else {
         return ProviderStatus::Off;
@@ -247,8 +239,7 @@ pub fn read_server_status(running: bool, models: usize) -> ProviderStatus {
 
 // ── Changes ─────────────────────────────────────────────────────
 
-/// The price a model's fields make, by the old app's rules: all empty clears it (None); the two token rates go
-/// together, or a per-minute rate alone (tokens then cost nothing); no rate is negative or not a number.
+/// The price a model's fields make, by the old app's rules: all empty clears it.
 pub fn make_saved_price(
     input_per_1m: Option<f64>,
     output_per_1m: Option<f64>,
@@ -293,14 +284,12 @@ pub enum ProviderChange {
         provider: String,
         on: bool,
     },
-    /// Seals the key into the row and clears the connection check; the first key turns the provider on; an empty key
-    /// removes it.
+    /// Seals the key into the row and clears the connection check; the first key turns the provider on.
     SetApiKey {
         provider: String,
         key: String,
     },
-    /// A server's base URL, saved where it is read (the column and the settings field); clears the connection check. It
-    /// must be https unless on this device. Cloud providers' endpoints are fixed: refused.
+    /// A server's base URL, saved where it is read (the column and the settings field); clears the connection check.
     SetBaseUrl {
         provider: String,
         url: Option<String>,
@@ -331,8 +320,7 @@ pub enum ProviderChange {
         capability: Capability,
         value: Option<bool>,
     },
-    /// The user's price for a model (Settings › Analytics › Prices), per million tokens and per minute of audio; all
-    /// three empty clears it (the catalog's price applies again). `make_saved_price` holds the rules.
+    /// The user's price for a model, per million tokens and per minute of audio; all three empty clears it.
     SetModelPrice {
         provider: String,
         model: String,
@@ -589,8 +577,7 @@ impl ProviderRowEdit {
     }
 }
 
-/// Changes `provider`'s row by `edit` in one transaction (a row not saved yet is made); returns whether anything was
-/// written.
+/// Changes `provider`'s row by `edit` in one transaction; returns whether anything was written.
 pub fn edit_provider(
     conn: &mut Connection,
     secrets: &Secrets,
@@ -672,8 +659,7 @@ pub fn update_provider(conn: &mut Connection, secrets: &Secrets, change: &Provid
 mod tests {
     use super::*;
 
-    // T1: a price is all three fields empty (cleared), both token rates (with or without a per-minute rate), or a
-    // per-minute rate alone; one token rate alone, or a negative or non-number rate, is refused.
+    // T1: a price is all three fields empty, both token rates, or a per-minute rate alone.
     #[test]
     fn prices_follow_the_old_rules() {
         let price = |input, output, per_minute| SavedPrice {

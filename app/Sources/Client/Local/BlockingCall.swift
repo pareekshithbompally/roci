@@ -1,8 +1,6 @@
 import Foundation
 
 /// Runs async platform work for a synchronous callback from the backend, blocking the backend's thread until it ends.
-/// The work runs detached, never on the main actor, and the caller is never the main thread (`CallbackThread`), so the
-/// wait can't deadlock the UI.
 enum BlockingCall {
     private final class Slot<T: Sendable>: @unchecked Sendable {
         var result: Result<T, any Error>?

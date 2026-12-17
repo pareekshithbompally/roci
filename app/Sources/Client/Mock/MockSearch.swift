@@ -1,8 +1,6 @@
 import Foundation
 
-/// The mock's search and paging, with the backend's semantics: every query word must match (any case) in the title or as
-/// the start of a word in the text; hits newest first (equal times by kind, then id), paged by an opaque cursor; matched
-/// words as UTF-8 byte ranges.
+/// The mock's search and paging, with the backend's semantics.
 enum MockSearch {
     /// One source as the mock searches it.
     struct Source {

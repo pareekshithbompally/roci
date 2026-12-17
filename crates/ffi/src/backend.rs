@@ -1,5 +1,4 @@
-//! `Backend`, exported as the Swift class `Backend`: every `api::Backend` method, async where the API's is. Sync
-//! methods enter the runtime the backend started on, since some of them reach tokio.
+//! `Backend`, exported as the Swift class `Backend`: every `api::Backend` method, async where the API's is.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,8 +14,7 @@ use crate::platform::{
 use crate::streams::{ChatStream, DictationLevelsStream, EventStream};
 use crate::types::*;
 
-/// What the app hands the backend at startup: where everything lives (docs/adr/0012), the Keychain item for API keys,
-/// the app's display name and version, the user's folders, and the app binary coding agents launch.
+/// What the app hands the backend at startup.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BackendConfig {
     /// The app's own folder: the database, `assets/`, models, the MCP config and socket.
@@ -54,8 +52,7 @@ pub struct Backend {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl Backend {
-    /// Opens the database and starts everything that runs in the background. Each Apple framework left out is
-    /// reported unavailable by `capabilities()`.
+    /// Opens the database and starts everything that runs in the background.
     #[uniffi::constructor]
     pub async fn start(
         config: BackendConfig,
@@ -671,8 +668,7 @@ impl Backend {
         Ok(self.inner.get_model_directory().await?)
     }
 
-    /// Settings › Analytics: `period` stepped back `offset` times, split by model or use case; `first_weekday` is the
-    /// user's (1 is Sunday … 7 is Saturday).
+    /// Settings › Analytics: `period` stepped back `offset` times, split by model or use case.
     pub async fn get_usage_report(
         &self,
         period: UsagePeriod,
@@ -753,8 +749,7 @@ impl Backend {
         Ok(self.inner.speak_reply(request_id, text).await?)
     }
 
-    /// Plays the voice sample in `engine` and `voice`; returns once spoken or stopped (its events carry the request
-    /// id `u64::MAX`).
+    /// Plays the voice sample in `engine` and `voice`; returns once spoken or stopped.
     pub async fn speak_sample(&self, engine: ReadAloudEngine, voice: Option<String>) -> Result<(), ApiError> {
         Ok(self.inner.speak_sample(engine.into(), voice).await?)
     }
@@ -826,8 +821,7 @@ impl Backend {
         Ok(self.inner.start_recording(input.into()).await?.into())
     }
 
-    /// Stops the recording; returns its meeting's id (nil when none was running). `save_for_later` keeps a whole
-    /// in-call transcript and runs nothing more.
+    /// Stops the recording; returns its meeting's id (nil when none was running).
     pub async fn stop_recording(&self, save_for_later: bool) -> Result<Option<String>, ApiError> {
         Ok(self.inner.stop_recording(save_for_later).await?)
     }
@@ -861,7 +855,6 @@ impl Backend {
     }
 
     /// At launch: recordings a quit or crash cut off are mixed, and the meetings left mid-step run that step again.
-    /// Returns those meetings.
     pub async fn recover_meetings(&self) -> Result<Vec<String>, ApiError> {
         Ok(self.inner.recover_meetings().await?)
     }
@@ -972,8 +965,7 @@ impl Backend {
         Ok(self.inner.count_items().await?.into())
     }
 
-    /// Meetings, chats and dictations of `kinds` (all when empty) matching every word of `query`, newest first, a page of
-    /// `limit` after `cursor` (a page's `next`).
+    /// A page of meetings, chats and dictations of `kinds` (or all) matching every word of `query`, newest first.
     pub async fn search(
         &self,
         query: String,
@@ -1060,8 +1052,7 @@ impl Backend {
             .into())
     }
 
-    /// Makes `provider`'s set (this device's `set`, where it has several) the default for every job, `choices` in place
-    /// of its defaults.
+    /// Makes `provider`'s set the default for every job, `choices` in place of its defaults.
     pub async fn apply_default_set(
         &self,
         provider: String,
@@ -1092,8 +1083,7 @@ impl Backend {
         Ok(self.inner.update_integration(kind.into(), change.into()).await?)
     }
 
-    /// One Reminders sync: what changed in `found` comes back to the to-dos; then, unless `pull_only`, what to write and
-    /// delete in the list. None while the switch is off or no list is chosen.
+    /// One Reminders sync: what changed in `found` comes back to the to-dos.
     pub async fn sync_reminders(
         &self,
         found: Vec<FoundReminder>,
@@ -1216,9 +1206,7 @@ impl Backend {
 
     // ── Transcription ──
 
-    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads. A
-    /// missing microphone permission is an outcome, not an error. Refused with `mic_busy_meeting`, `mic_busy_dictation`
-    /// or `setup_required`. What follows arrives as `Dictation*` events; a model that doesn't load ends it `Failed`.
+    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads.
     pub async fn start_dictation(&self) -> Result<DictationStart, ApiError> {
         Ok(self.inner.start_dictation().await?.into())
     }

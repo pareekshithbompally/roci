@@ -1,6 +1,4 @@
-//! The on-device engine's settings (Settings › Providers › On this device › Memory): how long an unused model stays
-//! loaded (`modelIdleMinutes`, which the old app could save as text) and llama-server's flags (`onDeviceEngine`). Each
-//! unset one is at `EngineSettings::default()`.
+//! The on-device engine's settings: how long an unused model stays loaded and llama-server's flags.
 
 use serde::{Deserialize, Serialize};
 

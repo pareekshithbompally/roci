@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Horizon, the dictation voice indicator: a full-width line that opens into ribbons as you speak (the old app's
-/// `horizon.config.ts`, value for value). Tune it here, never in `HorizonField` or `HorizonView`.
+/// Horizon, the dictation voice indicator: a full-width line that opens into ribbons as you speak.
 enum Horizon {
     // MARK: Tuning
 
@@ -28,8 +27,7 @@ enum Horizon {
     static let handover = 0.55
     static let glow = 1.0
 
-    /// One ribbon: how it moves while you speak, and its calm wave while transcribing. Ribbon `i` follows band `i` of
-    /// the bands Rust measures (low voice, mid voice, the hiss of "s" and "sh").
+    /// One ribbon: how it moves while you speak, and its calm wave while transcribing.
     struct Ribbon {
         /// Half-waves across a line of `referenceSpan` while speaking.
         let cycles: Double
@@ -48,8 +46,7 @@ enum Horizon {
         Ribbon(cycles: 5.6, drift: 2.7, height: 0.6, thickness: 0.38, gather: (waves: 6.2, rate: 0.7, height: 0.2)),
     ]
 
-    /// Transcription failed: the line shakes "no" (a kick, pt/s, on the shake spring) while it twangs once (`pluck` pt,
-    /// decaying over `pluckDecay` s at `pluckHz`, in `pluckLoops` standing loops).
+    /// Transcription failed: the line shakes "no" while it twangs once.
     enum Failed {
         static let kick = 190.0
         static let shake = Spring(duration: 1.0 / 7, bounce: 0.78)
@@ -68,8 +65,7 @@ enum Horizon {
 
     // MARK: Look
 
-    /// The line's look per appearance: how overlapping ribbons mix (light adds up on a dark ground, ink multiplies on a
-    /// light one), ribbon alpha at rest and the most voice adds, the line's alpha and the glow's strength.
+    /// The line's look per appearance.
     struct Look {
         let blend: GraphicsContext.BlendMode
         let ribbonFloor: Double

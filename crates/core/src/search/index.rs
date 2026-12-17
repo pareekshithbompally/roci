@@ -1,6 +1,4 @@
-//! The search index's store side: the text a meeting, chat or document is indexed from, its saved pieces and which have
-//! vectors, appending a recording's stretches, clearing a kind for a rebuild, Settings' counts, and searching meetings,
-//! chats and documents. The apps never handle pieces or vectors.
+//! The search index's store side.
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -131,8 +129,7 @@ fn insert_chunk(tx: &Connection, meeting_id: &str, chunk_index: i32, chunk: &Chu
     }
 }
 
-/// Adds chunks after the meeting's last one, keeping what is there (a meeting indexed while it records, stretch by stretch);
-/// their own `chunk_index` is ignored. A later `save_chunks` (the final transcript) keeps the ones whose text it shares.
+/// Adds chunks after the meeting's last one, keeping what is there; their own `chunk_index` is ignored.
 pub fn append_chunks(conn: &Connection, meeting_id: &str, chunks: &[ChunkData]) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     if !ItemKind::Meeting.exists(&tx, meeting_id)? {
@@ -150,10 +147,7 @@ pub fn append_chunks(conn: &Connection, meeting_id: &str, chunks: &[ChunkData]) 
     Ok(())
 }
 
-/// An owner's search pieces after a save: a piece whose text is unchanged keeps its row and vector (replaced only when a new
-/// vector is sent), a changed or new piece is written, and pieces past the end are removed — so an edit writes and embeds
-/// only what changed. Keyword entries and vectors of removed pieces follow by trigger. An owner deleted since it was read
-/// gets nothing written (its delete trigger already ran). Runs inside the caller's transaction.
+/// An owner's search pieces after a save.
 pub fn save_chunks(tx: &Connection, owner: ItemKind, owner_id: &str, chunks: &[ChunkData]) -> Result<()> {
     if !owner.exists(tx, owner_id)? {
         return Ok(());
@@ -517,8 +511,7 @@ pub fn search_files(
     Ok(out)
 }
 
-/// Meeting pieces matching `query` (by meaning when `embedding` is given, by words always), best first: the best piece of
-/// each meeting, or every matching piece within `meeting_ids` when given. One connection: the ranking and the titles agree.
+/// Meeting pieces matching `query`, best first.
 pub fn search_meetings(
     conn: &Connection,
     query: &str,

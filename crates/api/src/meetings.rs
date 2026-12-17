@@ -1,6 +1,4 @@
-//! Meetings: their rows, notes, to-dos and reminders, and the pipeline that takes a recording to a summary (the old
-//! `meetingPipeline` and `unifiedAIService`): transcribe, then — once that is done — analyse the transcript with the
-//! Summary model and save it, each step under the store's guard and cancellable.
+//! Meetings: their rows, notes, to-dos and reminders, and the pipeline that takes a recording to a summary.
 
 use std::sync::Arc;
 
@@ -66,9 +64,7 @@ pub(crate) const IMPORT_AUDIO_EXTENSIONS: [&str; 1] = ["wav"];
 pub(crate) const IMPORT_TRANSCRIPT_EXTENSIONS: [&str; 4] = ["txt", "md", "vtt", "srt"];
 
 impl Backend {
-    /// Creates a meeting from an import and starts its pipeline in the background once the import queue gives it a
-    /// turn: a recording is transcribed then summarized, a transcript summarized. Progress comes as the usual events.
-    /// Returns the meeting's id.
+    /// Creates a meeting from an import and starts its pipeline once the import queue gives it a turn; returns its id.
     pub async fn import_meeting(&self, input: ImportInput) -> ApiResult<String> {
         let id = roci_core::new_id();
         let (source, status, recording_filename, transcript) = match (&input.audio_path, &input.transcript) {
@@ -461,8 +457,7 @@ impl Backend {
     }
 }
 
-/// The calendar event the meeting was recorded for, for action-item owners: only with a scheduled start and
-/// participants, as the old pipeline gave it.
+/// The calendar event the meeting was recorded for, for action-item owners.
 fn read_meeting_context(meeting: &MeetingDetail) -> Option<MeetingContext> {
     let meta = CalendarMeta::read(meeting.calendar_meta.as_deref())?;
     let scheduled_start = meta.scheduled_start.filter(|s| !s.is_empty())?;

@@ -1,10 +1,4 @@
-//! Meeting recording: the microphone and system audio record 16 kHz tracks on a shared clock; stop mixes them into one
-//! file. Start creates the meeting (through `meetings`), stop marks it `captured` (or `failed`), and a launch mixes any
-//! recording a quit or crash cut off. While it records, a level frame goes out as an event about every 80 ms and, when
-//! the caller asks, each source's audio goes out as live chunks for the in-call transcript ([`LiveChunk`]).
-//!
-//! The Core Audio, ScreenCaptureKit and IOKit parts (system audio, the lid, input transports, the wake lock) are
-//! macOS-only (docs/adr/0003); iPhone and iPad record the microphone through their audio session.
+//! Meeting recording: the microphone and system audio record on a shared clock, and stop mixes them into one file.
 
 #[cfg(target_os = "ios")]
 pub mod audio_session;
@@ -216,8 +210,7 @@ fn create_meeting_id() -> MeetingId {
     ))
 }
 
-/// Starts recording a new meeting; its caller has checked the permissions its source needs. `live`, when given,
-/// receives each source's live chunks until the recording stops (then it closes).
+/// Starts recording a new meeting; its caller has checked the permissions its source needs.
 pub async fn start_recording(
     store: &Store,
     options: RecordingOptions,
@@ -348,8 +341,7 @@ pub async fn get_recorder_state() -> Result<RecorderState> {
     Ok(state)
 }
 
-/// iPhone and iPad: hold the audio session for recording while a recording runs; the Mac has none. Meeting reminders
-/// hold off meanwhile: they follow `RecordingStarted` / `RecordingStopped`, as the Mac's do.
+/// iPhone and iPad: hold the audio session for recording while a recording runs; the Mac has none.
 #[cfg(target_os = "ios")]
 fn open_session() -> Result<()> {
     audio_session::activate_session(audio_session::Use::Record)
@@ -398,9 +390,7 @@ fn interrupt_recording(store: &Store, runtime: &Handle, began: bool) {
     });
 }
 
-/// iPhone and iPad: audio-session events reach the recorder (an interruption pauses and resumes it) and the microphone
-/// (a route change or media-services reset reopens it), the way Core Audio listeners drive them on the Mac. Call once
-/// at setup, from the async runtime.
+/// iPhone and iPad: audio-session events reach the recorder and the microphone; call once at setup.
 #[cfg(target_os = "ios")]
 pub fn watch_audio_session(store: &Store) {
     use audio_session::SessionEvent;
@@ -453,8 +443,7 @@ pub async fn resume_recording(store: &Store) -> Result<()> {
     Ok(())
 }
 
-/// At launch: mixes every meeting a quit or crash left `recording` (→ `captured`, or `failed`), and returns the meetings
-/// left mid-transcription or mid-summary for the pipeline to resume.
+/// At launch: mixes every meeting a quit or crash left `recording`, and returns those whose steps must resume.
 pub async fn recover_recordings(store: &Store) -> Result<Vec<MeetingId>> {
     let store = store.clone();
     let runtime = Handle::current();

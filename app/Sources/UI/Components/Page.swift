@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// What every screen in the window's detail sits in: the page ground over the whole column, under a toolbar with no
-/// band of its own, and the screen's title (docs/design-system.md §7). Screens never paint their ground, toolbar or
-/// title themselves.
+/// What every screen in the window's detail sits in.
 public struct Page<Content: View>: View {
     private let title: String
     private let content: Content

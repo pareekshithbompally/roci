@@ -1,7 +1,4 @@
-//! Apple's on-device model (FoundationModels), which only Swift can call: the trait the Mac app implements (ADR 0002)
-//! and a Rig model over it, text only. A unary call is one generation (guided JSON when the request has a schema); a
-//! stream is the native token stream through a sink. Each call carries a request id that cancels it; the 120 s limit is
-//! kept here, in Rust.
+//! Apple's on-device model, which only Swift can call.
 
 use std::marker::PhantomData;
 use std::pin::Pin;
@@ -112,8 +109,7 @@ pub trait AppleTextSink: Send + Sync {
     fn send_piece(&self, piece: String) -> bool;
 }
 
-/// Apple's on-device language model, implemented by the Mac app. Calls block until done (they run off the async
-/// runtime); `cancel` stops the call with that request id, even one not yet started.
+/// Apple's on-device language model, implemented by the Mac app.
 pub trait AppleOnDeviceModel: Send + Sync {
     fn availability(&self) -> AppleAvailability;
     /// Context window in tokens.

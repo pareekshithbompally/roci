@@ -1,6 +1,4 @@
-//! Who said each line of a transcript, from a reference transcript that knows: each segment takes the speaker the
-//! reference heard longest over its span (the in-call draft, whose lines come from the user's microphone and the call
-//! separately). A segment the reference heard nothing over keeps what it had.
+//! Gives each segment the speaker the reference transcript heard longest over its span.
 
 use super::types::{TranscriptResult, TranscriptSegment};
 

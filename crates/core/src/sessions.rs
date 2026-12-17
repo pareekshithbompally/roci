@@ -1,7 +1,4 @@
 //! Sessions: chats, and the sidebar list of meetings and chats.
-//!
-//! The submodules' functions take a connection. The ones here take the store, for writes that announce an event
-//! (`ChatSaved`, `ChatDeleted`) and remove the files a save or delete let go.
 
 pub mod chats;
 pub mod items;

@@ -1,5 +1,4 @@
-//! A model's profile: each fact taken from the first source that states it (the user, its provider's list, models.dev, a
-//! name rule, then its provider's default), with where it came from. Every screen and request reads this one answer.
+//! A model's profile: each fact taken from the first source that states it, with where it came from.
 
 use serde::{Deserialize, Serialize};
 
@@ -62,8 +61,7 @@ pub struct ModelProfile {
 }
 
 impl ModelProfile {
-    /// The profile when a source describes the model; None when only its provider's default does (nothing worth
-    /// showing).
+    /// The profile when a source describes the model; None when only its provider's default does.
     pub fn shown(self) -> Option<ModelProfile> {
         self.known.then_some(self)
     }
@@ -74,8 +72,7 @@ struct Layer {
     report: ModelReport,
 }
 
-/// The model's own catalog entry; one matched only by a similar name gives its inputs and outputs (chips, job fit), never
-/// the tools, thinking or context window a request is shaped by.
+/// The model's own catalog entry; one matched only by a similar name gives its inputs and outputs.
 fn read_catalog_layer(catalog: &Catalog, provider: &str, model: &SavedModel) -> Option<Layer> {
     let found = catalog.get_catalog_report(provider, &model.id)?;
     if found.exact {
@@ -130,8 +127,7 @@ fn apply_corrections(list: Vec<Modality>, corrections: &[(Modality, bool)]) -> V
     })
 }
 
-/// Its own catalog entry outranks a name rule; a name rule (about this very model) outranks another host's entry for a
-/// model with a similar name — `gpt-4o-mini-transcribe` is audio in, whatever a gateway's lookalike says.
+/// Its own catalog entry outranks a name rule.
 fn list_layers(catalog: &Catalog, provider: &str, model: &SavedModel) -> Vec<Layer> {
     let overrides = model.overrides.unwrap_or_default();
     let found = read_catalog_layer(catalog, provider, model);

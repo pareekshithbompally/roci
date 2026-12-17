@@ -1,17 +1,4 @@
-//! Our server's entry in coding agents' configs: Claude Code and Codex through their CLIs, OpenCode by editing its
-//! `opencode.json` (both its v1 and v2 layouts).
-//!
-//! Nothing here writes unless asked: [`CodingAgents::register_agent`] and [`CodingAgents::unregister_agent`] are the only
-//! calls that change a config (a Settings action), and reading a status never writes.
-//!
-//! - **Ours** means the entry under our server name launches exactly what we write: our command with the relay
-//!   argument. Unregistering removes only an entry that is ours; one the user changed (another command or arguments) is
-//!   reported and left as it is. Registering over an entry that isn't ours happens only when the caller asks to replace
-//!   it (fixing an outdated registration).
-//! - Before every change, the config file (when it exists) is copied beside it as `<file>.bak-<unix ms>` and left there;
-//!   for the CLIs, the exact commands run are reported.
-//! - Unregistering OpenCode removes our entry and, when what remains equals a backup's content, writes that backup's
-//!   bytes back, so a register then unregister leaves the file byte for byte as it was.
+//! Our server's entry in coding agents' configs; only a Settings action writes one, after backing the file up.
 
 use std::fs;
 use std::io::Write;
@@ -48,8 +35,7 @@ pub const AGENTS: [AgentId; 3] = [AgentId::ClaudeCode, AgentId::Codex, AgentId::
 pub enum Registration {
     None,
     Current,
-    /// An entry under our name that launches something else (an app that moved, another build, or the user's edit):
-    /// replace it to fix.
+    /// An entry under our name that launches something else: replace it to fix.
     Outdated,
 }
 
@@ -102,8 +88,7 @@ pub trait CommandRunner: Send + Sync {
     fn run_program<'a>(&'a self, name: &'a str, args: &'a [String]) -> BoxFuture<'a, Result<String>>;
 }
 
-/// Runs CLIs from the home folder (no project scope) with the login-shell PATH (apps launched from Finder don't inherit
-/// it).
+/// Runs CLIs from the home folder with the login-shell PATH.
 pub struct LoginShellRunner {
     pub home: PathBuf,
 }
@@ -161,8 +146,7 @@ impl CodingAgents {
         Self { home, identity, runner }
     }
 
-    /// What another agent's config needs to launch us (Settings › manual setup): the entry's name, the command and its
-    /// arguments.
+    /// What another agent's config needs to launch us: the entry's name, the command and its arguments.
     pub fn get_manual_command(&self) -> (String, String, Vec<String>) {
         (
             self.identity.server_name.clone(),
@@ -261,8 +245,7 @@ impl CodingAgents {
 
     // ── Register / unregister (the only writes) ──
 
-    /// Add our entry to one agent's config. An entry under our name that isn't ours is replaced only when
-    /// `replace_existing` (the user fixing an outdated registration); otherwise it is reported and left alone.
+    /// Adds our entry to one agent's config; one that isn't ours is replaced only when `replace_existing`.
     pub async fn register_agent(&self, id: AgentId, replace_existing: bool) -> Result<RegistrationReport> {
         let path = self.config_path(id)?;
         let existing = self.read_entry(id, &path)?;
@@ -337,8 +320,7 @@ impl CodingAgents {
         Ok(self.report(id, backups, commands_run).await)
     }
 
-    /// Remove our entry from one agent's config. Only an entry that is ours is removed; one the user changed is reported
-    /// and left as it is.
+    /// Removes our entry from one agent's config; one the user changed is left as it is.
     pub async fn unregister_agent(&self, id: AgentId) -> Result<RegistrationReport> {
         let path = self.config_path(id)?;
         let mut backups = Vec::new();
@@ -540,8 +522,7 @@ fn edit_json(path: &Path, app: &str, edit: impl FnOnce(&mut Map<String, Value>) 
     write_atomic(&target, &text)
 }
 
-/// Copy the config (at its symlink's target) beside it as `<file>.bak-<unix ms>`, before a change; none when there is
-/// no file yet.
+/// Copy the config beside it as `<file>.bak-<unix ms>`, before a change; none when there is no file yet.
 fn backup_file(path: &Path) -> Result<Option<PathBuf>> {
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if !target.is_file() {
@@ -626,8 +607,7 @@ mod tests {
         }
     }
 
-    /// Stands in for the agents' CLIs: records each call and how many backups existed then, and edits the config as the
-    /// CLI would.
+    /// Stands in for the agents' CLIs: records each call and how many backups existed then.
     struct FakeCli {
         home: PathBuf,
         calls: Mutex<Vec<(Vec<String>, usize)>>,

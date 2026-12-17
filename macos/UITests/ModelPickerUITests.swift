@@ -1,10 +1,8 @@
 import XCTest
 
-/// The composer's model menu on MockClient's demo models (`--mock`): OpenAI's GPT-4.1 mini (chosen), GPT-4.1,
-/// o4-mini, then Anthropic's Claude Sonnet 4.5 and Haiku 4.5, then Gemini needing setup.
+/// The composer's model menu on MockClient's demo models: OpenAI's GPT-4.1 mini, GPT-4.1, o4-mini.
 final class ModelPickerUITests: XCTestCase {
-    /// Each model is one menu item, its facts line part of it: four steps down from the top land on the fourth model,
-    /// past the provider headers, and Return chooses it.
+    /// Each model is one menu item, its facts line part of it.
     @MainActor func testEachModelIsOneItem() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--mock", "--still"]

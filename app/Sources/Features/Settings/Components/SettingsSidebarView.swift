@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The panes in the sidebar while Settings is open, in their groups with their art. The sidebar holds Back to App
-/// above them, fixed.
+/// The panes in the sidebar while Settings is open, in their groups with their art.
 struct SettingsSidebarView: View {
     @Bindable var model: SettingsViewModel
 

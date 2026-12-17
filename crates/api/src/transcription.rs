@@ -34,8 +34,7 @@ use crate::recording::read_permission;
 use crate::{ApiResult, Backend};
 
 impl Backend {
-    /// The transcribe step with the chosen speech model. With none that can run, the step fails with why, as the old
-    /// pipeline's did.
+    /// The transcribe step with the chosen speech model.
     pub(crate) async fn run_transcribe_step(
         &self,
         id: &MeetingId,
@@ -77,10 +76,7 @@ impl Backend {
         Ok((selection, read_personalization(&settings)))
     }
 
-    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads. A
-    /// missing microphone permission is an outcome, checked before anything is claimed. Refused while a recording or
-    /// another dictation has the microphone (`mic_busy_meeting`, `mic_busy_dictation`), or with no speech model chosen
-    /// (`setup_required`). What follows arrives as `Dictation*` events; a model that doesn't load ends it `failed`.
+    /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads.
     pub async fn start_dictation(&self) -> ApiResult<DictationStart> {
         if let Some(PermissionRow { kind, state }) =
             find_missing_permission(&[PermissionKind::Microphone], read_permission)
@@ -125,8 +121,7 @@ impl Backend {
         self.inner.notifications.post_notice(&notice);
     }
 
-    /// A page of `limit` dictations after `cursor` (a page's `next`), newest first, each with the credit for the model
-    /// that wrote it.
+    /// A page of `limit` dictations after `cursor`, newest first, each with the credit for the model that wrote it.
     pub async fn list_dictations(&self, cursor: Option<String>, limit: u32) -> ApiResult<DictationPage> {
         let page = self
             .store()
@@ -153,8 +148,7 @@ impl Backend {
         Ok(())
     }
 
-    /// The speech models the picker offers: Apple speech (when the Mac app gave it), the curated local models, Hex's and
-    /// the providers' the user added, each ready or with its next step.
+    /// The speech models the picker offers.
     pub async fn list_speech_models(&self) -> ApiResult<Vec<SpeechModelOption>> {
         let on_device = self.inner.models.list_models().await?;
         let hex = get_hex_status(&self.inner.hex_data_dir)
@@ -204,8 +198,7 @@ impl Backend {
     }
 }
 
-/// A dictation's band levels as they're measured. Read with `next_levels`; a reader that falls behind gets only the
-/// newest reading.
+/// A dictation's band levels as they're measured.
 pub struct DictationLevelsStream {
     receiver: watch::Receiver<Option<DictationLevels>>,
 }

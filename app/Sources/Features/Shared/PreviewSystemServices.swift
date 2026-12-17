@@ -3,8 +3,7 @@ import Foundation
 import SwiftUI
 import UI
 
-/// `SystemServices` for previews and tests: every permission allowed, one Reminders list, nothing opens. Records what
-/// was asked for, so tests can check it.
+/// `SystemServices` for previews and tests: every permission allowed, one Reminders list, nothing opens.
 @MainActor
 public final class PreviewSystemServices: SystemServices {
     public var dataFolder = URL(filePath: "/Users/you/Library/Application Support/Roci")

@@ -1,5 +1,4 @@
-//! The curated models' state (downloaded, downloading, what a chat model's GGUF says), their projected memory, the free
-//! space for downloads, and deleting a model.
+//! The curated models' state, their projected memory, the free space for downloads, and deleting a model.
 
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -89,8 +88,7 @@ impl Models {
             .collect()
     }
 
-    /// The memory llama.cpp projects for the downloaded chat model `id` at `context_tokens` with a KV cache of `kv_type`
-    /// (f16, q8_0, q4_0), bytes: Model Tuning's context and memory-saver choices show it.
+    /// The bytes llama.cpp projects for the downloaded chat model `id` at `context_tokens` with a `kv_type` KV cache.
     pub async fn get_model_memory(
         &self,
         id: &ModelId,
@@ -112,10 +110,7 @@ impl Models {
         tokio::task::spawn_blocking(move || storage::get_free_space(models.paths())).await?
     }
 
-    /// Deletes a model's files, after its engine lets go of it (off the async runtime: a server may still be loading
-    /// it). The Mac's llama-server, for a model it serves, stops before the files go and again after, so one started in
-    /// between doesn't keep listing it. A speech model's or voice's own engine (transcription, speech) is the caller's to
-    /// tell first.
+    /// Deletes a model's files, after its engine lets go of it.
     pub async fn delete_model(&self, id: &ModelId) -> Result<()> {
         let model = catalog::find_model(id.as_str())?;
         let models = self.clone();

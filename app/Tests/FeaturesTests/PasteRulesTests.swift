@@ -4,8 +4,7 @@ import Testing
 
 /// Hex's paste rules: how fast ⌘V goes, who gets typed text, and when the user's clipboard comes back.
 @Suite struct PasteRulesTests {
-    // T1: remote desktop, screen sharing and VM clients get the slow pace, and an app that can't be named does too;
-    // only Microsoft's remote desktops get the words typed.
+    // T1: remote desktop, screen sharing and VM clients get the slow pace, and an app that can't be named does too.
     @Test func paceAndTypingFollowTheAppInFront() {
         let cases: [(String?, Duration, Bool)] = [
             ("com.apple.TextEdit", PasteRules.localKeyGap, false),
@@ -28,8 +27,7 @@ import Testing
         #expect(!PasteRules.restores(read: false, clipboardUnchanged: true))
     }
 
-    // T3: only a Chromium 155 or 156 framework, in any of an app's staged versions, gets the words typed (Hex's
-    // `chromium.rs` cases); Electron's `A` and other folders never count.
+    // T3: only a Chromium 155 or 156 framework, in any of an app's staged versions, gets the words typed.
     @Test func racingChromiumIsReadFromItsFrameworkVersions() {
         #expect(PasteRules.racesClipboard(versions: ["155.0.8059.40"]))
         #expect(PasteRules.racesClipboard(versions: ["154.0.1.2", "156.0.8078.48"]))

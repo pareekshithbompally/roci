@@ -1,5 +1,4 @@
-//! Each editable prompt template's default text (what Reset to Default restores); the builders use the user's rewrite
-//! when there is one. Chat Answer Style's default follows the user's response preferences.
+//! Each editable prompt template's default text; the builders use the user's rewrite when there is one.
 
 use super::chat::make_answer_style_lines;
 use super::chat_ending::TITLE_RULES;

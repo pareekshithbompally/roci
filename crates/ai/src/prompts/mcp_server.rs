@@ -1,5 +1,4 @@
-//! What our MCP server tells the coding agents that connect to it (`initialize`'s `instructions`), naming the app as the
-//! user knows it (docs/adr/0012: the name is given, never written here).
+//! What our MCP server tells the coding agents that connect to it, naming the app as the user knows it.
 
 /// The server's instructions for an app called `app_name`.
 pub fn make_mcp_server_instructions(app_name: &str) -> String {

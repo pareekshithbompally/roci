@@ -1,7 +1,6 @@
 import Foundation
 
-/// A source a reply drew on, one per meeting, person or project, document, earlier chat, Apple note or web page (docs/adr/0028).
-/// Rust decides the list: each once, grouped by kind.
+/// A source a reply drew on, one per meeting, person or project, document, earlier chat, Apple note or web page.
 public enum ReplySource: Sendable, Hashable {
     case meeting(id: String, title: String, at: Date, excerpt: String)
     case entity(Entity)

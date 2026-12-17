@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// What a tool call shows when opened: the meetings a find returned, or its Output and the Parameters it was called
-/// with.
+/// What a tool call shows when opened.
 struct ToolCallBody: View {
     let call: ToolCall
 

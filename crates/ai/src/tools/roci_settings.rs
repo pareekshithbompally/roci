@@ -1,6 +1,4 @@
-//! roci_settings: the app's own settings, read by section and changed only on a card the user approves. api's catalogue
-//! knows each setting ([`SettingsAccess`]); a change is planned here and applied there, through the Settings screens' own
-//! updates. API keys, trust, permissions and deletions are never settings here.
+//! roci_settings: the app's own settings, changed only on a card the user approves; never keys, trust or deletions.
 
 use std::sync::Arc;
 

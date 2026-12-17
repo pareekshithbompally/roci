@@ -33,13 +33,11 @@ type ExtensionEntry = unsafe extern "C" fn(
     *const rusqlite::ffi::sqlite3_api_routines,
 ) -> std::os::raw::c_int;
 
-/// Registers the store's SQLite extensions for every connection opened after: sqlite-vec (vectors) and GraphQLite (the
-/// knowledge graph, Cypher). Once per process.
+/// Registers the store's SQLite extensions for every connection opened after: sqlite-vec and GraphQLite.
 pub fn register_extensions() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        // SAFETY: both are SQLite extension entry points; sqlite-vec declares its own without arguments, so it is cast to
-        // the signature `sqlite3_auto_extension` expects, as the SQLite docs describe. Registered once, before any open.
+        // SAFETY: sqlite-vec's entry point is cast to the signature `sqlite3_auto_extension` expects, before any open.
         unsafe {
             rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute::<*const (), ExtensionEntry>(
                 sqlite_vec::sqlite3_vec_init as *const (),
@@ -71,8 +69,7 @@ pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match_embedding_model(conn)
 }
 
-/// v10 → v11: the index-state tables nothing reads any more go (Rust indexes on save), and a chat's usage is found by
-/// its session without reading the whole log.
+/// v10 → v11: the index-state tables nothing reads any more go.
 fn upgrade_to_v11(conn: &Connection) -> Result<()> {
     let tx = conn
         .unchecked_transaction()
@@ -89,8 +86,7 @@ fn upgrade_to_v11(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// v11 → v12: API keys stop being plain text. Each saved key (its plain-text column, or its settings field) is encrypted
-/// into the new `api_key` column, the settings fields are blanked and the old column dropped, in one transaction.
+/// v11 → v12: API keys stop being plain text.
 fn upgrade_to_v12(conn: &Connection, secrets: &Secrets) -> Result<()> {
     let rows: Vec<(String, Option<String>, Option<String>)> = conn
         .prepare("SELECT provider, api_key_encrypted, data FROM providers")
@@ -250,8 +246,7 @@ const CREATE_APPLE_NOTES: &str = "
             body_hash  TEXT NOT NULL
         );";
 
-/// v25 → v26: notes written to Apple Notes are remembered. Meetings already there have none, so the sync starts from
-/// now rather than writing each a second time.
+/// v25 → v26: notes written to Apple Notes are remembered.
 fn upgrade_to_v26(conn: &Connection) -> Result<()> {
     let tx = conn
         .unchecked_transaction()
@@ -438,8 +433,7 @@ fn upgrade_to_v20(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// v18 → v19: dictations join the search index: index state may name a dictation (its rows carried over), and a
-/// dictation's delete takes its pieces and state with it.
+/// v18 → v19: dictations join the search index, and deleting one takes its pieces and state with it.
 fn upgrade_to_v19(conn: &Connection) -> Result<()> {
     let tx = conn
         .unchecked_transaction()
@@ -465,10 +459,7 @@ fn upgrade_to_v19(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// v17 → v18: the search index knows each vector's owner and whether it is kept in the library (sqlite-vec filter columns),
-/// so a source's related search leaves its own pieces out and a library search reads only kept documents, both inside the
-/// nearest-neighbour search. Index state keeps no text hash and names only real owners; it is remade empty (the indexer
-/// fills it again at the next open: it is bookkeeping, not data). A kept file can't have a parent; listings are indexed.
+/// v17 → v18: the search index knows each vector's owner and whether the library keeps it.
 fn upgrade_to_v18(conn: &Connection) -> Result<()> {
     let tx = conn
         .unchecked_transaction()
@@ -491,10 +482,7 @@ fn upgrade_to_v18(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// v16 → v17: every kept file lives in one folder, `assets/` (its kind says what it is), a file can be kept in the Knowledge
-/// library, each indexed source has its index state, and a search piece keeps its page. The rows point into `assets/` here;
-/// the files themselves move at the next open (`library::move_into_assets`), outside the transaction. Image paths saved in
-/// chats follow.
+/// v16 → v17: every kept file's row points into `assets/`; the files move at the next open, outside the transaction.
 fn upgrade_to_v17(conn: &Connection) -> Result<()> {
     let tx = conn
         .unchecked_transaction()
@@ -553,8 +541,7 @@ fn upgrade_to_v16(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// v16: meetings' and chats' separate search tables become the one index. Their pieces move over (new ids), their vectors
-/// don't: the indexer's catch-up embeds every piece without one at launch. A database without the old tables has nothing to move.
+/// v16: meetings' and chats' separate search tables become the one index.
 fn merge_search_indexes(tx: &Connection) -> Result<()> {
     let old: bool = tx
         .query_row(
@@ -731,10 +718,7 @@ fn search_ddl() -> String {
     )
 }
 
-/// Knowledge sources: each indexed source's state, keyed like its pieces (`owner_kind`, `owner_id`): by which indexer version
-/// it was read and how far it got (pending: its pieces are searchable by words, some still without a vector; ready: every
-/// piece has one; failed: it couldn't be read, and why). A file the user added is a source too (`owner_kind` 'file', its
-/// asset id); every owner's delete takes its state, and a file's its pieces, with it.
+/// Knowledge sources: each indexed source's state, keyed like its pieces.
 const SOURCES_DDL: &str = "
     CREATE TABLE IF NOT EXISTS index_state (
         owner_kind   TEXT    NOT NULL CHECK(owner_kind IN ('meeting','chat','file','dictation')),
@@ -790,9 +774,7 @@ const TOOL_CALLS_DDL: &str = "
     CREATE INDEX IF NOT EXISTS idx_tool_calls_created ON tool_calls(created_at);
     CREATE INDEX IF NOT EXISTS idx_tool_calls_chat ON tool_calls(chat_id);";
 
-/// The tool-call rows of one chat's saved messages (`?1`), or of every chat (`?1` NULL), read from the AI SDK's tool parts:
-/// `tool-<name>`, or `dynamic-tool` with its `toolName`. A call is ok once it answered without the tool's own `isError`. A message
-/// whose data isn't JSON adds none rather than failing the save.
+/// The tool-call rows of one chat's saved messages, or of every chat, read from the AI SDK's tool parts.
 pub(crate) const FILL_TOOL_CALLS: &str = "
     INSERT INTO tool_calls (chat_id, tool, ok, duration_ms, created_at)
     SELECT m.chat_id,
@@ -1091,8 +1073,7 @@ pub(crate) const RECORDING_REMOVED_TRIGGER: &str = "
         UPDATE meetings SET audio_removed_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = old.meeting_id;
     END;";
 
-/// Rules the asset rows keep, after the search index exists: a kept file has no parent (the library owns it), and keeping
-/// a file marks its vectors kept, so a library search finds them. Part of the baseline and of v18.
+/// Rules the asset rows keep: a kept file has no parent, and keeping a file marks its vectors kept.
 pub(crate) const ASSETS_RULES_DDL: &str = "
     CREATE INDEX IF NOT EXISTS idx_assets_listing ON assets(kind, kept, created_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_assets_preview ON assets(preview_path);

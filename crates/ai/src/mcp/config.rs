@@ -1,5 +1,4 @@
-//! `mcp_config.json`: the one file every MCP setting lives in, under the app's data folder (the same file, the same
-//! format the app always wrote).
+//! `mcp_config.json`: the one file every MCP setting lives in, under the app's data folder.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -58,8 +57,7 @@ fn default_config() -> String {
     format!("{{\n  \"mcpServers\": {STARTER_SERVERS},\n  \"mcpSettings\": {STARTER_SETTINGS}\n}}\n")
 }
 
-/// Settings › MCP: the runtime limits, and the tool permissions. Missing fields take their defaults; a field of the
-/// wrong type makes the whole section its defaults. The file's keys are camelCase, as the app always wrote them.
+/// Settings › MCP: the runtime limits, and the tool permissions.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct McpSettings {

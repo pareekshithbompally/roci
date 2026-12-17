@@ -1,9 +1,4 @@
-//! Signal-level speaker echo detection. When a call plays through speakers,
-//! the microphone hears the remote audio tens of milliseconds after the
-//! system track carries it. Per-20 ms frame energies of both tracks on one
-//! timeline let a microphone segment be classified as bleed (explained by
-//! delayed, attenuated system audio) or as local speech, which survives
-//! double-talk because it is louder than the predicted bleed.
+//! Signal-level speaker echo detection.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,22 +9,16 @@ use super::tracks::MeetingSource;
 
 const FRAME_MS: u64 = 20;
 const SILENT_DB: f32 = -100.0;
-/// A source whose next packet starts further than this from where the last
-/// one ended is re-anchored instead of appended.
+/// A source whose next packet starts further than this from the last one's end is re-anchored, not appended.
 const DISCONTINUITY_MS: u64 = 40;
-/// Lag search, in frames, of the microphone behind the system track. The
-/// acoustic path adds tens of milliseconds; the margins absorb the arrival
-/// latency of each source's first packet, which anchors its timeline.
+/// Lag search, in frames, of the microphone behind the system track.
 const LAG_MIN_FRAMES: i64 = -15;
 const LAG_MAX_FRAMES: i64 = 30;
-/// Bleed gain and the noise floor are estimated over this much audio on
-/// each side of a segment.
+/// Bleed gain and the noise floor are estimated over this much audio on each side of a segment.
 const CONTEXT_MS: u64 = 5_000;
-/// Whether and how late the microphone hears the call is estimated over
-/// this much audio on each side; it changes only with the user's setup.
+/// Whether and how late the microphone hears the call is estimated over this much audio on each side.
 const COUPLING_CONTEXT_MS: u64 = 60_000;
-/// Segments whose centres share a block of this many frames share one
-/// coupling estimate, computed once the audio around it is complete.
+/// Segments whose centres share a block of this many frames share one coupling estimate.
 const COUPLING_BLOCK_FRAMES: i64 = 500;
 /// Remote speech in the system track; digital silence is far below this.
 const SYSTEM_ACTIVE_DB: f32 = -55.0;
@@ -39,8 +28,7 @@ const ACTIVE_ABOVE_FLOOR_DB: f32 = 6.0;
 const GAIN_PERCENTILE: f32 = 0.35;
 /// Frames this far above the predicted bleed are local speech.
 const LOCAL_MARGIN_DB: f32 = 9.0;
-/// Reverberation keeps bleed audible after the system frame that caused it,
-/// decaying across subsequent frames.
+/// Reverberation keeps bleed audible after the system frame that caused it, decaying across subsequent frames.
 const REVERB_FRAMES: i64 = 8;
 const REVERB_DECAY_DB: f32 = 1.5;
 /// Below this envelope correlation the microphone does not hear the call.
@@ -51,9 +39,7 @@ const MIN_GAIN_FRAMES: usize = 10;
 const BLEED_MAX_LOCAL: f32 = 0.2;
 /// A segment is local speech when at least this share of its sound is local.
 const LOCAL_MIN_LOCAL: f32 = 0.5;
-/// Half a second of local frames within one second is someone speaking in
-/// the room, even inside a segment that is mostly bleed; keyboard clicks
-/// and other incidental sounds stay far below it.
+/// Half a second of local frames within one second is someone speaking in the room.
 const BURST_WINDOW_FRAMES: usize = 50;
 const BURST_MIN_FRAMES: usize = 25;
 
@@ -145,8 +131,7 @@ impl EchoEnvelope {
         self.tracks[index(source)].push(start_ms, samples, rate);
     }
 
-    /// The best envelope correlation and lag, in frames, of the microphone
-    /// behind the system track around the frames `first..last`.
+    /// The microphone's best envelope correlation with the system track, and its lag, around the frames `first..last`.
     fn coupling(&self, first: i64, last: i64) -> Option<(f32, i64)> {
         let block = (first + last) / 2 / COUPLING_BLOCK_FRAMES;
         if let Some(coupling) = self.couplings.borrow().get(&block) {
@@ -178,8 +163,7 @@ impl EchoEnvelope {
         best
     }
 
-    /// Classifies the microphone between `start_ms` and `end_ms`, or `None`
-    /// when there is too little sound or remote audio to tell.
+    /// Classifies the microphone between `start_ms` and `end_ms`, or `None` when there is too little to tell.
     pub(super) fn assess(&self, start_ms: u64, end_ms: u64) -> Option<Signal> {
         let Locality { share, burst } = self.locality(start_ms, end_ms)?;
         if share >= LOCAL_MIN_LOCAL {
@@ -191,8 +175,7 @@ impl EchoEnvelope {
         }
     }
 
-    /// How much of the segment's sound delayed system audio does not
-    /// explain, or `None` when the segment is nearly silent.
+    /// How much of the segment's sound delayed system audio doesn't explain, or `None` when it is nearly silent.
     pub(super) fn locality(&self, start_ms: u64, end_ms: u64) -> Option<Locality> {
         let [system, microphone] = &self.tracks;
         let first = (start_ms / FRAME_MS) as i64;
@@ -212,8 +195,7 @@ impl EchoEnvelope {
         let active = (first..last)
             .filter(|&frame| microphone.at(frame) >= floor + ACTIVE_ABOVE_FLOOR_DB)
             .collect::<Vec<_>>();
-        // Without remote audio nearby, or when the microphone does not hear
-        // it, nothing can explain the sound.
+        // Without remote audio nearby, or when the microphone does not hear it, nothing can explain the sound.
         let Some((_, lag)) = best.filter(|(correlation, _)| *correlation >= MIN_CORRELATION) else {
             return (active.len() >= MIN_ACTIVE_FRAMES).then_some(Locality {
                 share: 1.0,
@@ -242,12 +224,10 @@ impl EchoEnvelope {
                 .filter(|&frame| system.at(frame - lag) >= loud_threshold)
                 .map(|frame| microphone.at(frame) - remote_at(frame))
                 .collect::<Vec<_>>();
-            // A low percentile, so the user's own speech over loud remote frames
-            // does not inflate the bleed estimate.
+            // A low percentile, so the user's own speech over loud remote frames does not inflate the bleed estimate.
             percentile(&mut differences, GAIN_PERCENTILE)
         };
-        // Estimating before and after the segment keeps a speaker mute or
-        // volume change on one side from dragging down the bleed reference.
+        // Estimated before and after, so a mute or volume change on one side can't drag down the bleed reference.
         let gain = [
             span_gain(context.start..first, MIN_GAIN_FRAMES),
             span_gain(last..context.end, MIN_GAIN_FRAMES),
@@ -328,8 +308,7 @@ pub(super) mod tests {
 
     const RATE: u32 = 16_000;
 
-    /// Deterministic pseudo-speech: noise shaped by syllable-like bursts
-    /// whose rhythm depends on `seed`.
+    /// Deterministic pseudo-speech: noise shaped by syllable-like bursts whose rhythm depends on `seed`.
     pub(crate) fn speech(seconds: f32, seed: u32) -> Vec<f32> {
         let mut state = seed.wrapping_mul(2_654_435_761).max(1);
         let mut noise = move || {

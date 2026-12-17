@@ -1,5 +1,4 @@
-//! Search: the hybrid keyword and vector index over meetings, chats, documents and dictations, the indexer that keeps it in
-//! step with saves, each source's index state and related sources, and the in-app search by words.
+//! Search: the hybrid keyword and vector index, the indexer that keeps it in step, and the in-app search by words.
 
 pub mod hybrid;
 pub mod index;
@@ -63,8 +62,7 @@ pub trait Embedder: Send + Sync {
     }
 }
 
-/// Scores how well each passage answers a query (0–1), reading the two together: what Refine results reorders a document
-/// search by. core::models implements it with the local reranking model (`models::LocalReranker`). Blocking.
+/// Scores how well each passage answers a query, reading the two together.
 pub trait Reranker: Send + Sync {
     /// Each passage's score, in order, in a GPU turn at `priority`.
     fn rerank(&self, query: &str, passages: &[String], priority: Priority) -> Result<Vec<f64>>;
@@ -73,15 +71,7 @@ pub trait Reranker: Send + Sync {
     fn is_installed(&self) -> bool;
 }
 
-/// Starts search: the indexer over `store`, embedding with the local model in `models`, and a watch that tells it when
-/// that model's download finishes (its pending sources then get their vectors). Call it inside the tokio runtime, in this
-/// order:
-/// 1. `let events = events.subscribe_events();` — before the store opens;
-/// 2. `let store = Store::open_store(paths, events_sender, secrets).await?;`
-/// 3. `let indexer = search::start_search(store, events, &models, reader);`
-///
-/// Subscribed after `Store::open_store`, the indexer misses `Event::StoreOpened` and launch indexing never runs. Without a
-/// `reader`, PDFs are not indexed.
+/// Starts search inside the tokio runtime; subscribe `events` before the store opens, or launch indexing never runs.
 pub fn start_search(
     store: Store,
     events: broadcast::Receiver<Event>,

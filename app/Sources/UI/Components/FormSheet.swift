@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A sheet that adds or edits one thing (Add Server, Add Model, Rename): its title, its fields, the failure of the last
-/// submit, then Delete at the start, Cancel (Esc) and the action (Return) at the end, as macOS sheets put them. Cancelling with changes asks to discard
-/// them first; the action shows its busy title while it runs (docs/design-system.md §5).
+/// A sheet that adds or edits one thing: its title, its fields, the failure of the last submit.
 public struct FormSheet<Content: View>: View {
     private let title: String
     private let action: String
@@ -83,8 +81,7 @@ public struct FormSheet<Content: View>: View {
     }
 }
 
-/// A choice of two to four short, exclusive options in a settings row, as a segmented control (HIG): Theme, a model's
-/// set. Longer or more options take a menu (`settingsMenu`).
+/// A choice of two to four short, exclusive options in a settings row, as a segmented control: Theme, a model's set.
 public struct SegmentedChoice<Value: Hashable>: View {
     private let title: String
     private let options: [(value: Value, label: String)]

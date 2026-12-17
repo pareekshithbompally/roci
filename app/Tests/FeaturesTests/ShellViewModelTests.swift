@@ -82,8 +82,7 @@ import Testing
         #expect(model.page == .image(path: "assets/a.png"))
     }
 
-    /// The app's links (Rust parses them) do their job in the shell: recording links don't start a second recording or
-    /// stop one that isn't running, Settings opens, a known meeting opens and an unknown one says so.
+    /// The app's links do their job in the shell.
     @Test func linksRunTheirActions() async {
         let client = MockClient.demo()
         let model = ShellViewModel(client: client, appName: "App")

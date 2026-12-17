@@ -1,6 +1,4 @@
-//! Settings › Default Models: the model each job runs on, read aloud's engine and voice, chat's titles and follow-ups,
-//! and the composer's Tools picker. A model is saved as its key (`provider::model`) or as a provider and model pair
-//! (speech, images), as the old app saved them.
+//! Settings › Default Models: the model each job runs on, read aloud's engine and voice, chat's titles and follow-ups.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -222,8 +220,7 @@ impl DefaultModelsChange {
     }
 }
 
-/// Settings written together (a default set, the speech pair) as patches: a whole value for a scalar key, each field
-/// for an object key (so the object's other fields stay).
+/// Settings written together as patches: a whole value for a scalar key, each field for an object key.
 pub fn list_patches(values: SettingValues) -> Result<Vec<Patch>> {
     let mut patches = Vec::new();
     for (name, value) in values {

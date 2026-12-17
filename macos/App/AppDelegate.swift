@@ -1,8 +1,7 @@
 import AppKit
 import UserNotifications
 
-/// App-level events SwiftUI doesn't cover: answers to notifications from launch on, and shutting the backend down
-/// before the app quits.
+/// App-level events SwiftUI doesn't cover: answers to notifications from launch on.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var session: AppSession? {

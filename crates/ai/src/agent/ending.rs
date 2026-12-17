@@ -1,6 +1,4 @@
-//! Takes the block a reply ends with (`prompts::chat_ending`) out of the answer as it streams, and reads the chat's name
-//! and the follow-ups from it. Models are loose with the block's shape, so any of it may be missing: a reply without one
-//! just has no follow-ups.
+//! Takes the block a reply ends with out of the answer as it streams.
 
 use crate::prompts::chat_ending::{ENDING_CLOSE, ENDING_OPEN, SUGGESTION_COUNT, TITLE_LABEL};
 
@@ -54,8 +52,7 @@ impl EndingFilter {
     }
 }
 
-/// Where in `text` the block may be starting: a first part of its opening tag at the very end, or the line breaks before
-/// one; the text's end when it can't be.
+/// Where in `text` the block may be starting.
 fn find_possible_open(text: &str) -> usize {
     let tag = (1..ENDING_OPEN.len())
         .rev()

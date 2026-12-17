@@ -1,10 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// One item of a native menu: an image, the title and an optional grey detail line under it, drawn by the system as one
-/// item (one highlight, one click, its check). The title and image are a `Label` shown with its icon (macOS hides menu
-/// icons otherwise) and the detail a second `Text`, which the system shows as the item's subtitle; inside a `Label`
-/// the subtitle would be dropped (docs/design-system.md §5).
+/// One item of a native menu.
 public struct MenuOption: View {
     private let title: String
     private let detail: String?

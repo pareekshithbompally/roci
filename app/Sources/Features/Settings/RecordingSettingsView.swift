@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Recording & Dictation: what Record captures and when it transcribes, the dictation overlay and the access
-/// dictating into other apps needs, and how many imports run at once. Rust's general settings, shared with General.
+/// Settings › Recording & Dictation.
 struct RecordingSettingsView: View {
     @Bindable var model: GeneralSettingsViewModel
     let appName: String

@@ -2,9 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A reply: its model's line, its parts in order (its work folded, its words, what its tools showed), then its action
-/// bar. One tree from its first word to saved: while it streams its parts come from the live reply, and only the
-/// paragraph being written redraws as its words fade in (`LiveText`).
+/// A reply: its model's line, its parts in order, then its action bar.
 struct ReplyView: View {
     let turn: ChatTurn
     /// The reply as it streams in; nil once it is saved.
@@ -91,8 +89,7 @@ struct ReplyView: View {
         return nil
     }
 
-    /// A segment in its place: a run of work is known by its order, so it stays one line as its first step changes (a
-    /// wait, then thinking, then a tool).
+    /// A segment in its place: a run of work is known by its order, so it stays one line as its first step changes.
     private struct PlacedSegment: Identifiable {
         let id: String
         let segment: ReplySegment
@@ -147,8 +144,7 @@ private struct LimitNote: View {
     }
 }
 
-/// The paragraph being written: its blocks as they close, its newest words fading in. The fade's drawing clock runs only
-/// while words move, and only this text redraws with it.
+/// The paragraph being written: its blocks as they close, its newest words fading in.
 private struct LiveText: View {
     let live: LiveReply
     let run: Int

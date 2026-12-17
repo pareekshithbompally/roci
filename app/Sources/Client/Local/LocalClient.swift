@@ -1,8 +1,7 @@
 import Bindings
 import Foundation
 
-/// `BackendClient` over the Rust backend, in this process. Maps the bindings' types to Client's and every `ApiError`
-/// to `ClientError`.
+/// `BackendClient` over the Rust backend, in this process.
 public final class LocalClient: BackendClient {
     private let backend: Backend
     private let caps: Capabilities
@@ -29,9 +28,7 @@ public final class LocalClient: BackendClient {
         return LocalClient(backend: backend)
     }
 
-    /// What the app binary does when a coding agent launches it with `mcp`: relays stdio to the app's MCP socket,
-    /// opening the app when its socket isn't up. Blocks until the agent hangs up. Call it off the main thread: the
-    /// relay calls `opener` on the calling thread (`CallbackThread`).
+    /// What the app binary does when a coding agent launches it with `mcp`.
     public static func runMcpRelay(appData: String, opener: any AppOpener) throws {
         try ClientError.mapping { try Bindings.runMcpRelay(appData: appData, launcher: AppOpenerAdapter(opener)) }
     }

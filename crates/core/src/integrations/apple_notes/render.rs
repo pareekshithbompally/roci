@@ -1,13 +1,10 @@
-//! Markdown as the HTML Apple Notes takes: pulldown-cmark writes it; this only changes what Notes would lose. Notes drops
-//! the space between blocks (a blank line stands in), line breaks, a code block's indentation and quotes' style, and has
-//! no checkboxes.
+//! Markdown as the HTML Apple Notes takes: pulldown-cmark writes it; this only changes what Notes would lose.
 
 use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 
 const BLANK_LINE: &str = "<div><br></div>\n";
 
-/// A note titled `title` with `markdown` under it. The title is the note's first line, which Notes names it by, so a
-/// heading that repeats it at the top is left out.
+/// A note titled `title` with `markdown` under it.
 pub fn render_note(title: &str, markdown: &str) -> String {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut blocks = Blocks::default();

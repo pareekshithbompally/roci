@@ -13,11 +13,9 @@ public enum Motion {
     /// How small a floating panel starts as it grows out of its button.
     public static let panelScale: CGFloat = 0.92
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
-    /// A sent message moving to the top of the conversation, the first one and every one after: a curve with an end, as a
-    /// spring's last points crawl in under the reply already starting.
+    /// A sent message moving to the top of the conversation, the first one and every one after: a curve with an end.
     public static let messageSend = messageSend(share: 1)
-    /// The same move over a `share` of the view's height: a shorter way takes less time, so every question rises at about
-    /// the same speed, down to half the time, under which it would snap.
+    /// The same move over a `share` of the view's height: a shorter way takes less time.
     public static func messageSend(share: Double) -> Animation {
         .timingCurve(0.3, 0, 0.2, 1, duration: 0.32 * min(max(share, 0.5), 1))
     }
@@ -31,12 +29,10 @@ public enum Motion {
     public static let shimmerPeriod: Double = 2
     /// One turn of the light round a working model's logo, seconds.
     public static let workingRingPeriod: Double = 1.5
-    /// The two endless motions, played by SwiftUI's animation system so they keep their pace however busy the app is:
-    /// the light round a working model's logo, and the band across running work's label.
+    /// The two endless motions, played by SwiftUI's animation system so they keep their pace however busy the app is.
     public static let workingRingTurn = Animation.linear(duration: workingRingPeriod).repeatForever(autoreverses: false)
     public static let shimmerSweep = Animation.linear(duration: shimmerPeriod).repeatForever(autoreverses: false)
-    /// Text as it arrives. A reply shows a whole line at a time, laid out where it stays, its words swept in from first
-    /// to last, each rising as it fades in (`LiveReply`, `RevealFade`; timed from a 60 fps recording, 2026-12-17).
+    /// Text as it arrives, revealed at a steady pace.
     public enum Reveal {
         /// The beat text is released on, seconds.
         public static let chunkInterval: Double = 0.1
@@ -51,14 +47,12 @@ public enum Motion {
         public static let lineRest: Double = 1
         /// Words a beat releases where the whole text is already there (`WrittenOn`).
         public static let writtenWords = 2
-        /// A new chunk starts at this opacity and brightens evenly to full over this long, seconds (Claude: about 14%,
-        /// about 300 ms).
+        /// A new chunk starts at this opacity and brightens evenly to full over this long, seconds.
         public static let fadeFrom: Double = 0.15
         public static let fadeDuration: Double = 0.3
     }
 
-    /// A code block still growing (a reply streaming) is coloured again once it has paused this long; until then its new
-    /// lines show plain after the part already coloured. Seconds.
+    /// A code block still growing is coloured again once it has paused this long.
     public static let recolorPause: Double = 0.3
 
     /// How long a control shows that its action worked (Copy's check) before it returns.
@@ -95,8 +89,7 @@ private struct MotionModifier<V: Equatable>: ViewModifier {
 }
 
 extension EnvironmentValues {
-    /// Motion held still: continuous animations (the glow, shimmers) draw one frame, as under Reduce Motion. Set for
-    /// tests and snapshots, which need a screen that settles (docs/adr/0025).
+    /// Motion held still: continuous animations (the glow, shimmers) draw one frame, as under Reduce Motion.
     @Entry public var motionHeld = false
 }
 
@@ -108,23 +101,19 @@ extension View {
 }
 
 extension Motion {
-    /// Dictation's voice pill (the old app's `animations.config.ts` voice and `motion.config.ts`): its motions, its
-    /// poses, the beats of what waits for what, and how long it holds after capture ends. Under Reduce Motion every
-    /// voice motion is one short fade (`reduced`), with no travel.
+    /// Dictation's voice pill: its motions, its poses, the beats of what waits for what.
     public enum Voice {
         /// The iOS-style curve the voice motions share: it starts at once and lands softly.
         public static let softCurve = UnitCurve.bezier(
             startControlPoint: UnitPoint(x: 0.32, y: 0.72), endControlPoint: UnitPoint(x: 0, y: 1))
-        /// The pill and the composer it stands in for cross over on this, in and out: it starts at once and lands
-        /// softly.
+        /// The pill and the composer it stands in for cross over on this, in and out.
         public static let softIn = Animation.timingCurve(softCurve, duration: 0.34)
         public static let softOut = Animation.timingCurve(softCurve, duration: 0.26)
         /// A beat at the line's end (clock and buttons, a message) appearing and leaving.
         public static let fadeIn = Animation.timingCurve(softCurve, duration: 0.15)
         public static let fadeOutDuration = 0.12
         public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: fadeOutDuration)
-        /// The dictation HUD's one spring (Hex's `MORPH`): it comes, changes width and goes on it, with a little bounce.
-        /// Horizon's line draws out and back on the same spring.
+        /// The dictation HUD's one spring: it comes, changes width and goes on it, with a little bounce.
         public static let morphDuration = 0.3
         public static let morphBounce = 0.15
         public static let morph = Animation.spring(duration: morphDuration, bounce: morphBounce)
@@ -140,8 +129,7 @@ extension Motion {
         public static let wordRest = Duration.milliseconds(350)
         /// How often the pace is looked at while words wait.
         public static let wordFrame = Duration.seconds(1.0 / 60)
-        /// Words a second: at first, at the least and at the most; what waits comes out over about `wordBacklog` seconds;
-        /// the rate changes over about `wordRateEase` seconds.
+        /// Words a second at first, at least and at most, over the seconds the backlog and the rate's change take.
         public static let wordRateAtFirst: Double = 5
         public static let wordRates: ClosedRange<Double> = 3.5...16
         public static let wordBacklog: Double = 0.4
@@ -155,8 +143,7 @@ extension Motion {
         public static let reducedDuration = 0.16
         public static let reduced = Animation.easeInOut(duration: reducedDuration)
 
-        /// Seconds after a phase starts: the old end beat has gone before the new one comes in; the pill owns the
-        /// return before the chrome around the composer trails in.
+        /// Seconds after a phase starts: the old end beat has gone before the new one comes in.
         public static let controlInBeat = 0.1
         public static let chromeInBeat = 0.6
 
@@ -182,8 +169,7 @@ extension Motion {
 
         /// In place: the pill, a beat at the line's end, the chrome around the composer.
         public static let settled = Pose(opacity: 1)
-        /// The pill: just below its slot (where it enters from, and where it goes when the words go into the box);
-        /// toward the conversation (where it goes when they're sent); faded, with no travel (Reduce Motion).
+        /// The pill: just below its slot; toward the conversation; faded, with no travel.
         public static let pillCollapsed = Pose(opacity: 0, scale: 0.97, y: 10)
         public static let pillLifted = Pose(opacity: 0, y: -16)
         public static let faded = Pose(opacity: 0)
@@ -197,24 +183,21 @@ extension Motion {
         /// Chrome around the composer (the greeting, the empty-chat note) steps away from it while the pill is up.
         public static let chromeAbove = Pose(opacity: 0, y: -8)
 
-        /// How long the pill stays after capture ends, by how it ended, seconds: a short beat into the box, none for a
-        /// send (it leaves with the message) or a cancel, long enough to read a message otherwise.
+        /// How long the pill stays after capture ends, by how it ended, seconds.
         public enum Hold {
             public static let box = 0.2
             public static let send = 0.0
             public static let empty = 1.0
             public static let failed = 1.1
             public static let cancelled = 0.0
-            /// The HUD after dictating into another app: its check once the words landed, and its note when they were
-            /// kept instead (long enough to read).
+            /// The HUD after dictating into another app: its check once the words landed.
             public static let pasted = 0.6
             public static let kept = 1.6
         }
 
         /// The live words show at most this many lines, the oldest fading out at the top.
         public static let liveTextLines = 6
-        /// Scrolled back to reread, the live words hold still; left still this long (seconds), or brought back within
-        /// `slack` (points) of the end, they follow the newest words again.
+        /// Scrolled back to reread, the live words hold still.
         public static let resume: TimeInterval = 2
         public static let slack: CGFloat = 8
     }

@@ -81,8 +81,7 @@ import UI
         #expect(model.failure == nil)
     }
 
-    /// What the reply waits on shows at once: a model loading until the reply's first words show, a tool call the model
-    /// is writing as the live step until it is written (left out with the rest of the tool activity).
+    /// What the reply waits on shows at once.
     @Test func whatAReplyWaitsOnShowsUntilItMovesOn() {
         let live = LiveReply(keepsTime: false)
         live.receive(.modelLoad(ModelLoad(stage: .weights, percent: 40)))
@@ -123,8 +122,7 @@ import UI
         #expect(live.parts.count == 2)
     }
 
-    /// A table before a tool call shows whole as the call comes, and its rows never fade the words above them again; a
-    /// call written but skipped goes once a later one starts, whether or not its key comes again.
+    /// A table before a tool call shows whole as the call comes, and its rows never fade the words above them again.
     @Test func aReplyMovesOnFromItsTextAndItsCalls() {
         let live = LiveReply(keepsTime: false)
         var now = Date()
@@ -153,8 +151,7 @@ import UI
         #expect(live.preparing.isEmpty)
     }
 
-    /// However its words arrive, a reply shows whole lines only, each swept in after the one before; the last line shows
-    /// once the model is done, and the clock stops when its words are in place.
+    /// However its words arrive, a reply shows whole lines only, each swept in after the one before.
     @Test func streamedTextShowsAWholeLineAtATime() {
         let live = LiveReply(keepsTime: false)
         let line = String(repeating: "word ", count: 40) + "end\n"
@@ -180,8 +177,7 @@ import UI
         #expect(!live.isMoving && live.ages(of: 0, at: now).isEmpty)
     }
 
-    /// A source cited mid-line doesn't cut the line, and a last line shows without waiting for the reply to end (its
-    /// follow-ups are still being written).
+    /// A source cited mid-line doesn't cut the line, and a last line shows without waiting for the reply to end.
     @Test func aLineWaitsThroughItsSourcesButNotForever() {
         let live = LiveReply(keepsTime: false)
         var now = Date(timeIntervalSinceReferenceDate: 0)
@@ -292,8 +288,7 @@ import UI
         model.stop()
     }
 
-    /// Once it has answered, a chat switches within its provider only, and keeps what was picked; with its model gone it
-    /// names none, and with its provider gone it says so.
+    /// Once it has answered, a chat switches within its provider only, and keeps what was picked.
     @Test func aChatSwitchesModelsWithinItsProviderOnly() async throws {
         let client = MockClient.demo()
         let model = ChatViewModel(client: client)
@@ -386,8 +381,7 @@ import UI
         model.stop()
     }
 
-    /// A reply's work folds into runs: thinking back to back is one step, what a tool showed stands after its run,
-    /// and with tool activity hidden only the thinking stays.
+    /// A reply's work folds into runs: thinking back to back is one step, what a tool showed stands after its run.
     @Test func replyPartsGroupIntoRuns() {
         let view = ResultView.stats(title: "T", source: .init(name: "s"), stats: [], asOf: nil)
         let shown = ToolCall(

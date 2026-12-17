@@ -1,8 +1,4 @@
-//! Call detection: Core Audio tells us when an app takes or releases the microphone; a stable call app is offered as
-//! `Event::CallDetected` (the Mac app shows the Record / Not now notification) and withdrawn as
-//! `Event::CallOfferWithdrawn`. Recording state comes from `RecordingStarted` / `RecordingStopped`; the Notifications
-//! switch for detected calls and answered calendar reminders come in through [`set_call_detection_muted`] and
-//! [`snooze_calendar_call`].
+//! Call detection: Core Audio tells us when an app takes or releases the microphone.
 
 pub mod detector;
 #[cfg(target_os = "macos")]
@@ -121,8 +117,7 @@ pub fn decide_call_answer(action: &str, recording: bool) -> Option<CallAnswer> {
     }
 }
 
-/// The offer's headline for a `CallDetected` (its `bundle_id` and `app_name`), as the old notification titled it:
-/// "Zoom call detected", "Call in Safari"…; `None` for an app detection never offers.
+/// The offer's headline for a `CallDetected`, as the old notification titled it.
 pub fn get_offer_title(bundle_id: &str, app_name: &str) -> Option<String> {
     let application = ActiveMicrophoneApplication {
         pid: 0,
@@ -144,9 +139,7 @@ fn send_worker_event(event: WorkerEvent) {
 
 // ── Lifecycle ──
 
-/// Starts the worker and subscribes it to Core Audio and to the recording events. Detection idles until
-/// [`set_call_detection_muted`] says whether the Notifications switch for detected calls is on. A second call does
-/// nothing.
+/// Starts the worker and subscribes it to Core Audio and to the recording events.
 #[cfg(target_os = "macos")]
 pub fn start_call_detection(store: &crate::store::Store) -> crate::Result<()> {
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -199,8 +192,7 @@ fn follow_recording(events: &Events) {
     }
 }
 
-/// A calendar reminder was answered: its call (one of `keys`, the service's bundle ids and hosts) is not offered again
-/// before `until_ms`; with no keys, only the next call is covered.
+/// A calendar reminder was answered: its call is not offered again before `until_ms`.
 pub fn snooze_calendar_call(keys: Vec<String>, until_ms: i64) {
     send_worker_event(WorkerEvent::CalendarSnooze(keys, until_ms));
 }

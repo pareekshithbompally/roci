@@ -1,8 +1,7 @@
 import Client
 import UI
 
-/// Every word dictation shows: the mic button, the pill, its VoiceOver labels and the switch question (the old app's
-/// `DICTATION_COPY`).
+/// Every word dictation shows: the mic button, the pill, its VoiceOver labels and the switch question.
 enum VoiceCopy {
     static let voice = String(localized: "Voice input")
     static let startFailed = String(localized: "Couldn’t start dictation")

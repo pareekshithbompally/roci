@@ -1,5 +1,4 @@
-//! Recording: Record and Stop, with the in-call transcript fed from the recording's live audio, and what follows Stop
-//! (the old `meetingPipeline.recorded`).
+//! Recording: Record and Stop, with the in-call transcript fed from the recording's live audio, and what follows Stop.
 
 use std::sync::Arc;
 
@@ -63,9 +62,7 @@ impl Backend {
         })
     }
 
-    /// Starts recording a new meeting (capturing `input.source`, else Settings › General's). While Transcribe is Live
-    /// and a speech model can run, its live audio is transcribed as it is recorded (frames for a model that streams,
-    /// chunks otherwise). A missing permission is an outcome, not an error, checked before anything is claimed.
+    /// Starts recording a new meeting (capturing `input.source`, else Settings › General's).
     pub async fn start_recording(&self, input: RecordInput) -> ApiResult<RecordingStart> {
         let plan = self.read_recording_plan(input.source).await?;
         if let Some(PermissionRow { kind, state }) =
@@ -130,9 +127,7 @@ impl Backend {
         Ok(RecordingStart::Started { meeting_id: started? })
     }
 
-    /// Stops the recording; returns its meeting's id (None when none was running). Then, as before: with an in-call
-    /// transcript the meeting is transcribed from it at once, without one only when Transcribe isn't Manual; the summary
-    /// follows once the transcript is saved. `save_for_later` keeps a whole in-call transcript and runs nothing more.
+    /// Stops the recording; returns its meeting's id (None when none was running).
     pub async fn stop_recording(&self, save_for_later: bool) -> ApiResult<Option<String>> {
         let Some(id) = recording::stop_recording(self.store()).await? else {
             return Ok(None);
@@ -189,8 +184,7 @@ impl Backend {
         self.inner.meeting_live.get_live_draft()
     }
 
-    /// At launch: recordings a quit or crash cut off are mixed, and the meetings left mid-step run that step again
-    /// (in the background). Returns those meetings.
+    /// At launch: recordings a quit or crash cut off are mixed, and the meetings left mid-step run that step again.
     pub async fn recover_meetings(&self) -> ApiResult<Vec<String>> {
         let ids = recording::recover_recordings(self.store()).await?;
         for id in &ids {
@@ -225,9 +219,7 @@ mod tests {
     use super::*;
     use crate::testing::{set_permissions, start_test_backend};
 
-    // T1 (B10): a microphone not asked for yet or refused comes back from Dictate and Record as the same missing
-    // permission with how it stands, before anything is claimed or any id made (the app couldn't tell asking from
-    // System Settings, and a refused dictation still took the microphone).
+    // T1 (B10): Dictate and Record report a missing microphone permission the same way, before anything is claimed.
     #[tokio::test]
     async fn a_missing_microphone_permission_starts_nothing() {
         let dir = tempfile::tempdir().unwrap();

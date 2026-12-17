@@ -290,8 +290,7 @@ fn report_stream_error(sender: &SyncSender<String>, error: cpal::Error) {
         tracing::warn!(%error, "microphone stream glitched; continuing");
         return;
     }
-    // iPhone and iPad: a route change (including the one Record's own session setup causes) leaves the stream running;
-    // audio::session follows the route, and the stall timeout reopens a stream that really stopped.
+    // iPhone and iPad: a route change leaves the stream running, and the stall timeout reopens one that really stopped.
     if cfg!(target_os = "ios")
         && matches!(
             error.kind(),

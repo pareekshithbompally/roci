@@ -1,5 +1,4 @@
-//! The meeting analysis prompt (the Summary tab). What each output field holds is defined once, in the schema's
-//! descriptions; this prompt lists them from there.
+//! The meeting analysis prompt (the Summary tab).
 
 use jiff::ZonedDateTime as Zoned;
 use jiff::tz::TimeZone;
@@ -100,8 +99,7 @@ fn make_participant_name(participant: &Participant) -> String {
     }
 }
 
-/// An ISO time as JavaScript's `new Date(…)` read it: with an offset, that instant; a date and time without one, local;
-/// a date alone, midnight UTC.
+/// An ISO time as JavaScript's `new Date(…)` read it: with an offset, that instant; a date and time without one, local.
 fn parse_iso(iso: &str, tz: &TimeZone) -> Option<Zoned> {
     if let Ok(at) = iso.parse::<jiff::Timestamp>() {
         return Some(at.to_zoned_datetime(tz.clone()));

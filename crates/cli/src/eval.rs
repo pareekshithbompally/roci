@@ -1,9 +1,4 @@
-//! `eval`: asks a fixed question set over synthetic meetings and measures how the agent works: tool calls per turn,
-//! calls past what the turn needs, repeats, calls in follow-up turns, time, tokens, and whether the answer states the
-//! facts it must. A developer tool on a real model, never a test.
-//!
-//! It runs only on a scratch data folder (`--data`): it imports the meetings there once, and every question is saved
-//! there as a chat.
+//! `eval`: measures how the agent answers a fixed question set on a real model, only on a scratch `--data` folder.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -119,8 +114,7 @@ pub(crate) fn check_embedder(data: &Path) -> Result<(), ApiError> {
     )))
 }
 
-/// Imports the meetings not already in the folder (known by date: summarizing renames a meeting), then waits until
-/// search finds each one by a line of its own words.
+/// Imports the meetings not already in the folder, then waits until search finds each one by a line of its own words.
 async fn import_meetings(backend: &Backend, meetings: &[Meeting]) -> Result<(), ApiError> {
     let filter = ItemFilter {
         kind: Some(ItemKind::Meeting),
@@ -313,8 +307,7 @@ fn states_fact(answer: &str, fact: &str) -> bool {
     fact.split('|').any(|f| answer.contains(&f.trim().to_lowercase()))
 }
 
-/// Asks one turn (in `session`, or a new chat) and reads the stream to its end, follow-ups included, so the next turn
-/// finds the chat saved.
+/// Asks one turn and reads the stream to its end, follow-ups included, so the next turn finds the chat saved.
 async fn ask_turn(backend: &Backend, session: Option<String>, turn: &Turn) -> Result<(String, TurnRun), ApiError> {
     let started = Instant::now();
     let mut stream = backend

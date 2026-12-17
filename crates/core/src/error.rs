@@ -1,5 +1,4 @@
-//! Core's one error type. Every code is stable snake_case: the api crate passes it on as `ApiError.code`, with the
-//! error's recovery: what the user can do about it, as a fact the app turns into words and a place to go.
+//! Core's one error type.
 
 use serde::{Deserialize, Serialize};
 
@@ -67,8 +66,7 @@ pub enum Error {
     /// A server address that can't be used (Add Server, a server's base URL): its code says why.
     #[error("invalid address: {0:?}")]
     InvalidAddress(AddressProblem),
-    /// The user must set something up first (a model to choose, an API key to add): the message says what, the
-    /// recovery where.
+    /// The user must set something up first: the message says what, the recovery where.
     #[error("setup required: {message}")]
     SetupRequired { message: String, recovery: Recovery },
     /// The microphone is taken: a recording and a dictation never run together. Its code names the holder.

@@ -1,9 +1,7 @@
 import Client
 import Observation
 
-/// A pane's state: whether its data has arrived (until then it shows as placeholders, docs/design-system.md §6), and
-/// the sentence for the last failed load or write, shown in place under its header or section (§7); the next success
-/// clears it. Every settings view model loads and saves through one.
+/// A pane's state: whether its data has arrived.
 @Observable @MainActor
 public final class SaveTracker {
     public private(set) var failure: String?
@@ -19,7 +17,6 @@ public final class SaveTracker {
     }
 
     /// Runs `work`; a failure shows as `message`, or as the backend's own sentence when there is none.
-    /// Returns whether it succeeded.
     @discardableResult
     public func run(failing message: String? = nil, _ work: () async throws -> Void) async -> Bool {
         do {

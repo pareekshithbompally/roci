@@ -1,7 +1,6 @@
 import Foundation
 
-/// The values the backend starts with. `init(identity:…)` derives them by ADR 0012's rules, so an existing user's
-/// data and keys open unchanged.
+/// The values the backend starts with.
 public struct BackendSetup: Sendable, Hashable {
     public var appData: String
     public var database: String
@@ -17,8 +16,7 @@ public struct BackendSetup: Sendable, Hashable {
     public var hexDataDir: String
     public var mcpCommand: String?
 
-    /// `resources`: the folder holding the bundled VAD model. `llamaServer`: the bundled binary. `mcpCommand`: this
-    /// app's executable, which coding agents launch with `mcp`.
+    /// `resources`: the folder holding the bundled VAD model.
     public init(identity: AppIdentity, resources: String, llamaServer: String?, mcpCommand: String?) {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let appData = identity.appData

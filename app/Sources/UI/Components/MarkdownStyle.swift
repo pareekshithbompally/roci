@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// How Markdown reads: a reply's prose, or an aside (the model's thinking) quieter and smaller. The prose's spacing was
-/// measured from Claude's desktop app (2026-12-08): its text size and line height already
-/// matched; headings, lists and the room around them were set from it.
+/// How Markdown reads: a reply's prose, or an aside (the model's thinking) quieter and smaller.
 public enum MarkdownStyle: Sendable {
     case prose
     case aside
@@ -21,8 +19,7 @@ public enum MarkdownStyle: Sendable {
     /// The extra room before and after a list, beyond the block gap (Claude: 18.5 pt before, 29.5 pt after, ink to ink).
     var listLead: CGFloat { self == .prose ? Spacing.xSmall : 0 }
     var listTrail: CGFloat { self == .prose ? Spacing.large : 0 }
-    /// Major headings (levels 1 and 2) a step above the text, the rest at the text's own size, all emphasized; an
-    /// aside's headings stay its own size, so it never out-shouts the answer.
+    /// Major headings a step above the text, the rest at the text's own size, all emphasized.
     func headingFont(level: Int) -> TextStyle {
         guard self == .prose else { return font.weight(Typography.strongWeight) }
         return level <= 2 ? Typography.heading : Typography.proseStrong

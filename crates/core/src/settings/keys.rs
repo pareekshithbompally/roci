@@ -1,9 +1,4 @@
-//! The settings keys: every key the app stores, its stored name (the old app's camelCase, docs/adr/0015) and the JSON
-//! shape a readable value has. No other code writes a key's name.
-//!
-//! Values are read leniently, as the old app saved them: a value that isn't JSON is its text (the old app kept such text
-//! as it was), a scalar saved as text is read as the scalar (`modelIdleMinutes` `"15"`), and a field of the wrong type
-//! reads as its default without losing the others.
+//! The settings keys: every key the app stores, its stored name (docs/adr/0015) and its value's JSON shape.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -216,8 +211,7 @@ pub fn read_scalar<T: DeserializeOwned>(value: Option<&Value>) -> Option<T> {
     serde_json::from_str(text).ok()
 }
 
-/// A stored object read leniently into `T`: missing fields and fields of the wrong type take `T`'s defaults, the rest
-/// are read (a scalar saved as text included). Unset, cleared or not an object: the defaults.
+/// A stored object read leniently into `T`.
 pub fn read_object<T: Serialize + DeserializeOwned + Default>(value: Option<&Value>) -> T {
     let Some(Value::Object(stored)) = value else {
         return T::default();

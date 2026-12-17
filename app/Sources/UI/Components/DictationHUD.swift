@@ -1,16 +1,6 @@
 import SwiftUI
 
-/// Dictating into another app: a glass pill under the menu bar (Hex's HUD, `anomalyco/hex` `src/rune_hud/`) holding the
-/// composer's own Horizon line in miniature: drawn at its own size with its own physics, then scaled across and up
-/// (`Layout.dictationHUDLineScale`) so the waves keep their height. It narrows while the words are worked on.
-///
-/// While a streaming model hears the words, they show in a small glass capsule beside the pill. Until the microphone is
-/// live the line rests, dim, so speaking waits for it to wake. A dictation pasted elsewhere ends
-/// with where its words went (`Outcome`): a check, or where they're kept.
-///
-/// The glass is the system's own, nothing on it: it and the line follow the app's appearance together, so the line is
-/// always on the ground its colours were made for. Motion has one spring, `Motion.Voice.morph`: the caller animates
-/// `isUp` with it (so it knows when the HUD has left), and the width follows the phase on the same spring.
+/// Dictating into another app: a glass pill under the menu bar, holding the composer's own Horizon line in miniature.
 public struct DictationHUD: View {
     /// How a dictation into another app ended, shown in place of the line before the HUD leaves.
     public enum Outcome: Sendable, Equatable {
@@ -27,18 +17,14 @@ public struct DictationHUD: View {
     private let outcome: Outcome?
     private let committed: String
     private let tentative: String
-    /// Which ends of the pill and the words line up (the screen edge it is near decides), and whether the words sit
-    /// above it (low on the screen).
+    /// Which ends of the pill and the words line up, and whether the words sit above it.
     private let wordsAlignment: HorizontalAlignment
     private let wordsAbove: Bool
     /// The pill was dragged somewhere new.
     private let onMoved: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// `levels`: each voice band's newest loudness, read by the line as it draws; `label`: what it's doing, for VoiceOver; `outcome`: how it ended, once
-    /// known; `committed` / `tentative`: the live words, firm and still settling (empty when the model doesn't stream);
-    /// `wordsAlignment` / `wordsAbove`: where the words sit against the pill; `onMoved`: the pill, dragged, moves its
-    /// window (the system's own drag) and says so when let go; nil keeps it still.
+    /// `levels`: each voice band's newest loudness, read by the line as it draws.
     public init(
         isUp: Bool, phase: VoicePill.Phase, levels: HorizonLevels, label: String, outcome: Outcome? = nil,
         committed: String = "", tentative: String = "", wordsAlignment: HorizontalAlignment = .center,

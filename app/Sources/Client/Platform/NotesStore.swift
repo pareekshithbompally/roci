@@ -1,7 +1,6 @@
 import Foundation
 
-/// Apple Notes (Automation), for the notes the backend writes and the chat reads. Calls block until Notes answers, off
-/// the main thread, and throw `PlatformFailure`.
+/// Apple Notes (Automation), for the notes the backend writes and the chat reads.
 public protocol NotesStore: AnyObject, Sendable {
     /// Whether Notes may be used, asking the person while undecided.
     func requestAccess() async -> Bool

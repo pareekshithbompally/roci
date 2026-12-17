@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Where a scrolling page was left, kept by its model so it opens there again (docs/UI.md §6). Not observed: scrolling
-/// redraws nothing.
+/// Where a scrolling page was left, kept by its model so it opens there again (docs/UI.md §6).
 @MainActor
 public final class PagePlace {
-    /// Rows of uneven height (turns) hold the place by a row, as their offset is only an estimate until they are drawn;
-    /// other pages by how far down they are.
+    /// Rows of uneven height hold the place by a row, as their offset is only an estimate until they are drawn.
     let holdsRows: Bool
     /// How far down it is, points.
     private var offset: CGFloat = 0
@@ -62,8 +60,7 @@ public final class PagePlace {
     /// The conversation's last row as it was left.
     private var last: String?
 
-    /// The top row in view, laid back where it was: an anchor lays one point of a row on the same point of the view, so a
-    /// row exactly as tall as the view has none to give and the next is used.
+    /// The top row in view, laid back where it was: an anchor lays one point of a row on the same point of the view.
     private var held: Spot? {
         let rows = frames.filter { visible.contains($0.key) && abs(viewportHeight - $0.value.height) > 1 }
         guard let (row, frame) = rows.min(by: { $0.value.minY < $1.value.minY }) else { return nil }
@@ -109,8 +106,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// On a scroll view: keeps `place` where the reader is, its rows marked `holdsPlace`; `last` is a conversation's
-    /// last row.
+    /// On a scroll view: keeps `place` where the reader is, its rows marked `holdsPlace`.
     public func keepsPlace(_ place: PagePlace?, last: String? = nil) -> some View {
         onScrollGeometryChange(for: PagePlace.Geometry.self) {
             PagePlace.Geometry($0)

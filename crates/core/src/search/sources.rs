@@ -1,7 +1,4 @@
-//! Knowledge sources (meetings, chats, files you gave the app): each one's index state (pending until every piece has a
-//! vector, ready, or failed and why), so the indexer knows what is left to do without scanning the index; and the sources
-//! about the same thing as one, by meaning (the mean of its pieces' vectors against everyone else's), worked out when
-//! asked, never stored.
+//! Knowledge sources: each one's index state, so the indexer knows what is left to do without scanning the index.
 
 use std::collections::HashMap;
 
@@ -122,9 +119,7 @@ pub fn set_index_state(
     Ok(())
 }
 
-/// Sources to read at launch: documents never read by this indexer version (new, or read by an older one; one that failed
-/// at this version is settled: a file never changes), dictations never indexed (kept before they were searched), and any
-/// source with pieces but no state (indexed before states).
+/// Sources to read at launch: documents never read by this indexer version, dictations never indexed.
 pub fn list_unindexed_sources(conn: &Connection, version: i64) -> Result<Vec<(ItemKind, String)>> {
     let sql = format!(
         "SELECT 'file', a.id FROM assets a
@@ -140,9 +135,7 @@ pub fn list_unindexed_sources(conn: &Connection, version: i64) -> Result<Vec<(It
     read_sources(conn, &sql, [version])
 }
 
-/// Sources the indexer may have missed (its event receiver lagged): every meeting, chat, document and dictation whose index
-/// state isn't ready, or that changed after it was last indexed (`updated_at` / `last_message_at` / `created_at` newer than
-/// the state's `attempted_at`). A document that failed stays failed until a newer indexer (`list_unindexed_sources`).
+/// Sources the indexer may have missed when its receiver lagged: not ready, or changed since they were indexed.
 pub fn list_stale_sources(conn: &Connection) -> Result<Vec<(ItemKind, String)>> {
     let sql = format!(
         "SELECT 'meeting', m.id FROM meetings m
@@ -199,8 +192,7 @@ pub fn list_index_states(conn: &Connection, kind: ItemKind) -> Result<Vec<Source
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// A file kept in Knowledge as its screen lists it: what it is, and how far its indexing got (none: the index doesn't read
-/// its kind).
+/// A file kept in Knowledge as its screen lists it: what it is, and how far its indexing got.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct KnowledgeFile {
@@ -251,8 +243,7 @@ const KNOWLEDGE_ROW: &str = "SELECT a.id, a.path, a.name, a.media_type, a.note, 
         (SELECT COUNT(*) FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id
            WHERE c.owner_kind = 'file' AND c.owner_id = a.id AND v.picture = 1)
      FROM knowledge a LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id";
-/// `query` over the files (`knowledge`): the kept ones, or with `any` a chat's own too; name, type and note flag read
-/// out of `meta`.
+/// `query` over the files: the kept ones, or with `any` a chat's own too; name, type and note flag read out of `meta`.
 fn knowledge_sql(query: &str, any: bool) -> String {
     let kept = if any { "" } else { "AND kept = 1" };
     format!(
@@ -367,8 +358,7 @@ fn compute_source_vector(conn: &Connection, owner: ItemKind, id: &str) -> Result
     Ok((norm > 0.0).then(|| mean.into_iter().map(|m| m / norm).collect()))
 }
 
-/// Each owner of `kind` nearest to `vector` with its best cosine similarity (vectors are unit length, so cos = 1 − d²/2):
-/// `source` itself left out, and only library documents among files, both inside the nearest-neighbour search.
+/// Each owner of `kind` nearest to `vector` with its best cosine similarity: `source` itself left out.
 fn find_nearest_owners(
     conn: &Connection,
     kind: ItemKind,
@@ -559,8 +549,7 @@ mod tests {
             .unwrap();
     }
 
-    /// Knowledge pages through Rust: Show picks documents or notes, a page resumes after its cursor, the count follows
-    /// Show, a file is found by path, and a search's hits come back as rows in the search's order.
+    /// Knowledge pages through Rust.
     #[test]
     fn knowledge_pages_by_show_and_cursor() {
         let conn = crate::meetings::open_test_db();

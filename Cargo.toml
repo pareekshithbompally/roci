@@ -12,8 +12,7 @@ license = "MIT"
 repository = "https://github.com/pareekshithbompally/roci"
 publish = false
 
-# The app's identity values that existing user data depends on (docs/adr/0012). Written only here (docs/adr/0019):
-# the cli's build script reads them, and scripts/build-macos.sh passes them to the Mac app's project.
+# The app's identity values that existing user data depends on (docs/adr/0012).
 [workspace.metadata.identity]
 bundle_id = "ai.roci.roci"
 display_name = "Roci"
@@ -119,8 +118,7 @@ cc = "1"
 transcribe-cpp = { path = "crates/core/vendor/transcribe.cpp/bindings/rust/transcribe-cpp" }
 transcribe-cpp-sys = { path = "crates/core/vendor/transcribe.cpp" }
 
-# macOS keeps every dev build's object files for their debug info and, since Rust 1.88, never reuses them
-# (rust-lang/rust#161824): packed debug info lets them go; line tables keep file:line in backtraces.
+# Packed debug info, since Rust 1.88 never reuses macOS's kept object files (rust-lang/rust#161824).
 [profile.dev]
 debug = "line-tables-only"
 split-debuginfo = "packed"

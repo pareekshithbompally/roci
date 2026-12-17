@@ -1,8 +1,7 @@
 import Foundation
 import Synchronization
 
-/// `BackendClient` in memory, for tests, previews and the app's `--mock` mode. Changes emit the events the real
-/// backend would; `state` can be read and changed directly; `send(_:)` emits any event.
+/// `BackendClient` in memory, for tests, previews and the app's `--mock` mode.
 public final class MockClient: BackendClient {
     private let store: Mutex<MockState>
     private let subscribers = Mutex<[UUID: AsyncStream<AppEvent>.Continuation]>([:])
@@ -46,8 +45,7 @@ public final class MockClient: BackendClient {
 
     private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
 
-    /// The demo's reply, in the uneven chunks a model streams (about 220 characters a second with `demoChunkGap`, near what
-    /// Claude's desktop app was measured streaming at).
+    /// The demo's reply, in the uneven chunks a model streams.
     static let demoReply: [String] = {
         let answer = """
             Here's where the launch stands, pulled from this week's standup and the design review.
@@ -702,10 +700,7 @@ public final class MockClient: BackendClient {
 
     // MARK: Transcription
 
-    /// A scripted dictation, in the real backend's order: `starting` (then the answer, held while
-    /// `dictationHoldsStart`), `recording`, the script's band frames on `dictationLevels()`, its words; Stop and Cancel
-    /// name it and end it. Knobs: `permissions`, `dictationStaysStarting`, `dictationLosesLive`, `dictationFails`,
-    /// `dictationWaitsInTranscribing`.
+    /// A scripted dictation, in the real backend's order.
     public func startDictation() async throws -> DictationStart {
         try enter()
         // The permission is checked before anything is claimed, as the backend does.

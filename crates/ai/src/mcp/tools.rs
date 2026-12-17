@@ -1,9 +1,4 @@
-//! Connected MCP servers' tools as the agent's tools: deferred (docs/adr/0014), each call behind the approval gate
-//! ("Run tools without asking", per-server "Always allow", else the user is asked) and cancellable. Listing never
-//! fails: a failure leaves the built-in tools only.
-//!
-//! A call is cancelled when the run is dropped (the chat stopped: the approval prompt and the call are dropped with it),
-//! or through [`McpClient::cancel_tool_call`] with the token the call registered.
+//! Connected MCP servers' tools as the agent's deferred tools (docs/adr/0014), each call behind the approval gate.
 
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
@@ -247,8 +242,7 @@ pub fn estimate_mcp_tool_tokens(tool: &McpToolInfo) -> usize {
     )
 }
 
-/// Connected MCP tools minus those switched off (`disabled_keys`, by [`make_mcp_tool_key`]) and those only a screen may
-/// call; `reserved_names` (the built-in tools) win any name clash.
+/// Connected MCP tools minus those switched off and those only a screen may call; `reserved_names` win any name clash.
 pub async fn load_mcp_tools(
     client: &McpClient,
     reserved_names: &BTreeSet<String>,

@@ -1,5 +1,4 @@
-/// Apple's on-device speech recognition (SpeechAnalyzer), implemented by the Mac app. Throws
-/// `SpeechRecognizerError`.
+/// Apple's on-device speech recognition (SpeechAnalyzer), implemented by the Mac app.
 public protocol SpeechRecognizer: AnyObject, Sendable {
     func status(language: String) async throws -> AppleSpeechStatus
     func requestAccess() async throws -> Bool

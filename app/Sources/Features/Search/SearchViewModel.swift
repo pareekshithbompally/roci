@@ -3,10 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// The ⌘K palette (the old app's command palette): before anything is typed, recent meetings and chats, actions and
-/// destinations; once typed, the commands and the people and projects whose names match, then the meetings,
-/// chats and dictations that do, newest
-/// first and paged as the list scrolls.
+/// The ⌘K palette: before anything is typed, recent meetings and chats, actions and destinations.
 @Observable @MainActor
 public final class SearchViewModel {
     public typealias Group = ResultGroup<PaletteItem>

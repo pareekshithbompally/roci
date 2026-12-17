@@ -1,7 +1,4 @@
-//! How meetings, chats, documents and dictations are split into search pieces: sentence pieces with overlap for long text, a
-//! meeting's title and summary as one piece and its notes and to-dos as another, a chat's turns (a long answer split like a
-//! transcript), a document page by page and section by section at its headings (each piece headed by where it sits and
-//! kept with its page), and a dictation like long text.
+//! How meetings, chats, documents and dictations are split into search pieces.
 
 use super::index::{ChatLine, ChunkData, MeetingText};
 use crate::store::schema::PICTURE_PIECE;
@@ -85,8 +82,7 @@ fn take_tail(s: &str, n: usize) -> String {
     s.chars().skip(len.saturating_sub(n)).collect()
 }
 
-/// Long text as pieces of at most [`MAX_PIECE_CHARS`] cut at sentence ends (then clauses, then spaces); each piece
-/// repeats [`OVERLAP_CHARS`] of the one before. Short text is one piece; empty text none.
+/// Long text as pieces of at most [`MAX_PIECE_CHARS`] cut at sentence ends.
 pub fn split_long(text: &str) -> Vec<Span> {
     let text = text.trim();
     if text.is_empty() {
@@ -149,8 +145,7 @@ fn make_piece(index: usize, text: String, kind: &str, span: Option<&Span>) -> Ch
     }
 }
 
-/// A stretch of a page under one heading (the heading line and the text up to the next), where it starts on the page in
-/// characters, and the headings it sits under, outermost first, each with its level.
+/// A stretch of a page under one heading, where it starts on the page in characters.
 struct Section<'a> {
     text: &'a str,
     start: usize,
@@ -165,8 +160,7 @@ fn read_heading(line: &str) -> Option<(usize, String)> {
     ((1..=6).contains(&level) && !title.is_empty()).then(|| (level, title.to_owned()))
 }
 
-/// A page cut before each Markdown heading that follows text; a heading with nothing under it stays with the next
-/// section, and a page without headings is one section.
+/// A page cut before each Markdown heading that follows text.
 fn split_sections(page: &str) -> Vec<Section<'_>> {
     let mut sections = Vec::new();
     let mut open: Vec<(usize, String)> = Vec::new();
@@ -193,8 +187,7 @@ fn split_sections(page: &str) -> Vec<Section<'_>> {
     sections
 }
 
-/// A piece's first line, naming where it is: the document (its `#` title, else its file's name) and the headings it sits
-/// under ("Travel policy › Hotels"), so a passage that says "it" still says what of.
+/// A piece's first line, naming where it is: the document and the headings it sits under.
 fn make_header(name: &str, headings: &[(usize, String)]) -> String {
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     let titled = headings.first().is_some_and(|(level, _)| *level == 1);
@@ -203,9 +196,7 @@ fn make_header(name: &str, headings: &[(usize, String)]) -> String {
     parts.join(" › ")
 }
 
-/// A document's pieces: each page cut at its headings, each section split like long text, every piece headed by where
-/// it sits and kept with its page (from 1) and its place on it. A file without pages (text, Markdown) is one page; pages
-/// with no text add nothing.
+/// A document's pieces: each page cut at its headings and split like long text, headed by where it sits.
 pub fn split_document(name: &str, pages: &[String], kind: &str) -> Vec<ChunkData> {
     let mut pieces = Vec::new();
     for (number, page) in (1..).zip(pages) {

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A failure shown where it happened, under the page header or the section it belongs to, the way System Settings
-/// does: one red line with its symbol, no overlay (docs/design-system.md §7).
+/// A failure shown where it happened, under the page header or the section it belongs to, the way System Settings does.
 public struct FailureNote: View {
     private let text: String
     private let action: (title: String, run: () -> Void)?

@@ -438,8 +438,7 @@ pub fn save_meeting(conn: &Connection, input: &MeetingUpsertInput) -> Result<()>
     Ok(())
 }
 
-/// Deletes a meeting and everything it owns in one transaction; its files are queued, removed by
-/// `library::assets::drain_files`.
+/// Deletes a meeting and everything it owns in one transaction.
 pub fn delete_meeting(conn: &Connection, id: &MeetingId) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     delete_meeting_rows(&tx, id)?;
@@ -447,8 +446,7 @@ pub fn delete_meeting(conn: &Connection, id: &MeetingId) -> Result<()> {
     Ok(())
 }
 
-/// A meeting and everything it owns, inside the caller's transaction; its files are queued for
-/// `library::assets::drain_files`.
+/// A meeting and everything it owns, inside the caller's transaction.
 pub(crate) fn delete_meeting_rows(tx: &Connection, id: &MeetingId) -> Result<()> {
     // CASCADE removes the meeting's transcripts, summaries, notes, todos, reminders and assets; a trigger its search pieces.
     tx.execute("DELETE FROM meetings WHERE id = ?1", [id])?;
@@ -457,8 +455,7 @@ pub(crate) fn delete_meeting_rows(tx: &Connection, id: &MeetingId) -> Result<()>
     Ok(())
 }
 
-/// Creates the meeting (and its recording row, and its transcript when it comes with one) in one write. False, changing
-/// nothing, when a meeting with this id already exists: an import that raced another is a no-op, not an error.
+/// Creates the meeting (and its recording row, and its transcript when it comes with one) in one write.
 pub fn create_meeting(conn: &Connection, input: &MeetingCreateInput) -> Result<bool> {
     let created_at = input.created_at.unwrap_or_else(now_ms);
     let tx = conn.unchecked_transaction()?;
@@ -540,8 +537,7 @@ pub fn list_meetings_with_status(conn: &Connection, status: &str) -> Result<Vec<
     Ok(ids)
 }
 
-/// Meeting list rows (no transcript or summary) for a query tail (`WHERE` / `ORDER BY` / `LIMIT` over `meetings m`); a row that
-/// can't be read fails the read rather than vanishing from the list.
+/// Meeting list rows for a query tail; a row that can't be read fails the read rather than vanishing from the list.
 pub(crate) fn select_meeting_rows(
     conn: &Connection,
     tail: &str,

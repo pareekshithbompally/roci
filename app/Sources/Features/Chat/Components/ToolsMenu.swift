@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The + menu's Tools submenu: Web Search, Roci's own tools as one group (always ready, or loaded when needed), then the
-/// connected apps.
+/// The + menu's Tools submenu: Web Search, Roci's own tools as one group, then the connected apps.
 struct ToolsMenu: View {
     let composer: ComposerViewModel
     let openSettings: (SettingsPane) -> Void

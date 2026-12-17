@@ -1,13 +1,4 @@
-# Questions for `roci eval` over meetings.toml. Each question is one chat; `turns` are asked in order in that chat.
-# kind: none (no lookup needed), single (one meeting), multi (several meetings).
-# must: facts the turn's answer must state; "a|b" accepts either spelling. Matched case-insensitively.
-# must_call: tools the turn must call (a chart needs show; a new to-do needs suggest_todo); each counts as a fact.
-# max_calls: the turn's allowance, by one rule (it feeds "excess" only; total calls is the headline number):
-#   no lookup needed: 0
-#   one meeting: 2 (one find, whose snippet may already answer, then at most one read)
-#   several meetings: 1 find + 1 read per meeting that holds a needed fact (meetings.toml says which)
-#   follow-up whose answer is already in the chat: 0
-#   follow-up that needs a meeting the chat hasn't read: 2
+# Questions for `roci eval` over meetings.toml.
 
 [[question]]
 id = "none-decline"

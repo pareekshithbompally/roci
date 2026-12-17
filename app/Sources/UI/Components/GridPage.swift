@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Every grid screen (Gallery; design-system §7): `ListPage`'s phases, its groups in the wide column; its chrome is its
-/// surface's (`pageSurface`).
+/// Every grid screen: `ListPage`'s phases, its groups in the wide column; its chrome is its surface's.
 public struct GridPage<Content: View>: View {
     private let phase: ListPhase
     private let empty: ListNote

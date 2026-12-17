@@ -1,6 +1,4 @@
-//! A chat's history within the model's context: estimated before each model call, and past a share of the window the
-//! earlier turns' thinking and tool calls are pruned, then the oldest whole turns left out; the turn in flight is never
-//! touched. One rule for every model.
+//! A chat's history within the model's context: estimated before each model call.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -14,9 +12,7 @@ use crate::{Error, Result};
 pub const CHARS_PER_TOKEN: usize = 3;
 /// The share of the window the messages may take; the rest is the reply's room.
 pub const PRUNE_ABOVE: f64 = 0.7;
-/// Once past `PRUNE_ABOVE`, the share a cut brings the messages down to, so the cut holds while the reply grows: the
-/// history stays the same between cuts, as the prompt cache and a thinking model's blocks (bound to everything before
-/// them) need.
+/// Once past `PRUNE_ABOVE`, the share a cut brings the messages down to.
 pub const PRUNE_TO: f64 = 0.5;
 /// When pruning, the tool calls of this many last messages of the earlier history stay.
 pub const KEEP_TOOL_CALLS_IN_LAST: usize = 3;
@@ -53,9 +49,7 @@ fn estimate_message_tokens(messages: &[Arc<Message>]) -> usize {
     estimate_tokens(&value.to_string())
 }
 
-/// Tokens the messages may take: `PRUNE_ABOVE` of the window (the rest is the reply's room), less what every request
-/// carries (instructions, tools); none when the window is unknown, or when that fixed part alone fills it (nothing to
-/// trim then).
+/// Tokens the messages may take: `PRUNE_ABOVE` of the window, less what every request carries.
 pub fn compute_message_room(context_tokens: Option<u64>, fixed_tokens: usize) -> Option<usize> {
     let context = context_tokens.filter(|t| *t > 0)?;
     // A token count fits f64 exactly far past any context window.
@@ -100,8 +94,7 @@ fn call_ids(message: &Message) -> Vec<String> {
     }
 }
 
-/// The history without its thinking, and without the tool calls and results before its last `KEEP_TOOL_CALLS_IN_LAST`
-/// messages (those of a call kept there stay); messages left empty go.
+/// The history without its thinking.
 pub fn prune_messages(history: &[Arc<Message>]) -> Vec<Arc<Message>> {
     let keep_from = history.len().saturating_sub(KEEP_TOOL_CALLS_IN_LAST);
     let kept: HashSet<String> = history[keep_from..].iter().flat_map(|m| call_ids(m)).collect();
@@ -155,8 +148,7 @@ pub fn prune_messages(history: &[Arc<Message>]) -> Vec<Arc<Message>> {
         .collect()
 }
 
-/// Where the history's kept turns start: the oldest whole turns (each starts at a question) left out until the rest fits
-/// `room`; all of them if need be.
+/// Where the history's kept turns start: the oldest whole turns are left out until the rest fits `room`.
 fn find_kept_start(history: &[Arc<Message>], room: usize) -> usize {
     let mut start = 0;
     while start < history.len() && estimate_message_tokens(&history[start..]) > room {
@@ -170,18 +162,14 @@ fn find_kept_start(history: &[Arc<Message>], room: usize) -> usize {
     start
 }
 
-/// A call's messages cut to fit, and where the earlier turns' kept part starts, so the next call of the reply can make
-/// the same cut.
+/// A call's messages cut to fit, and where the earlier turns' kept part starts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fitted {
     pub messages: Vec<Arc<Message>>,
     pub kept_from: usize,
 }
 
-/// The call's messages within `room`: none (as they are) while they fit and nothing was cut yet; else the earlier turns
-/// pruned, then cut to whole turns: at `held` (the reply's earlier cut) while that still fits, so the history stays the
-/// same, else afresh down to `PRUNE_TO` of the window. The turn in flight (its question, thinking and tool results) stays
-/// whole; when it alone doesn't fit, the reply says so.
+/// The call's messages within `room`: none while they fit and nothing was cut yet.
 pub fn fit_messages(messages: &[Arc<Message>], room: Option<usize>, held: Option<usize>) -> Result<Option<Fitted>> {
     let Some(room) = room else { return Ok(None) };
     if held.is_none() && estimate_message_tokens(messages) <= room {
@@ -346,8 +334,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// A cut goes to `PRUNE_TO` and holds while the reply's turn grows, so each call's history extends the one before;
-    /// only when the held cut no longer fits does it cut again.
+    /// A cut goes to `PRUNE_TO` and holds while the reply's turn grows, so each call's history extends the one before.
     #[test]
     fn a_cut_holds_while_the_reply_grows() {
         let mut messages = Vec::new();

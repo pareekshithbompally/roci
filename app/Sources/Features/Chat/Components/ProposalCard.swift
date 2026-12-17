@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A change a tool proposed: asked over the composer, then in its reply with what was chosen. The person edits it, saves
-/// it or says not now; nothing is saved without them.
+/// A change a tool proposed: asked over the composer, then in its reply with what was chosen.
 struct ProposalCard: View {
     /// As it now is, its answer taken in.
     private let proposal: Proposal

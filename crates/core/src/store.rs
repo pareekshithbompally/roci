@@ -47,8 +47,7 @@ impl std::fmt::Debug for Store {
 }
 
 impl Store {
-    /// Opens the database at `paths.database` (creating it and its folder if needed), brings its schema to this build's
-    /// version and announces `Event::StoreOpened`. An existing database opens with its data unchanged.
+    /// Opens the database at `paths.database`, creating it or upgrading its schema, and announces `Event::StoreOpened`.
     pub async fn open_store(paths: Paths, events: Events, secrets: Secrets) -> Result<Store> {
         let paths = Arc::new(paths);
         let secrets = Arc::new(secrets);

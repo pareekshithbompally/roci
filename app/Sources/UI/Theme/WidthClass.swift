@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// How much room a view has, from its own width, as iOS's size classes say it: `compact` (the side pane, a narrow
-/// window, a phone) lays out as on a phone, `regular` as on the Mac. Margins and text scale follow it.
+/// How much room a view has, from its own width, as iOS's size classes say it.
 public enum WidthClass: Sendable {
     case compact, regular
 
@@ -22,8 +21,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Measures this view's width: what it holds reads the width class and its text scale; `widthClass`, when given,
-    /// tells the view itself.
+    /// Measures this view's width: what it holds reads the width class and its text scale.
     public func measuresWidthClass(_ widthClass: Binding<WidthClass>? = nil) -> some View {
         modifier(WidthClassReader(reported: widthClass))
     }

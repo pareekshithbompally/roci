@@ -1,11 +1,4 @@
-//! Settings: the key-value settings and the AI provider rows.
-//!
-//! Every key is a `SettingKey` (`keys`), read leniently into a typed value per area (`general`, `default_models`,
-//! `notification_prefs`, `integrations`, `engine`, `personalization`) and changed by one typed change per area, which
-//! the patch engine (`patch`) writes field by field.
-//!
-//! The submodules' functions take a connection. The ones here take the store: a change is announced
-//! (`SettingChanged` per key changed), and a provider's key is sealed and opened with the store's secrets.
+//! Settings: the key-value settings, changed by one typed change per area, and the AI provider rows.
 
 pub mod default_models;
 pub mod engine;
@@ -38,8 +31,7 @@ pub async fn read_settings(store: &Store) -> Result<SettingValues> {
     store.read_blocking(read_setting_values).await
 }
 
-/// Writes the patches `build` makes from the settings saved now, in one transaction (nothing else writes between the
-/// read and the write), then announces each key that changed.
+/// Writes the patches `build` makes from the settings saved now, in one transaction.
 pub async fn update_settings(
     store: &Store,
     build: impl FnOnce(&SettingValues) -> Result<Vec<Patch>> + Send + 'static,
@@ -116,8 +108,7 @@ pub async fn update_provider(store: &Store, change: ProviderChange) -> Result<()
     Ok(())
 }
 
-/// Changes a provider's row by `edit` in one transaction (the backend's own writes: a Test's outcome, a server's
-/// synced models); announces it when anything was written. Returns whether it was.
+/// Changes a provider's row by `edit` in one transaction; announces it when anything was written.
 pub async fn edit_provider(
     store: &Store,
     provider: String,
@@ -566,8 +557,7 @@ mod tests {
         assert!(events.try_recv().is_err());
     }
 
-    /// Values as the old app saved them: scalars as text, `null` beside absent, text that isn't JSON, `soundsLike`,
-    /// nested personalization, partial objects.
+    /// Values as the old app saved them: scalars as text, `null` beside absent, and text that isn't JSON.
     // T8: settings the old app saved don't load, or lose fields on the way back.
     #[tokio::test]
     async fn old_data_loads_through_every_typed_reader_with_nothing_lost() {

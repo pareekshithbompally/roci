@@ -1,8 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// A menu or segmented control in a settings row: no label of its own, its natural width, neutral (copper is kept
-    /// for primary actions and focus; docs/design-system.md §1).
+    /// A menu or segmented control in a settings row: no label of its own, its natural width, neutral.
     public func settingsMenu() -> some View {
         labelsHidden().fixedSize().tint(Palette.primaryText)
     }

@@ -1,5 +1,4 @@
-//! A meeting's transcript and summary: saving each moves the meeting on (`transcribed`, `ready`); a summary also brings
-//! its title, categories, action items and knowledge.
+//! A meeting's transcript and summary: saving each moves the meeting on.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -19,8 +18,7 @@ pub struct ActionItemInput {
     pub due_date: Option<String>,
 }
 
-/// A summary's sections as `summaries.data` keeps them (the old app's camelCase, docs/adr/0015); the overview has its
-/// own column. `A` is an action item as its writer or reader has it.
+/// A summary's sections as `summaries.data` keeps them; the overview has its own column.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SummarySections<A> {
@@ -168,8 +166,7 @@ pub struct SummarySaveInput {
     pub knowledge: Option<MeetingKnowledge>,
 }
 
-/// What saving a summary did to the meeting's to-dos, so the apps mirror exactly that (Reminders): the old AI to-dos it
-/// replaced, and the new ones it added.
+/// What saving a summary did to the meeting's to-dos.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SummarySaved {

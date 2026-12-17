@@ -1,5 +1,4 @@
-//! What the apps hear without asking: every core event, plus the API's own (a write a chat tool proposes, the calendar
-//! changing), on one stream. A subscriber that falls behind is told how much it missed instead of losing it silently.
+//! What the apps hear without asking: every core event, plus the API's own, on one stream.
 
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -20,8 +19,7 @@ pub enum ApiEvent {
     Lagged { missed: u64 },
     /// The calendar's events changed (the Mac app reported it): read them again.
     CalendarChanged,
-    /// A meeting reminder's Record or Join & record was pressed: the app records this event (and opens its call link
-    /// first when `join`).
+    /// A meeting reminder's Record or Join & record was pressed: the app records this event.
     MeetingRecordRequested {
         event: Box<roci_core::integrations::calendar::CalendarEvent>,
         join: bool,

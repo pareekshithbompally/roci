@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// How a file is marked by its type (`FileTypeIcon`, legacy `fileTypes.config.ts`): the word on its band and the band's
-/// colour by extension, and the icon's drawing values.
+/// How a file is marked by its type: the word on its band, the band's colour and the icon's drawing values.
 public enum FileType {
     public enum Tone: Sendable {
         case pdf, markdown, text, csv, json

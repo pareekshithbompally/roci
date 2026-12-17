@@ -1,7 +1,6 @@
 import Foundation
 
-/// What Roci includes or depends on, with each project's licence, and the trademarks it names: one data file
-/// (`Resources/Acknowledgements.json`), with the licence texts beside it in `Resources/Licences`.
+/// What Roci includes or depends on, with each project's licence, and the trademarks it names: one data file.
 public struct Acknowledgements: Decodable, Sendable {
     public struct Group: Decodable, Sendable, Hashable, Identifiable {
         public let title: String

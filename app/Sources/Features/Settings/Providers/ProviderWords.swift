@@ -2,8 +2,7 @@ import Client
 import Foundation
 import UI
 
-/// The words and colours of Settings › Providers: Rust sends statuses and failures as facts; these are their
-/// sentences (docs/adr/0007).
+/// The words and colours of Settings › Providers: Rust sends statuses and failures as facts; these are their sentences.
 enum ProviderWords {
     static func status(_ provider: ProviderSetting) -> String {
         switch provider.status {
@@ -18,8 +17,7 @@ enum ProviderWords {
         }
     }
 
-    /// Off and unsaved rows grey; ready ones green; a saved, active server that isn't running, or a provider that
-    /// can't connect, asks for attention.
+    /// Off and unsaved rows grey; ready ones green.
     static func tone(_ provider: ProviderSetting) -> StatusBadge.Tone {
         switch provider.status {
         case .on: .success

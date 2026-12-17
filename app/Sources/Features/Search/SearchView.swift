@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The ⌘K palette: a floating panel with its field on top, the rows in their groups, and the keys at its foot. ↑ and ↓
-/// move, Return opens, Esc closes (docs/design-system.md §7).
+/// The ⌘K palette: a floating panel with its field on top, the rows in their groups.
 public struct SearchView: View {
     @Bindable private var model: SearchViewModel
     private let onChoose: (PaletteItem) -> Void

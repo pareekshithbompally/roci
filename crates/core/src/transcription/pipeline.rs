@@ -1,5 +1,4 @@
-//! The one transcription pipeline: audio → 16 kHz mono → speech spans → parts → the engine per part → one result timed
-//! on the recording's clock. Only speech reaches the model, so silence can't become invented text.
+//! The one transcription pipeline.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -108,8 +107,7 @@ impl CancelToken {
     }
 }
 
-/// What silence means: an error for a whole recording (nothing to summarize), nothing at all for a live chunk (a pause
-/// in the meeting).
+/// What silence means: an error for a whole recording, nothing at all for a live chunk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Silence {
     Error,
@@ -126,8 +124,7 @@ pub struct TranscribeOptions<'a> {
     pub on_progress: Option<&'a (dyn Fn(TranscriptionProgress) + Send + Sync)>,
 }
 
-/// A run's result, and the audio sent to the engine in seconds (all of it, or the parts before a failure or cancel;
-/// skipped silence isn't sent).
+/// A run's result, and the audio sent to the engine in seconds.
 #[derive(Debug)]
 pub struct Transcribed {
     pub result: Result<TranscriptResult>,
@@ -211,8 +208,7 @@ fn split_into_chunks<'a>(spans: &[SpeechSpan], samples: &'a [f32], rule: PartRul
     chunks
 }
 
-/// Only speech reaches the model; a detector failure sends all the audio. A whole chunk goes as it is when it holds any
-/// speech, and not at all when it holds none.
+/// Only speech reaches the model; a detector failure sends all the audio.
 async fn find_speech_chunks<'a, R: SpeechRunner>(
     runner: &R,
     samples: &'a [f32],
@@ -246,8 +242,7 @@ async fn find_speech_chunks<'a, R: SpeechRunner>(
     }
 }
 
-/// Sends the parts in order and joins them into one result. What was sent is counted however the run ends, so a part
-/// that failed or a cancel never hides the parts already sent.
+/// Sends the parts in order and joins them into one result.
 async fn transcribe_chunks<R: SpeechRunner>(
     runner: &R,
     chunks: &[Chunk<'_>],
@@ -376,8 +371,7 @@ async fn finish_run<R: SpeechRunner>(
     Ok(result)
 }
 
-/// The one way an audio file becomes text: checks its size, transcribes it and records usage against `session_id` (a
-/// meeting or dictation). `kind` names the audio's type for an error.
+/// The one way an audio file becomes text: checks its size, transcribes it and records usage against `session_id`.
 pub async fn run_transcription<R: SpeechRunner>(
     runner: &R,
     store: &Store,

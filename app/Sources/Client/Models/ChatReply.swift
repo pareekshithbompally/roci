@@ -1,6 +1,4 @@
-/// A reply being streamed, under the ids its question and reply keep from the first event to the saved chat. Iterate
-/// `events` to read it; `stop()` stops it and the stream still ends with `stopped`. Ending the iteration early also
-/// stops it.
+/// A reply being streamed, under the ids its question and reply keep from the first event to the saved chat.
 public struct ChatReply: Sendable {
     public let sessionId: String
     public let questionId: String

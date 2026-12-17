@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A meeting or file a message is about: its thumbnail or symbol, its name, what it is going through (its progress in the
-/// symbol's place, its words beside the name), and a ✕ when it can be removed.
+/// A meeting or file a message is about: its thumbnail or symbol, its name, what it is going through.
 public struct ContextChip: View {
     /// What the chip's item is going through, in words beside its name.
     public enum Status: Sendable, Equatable {

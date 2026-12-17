@@ -48,8 +48,7 @@ public struct ExpandableText: View {
     }
 }
 
-/// The shown text, the whole text (only measured) and the toggle under it, which has no height while nothing is hidden:
-/// settled in one pass, so the toggle never arrives after the text.
+/// The shown text, the whole text and the toggle under it.
 private struct FoldLayout: SwiftUI.Layout {
     let isExpanded: Bool
     let spacing: CGFloat

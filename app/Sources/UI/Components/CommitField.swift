@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A settings text field that saves what was typed: on Return, when focus leaves it, and when its page closes, as the
-/// old app saved as you typed (docs/design-system.md §5). It shows the saved value until edited; `commit` gets the new
-/// text only when it differs. `lines` > 1 makes it a multi-line field, at least that tall, that grows as it is typed.
+/// A settings text field that saves what was typed: on Return, when focus leaves it, and when its page closes.
 public struct CommitField: View {
     /// `bordered`: a box of its own (a key, an address). `plain`: written on the row itself (a name, instructions).
     public enum Style { case bordered, plain }

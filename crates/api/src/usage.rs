@@ -1,8 +1,4 @@
-//! Settings › Analytics: the usage report. A period (this week, this month, all time) stepped back by `offset`, every
-//! bucket in it (days still to come too, empty ones as zeros), the lead measure (cost, else requests), its average over
-//! the buckets that have started and its change from the period before, the five largest models or use cases with the
-//! rest as Other, the busiest bucket, and tokens with their cached share. Days are local, in this Mac's time zone, as
-//! the stored usage is bucketed.
+//! Settings › Analytics: the usage report.
 
 use std::collections::HashMap;
 
@@ -102,8 +98,7 @@ pub struct UsageReport {
     pub buckets: Vec<UsageReportBucket>,
     /// Every model or use case in the period, largest first by the lead measure.
     pub parts: Vec<UsagePart>,
-    /// The lead measure: its total, its average over the started buckets, and the change from the period before
-    /// (a fraction; None for all time or when the period before had none).
+    /// The lead measure: its total, its average over the started buckets, and the change from the period before.
     pub total: f64,
     pub average: f64,
     pub change: Option<f64>,
@@ -135,8 +130,7 @@ struct Window {
     starts: Vec<Date>,
 }
 
-/// The window `period` stepped back by `offset` covers on `today`, with every bucket in it. All time starts at
-/// `first` (the first record's day), or today when there is none.
+/// The window `period` stepped back by `offset` covers on `today`, with every bucket in it.
 fn make_window(period: UsagePeriod, offset: u32, today: Date, first_weekday: Weekday, first: Option<Date>) -> Window {
     let offset = i64::from(offset);
     let days = |start: Date, count: i64| -> Vec<Date> {
@@ -186,8 +180,7 @@ fn make_window(period: UsagePeriod, offset: u32, today: Date, first_weekday: Wee
     }
 }
 
-/// Where the period before stops for a fair comparison: as many days in as the current period has begun (all of it once
-/// the current period is over), so a Tuesday is compared with last Monday and Tuesday, not the whole week before.
+/// Where the period before stops for a fair comparison: as many days in as the current period has begun.
 fn read_comparable_end(current: &Window, earlier: &Window, today: Date) -> Date {
     let begun = current.starts.iter().filter(|start| **start <= today).count();
     if begun >= current.starts.len() {
@@ -514,8 +507,7 @@ pub struct PriceRow {
     pub editable: bool,
 }
 
-/// Every model with a price question: the ones used (most used first), then the ones on active providers with the
-/// user's price or none.
+/// Every model with a price question: the ones used, then the ones on active providers with the user's price or none.
 fn list_price_rows(used: &[(String, String)], providers: &[ModelProvider], catalog: &Catalog) -> Vec<PriceRow> {
     let saved = providers
         .iter()
@@ -568,8 +560,7 @@ struct PeriodRead {
     never_used: bool,
 }
 
-/// What a part page shows: the part's own bars and lead figure, what it pairs with (a model's use cases, or a use
-/// case's models), and its facts.
+/// What a part page shows: the part's own bars and lead figure, what it pairs with, and its facts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UsagePartPage {
     pub measure: UsageMeasure,
@@ -685,8 +676,7 @@ impl Backend {
         Ok(make_part_page(&read, split, &key, &providers, price))
     }
 
-    /// Settings › Analytics: `period` stepped back `offset` times, split by model or use case. `first_weekday` is the
-    /// user's (1 is Sunday … 7 is Saturday).
+    /// Settings › Analytics: `period` stepped back `offset` times, split by model or use case.
     pub async fn get_usage_report(
         &self,
         period: UsagePeriod,
@@ -726,8 +716,7 @@ mod tests {
     use jiff::civil::date;
     use roci_core::models::usage::{CategoryBreakdown, UsageBucket};
 
-    // T1: windows: a week starts on the user's first weekday and steps back by weeks; a month has every day; all time
-    // is a month per month since the first record. Each bucket's key matches the stored usage's.
+    // T1: windows: a week starts on the user's first weekday and steps back by weeks; a month has every day.
     #[test]
     fn windows_cover_their_period() {
         let thursday = date(2026, 12, 10);
@@ -802,9 +791,7 @@ mod tests {
         }
     }
 
-    // T2: the report leads with cost when anything was priced (else requests), averages over the days that have begun,
-    // names the five largest parts and adds the rest up as Other in each bucket, compares with the period before, and
-    // picks the busiest day.
+    // T2: the report leads with cost, names the five largest parts, and compares with the period before.
     #[test]
     fn the_report_leads_averages_ranks_and_compares() {
         let today = date(2026, 12, 9);
@@ -848,8 +835,7 @@ mod tests {
         );
     }
 
-    // T3: Prices lists the models used (most used first), then saved models with the user's price or none; a model run
-    // locally is free and can't be priced; one no longer saved can't either.
+    // T3: Prices lists the models used, then saved models with the user's price or none.
     #[test]
     fn prices_list_used_then_saved_models_with_their_source() {
         use roci_core::models::registry::{SavedModel, SavedPrice};

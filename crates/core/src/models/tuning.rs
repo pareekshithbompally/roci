@@ -1,6 +1,4 @@
-//! Settings › Personalization › Model Tuning: an on-device chat model's options in llama-server's names, the maker's
-//! and Roci's defaults beneath the user's, the simple presets (Style, Avoid Repeating) over them, and the choices the
-//! screen offers. The resolved options are what the Mac's server loads each model with (`llama_server`).
+//! Settings › Personalization › Model Tuning.
 
 use std::collections::HashMap;
 
@@ -107,8 +105,7 @@ fn to_value(tuning: &ModelTuning) -> Value {
     serde_json::to_value(tuning).unwrap_or(Value::Null)
 }
 
-/// Every chat model's options where its maker states none: 16K of context (the app's chat with its tools needs about 5K
-/// before any history), and Llama.app's reply and thinking limits.
+/// Every chat model's options where its maker states none: 16K of context, and Llama.app's reply and thinking limits.
 pub const ROCI_DEFAULTS: ModelTuning = ModelTuning {
     ctx_size: Some(16_384),
     n_predict: Some(8_192),

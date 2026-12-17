@@ -1,5 +1,4 @@
-//! Settings › General: tool activity, model icons, the capture source, when recordings are transcribed, the recording
-//! check and how many imports run at once; and the first-run and haptics flags, read as stored. Defaults are the old app's.
+//! Settings › General: tool activity, model icons, the capture source.
 
 use serde::{Deserialize, Serialize};
 

@@ -1,8 +1,7 @@
 import Client
 import Foundation
 
-/// One message as the chat shows it. `id` is its identity on screen and never changes; `messageId` is the backend's id,
-/// known once the reply's stream opens, by which a saved message updates the turn in place.
+/// One message as the chat shows it.
 public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var id: String
     public var messageId: String?

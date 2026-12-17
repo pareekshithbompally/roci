@@ -1,5 +1,4 @@
-//! The in-app search by words over meetings, chats, dictations and Knowledge files (⌘K, the Dictations and Knowledge lists): one hit per source, newest
-//! first, paged by an opaque cursor, each with its matched words as byte ranges; no embeddings. Not macOS Spotlight.
+//! The in-app search by words over meetings, chats, dictations and Knowledge files.
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -130,8 +129,7 @@ const KIND_SEPARATOR: char = ':';
 /// Why a search cursor is refused.
 const BAD_CURSOR: &str = "The search cursor isn't one this search gave";
 
-/// The next page of sources matching every word of `params.query` (the last as a prefix, for search-as-you-type), newest
-/// first; equal times ordered by kind, then id. Nothing for a query with no words.
+/// The next page of sources matching every word of `params.query`, newest first; equal times ordered by kind, then id.
 pub fn search_text(conn: &Connection, params: &SearchParams) -> Result<SearchPage> {
     let terms = extract_search_terms(&params.query);
     let words = build_fts_words(&terms);

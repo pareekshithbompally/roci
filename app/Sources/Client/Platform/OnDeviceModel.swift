@@ -6,7 +6,6 @@ public protocol OnDeviceModel: AnyObject, Sendable {
     /// One answer; `schema` (JSON Schema text) asks for guided JSON output. Throws `OnDeviceModelError`.
     func generate(requestId: UInt64, instructions: String, prompt: String, schema: String?) async throws -> String
     /// Streams the reply to `onPiece` until done; `onPiece` returns false when the reader stopped listening.
-    /// Throws `OnDeviceModelError`.
     func stream(
         requestId: UInt64, instructions: String, turns: [OnDeviceTurn], onPiece: @escaping @Sendable (String) -> Bool
     ) async throws

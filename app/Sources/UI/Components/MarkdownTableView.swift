@@ -1,9 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A Markdown table: rows on alternating greys, cells that wrap, columns set once from the header and first row so they
-/// hold still as rows arrive. Wider than its place it scrolls sideways, the first column staying. Copies as Markdown,
-/// TSV or CSV.
+/// A Markdown table: its columns set once so they hold still as rows arrive; wider than its place, it scrolls sideways.
 struct MarkdownTableView: View {
     let header: [InlineMarkdown]
     let rows: [[InlineMarkdown]]

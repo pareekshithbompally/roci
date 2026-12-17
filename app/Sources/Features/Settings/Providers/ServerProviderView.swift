@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// An OpenAI-compatible server: its switch and address, the app it is (on a port no known app uses), its key and
-/// base URL, and the models it lists (synced on each scan; no Add or Test).
+/// An OpenAI-compatible server: its switch and address, the app it is, its key and base URL, and the models it lists.
 struct ServerProviderView: View {
     @Bindable var model: ProvidersViewModel
     let provider: String

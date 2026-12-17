@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Mac app from a clean checkout: the backend's XCFramework and bindings, llama-server, the Xcode project
-# (XcodeGen, given the identity values and the minimum macOS from the one place each is written: docs/adr/0019,
-# docs/adr/0022), then the app, signed with this Mac's Developer ID when it has one, so it shares the installed app's
-# macOS permissions and keeps them from build to build; else signed to run locally.
-#
-# Usage: scripts/build-macos.sh [--release] [--project-only]
-#   (default)       Debug app on the backend's debug build (fast to rebuild).
-#   --release       Release app on the backend's release build.
-#   --project-only  Builds the backend and generates macos/Mac.xcodeproj, without building the app (release CI
-#                   archives it itself).
-# The app lands in target/xcode/Build/Products/<Debug|Release>/.
+# Builds the Mac app into target/xcode/Build/Products: scripts/build-macos.sh [--release] [--project-only].
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

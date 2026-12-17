@@ -2,8 +2,7 @@ import Client
 import Foundation
 import FoundationModels
 
-/// Apple's on-device model through FoundationModels: availability, guided generation, streamed chat, cancel by the
-/// backend's request id. Runs off the main actor (ADR 0020).
+/// Apple's on-device model through FoundationModels, off the main actor (ADR 0020).
 final class FoundationOnDeviceModel: OnDeviceModel {
     private let requests = RunningRequests<UInt64>()
 
@@ -35,8 +34,7 @@ final class FoundationOnDeviceModel: OnDeviceModel {
         }
     }
 
-    /// Streams the reply to the last turn after the earlier ones. Each snapshot is the whole text so far, so only its
-    /// new end is sent, counted in Unicode scalars: a combining mark or emoji modifier can join the last character.
+    /// Streams the reply to the last turn after the earlier ones.
     func stream(
         requestId: UInt64, instructions: String, turns: [OnDeviceTurn], onPiece: @escaping @Sendable (String) -> Bool
     ) async throws {

@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A chat's or a meeting's own actions, the same in Recents' context menu and on a chat's page: Rename, then Delete. The
-/// shell owns both (each asks first: its title, or whether to delete).
+/// A chat's or a meeting's own actions, the same in Recents' context menu and on a chat's page: Rename, then Delete.
 public struct SessionActions: View {
     let item: SessionItem
     let onRename: (SessionItem) -> Void

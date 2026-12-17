@@ -1,6 +1,4 @@
-//! What a reply waits on besides its words: a local model loading, and a provider that isn't on this device. The load
-//! is followed and reported; silence from a provider ends the reply after `SILENCE_LIMIT`, so no reply spins forever.
-//! A model on this device isn't held to the limit: a long prompt read or a wait for the GPU is work, not silence.
+//! What a reply waits on besides its words: a local model loading, and a provider that isn't on this device.
 
 use std::time::Duration;
 
@@ -14,8 +12,7 @@ use tokio::time::{Instant, sleep_until};
 /// How long a reply waits on a silent provider before it fails (`roci_ai::Error::Silent`).
 pub(crate) const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 
-/// Which local load a reply can follow: llama-server's own load feed, the in-process engine's events, or none (a cloud
-/// or remote model has no load to show).
+/// Which local load a reply can follow: llama-server's own load feed, the in-process engine's events, or none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LoadWatch {
     None,
@@ -140,8 +137,7 @@ async fn expired(silence: &Option<SilenceLimit>) -> u64 {
     }
 }
 
-/// The silence a reply allows its provider: anything it sends restarts it, and it is paused while a tool runs (a tool
-/// has its own limits: an MCP call's timeout, its approval's).
+/// The silence a reply allows its provider: anything it sends restarts it, and it is paused while a tool runs.
 #[derive(Debug)]
 struct SilenceLimit {
     limit: Duration,

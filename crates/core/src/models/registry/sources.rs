@@ -1,5 +1,4 @@
-//! Model sources: the saved providers plus the built-in ones (Apple Intelligence while on, chat models on this device),
-//! a saved selection resolved to the provider and model to call with its key and base URL, and provider names.
+//! Model sources: the saved and built-in providers, and a saved selection resolved to the model, key and URL to call.
 
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -28,9 +27,7 @@ const APPLE_INTELLIGENCE_NAME: &str = "Apple Intelligence";
 /// Apple Intelligence exists on Apple's platforms only.
 const HAS_APPLE_INTELLIGENCE: bool = cfg!(any(target_os = "macos", target_os = "ios"));
 
-// ── The provider catalog ────────────────────────────────────────
-// Every provider the app offers, with what Settings › Providers shows and the rules each follows. Help text and labels
-// are the app's (docs/adr/0007); titles here are names, the same in every language.
+// ── Every provider the app offers and the rules each follows; names are the same in every language ──
 
 /// Where a provider runs, as Settings › Providers groups it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,8 +128,7 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "https://console.groq.com/docs/models",
         "https://console.groq.com/keys",
     ),
-    // Ollama's hosted models through its OpenAI-compatible API (docs.ollama.com/api/openai-compatibility). Ollama on
-    // this device, or on another computer, is a server (`local:…`).
+    // Ollama's hosted models through its OpenAI-compatible API (docs.ollama.com/api/openai-compatibility).
     ProviderEntry {
         logo: "ollama",
         ..cloud(
@@ -146,11 +142,9 @@ pub const PROVIDERS: &[ProviderEntry] = &[
 ];
 
 /// A catalog provider by id.
-/// This Mac's logo tile, for on-device models.
 const ON_DEVICE_LOGO: &str = "device-mac";
 
-/// A provider's logo tile key: its catalog entry's, its server app's, this Mac's; None for a server no app names (the
-/// neutral server glyph).
+/// A provider's logo tile key: its catalog entry's, its server app's, this Mac's; None for a server no app names.
 pub fn get_provider_logo(provider: &str, providers: &[ModelProvider]) -> Option<String> {
     if is_local_provider(provider) {
         let named = providers
@@ -171,8 +165,7 @@ pub fn get_provider_logo(provider: &str, providers: &[ModelProvider]) -> Option<
     )
 }
 
-/// Whether a provider's calls need an API key: not on this Mac, not a server the user runs (a key there is optional),
-/// not a catalog provider that works without one.
+/// Whether a provider's calls need an API key: not on this Mac, not a server the user runs.
 pub fn needs_api_key(provider: &str) -> bool {
     ![APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER].contains(&provider)
         && !is_local_provider(provider)
@@ -183,8 +176,7 @@ pub fn find_provider_entry(provider: &str) -> Option<&'static ProviderEntry> {
     PROVIDERS.iter().find(|entry| entry.id == provider)
 }
 
-/// Where a provider runs: the catalog's kind, a server for `local:…`, on this device for the built-in ones, else a
-/// cloud service the app doesn't list (saved by the old app).
+/// Where a provider runs: the catalog's kind, a server for `local:…`, on this device for the built-in ones.
 pub fn get_provider_kind(provider: &str) -> ProviderKind {
     if let Some(entry) = find_provider_entry(provider) {
         return entry.kind;
@@ -266,8 +258,7 @@ impl LocalServerEntry {
     }
 }
 
-// Default ports from each engine's docs. llama.cpp's llama-server port is also LocalAI's and MLX's; anything else
-// answering there shows as a generic local server.
+// Default ports from each engine's docs. llama.cpp's llama-server port is also LocalAI's and MLX's.
 /// Ollama on this device (its known port).
 pub const LOCAL_OLLAMA_PROVIDER: &str = "local:ollama";
 
@@ -320,8 +311,7 @@ pub fn find_server_app_by_id(id: &str) -> Option<&'static ServerApp> {
     SERVER_APPS.iter().find(|app| app.id == id)
 }
 
-/// A local server's app: fixed for a known port's server, else the one the user named it as (`server_app`); none for
-/// any other provider.
+/// A local server's app: fixed for a known port's server, else the one the user named it as.
 pub fn find_server_app(provider: &str, server_app: Option<&str>) -> Option<&'static ServerApp> {
     if !is_local_provider(provider) {
         return None;
@@ -352,8 +342,7 @@ pub fn needs_https(base_url: &str) -> bool {
     Url::parse(base_url).is_ok_and(|url| url.scheme() == "http" && !url.host_str().is_some_and(is_loopback))
 }
 
-/// A typed server address as a base URL (`localhost:9000` → `http://localhost:9000/v1`, `my-mac.ts.net` →
-/// `https://my-mac.ts.net/v1`: no scheme means http for this device, https for any other); None if not an address.
+/// A typed server address as a base URL; None if not an address.
 pub fn normalize_local_url(input: &str) -> Option<String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -407,8 +396,7 @@ pub fn get_server_host(base_url: &str) -> Option<String> {
     })
 }
 
-/// The Hugging Face org that made a model on this device or on a server (`hf.co/unsloth/Qwen3-8B-GGUF` → `unsloth`),
-/// for its icon; None for a cloud model or an id with no org.
+/// The Hugging Face org that made a model on this device or on a server, for its icon.
 pub fn find_model_maker(provider: &str, model_id: &str) -> Option<String> {
     if provider == ON_DEVICE_PROVIDER {
         return crate::models::catalog::find_model(model_id)
@@ -473,8 +461,7 @@ pub fn get_provider_title(provider: &str, providers: &[ModelProvider]) -> String
 /// The provider settings field that holds its base URL (`settings[]`, as the old app saved it).
 pub const BASE_URL_SETTING: &str = "base-url";
 
-/// A provider's API key and base URL: the settings rows win over the stored fields; a catalog provider's base URL is
-/// its fixed one.
+/// A provider's API key and base URL: the settings rows win over the stored fields.
 pub fn read_provider_credentials(provider: &ModelProvider) -> (String, String) {
     let value_of = |key: &str| {
         provider
@@ -526,8 +513,7 @@ impl ResolvedModel {
     }
 }
 
-/// A saved selection (`provider::model`) resolved on its own provider; None when that provider is off or no longer lists
-/// it.
+/// A saved selection resolved on its own provider; None when that provider is off or no longer lists it.
 pub fn resolve_model(key: Option<&str>, providers: &[ModelProvider]) -> Option<ResolvedModel> {
     let selected = key.and_then(parse_model_key)?;
     let provider = providers.iter().find(|p| p.active && p.provider == selected.provider)?;
@@ -606,8 +592,7 @@ fn make_apple_intelligence_provider() -> ModelProvider {
     }
 }
 
-/// A downloaded chat model as a provider's model; it reports what it can do, as a server does: tool calling from its chat
-/// template, images when it ships a vision encoder, the context window from its config.
+/// A downloaded chat model as a provider's model.
 pub fn make_on_device_chat_model(model: &ModelStatus) -> SavedModel {
     let vision = model.vision.unwrap_or(false);
     SavedModel {
@@ -645,8 +630,7 @@ fn make_on_device_chat_provider(
     })
 }
 
-/// Every model source: the saved providers, Apple Intelligence while on, chat models downloaded to this device (`local`:
-/// the curated models' state, `Models::list_models`).
+/// Every model source: the saved providers, Apple Intelligence while on, chat models downloaded to this device.
 pub fn list_model_sources(
     providers: &[ModelProvider],
     settings: &SettingValues,

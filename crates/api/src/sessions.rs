@@ -69,8 +69,7 @@ impl Backend {
         Ok(self.store().read_blocking(items::count_items).await?)
     }
 
-    /// A chat's header, without its messages. Its model, which the next reply runs on, is the one picked for it, else
-    /// that of its first reply that didn't fail; None: not answered yet, so the chat model setting.
+    /// A chat's header, without its messages.
     pub async fn get_chat(&self, id: String) -> ApiResult<ChatThread> {
         let id = SessionId(id);
         Ok(self
@@ -86,8 +85,7 @@ impl Backend {
             .await?)
     }
 
-    /// Picks the model chat `id` goes on with: any its provider offers. What a chat holds was written for its provider,
-    /// so another provider's needs a new chat.
+    /// Picks the model chat `id` goes on with: any its provider offers.
     pub async fn set_chat_model(&self, id: String, model: String) -> ApiResult<()> {
         let _writing = self.inner.chat_writes.lock().await;
         let Some(now) = self.get_chat(id.clone()).await?.model else {

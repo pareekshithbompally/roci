@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Builds llama-server (crates/core/vendor/llama.cpp, on transcribe.cpp's ggml) into target/llama-server-bin: the helper the
-# Mac app bundles and core::models runs for on-device chat, search and read aloud (docs/adr/0001, 0010). Rebuilt only when
-# the engine sources change.
+# Builds llama-server into target/llama-server-bin, only when the engine sources change (docs/adr/0001, 0010).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

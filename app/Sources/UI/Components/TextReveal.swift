@@ -1,7 +1,6 @@
 import Foundation
 
-/// The sweep of a reply's newest lines (`Motion.Reveal`): when each of their characters shows, for `RevealFade`. The
-/// caller keeps the beat and the text.
+/// The sweep of a reply's newest lines (`Motion.Reveal`): when each of their characters shows, for `RevealFade`.
 public struct TextReveal: Sendable {
     /// Each released line's length and when its sweep starts, while its words still come in.
     private var released: [(count: Int, at: Date)] = []

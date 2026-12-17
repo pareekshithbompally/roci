@@ -1,6 +1,4 @@
-//! Settings › Notifications (`notifications`): a switch per kind of notification, every one on until turned off, and
-//! how long before a calendar meeting its reminder shows. Which kinds a device offers depends on what it can do: the
-//! api crate judges that from its capabilities.
+//! Settings › Notifications: a switch per kind of notification, every one on until turned off.
 
 use serde::{Deserialize, Serialize};
 

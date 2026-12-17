@@ -1,7 +1,6 @@
 import XCTest
 
-/// The sidebar on MockClient (`--mock`): the mark and Search fixed above the scrolling list, Settings fixed below;
-/// in Settings, Back to App takes Search's place and Esc leaves.
+/// The sidebar on MockClient: the mark and Search fixed above the scrolling list, Settings fixed below.
 final class SidebarUITests: XCTestCase {
     @MainActor func testFixedPartsAndSettings() throws {
         let app = XCUIApplication()

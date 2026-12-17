@@ -8,8 +8,7 @@ public enum Recovery: Sendable, Hashable {
     case allowKeychain
 }
 
-/// What the backend says the user can do about a failure (Rust's `Recovery`); `ClientError.recovery` turns it into the
-/// place the UI opens.
+/// What the backend says the user can do about a failure; `ClientError.recovery` turns it into the place the UI opens.
 public enum RecoveryMeaning: Sendable, Hashable {
     case addApiKey(provider: String)
     case chooseModel(job: ModelChoiceJob)

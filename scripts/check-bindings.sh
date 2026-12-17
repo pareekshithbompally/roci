@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Builds app/Tests/BindingsSmoke against the XCFramework and the generated Swift (run scripts/build-xcframework.sh
-# first), then runs it on the CLI's own data folder: the backend starts through the bindings and lists meetings.
+# Builds app/Tests/BindingsSmoke against the XCFramework and the generated Swift.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

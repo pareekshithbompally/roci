@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A settings row that opens a page of its own: the row, an optional value or status before a chevron
-/// (docs/design-system.md §5). Pushes `value` on the pane's navigation stack.
+/// A settings row that opens a page of its own: the row, an optional value or status before a chevron.
 public struct SettingsLink<Value: Hashable, Trailing: View>: View {
     private let value: Value
     private let title: String

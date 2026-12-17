@@ -164,8 +164,7 @@ struct DefaultModelsSettingsView: View {
         }
     }
 
-    /// Search's models as one item: the embedding model and the reranker download together, named in the footer
-    /// (General › Search turns the reranker on).
+    /// Search's models as one item: the embedding model and the reranker download together, named in the footer.
     @ViewBuilder private var searchSection: some View {
         let models = onDevice.models(of: LocalModelKind.search)
         if !models.isEmpty {
@@ -285,8 +284,7 @@ enum DefaultSetWords {
     }
 }
 
-/// A set's page: its key while it has none, then each job's model (a gone default named, any job changed from the
-/// provider's own models), and the action that makes it the default.
+/// A set's page: its key while it has none, then each job's model, and the action that makes it the default.
 struct DefaultSetView: View {
     let model: DefaultModelsViewModel
     let defaults: DefaultSetRow

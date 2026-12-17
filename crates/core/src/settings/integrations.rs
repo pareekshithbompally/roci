@@ -1,5 +1,4 @@
-//! The integration switches (Settings › Integrations, and Apple Intelligence under Providers): one stored object per
-//! integration, `{ enabled }`, with the fields some carry (Notes' `since`, Reminders' `listId`).
+//! The integration switches: one stored object per integration, `{ enabled }`, with the fields some carry.
 
 use serde::{Deserialize, Serialize};
 

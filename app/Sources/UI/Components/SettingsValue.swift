@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A read-only value at a settings row's end (a size, a count, a version), quiet; `emphasized` for a total
-/// (docs/design-system.md §5). Shows the pending mark until the value arrives.
+/// A read-only value at a settings row's end, quiet; `emphasized` for a total.
 public struct SettingsValue: View {
     private let text: String?
     private let emphasized: Bool

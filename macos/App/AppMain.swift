@@ -1,8 +1,7 @@
 import Client
 import Foundation
 
-/// The app binary's entry. Coding agents launch it with the argument `mcp`: then it only relays their stdio to the
-/// running app's MCP socket (docs/handoff/phase-2.md). Otherwise it is the app.
+/// The app binary's entry.
 @main
 enum AppMain {
     static func main() {
@@ -17,8 +16,7 @@ enum AppMain {
         MacApp.main()
     }
 
-    /// Runs the relay on a background thread: it calls the app opener on its own thread, which must not be the main
-    /// thread (ADR 0020). Returns the process's exit code.
+    /// Runs the relay on a background thread: it calls the app opener on its own thread.
     private static func runRelay() -> Int32 {
         guard let identity = AppIdentity.fromBundle() else {
             FileHandle.standardError.write(Data("mcp: this build has no identity values\n".utf8))

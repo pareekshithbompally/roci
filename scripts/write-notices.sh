@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Writes THIRD_PARTY_NOTICES.md from the list About › Acknowledgements shows (app/Sources/Features/Resources), so the two
-# never disagree: each project's licence, source and notice, the trademarks, then every licence text used.
-#
-# Usage: scripts/write-notices.sh [--check]
-#   --check  fails if THIRD_PARTY_NOTICES.md is not what this script writes
+# Writes THIRD_PARTY_NOTICES.md from the list About › Acknowledgements shows: write-notices.sh [--check].
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

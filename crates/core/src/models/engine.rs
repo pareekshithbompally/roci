@@ -1,13 +1,4 @@
-//! On-device chat, search embeddings and read-aloud on llama.cpp in this process (`llama-shim-sys`, on transcribe.cpp's
-//! ggml), on the Mac as on iPhone and iPad (docs/adr/0010). One registry holds what is loaded (one model per role). A
-//! model loads only after a check that its memory fits what the app may still use (the shim's reading: iOS's own
-//! per-app answer, `os_proc_available_memory`, on iPhone and iPad; free plus inactive memory on the Mac): its cost is
-//! llama.cpp's own dry-run measurement with the settings the load uses, the least recently used other model is evicted
-//! first, and a chat's context is halved (down to `MIN_CHAT_CONTEXT`) before a load is refused. Speech (transcribe.cpp)
-//! asks the same registry for room. Models unload when idle, on delete, on memory pressure, and on quit.
-//! Every call runs in a GPU turn, and the shim checks in after each token, batch or frame so more urgent work can step in.
-//! Locks are taken in one order: the role's job queue, then the GPU turn, then the registry only to pick or load a model;
-//! a running model is shared, so freeing it from the registry closes it when its job ends, never under it.
+//! On-device chat, search embeddings and read-aloud on llama.cpp in this process, on the Mac as on iPhone and iPad.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -32,8 +23,7 @@ use crate::{Error, Paths, Result};
 const CHAT_CONTEXT: c_int = 8192;
 /// The smallest context a chat is fitted down to before its load is refused (llama-server's `--fit-ctx` default).
 const MIN_CHAT_CONTEXT: c_int = 4096;
-/// Tokens an embedding reads at most per text: a search piece is at most `MAX_PIECE_CHARS` (2,000) characters, under
-/// ~1,000 tokens even in the densest scripts. llama.cpp measures its ceiling at 378 MB here, 1,696 MB at 8,192 tokens.
+/// Tokens an embedding reads at most per text.
 const EMBED_CONTEXT: c_int = 2048;
 /// Image tokens a picture is read at: 1.6 s and 1.9 GB a page on an M2, against 13.8 s and 3.4 GB at the model's default.
 const PICTURE_TOKENS: c_int = 280;
@@ -42,8 +32,7 @@ const RERANK_CONTEXT: c_int = 2048;
 /// Memory left free beyond a model's own cost when deciding whether it fits.
 const HEADROOM: u64 = 256 << 20;
 
-/// A model named by its file rather than by the catalog (a GGUF in the Hugging Face cache, of any revision), and what it
-/// is loaded as. Only chat models load this way.
+/// A model named by its file rather than by the catalog, and what it is loaded as.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelFile {
     pub path: PathBuf,
@@ -114,8 +103,7 @@ struct Slot {
 /// A model open in the shim, closed when the registry and every running job have let go of it.
 struct Engine(Handle);
 
-// SAFETY: a handle is used by one job at a time (its role's queue, inside a GPU turn); the shim's calls aren't tied to a
-// thread.
+// SAFETY: one job at a time uses a handle (its role's queue, in a GPU turn); the shim's calls aren't tied to a thread.
 unsafe impl Send for Engine {}
 // SAFETY: as above.
 unsafe impl Sync for Engine {}
@@ -171,8 +159,7 @@ extern "C" fn checkpoint() {
 /// The engine and the extra work memory pressure runs, set once by `watch_memory_pressure`.
 static PRESSURE: OnceLock<(LocalEngine, Box<dyn Fn() + Send + Sync>)> = OnceLock::new();
 
-/// Once at launch: the system's memory-pressure signal (Mac, iPhone, iPad) frees every idle model `engine` holds, then
-/// runs `also` (speech-to-text's release).
+/// Once at launch: the system's memory-pressure signal frees every idle model `engine` holds, then runs `also`.
 pub(crate) fn watch_memory_pressure(engine: LocalEngine, also: Box<dyn Fn() + Send + Sync>) {
     if PRESSURE.set((engine, also)).is_ok() {
         // SAFETY: a plain `extern "C"` function that lives for the whole program.
@@ -221,11 +208,7 @@ impl LocalEngine {
         }
     }
 
-    /// Streams a chat reply from the downloaded chat `model` at `context_tokens` (8,192 when None). `request` is the
-    /// shim's JSON request (OpenAI-style `messages`, `tools`, `json_schema`, sampling, `max_tokens`, `stream_id`); each
-    /// shim event (`{"type":"text",…}`, `{"type":"tool-call",…}`) reaches `on_event` as it comes. Resolves with the
-    /// shim's summary (`promptTokens`, `completionTokens`, `cancelled`, `thinkingCapped`) once the reply ends or
-    /// `cancel_chat` stops it.
+    /// Streams a chat reply from the downloaded chat `model` at `context_tokens` (8,192 when None).
     pub async fn stream_chat(
         &self,
         model: &ModelId,
@@ -250,8 +233,7 @@ impl LocalEngine {
         self.run_chat_at(model.as_str(), &path, context_tokens, request, on_event)
     }
 
-    /// `stream_chat` on a chat model named by its file, not by the catalog: a GGUF anywhere on disk (one in the Hugging
-    /// Face cache, of any revision). It shares the chat slot with the catalog's models; no load events are sent for it.
+    /// `stream_chat` on a chat model named by its file, not by the catalog: a GGUF anywhere on disk.
     pub async fn stream_chat_from_file(
         &self,
         file: ModelFile,
@@ -306,8 +288,7 @@ impl LocalEngine {
                 };
                 let mut sink: &mut dyn FnMut(Value) = on_event;
                 let user = &mut sink as *mut &mut dyn FnMut(Value) as *mut c_void;
-                // SAFETY: the shim calls `forward_event` with `user` only during this call, on this thread, while `sink`
-                // is alive; the returned string is ours to free.
+                // SAFETY: `forward_event` runs only during this call, on this thread, with `sink` alive.
                 take_reply(unsafe { sys::llama_shim_chat_reply(chat, body.as_ptr(), forward_event, user) })
             },
         );
@@ -319,9 +300,7 @@ impl LocalEngine {
         })
     }
 
-    /// Unit-length vectors for `texts` from search's embedding model, in order, in a GPU turn at `priority` (a query
-    /// someone waits for is Interactive, indexing Background); blocking, so never on the async runtime's threads.
-    /// `NotFound` until the model is downloaded.
+    /// Unit-length vectors for `texts` from search's embedding model, in order, in a GPU turn at `priority`; blocking.
     pub fn embed_texts(&self, texts: &[String], priority: Priority) -> Result<Vec<Vec<f32>>> {
         let model = catalog::find_search_embedder()?;
         let path = storage::get_installed_path(&self.inner.paths, model, model.main_file())?;
@@ -363,7 +342,6 @@ impl LocalEngine {
                         return Err(Error::Internal("the embedding slot holds another model".into()));
                     };
                     // SAFETY: a live handle and a C string that outlives the call; the reply is ours to free.
-                    // A projector that can't load pauses pictures (Unavailable) rather than failing each file.
                     take_reply(unsafe {
                         sys::llama_shim_embed_attach_projector(embedder, projector_path.as_ptr(), PICTURE_TOKENS)
                     })
@@ -411,8 +389,7 @@ impl LocalEngine {
         serde_json::from_value(reply?["scores"].take()).map_err(|e| Error::Internal(e.to_string()))
     }
 
-    /// One sentence spoken by the voice model `id` (its model file and audio projector), as WAV bytes (runs on the
-    /// caller's thread). Decoding the WAV is `speech`'s.
+    /// One sentence spoken by the voice model `id`, as WAV bytes.
     pub fn speak_text(
         &self,
         id: &str,
@@ -455,8 +432,7 @@ impl LocalEngine {
         }
     }
 
-    /// Frees every loaded model in a GPU turn of its own (none mid-job; a running one closes when its job ends): memory
-    /// pressure, or the app leaving the screen. Blocking.
+    /// Frees every loaded model in a GPU turn of its own: memory pressure, or the app leaving the screen.
     pub fn free_all_models(&self, why: &str) {
         let freed = gpu::run_in_turn(Priority::Interactive, || {
             std::mem::take(&mut *self.inner.loaded.lock()).len()
@@ -464,8 +440,7 @@ impl LocalEngine {
         log_memory(&format!("{why}: freed {freed} model(s)"));
     }
 
-    /// Runs `work` on `role`'s model (picked or loaded by `open` under the registry's lock, which is let go before
-    /// `work`): one job per role, in a GPU turn at `priority`.
+    /// Runs `work` on `role`'s model: one job per role, in a GPU turn at `priority`.
     fn run_model<T>(
         &self,
         role: Role,
@@ -480,8 +455,7 @@ impl LocalEngine {
         })
     }
 
-    /// The slot of `role` holding `path` at `context` tokens, loading it (after making room, a chat fitted down if it
-    /// must be) when it isn't already.
+    /// The slot of `role` holding `path` at `context` tokens, loading it when it isn't already.
     fn open_model(
         &self,
         loaded: &mut Loaded,
@@ -546,8 +520,7 @@ impl LocalEngine {
         Ok(Arc::clone(&slot.engine))
     }
 
-    /// Loads with `open`, reporting the start and its outcome, and logs the footprint it added (beside llama.cpp's
-    /// measurement).
+    /// Loads with `open`, reporting the start and its outcome, and logs the footprint it added.
     fn load_model(&self, model: &str, open: impl FnOnce() -> Result<Handle>) -> Result<Handle> {
         self.report_load(model, None);
         let before = read_memory_figure("footprint");
@@ -582,8 +555,7 @@ impl LocalEngine {
         }
     }
 
-    /// Arms the role's idle deadline (Settings' idle time): unloads then unless used again first; none when kept until
-    /// quit.
+    /// Arms the role's idle deadline: unloads then unless used again first; none when kept until quit.
     fn rearm_idle(&self, role: Role) {
         let generation = self.inner.uses[role as usize].fetch_add(1, Ordering::SeqCst) + 1;
         let Some(idle) = super::idle_after() else { return };
@@ -617,8 +589,7 @@ impl LocalEngine {
     }
 }
 
-/// The context `model` loads at: `context`, else halved down to `MIN_CHAT_CONTEXT` (chat only) until llama.cpp's
-/// measured cost fits after making room.
+/// The context `model` loads at: `context`, else halved down to `MIN_CHAT_CONTEXT` until its measured cost fits.
 fn fit_context(loaded: &mut Loaded, role: Role, model: &str, path: &Path, context: c_int) -> Result<c_int> {
     let mut tokens = context;
     loop {
@@ -637,8 +608,7 @@ fn fit_context(loaded: &mut Loaded, role: Role, model: &str, path: &Path, contex
     }
 }
 
-/// What opening `path` in `role`'s settings at `context` tokens adds to the app's memory: llama.cpp's own dry run (KV
-/// cache and compute buffers; mapped weights don't count), plus a voice's projector, which is read into memory.
+/// What opening `path` in `role`'s settings at `context` tokens adds to the app's memory.
 fn measure_model(role: Role, path: &Path, context: c_int, projector: Option<&Path>) -> Result<u64> {
     let path = to_c_path(path)?;
     let projector = projector.map(to_c_path).transpose()?;
@@ -651,8 +621,7 @@ fn measure_model(role: Role, path: &Path, context: c_int, projector: Option<&Pat
         .ok_or_else(|| Error::Internal("llama.cpp measured no memory".into()))
 }
 
-/// Frees the least recently used models (other than `keep`'s) until `need` bytes and `HEADROOM` fit in the memory the
-/// app may still use; refuses when even then they don't. Unknown available memory (0) lets the load go ahead.
+/// Frees the least recently used models until `need` bytes and `HEADROOM` fit in the memory the app may still use.
 fn make_room(loaded: &mut Loaded, keep: Option<Role>, model: &str, need: u64) -> Result<()> {
     let need = need + HEADROOM;
     loop {
@@ -736,8 +705,7 @@ fn speak_wav(voice: *mut sys::LlamaVoice, text: &CStr, name: Option<&CStr>) -> R
 
 /// Passes one shim event to the callback `run_chat` passed as `user`.
 extern "C" fn forward_event(user: *mut c_void, event: *const c_char) {
-    // SAFETY: `user` is the `&mut dyn FnMut(Value)` `run_chat` passed, alive for the whole call and used only from the
-    // calling thread; `event` is valid for this call.
+    // SAFETY: `user` is `run_chat`'s `&mut dyn FnMut(Value)`, used on the calling thread while it and `event` live.
     let (callback, event) = unsafe { (&mut *(user as *mut &mut dyn FnMut(Value)), CStr::from_ptr(event)) };
     if let Ok(value) = serde_json::from_slice::<Value>(event.to_bytes()) {
         callback(value);
@@ -789,8 +757,7 @@ mod tests {
         ));
     }
 
-    /// Gemma 4 E4B from the Hugging Face cache, named by its file (another revision than the catalog's), answers a chat
-    /// through the engine's registry.
+    /// Gemma 4 E4B from the Hugging Face cache, named by its file, answers a chat through the engine's registry.
     #[test]
     #[ignore = "needs a downloaded model"]
     fn a_chat_model_named_by_its_file_replies() {
@@ -826,8 +793,7 @@ mod tests {
     /// The model ADR 0010's manual check loads: Gemma 4 E4B in the Hugging Face cache.
     const GEMMA_SNAPSHOT: &str = ".cache/huggingface/hub/models--ggml-org--gemma-4-E4B-it-GGUF/snapshots/27cd6836f8e2a6e5e6b57ea0e77fa72490706985";
 
-    /// Gemma 4 E4B, loaded in this process through the shim (as on the Mac), answers a short chat; its events stream
-    /// through the callback and the GPU queue's checkpoint runs per token.
+    /// Gemma 4 E4B, loaded in this process through the shim, answers a short chat.
     #[test]
     #[ignore = "needs a downloaded model"]
     fn a_chat_model_replies_in_process() {
@@ -874,9 +840,7 @@ mod tests {
         assert!(summary["completionTokens"].as_u64().unwrap() > 0);
     }
 
-    /// The live-notes request through the llama shim's chat loop, five times: valid JSON each time, and a GPU-queue
-    /// checkpoint per token. `LLAMA_GGUF` is a chat model file, `LIVE_NOTES_REQUEST` the request (`system`, `user`,
-    /// `schema` as text).
+    /// The live-notes request through the llama shim's chat loop, five times: valid JSON each time.
     #[test]
     #[ignore = "needs a downloaded model"]
     fn live_notes_request_through_llama() {
@@ -986,8 +950,7 @@ mod tests {
         assert!(text_match > 0.999 && picture_match > 0.999);
     }
 
-    /// One sentence through the llama shim's speech path: `VOICE_GGUF` and `VOICE_PROJECTOR` are a speech model and its
-    /// projector, `VOICE_WAV` where to save the audio.
+    /// One sentence through the llama shim's speech path.
     #[test]
     #[ignore = "needs a downloaded model"]
     fn a_sentence_is_spoken_through_llama() {

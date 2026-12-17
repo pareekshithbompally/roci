@@ -1,7 +1,4 @@
-//! The model a meeting job runs on, ready to call — or the setup problem in the way, in words that say what to change. One
-//! check for every caller: the pipeline returns it, the live notes pane shows it.
-//!
-//! A setup problem is `Error::SetupRequired` (code `setup_required`) with the sentence the old app showed.
+//! The model a meeting job runs on, ready to call, or the `Error::SetupRequired` in the way: one check for all.
 
 use super::keys::parse_model_key;
 use super::sources::{ResolvedModel, get_provider_title, list_model_sources, read_summary_key, resolve_summary_model};
@@ -35,8 +32,7 @@ pub fn get_summary_model(settings: &SettingValues, sources: &[ModelProvider]) ->
     }
 }
 
-/// A model that needs an API key and has none: the setup problem, in the one wording every job uses; None when it can
-/// run. `providers` names a server's app.
+/// A model that needs an API key and has none: the setup problem, in the one wording every job uses.
 pub fn find_missing_key(model: &ResolvedModel, providers: &[ModelProvider]) -> Option<Error> {
     if !model.requires_api_key() || !model.api_key.is_empty() {
         return None;
@@ -52,8 +48,7 @@ pub fn find_missing_key(model: &ResolvedModel, providers: &[ModelProvider]) -> O
     ))
 }
 
-/// The Summary model read from the saved settings, providers and this device's chat models, or the setup problem in the
-/// way.
+/// The Summary model read from the saved settings, providers and local models, or the setup problem in the way.
 pub async fn require_summary_model(store: &Store, models: &Models) -> Result<ResolvedModel> {
     let providers: Vec<ModelProvider> = list_providers(store)
         .await?

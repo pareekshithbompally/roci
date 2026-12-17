@@ -1,6 +1,4 @@
-//! The LLM layer, on Rig (docs/adr/0013): model providers, the agent loop and its rules, the tools it calls (which call
-//! core directly), MCP as client and server, structured output and the prompts. It knows nothing about a UI; the `api`
-//! crate combines it with `core`.
+//! The LLM layer, on Rig (docs/adr/0013): providers, the agent loop, its tools, MCP, structured output and the prompts.
 
 pub mod agent;
 pub mod mcp;
@@ -102,8 +100,7 @@ impl Error {
 }
 
 impl Error {
-    /// What the user can do about it, when there is something: core's recovery, the provider's key when it was
-    /// refused, or try again when the provider couldn't be reached.
+    /// What the user can do about it, when there is something.
     pub fn recovery(&self) -> Option<roci_core::Recovery> {
         match self {
             Error::Core(error) => error.recovery(),

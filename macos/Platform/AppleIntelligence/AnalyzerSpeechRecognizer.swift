@@ -4,8 +4,7 @@ import Foundation
 import Speech
 import Synchronization
 
-/// Apple's on-device speech recognition through SpeechAnalyzer: status, access, language models, file transcription
-/// and several live streams at once (you and the call). Runs off the main actor (ADR 0020).
+/// Apple's on-device speech recognition through SpeechAnalyzer, off the main actor (ADR 0020).
 final class AnalyzerSpeechRecognizer: SpeechRecognizer {
     private let appName: String
     private let streams = Mutex<[UInt32: LiveTranscription]>([:])

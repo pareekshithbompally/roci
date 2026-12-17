@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A settings page on the page ground, scrolling: a pane's top level led by its `PaneHeader`, or a page drilled into
-/// from a pane, its title in the toolbar beside Back, as System Settings has it (docs/design-system.md §5).
+/// A settings page on the page ground, scrolling: a pane led by its `PaneHeader`, or a page drilled into from one.
 public struct SettingsPage<Content: View>: View {
     private let header: PaneHeader?
     private let title: String?
@@ -22,8 +21,7 @@ public struct SettingsPage<Content: View>: View {
         self.content = content()
     }
 
-    /// A page drilled into from a pane, `title` in the toolbar; `empty`, while there is nothing to set, centred on the
-    /// page in the content's place, as a list screen's is.
+    /// A page drilled into from a pane, `title` in the toolbar; `empty` shows centred while there is nothing to set.
     public init(
         _ title: String, failure: String? = nil, isLoading: Bool = false, empty: ListNote? = nil,
         @ViewBuilder content: () -> Content

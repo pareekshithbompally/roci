@@ -27,8 +27,7 @@ pub enum ListStyle {
     LlamaServer,
 }
 
-/// Providers whose list isn't OpenAI-style (Gemini, Ollama here or remote, LM Studio on its port); any other provider,
-/// and any server not recognised, lists OpenAI-style.
+/// Providers whose list isn't OpenAI-style; any other provider, and any server not recognised, lists OpenAI-style.
 fn find_named_style(provider: &str) -> Option<ListStyle> {
     if provider == "gemini" {
         return Some(ListStyle::Gemini);
@@ -73,8 +72,7 @@ impl ListConnection {
 /// One shared HTTP client for every model list and probe.
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
 
-/// The one request every lister makes: GET a JSON list, failing with the status when the server refuses (401 bad key,
-/// 404 no such endpoint) and as a network failure when nothing answers.
+/// The one request every lister makes.
 pub(crate) async fn get_json(url: &str, connection: &ListConnection) -> Result<Value> {
     let mut request = HTTP.get(url);
     for (name, value) in &connection.headers {
@@ -166,8 +164,7 @@ pub async fn find_list_style(provider: &str, connection: &ListConnection) -> Lis
     }
 }
 
-/// A local server the app doesn't know by name: its OpenAI-style list must answer first (a stopped server costs one
-/// request), then its format is detected once; a failed list forgets it, since another server may take the address.
+/// A local server the app doesn't know by name: its OpenAI-style list must answer first.
 async fn list_unnamed_server(connection: &ListConnection) -> Result<Vec<ListedModel>> {
     let known = DETECTED.lock().get(&connection.base_url).copied();
     let Some(known) = known else {
@@ -201,7 +198,6 @@ pub async fn list_models(provider: &str, connection: &ListConnection) -> Result<
 }
 
 /// A saved provider's models from its list (Test, Add): its key in both Authorization and x-api-key for compatibility.
-/// A refusal is `Refused` (with its status) naming the provider; an unreachable server is `Network`.
 pub async fn fetch_provider_models(provider: &ModelProvider) -> Result<Vec<ListedModel>> {
     let id = provider.provider.as_str();
     let (api_key, base_url) = read_provider_credentials(provider);

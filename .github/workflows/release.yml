@@ -1,7 +1,6 @@
 name: Release
 
 # A release is a v* tag pushed by the owner (the tag ruleset allows no one else); a failed run is re-run from Actions.
-# How to cut one, and every secret it reads: docs/release.md.
 on:
   push:
     tags:

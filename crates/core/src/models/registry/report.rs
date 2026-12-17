@@ -33,8 +33,7 @@ impl ModelReport {
     }
 }
 
-/// The modalities the app knows out of a source's list, each source's own words read as the app's (`file` → `pdf`); the
-/// rest are dropped, and each is kept once.
+/// The modalities the app knows out of a source's list, each source's own words read as the app's.
 pub fn to_modalities(raw: &[impl AsRef<str>]) -> Vec<Modality> {
     let mut modalities = Vec::new();
     for modality in raw.iter().filter_map(|m| Modality::from_word(m.as_ref())) {
@@ -50,8 +49,7 @@ pub fn is_empty_report(report: Option<&ModelReport>) -> bool {
     report.is_none_or(ModelReport::is_empty)
 }
 
-/// A fresh report over the last one: what it states wins, what it leaves unset is kept (llama-server states tools only
-/// while loaded).
+/// A fresh report over the last one: what it states wins, what it leaves unset is kept.
 pub fn merge_reports(previous: Option<&ModelReport>, next: &ModelReport) -> ModelReport {
     let previous = previous.cloned().unwrap_or_default();
     ModelReport {

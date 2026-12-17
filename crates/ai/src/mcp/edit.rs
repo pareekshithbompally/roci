@@ -1,6 +1,4 @@
-//! Settings › MCP Servers' rules over `mcp_config.json`: each server as a row (its transport's facts, its URL with
-//! secrets masked), the options its limits offer, one change at a time (fields the app doesn't know are kept), and the
-//! JSON sheets' parsing with typed problems. Connecting and disconnecting is the caller's (`McpClient`).
+//! Settings › MCP Servers' rules over `mcp_config.json`.
 
 use reqwest::Url;
 use serde_json::{Map, Value, json};

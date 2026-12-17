@@ -21,8 +21,7 @@ public enum ListPhase: Equatable, Sendable {
         case loading, content, empty, noMatch
     }
 
-    /// The note shown in place of the page (empty, no match), the outer containers' crossfade key; nil while the page
-    /// shows, so its own placeholder-to-content swap is the only animation then.
+    /// The note shown in place of the page, the outer containers' crossfade key; nil while the page shows.
     public var note: Stage? {
         stage == .empty || stage == .noMatch ? stage : nil
     }

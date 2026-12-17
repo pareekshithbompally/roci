@@ -1,6 +1,4 @@
-//! The one API the apps call: `Backend`, which combines core and ai. Every method is a thin `verb_noun` call into them,
-//! grouped by domain one file each, with failures as `ApiError`. Types that cross here are plain records (owned strings,
-//! numbers, lists, enums) so `crates/ffi` can export them unchanged.
+//! The one API the apps call: `Backend`, which combines core and ai.
 
 mod activity;
 mod apple_notes;
@@ -141,9 +139,7 @@ pub mod types {
 
 use events::OwnEvents;
 
-/// What the app hands the backend at startup: where everything lives, the Keychain item for API keys, the app's
-/// display name (prompts name it), Hex's data folder, and the Apple frameworks the Mac app implements (docs/adr/0002;
-/// each absent one is reported by `capabilities()`).
+/// What the app hands the backend at startup.
 pub struct BackendConfig {
     pub paths: Paths,
     pub keychain: KeychainItem,
@@ -270,8 +266,7 @@ impl Backend {
             app_version,
         } = config;
 
-        // The indexer's receiver is subscribed before the store opens, or it misses `StoreOpened` and launch indexing
-        // never runs (search::start_search).
+        // Subscribed before the store opens, or the indexer misses `StoreOpened` and launch indexing never runs.
         let events = Events::new();
         let indexer_events = events.subscribe_events();
         let store = Store::open_store(paths.clone(), events.clone(), Secrets::new(keychain)).await?;
@@ -421,8 +416,7 @@ impl Backend {
         inner.upgrade().map(|inner| Self { inner })
     }
 
-    /// Before the app quits: running meeting steps stop, llama-server and the MCP servers' processes end, and a running
-    /// recording's tracks are finished (the next launch mixes it).
+    /// Before the app quits: running meeting steps stop, llama-server and the MCP servers' processes end.
     pub async fn shutdown(&self) {
         // A dictation in progress releases the microphone and keeps nothing.
         if let Some(id) = self.inner.dictation.get_current_dictation_id() {
@@ -500,8 +494,7 @@ impl Backend {
         Ok((settings, providers))
     }
 
-    /// What a model that doesn't call an API runs on: Apple's model, and this Mac's llama-server (started when needed)
-    /// or the engine in this process when the app ships no server.
+    /// What a model that doesn't call an API runs on: Apple's model, llama-server, or the engine in this process.
     pub(crate) async fn build_runtimes(&self, resolved: &ResolvedModel) -> roci_core::Result<Runtimes> {
         let paths = self.store().paths().clone();
         let on_device = match get_provider_type(&resolved.provider) {
@@ -599,8 +592,7 @@ pub(crate) mod testing {
         false
     }
 
-    /// A backend on `dir` with none of the Apple frameworks, a Keychain item of its own, and a fresh models.dev catalog
-    /// already on disk (so starting fetches nothing).
+    /// A backend on `dir` with none of the Apple frameworks, a Keychain item of its own.
     pub(crate) async fn start_test_backend(dir: &Path) -> Backend {
         let app_data = dir.join("app");
         std::fs::create_dir_all(&app_data).unwrap();

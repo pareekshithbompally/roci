@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's own pictures (`Resources/Art.xcassets`, from the old app's images): brand logo tiles, Settings pane art
-/// (light and dark), coding agents' marks.
+/// The app's own pictures: brand logo tiles, Settings pane art, coding agents' marks.
 public enum Art {
     /// A brand's square logo tile (`openai`, `gemma`, `device-mac`, `ai` …).
     public static func logo(_ name: String) -> Image { Image("Logos/\(name)", bundle: .module) }

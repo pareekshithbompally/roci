@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Every keyboard shortcut the app answers to, written once: the menu commands, the system-wide hot keys and Settings ›
-/// Shortcuts all read them from here.
+/// Every keyboard shortcut the app answers to, written once.
 public struct AppShortcut: Identifiable, Sendable {
     public enum Scope: Sendable {
         /// While the app's window is in front.

@@ -1,9 +1,4 @@
-//! Meetings and what belongs to them: transcripts, summaries, notes, categories, to-dos and reminders, and the queue
-//! imports wait in.
-//!
-//! The submodules' functions take a connection and do one write or read (in one transaction where it writes more than
-//! one row). The functions here take the store: they run that work on the blocking pool, then announce the change
-//! (`MeetingUpdated` / `MeetingDeleted`, and `TodosChanged` for every to-do write) and remove files a delete queued.
+//! Meetings and what belongs to them; the functions here run a store write, then announce the change.
 
 pub mod calendar_meta;
 pub mod call_detection;
@@ -74,8 +69,7 @@ pub(crate) fn announce_meeting(store: &Store, meeting_id: &MeetingId) {
     });
 }
 
-/// Creates the meeting (with its recording row, and its transcript when it comes with one) in one write; false when one
-/// with this id already exists.
+/// Creates the meeting in one write; false when one with this id already exists.
 pub async fn create_meeting(store: &Store, input: MeetingCreateInput) -> Result<bool> {
     let id = input.id.clone();
     write_meeting(store, &id, move |conn| records::create_meeting(conn, &input)).await
@@ -163,8 +157,7 @@ pub async fn rename_meeting(store: &Store, id: MeetingId, title: String) -> Resu
     write_meeting(store, &id, move |conn| steps::rename_meeting(conn, &target, &title)).await
 }
 
-/// For the recorder's launch recovery: the meetings to run again. Those moved to failed are announced, so a screen that
-/// read them mid-step shows Retry.
+/// For the recorder's launch recovery: the meetings to run again.
 pub async fn recover_interrupted_meetings(store: &Store) -> Result<Vec<MeetingId>> {
     let (resumable, failed) = store
         .write_blocking(|conn| steps::recover_interrupted_meetings(conn))

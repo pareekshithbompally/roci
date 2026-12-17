@@ -3,11 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Dictation, one at a time (there is one microphone): in the chat composer, where Stop and Send put the words into the
-/// chat they were started from, or anywhere on the Mac, where the system-wide shortcut starts it, the HUD shows it and
-/// the words are pasted into the app it started in (`TextInserter`). Its state comes from the backend's `dictation…`
-/// events, its voice bands from `dictationLevels()` into `levels`; the question when the microphone is taken is
-/// `micSwitch`.
+/// Dictation, one at a time: in the chat composer.
 @Observable @MainActor
 public final class VoiceViewModel {
     /// A start refused because the microphone is taken: Switch stops `holder`, then runs the start again.
@@ -45,8 +41,7 @@ public final class VoiceViewModel {
     public private(set) var isActive = false
     public private(set) var surface: Surface = .composer
     public private(set) var phase: VoicePill.Phase = .starting
-    /// Each voice band's newest loudness, for the line to read as it draws: never observed, so a reading (about 60 a
-    /// second) changes no state here.
+    /// Each voice band's newest loudness, for the line to read as it draws: never observed.
     @ObservationIgnored public let levels = HorizonLevels()
     /// The live words, firm and still settling; kept while the pill leaves.
     public private(set) var committed = ""
@@ -54,8 +49,7 @@ public final class VoiceViewModel {
     public private(set) var liveLost = false
     /// The speech model this dictation runs on, read as it starts.
     public private(set) var model: ModelCredit?
-    /// When the dictation started recording (its first `recording` state's `changedAt`); the pill's clock counts from
-    /// it.
+    /// When the dictation started recording; the pill's clock counts from it.
     public private(set) var startedAt: Date?
     /// How the last dictation ended; nil while it runs.
     public private(set) var ending: DictationEnding?
@@ -88,7 +82,6 @@ public final class VoiceViewModel {
     private var intent: DictationIntent = .box
     private var destination: Destination?
     /// The chat the last dictation was started from: only its composer shows the pill, through the ending's hold.
-    /// Nil for a dictation into another app, which belongs to no page.
     private weak var owner: ChatViewModel?
     /// Send's words, held until the pill has left (`pillGone`), so the message never races it.
     private var pendingSend: (chat: ChatViewModel, text: String)?
@@ -117,8 +110,7 @@ public final class VoiceViewModel {
     /// The composer's pill is up (a dictation into the chat, or its ending holding).
     public var isPillUp: Bool { isActive && surface == .composer }
 
-    /// `chat`'s dictation is capturing (no ending yet): the chrome around its composer steps away only for this, not
-    /// for the pill's hold.
+    /// `chat`'s dictation is capturing: the chrome around its composer steps away only for this.
     public func isCapturing(in chat: ChatViewModel) -> Bool { isCapturing && surface == .composer && owner === chat }
 
     /// The pill is up in `chat`'s composer: it shows only in the chat the dictation was started from.
@@ -158,7 +150,6 @@ public final class VoiceViewModel {
     }
 
     /// The system-wide shortcut: starts dictating into the app in front, or stops and pastes the dictation it started.
-    /// Without the access pasting needs, it asks for that instead (macOS's own request, leading to System Settings).
     public func toggleAnywhere() async {
         if isCapturing {
             if surface == .hud { stop(.box) }
@@ -280,15 +271,13 @@ public final class VoiceViewModel {
     }
 
     /// Asks whether to stop what holds the microphone and run `then` (a dictation or a recording refused for it).
-    /// False when `error` isn't about the microphone being taken.
     public func askToSwitch(_ error: ClientError, then: @escaping @MainActor () async -> Void) -> Bool {
         guard let holder = error.micHolder else { return false }
         micSwitch = MicSwitch(holder: holder, reason: error.text, then: then)
         return true
     }
 
-    /// Switch: stops what holds the microphone, then starts what was refused once it's free: after the recording has
-    /// stopped, or after the dictation's `dictationEnded`.
+    /// Switch: stops what holds the microphone, then starts what was refused once it's free.
     public func confirmSwitch() async {
         guard let request = micSwitch else { return }
         micSwitch = nil
@@ -321,9 +310,7 @@ public final class VoiceViewModel {
         micSwitch = nil
     }
 
-    /// A dictation or recording refused because `kind` is missing: never asked, macOS's prompt, then `retry` exactly
-    /// once; refused (or still missing on that retry), the System Settings offer (`permissionOffer`). Declined at the
-    /// prompt, nothing more.
+    /// A dictation or recording refused because `kind` is missing: never asked, macOS's prompt.
     public func askForPermission(
         _ kind: PermissionKind, _ state: PermissionState, retry: @escaping @MainActor () async -> Void
     ) async {
@@ -350,8 +337,7 @@ public final class VoiceViewModel {
 
     // MARK: Endings
 
-    /// A start refused: the switch question for a taken microphone; otherwise the failure with its way out. (A missing
-    /// permission isn't an error: `askForPermission`.)
+    /// A start refused: the switch question for a taken microphone; otherwise the failure with its way out.
     private func refused(_ error: ClientError, retry: @escaping @MainActor () async -> Void) async {
         // Started from another app: the question or the failure shows in the app's window.
         if surface == .hud { showWindow() }
@@ -380,9 +366,7 @@ public final class VoiceViewModel {
         if !awaitsPaste { hold(Self.hold(ending)) }
     }
 
-    /// The words go where the dictation was started: into its chat (sent, for Send), or pasted into its app. Words
-    /// that can't be pasted are kept (the clipboard, Dictations) and the backend's notice says where. True when the
-    /// ending waits for the paste.
+    /// The words go where the dictation was started: into its chat (sent, for Send), or pasted into its app.
     private func deliver(_ text: String, dictation: String?, send: Bool) -> Bool {
         switch destination {
         case .chat(let chat):
@@ -498,9 +482,7 @@ public final class VoiceViewModel {
         }
     }
 
-    /// The event stream fell behind: the backend says what runs now. The dictation on screen carries on from its state
-    /// when it's still running; when it isn't, its ending was missed and the pill ends as failed. A Switch waiting for a
-    /// dictation that has gone goes on.
+    /// The event stream fell behind: the backend says what runs now.
     private func repair() async {
         let shown = id
         let running = await client.getDictationState()

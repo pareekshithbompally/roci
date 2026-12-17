@@ -1,6 +1,4 @@
-//! MCP: connected servers (their tools join chat as deferred tools), the app's own MCP server for coding agents, and the
-//! agents' registrations (docs/adr/0004). Registrations change an agent's config only when the user asks
-//! (`register_coding_agent`), never at start.
+//! MCP: connected servers, the app's own MCP server for coding agents, and the agents' registrations.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -30,8 +28,7 @@ pub struct McpLaunch {
     pub shell_line: String,
 }
 
-/// `parts` as a shell line: a part with anything but plain path characters is single-quoted (a `'` inside closed,
-/// escaped and reopened), so a path with spaces, quotes or `$` pastes as itself.
+/// `parts` as a shell line: a part with anything but plain path characters is single-quoted.
 fn make_shell_line(parts: &[String]) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
     parts
@@ -275,8 +272,7 @@ impl Backend {
         self.inner.mcp.client.network_restored().await;
     }
 
-    /// The app's own MCP server: listening, which agents are connected, and the command another agent's config
-    /// launches it with (None without the app binary's path).
+    /// The app's own MCP server: whether it listens, its connected agents, and the command an agent launches it with.
     pub fn get_mcp_host_status(&self) -> McpHostView {
         McpHostView {
             status: self.inner.mcp.host.get_status(),
@@ -298,8 +294,7 @@ impl Backend {
         Ok(self.read_coding_agents()?.list_agent_statuses().await)
     }
 
-    /// Registers the app as an MCP server in `agent`'s config, when the user asks. The config is backed up first;
-    /// an entry under the app's name that isn't ours is replaced only with `replace_existing`.
+    /// Registers the app as an MCP server in `agent`'s config, when the user asks.
     pub async fn register_coding_agent(&self, agent: AgentId, replace_existing: bool) -> ApiResult<RegistrationReport> {
         Ok(self
             .read_coding_agents()?
@@ -313,8 +308,7 @@ impl Backend {
     }
 }
 
-/// Relays a coding agent's stdio to the app's MCP socket: what the app binary runs when launched with the `mcp`
-/// argument. `launch_app` opens the app when its socket isn't up. Blocks until the agent hangs up.
+/// Relays a coding agent's stdio to the app's MCP socket.
 pub fn run_mcp_relay(app_data: &Path, launch_app: impl Fn() -> roci_ai::Result<()>) -> ApiResult<()> {
     Ok(roci_ai::mcp::run_mcp_relay(&get_socket_path(app_data), launch_app)?)
 }

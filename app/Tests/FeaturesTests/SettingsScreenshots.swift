@@ -7,9 +7,7 @@ import UI
 
 @testable import Features
 
-/// Light and dark pictures of each Settings pane on the demo backend, for review (not a test: runs only when
-/// `ROCI_SCREENSHOTS` names the folder to write them to). `ROCI_SCREENSHOTS=$PWD/../target/screenshots/settings swift
-/// test --filter SettingsScreenshots`.
+/// Light and dark pictures of each Settings pane on the demo backend, for review.
 @MainActor @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["ROCI_SCREENSHOTS"] != nil))
 struct SettingsScreenshots {
     static let panes: [SettingsPane] = [

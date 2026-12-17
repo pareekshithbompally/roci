@@ -1,7 +1,4 @@
-//! MCP: the client for the user's MCP servers (rig-rmcp, following `tools/list_changed`), whose tools join the agent's
-//! registry as deferred tools (docs/adr/0014), and our own server, which serves the tool registry to coding agents over
-//! a Unix socket and the stdio relay, and registers itself in their configs (docs/adr/0004). MCP Apps screens are not
-//! ported (docs/adr/0005).
+//! MCP: the client for the user's MCP servers, whose tools join the agent's registry as deferred tools.
 
 pub mod agents;
 pub mod client;

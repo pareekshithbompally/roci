@@ -1,9 +1,4 @@
-//! The in-call transcript without the microphone's echo of what the speakers played, and the transcript as text.
-//!
-//! Microphone entries closer than `UTTERANCE_GAP_MS` are judged together. The recording's sound decides first (bleed is
-//! dropped, local speech kept); when it can't tell, an utterance is echo if `SIMILARITY` of its words (fuzzily) appear in
-//! the other side's speech within `WINDOW_MS`. A line of at least `SENTENCE_WORDS` words the sound shows is local
-//! survives its echoing neighbours.
+//! The in-call transcript without the microphone's echo of the speakers: the sound decides first, then the words.
 
 use std::collections::HashMap;
 
@@ -100,8 +95,7 @@ fn utterance_end(entries: &[LiveEntry], utterance: &[usize]) -> f64 {
     utterance.iter().map(|&i| entries[i].end_ms).fold(f64::MIN, f64::max)
 }
 
-/// The microphone entries that echo the other side: the sound decides (bleed drops, local keeps); undecided, the words
-/// do.
+/// The microphone entries that echo the other side: the sound decides; undecided, the words do.
 fn find_echoed(entries: &[LiveEntry], signal: &dyn Fn(f64, f64) -> Option<Signal>) -> Vec<bool> {
     let system: Vec<&LiveEntry> = entries.iter().filter(|e| e.source == MeetingSource::System).collect();
     let is_echo = |spoken: &[String], start: f64, end: f64, judge_words: bool| match signal(start, end) {
@@ -113,8 +107,7 @@ fn find_echoed(entries: &[LiveEntry], signal: &dyn Fn(f64, f64) -> Option<Signal
         let spoken: Vec<String> = utterance.iter().flat_map(|&i| tokenize(&entries[i].text)).collect();
         let start = entries[utterance[0]].start_ms;
         if is_echo(&spoken, start, utterance_end(entries, &utterance), true) {
-            // Bleed can run into the user's own sentence; a sentence the sound shows is local survives its echoing
-            // neighbours.
+            // Bleed can run into the user's own sentence; one the sound shows is local survives its echoing neighbours.
             for &i in &utterance {
                 let e = &entries[i];
                 if tokenize(&e.text).len() < SENTENCE_WORDS || signal(e.start_ms, e.end_ms) != Some(Signal::Local) {

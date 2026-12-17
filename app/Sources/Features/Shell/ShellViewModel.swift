@@ -3,8 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// The main window's state: where it is, the sidebar's history, the recorder. The menu bar, links, App Intents and
-/// shortcuts drive the app through its commands (`newChat`, `open`, `toggleRecording`, `showSearch`).
+/// The main window's state: where it is, the sidebar's history, the recorder.
 @Observable @MainActor
 public final class ShellViewModel {
     public let client: any BackendClient
@@ -19,8 +18,7 @@ public final class ShellViewModel {
             if destination != oldValue { turn() }
         }
     }
-    /// The page drawn: `destination`, once its first view is ready or has kept the page before waiting long enough
-    /// (docs/UI.md §6). The sidebar follows `destination`, so a click shows at once.
+    /// The page drawn: `destination`, once its first view is ready or has kept the page before waiting long enough.
     public var page: Destination? { pagePath.last }
     /// The screen at the stack's root, then the pages pushed over it; the last is the one drawn.
     public private(set) var pagePath: [Destination] = [.newChat]
@@ -52,8 +50,7 @@ public final class ShellViewModel {
     public var notice: ClientError?
     /// A link the app couldn't follow (its meeting is gone), as the sentence to show.
     public var linkFailure: String?
-    /// Dictation in the chat composer, and for it and recording the one microphone-switch question and the one
-    /// permission handler.
+    /// Dictation in the chat composer.
     public let voice: VoiceViewModel
     public let dictations: DictationsViewModel
     public let people: PeopleViewModel
@@ -342,8 +339,7 @@ public final class ShellViewModel {
 
     // MARK: Turning the page
 
-    /// Turns to `destination`: at once when its first view is ready, else as soon as it is, the page before staying for
-    /// `Motion.pageHold` at most.
+    /// Turns to `destination`: at once when its first view is ready.
     private func turn() {
         turning?.cancel()
         // Back has already left a pushed page for the one under it.
@@ -569,8 +565,7 @@ public final class ShellViewModel {
         } catch {}
     }
 
-    /// Records a calendar meeting (a reminder's Record, the calendar's Record): its title and attendees go with the
-    /// recording; `join` opens its call link first. Ignored while already recording.
+    /// Records a calendar meeting: its title and attendees go with the recording; `join` opens its call link first.
     public func record(_ event: CalendarEvent, join: Bool) async {
         if join, let link = event.meetingUrl.flatMap(URL.init(string:)) { system.open(link) }
         guard recorder.meetingId == nil else { return }
@@ -669,8 +664,7 @@ public final class ShellViewModel {
         } catch {}
     }
 
-    /// Deletes the meeting (with its transcript, summary, notes, to-dos and recording) or chat. Leaves it first when
-    /// it is open.
+    /// Deletes the meeting (with its transcript, summary, notes, to-dos and recording) or chat.
     public func delete(_ item: SessionItem) async {
         if isOpen(item) { destination = .newChat }
         recents.remove { $0.id == item.id }

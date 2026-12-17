@@ -25,8 +25,7 @@ impl TranscriptSegment {
     }
 }
 
-/// What a transcription heard: its text, timed segments, and each word's own time when the engine gives them (the
-/// on-device engine does).
+/// What a transcription heard: its text, timed segments, and each word's own time when the engine gives them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct TranscriptResult {
@@ -102,8 +101,7 @@ impl SpeechSelection {
     }
 }
 
-/// A transcript segment as the `transcripts.segments` column stores it: the old app's camelCase JSON, kept so saved
-/// transcripts stay readable (docs/adr/0015).
+/// A transcript segment as the `transcripts.segments` column stores it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredSegment {
     pub text: String,

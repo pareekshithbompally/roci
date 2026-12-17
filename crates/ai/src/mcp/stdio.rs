@@ -1,5 +1,4 @@
-//! Launched (stdio) MCP servers — the Mac only: spawned in their own process group, stderr logged, checked after
-//! starting (the client's `verify_stdio_server`), and their process groups reaped on stop and on quit.
+//! Launched MCP servers — the Mac only: spawned in their own process group, stderr logged, checked after starting.
 
 use std::collections::HashMap;
 use std::process::Stdio;

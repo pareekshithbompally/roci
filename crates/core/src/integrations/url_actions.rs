@@ -1,5 +1,4 @@
-//! The app's own links (`<scheme>://record`, `stop`, `show`, `settings`, `ask?q=…`, `meeting/<id>`), from other apps,
-//! Shortcuts and the old app's links. The app runs what they ask for.
+//! The app's own links, from other apps, Shortcuts and the old app's links.
 
 use reqwest::Url;
 
@@ -90,8 +89,7 @@ fn read_meeting_id(url: &Url) -> Option<String> {
 mod tests {
     use super::*;
 
-    // T1: each link the app documents runs its action; anything else (another scheme, a blank question, a meeting
-    // path with more than an id, an unknown action) runs nothing.
+    // T1: each link the app documents runs its action; anything else runs nothing.
     #[test]
     fn links_parse_to_their_actions_and_nothing_else() {
         let ask = |q: &str| Some(UrlAction::Ask { question: q.into() });

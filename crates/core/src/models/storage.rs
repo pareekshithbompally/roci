@@ -1,7 +1,4 @@
-//! Model storage in the model directory (Settings; default `<app data>/models`), checked by size and SHA-256. The app's
-//! own layout keeps a model's files in `<dir>/<id>/`; a Hugging Face cache directory is read and written in its layout
-//! (`models--org--repo/snapshots/<revision>/<file>` linked to `blobs/<sha256>`), so other apps share them. Only the
-//! catalog's exact files count; nothing else in the directory is looked at.
+//! Model storage in the model directory (Settings; default `<app data>/models`), checked by size and SHA-256.
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -28,8 +25,7 @@ pub(crate) enum Layout {
 /// Characters a model path can't hold: the engine's preset file ends a value at `;` or `#`, and a line at a line break.
 const UNWRITABLE: &[char] = &[';', '#', '\n', '\r'];
 
-/// Uses `dir` as the model directory from now on (None: the app's own); true when that changed it. Refused when it can't
-/// be read or written, or its path can't go into the engine's presets, so the one in use stays.
+/// Uses `dir` as the model directory from now on (None: the app's own); true when that changed it.
 pub fn set_model_directory(dir: Option<PathBuf>) -> Result<bool> {
     if let Some(dir) = &dir {
         if dir.to_string_lossy().contains(UNWRITABLE) {
@@ -90,8 +86,7 @@ fn build_repo_dir(root: &Path, source: &Source) -> PathBuf {
     root.join(format!("models--{}", source.repository.replace('/', "--")))
 }
 
-/// Where an unfinished download of `file` grows: beside it (the app's own layout) or as the cache's
-/// `blobs/<sha256>.incomplete`.
+/// Where an unfinished download of `file` grows: beside it or as the cache's `blobs/<sha256>.incomplete`.
 pub fn get_part_path(paths: &Paths, model: &LocalModel, file: &ModelFile) -> PathBuf {
     get_part_path_in(&get_model_root(paths), model, file)
 }
@@ -113,8 +108,7 @@ pub fn is_installed(paths: &Paths, model: &LocalModel) -> bool {
     model.files.iter().all(|f| has_file(paths, model, f))
 }
 
-/// What the old app's system downloads kept of a stopped transfer, beside its part file. Nothing writes it now; it is
-/// only cleaned up with the model.
+/// What the old app's system downloads kept of a stopped transfer, beside its part file.
 fn get_resume_path(part: &Path) -> PathBuf {
     PathBuf::from(format!("{}.resume", part.display()))
 }
@@ -187,8 +181,7 @@ pub(crate) fn remove_file_if_present(path: &Path) -> Result<()> {
     }
 }
 
-/// Checks a finished download against its catalog SHA-256, then moves it into place. A mismatch deletes it, so nothing
-/// uses an unchecked file (blocking: it reads the whole file).
+/// Checks a finished download against its catalog SHA-256, then moves it into place.
 pub(crate) fn verify_and_place(name: &str, sha256: &str, part: &Path, target: &Path) -> Result<()> {
     let digest = hash_file_sha256(part)?;
     if digest != sha256 {
@@ -200,8 +193,7 @@ pub(crate) fn verify_and_place(name: &str, sha256: &str, part: &Path, target: &P
     place_file(part, target)
 }
 
-/// Moves a checked download into place: beside its name (the app's own layout), or as its blob with the snapshot linked
-/// to it (a Hugging Face cache, where the part is `blobs/<sha256>.incomplete`).
+/// Moves a checked download into place: beside its name, or as its blob with the snapshot linked to it.
 fn place_file(part: &Path, target: &Path) -> Result<()> {
     let Some(blob) = part
         .to_str()

@@ -1,5 +1,4 @@
-//! A passage as one short plain line: its Markdown read as words (`to_speakable_text`) without its headings, cut at a
-//! word.
+//! A passage as one short plain line: its Markdown read as words without its headings, cut at a word.
 
 /// A notice's body: about what macOS shows on a notification's first line.
 pub(crate) const NOTICE_CHARS: usize = 40;

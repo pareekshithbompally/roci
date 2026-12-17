@@ -31,8 +31,7 @@ pub struct DictationsPage {
     pub next: Option<String>,
 }
 
-/// The next `limit` dictations after `cursor` (a page's `next`; from the newest when none), newest first; equal times
-/// ordered by id.
+/// The next `limit` dictations after `cursor`, newest first; equal times ordered by id.
 pub fn list_dictations(conn: &Connection, cursor: Option<&str>, limit: u32) -> Result<DictationsPage> {
     let before = cursor.map(ItemCursor::from_token).transpose()?;
     let (at, id) = before.map_or((Value::Null, Value::Text(String::new())), |c| {

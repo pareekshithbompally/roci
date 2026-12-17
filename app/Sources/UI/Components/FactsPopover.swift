@@ -36,8 +36,7 @@ public struct FactSection: Hashable {
 }
 
 extension View {
-    /// Read-only figures in a native popover (a reply's details, the context window): the design system's one popover,
-    /// as figures in a menu read as disabled commands.
+    /// Read-only figures in a native popover: the design system's one popover.
     public func factsPopover(isPresented: Binding<Bool>, sections: [FactSection]) -> some View {
         anchoredPopover(isPresented: isPresented, arrowEdge: .top) { FactsPanel(sections: sections) }
     }

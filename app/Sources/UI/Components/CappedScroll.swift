@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Content that scrolls inside itself past `maxHeight` and is only as tall as it needs below it; `followsEnd`: it keeps
-/// its newest line in view as it grows.
+/// Content that scrolls inside itself past `maxHeight` and is only as tall as it needs below it.
 public struct CappedScroll<Content: View>: View {
     private let maxHeight: CGFloat
     private let followsEnd: Bool

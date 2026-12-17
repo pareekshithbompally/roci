@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Providers › On this device: Apple Intelligence and the system voices, the models to download by job,
-/// where they are kept, and the engine's memory.
+/// Settings › Providers › On this device: Apple Intelligence, the system voices, the models and the engine's memory.
 struct OnDeviceView: View {
     @Bindable var model: OnDeviceViewModel
     @State private var deleting: LocalModel?

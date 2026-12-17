@@ -114,8 +114,7 @@ impl Backend {
         Ok(self.inner.models.cancel_model_download(&ModelId(id))?)
     }
 
-    /// Deletes a model's files. Its own engine lets go of it first: transcription for a speech model, read-aloud for a
-    /// voice (the old `local_model_remove` order).
+    /// Deletes a model's files, after its engine lets go of it.
     pub async fn delete_model(&self, id: String) -> ApiResult<()> {
         let id = ModelId(id);
         match catalog::find_model(id.as_str())?.kind {
@@ -151,8 +150,7 @@ impl Backend {
         Ok(self.inner.models.get_free_space().await?)
     }
 
-    /// Moves where models live (None: the app's own folder) and saves the choice (`modelDirectory`), so the next
-    /// launch uses it; true when it changed. Search catches up when its model is in the new folder.
+    /// Moves where models live and saves the choice, so the next launch uses it; true when it changed.
     pub async fn set_model_directory(&self, dir: Option<String>) -> ApiResult<bool> {
         let changed = self
             .inner
@@ -210,8 +208,7 @@ impl Backend {
             .await?)
     }
 
-    /// Plays the sample sentence in `engine` and `voice` (Default Models › Read aloud's Play); returns once it has
-    /// been spoken or stopped. Its events carry `SAMPLE_REQUEST_ID`.
+    /// Plays the sample sentence in `engine` and `voice`; returns once it has been spoken or stopped.
     pub async fn speak_sample(&self, engine: ReadAloudEngine, voice: Option<String>) -> ApiResult<()> {
         let text = format!(
             "Hi! This is how your replies will sound when {} reads them aloud.",

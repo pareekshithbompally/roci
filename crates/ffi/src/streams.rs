@@ -1,5 +1,4 @@
-//! The API's streams as objects Swift reads with `next()` until it returns nil, and stops with `cancel()`. Each
-//! holds its API stream behind an async lock, since UniFFI objects are shared and reading one needs it exclusively.
+//! The API's streams as objects Swift reads with `next()` until it returns nil, and stops with `cancel()`.
 
 use roci_core::transcription::pipeline::CancelToken;
 use tokio::sync::{Mutex, watch};

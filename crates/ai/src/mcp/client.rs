@@ -1,9 +1,4 @@
-//! The MCP client: every connection to the user's MCP servers, `mcp_config.json`, the connections' lifecycle (connect,
-//! watch for the connection ending — an event, never a probe — reconnect, stop), tool listing and calls.
-//!
-//! Each connection runs rig-rmcp's [`McpClientHandler`] over our own tool sink, so a server's
-//! `notifications/tools/list_changed` refreshes the tools we hold for it; [`McpClient::list_mcp_tools`] lists them and
-//! `mcp::tools` turns them into the agent's deferred tools for the next turn.
+//! The MCP client: the user's servers in `mcp_config.json`, their connections' lifecycle, and their tools.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,7 +27,6 @@ use crate::tools::MediaKind;
 use crate::{Error, Result};
 
 /// A server that exits within this window after `initialize` failed to start.
-/// The longest tool name providers accept.
 const MAX_TOOL_NAME_CHARS: usize = 64;
 const STARTUP_SETTLE: Duration = Duration::from_millis(500);
 const VERIFY_ATTEMPTS: u32 = 3;
@@ -55,8 +49,7 @@ pub struct McpToolInfo {
     pub server: String,
     /// The server marked this tool as destructive (writes, deletes).
     pub destructive: bool,
-    /// MCP Apps `_meta.ui.visibility` without `model`: only the tool's screen may call it, never the model. Screens are
-    /// not shown (docs/adr/0005), so such a tool is never offered.
+    /// MCP Apps `_meta.ui.visibility` without `model`: only the tool's screen may call it, never the model.
     pub app_only: bool,
 }
 
@@ -216,8 +209,7 @@ impl McpClient {
 
     // ── Lifecycle ──
 
-    /// Start every server marked `active` in the config that isn't connected or connecting: at launch, and again when
-    /// the device's network comes back ([`Self::network_restored`]).
+    /// Start every server marked `active` in the config that isn't connected or connecting: at launch.
     pub async fn start_active_servers(&self) {
         let config = match self.read_mcp_config().await {
             Ok(config) => config,
@@ -236,8 +228,7 @@ impl McpClient {
         }
     }
 
-    /// The device's network came back: reconnects waiting out their backoff try now, and servers that are on but failed
-    /// to start while it was down start again.
+    /// The device's network came back: reconnects waiting out their backoff try now.
     pub async fn network_restored(&self) {
         self.inner.network_back.notify_waiters();
         self.start_active_servers().await;
@@ -388,8 +379,7 @@ impl McpClient {
         let result = tokio::select! {
             outcome = timeout(limit, peer.call_tool(params)) => match outcome {
                 Ok(Err(e)) if matches!(e, ServiceError::TransportClosed | ServiceError::TransportSend(_)) => {
-                    // A remote server can drop without the stream closing: the failed call is the event that
-                    // reconnects it.
+                    // A remote server can drop without the stream closing.
                     if let Some(entry) = self.inner.active.lock().await.get(server).cloned() {
                         tokio::spawn(reconnect(Arc::clone(&self.inner), server.to_owned(), entry));
                     }
@@ -524,8 +514,7 @@ impl ManagedToolSink for ToolSink {
     }
 }
 
-/// Which of a server's tools only its screen may call (`_meta.ui.visibility` without `model`): read from the server's own
-/// list, since the handler's tools don't carry `_meta`.
+/// Which of a server's tools only its screen may call: read from the server's own list.
 async fn refresh_app_only(inner: Arc<Inner>, server: String, connection_id: u64) {
     let peer = inner
         .servers
@@ -705,8 +694,7 @@ fn header_map(headers: &[(String, String)]) -> reqwest::header::HeaderMap {
 
 // ── Watch & reconnect ──
 
-/// Waits for the connection to end (server quit, stream dropped) and reconnects. We close a connection only after
-/// removing it from the map, so a connection no longer there (or replaced) was closed by us.
+/// Waits for the connection to end (server quit, stream dropped) and reconnects.
 async fn watch(inner: Arc<Inner>, name: String, entry: Value, connection: McpConnection, id: u64) {
     connection.closed().await;
     drop(connection);
@@ -725,8 +713,7 @@ async fn watch(inner: Arc<Inner>, name: String, entry: Value, connection: McpCon
     reconnect(inner, name, entry).await;
 }
 
-/// Drops a lost connection and reconnects with backoff until back or turned off (boxed: its new watch may call it
-/// again).
+/// Drops a lost connection and reconnects with backoff until back or turned off.
 fn reconnect(inner: Arc<Inner>, name: String, entry: Value) -> BoxFuture<'static, ()> {
     Box::pin(async move {
         if !inner.starting.lock().await.insert(name.clone()) {
@@ -780,8 +767,7 @@ async fn drop_connection(inner: &Inner, name: &str) {
 
 // ── Listing and result shaping ──
 
-/// The first icon for a dark or light background: dark takes only dark icons; light takes light or theme-less ones,
-/// else any.
+/// The first icon for a dark or light background: dark takes only dark icons.
 fn icon_for(icons: &[Icon], dark: bool) -> Option<String> {
     let chosen = icons
         .iter()

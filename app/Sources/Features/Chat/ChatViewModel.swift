@@ -91,8 +91,7 @@ public final class ChatViewModel {
     /// Called when a new chat gets its id, so the window can show it as that chat.
     public var onCreated: ((String) -> Void)?
 
-    /// The turn of the reply under way: only its own stream may end it (a finished reply's stream goes on for its
-    /// suggestions while the next question is sent).
+    /// The turn of the reply under way: only its own stream may end it.
     private var replyTurn: String?
     /// The reply being streamed, to stop it; and whether Stop came before its stream opened.
     private var activeReply: ChatReply?
@@ -145,8 +144,7 @@ public final class ChatViewModel {
         if let models { (modelChoices, defaultModel, hasReadModels) = (models.choices, models.defaultModel, true) }
     }
 
-    /// The provider an answered chat stays with, and the menu's words for it: what a chat holds is written for its
-    /// provider, so another's model takes a new chat. Nil: any model.
+    /// The provider an answered chat stays with, and the menu's words for it.
     public var onlyProvider: (provider: String, reason: String)? {
         guard let chatModel else { return nil }
         guard let group = chatProvider else {
@@ -196,8 +194,7 @@ public final class ChatViewModel {
         savedPrompts = (try? await client.getPersonalization())?.savedPrompts ?? []
     }
 
-    /// Reads what the page shows, the messages and the menus side by side: for the shell before it shows, and again as it
-    /// does.
+    /// Reads what the page shows, the messages and the menus side by side: for the shell before it shows.
     public func prepare() async {
         async let models: Void = loadModels()
         async let menus: Void = composer.load(chatId: sessionId)
@@ -303,7 +300,6 @@ public final class ChatViewModel {
     }
 
     /// Adds files picked or dropped to the next message: the kinds and number Rust allows, saying what was left out.
-    /// Images go at once; documents wait on the add sheet (keep them in Knowledge, search their pages as pictures).
     public func attach(_ urls: [URL]) {
         let options = composer.attach
         let fresh = urls.filter { url in !attachments.contains { $0.path == url.path } }
@@ -793,8 +789,7 @@ public final class ChatViewModel {
         await choose(model: choice)
     }
 
-    /// The model the next reply runs on: the chat's own once it has answered, else the chat model setting. Nil when that
-    /// model, or its provider, is gone.
+    /// The model the next reply runs on: the chat's own once it has answered, else the chat model setting.
     public var selectedChoice: ModelChoice? {
         let choices = modelChoices.groups.flatMap(\.choices)
         if let chatModel {
@@ -813,8 +808,7 @@ public final class ChatViewModel {
         return identity(provider: chatModel.provider, model: chatModel.model)
     }
 
-    /// The logo and name of the model that wrote `turn`, as the model menu shows them: "Provider · Model", one name
-    /// when they match. A reply still streaming is the selected model's.
+    /// The logo and name of the model that wrote `turn`, as the model menu shows them.
     public func replyModel(of turn: ChatTurn) -> ModelIdentity {
         guard let provider = turn.provider, let model = turn.model else {
             return selectedIdentity ?? ModelIdentity(logo: BrandLogo.generic, title: "", provider: "")

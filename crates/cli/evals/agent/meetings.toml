@@ -1,5 +1,4 @@
-# Synthetic meetings for `roci eval`. Larkspur Robotics, its people and customers
-# are made up. Each fact the questions check appears in exactly the meetings that questions.toml expects.
+# Synthetic meetings for `roci eval`.
 
 [[meeting]]
 title = "Atlas launch kickoff"

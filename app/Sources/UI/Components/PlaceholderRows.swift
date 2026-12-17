@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The shape placeholder rows take: a `Row` (sidebar, ⌘K), a `ColumnRow` in a list screen's columns, or a turn (chat,
-/// transcript).
+/// The shape placeholder rows take: a `Row`, a `ColumnRow` in a list screen's columns, or a turn.
 public enum PlaceholderShape {
     case row
     case columns(ListColumns)

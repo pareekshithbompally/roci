@@ -1,6 +1,4 @@
-//! One adapter per engine, each taking one 16 kHz mono WAV part and returning its text and segments: the on-device
-//! transcribe.cpp engine, Hex, Apple speech through `AppleSpeech`, and a provider's model through `CloudTranscriber`.
-//! Each failure reads as what the user can do about it, since it is what a failed meeting shows.
+//! One adapter per engine, each taking one 16 kHz mono WAV part and returning its text and segments.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -73,8 +71,7 @@ impl std::fmt::Debug for SpeechEngines {
     }
 }
 
-/// What a transcription run needs: speech detection, one part's transcription, and the usage log. `SpeechJob` is the
-/// real one; tests give their own.
+/// What a transcription run needs: speech detection, one part's transcription, and the usage log.
 pub trait SpeechRunner: Send + Sync {
     /// The chosen model, as a transcript and its usage row name it.
     fn selection(&self) -> &SpeechSelection;

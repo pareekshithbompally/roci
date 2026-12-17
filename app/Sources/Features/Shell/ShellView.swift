@@ -41,9 +41,7 @@ public struct ShellView: View {
                     }
                 }
         } detail: {
-            // One navigation stack for the detail: a settings pane drills into its pages on it, and it starts over when
-            // the pane changes.
-            // Panes swap at once, as in System Settings: a pane's content never fades out and back.
+            // One navigation stack for the detail: a settings pane drills into its pages on it.
             NavigationStack(path: settingsPath) {
                 Page(title: pageTitle) {
                     if let settings = model.settings {
@@ -247,8 +245,7 @@ public struct ShellView: View {
         }
     }
 
-    /// The detail's pushed pages: Settings' drill-ins, an open document, image or person; Back returns to where
-    /// it was opened.
+    /// The detail's pushed pages: Settings' drill-ins, an open document, image or person.
     private var settingsPath: Binding<NavigationPath> {
         Binding(
             get: {

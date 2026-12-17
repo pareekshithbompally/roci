@@ -3,8 +3,7 @@ import Foundation
 import SwiftUI
 import UI
 
-/// What Settings needs from macOS beyond the backend (ADR 0026): privacy permissions, System Settings panes, Finder,
-/// other apps, and Reminders lists. The app provides the Mac's; previews and tests use `PreviewSystemServices`.
+/// What Settings needs from macOS beyond the backend: privacy permissions, System Settings panes, Finder, other apps.
 @MainActor
 public protocol SystemServices: AnyObject {
     /// The folder Roci keeps its data in.
@@ -47,8 +46,7 @@ public enum SystemPermission: Sendable, CaseIterable {
     case systemAudio
     /// Dictating into other apps: reading which app is in front and posting ⌘V (posting too, before macOS 27.3).
     case accessibility
-    /// Posting ⌘V into other apps on macOS 27.3 and later, where it moved out of Accessibility into System & App
-    /// Protection Override. Not offered (`.unknown`) on earlier versions.
+    /// Posting ⌘V into other apps on macOS 27.3 and later.
     case postEvents
 
     /// The System Settings pane where it is turned back on.

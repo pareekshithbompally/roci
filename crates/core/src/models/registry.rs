@@ -1,11 +1,4 @@
-//! The model registry: the one answer to what a model is, which jobs it fits, and how it runs. A model is named
-//! `provider::model` (`keys`); its profile takes each fact from the first source that states it (`profile`); records
-//! describe every model on the active providers (`records`); defaults, the Summary model, image models and their
-//! credentials are read from the saved settings and providers (`core::settings`). Speech-to-text runs on this Mac only
-//! (docs/adr/0016): its engines and choice live in `core::transcription`, not here.
-//!
-//! The saved provider rows keep their models in the `data` JSON the old app wrote, in its own camelCase shape; the types
-//! here read and write that shape so a saved row stays readable by both.
+//! The model registry: the one answer to what a model is, which jobs it fits, and how it runs.
 
 pub mod capabilities;
 pub mod credentials;
@@ -49,8 +42,7 @@ pub struct ModelOverrides {
     pub audio_output: Option<bool>,
 }
 
-/// A price the user set (Settings › Usage › Model Prices), as saved on its model: per million tokens, and per minute of
-/// audio for speech billed by the minute.
+/// A price the user set, as saved on its model: per million tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct SavedPrice {
     #[serde(rename = "inputPer1M")]

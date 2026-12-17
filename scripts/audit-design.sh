@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# The design audit (docs/adr/0025, docs/design-system.md). Fails on the first problem:
-#   1. lint      SwiftLint's design rules: sizes, colours, fonts, radii and animations only from UI/Theme; one
-#                EmptyState; native menus; screens through Page; and swift-format (.swift-format).
-#   2. previews  every view in UI/Components has #Previews (the gallery comes from them).
-#   3. a11y      Apple's accessibility audit on each screen of the app in --mock mode (contrast, clipped text, hit
-#                areas, labels).
-# Usage: scripts/audit-design.sh [lint|previews|a11y]   (no argument: all three)
+# The design audit (docs/adr/0025): scripts/audit-design.sh [lint|previews|a11y], all three without an argument.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

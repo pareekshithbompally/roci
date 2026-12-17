@@ -1,8 +1,4 @@
-//! A meeting's transcribe step: run under the meetings store's guard (begun there, refused when the meeting already runs
-//! a step), its transcript saved (the save moves the meeting to `transcribed` and announces it), and ended done,
-//! cancelled or failed. The summarize step that follows is the api's: when this returns `StepOutcome::Done`, the api runs
-//! `ai::structured`'s meeting analysis on the saved transcript and saves it with `meetings::save_summary` under
-//! `Step::Summarize` (docs/adr/0009).
+//! A meeting's transcribe step: run under the meetings store's guard, its transcript saved.
 
 use std::path::Path;
 
@@ -40,11 +36,9 @@ const AUDIO_TYPES: &[(&str, &str)] = &[
 pub enum TranscribeFrom {
     /// The recording file (Transcribe, Retry, Re-transcribe, or after Stop without an in-call transcript).
     Recording,
-    /// Just after Stop: the in-call transcript finishes its last chunks and, when nothing was lost, is the transcript;
-    /// a whole one with no words means no speech. A draft with a gap is replaced by the recording's.
+    /// Just after Stop: the in-call transcript finishes its last chunks and, when nothing was lost, is the transcript.
     AfterRecording,
-    /// Save for later: a whole in-call transcript is kept and nothing is transcribed again; without one the step ends
-    /// cancelled and the meeting waits for Transcribe.
+    /// Save for later: a whole in-call transcript is kept and nothing is transcribed again.
     KeepForLater,
 }
 
@@ -128,9 +122,7 @@ pub(crate) fn read_row_segments(transcript: &TranscriptRow) -> Vec<TranscriptSeg
         .unwrap_or_default()
 }
 
-/// Who spoke when, for labelling a new transcript: the in-call draft (it heard the microphone and the call separately;
-/// the recording is one mix), else the meeting's own labelled transcript (a re-transcribe, or after a restart). Read
-/// before transcribing, so a recording started meanwhile can't take the draft away.
+/// Who spoke when, for labelling a new transcript: the in-call draft, else the meeting's own labelled transcript.
 fn find_speaker_reference(live: &MeetingLive, meeting: &MeetingDetail) -> Vec<TranscriptSegment> {
     let draft = make_live_transcript_result(&live.list_draft_entries(meeting.id.as_str())).segments;
     if draft.is_empty() {
@@ -245,9 +237,7 @@ async fn end_transcribe_step(store: &Store, id: &MeetingId, end: StepEnd) {
     }
 }
 
-/// Runs a meeting's transcribe step with `runner`'s speech model: begun under the store's guard, its transcript saved,
-/// and ended done, cancelled (`cancel`) or failed. Progress through a long recording goes out as
-/// `Event::TranscriptionProgressed`.
+/// Runs a meeting's transcribe step with `runner`'s speech model: begun under the store's guard, its transcript saved.
 pub async fn transcribe_meeting<R: SpeechRunner>(
     store: &Store,
     runner: &R,

@@ -171,8 +171,7 @@ public struct GalleryView: View {
     }
 }
 
-/// An image's or a recording's actions, the same in its context menu, its ⋯ menu and its details: its words, its chat, the file's,
-/// then Delete (it asks first).
+/// An image's or a recording's actions, the same in its context menu, its ⋯ menu and its details.
 struct GalleryActions: View {
     let item: GalleryItem
     let url: URL

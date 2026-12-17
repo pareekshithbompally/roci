@@ -1,5 +1,4 @@
-//! A transcript as text: timed segments as `[mm:ss] speaker: text` lines, and dictated text without the engine's
-//! non-speech markers.
+//! A transcript as text: timed segments as `[mm:ss] speaker: text` lines.
 
 use super::types::{StoredSegment, TranscriptResult, TranscriptSegment};
 use crate::Result;
@@ -26,8 +25,7 @@ pub fn parse_clock(text: &str) -> Option<f64> {
     }
 }
 
-/// The transcript text to save and its segments: one `[mm:ss] speaker: text` line per segment, or the plain text when
-/// the result has no segments.
+/// The transcript text to save and its segments: one `[mm:ss] speaker: text` line each, else the plain text.
 pub fn format_transcript(result: &TranscriptResult) -> (String, Vec<TranscriptSegment>) {
     if result.segments.is_empty() {
         return (result.text.clone(), Vec::new());
@@ -44,8 +42,7 @@ pub fn format_transcript(result: &TranscriptResult) -> (String, Vec<TranscriptSe
     (formatted, result.segments.clone())
 }
 
-/// A transcript as a meeting stores it: the formatted text, and its segments as the column keeps them (none when the
-/// result has no segments). `model`: the speech model that wrote it, when one did.
+/// A transcript as a meeting stores it: the formatted text, and its segments as the column keeps them.
 pub fn make_stored_transcript(result: &TranscriptResult, model: Option<String>) -> Result<NewTranscript> {
     let (text, segments) = format_transcript(result);
     let stored: Vec<StoredSegment> = segments.iter().map(StoredSegment::from).collect();
@@ -61,8 +58,7 @@ pub fn make_stored_transcript(result: &TranscriptResult, model: Option<String>) 
     })
 }
 
-/// The length of a non-speech marker some engines emit for sound they heard (`<noise>`, `[BLANK_AUDIO]`, `[MUSIC]`)
-/// starting at `text[0]`: `<…>` without a `<` or `>` inside, or `[…]` of capitals, `_` and spaces.
+/// The length of a non-speech marker some engines emit for sound they heard starting at `text[0]`.
 fn match_non_speech_tag(text: &[char]) -> Option<usize> {
     let (open, close) = match text.first()? {
         '<' => ('<', '>'),

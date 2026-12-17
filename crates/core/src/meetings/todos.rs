@@ -174,8 +174,7 @@ impl TodoWithReminder {
     }
 }
 
-/// The To-dos list on day `today`: the to-dos `query` matches, by section (dated ones soonest first, the rest newest
-/// first), a page at a time.
+/// The To-dos list on day `today`: the to-dos `query` matches, by section, a page at a time.
 pub fn search_todos(
     conn: &Connection,
     query: &TodoQuery,
@@ -211,8 +210,7 @@ pub fn search_todos(
     })
 }
 
-/// To-dos (one meeting's, or all) newest first, optionally only open or done ones, a page at a time; and how many there
-/// are in all.
+/// To-dos newest first, optionally only open or done ones, a page at a time; and how many there are in all.
 pub fn list_todos_with_reminders(
     conn: &Connection,
     meeting_id: Option<&MeetingId>,

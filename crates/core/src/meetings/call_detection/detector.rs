@@ -1,5 +1,4 @@
-//! Which app on the microphone is a call worth offering to record, and when: a call app after about two seconds, a
-//! browser (or WhatsApp, Gather) after twenty, each call once until it has been off the microphone a while.
+//! Which app on the microphone is a call worth offering to record, and when.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};

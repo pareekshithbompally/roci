@@ -128,9 +128,7 @@ enum AnalyticsWords {
     }
 }
 
-/// Analytics' bars: one bar per bucket, stacked by part, with an Other layer; a picked bar is marked. Shared by the
-/// lead card, the Requests card and a part's page. Series are keyed by the part's key (two models can share a name);
-/// each bar reads to VoiceOver as its day, its part and its figure.
+/// Analytics' bars: one bar per bucket, stacked by part, with an Other layer; a picked bar is marked.
 struct UsageBars: View {
     struct Layer: Identifiable {
         let start: Date

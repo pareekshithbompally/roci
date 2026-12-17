@@ -2,9 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// One run of the model's work as one line from its first step on, so a step arriving rolls its words in place: a lone
-/// step's own words, then, from the second, the step under way (shimmering) while the model works, and "Thought · Used 3
-/// tools" with its failures or the tools' total time once done. A click opens it: the lone step's content, or its steps.
+/// One run of the model's work as one line from its first step on.
 struct ActivityRun: View {
     let steps: [IndexedStep]
     /// The reply's newest part while it streams (nil once done).
@@ -64,8 +62,7 @@ struct ActivityRun: View {
             .joined(separator: MenuOption.factSeparator)
     }
 
-    /// How many calls failed, or that one was stopped, else the tools' total time (only a run whose calls all finished
-    /// has one); nothing when none was recorded.
+    /// How many calls failed, or that one was stopped, else the tools' total time; nothing when none was recorded.
     @ViewBuilder private var meta: some View {
         let failed = tools.filter { $0.state == .failed }.count
         let total = tools.reduce(0) { $0 + ($1.output?.meta?.executionMs ?? 0) }
@@ -190,8 +187,7 @@ struct ActivityStepView: View {
     }
 }
 
-/// The thinking as an aside: while the model still thinks, a window of a few lines that follows its newest line; in
-/// full once done.
+/// The thinking as an aside: while the model still thinks, a window of a few lines that follows its newest line.
 private struct ThinkingText: View {
     let text: String
     let isLive: Bool

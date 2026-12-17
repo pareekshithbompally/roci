@@ -2,9 +2,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// The two grants pasting into another app needs, as Hex reads them (`anomalyco/hex`
-/// `src/desktop/permission_guide.rs`): Accessibility, and on macOS 27.3 and later the separate right to post key
-/// events (System & App Protection Override), which Accessibility no longer covers there.
+/// The grants pasting into another app needs: Accessibility, and from macOS 27.3 the right to post key events.
 enum InsertionAccess {
     /// macOS 27.3 split posting key events out of Accessibility.
     static var postingIsSeparate: Bool {
@@ -14,8 +12,7 @@ enum InsertionAccess {
 
     static var accessibility: Bool { AXIsProcessTrusted() }
 
-    /// Posting keys is allowed: the Accessibility grant before 27.3, its own grant from 27.3. A fresh grant can read
-    /// as refused until the app restarts.
+    /// Posting keys is allowed: the Accessibility grant before 27.3, its own grant from 27.3.
     static var posting: Bool { postingIsSeparate ? CGPreflightPostEventAccess() : AXIsProcessTrusted() }
 
     /// Both are granted: a paste may touch the clipboard.

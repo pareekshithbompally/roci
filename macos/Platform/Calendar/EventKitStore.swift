@@ -2,8 +2,7 @@ import AppKit
 import EventKit
 import Foundation
 
-/// The app's one EventKit store, shared by the calendar and Reminders (a store is slow to create and holds a
-/// calendar-daemon connection). Every read and write runs on its queue, off the main thread and one at a time.
+/// The app's one EventKit store, shared by the calendar and Reminders.
 final class EventKitStore: @unchecked Sendable {
     enum Access: Sendable {
         case authorized
@@ -22,8 +21,7 @@ final class EventKitStore: @unchecked Sendable {
         try queue.sync { try work(store) }
     }
 
-    /// Asks for full access (macOS prompts only while undecided). A store made before the grant is reset to read
-    /// with it.
+    /// Asks for full access (macOS prompts only while undecided).
     func requestAccess(to type: EKEntityType) async throws -> Bool {
         let granted =
             type == .event
@@ -37,8 +35,7 @@ final class EventKitStore: @unchecked Sendable {
         return granted
     }
 
-    /// The access without prompting. An answered prompt never becomes undecided again, so a lagging
-    /// `notDetermined` after a grant reads as granted.
+    /// The access without prompting; a lagging `notDetermined` after a grant reads as granted.
     func access(to type: EKEntityType) -> Access {
         let grantedHere = queue.sync { grantedThisRun.contains(type.rawValue) }
         switch EKEventStore.authorizationStatus(for: type) {
@@ -55,8 +52,7 @@ final class EventKitStore: @unchecked Sendable {
         queue.async { [self] in store.refreshSourcesIfNecessary() }
     }
 
-    /// Calls `onChange` whenever upcoming events may differ: the store changed (any app), a new day, a clock or
-    /// time-zone change, or the Mac woke. Returns the observers to keep.
+    /// Calls `onChange` whenever upcoming events may differ.
     func observeChanges(_ onChange: @escaping @Sendable () -> Void) -> [any NSObjectProtocol] {
         let center = NotificationCenter.default
         var observers = [

@@ -1,5 +1,4 @@
-//! Items: meetings and chats, read the same way. The sidebar, a screen's recent meetings, a picker's matches and the AI's
-//! list tools all page through them newest first.
+//! Items: meetings and chats, read the same way.
 
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -38,9 +37,7 @@ impl ItemCursor {
     }
 }
 
-/// One kind of item: a meeting (by when it was made) or a chat that has messages (by its last message); and, for the search
-/// index only, a file you gave (kept in the Knowledge library, or a chat's attachment) and a dictation (no list here shows
-/// either as an item).
+/// One kind of item: a meeting or a chat that has messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {

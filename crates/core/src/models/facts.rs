@@ -1,5 +1,4 @@
-//! Model facts (modalities, tools, thinking, context) and pricing from models.dev, cached on disk; the app's seed describes
-//! the speech providers' models models.dev doesn't list.
+//! Model facts and pricing from models.dev, cached on disk.
 
 use crate::models::registry::sources::{LOCAL_OLLAMA_PROVIDER, REMOTE_OLLAMA_PROVIDER};
 use std::collections::HashMap;
@@ -53,8 +52,7 @@ const ORIGIN_PROVIDERS: &[&str] = &[
     "lmstudio",
 ];
 
-/// Packaging a served model's name carries that its catalog name doesn't: quant, file format, chat tuning, tag. Matched
-/// as `[-_:](?:gguf|mlx|q\d\w*|iq\d\w*|bf16|fp16|f16|fp8|nvfp4|\d+bit|it|instruct|chat|latest|cloud)$`.
+/// Packaging a served model's name carries that its catalog name doesn't: quant, file format, chat tuning, tag.
 const PACKAGING_WORDS: &[&str] = &[
     "gguf", "mlx", "bf16", "fp16", "f16", "fp8", "nvfp4", "it", "instruct", "chat", "latest", "cloud",
 ];
@@ -88,8 +86,7 @@ fn strip_packaging(name: &str) -> Option<&str> {
         .map(|(at, _)| &name[..at])
 }
 
-/// A model name without host, org, tag and packaging, letters and digits only: `hf.co/org/Gemma-4-31B-it-GGUF:Q4_K_M` and
-/// `gemma4:31b-cloud` → `gemma431b`.
+/// A model name without host, org, tag and packaging, letters and digits only.
 pub fn name_key(id: &str) -> String {
     let lower = id.to_lowercase();
     let mut name = lower.rsplit('/').next().unwrap_or_default();
@@ -111,10 +108,7 @@ struct SeedModel {
     per_minute: Option<f64>,
 }
 
-/// Models models.dev doesn't list, in its own shape so the one catalog lookup answers for them as for any other: what they
-/// take in and give out, and their price. models.dev wins whenever it lists a model; new providers' models are added here
-/// with an app update. None today: the old seed held only Deepgram's and ElevenLabs' speech models, which went with cloud
-/// transcription (docs/adr/0016).
+/// Models models.dev doesn't list, in its own shape so the one catalog lookup answers for them as for any other.
 const SEED: &[(&str, &[SeedModel])] = &[];
 
 fn find_seeded_models(provider: &str) -> &'static [SeedModel] {
@@ -176,8 +170,7 @@ impl CatalogData {
     }
 }
 
-/// What the catalog says about a model, and whether that came from the model's own entry (`exact`) or one with a similar
-/// name.
+/// What the catalog says about a model, and whether that came from the model's own entry or one with a similar name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogMatch {
     pub report: ModelReport,
@@ -266,8 +259,7 @@ impl Catalog {
         self.data.as_ref()?.get_by_name(&name_key(model_id))
     }
 
-    /// A model's name as the catalog writes it ("Gemini 3.1 Flash Lite"): its own entry, else one with a similar name (a
-    /// server's packaged `ggml-org/LFM3-Omni-2B-GGUF:Q8_0`); None when neither.
+    /// A model's name as the catalog writes it: its own entry, else one with a similar name; None when neither.
     pub fn get_catalog_name(&self, provider: &str, model_id: &str) -> Option<String> {
         let own = self
             .find_model(provider, model_id)
@@ -292,8 +284,7 @@ impl Catalog {
         })
     }
 
-    /// A model's price from its catalog entry: per 1M tokens when both token rates are stated, per minute of audio when
-    /// that is; None when neither is.
+    /// A model's price from its catalog entry.
     pub fn get_pricing(&self, provider: &str, model_id: &str) -> Option<ModelPrice> {
         let model = self.find_model(provider, model_id)?;
         let cost = model.get("cost")?.as_object()?;
@@ -330,8 +321,7 @@ fn read_report(model: &Value) -> ModelReport {
 
 // ── The catalog on disk and its refresh ──
 
-/// models.dev's catalog for the whole app: loaded once from disk (fetched when there is none), refreshed in the
-/// background once a day. Cheap to clone; every clone shares the one catalog.
+/// models.dev's catalog for the whole app: loaded once from disk, refreshed in the background once a day.
 #[derive(Clone)]
 pub struct ModelsDev {
     inner: Arc<Inner>,
@@ -457,8 +447,7 @@ impl ModelsDev {
         Ok(())
     }
 
-    /// Loads the saved catalog once (fetching when there is none); an old one is used while a fresh one loads behind it
-    /// (`Event::ModelFactsUpdated` once it's in).
+    /// Loads the saved catalog once; an old one is used while a fresh one loads behind it.
     pub async fn ensure_loaded(&self) {
         if self.is_loaded() {
             return;

@@ -1,8 +1,4 @@
-//! Memories: facts about the user, kept as nodes on the knowledge graph.
-//!
-//! Each memory is a `Fact`, about the user or — through one `ABOUT` relation — about an entity (`knowledge`: shared with
-//! what meetings add). Every write is one the user made or approved, in one transaction; an entity nothing links to any
-//! more goes with its last link.
+//! Memories: facts about the user, kept on the knowledge graph, each one the user wrote or approved.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};

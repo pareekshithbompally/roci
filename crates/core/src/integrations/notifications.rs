@@ -1,7 +1,4 @@
-//! System notifications. The Mac app delivers them through `Notifier` (UserNotifications, docs/adr/0002); core decides
-//! what reaches it: kinds the user muted are skipped, timed notices are handed over with their delivery time (so core
-//! keeps no timer) and follow the mute switches, every caller's button sets are merged, and the user's answers are
-//! routed to their handlers and sent as `Event::NotificationAnswered`.
+//! System notifications: what the app posts, queues and withdraws, and which kinds the user muted.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -43,8 +40,7 @@ pub enum NotificationStatus {
     Unsupported,
 }
 
-/// The permission prompt's outcome: the status, and the error the system gave with it ("Don't Allow" also comes with
-/// one, so the status is the answer and the error is only logged).
+/// The permission prompt's outcome: the status, and the error the system gave with it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct PermissionAnswer {
@@ -83,8 +79,7 @@ pub struct Notice {
     /// The user-facing kind (a Settings › Notifications switch); `None` is never muted.
     #[serde(default)]
     pub kind: Option<String>,
-    /// Not shown while the app is in front (news of the app's own work: a reply, a recording ready); reminders and
-    /// calls always show.
+    /// Not shown while the app is in front; reminders and calls always show.
     #[serde(default)]
     pub quiet_in_front: bool,
 }
@@ -154,7 +149,6 @@ impl Notifications {
     }
 
     /// Raises the system prompt when undecided; blocks until answered, so never call it on the main thread.
-    /// "Don't Allow" also comes with an error, so the status is the answer and the error is only logged.
     pub fn request_permission(&self) -> Result<NotificationStatus> {
         let Some(notifier) = &self.notifier else {
             return Ok(NotificationStatus::Unsupported);
@@ -200,8 +194,7 @@ impl Notifications {
         }
     }
 
-    /// Reads the muted kinds from Settings › Notifications and applies them. Call it once
-    /// the database opens, and again whenever that setting changes (`Event::SettingChanged`).
+    /// Reads the muted kinds from Settings › Notifications and applies them.
     pub fn load_muted_kinds(&self, conn: &Connection) -> Result<()> {
         let kinds = read_muted_kinds(conn)?;
         self.set_muted_kinds(kinds);
@@ -235,8 +228,7 @@ impl Notifications {
         self.deliver_notice(notice, None);
     }
 
-    /// Hands `notice` to the system for `at_ms` (wall clock), replacing a timed notice with the same id; a past time
-    /// shows now.
+    /// Hands `notice` to the system for `at_ms`, replacing a timed notice with the same id; a past time shows now.
     pub fn schedule_notice(&self, notice: Notice, at_ms: i64) {
         {
             let mut state = self.state.lock();
@@ -255,8 +247,7 @@ impl Notifications {
         }
     }
 
-    /// Withdraws notices queued with the system by an earlier run under `prefix`; their owner re-queues what still
-    /// applies.
+    /// Withdraws notices queued with the system by an earlier run under `prefix`.
     pub fn remove_pending_with_prefix(&self, prefix: &str) {
         let Some(notifier) = &self.notifier else { return };
         if let Err(error) = notifier.remove_pending_with_prefix(prefix.to_string()) {
@@ -283,8 +274,7 @@ impl Notifications {
         }
     }
 
-    /// A switch changed: notices still waiting with the system follow it (muted ones withdrawn, unmuted ones queued
-    /// again).
+    /// A switch changed: notices still waiting with the system follow it.
     fn requeue_timed(&self) {
         let now = now_ms();
         let waiting: Vec<(i64, Notice)> = {

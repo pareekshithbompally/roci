@@ -1,6 +1,4 @@
-//! What a meeting recorded from a calendar event keeps of the event (`meetings.calendar_meta`), as the old app stored
-//! it: JSON with the scheduled title, participants, times and call link. Built here from the event; read back for
-//! action-item owners and for Spotlight's participant keywords.
+//! What a meeting recorded from a calendar event keeps of the event, as the old app stored it.
 
 use serde::{Deserialize, Serialize};
 
@@ -118,8 +116,7 @@ mod tests {
     use super::*;
     use crate::integrations::calendar::Attendee;
 
-    // T1: what a recording stores of its event reads back the same, and the old app's rows (bare-name participants,
-    // missing fields) still read; participants without a name fall back to their address, blank ones drop out.
+    // T1: what a recording stores of its event reads back the same, and the old app's rows still read.
     #[test]
     fn stored_events_read_back_including_the_old_apps_rows() {
         let attendee = |name: Option<&str>, email: Option<&str>| Attendee {

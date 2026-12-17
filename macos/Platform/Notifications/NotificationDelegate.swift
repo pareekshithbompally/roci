@@ -3,8 +3,7 @@ import Foundation
 import Synchronization
 import UserNotifications
 
-/// Receives the user's answers to notifications. Installed at launch, so an answer that launches the app isn't lost:
-/// answers wait until `deliver(to:)` names where they go (the backend, once it is up).
+/// Receives the user's answers to notifications, installed at launch so none is lost.
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
     private let route = Mutex<(target: (@Sendable (NotificationResponse) -> Void)?, waiting: [NotificationResponse])>(
         (nil, []))
@@ -22,8 +21,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Se
     /// The notice's mark for "not while the app is in front" (`Notice.quietInFront`).
     nonisolated static let quietKey = "quietInFront"
 
-    /// Reminders and calls show while the app is in front too; news of its own work (a reply, a recording ready) doesn't:
-    /// it is on screen already.
+    /// Reminders and calls show while the app is in front too; news of its own work doesn't: it is on screen already.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {

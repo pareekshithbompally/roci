@@ -3,9 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Settings › Integrations: the system's apps (Calendar, Reminders, Notes, Spotlight), Hex, coding agents and the
-/// app's links. Rust owns each switch and what it drives (the Hex import, the Reminders and Notes rules, the links);
-/// this sends one change at a time, asks macOS for access, and opens apps.
+/// Settings › Integrations: the system's apps, Hex, coding agents and the app's links.
 @Observable @MainActor
 public final class IntegrationsViewModel {
     /// The integrations on this pane, in the order it lists them.
@@ -68,8 +66,7 @@ public final class IntegrationsViewModel {
 
     // MARK: Switches
 
-    /// Turns an integration on or off. One that needs macOS access asks for it first (it stays off when refused);
-    /// Reminders, turned on without a list, then gets one named after the app.
+    /// Turns an integration on or off.
     public func setEnabled(_ kind: IntegrationKind, _ on: Bool) async {
         if on, let permission = IntegrationApps.permission(kind), access[permission] != .allowed {
             await requestAccess(permission)

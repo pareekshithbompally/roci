@@ -54,8 +54,7 @@ pub struct VoiceOption {
     pub detail: Option<&'static str>,
 }
 
-/// Where downloaded voice models run: the bundled llama-server's speech endpoint (the Mac's until now), or llama.cpp
-/// in-process (docs/adr/0010). The app picks one at startup.
+/// Where downloaded voice models run: the bundled llama-server's speech endpoint, or llama.cpp in-process.
 #[derive(Debug, Clone)]
 pub enum VoiceRunner {
     Server,
@@ -169,9 +168,7 @@ impl Speech {
         }
     }
 
-    /// Stops speaking before the voice model `model` is deleted (whatever speaks: as before, the reply isn't checked
-    /// for the model). Call it before `Models::delete_model` deletes a voice model's files; that call frees the
-    /// in-process engine's voice.
+    /// Stops speaking before the voice model `model` is deleted.
     pub fn forget_model(&self, model: &ModelId) {
         tracing::debug!("stopping read-aloud: {model} is being deleted");
         self.stop_speech();
@@ -339,8 +336,7 @@ impl Speech {
         })
     }
 
-    /// A downloaded voice model's chunks: llama-server's speech endpoint, or llama.cpp in-process. Runs on a blocking
-    /// thread (`runtime` runs the server's request).
+    /// A downloaded voice model's chunks: llama-server's speech endpoint, or llama.cpp in-process.
     fn build_model_voice(
         &self,
         runtime: tokio::runtime::Handle,
@@ -440,8 +436,7 @@ mod tests {
         assert!((seconds - 1.0).abs() < 0.01, "one second: {seconds}");
     }
 
-    /// The system voice renders a sentence to sound without playing it. AVFAudio hands the buffers over on the main queue,
-    /// which only the app's run loop serves (the test harness has none), so this runs in the app, not here.
+    /// The system voice renders a sentence to sound without playing it.
     #[test]
     #[ignore = "needs the app's main run loop"]
     fn the_system_voice_renders_without_playing() {

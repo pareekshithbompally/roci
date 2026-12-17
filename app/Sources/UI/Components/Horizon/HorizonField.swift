@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// The Horizon's simulation at a fixed 240 Hz (the old app's `field.ts`): three voice bands whose recent past travels out
-/// from the centre, and the line's pose on SwiftUI's `Spring`. A plain class stepped by `HorizonView`'s timeline, so a
-/// frame changes no SwiftUI state. Every value comes from `Horizon`.
+/// The Horizon's simulation at a fixed 240 Hz: three voice bands whose recent past travels out from the centre.
 final class HorizonField {
     /// What the field follows each frame.
     struct Input {

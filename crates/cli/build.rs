@@ -1,5 +1,4 @@
-//! Reads the app's identity values from the root Cargo.toml (`[workspace.metadata.identity]`, docs/adr/0012) into
-//! `IDENTITY_BUNDLE_ID` and `IDENTITY_DISPLAY_NAME`, so the code never names the app.
+//! Reads the app's identity values from the root Cargo.toml into `IDENTITY_BUNDLE_ID` and `IDENTITY_DISPLAY_NAME`.
 
 fn read_identity_value(manifest: &str, key: &str) -> Result<String, String> {
     let identity = manifest

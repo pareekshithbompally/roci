@@ -183,8 +183,7 @@ public struct SurfaceFilter: Equatable {
 extension SurfaceFilter.Option: Identifiable {}
 
 extension SurfaceAction {
-    /// A list's filter menu, as Mail and Finder show theirs: one titled section of choices per filter, the chosen one
-    /// checked; picking one comes back as its action (`SurfaceFilter.option(picked:)`).
+    /// A list's filter menu, as Mail and Finder show theirs.
     @MainActor public static func filters(_ filters: [SurfaceFilter]) -> SurfaceAction {
         SurfaceAction(
             "filters", title: filters.map(\.title).joined(separator: MenuOption.factSeparator),

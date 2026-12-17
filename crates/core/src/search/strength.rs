@@ -1,6 +1,4 @@
-//! How well a document search matched its query, for the agent to read beside the passages: passages are never hidden;
-//! a weak match is said to be weak, so the agent says "not found" instead of answering from passages that don't hold
-//! the answer. Thresholds are set on the retrieval eval.
+//! How well a document search matched its query, for the agent to read beside the passages: passages are never hidden.
 
 use serde::Serialize;
 
@@ -11,9 +9,7 @@ use super::index::FileHit;
 const JUDGED: usize = 3;
 /// The shortest term a longer word may stand for ("hotel" in "hotels").
 const STEM_CHARS: usize = 4;
-/// A strong match covers this share of the query's terms and is this close in meaning: on the retrieval eval, no
-/// question without an answer is strong, and about a third of answered ones are (a near miss shares most words, so a
-/// match short of strong is partial, for the agent to check).
+/// A strong match covers this share of the query's terms and is this close in meaning.
 const STRONG_COVERAGE: f64 = 0.85;
 const STRONG_SIMILARITY: f64 = 0.6;
 /// A weak match covers less than this share and is less close than this: never a search that found its answer.

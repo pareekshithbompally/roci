@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A chat page's two parts, in this order: the conversation, and the composer under it. The composer sits at the bottom
-/// (`isDocked`) or centred in the page (a chat not started), and glides between the two; the conversation has its docked
-/// size all along, so nothing in it is laid out again as the composer moves.
+/// A chat page's two parts, in this order: the conversation, and the composer under it.
 public struct ComposerPage: SwiftUI.Layout {
     /// 0 centred, 1 at the bottom.
     private var docked: CGFloat

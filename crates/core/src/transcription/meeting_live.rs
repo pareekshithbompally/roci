@@ -1,11 +1,4 @@
-//! The in-call transcript: the recording's own audio (microphone and system, the `LiveChunk`s `start_recording` sends)
-//! transcribed with the chosen speech model — streamed when the model streams (frames), otherwise chunk by chunk in
-//! order. At Stop its last chunks are finished and, when nothing was lost, it is the meeting's transcript; a draft with
-//! a gap is replaced by the whole recording's (`transcribe_meeting`).
-//!
-//! The draft (its lines, echo removed, whether it has a gap and why, a streaming model's words still being revised) is
-//! read with `get_live_draft`; every change is announced as `Event::LiveTextUpdated` for the meeting, its `committed`
-//! the lines as text (`[mm:ss] You: …`) and its `tentative` the words still being revised, one `You: …` line per side.
+//! The in-call transcript: the recording's live audio transcribed as it comes; a draft with a gap is replaced later.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Weak};
@@ -31,12 +24,10 @@ use crate::events::{Event, Events};
 use crate::recording::{LiveChunk, MeetingSource};
 use crate::store::Store;
 
-/// A source with more audio than this waiting to be transcribed drops its oldest chunks to catch up; the draft then has
-/// a gap (ms).
+/// A source with more audio than this waiting to be transcribed drops its oldest chunks to catch up.
 const MAX_BACKLOG_MS: u64 = 120_000;
 
 /// What the in-call transcript runs on: one chunk's transcription and the streams of a model that streams.
-/// `JobTranscriber` is the real one; tests give their own.
 pub trait ChunkTranscriber: Send + Sync {
     /// One chunk, whole (a silent one is no lines), its usage billed to `meeting_id`.
     fn transcribe_chunk(
@@ -110,8 +101,7 @@ pub struct SidePartial {
     pub text: String,
 }
 
-/// The in-call transcript as the screen shows it. After Stop the entries stay (`live` false) as the meeting's draft until
-/// the next recording starts.
+/// The in-call transcript as the screen shows it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct LiveDraft {
@@ -119,8 +109,7 @@ pub struct LiveDraft {
     pub entries: Vec<LiveEntry>,
     /// The recording is still running.
     pub live: bool,
-    /// Why the live transcript stopped, when there is something to fix; empty while it carries on (a chunk it only fell
-    /// behind on or missed leaves a gap, which Stop makes up from the recording).
+    /// Why the live transcript stopped, when there is something to fix; empty while it carries on.
     pub reason: String,
     pub partial: Vec<SidePartial>,
 }
@@ -138,8 +127,7 @@ struct SessionState {
     expected: HashMap<MeetingSource, u64>,
     /// Each side's transcript as its chunks are joined (chunks only; a stream settles its own lines).
     tracks: Vec<TrackTranscript>,
-    /// Nothing lost: every chunk since the recording began arrived and was transcribed, so the draft can stand as the
-    /// transcript.
+    /// Nothing lost: every chunk since the recording began arrived and was transcribed.
     complete: bool,
 }
 
@@ -195,9 +183,7 @@ fn cancel_streams(streams: Vec<(MeetingSource, Arc<dyn LiveStream>)>) {
     }
 }
 
-/// Falling behind (a model slower than the meeting): a source with more than the backlog limit waiting drops its oldest
-/// chunks, so the live text catches up; the recording is then transcribed after Stop, so nothing is missing from the
-/// final transcript. How many were dropped.
+/// Falling behind: a source with more than the backlog limit waiting drops its oldest chunks.
 pub fn shed_backlog(waiting: &mut VecDeque<LiveChunk>) -> usize {
     let backlog = |waiting: &VecDeque<LiveChunk>, source| {
         waiting
@@ -318,8 +304,7 @@ impl MeetingLive {
         self.announce_draft();
     }
 
-    /// A chunk was lost: the draft has a gap, which the screen says (with why, when there is something to fix; the first
-    /// reason stays).
+    /// A chunk was lost: the draft has a gap, which the screen says.
     fn mark_failed(&self, session: &Arc<Session>, reason: Option<String>) {
         session.state.lock().complete = false;
         let Some(reason) = reason.filter(|_| self.is_current(session)) else {
@@ -334,8 +319,7 @@ impl MeetingLive {
         self.announce_draft();
     }
 
-    /// Stops a session's work (the chunk in flight, the queue, the streams) and waits for it to stop; what it heard is
-    /// no longer whole.
+    /// Stops a session's work and waits for it to stop; what it heard is no longer whole.
     async fn abandon(session: &Arc<Session>) {
         session.state.lock().complete = false;
         session.cancel.cancel();
@@ -350,8 +334,7 @@ impl MeetingLive {
         cancel_streams(std::mem::take(&mut *session.opened.lock()));
     }
 
-    /// Each source's chunks arrive numbered 0, 1, 2…; a number skipped is a chunk never received. A session that joins
-    /// the count late misses the start, so it is not whole.
+    /// Each source's chunks arrive numbered 0, 1, 2…; a number skipped is a chunk never received.
     fn check_sequence(&self, session: &Arc<Session>, chunk: &LiveChunk) {
         let gap = {
             let mut state = session.state.lock();
@@ -427,8 +410,7 @@ impl MeetingLive {
         }
     }
 
-    /// The session's loop: takes every chunk as it comes and transcribes the queue one chunk at a time, until the
-    /// recording's channel closes and the queue is empty, or the session is abandoned.
+    /// The session's loop: takes every chunk as it comes and transcribes the queue one chunk at a time.
     async fn run_session(
         self,
         session: Arc<Session>,
@@ -468,8 +450,7 @@ impl MeetingLive {
         session.done.cancel();
     }
 
-    /// Before Record: tries real-time for each side the recording will capture. True when every side's stream was taken
-    /// (record with `live_streaming`: frames); false and nothing kept when the model or its engine can't (chunks).
+    /// Before Record: tries real-time for each side the recording will capture.
     pub async fn prepare_live_streams(&self, transcriber: &dyn ChunkTranscriber, sides: &[MeetingSource]) -> bool {
         self.release_live_streams();
         let owner = SessionOf::default();
@@ -486,9 +467,7 @@ impl MeetingLive {
         cancel_streams(std::mem::take(&mut *self.inner.prepared.lock()));
     }
 
-    /// Starts transcribing a recording's live audio — frames for a model that streams (`streaming`, as Record was
-    /// started), chunks otherwise; any earlier session (an abandoned recording) is dropped. The same recording again keeps
-    /// the session it has, and its draft. Call from the async runtime.
+    /// Starts transcribing a recording's live audio, dropping any earlier session; call from the async runtime.
     pub fn start_live_transcript(
         &self,
         meeting_id: &str,
@@ -572,9 +551,7 @@ impl MeetingLive {
             .is_some_and(|s| s.meeting_id == meeting_id)
     }
 
-    /// After Stop (the recording's channel closes after its last chunk): the queued chunks are transcribed or the
-    /// streams finished, then the draft is handed over, echo removed, and stays as the draft. `cancel` stops the wait,
-    /// leaving the draft not whole. Only this meeting's session is touched, never a newer one; None when it has none.
+    /// After Stop: the queued chunks are transcribed or the streams finished.
     pub async fn finish_live_transcript(
         &self,
         meeting_id: &str,
@@ -653,8 +630,7 @@ impl MeetingLive {
         draft.live && draft.meeting_id.as_deref() == Some(meeting_id)
     }
 
-    /// The transcript so far of the meeting being recorded now, as a model reads it (`chars`: only its newest part); None
-    /// for any other meeting.
+    /// The transcript so far of the meeting being recorded now, as a model reads it; None for any other meeting.
     pub fn get_running_transcript(&self, meeting_id: &str, chars: Option<usize>) -> Option<String> {
         let draft = self.inner.draft.lock();
         if !draft.live || draft.meeting_id.as_deref() != Some(meeting_id) {

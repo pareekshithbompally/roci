@@ -82,8 +82,7 @@ public struct MockState: Sendable {
     public var dictationId: String?
     public var dictationState: DictationState = .starting
     public var dictationChangedAt = Date()
-    /// What a dictation hears: band frames (dBFS: low, middle, high), on `dictationLevels()`, and its words (blank
-    /// ends it `empty`).
+    /// What a dictation hears: band frames, on `dictationLevels()`, and its words.
     public var dictationBands: [[Float]] = [[-42, -50, -58], [-24, -30, -46], [-30, -36, -52]]
     public var dictationText = "Dictated text"
     /// Stop leaves the dictation transcribing, for a cancel to end it.
@@ -102,8 +101,7 @@ public struct MockState: Sendable {
     public var liveDraft = LiveDraft()
     /// The events of the next chat reply, before its `finished`; nil echoes the prompt.
     public var chatScript: [ChatEvent]?
-    /// Replies without a script stream a long answer at a fast model's speed, in uneven chunks (the demo, to judge how
-    /// streaming reads); off, they echo the prompt at once.
+    /// Replies without a script stream a long answer at a fast model's speed, in uneven chunks.
     public var streamsLikeAModel = false
     /// The follow-ups a finished reply ends with.
     public var replySuggestions: [String] = []

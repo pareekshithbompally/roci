@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A settings row the user writes in: its title, then the text on the card itself, full width with no box, growing as
-/// it is typed (docs/design-system.md §5). Saves as `CommitField` does; `title` is nil when the section's says it.
+/// A settings row the user writes in: its title, then the text on the card itself, growing as it is typed.
 public struct SettingsTextRow: View {
     private let title: String?
     private let placeholder: String

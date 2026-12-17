@@ -1,17 +1,6 @@
 import SwiftUI
 
-/// A native menu that chooses one value. Each option is a native menu item with the system's highlight, check,
-/// keyboard and VoiceOver, its `MenuOption` showing a grey detail line under its title (Apple draws subtitles for
-/// toggles and buttons in menus, not for picker rows). Options may sit in `Section`s, shown under their titles with
-/// separators between (docs/design-system.md §5). The caller styles the button that opens it (`.buttonStyle(.chip)`).
-///
-/// `title` names the setting and `value` the chosen option for VoiceOver ("Chat, GPT-4.1"): the label only shows the value.
-///
-///     SelectionMenu(String(localized: "Chat"), value: model, selection: $model) { option in
-///         Section("OpenAI") {
-///             option("gpt-4.1") { MenuOption("GPT-4.1") }
-///         }
-///     } label: { Text(model) }
+/// A native menu that chooses one value; `title` and `value` name the setting and its choice for VoiceOver.
 public struct SelectionMenu<Value: Hashable & Sendable, Options: View, Label: View>: View {
     private let title: String
     private let value: String
@@ -41,8 +30,7 @@ public struct SelectionMenu<Value: Hashable & Sendable, Options: View, Label: Vi
 
 }
 
-/// Makes a `SelectionMenu`'s options: `option(value) { MenuOption(…) }` is one menu item, checked while `value` is
-/// chosen, that chooses it.
+/// Makes a `SelectionMenu`'s options.
 @MainActor
 public struct MenuChoice<Value: Hashable & Sendable> {
     let selection: Binding<Value>

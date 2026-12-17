@@ -2,8 +2,7 @@ import Client
 import Observation
 import UI
 
-/// Settings › Notifications: whether macOS lets Roci notify, and which kinds it sends. Rust owns the switches, which
-/// kinds this Mac offers and the lead times; every change is one typed `NotificationsChange`.
+/// Settings › Notifications: whether macOS lets Roci notify, and which kinds it sends.
 @Observable @MainActor
 public final class NotificationsSettingsViewModel {
     public let saving = SaveTracker()

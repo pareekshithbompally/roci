@@ -32,8 +32,7 @@ import UI
         #expect(voice.committed == "Dictated text")
     }
 
-    // T2 (F9): Send sends the draft with the words only once the pill reports it has gone, so the message never
-    // races the pill.
+    // T2: Send sends the draft with the words only once the pill reports it has gone.
     @Test func sendWaitsForThePillToLeave() async {
         let (voice, chat) = await recording(MockClient())
         voice.stop(.send)
@@ -87,8 +86,7 @@ import UI
         #expect(chat.draft == "Hi")
     }
 
-    // T5 (F3): Cancel while start is held ends it Cancelled at once and cancels the id start then returns; events of
-    // another dictation never reach the one on screen.
+    // T5: Cancel while start is held ends it Cancelled at once and cancels the id start then returns.
     @Test func cancelWhileStartIsHeldCancelsThatIdAndForeignEventsAreIgnored() async {
         let client = MockClient()
         client.update { $0.dictationHoldsStart = true }
@@ -146,8 +144,7 @@ import UI
         #expect(shell.voice.isActive)
     }
 
-    // T8 (F6): Switch from a dictation starts the recording only after that dictation's Ended (the microphone is
-    // free then); Cancel changes nothing.
+    // T8: Switch from a dictation starts the recording only after that dictation's Ended; Cancel changes nothing.
     @Test func switchRecordsOnlyAfterTheDictationHasEnded() async {
         let client = MockClient()
         let shell = ShellViewModel(client: client, appName: "App")
@@ -170,8 +167,7 @@ import UI
         #expect(client.state.recorder.meetingId != nil)
     }
 
-    // T9: the system-wide shortcut dictates into the app in front, on the HUD, not the composer's pill. Words that
-    // can't be pasted are said to be kept; pasted ones aren't.
+    // T9: the system-wide shortcut dictates into the app in front, on the HUD, not the composer's pill.
     @Test func anywhereDictationPastesIntoItsAppOrSaysWhereTheWordsAreKept() async {
         for outcome in [InsertOutcome.pasted, .unpasted(.notRead)] {
             let client = MockClient()
@@ -256,8 +252,7 @@ import UI
         #expect(!changed)
     }
 
-    // T14 (F5): after the event stream lags, a dictation the backend no longer runs ends the pill as failed; the same
-    // one still running carries on.
+    // T14: after the event stream lags, a dictation the backend no longer runs ends the pill as failed.
     @Test func aLaggedStreamEndsAGoneDictationAndKeepsARunningOne() async {
         let client = MockClient()
         let (voice, _) = await recording(client)
@@ -286,9 +281,7 @@ import UI
         #expect(VoiceCopy.failed(.micUnavailable) != VoiceCopy.failed(.transcriptionFailed))
     }
 
-    // T16 (F8): dictation and recording refused for a permission reach the one handler. Never asked: macOS's prompt,
-    // then exactly one retry (still missing, the offer, no second prompt). Refused: no prompt, the System Settings
-    // offer, which opens the microphone pane.
+    // T16 (F8): dictation and recording refused for a permission reach the one handler.
     @Test func aMissingPermissionPromptsOnceThenOffersSystemSettings() async {
         let client = MockClient()
         let system = PreviewSystemServices()

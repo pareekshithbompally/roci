@@ -1,8 +1,4 @@
-//! show: the model draws a chart, a few headline figures or a table in the chat, in the app's own design. It only presents
-//! figures an earlier tool returned; the view goes to the chat, and the model reads one line saying what was shown.
-//!
-//! What the model sends is one flat object (so every provider's tool calling reads it); its fields are checked per kind
-//! here, so a malformed call comes back as an error the model can fix.
+//! show: the model draws a chart, headline figures or a table in the chat, from figures an earlier tool returned.
 
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};

@@ -9,8 +9,7 @@ use roci_core::sessions::items::ItemKind;
 use crate::{ApiResult, Backend};
 
 impl Backend {
-    /// Meetings, chats, dictations and Knowledge files of `kinds` (all when empty) matching every word of `query`, newest first, a page of
-    /// `limit` after `cursor` (a page's `next`); each hit with its matched words' byte ranges.
+    /// Meetings, chats, dictations and Knowledge files matching every word of `query`, with the matches' byte ranges.
     pub async fn search(
         &self,
         query: String,

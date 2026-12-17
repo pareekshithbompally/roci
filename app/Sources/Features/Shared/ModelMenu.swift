@@ -97,8 +97,7 @@ struct ModelMenuGroup<Value: Hashable & Sendable>: Identifiable {
     var needsSetup: [ModelMenuItem<Value>] = []
 }
 
-/// The one list of models, in any native menu (a button's, the mic's right click): the chosen one on top, a submenu per
-/// provider, an optional footer. A row is its model's name; hovering it says what the model can do.
+/// The one list of models, in any native menu: the chosen one on top, a submenu per provider, an optional footer.
 struct ModelMenuItems<Value: Hashable & Sendable, Footer: View>: View {
     let selection: Value
     var leading: [(value: Value, label: String)] = []

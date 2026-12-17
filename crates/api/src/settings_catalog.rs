@@ -1,6 +1,4 @@
-//! The settings the chat's roci_settings tool reads and suggests: one catalogue of what may be changed, its values and
-//! choices, each applied through the same update its Settings screen uses. What isn't listed here can't be changed from a
-//! chat: API keys, trusting a server, running tools unasked, macOS access, and deleting anything.
+//! The settings the chat's roci_settings tool reads and suggests.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -736,8 +734,7 @@ impl Backend {
         }))
     }
 
-    /// Makes the card's changes, those left out aside, with the `keys` typed on it. What couldn't be applied is kept as
-    /// its problem; when nothing could, it is the error.
+    /// Makes the card's changes, those left out aside, with the `keys` typed on it.
     pub(crate) async fn apply_settings(
         &self,
         mut change: SettingsChange,
@@ -795,8 +792,7 @@ impl Backend {
         }
     }
 
-    /// Saves the server with its keys filled in (those typed on the card, then the message's, then the saved ones) and
-    /// connects it; Some: why it didn't. What it runs is new, so it asks before it runs whatever it was trusted with.
+    /// Saves the server with its keys filled in and connects it; Some: why it didn't.
     async fn save_server(
         &self,
         edit: &SettingEdit,
@@ -971,8 +967,7 @@ fn read_server_json(name: &str, text: &str) -> Result<Value, String> {
     }
 }
 
-/// What a server is, short (its program or host) and in full (the command line or address, then what
-/// it is given), with no key in either: the entry's own keys are named by `name_needed_keys` first.
+/// What a server is, short and in full, with no key in either.
 fn describe_server(entry: &ServerEntry) -> (String, String) {
     let with = |line: &str, pairs: &[(String, String)]| {
         // A key still to fill in is asked for by name under it.
@@ -997,8 +992,7 @@ fn describe_server(entry: &ServerEntry) -> (String, String) {
     (shown, full)
 }
 
-/// A saved server's variables and headers, for a change that keeps all it runs: its keys never go to another program,
-/// package or address unasked.
+/// A saved server's variables and headers, for a change that keeps all it runs.
 fn list_saved_keys(saved: &ServerEntry, new: &ServerEntry) -> BTreeMap<String, String> {
     if (&saved.command, &saved.args, &saved.url) != (&new.command, &new.args, &new.url) {
         return BTreeMap::new();
@@ -1155,8 +1149,7 @@ mod tests {
         }
     }
 
-    /// The server is saved with the keys held back from the message and typed on the card; neither the card nor what the
-    /// model reads has them.
+    /// The server is saved with the keys held back from the message and typed on the card.
     #[tokio::test]
     async fn a_server_takes_its_keys_without_the_model_seeing_them() {
         let dir = tempfile::tempdir().unwrap();

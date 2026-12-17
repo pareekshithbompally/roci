@@ -1,10 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A code block, as the old app framed it: a slim header (its language at the leading edge, Copy at the trailing edge,
-/// shown on hover) over the code in monospace, coloured by its language (`CodeHighlighter`), which scrolls sideways.
-/// While the code still grows (a reply streaming), the part already coloured stays coloured and the new lines show
-/// plain until the code pauses, so it never flickers.
+/// A code block, as the old app framed it: a slim header over the code in monospace, coloured by its language.
 struct CodeBlockView: View {
     let language: String?
     let code: String
@@ -64,8 +61,7 @@ struct CodeBlockView: View {
         return colored.text + AttributedString(String(code.dropFirst(colored.source.count)))
     }
 
-    /// Colours the code; code that is still growing waits for a pause first, so a streaming block isn't coloured on every
-    /// beat.
+    /// Colours the code; code that is still growing waits for a pause first.
     private func color() async {
         if colored?.source == code { return }
         if let colored, colored.source != code, code.hasPrefix(colored.source) {

@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Markdown drawn natively: headings, paragraphs with inline styles, links and formulas, lists, quotes, code with a
-/// copy button, tables, display math. Text is selectable. Blocks are compared, so while a reply streams only the block
-/// that changed is drawn again.
+/// Markdown drawn natively; while a reply streams, only the block that changed is drawn again.
 public struct MarkdownView: View {
     private let blocks: [MarkdownBlock]
     private let style: MarkdownStyle
@@ -70,8 +68,7 @@ public struct MarkdownView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Each block's share of the newest characters' ages, from the end back: words still fading when the next block opens
-    /// finish their fade where they are.
+    /// Each block's share of the newest characters' ages, from the end back.
     private var edges: [LiveEdge]? {
         guard var ages = edge?.ages[...] else { return nil }
         var shares: [LiveEdge] = []
@@ -126,8 +123,7 @@ public struct MarkdownView: View {
     }
 }
 
-/// Selection on or off. The system draws selectable text itself and never calls a `TextRenderer`, so text that fades in
-/// is selectable only once it has settled.
+/// Selection on or off: text that fades in is selectable only once it has settled.
 private struct SelectableText: ViewModifier {
     let isOn: Bool
 
@@ -136,8 +132,7 @@ private struct SelectableText: ViewModifier {
     }
 }
 
-/// One block of Markdown; equal blocks aren't drawn again. `edge`: its text is still arriving, and its newest words fade
-/// in, never a list's marker.
+/// One block of Markdown; equal blocks aren't drawn again.
 struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
     let style: MarkdownStyle

@@ -1,6 +1,4 @@
-//! suggest_memory: save a lasting fact (about the user, or about a person, organization or project in their work),
-//! correct one, or forget one. The user approves it on a card in the chat; nothing is written until they do. Chat
-//! only: memory is never written from outside the app.
+//! suggest_memory: save a lasting fact, correct one, or forget one.
 
 use futures::future::BoxFuture;
 use roci_core::knowledge::{ENTITY_KINDS, EntityRef, MAX_NAME_CHARS, write_entities};
@@ -81,8 +79,7 @@ pub fn list_memory_lines(graph: &MemoryGraph) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Writes one approved change; a correction keeps its memory's source, pin and subject (the store refuses one whose memory
-/// was deleted meanwhile).
+/// Writes one approved change; a correction keeps its memory's source, pin and subject.
 pub async fn commit_memory_change(store: &Store, change: &MemoryChange) -> Result<()> {
     let change = change.clone();
     write_entities(store, move |conn| {

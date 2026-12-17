@@ -1,6 +1,4 @@
-//! Calendar events as EventKit gives them (the Mac app reads them through `CalendarSource`, docs/adr/0002), and the
-//! rules every screen and reminder shares: an occurrence's key, its recorded meeting, its invitees, its notes, and when
-//! it offers to be recorded.
+//! Calendar events as EventKit gives them, and the rules every screen and reminder shares.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -142,8 +140,7 @@ pub enum RecordAction {
     JoinAndRecord,
 }
 
-/// Record (Join & Record with a call link) from `lead_ms` before the start until the end, unless something is being
-/// recorded or this occurrence already was.
+/// Record from `lead_ms` before the start until the end.
 pub fn read_record_action(
     event: &CalendarEvent,
     now: i64,
@@ -201,8 +198,7 @@ fn replace_all(text: &str, pattern: &LazyLock<Option<Regex>>, with: &str) -> Str
         .map_or_else(|| text.to_string(), |regex| regex.replace_all(text, with).into_owned())
 }
 
-/// An event's notes as a person reads them: without HTML, separators and call boilerplate, and without links when the
-/// call has its own row; None when nothing is left.
+/// An event's notes as a person reads them: without HTML, separators and call boilerplate.
 pub fn clean_event_notes(notes: &str, meeting_url: Option<&str>) -> Option<String> {
     let mut text = notes.to_string();
     if meeting_url.is_some() {
@@ -275,8 +271,7 @@ mod tests {
         }
     }
 
-    /// The record window, as the old app had it: lead time before the start until the end; never while recording or
-    /// once recorded; Join & Record with a call link.
+    /// The record window, as the old app had it: lead time before the start until the end.
     #[test]
     fn record_is_offered_from_the_lead_time_until_the_end() {
         let lead = 120_000;

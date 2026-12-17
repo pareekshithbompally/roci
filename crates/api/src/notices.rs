@@ -1,7 +1,4 @@
-//! The notifications Roci posts at its own events (Settings › Notifications), each under its kind so the user's switch
-//! for it mutes it (`Notifications::is_muted`): a recording ready, a model downloaded, a chat reply finished, a to-do's
-//! reminder. Meeting reminders are `meeting_reminders`'s; detected calls are call detection's. Hex imports post from the
-//! Hex import once it has imported, with the count (Phase 3), not on Hex's own finished event.
+//! The notifications Roci posts at its own events, each under its kind so the user's switch mutes it.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -55,7 +52,6 @@ pub(crate) fn make_hex_imported_notice(count: u32, app_name: &str) -> Notice {
 }
 
 /// A dictation made outside the app whose words couldn't be pasted: they're kept in Dictations, which its click opens.
-/// Shown even while the app is in front, since nothing else on screen says where the words went.
 pub(crate) fn make_unpasted_dictation_notice(id: &str, text: &str) -> Notice {
     Notice {
         quiet_in_front: false,

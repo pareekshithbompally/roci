@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// A list the user edits (saved prompts, memories, vocabulary, an MCP server's arguments), as a native macOS table
-/// (`SettingsTable`) with + and − under it, a search field once it has rows (click selects, double-click or Return
-/// opens, Delete removes; docs/design-system.md §5). Columns are the caller's; adding and editing open the caller's
-/// sheet, or edit in place in the cells.
+/// A list the user edits, as a native macOS table with + and − under it, a search field once it has rows.
 public struct EditableList<Item: Identifiable, Columns: TableColumnContent>: View
 where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.TableColumnSortComparator == Never {
     private let title: String?
@@ -21,8 +18,7 @@ where Item.ID: Hashable & Sendable, Columns.TableRowValue == Item, Columns.Table
     @State private var selection: Item.ID?
     @State private var query = ""
 
-    /// `searchPrompt`: nil for a list without search. `matches`: whether a row matches the typed query. `onOpen`: nil
-    /// for a table edited in its cells.
+    /// `searchPrompt`: nil for a list without search.
     public init(
         _ title: String? = nil, footer: String? = nil, items: [Item], searchPrompt: String? = nil,
         addHelp: String, removeHelp: String, maxRows: Int = Layout.tablePageRows,

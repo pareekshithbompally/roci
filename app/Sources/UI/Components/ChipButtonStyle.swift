@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The look of a quiet control in a bar (the composer's model and thinking menus, +): 28 high, body type, secondary
-/// until hovered or pressed (docs/design-system.md §5). Native menus take it with `.menuStyle(.button)`.
+/// The look of a quiet control in a bar: 28 high, body type, secondary until hovered or pressed.
 public struct ChipButtonStyle: ButtonStyle {
     public init() {}
 

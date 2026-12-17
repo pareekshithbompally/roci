@@ -1,8 +1,7 @@
 import Foundation
 import Network
 
-/// Watches the network path and calls `onRestored` when a connection comes back after being down (the backend then
-/// reconnects its remote MCP servers).
+/// Watches the network path and calls `onRestored` when a connection comes back after being down.
 final class NetworkMonitor: Sendable {
     private let monitor = NWPathMonitor()
 

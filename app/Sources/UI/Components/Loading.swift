@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// What a loading surface shows now (docs/UI.md §6): nothing for `Motion.placeholderDelay`, then its placeholders for
-/// at least `Motion.placeholderMinimum`, then its content; one crossfade per change, owned by `LoadingGate`.
+/// What a loading surface shows now: nothing for a moment, then its placeholders, then its content.
 public enum LoadingShow: Equatable, Sendable {
     case nothing, placeholder, content
 }
@@ -11,8 +10,7 @@ extension EnvironmentValues {
     @Entry public var pageLoadDelay = Motion.placeholderDelay
 }
 
-/// The one owner of a first load's timing: it hands `content` the placeholder or the content (never `.nothing`, which it
-/// draws itself) and crossfades each change once. A group, not a stack, so rows stay their parent's (lazy stays lazy).
+/// The one owner of a first load's timing: it hands `content` the placeholder or the content, crossfading once.
 public struct LoadingGate<Content: View>: View {
     private let isLoading: Bool
     private let delay: Duration
@@ -59,8 +57,7 @@ public struct LoadingGate<Content: View>: View {
     }
 }
 
-/// Settings rows standing in for a settings page or list that is loading: a row's shape, redacted, shimmering inline,
-/// inert.
+/// Settings rows standing in for a settings page or list that is loading.
 public struct SettingsPlaceholderRows: View {
     private let count: Int
 

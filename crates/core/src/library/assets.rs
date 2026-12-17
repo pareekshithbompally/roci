@@ -1,5 +1,4 @@
-//! The asset rows and their files: create, claim, list, keep and delete rows; drain queued files; and at open, move old
-//! folders in, write inline attachments out and sweep strays.
+//! The asset rows and their files: create, claim, list, keep and delete rows; drain queued files.
 
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -138,8 +137,7 @@ pub fn create_asset(conn: &Connection, id: &AssetId, asset: &NewAsset, created_a
     Ok(())
 }
 
-/// Inside a chat save: the chat claims the unclaimed files its messages reference, and drops the ones they no longer do. A
-/// file kept in the library stays the library's, whichever chats show it.
+/// Inside a chat save: the chat claims the unclaimed files its messages reference and drops the ones they no longer do.
 pub fn sync_chat_assets(tx: &Connection, chat_id: &SessionId, paths: &[String]) -> Result<()> {
     let paths_json = serde_json::to_string(paths)?;
     tx.execute(
@@ -162,8 +160,7 @@ const PAGE: &str =
 const KEPT_PAGE: &str = "SELECT id, kind, path, preview_path, meeting_id, chat_id, duration_seconds, meta, created_at FROM assets
      WHERE kind = ?1 AND kept = 1 AND (created_at < ?2 OR (created_at = ?2 AND id < ?3)) ORDER BY created_at DESC, id DESC LIMIT ?4";
 
-/// One page of `kind`'s files (only the kept ones when `kept`), newest first, after `before` (the last row of the page
-/// before): a Gallery folder or the Knowledge library.
+/// One page of `kind`'s files, newest first, after `before`: a Gallery folder or the Knowledge library.
 pub fn list_assets(
     conn: &Connection,
     kind: &str,
@@ -217,9 +214,7 @@ pub fn has_asset(conn: &Connection, path: &str) -> Result<bool> {
     Ok(conn.prepare("SELECT 1 FROM assets WHERE path = ?1")?.exists([path])?)
 }
 
-/// Deletes a file the person sees (a library document, a Gallery image or audio, a chat's too): its row goes, and the
-/// triggers queue the file and take its passages and index state; a chat shows "removed" in its place. A meeting's
-/// recording goes only with its meeting, so it is left alone here. Returns the kind that went.
+/// Deletes a file the person sees: its row goes, and the triggers queue the file and take its passages and index state.
 pub fn delete_shown_asset(conn: &Connection, id: &AssetId) -> Result<Option<String>> {
     Ok(conn
         .query_row(
@@ -230,8 +225,7 @@ pub fn delete_shown_asset(conn: &Connection, id: &AssetId) -> Result<Option<Stri
         .optional()?)
 }
 
-/// Keeps a chat's attached file in the Knowledge library: no chat owns it any more, so it outlives the chat; the chats that
-/// show it still do (its vectors are marked kept by trigger). Returns its id; not found when the path is no file (deleted).
+/// Keeps a chat's attached file in the Knowledge library: no chat owns it any more, so it outlives the chat.
 pub fn keep_asset(conn: &Connection, path: &str) -> Result<AssetId> {
     let id: AssetId = conn.query_row(
         "SELECT id FROM assets WHERE path = ?1 AND kind = ?2",
@@ -434,9 +428,7 @@ fn find_strays(conn: &Connection, root: &Path, window: &SweepWindow) -> Result<V
     Ok(found)
 }
 
-/// At the first open after v17: every file still in a by-kind folder (and a recording's track folder) moves into
-/// `ASSETS_DIR` under its own name, then the emptied folder goes. The rows already point there (v17 rewrote them), so a
-/// move half done finishes at the next open; a name already in `ASSETS_DIR` is left where it was and logged.
+/// At the first open after v17: every file still in a by-kind folder moves into `ASSETS_DIR` under its own name.
 pub fn move_into_assets(root: &Path) {
     let target = root.join(ASSETS_DIR);
     for dir in OLD_DIRS {
@@ -515,8 +507,7 @@ fn find_extension(name: &str) -> String {
     }
 }
 
-/// One message's attached files carried inside it as `data:` URLs, written out to `assets/`; each part then keeps its path.
-/// Returns the files written (path, meta); a file that can't be written stays inline.
+/// One message's attached files carried inside it as `data:` URLs, written out to `assets/`.
 fn write_out_inline(root: &Path, message: &mut serde_json::Value) -> Vec<(String, String)> {
     let mut written = Vec::new();
     let Some(parts) = message.get_mut("parts").and_then(serde_json::Value::as_array_mut) else {
@@ -544,10 +535,7 @@ fn write_out_inline(root: &Path, message: &mut serde_json::Value) -> Vec<(String
 /// Marks that the attachments older builds kept inside their messages were written out, so the scan runs once.
 const INLINE_MOVED: &str = "inline_attachments_moved";
 
-/// At the first open after v17: files attached before it sat inside their messages as `data:` URLs. Each is written out to
-/// `assets/` as a `file` asset owned by its chat, and its message keeps the path, one message per transaction (a file written
-/// for a message that then fails to update is a stray the sweep takes). Once every message is done, it never scans again.
-/// Returns how many files were moved.
+/// At the first open after v17: files attached before it sat inside their messages as `data:` URLs.
 pub fn move_inline_attachments(conn: &Connection, root: &Path) -> Result<usize> {
     if conn
         .query_row("SELECT 1 FROM meta WHERE key = ?1", [INLINE_MOVED], |_| Ok(()))
@@ -769,8 +757,7 @@ mod tests {
         );
     }
 
-    /// The library lists only kept documents (not kept speech); deleting one takes its file, passages and index state,
-    /// and leaves a meeting's recording be.
+    /// The library lists only kept documents.
     #[test]
     fn a_library_file_is_listed_and_deleted_with_its_index() {
         let conn = open_test_db();
@@ -871,8 +858,7 @@ mod tests {
         );
     }
 
-    /// A file a message carried inline becomes a `file` asset its chat owns, written out byte for byte; the message keeps
-    /// its path and the rest of the message is untouched.
+    /// A file a message carried inline becomes a `file` asset its chat owns, written out byte for byte.
     #[test]
     fn inline_attachments_move_out_of_their_messages() {
         use base64::Engine;

@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A logo's own colour, for what it marks (a model's card strip, a model badge): the mean of its saturated pixels, read
-/// once per logo, as the old app's `useLogoTint` read it. None for a mono logo (it takes the copper AI gradient).
+/// A logo's own colour, for what it marks: the mean of its saturated pixels, read once per logo.
 public enum LogoTint {
     /// The size the logo is sampled at.
     static let samplePx = 24
@@ -71,8 +70,7 @@ public enum LogoTint {
 }
 
 extension View {
-    /// A surface washed in `tint`, strongest at its leading edge (the old app's tinted badge); the copper AI gradient
-    /// when there is none.
+    /// A surface washed in `tint`, strongest at its leading edge; the copper AI gradient when there is none.
     public func tintWash(_ tint: Color?) -> some View {
         modifier(TintWash(tint: tint))
     }

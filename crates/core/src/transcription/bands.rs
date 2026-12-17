@@ -1,7 +1,4 @@
-//! The voice band meter: how loud the low, middle and high voice bands are in 16 kHz mono audio, on the old app's
-//! analyser scale (a Web Audio `AnalyserNode`: Blackman window, spectrum scaled by 1/N, the band's bin powers summed,
-//! then the loudness of their square root). A full-scale sine reads about −11.2 dB in its band. The dictation sends it
-//! about 60 times a second; the app's field draws from it, and its noise floor is the app's.
+//! The voice band meter: how loud the low, middle and high voice bands are in 16 kHz mono audio.
 
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -55,8 +52,7 @@ impl BandMeter {
         }
     }
 
-    /// Each band's loudness in the newest `WINDOW_SAMPLES` of `samples` (16 kHz mono; fewer are preceded by silence),
-    /// in dB on the old analyser's scale.
+    /// Each band's loudness in the newest `WINDOW_SAMPLES` of `samples`, in dB on the old analyser's scale.
     pub(crate) fn measure_bands(&mut self, samples: &[f32]) -> [f32; 3] {
         let newest = &samples[samples.len().saturating_sub(WINDOW_SAMPLES)..];
         let silent = WINDOW_SAMPLES - newest.len();
@@ -88,9 +84,7 @@ mod tests {
     /// A full-scale sine in its band on the old analyser's scale: 10·log10(¼ · mean square of the Blackman window).
     const FULL_SCALE_SINE_DB: f32 = -11.2;
 
-    // T1 (B8): a full-scale 1 kHz tone reads the old analyser's level in its own band and stays below the Horizon's
-    // floor in the others (a meter on another scale makes the copied Horizon thresholds wrong); silence reads the
-    // minimum, not minus infinity.
+    // T1 (B8): a full-scale 1 kHz tone reads the expected level in its own band and stays under the floor in others.
     #[test]
     fn a_full_scale_tone_reads_the_old_analysers_level_in_its_band_only() {
         let mut meter = BandMeter::new();

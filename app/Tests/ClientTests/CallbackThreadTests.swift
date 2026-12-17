@@ -3,8 +3,7 @@ import Testing
 
 @testable import Client
 
-/// Callbacks block the backend's thread on async platform work, so one on the main thread would deadlock the app
-/// (`CallbackThread`). These prove the guard and that `LocalClient` never lets the backend call back on main.
+/// Callbacks block the backend's thread on async platform work, so one on the main thread would deadlock the app.
 @Suite struct CallbackThreadTests {
     @Test func mainThreadIsAProblem() {
         #expect(CallbackThread.problem(isMainThread: true) != nil)
@@ -22,8 +21,7 @@ import Testing
         #expect(value == 42)
     }
 
-    /// Starts the real backend with platform services that record their thread and hop to the main actor while the
-    /// backend waits, then calls into the backend from the main actor: no callback may run on main, and none may hang.
+    /// Called from the main actor, the real backend runs no callback on the main thread, and none hangs.
     @MainActor @Test(.timeLimit(.minutes(1))) func backendCallsBackOffMain() async throws {
         let calendar = RecordingCalendar()
         let notices = RecordingNotices()

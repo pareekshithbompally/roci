@@ -4,9 +4,7 @@ import Testing
 
 @testable import Features
 
-/// Chat end to end on the real backend (`LocalClient`), through `ChatViewModel`: streaming and a tool call. Runs only
-/// when asked, since it needs a model: `LIVE_CHAT=local` (an on-device model in `LIVE_MODEL_DIR`, e.g. the Hugging
-/// Face cache) or `LIVE_CHAT=openai` (a key in `OPENAI_API_KEY`).
+/// Chat end to end on the real backend (`LocalClient`), through `ChatViewModel`: streaming and a tool call.
 @MainActor @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["LIVE_CHAT"] != nil))
 struct LiveChatTests {
     private let environment = ProcessInfo.processInfo.environment

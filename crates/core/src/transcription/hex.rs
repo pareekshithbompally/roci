@@ -1,5 +1,4 @@
-//! Transcription through the running Hex app (`integrations::hex`): its downloaded models, the one used when none is
-//! chosen, and what each of its refusals tells the user.
+//! Transcription through the running Hex app: its downloaded models, the one used when none is chosen.
 
 use std::path::Path;
 
@@ -27,8 +26,7 @@ pub async fn find_default_hex_model(hex_data_dir: &Path) -> Result<String> {
         })
 }
 
-/// A Hex refusal as the user reads it, keeping its kind; anything else passes through. `integrations::hex` names each
-/// refusal by a stable code (`hex_not_running`, …).
+/// A Hex refusal as the user reads it, keeping its kind; anything else passes through.
 pub fn describe_hex_error(error: Error, model: &str) -> Error {
     let code = match &error {
         Error::Unavailable(code) | Error::NotFound(code) | Error::InvalidInput(code) | Error::Network(code) => {

@@ -1,9 +1,4 @@
-//! One dictation at a time, start to end: it holds the microphone (recording's pieces, at 16 kHz) until its audio
-//! stops, measures the voice bands, captures through `capture::DictationCapture` (live text, the clip kept as the
-//! fallback) and keeps the row. What it does goes out as `Dictation*` events; its band levels go out on their own
-//! newest-only channel (`subscribe_dictation_levels`). Its id comes back before its model loads. Stop and Cancel name
-//! the dictation they mean, and only the current dictation may end itself, so a cancel always beats a late result: the
-//! cancelled one's text is dropped and nothing is kept.
+//! One dictation at a time, start to end: the microphone, the voice bands, the capture and the kept row.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -35,16 +30,13 @@ use crate::{Error, Result, now_ms};
 const BANDS_PER_SECOND: u64 = 60;
 const BANDS_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / BANDS_PER_SECOND);
 
-/// Audio kept after Stop, so a word still being said as Stop is pressed isn't cut (Hex's release tail, `anomalyco/hex`
-/// `src/dictation.rs`): at least this long, longer while the voice goes on, never past `MAX_STOP_TAIL`.
+/// Audio kept after Stop, so a word still being said as Stop is pressed isn't cut.
 const POST_STOP_TAIL: Duration = Duration::from_millis(200);
 const MAX_STOP_TAIL: Duration = Duration::from_millis(600);
 /// The voice is still going while the loudest band stands this far above the quietest moment heard, dB.
 const SPEECH_ABOVE_FLOOR_DB: f32 = 12.0;
 
-/// The microphone is live at its first audio above near-digital silence: a Bluetooth headset switching into call audio
-/// delivers that silence for up to ~1.5 s, and words said then are lost (Hex, `src/dictation/audio/first_audio.rs`).
-/// A built-in microphone's own noise is above it, so it's live at once. Past the cap it's live whatever it hears.
+/// The microphone is live at its first audio above near-digital silence.
 const FIRST_AUDIO_DBFS: f32 = -70.0;
 const FIRST_AUDIO_CAP: Duration = Duration::from_millis(2_500);
 
@@ -154,8 +146,7 @@ struct Prepared {
     model: Option<String>,
 }
 
-/// Readies a dictation's model and its capture, whose queued audio is dropped once the flag it's given is set (the
-/// dictation's cancel).
+/// Readies a dictation's model and its capture, whose queued audio is dropped once the flag it's given is set.
 type Load = Box<dyn FnOnce(Arc<AtomicBool>) -> BoxFuture<'static, Result<Prepared>> + Send>;
 
 /// The microphone, resampled to 16 kHz.
@@ -245,9 +236,6 @@ impl DictationSession {
     }
 
     /// Starts a dictation with the speech model `load` readies; its caller has checked the microphone permission.
-    /// Refused while the microphone is taken or another dictation is still finishing its words (`MicBusy`). Answers
-    /// with its id once it is `Starting`, before the model loads; the rest arrives as events, and a model that doesn't
-    /// load ends it `Failed`. Call from the async runtime.
     pub fn start_dictation(
         &self,
         load: impl Future<Output = Result<SpeechJob>> + Send + 'static,
@@ -275,9 +263,7 @@ impl DictationSession {
         Ok(id)
     }
 
-    /// Ends dictation `id`'s recording: its words are finished and kept, then go out as `DictationEnded` with `intent`
-    /// (Empty when nothing was said). Before the microphone delivered, it cancels. Nothing for another id, or once it
-    /// is transcribing.
+    /// Ends dictation `id`'s recording: its words are finished and kept, then go out as `DictationEnded` with `intent`.
     pub fn stop_dictation(&self, id: &DictationId, intent: DictationIntent) {
         let mut current = self.inner.current.lock();
         let Some(running) = current
@@ -291,8 +277,7 @@ impl DictationSession {
         running.signals.told.notify_one();
     }
 
-    /// Ends dictation `id` at once, whatever it is doing: queued audio is dropped, nothing is kept, and a late result is
-    /// dropped. It ends once its microphone is closed. Nothing for another id.
+    /// Ends dictation `id` at once, whatever it is doing: queued audio is dropped, nothing is kept.
     pub fn cancel_dictation(&self, id: &DictationId) {
         let mut current = self.inner.current.lock();
         let Some(running) = current.as_ref().filter(|running| &running.id == id) else {
@@ -378,8 +363,7 @@ impl DictationSession {
         DictationCapture::stream(open, on_text, transcribe, on_lost, cancelled)
     }
 
-    /// Makes `id` the current dictation, `Starting`, and runs it: its model loads in its driver, then audio on its own
-    /// thread. The driver's handle, for tests to wait on.
+    /// Makes `id` the current dictation, `Starting`, and runs it: its model loads in its driver.
     fn spawn_dictation(&self, id: DictationId, hold: MicHold, load: Load) -> JoinHandle<()> {
         let signals = Arc::new(Signals::default());
         {
@@ -399,7 +383,6 @@ impl DictationSession {
     }
 
     /// Loads the model (Stop or Cancel meanwhile cancels it), runs the audio until it stops, then ends the dictation.
-    /// However the driver ends, even by a panic, its dictation ends with it.
     async fn drive_dictation(
         self,
         id: DictationId,
@@ -429,8 +412,7 @@ impl DictationSession {
         self.end_dictation(id, pumped, model).await;
     }
 
-    /// Feeds the capture until it's cancelled, its tail after Stop is in (`StopTail`), or the source stops: `Recording`
-    /// once the microphone is really live (`is_first_audio`), then the levels. Told before it opens, it never opens.
+    /// Feeds the capture until it's cancelled, its tail after Stop is in, or the source stops.
     fn pump_audio(&self, id: &DictationId, capture: DictationCapture, open: OpenSource, signals: &Signals) -> Pumped {
         let mut pumped = Pumped {
             capture,
@@ -535,8 +517,7 @@ impl DictationSession {
         self.send_ended(&id, outcome, text);
     }
 
-    /// The audio has stopped: the microphone is let go now, before the words are finished, so a recording can start
-    /// while they are. Then what follows: the end (cancelled, or nothing heard), or transcribing.
+    /// The audio has stopped: the microphone is let go now, before the words are finished.
     fn stop_audio(&self, id: &DictationId, heard: bool, failed: bool) -> AfterAudio {
         let mut current = self.inner.current.lock();
         let Some(running) = current.as_mut().filter(|running| &running.id == id) else {
@@ -646,8 +627,7 @@ impl DictationSession {
     }
 }
 
-/// Ends its dictation `Failed` when the driver goes without ending it (a panic), so nothing stays stuck holding the
-/// microphone. After a normal end it is no longer current, and this does nothing.
+/// Ends its dictation `Failed` when the driver goes without ending it, so nothing stays stuck holding the microphone.
 struct EndsWithDriver {
     session: DictationSession,
     id: DictationId,
@@ -671,8 +651,7 @@ fn level_dbfs(samples: &[f32]) -> f32 {
     10.0 * mean_square.log10()
 }
 
-/// What Stop and Cancel tell a dictation: finish (keep the tail, then end) or cancel (end now, its queued audio
-/// dropped); `told` wakes its driver while the model loads.
+/// What Stop and Cancel tell a dictation: finish or cancel; `told` wakes its driver while the model loads.
 #[derive(Default)]
 struct Signals {
     finish: AtomicBool,
@@ -853,8 +832,7 @@ mod tests {
             .len() as i64
     }
 
-    // T1 (B4): a cancel while the words are being finished wins over the late result (the old pill sent words the user
-    // had cancelled, and kept them); the microphone was let go when the audio stopped, so a recording could start.
+    // T1: a cancel while the words are being finished wins over the late result.
     #[tokio::test]
     async fn cancel_while_transcribing_gives_no_text_and_keeps_nothing() {
         let store = open_test_store();
@@ -895,8 +873,7 @@ mod tests {
         assert_eq!(count_kept(&store).await, 0);
     }
 
-    // T2: a live stream that breaks mid-dictation says so once, and the words come from the clip and are kept (the
-    // user's words were lost with the stream).
+    // T2: a live stream that breaks mid-dictation says so once, and the words come from the clip and are kept.
     #[tokio::test]
     async fn a_broken_live_stream_falls_back_to_the_clip() {
         let store = open_test_store();
@@ -929,8 +906,7 @@ mod tests {
         assert_eq!(kept.items[0].model.as_deref(), Some("on-device::parakeet"));
     }
 
-    // T3: Stop keeps the tail of a word still being said (Hex's release tail): at least the base tail, longer while
-    // the voice goes on, never past the cap; a quiet room ends at the base tail.
+    // T3: Stop keeps the tail of a word still being said: at least the base tail, longer while the voice goes on.
     #[test]
     fn stop_keeps_the_tail_of_a_word_still_being_said() {
         let ms = Duration::from_millis;
@@ -959,8 +935,7 @@ mod tests {
         assert!(!tail.speaking);
     }
 
-    // T4: the microphone counts as live only once it hears more than near-digital silence (a Bluetooth headset's
-    // first second), or after the cap; a room's own noise is live at once.
+    // T4: the microphone counts as live only once it hears more than near-digital silence, or after the cap.
     #[test]
     fn live_waits_for_real_audio_not_a_headsets_silent_start() {
         let ms = Duration::from_millis;
@@ -977,8 +952,7 @@ mod tests {
         assert!(level_dbfs(&[0.0; 160]) < FIRST_AUDIO_DBFS);
     }
 
-    // T5 (B2): a cancel while the model loads (its id came back first) never opens the microphone, ends it, and frees
-    // the microphone for the next start at once.
+    // T5 (B2): a cancel while the model loads never opens the microphone, and frees it for the next start at once.
     #[tokio::test]
     async fn cancel_while_the_model_loads_never_opens_the_microphone() {
         let store = open_test_store();
@@ -1018,8 +992,7 @@ mod tests {
         assert!(!opened.load(Ordering::SeqCst));
     }
 
-    // T6 (B3): a cancel while recording drops the audio still queued for the live stream instead of feeding it through,
-    // and at its end the microphone is free.
+    // T6: a cancel while recording drops the audio still queued for the live stream instead of feeding it through.
     #[tokio::test]
     async fn cancel_while_recording_feeds_nothing_more() {
         let store = open_test_store();
@@ -1054,8 +1027,7 @@ mod tests {
         assert_eq!(stream.cancelled.load(Ordering::SeqCst), 1);
     }
 
-    // T7 (B5): an audio thread or a driver that panics ends the dictation `Failed`, with a reason, and lets the
-    // microphone go (it stayed taken until the app quit).
+    // T7: an audio thread or a driver that panics ends the dictation `Failed`, with a reason.
     #[tokio::test]
     async fn a_panic_ends_the_dictation_and_frees_the_microphone() {
         let store = open_test_store();
@@ -1081,8 +1053,7 @@ mod tests {
         assert!(mic.claim(MicHolder::Meeting).is_ok());
     }
 
-    // T8 (B6): band levels are newest-only, off the event bus: a reader that fell behind gets the latest reading, and a
-    // dictation's events are only where it is and how it ended.
+    // T8: band levels are newest-only, off the event bus: a reader that fell behind gets the latest reading.
     #[tokio::test]
     async fn levels_keep_only_the_newest_reading_off_the_event_bus() {
         let store = open_test_store();
@@ -1149,8 +1120,7 @@ mod tests {
         assert_eq!(session.get_dictation_state(), None);
     }
 
-    // T10 (B9): each way a dictation fails ends it `Failed` with its reason (the pill could only say it failed): a
-    // microphone that doesn't open, a model that doesn't load, words that don't come back.
+    // T10: each way a dictation fails ends it `Failed` with its reason.
     #[tokio::test]
     async fn a_failed_dictation_says_why() {
         let store = open_test_store();

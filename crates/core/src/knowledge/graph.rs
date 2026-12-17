@@ -1,6 +1,4 @@
-//! The knowledge graph's one bridge to GraphQLite (vendor/graphqlite): Cypher on the store's connection, parameters always
-//! bound (`$name`, never written into the query), rows read as typed values. GraphQLite reports a failed query as an SQLite
-//! error (`sqlite3_result_error`, BUSY kept as BUSY), so it arrives here as one. Nothing else in core calls `cypher()`.
+//! The knowledge graph's one bridge to GraphQLite: Cypher with parameters always bound, rows read as typed values.
 
 use rusqlite::Connection;
 use serde::de::DeserializeOwned;

@@ -487,8 +487,7 @@ pub enum ProviderChange {
         capability: Capability,
         value: Option<bool>,
     },
-    /// The user's price for a model, per million tokens and per minute of audio; all three nil clears it. A set price
-    /// also prices the model's earlier calls.
+    /// The user's price for a model, per million tokens and per minute of audio; all three nil clears it.
     SetModelPrice {
         provider: String,
         model: String,
@@ -561,8 +560,7 @@ impl From<roci_api::AddServerOutcome> for AddServerOutcome {
     }
 }
 
-/// Settings › Providers › On this device › Memory: each value with the options offered (0 idle minutes: never;
-/// 0 cache: off; 0 models: as many as fit).
+/// Settings › Providers › On this device › Memory: each value with the options offered.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EngineSettings {
     pub idle_minutes: u64,

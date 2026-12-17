@@ -1,6 +1,4 @@
-//! The one event stream: everything core announces (a meeting saved, indexing progressed, a download moved on) goes out
-//! as an `Event` on a tokio broadcast channel. The api crate passes it to the apps; core modules subscribe to it too
-//! (the search indexer follows saves).
+//! The one event stream: everything core announces goes out as an `Event` on a tokio broadcast channel.
 
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -87,8 +85,7 @@ pub enum Event {
     },
     /// A local model was loaded or unloaded.
     ModelLoadChanged { model_id: String, loaded: bool },
-    /// The in-process engine started loading a local model; `ModelLoadChanged` follows with the outcome (not loaded:
-    /// the load failed).
+    /// The in-process engine started loading a local model; `ModelLoadChanged` follows with the outcome.
     ModelLoadStarted { model_id: String },
     /// A fresh models.dev catalog replaced the one in use: model facts and prices may have changed; read them again.
     ModelFactsUpdated,
@@ -100,8 +97,7 @@ pub enum Event {
     RecordingStopped { meeting_id: String },
     /// A recording was paused or resumed.
     RecordingPauseChanged { meeting_id: String, paused: bool },
-    /// One level-meter frame of what the recording writes, about every 80 ms; also the capture's heartbeat. `levels`
-    /// is 48 bars (0–255), `level` the RMS and `peak` the loudest sample (each 0.0–1.0).
+    /// One level-meter frame of what the recording writes, about every 80 ms; also the capture's heartbeat.
     LevelFrameMeasured {
         levels: Vec<u8>,
         level: f32,
@@ -131,8 +127,7 @@ pub enum Event {
         current: u64,
         total: u64,
     },
-    /// A dictation moved to `state` at `changed_at`. Its band levels have their own channel
-    /// (`DictationSession::subscribe_dictation_levels`).
+    /// A dictation moved to `state` at `changed_at`.
     DictationStateChanged {
         id: String,
         state: crate::transcription::dictation_session::DictationState,
@@ -187,8 +182,7 @@ pub enum Event {
     PermissionsChanged,
 
     // mcp
-    /// A connected MCP server connected, disconnected, reconnected or changed its tools: read its status and tools
-    /// again.
+    /// A connected MCP server connected, disconnected, reconnected or changed its tools.
     McpServerUpdated { server: String },
     /// Our own MCP server's state changed (listening, or an agent connected or left): read its status again.
     McpHostChanged,

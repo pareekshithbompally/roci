@@ -1,15 +1,11 @@
-//! One side's in-call transcript, built chunk by chunk: a chunk's timed words join the side's open words at its overlap,
-//! word by word, and sentences no later chunk can change become lines; a model without word times gives its segments as
-//! lines, joined at the overlap by its repeated words.
+//! One side's in-call transcript, built chunk by chunk.
 
 use serde::{Deserialize, Serialize};
 
 use super::types::{TranscriptResult, TranscriptSegment};
 use crate::recording::MeetingSource;
 
-/// A hard-cut chunk's re-heard start: without word times, its first `MIN_WORDS`–`MAX_WORDS` words repeating the
-/// previous line are dropped; with them, the chunks join at a word both heard within `ANCHOR_MS` of each other inside
-/// the overlap. A sentence ends at . ? ! or a pause of `SENTENCE_PAUSE_MS`.
+/// Joins a hard-cut chunk to the last: repeated words are dropped, or cut at a word both heard inside the overlap.
 const MAX_WORDS: usize = 12;
 const MIN_WORDS: usize = 2;
 const ANCHOR_MS: f64 = 300.0;
@@ -93,9 +89,7 @@ fn strip_repeated_prefix(previous: &str, next: &str) -> String {
     next_words[count_repeated_prefix(&previous, &normalized)..].join(" ")
 }
 
-/// A word both chunks heard inside their overlap at nearly the same time, nearest the overlap's middle: the earlier chunk
-/// keeps it and the words before it, the later supplies what follows. How many open words to keep and incoming words to
-/// skip.
+/// A word both chunks heard in their overlap: how many open words to keep and incoming words to skip.
 fn find_seam_anchor(
     previous: &[Word],
     incoming: &[Word],
@@ -148,8 +142,7 @@ fn group_sentences(words: &[Word]) -> Vec<(usize, usize)> {
     groups
 }
 
-/// Moves sentences no later chunk can change into the lines: every one when nothing overlaps the next chunk, else those
-/// wholly before `seam_ms` and closed by punctuation or a later sentence.
+/// Moves sentences no later chunk can change into the lines: every one when nothing overlaps the next chunk.
 fn publish_sentences(track: &mut TrackTranscript, seam_ms: f64, all: bool) {
     let groups = group_sentences(&track.words);
     let before_seam = |w: &Word| w.start_ms < seam_ms;
@@ -179,8 +172,7 @@ fn publish_sentences(track: &mut TrackTranscript, seam_ms: f64, all: bool) {
     }
 }
 
-/// Joins a chunk's timed words at the seam word by word, so a sentence across a hard cut keeps every word from one side
-/// or the other.
+/// Joins a chunk's timed words at the seam word by word.
 fn accept_words(track: &mut TrackTranscript, chunk: ChunkSpan, words: &[TranscriptSegment]) {
     let duration = chunk.end_ms - chunk.start_ms;
     let mut incoming: Vec<Word> = words
@@ -223,8 +215,7 @@ fn accept_words(track: &mut TrackTranscript, chunk: ChunkSpan, words: &[Transcri
     track.words.extend(incoming);
 }
 
-/// A model without word times: its timed segments (or its text over the chunk) as lines, the overlap's re-heard words
-/// dropped.
+/// A model without word times: its timed segments as lines, the overlap's re-heard words dropped.
 fn accept_segments(track: &mut TrackTranscript, chunk: ChunkSpan, result: &TranscriptResult) {
     let duration = chunk.end_ms - chunk.start_ms;
     let at = |second: f64| (second * 1_000.0).max(0.0).min(duration);
@@ -294,8 +285,7 @@ pub fn finish_track(track: &mut TrackTranscript) {
     publish_sentences(track, settled, true);
 }
 
-/// Takes a transcribed chunk: its words when the model gives them (or, with words still open, an empty chunk), else its
-/// segments.
+/// Takes a transcribed chunk: its words when the model gives them, else its segments.
 pub fn accept_chunk(track: &mut TrackTranscript, chunk: ChunkSpan, result: &TranscriptResult) {
     let next_seam = chunk.end_ms - chunk.tail_ms / 2.0;
     track.settled_ms = track.settled_ms.max(next_seam);

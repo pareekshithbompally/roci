@@ -1,6 +1,4 @@
-//! Settings › Personalization (`personalization`) and Settings › Storage's retention (`storageRetention`), typed as the
-//! old app stored them (camelCase, docs/adr/0015). Their rules (limits, validation, what they drive) come later; fields
-//! this type doesn't name are kept in `other`.
+//! Settings › Personalization and Settings › Storage's retention, typed as the old app stored them.
 
 use std::collections::BTreeMap;
 
@@ -169,8 +167,7 @@ pub fn read_personalization(settings: &SettingValues) -> Personalization {
     read_object(get_value(settings, SettingKey::Personalization))
 }
 
-/// `storageRetention`: days each class (`meetings`, `chats`, `dictations`, or an asset kind) is kept; a class not named
-/// is kept forever.
+/// `storageRetention`: days each class is kept; a class not named is kept forever.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct StorageRetention {

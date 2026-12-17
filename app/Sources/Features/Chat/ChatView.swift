@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A chat. Empty, it is the landing page: the glow, the mark, a greeting and the composer, centred. Once it has
-/// messages the composer glides to the bottom under the conversation.
+/// A chat: its conversation, its composer, and the cards that ask the person something.
 public struct ChatView: View {
     @Bindable private var model: ChatViewModel
     private let appName: String
@@ -22,7 +21,6 @@ public struct ChatView: View {
     /// Where the conversation opens.
     @State private var spot: PagePlace.Spot
     /// The conversation's visible height and the sent question's height: the newest turn's room is made from them.
-    /// Neither changes while a reply streams.
     @State private var viewportHeight: CGFloat
     @State private var sentQuestionHeight: CGFloat
     /// The sent question that has risen: each does once.
@@ -59,8 +57,7 @@ public struct ChatView: View {
         _raisedQuestion = State(initialValue: model.sentQuestion)
     }
 
-    /// The chat's own width class: compact (the side pane, a narrow window) it lays out as on a phone: no landing, the
-    /// composer at the bottom, controls as icons.
+    /// The chat's own width class: compact it lays out as on a phone.
     @State private var widthClass: WidthClass
     @Environment(\.pageLoadDelay) private var loadDelay
     private var isLanding: Bool { widthClass == .regular && model.turns.isEmpty && !model.isLoading }
@@ -91,8 +88,6 @@ public struct ChatView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .motion(Motion.standard, value: model.isLoading)
             // The conversation comes out from the composer's top edge, wherever the composer is: never seen under it.
-            // Upward it runs on, under the title bar.
-            // A clip, not a mask: a mask redraws the whole conversation off screen on every frame words fade in.
             .clipShape(ComposerPage.Band(bottomInset: belowComposerTop, topOverflow: pageHeight))
             composerColumn
                 .background(alignment: .top) {
@@ -153,8 +148,7 @@ public struct ChatView: View {
         }
     }
 
-    /// The mark and greeting; the glow sits behind them without taking up room. They step up and away while dictation
-    /// captures, and trail back in once capture has ended (not after the pill's hold).
+    /// The mark and greeting; the glow sits behind them without taking up room.
     private var landing: some View {
         let voiceUp = voice?.isCapturing(in: model) == true
         let pose = voiceUp ? (reduceMotion ? Motion.Voice.faded : Motion.Voice.chromeAbove) : Motion.Voice.settled
@@ -256,8 +250,7 @@ public struct ChatView: View {
         .outlineRail(outline, position: $position)
     }
 
-    /// The question just sent rises to the top, once, from where it was laid out `distance` below it; one sent from far up
-    /// the chat comes in from the view's lower edge.
+    /// The question just sent rises to the top, once, from where it was laid out `distance` below it.
     private func raise(_ question: String, over distance: CGFloat) {
         guard raisedQuestion != question else { return }
         raisedQuestion = question
@@ -274,8 +267,7 @@ public struct ChatView: View {
         Task { rise() }
     }
 
-    /// Where the conversation opens: a question just sent rests at the top, as the end would be followed while its reply
-    /// grows; else `spot`.
+    /// Where the conversation opens: a question just sent rests at the top.
     private static func opening(_ spot: PagePlace.Spot, sent question: String?) -> PagePlace.Spot {
         guard case .end = spot, let question else { return spot }
         return .row(question, anchor: .top)
@@ -328,17 +320,14 @@ public struct ChatView: View {
             })
     }
 
-    /// The first question leaves the composer's top edge for the top of the view, as every later send does (same curve, no
-    /// fade), while the composer glides from the middle to the bottom.
+    /// The first question leaves the composer's top edge for the top of the view, as every later send does.
     private var firstQuestionRise: AnyTransition {
         guard !reduceMotion else { return .opacity }
         let composerTop = widthClass == .regular ? (pageHeight - composerHeight) / 2 : pageHeight - composerHeight
         return .asymmetric(insertion: .offset(y: max(composerTop, 0)), removal: .opacity)
     }
 
-    /// The newest turn's least height, so the question just sent can rest at the top of the view however short its reply
-    /// still is: the view's height less the question and its room above. The column's bottom padding comes on top, so the
-    /// view never rests on its end: there, SwiftUI follows what grows. Every other turn takes its own height.
+    /// The newest turn's least height.
     private func room(after turn: ChatTurn) -> CGFloat {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
         let below = viewportHeight - Layout.sentQuestionTop

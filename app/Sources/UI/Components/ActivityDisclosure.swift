@@ -50,8 +50,7 @@ extension ActivityLabel where Meta == EmptyView {
     }
 }
 
-/// How a `DisclosureGroup` of a reply's work opens: a click anywhere on its line, the content sliding open under it
-/// (height and fade together, instant under Reduce Motion).
+/// How a `DisclosureGroup` of a reply's work opens: a click anywhere on its line, the content sliding open under it.
 public struct ActivityDisclosureStyle: DisclosureGroupStyle {
     public enum Variant: Sendable {
         /// Flush with the reply's text: no chevron, a slight dim on hover (a lone step, a folded run's line).

@@ -3,8 +3,7 @@ import CoreSpotlight
 import Foundation
 import UniformTypeIdentifiers
 
-/// Meetings in Core Spotlight while the integration is on (ADR 0011): title, overview, notes, to-dos and attendees,
-/// never the transcript. Saves are batched a second apart; turning it off clears every item.
+/// Meetings in Core Spotlight while the integration is on: title, overview, notes, to-dos and attendees.
 actor SpotlightIndexer {
     private let client: any BackendClient
     private let domain: String

@@ -1,7 +1,6 @@
 import Foundation
 
-/// A model that did some work (a dictation's, later a meeting's), as Rust credits it: its provider and model, their
-/// names, and what its logo tile is drawn from.
+/// A model that did some work, as Rust credits it: its provider and model, their names.
 public struct ModelCredit: Sendable, Hashable {
     public var provider: String
     public var providerTitle: String

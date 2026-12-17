@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Content that slides over to its next state within its own line, with no crossfade: the old moves up and out as the
-/// new moves up in from below. Instant under Reduce Motion.
+/// Content that slides over to its next state within its own line, with no crossfade.
 public struct Rolling<Value: Hashable, Content: View>: View {
     private let value: Value
     private let content: Content

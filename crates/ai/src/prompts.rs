@@ -1,6 +1,4 @@
-//! The prompts: chat, the block its replies end with (title and follow-ups), our MCP server's instructions, meeting analysis,
-//! personalization and templates, the transcript's reading guide, dates and times for prompts, and the @-mentioned
-//! meetings as prompt text. Every builder writes the same text the app always sent for the same inputs.
+//! The prompts: every builder writes the same text for the same inputs.
 
 pub mod chat;
 pub mod chat_ending;
@@ -33,8 +31,7 @@ pub use transcription::{
     MeetingContext, TranscriptionPromptOptions, UserNote, make_transcript_input, make_transcription_prompt,
 };
 
-/// The present parts, joined by `separator` (the TS `[…].filter(Boolean).join(…)`): an empty or missing part is left
-/// out.
+/// The present parts, joined by `separator`: an empty or missing part is left out.
 pub(crate) fn join_present(parts: impl IntoIterator<Item = Option<String>>, separator: &str) -> String {
     parts
         .into_iter()
@@ -44,8 +41,7 @@ pub(crate) fn join_present(parts: impl IntoIterator<Item = Option<String>>, sepa
         .join(separator)
 }
 
-/// Every builder against the text the TS builders wrote for the same inputs (`fixtures/expected.json`, written by the
-/// old `src/core/ai/prompts` run under `TZ=Europe/Berlin`).
+/// Every builder against the text the TS builders wrote for the same inputs.
 #[cfg(test)]
 mod tests {
     use super::chat::make_answer_style_lines;

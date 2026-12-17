@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// An SF Symbol on a rounded tile in the panes' art style: copper on `tileGround`, or `tint`, corners and edge as a logo tile's.
-/// A Settings row's icon, so a settings list reads in one style, as System Settings does (docs/design-system.md §5).
+/// An SF Symbol on a rounded tile in the panes' art style.
 public struct SymbolTile: View {
     private let name: String
     private let size: CGFloat

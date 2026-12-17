@@ -1,6 +1,6 @@
 // swift-tools-version: 6.2
-// The Swift side of the app (docs/conventions.md): the backend's FFI and bindings, the client the features call, the
-// theme and components, and the features. The Mac shell in macos/ links Client, UI and Features.
+
+// The Swift side of the app: the backend's bindings, the client, the UI kit and the features.
 
 import PackageDescription
 
@@ -57,8 +57,7 @@ let package = Package(
             resources: [.process("Resources")]),
         // Resources: the acknowledgements and the licence texts About shows.
         .target(name: "Features", dependencies: ["Client", "UI"], resources: [.process("Resources")]),
-        /// The component gallery: every #Preview in UI and Features, browsable (docs/adr/0025). Linked only by the
-        /// Gallery app target, never by the shipping app.
+        /// The component gallery: every #Preview in UI and Features, browsable (docs/adr/0025).
         .target(
             name: "Gallery",
             dependencies: ["UI", "Features", .product(name: "PreviewGallery", package: "SnapshotPreviews")]),

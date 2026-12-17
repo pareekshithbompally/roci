@@ -2,8 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Storage: where the data is, how long each kind is kept, the space it takes, the search index and the
-/// model catalog. Rust owns the periods, the figures, what is synced and what each action removes.
+/// Settings › Storage: where the data is, how long each kind is kept, the space it takes and the search index.
 @Observable @MainActor
 public final class StorageViewModel {
     /// An index job running: one scope at a time.

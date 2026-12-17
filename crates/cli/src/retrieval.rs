@@ -1,7 +1,4 @@
-//! `retrieval`: how well document search finds the passage that answers a question,
-//! with no model calls. It keeps the suite's documents in a scratch data folder, waits until each is indexed, asks every
-//! query through the `find` tool's own `search_documents`, and scores the ranked passages against labelled answer spans.
-//! A developer tool, never a test.
+//! `retrieval`: how well document search finds the passage that answers a question, with no model calls.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -121,8 +118,7 @@ async fn wait_until_indexed(backend: &Backend, count: usize) -> Result<(), ApiEr
     }
 }
 
-/// Searches `text` (a query's question or its keywords) as the find tool does, and scores the passages against the
-/// query's answers.
+/// Searches `text` as the find tool does, and scores the passages against the query's answers.
 async fn score(backend: &Backend, query: &Query, text: &str) -> Result<Scored, ApiError> {
     let started = Instant::now();
     let hits = backend.search_documents(text.to_owned(), DEPTH, None).await?;
@@ -250,8 +246,7 @@ fn percentile(values: &mut [f64], at: f64) -> f64 {
     values[((values.len() - 1) as f64 * at).round() as usize]
 }
 
-/// Seeds the suite, searches every query as its question and as its keywords (refined by the reranker when `refine`), and
-/// returns a report for each form.
+/// Seeds the suite, searches every query as its question and as its keywords, and returns a report for each form.
 pub async fn run_retrieval(backend: &Backend, data: &Path, suite: &Path, refine: bool) -> Result<Value, ApiError> {
     check_embedder(data)?;
     let text = std::fs::read_to_string(suite.join("queries.toml")).map_err(|e| ApiError::new("io", e.to_string()))?;

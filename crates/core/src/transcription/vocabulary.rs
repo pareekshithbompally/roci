@@ -182,9 +182,7 @@ fn find_spelling_at<'a>(rest: &str, spellings: &[(&str, &'a str)]) -> Option<(us
     })
 }
 
-/// How much of the vocabulary a context prompt carries, in characters; None for an architecture without one. Whisper's
-/// prompt slot holds 223 tokens and its engine trims an overlong one from the front (the most important terms), so the
-/// list stays well inside it; Qwen3-ASR's bound keeps a long list from crowding out the audio or being echoed.
+/// How much of the vocabulary a context prompt carries, in characters; None for an architecture without one.
 fn find_prompt_chars(architecture: &str) -> Option<usize> {
     match architecture {
         "whisper" => Some(500),
@@ -250,8 +248,7 @@ pub(super) fn is_prompt_echo(text: &str, prompt: &str) -> bool {
     terms.count() >= 2 && normalize(text) == normalize(prompt)
 }
 
-/// Removes segments that only read the prompt's term list back (a decoder given silence and a list of two or more terms
-/// may echo it), with their words; speech that merely contains a term is kept.
+/// Removes segments that only read the prompt's term list back, with their words.
 pub fn drop_prompt_echo(transcript: &mut Transcript, prompt: &str) {
     let echoes = |text: &str| is_prompt_echo(text, prompt);
     if transcript.segments.is_empty() {

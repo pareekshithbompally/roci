@@ -1,5 +1,4 @@
-//! The default models a connected provider offers, and what accepting them saves: one answer for the list shown and the
-//! settings written.
+//! The default models a connected provider offers: one answer for the list shown and the settings written.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -50,8 +49,7 @@ impl ProviderDefaultModels {
     }
 }
 
-/// This device's sets: Western (English and European languages) and Indic (Indian languages). Indic reads aloud in the
-/// system voices until Indic-Speak is on this device.
+/// This device's sets: Western (English and European languages) and Indic (Indian languages).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OnDeviceSet {
@@ -66,9 +64,7 @@ pub fn get_on_device_set(set: OnDeviceSet) -> ProviderDefaultModels {
     }
 }
 
-/// Each provider's low-cost model per job, offered together once it connects. A job left out has no model of the
-/// provider's: Apple Speech, the system voices and no images stand in. Each id is checked against the provider's live
-/// list before it's used (`find_defaults`); one it no longer lists is reported gone, for the user to replace.
+/// Each provider's low-cost model per job, offered together once it connects.
 pub fn get_provider_defaults(provider: &str) -> Option<ProviderDefaultModels> {
     let of = ProviderDefaultModels::of;
     Some(match provider {
@@ -213,8 +209,7 @@ pub fn list_job_models<'a>(
         .collect()
 }
 
-/// A server's own models, by what each can do: its first chat model (a server's speech models aren't offered: they ran
-/// through the deleted OpenAI-compatible speech adapter, docs/adr/0016).
+/// A server's own models, by what each can do: its first chat model.
 fn find_server_models(catalog: &Catalog, provider: &str, listed: &[ListedModel]) -> ProviderDefaultModels {
     ProviderDefaultModels {
         chat: list_job_models(catalog, provider, listed, ModelChoiceJob::Chat)
@@ -224,8 +219,7 @@ fn find_server_models(catalog: &Catalog, provider: &str, listed: &[ListedModel])
     }
 }
 
-/// The defaults `provider` offers now (or its `set`, where it has several): only models it lists; Apple Speech stands in
-/// where the device has it.
+/// The defaults `provider` offers now: only models it lists; Apple Speech stands in where the device has it.
 pub fn find_defaults(
     catalog: &Catalog,
     provider: &str,
@@ -422,8 +416,7 @@ mod tests {
         settings
     }
 
-    // T1: Use Defaults offers a model the key doesn't list, a cloud speech model (docs/adr/0016), or a server's
-    // embedding or speech model as its chat model.
+    // T1: Use Defaults offers a model the key doesn't list, or a speech or embedding model as its chat model.
     #[test]
     fn offers_only_listed_models_with_apple_speech_for_speech() {
         // (provider, listed, Apple Speech can run) → (chat, transcription is Apple Speech)
@@ -477,8 +470,7 @@ mod tests {
         );
     }
 
-    // T7: a default the provider stopped listing is dropped silently, or reported for a job it wasn't offered for; the
-    // user's pick doesn't replace it.
+    // T7: a default the provider stopped listing is dropped silently, or reported for a job it wasn't offered for.
     #[test]
     fn a_default_no_longer_listed_is_reported_gone_until_the_user_picks_another() {
         let mut openai = defaults_for(
@@ -499,8 +491,7 @@ mod tests {
         assert!(defaults_for("anthropic", &["claude-haiku-5-5"], false).gone.is_empty());
     }
 
-    // T8: a set applied with the user's pick from the same provider no longer shows in use, or another provider's
-    // model is taken as the pick.
+    // T8: a set applied with the user's own pick no longer shows in use, or takes another provider's model as the pick.
     #[test]
     fn a_set_applied_with_a_pick_from_its_provider_stays_in_use() {
         let mut picked = defaults_for(

@@ -32,10 +32,7 @@ struct ChatComposer: View {
     /// The pill is up in this chat's composer (only the chat that started the dictation shows it).
     private var voiceUp: Bool { voice?.isShowing(in: model) == true }
 
-    /// The box never unmounts: while dictating it fades flat and the pill rises over it, the two crossing over on
-    /// `Motion.Voice.soft…` (the pill in on `softIn` and out on `softOut`, the box out on `softOut` and in on `softIn`).
-    /// Hidden, it takes no keys: it loses the caret and can't get it back until the pill has gone. Once the pill's
-    /// removal completes, the caret comes back and a waiting Send goes out.
+    /// The box never unmounts: while dictating it fades and takes no keys, and the pill rises over it.
     var body: some View {
         box
             .animation(

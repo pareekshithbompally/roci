@@ -1,6 +1,4 @@
-//! Apple's on-device speech (SpeechAnalyzer, macOS 26+). The Mac app implements `AppleSpeech` in Swift and hands it to
-//! the backend (docs/adr/0002); without one, Apple speech is unavailable. Trait calls block, so they run off the async
-//! runtime here.
+//! Apple's on-device speech (SpeechAnalyzer, macOS 26+).
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -12,8 +10,6 @@ use super::live::LiveText;
 use crate::{Error, Result};
 
 /// Longest a call that answers at once (status, starting or feeding a live stream) may take before it is given up.
-/// Transcribing a file, finishing a live stream, downloading a language and the permission prompt have no limit: long
-/// recordings take minutes, and the prompt waits for the user.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// On-device speech-to-text. Each method blocks until Apple's frameworks answer.
@@ -26,8 +22,7 @@ pub trait AppleSpeech: Send + Sync {
     fn prepare_language(&self, language: String) -> Result<(), AppleSpeechError>;
     /// Transcribes the audio file at `path`: timed segments, and words when the analyzer gives them.
     fn transcribe_file(&self, path: String, language: String) -> Result<Timed, AppleSpeechError>;
-    /// Starts live stream `stream_id` with its own analyzer, so several run at once (you and the call); a stream
-    /// already running under that id is abandoned.
+    /// Starts live stream `stream_id` with its own analyzer, so several run at once.
     fn start_live(&self, stream_id: u32, language: String) -> Result<(), AppleSpeechError>;
     /// Feeds stream `stream_id` 16 kHz mono samples; the text so far.
     fn feed_live(&self, stream_id: u32, pcm: Vec<f32>) -> Result<LiveText, AppleSpeechError>;

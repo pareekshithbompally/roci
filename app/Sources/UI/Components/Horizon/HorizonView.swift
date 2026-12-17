@@ -1,10 +1,6 @@
 import SwiftUI
 
-/// Dictation's voice indicator (the old app's Horizon): a full-width glowing line that opens into copper ribbons with
-/// your voice, gathers into a teal core while the words are transcribed, and shakes red when that fails. It draws back
-/// into its centre while a `VoicePill.transition` takes it away. Under Reduce Motion it only fades; while motion is
-/// held it draws one still frame (`Horizon.stillFrame`). It reads `levels` on each frame it draws, so a new reading
-/// never re-renders the view.
+/// Dictation's voice indicator: a glowing line that opens into ribbons with your voice.
 public struct HorizonView: View {
     public enum Stage: Sendable {
         case recording, processing, failed
@@ -16,8 +12,7 @@ public struct HorizonView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
     @Environment(\.horizonPresent) private var present
-    /// Stepped inside the canvas each frame; a reference, so a frame sets no SwiftUI state. Its field is made once, on
-    /// the first frame drawn, not each time the view is initialised.
+    /// Stepped inside the canvas each frame; a reference, so a frame sets no SwiftUI state.
     @State private var model = Model()
 
     /// `levels`: the newest loudness of each voice band; `label`: what it shows, for VoiceOver.
@@ -52,8 +47,7 @@ public struct HorizonView: View {
 }
 
 extension HorizonView {
-    /// Holds the view's one `HorizonField`. `@State` builds its initial value on every init of the view and keeps only
-    /// the first, so the field itself is made lazily here, once.
+    /// Holds the view's one `HorizonField`, made lazily as `@State` builds its value on every init.
     fileprivate final class Model {
         lazy var field = HorizonField()
     }

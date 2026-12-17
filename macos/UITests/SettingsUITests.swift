@@ -1,7 +1,6 @@
 import XCTest
 
-/// Settings flows on the real backend over a fresh test folder (`--backend-temp`): what the user saves is still there
-/// after a relaunch, and a refused change says why. No network, no keys.
+/// Settings flows on the real backend over a fresh test folder: what the user saves is still there after a relaunch.
 final class SettingsUITests: XCTestCase {
     private var folder: URL!
 

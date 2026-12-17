@@ -1,5 +1,4 @@
-# gitleaks' built-in rules, plus provider-style API keys and long random tokens whatever the variable is called
-# (the built-in generic rule needs a name like "key" or "token" next to it).
+# gitleaks' built-in rules, plus provider-style API keys and long random tokens whatever the variable is called.
 [extend]
 useDefault = true
 

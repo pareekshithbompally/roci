@@ -1,8 +1,6 @@
 import Foundation
 
-/// Markdown that grows at its end (a reply streaming in): blocks that can no longer change are parsed once, and only
-/// the open tail is parsed again on each update. A block is closed once a blank line follows it outside a code fence or
-/// display formula, the same boundary `MarkdownBlock.parse` splits on, so the blocks always equal a whole parse.
+/// Markdown that grows at its end: blocks that can no longer change are parsed once.
 public struct MarkdownDocument: Equatable, Sendable {
     public private(set) var blocks: [MarkdownBlock] = []
     /// The closed part of the source, and its blocks.
@@ -16,8 +14,7 @@ public struct MarkdownDocument: Equatable, Sendable {
         update(markdown)
     }
 
-    /// Takes the whole markdown as it is now. Text added at the end parses only the open tail; anything else starts over.
-    /// `streaming`: the text is still arriving, so its last words are read as open and an unfinished block waits.
+    /// Takes the whole markdown as it is now.
     public mutating func update(_ markdown: String, streaming: Bool = false) {
         let markdown = streaming ? Self.arriving(markdown) : markdown
         if !markdown.hasPrefix(closedSource) {
@@ -45,8 +42,7 @@ public struct MarkdownDocument: Equatable, Sendable {
         return heldTable(text, lineStart: lineStart) ?? text
     }
 
-    /// A table's rows show whole: the row still arriving waits for its end, and the table for its first full row, so its
-    /// source never shows and its columns are set once. Nil when the text doesn't end in a table.
+    /// A table's rows show whole: the row still arriving waits for its end, and the table for its first full row.
     private static func heldTable(_ text: String, lineStart: String.Index) -> String? {
         let isRow = { (line: Substring) in line.drop { $0.isWhitespace }.hasPrefix("|") }
         let hasOpenRow = isRow(text[lineStart...])
@@ -91,8 +87,7 @@ public struct MarkdownDocument: Equatable, Sendable {
         let isFormula: Bool
     }
 
-    /// Where the last blank line outside a fence or formula ends, when more text follows it (everything before it is
-    /// closed), and the fence or formula the text ends in.
+    /// Where the last blank line outside a fence or formula ends, when more text follows it.
     private static func scan(_ text: Substring) -> (boundary: Substring.Index?, open: OpenBlock?) {
         var open: OpenBlock?
         var boundary: Substring.Index?

@@ -49,8 +49,7 @@ pub fn format_chat_time_context(tz: &TimeZone) -> String {
     )
 }
 
-/// When a chat message was sent (Unix ms), as it leads that message for the model; fixed once sent, so earlier turns
-/// never change.
+/// When a chat message was sent, as it leads that message for the model; fixed once sent.
 pub fn format_sent_at(timestamp_ms: i64, tz: &TimeZone) -> String {
     let at = jiff::Timestamp::from_millisecond(timestamp_ms)
         .unwrap_or(jiff::Timestamp::UNIX_EPOCH)

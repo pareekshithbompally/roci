@@ -33,8 +33,7 @@ struct ErrorBody {
     code: String,
 }
 
-/// The one client for Hex, with only a connect timeout (an upload may take long). A builder that fails falls back to
-/// the default client.
+/// The one client for Hex, with only a connect timeout (an upload may take long).
 pub(super) fn get_client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {

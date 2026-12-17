@@ -1,11 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Text styles: the old app's macOS scale (docs/design-system.md §3), weighted as macOS weights its own text styles
-/// (`NSFont.preferredFont(forTextStyle:)`): a style is regular, and emphasis takes the style's emphasized weight
-/// (semibold for body sizes and Title 3). Titles and headings are emphasis; reading text and the greeting are not.
-/// Every style is one size from `Size` and one weight below; line spacing is
-/// the extra space that brings a style to its line height.
+/// Text styles, weighted as macOS weights its own: regular for reading, its emphasized weight for titles and headings.
 public enum Typography {
     /// The scale's sizes, points: macOS's text-style sizes, and prose, the reading size between Body and Title 3.
     public enum Size {
@@ -23,8 +19,7 @@ public enum Typography {
 
     /// A small label that must hold its own at its size (a badge, a code block's language).
     public static let mediumWeight = Font.Weight.medium
-    /// Emphasis, headings and titles: semibold, macOS's emphasized weight at body sizes and Title 3, as Claude draws
-    /// `**strong**` text and its headings; the system's bold reads too heavy at these sizes.
+    /// Emphasis, headings and titles: semibold, macOS's emphasized weight at body sizes and Title 3.
     public static let strongWeight = Font.Weight.semibold
     /// A search's matched words (`HighlightedText`): strong, as the old app's ⌘K set them.
     public static let matchWeight = strongWeight
@@ -46,16 +41,13 @@ public enum Typography {
     public static let monospacedDigits = body.monospacedDigit()
     /// A group's heading above its card: Body emphasized.
     public static let section = TextStyle(Size.body, weight: strongWeight)
-    /// A heading that leads a group of content (a card, a table's columns, a reply's major heading): Title 3
-    /// emphasized, as Claude's are.
+    /// A heading that leads a group of content: Title 3 emphasized, as Claude's are.
     public static let heading = TextStyle(Size.title3, weight: strongWeight)
-    /// Titles head a screen or a thing (a pane, a sheet, an empty state, a model): emphasized, as macOS's own panes
-    /// title themselves (System Settings draws its pane titles bold).
+    /// Titles head a screen or a thing: emphasized, as macOS's own panes title themselves.
     public static let title3 = TextStyle(Size.title3, weight: strongWeight)
     public static let title2 = TextStyle(Size.title2, weight: strongWeight)
     public static let title1 = TextStyle(Size.title1, weight: strongWeight)
-    /// The landing greeting: macOS's Large Title, 26 on a 32 line, regular as macOS draws it (it greets; it isn't a
-    /// heading).
+    /// The landing greeting: macOS's Large Title, 26 on a 32 line, regular as macOS draws it.
     public static let greeting = TextStyle(Size.largeTitle)
 
     // MARK: Reading
@@ -76,8 +68,7 @@ public enum Typography {
 
     // MARK: Code
 
-    /// Code in a reply (blocks, inline, a tool's output) and code-like values in the interface (a path, a repository):
-    /// one monospaced size, the callout step, on a 16 line.
+    /// Code in a reply and code-like values in the interface: one monospaced size, the callout step, on a 16 line.
     public static let code = TextStyle(Size.callout, design: .monospaced)
     public static let codeLineSpacing: CGFloat = 2
     /// Code inside a line of prose.
@@ -97,8 +88,7 @@ public enum Typography {
     public static let compactScale: CGFloat = 0.9
 }
 
-/// One text style: a size from `Typography.Size`, a weight, a design. Set with `.font(_:)`, it takes the environment's
-/// `textScale`, so a narrow place (the side pane's chat) scales every style inside it at once.
+/// One text style: a size from `Typography.Size`, a weight, a design.
 public struct TextStyle: Sendable, Hashable {
     public let size: CGFloat
     public let weight: Font.Weight

@@ -1,6 +1,4 @@
-//! Settings › Personalization: who the user is, how answers read, the prompt templates, saved prompts, memory's switch,
-//! the vocabulary (validated, and pushed to speech recognition), the languages spoken, and Model Tuning (resolved and
-//! sent to the on-device engine). Every change patches one path of `personalization`; the rest of it is kept.
+//! Settings › Personalization: who the user is, prompts, memory, vocabulary, spoken languages and Model Tuning.
 
 use std::collections::HashMap;
 
@@ -581,8 +579,7 @@ fn apply_tuning(own: ModelTuning, change: TuningChange) -> ModelTuning {
     }
 }
 
-/// The vocabulary with one term added or edited, by the old app's rules: an existing term (any case) merges the new
-/// spellings, an edit keeps the term's place, and the limits hold.
+/// The vocabulary with one term added or edited, by the old app's rules.
 fn save_term(
     vocabulary: &[VocabularyEntry],
     previous: Option<&str>,
@@ -782,8 +779,7 @@ mod tests {
         assert_eq!(change_spoken(&both, "en".into(), false), ["te"]);
     }
 
-    // T3: each change patches only its own path of `personalization`, so the rest of it (and fields the app doesn't
-    // know) is kept.
+    // T3: each change patches only its own path of `personalization`, so the rest of it is kept.
     #[test]
     fn each_change_patches_only_its_path() {
         let saved = Personalization {
@@ -870,8 +866,7 @@ mod tests {
             sounds_like: "otto bit".into(),
         };
         assert_eq!(backend.update_personalization(save).await.unwrap(), None);
-        // The vocabulary is process-wide and every test backend sends its own as it starts: ours is sent again (a boost
-        // change) until it holds.
+        // The vocabulary is process-wide and every test backend sends its own, so ours is sent again until it holds.
         let mut held = false;
         for (boost, strength) in [(RecognitionBoost::Strong, 4.0), (RecognitionBoost::Light, 2.0)]
             .into_iter()

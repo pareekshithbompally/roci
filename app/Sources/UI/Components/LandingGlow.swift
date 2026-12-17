@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The landing page's soft copper halo behind the mark and greeting: a wash, an amber companion and a warm core, each
-/// drifting slowly. Still under Reduce Motion.
+/// The landing page's soft copper halo behind the mark and greeting.
 public struct LandingGlow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotionSetting
     @Environment(\.motionHeld) private var motionHeld

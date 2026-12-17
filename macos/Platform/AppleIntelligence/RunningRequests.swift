@@ -1,7 +1,6 @@
 import Foundation
 
-/// Each running request's stop, by the backend's request id. A cancel can arrive before its request starts: it is
-/// remembered, and that request stops as soon as it begins.
+/// Each running request's stop, by the backend's request id.
 final class RunningRequests<ID: Hashable & Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var running: [ID: @Sendable () -> Void] = [:]

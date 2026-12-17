@@ -8,8 +8,7 @@ extension View {
         modifier(PageSurfaceDrawing(surface: surface, query: query, perform: perform, accessory: EmptyView()))
     }
 
-    /// As `pageSurface(_:query:perform:)`, with `accessory`: controls data can't describe (a share link, a control
-    /// group, a date picker, a menu built as a view), placed by the kit after the page's actions in their one group.
+    /// As `pageSurface(_:query:perform:)`, with `accessory`.
     public func pageSurface<Accessory: View>(
         _ surface: PageSurface, query: Binding<String>? = nil, perform: @escaping (SurfaceEvent) -> Void,
         @ViewBuilder accessory: () -> Accessory

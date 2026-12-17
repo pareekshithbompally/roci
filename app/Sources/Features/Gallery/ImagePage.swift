@@ -4,8 +4,7 @@ import QuickLook
 import SwiftUI
 import UI
 
-/// An image on its own page (from the Gallery or a chat): the picture, its prompt, model and facts, fitted to the window.
-/// It pages through the folder's images: a swipe, ←→, or the ‹ › over its sides.
+/// An image on its own page: the picture, its prompt, model and facts, fitted to the window.
 struct ImagePage: View {
     let model: GalleryViewModel
     /// The image it opened on: its app path, its asset's key.

@@ -2,17 +2,11 @@ import AppKit
 import Carbon.HIToolbox
 import Features
 
-/// The Mac's `TextInserter`, the way Hex pastes (`anomalyco/hex` `src/paste/`): back to the app the dictation started
-/// in, ⌘V with the words offered lazily, and the paste counted only once that app reads them. The user's clipboard comes
-/// back afterwards; when the words didn't land they stay on it instead, as an ordinary entry. Pastes go one at a time,
-/// each after the last one's settle window; apps whose ⌘V can be dropped (remote desktops, Chromium 155 and 156) get the
-/// words typed.
+/// The Mac's `TextInserter`, the way Hex pastes.
 @MainActor
 final class MacTextInserter: TextInserter {
     private let pasteboard = DictationPasteboard()
-    /// The paste whose restore is still due: the user's own clipboard it saved, and the clipboard's change count once its
-    /// words were written. A paste made while those words are still there keeps that original (Hex's generation guard,
-    /// `src/paste/clipboard_restore.rs`), so back-to-back dictations never save one another as the user's clipboard.
+    /// The paste whose restore is still due: the user's own clipboard it saved.
     private var pending: (original: DictationPasteboard.Snapshot, written: Int)?
     /// How often the wait for the target's read checks.
     private static let readPoll: Duration = .milliseconds(20)
@@ -84,15 +78,13 @@ final class MacTextInserter: TextInserter {
         return .pasted
     }
 
-    /// Brings `app` back in front if another came forward while the user spoke; false when that can't be confirmed in
-    /// time. Roci itself, or an app already in front, needs nothing.
+    /// Brings `app` back in front if another came forward while the user spoke.
     private func bringToFront(_ app: NSRunningApplication) async -> Bool {
         let front = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier || front() == app.processIdentifier {
             return true
         }
-        // A plain activate raises it from the background (tested on macOS 27.2; Hex still passes the deprecated
-        // ignoring-other-apps option, which Apple says has no effect since macOS 14).
+        // A plain activate raises it from the background.
         _ = app.activate(options: [])
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: PasteRules.returnTimeout)

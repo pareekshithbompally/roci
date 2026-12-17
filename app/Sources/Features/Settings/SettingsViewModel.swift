@@ -123,7 +123,6 @@ extension SettingsPane {
     }
 
     /// The pane's art (sidebar, header), in the current appearance.
-    /// About shows the app's own icon; the others their pane art.
     @MainActor public var art: Image {
         switch self {
         case .about: Art.appIcon

@@ -1,7 +1,6 @@
 import Foundation
 
-/// Settings › Providers as Rust reads it: the cloud catalog (then remote Ollama, then other saved services), and the
-/// servers.
+/// Settings › Providers as Rust reads it: the cloud catalog, and the servers.
 public struct ProviderSettings: Sendable, Hashable {
     public var providers: [ProviderSetting]
     public var servers: [ProviderSetting]
@@ -166,8 +165,7 @@ public enum ProviderChange: Sendable, Hashable {
     case removeModel(provider: String, model: String)
     case renameModel(provider: String, model: String, name: String?)
     case setModelOverride(provider: String, model: String, capability: Capability, value: Bool?)
-    /// The user's price per million tokens and per minute of audio; all nil clears it. Rust checks the rates and prices
-    /// the model's earlier calls.
+    /// The user's price per million tokens and per minute of audio; all nil clears it.
     case setModelPrice(provider: String, model: String, inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?)
 }
 

@@ -200,8 +200,7 @@ pub fn find_chat_reply<T>(
     Ok(None)
 }
 
-/// Saves a chat: its row, its messages by change, its tool calls and the files its messages reference; files it let go
-/// are queued.
+/// Saves a chat: its row, its messages by change, its tool calls and the files its messages reference.
 pub fn save_chat(conn: &Connection, input: &ChatsUpsertInput) -> Result<()> {
     let now = now_ms();
 
@@ -236,8 +235,7 @@ pub fn save_chat(conn: &Connection, input: &ChatsUpsertInput) -> Result<()> {
     Ok(())
 }
 
-/// A chat's messages written by change: removed ones deleted, new ones added, changed ones updated, unchanged ones not touched,
-/// so continuing a conversation writes the new turn, not the whole chat again.
+/// A chat's messages written by change.
 fn save_chat_messages(tx: &Connection, input: &ChatsUpsertInput) -> Result<()> {
     let kept: HashSet<&str> = input.messages.iter().map(|m| m.id.as_str()).collect();
     let stored: Vec<String> = tx

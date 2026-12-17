@@ -4,9 +4,7 @@ import Features
 import Foundation
 import Observation
 
-/// The running app's backend: started once at launch, shut down before quitting. Debug builds only: `--mock` runs the
-/// app on `MockClient` (demos, layout tests); `--backend-temp <folder>` runs the real backend on a test folder with its
-/// own Keychain item and no Apple services (UI tests of behaviour); `--data <folder>` opens another data folder.
+/// The running app's backend: started once at launch, shut down before quitting.
 @Observable @MainActor
 final class AppSession {
     enum State {
@@ -53,17 +51,14 @@ final class AppSession {
 
     var client: (any BackendClient)? { shell?.client }
 
-    /// Runs a shortcut's command from the menu or a system-wide hot key. All but recording and dictating bring Roci's
-    /// window up.
+    /// Runs a shortcut's command from the menu or a system-wide hot key.
     func run(_ command: AppShortcut.Command) {
         if !command.staysInBackground { showWindow() }
         guard let shell else { return }
         Task { await shell.perform(command) }
     }
 
-    /// Runs one of the app's links (`<scheme>://record` …), parsed by Rust; others are ignored. Every link but Stop
-    /// brings the window forward, so a recording a link starts is never out of sight; a link that arrives while the
-    /// backend starts waits for it.
+    /// Runs one of the app's links (`<scheme>://record` …), parsed by Rust; others are ignored.
     func open(_ url: URL) {
         guard let action = UrlAction.parse(url, scheme: identity.urlScheme) else { return }
         if action != .stop { showWindow() }
@@ -163,8 +158,7 @@ final class AppSession {
     }
 
     #if DEBUG
-        /// The real backend on `folder` (made if missing, kept across relaunches), sealing keys under a test Keychain item,
-        /// with no Apple services: what UI tests drive. Providers under test point at a local stub server.
+        /// The real backend on `folder`, sealing keys under a test Keychain item, with no Apple services.
         private func startOnTestFolder(_ folder: URL) async {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var setup = BackendSetup(
@@ -184,8 +178,7 @@ final class AppSession {
             }
         }
 
-        /// `--data <folder>` (another data folder: development, or a copy of the data while another build has the real one
-        /// open) and `--backend-temp <folder>`.
+        /// `--data <folder>` and `--backend-temp <folder>`.
         private static func folderArgument(_ name: String) -> URL? {
             let arguments = ProcessInfo.processInfo.arguments
             guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }

@@ -1,7 +1,6 @@
 import XCTest
 
-/// Apple's accessibility audit on each screen of the app on MockClient (`--mock`): contrast, clipped text, hit areas,
-/// labels (docs/adr/0025). A failure names the element and the issue.
+/// Apple's accessibility audit on each screen of the app on MockClient: contrast, clipped text, hit areas, labels.
 final class AccessibilityAuditUITests: XCTestCase {
     @MainActor private func launch() -> XCUIApplication {
         let app = XCUIApplication()

@@ -1,5 +1,4 @@
-//! Settings › Storage › How Long to Keep: the classes the user sets a period for, the periods offered, and the change
-//! that sets one (`storageRetention`, `{class: days}`; a class not named is kept forever).
+//! Settings › Storage › How Long to Keep: the classes the user sets a period for, the periods offered.
 
 use super::keys::SettingKey;
 use super::patch::Patch;

@@ -1,7 +1,4 @@
-//! Model providers, one file each, as Rig completion models: cloud APIs, OpenAI-compatible servers, llama-server, the
-//! in-process llama.cpp engine and Apple's on-device model. This file is the only place a provider name maps to a model
-//! (`create_model`), and holds what every provider shares: which adapter a provider takes, the settings a chat call
-//! carries, a model list read in any format, token usage and progress, and failures as `roci_ai::Error`.
+//! Model providers, one file each, as Rig completion models.
 
 pub mod anthropic;
 pub mod apple_on_device;
@@ -96,8 +93,7 @@ pub fn is_managed_sdk(provider: &str) -> bool {
     MANAGED_SDK_PROVIDERS.contains(&provider)
 }
 
-/// Whether the app can list the provider's models (and so test its key): it has a base URL to call (its own, or the
-/// catalog's).
+/// Whether the app can list the provider's models: it has a base URL to call.
 pub fn can_list_models(provider: &ModelProvider) -> bool {
     !read_provider_credentials(provider).1.is_empty()
 }
@@ -116,8 +112,7 @@ pub fn keyed_selection(value: &str, providers: &[ModelProvider]) -> String {
         )
 }
 
-/// The model a chat runs on, resolved against every model source: the one it keeps, else the chat model setting
-/// (a chat not yet answered). `local` is the curated models' state (`Models::list_models`).
+/// The model a chat runs on, resolved against every model source: the one it keeps, else the chat model setting.
 pub fn resolve_chat_model(
     settings: &SettingValues,
     providers: &[ModelProvider],
@@ -249,8 +244,7 @@ impl TokenUsage {
     }
 }
 
-/// Where a local model's load is: its main weights, its draft model or its vision/audio projector loading, then
-/// loaded (the reply reads its prompt next).
+/// Where a local model's load is: its main weights, its draft model or its vision/audio projector loading, then loaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LoadStage {
@@ -371,8 +365,7 @@ impl ReasoningEffort {
     }
 }
 
-/// How a model is built: `web_search` picks OpenAI's Responses API, and `llama_server` (the chat's thinking level) adds
-/// llama-server's own progress and thinking-budget fields.
+/// How a model is built: `web_search` picks OpenAI's Responses API.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ModelOptions {
     pub web_search: bool,
@@ -417,8 +410,7 @@ pub(crate) fn http() -> ReqwestMiddlewareClient {
 pub struct ProviderModel {
     pub model: DynModel<Completion>,
     pub settings: CallSettings,
-    /// Its replies drift from a JSON schema it is sent (Ollama's models): structured calls write the schema into the
-    /// instructions as well (`structured`).
+    /// Its replies drift from a JSON schema it is sent, so structured calls write the schema into the instructions too.
     pub schema_in_prompt: bool,
 }
 
@@ -432,9 +424,7 @@ impl ProviderModel {
     }
 }
 
-/// The Rig model for a resolved model. `options.web_search` picks OpenAI's Responses API; `options.llama_server` adds
-/// llama-server's own fields to every request. A model whose replies drift from a JSON schema is marked so
-/// (`schema_in_prompt`).
+/// The Rig model for a resolved model.
 pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions, runtimes: &Runtimes) -> Result<ProviderModel> {
     let mut model = create_wire(resolved, options, runtimes)?;
     model.schema_in_prompt = ignores_schema(resolved);
@@ -483,8 +473,7 @@ fn create_wire(resolved: &ResolvedModel, options: &ModelOptions, runtimes: &Runt
     }
 }
 
-/// Whether the provider takes a JSON schema but doesn't hold its models' replies to it (Ollama, on a server the user
-/// runs or hosted): the schema then also goes into the instructions.
+/// Whether the provider takes a JSON schema without holding replies to it; the schema then joins the instructions too.
 fn ignores_schema(resolved: &ResolvedModel) -> bool {
     ollama::serves(resolved)
         || find_server_app(&resolved.provider, resolved.provider_config.server_app.as_deref())
@@ -515,8 +504,7 @@ impl CallSettings {
         request
     }
 
-    /// `request` with these settings' options under its own, leaving its body fields (`params`) alone: what may change at
-    /// dispatch, where Rig refuses a change to the tools. The body fields go in the turn's `RequestPatch` instead.
+    /// `request` with these settings' options under its own, leaving its body fields alone.
     pub fn apply_options(&self, mut request: CompletionRequest) -> CompletionRequest {
         request.options = self.options.clone().overlay(&request.options);
         request.provider_options = self.provider_options.clone().overlay(&request.provider_options);
@@ -543,10 +531,7 @@ impl CallSettings {
     }
 }
 
-/// A chat call's settings: the thinking level as Rig's own `reasoning` (each provider maps it to its effort or budget),
-/// plus what its provider must be asked for: Anthropic's caching, or a thinking model's thoughts (Gemini and OpenAI only
-/// return them when asked; Anthropic and local servers always do). An option a model can't take is skipped with a
-/// warning, as the AI SDK did.
+/// A chat call's settings: the thinking level as Rig's own `reasoning`, plus what its provider must be asked for.
 pub fn make_chat_settings(resolved: &ResolvedModel, effort: ReasoningEffort, catalog: &Catalog) -> CallSettings {
     let thinks =
         effort != ReasoningEffort::None && read_profile(catalog, &resolved.provider, &resolved.model).reasoning;
@@ -559,8 +544,7 @@ pub fn make_chat_settings(resolved: &ResolvedModel, effort: ReasoningEffort, cat
         ..CallSettings::default()
     };
     match get_provider_type(&resolved.provider) {
-        // Anthropic caches only when asked (OpenAI and Gemini cache by themselves): one top-level marker caches the
-        // whole conversation, so the next turn and each tool step reuse it.
+        // Anthropic caches only when asked: one top-level marker caches the whole conversation.
         ProviderType::Anthropic => settings.options = settings.options.cache(CacheRetention::Short),
         ProviderType::Gemini if thinks => settings.provider_options = gemini::make_show_thinking(),
         ProviderType::Openai if thinks => settings.provider_options = openai::make_show_thinking(),
@@ -583,8 +567,7 @@ pub fn get_web_search_tools(resolved: &ResolvedModel) -> Option<Vec<Value>> {
 /// The request body field some providers configure function calling with (Gemini's `toolConfig`).
 pub const TOOL_CONFIG_PARAM: &str = "toolConfig";
 
-/// The request's `toolConfig` a provider needs to run its web search beside our function tools; None when it needs none.
-/// Gemini refuses the pair without `includeServerSideToolInvocations` (ai.google.dev, "tool combination").
+/// The request's `toolConfig` a provider needs to run its web search beside our function tools.
 pub fn get_web_search_tool_config(resolved: &ResolvedModel) -> Option<Value> {
     (get_provider_type(&resolved.provider) == ProviderType::Gemini)
         .then(|| json!({ "includeServerSideToolInvocations": true }))

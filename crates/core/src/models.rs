@@ -1,6 +1,4 @@
-//! Local models: the curated catalog, per-model storage and downloads, the in-process llama.cpp engine, llama-server,
-//! GPU turns, engine readings, search's embedder, AI token usage and its prices; and every model's facts: models.dev's
-//! catalog (`facts`) and the model registry (`registry`: keys, profiles, records, defaults, the Summary model).
+//! Local models: the catalog, downloads, the engines, usage and prices, and every model's facts and registry.
 
 pub mod catalog;
 pub mod download;
@@ -46,8 +44,7 @@ crate::define_id!(
     UsageId
 );
 
-/// Minutes an unused model stays loaded before it's freed; 0 keeps it until the app quits. Settings sets it
-/// (`modelIdleMinutes`); this default holds until then.
+/// Minutes an unused model stays loaded before it's freed; 0 keeps it until the app quits.
 static IDLE_MINUTES: AtomicU64 = AtomicU64::new(5);
 
 /// How long an unused model of any engine stays loaded; `None` keeps it until quit.
@@ -66,8 +63,7 @@ pub fn set_idle_minutes(minutes: u64) {
 /// The read-aloud voices' language, and a transcription's when none is given.
 pub const LANGUAGE: &str = "en";
 
-/// The curated models' state, downloads and engines, over the app's paths and event stream. Cheap to clone; every clone
-/// shares the same downloads and engine.
+/// The curated models' state, downloads and engines, over the app's paths and event stream.
 #[derive(Clone)]
 pub struct Models {
     paths: Arc<Paths>,
@@ -111,9 +107,7 @@ impl Models {
         &self.engine
     }
 
-    /// Applies the Settings model directory (None: the app's own folder); refused when the folder can't be used, and the
-    /// one in use stays. True when it changed: the engine then restarts with its models (search catches up when its model
-    /// is there: the caller tells search).
+    /// Applies the Settings model directory; refused when the folder can't be used, and the one in use stays.
     pub async fn set_model_directory(&self, dir: Option<PathBuf>) -> Result<bool> {
         tokio::task::spawn_blocking(move || {
             let changed = storage::set_model_directory(dir)?;
@@ -125,16 +119,13 @@ impl Models {
         .await?
     }
 
-    /// Once at launch: the system's memory-pressure signal frees every idle model the app holds itself (the in-process
-    /// engine's). On the Mac, llama-server keeps its own models within its margin. Speech-to-text's engine is told by the
-    /// caller's `also` (it lives in `transcription`).
+    /// Once at launch: the system's memory-pressure signal frees every idle model the app holds itself.
     pub fn watch_memory_pressure(&self, also: impl Fn() + Send + Sync + 'static) {
         engine::watch_memory_pressure(self.engine.clone(), Box::new(also));
     }
 }
 
-/// Applies the saved model directory as the database opens, before anything lists, loads or indexes a model. A folder
-/// that can't be used is logged and the app's own stays.
+/// Applies the saved model directory as the database opens, before anything lists, loads or indexes a model.
 pub fn apply_saved_model_directory(conn: &Connection) -> Result<()> {
     let Some(dir) = read_saved_model_directory(conn) else {
         return Ok(());

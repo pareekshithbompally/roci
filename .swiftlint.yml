@@ -1,5 +1,4 @@
-# Design rules (docs/design-system.md, docs/adr/0025). Views take every size, colour, font, radius and animation from
-# app/Sources/UI/Theme; menus are native; empty states use EmptyState. Run: swiftlint lint --strict.
+# Design rules (docs/design-system.md, docs/adr/0025).
 included:
   - app/Sources/UI
   - app/Sources/Features

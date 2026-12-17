@@ -3,17 +3,10 @@ import Features
 import SwiftUI
 import UI
 
-/// The dictation HUD's window (`anomalyco/hex` `src/rune_hud/macos.rs`): a borderless panel that never takes focus, on
-/// every Space and over full-screen apps, on the screen with the pointer where Overlay Position says: under the menu bar
-/// (and the notch), above the Dock, or where it was last dragged on that display. Only the pill takes the pointer, to be
-/// dragged; everything around it stays click-through. The pill sits in the panel's centre, so the words can hang off
-/// either end, above or below; the pill and its words always stay inside the screen's usable area. Its content brings the
-/// HUD in and out (`DictationHUDHost`); the panel is ordered in just before the HUD comes and out once it has gone. Esc
-/// cancels from any app while the dictation listens.
+/// The dictation HUD's window.
 @MainActor
 final class DictationPanel {
-    /// Room for the pill in the centre and its words hanging off either end, above or below (the words' capsule is about
-    /// the pill's height), with margin for the spring's overshoot and the glass's own edge.
+    /// Room for the pill and its words hanging off either end, with margin for the spring's overshoot.
     static let size = CGSize(
         width: Layout.dictationHUDTextWidth + (Layout.dictationHUDTextWidth - Layout.dictationHUDWidth) + 2
             * Spacing.large,
@@ -93,8 +86,7 @@ final class DictationPanel {
         moveWatch = nil
     }
 
-    /// Where Overlay Position puts the pill on the screen with the pointer: its visible frame already ends below the menu
-    /// bar and notch and above the Dock. A spot remembered on a display it can't be found on any more starts at the top.
+    /// Where Overlay Position puts the pill on the screen with the pointer.
     private func place() {
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main
@@ -212,9 +204,7 @@ private final class OverlayLayout {
     var wordsAbove = false
 }
 
-/// The panel's content and the HUD's one animation owner: it follows the voice model's `isHUDUp`, asks for the panel
-/// before the HUD comes in, animates it in and out on `Motion.Voice.morph`, and lets the panel go when the leaving
-/// animation has finished.
+/// The panel's content and the HUD's one animation owner: it asks for the panel first and lets it go last.
 private struct DictationHUDHost: View {
     let voice: VoiceViewModel
     let layout: OverlayLayout

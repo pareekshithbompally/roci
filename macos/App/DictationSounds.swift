@@ -1,9 +1,6 @@
 import AppKit
 
-/// The dictation HUD's two tones, macOS's own named system sounds (`NSSound(named:)` finds them in
-/// `/System/Library/Sounds`; they are played, never copied into the app). The start tone sounds once the microphone is
-/// live and the stop tone once it has closed after Stop's tail, never while it listens, so neither is recorded (Hex,
-/// `anomalyco/hex` `src/dictation/audio/first_audio.rs`).
+/// The dictation HUD's two tones, macOS's own named system sounds.
 @MainActor
 enum DictationSounds {
     private static let start = NSSound(named: "Tink")

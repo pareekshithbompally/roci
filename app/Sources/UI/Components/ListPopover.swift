@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The kit's popover of rows (the activity tray, a reply's sources): its title, one action, and rows that hug up to six,
-/// then scroll.
+/// The kit's popover of rows: its title, one action, and rows that hug up to six, then scroll.
 public struct ListPopover<Rows: View>: View {
     private let title: String
     private let action: (title: String, run: () -> Void)?

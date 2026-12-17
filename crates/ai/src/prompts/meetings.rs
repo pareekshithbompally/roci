@@ -1,6 +1,4 @@
-//! The meetings attached to a chat question (@ mentions, a meeting's own chat): read by id through core::meetings with
-//! only the fields asked for, and written out for the model. A meeting being recorded now also carries the newest part of
-//! its transcript so far.
+//! The meetings attached to a chat question: read by id through core::meetings with only the fields asked for.
 
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::get_meeting;
@@ -11,8 +9,7 @@ use crate::Result;
 use crate::structured::{MeetingSummary, excerpt_transcript, parse_meeting_summary};
 use crate::tools::MAX_TRANSCRIPT_FOR_LLM;
 
-/// A meeting's transcript as the model reads it: whole, or its opening and end with a note on how to reach the middle
-/// that was left out.
+/// A meeting's transcript as the model reads it: whole, or its opening and end with how to reach the middle.
 pub fn make_transcript_section(transcript: &str, meeting_id: &str) -> String {
     let shown = excerpt_transcript(transcript, Some(MAX_TRANSCRIPT_FOR_LLM));
     if shown.len() == transcript.len() {
@@ -238,9 +235,7 @@ pub struct MentionedMeetings {
     pub meeting_ids: Vec<String>,
 }
 
-/// The attached meetings' summary, notes and to-dos (not their full transcripts, so large strings aren't held), each
-/// meeting recorded now with the newest part of its running transcript (`live_tail(id, CHAT_TAIL_CHARS)`). A failure
-/// is logged and gives no text: the question goes on without it.
+/// The attached meetings' summary, notes and to-dos; a failure is logged and gives no text.
 pub async fn load_mentioned_meetings(
     store: &Store,
     ids: Vec<MeetingId>,

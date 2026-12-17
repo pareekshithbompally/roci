@@ -1,8 +1,7 @@
 import Client
 import UI
 
-/// Which logo tile a provider or a model maker shows, as the old app chose it (`logoOf`, `MAKER_BRANDS`): its brand's
-/// tile, this Mac's for on-device models, a server app's for a local server, else the generic AI tile.
+/// Which logo tile a provider or a model maker shows, as the old app chose it.
 public enum BrandLogo {
     static let onDeviceProvider = "on-device"
     static let localPrefix = "local:"
@@ -30,8 +29,7 @@ public enum BrandLogo {
         return brands.contains(brand) ? brand : generic
     }
 
-    /// A model's tile: its maker's, while Model Icons gives one that has a tile, else its provider's logo (Rust's key),
-    /// else the generic tile.
+    /// A model's tile: its maker's, while Model Icons gives one that has a tile, else its provider's logo.
     public static func model(logo: String?, maker: String?) -> String {
         maker.flatMap { makers[$0.lowercased()] } ?? logo.flatMap { brands.contains($0) ? $0 : nil } ?? generic
     }

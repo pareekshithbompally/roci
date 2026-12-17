@@ -1,7 +1,4 @@
-//! Model downloads over HTTP (docs/adr/0008). Each file grows in a partial file; a new attempt asks for the rest with
-//! `Range: bytes=<len>-` and appends (a 206), or starts over when the server sends the whole file (a 200). Every finished
-//! file is checked against the catalog's SHA-256 before it is moved into place; a mismatch deletes it. Progress and the
-//! outcome go out as events. A download stops when the app quits and resumes on the next start.
+//! Model downloads over HTTP (docs/adr/0008).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -107,8 +104,7 @@ impl Reporter {
 }
 
 impl Models {
-    /// Starts a download in the background; progress and the outcome arrive as `ModelDownloadProgressed` and
-    /// `ModelDownloadFinished` events. Nothing happens when the model is already downloading. Needs a tokio runtime.
+    /// Starts a download in the background.
     pub fn start_model_download(&self, id: &super::ModelId) -> Result<()> {
         let model = catalog::find_model(id.as_str())?;
         let runtime = tokio::runtime::Handle::try_current()
@@ -122,8 +118,7 @@ impl Models {
             models.downloads.end_download(model.id);
             match outcome {
                 Ok(()) => {
-                    // The engine learns of it (a restart, when it serves that kind); search's model being in is the
-                    // caller's to follow from the event.
+                    // The engine learns of it; search's model being in is the caller's to follow from the event.
                     let kind = model.kind;
                     let _ = tokio::task::spawn_blocking(move || llama_server::restart_for_model(kind)).await;
                     models.events.send_event(Event::ModelDownloadFinished {
@@ -217,8 +212,7 @@ pub(crate) async fn download_file(
     tokio::task::spawn_blocking(move || storage::verify_and_place(name, sha256, &part, &target)).await?
 }
 
-/// Fetches `url` into `part`: the rest of it when some is there (`Range`), all of it otherwise or when the server ignores
-/// the range. `on_bytes` hears how much of the file is in `part` as it grows. A stop keeps what arrived.
+/// Fetches `url` into `part`.
 async fn fetch_file(
     client: &reqwest::Client,
     url: &str,
@@ -290,8 +284,7 @@ mod tests {
         ranges: Vec<Option<String>>,
     }
 
-    /// A tiny HTTP/1.1 server on a local port that serves `body` for any path. With `honour_range`, a `Range:
-    /// bytes=<n>-` request gets a 206 with the rest; otherwise every request gets the whole body with a 200.
+    /// A tiny HTTP/1.1 server on a local port that serves `body` for any path.
     async fn serve(body: Vec<u8>, honour_range: bool) -> (String, Arc<Mutex<Served>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/model.gguf", listener.local_addr().unwrap());

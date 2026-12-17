@@ -1,10 +1,6 @@
 import SwiftUI
 
-/// The one frame every sidebar screen sits in, inside `Page` (docs/design-system.md §7, Destinations): a centred column
-/// at the chat's width (or the wide one, for grids), the section gap around it, groups the chat's turn gap apart with
-/// their labels pinned while they scroll, the scroll's edges fading, and the screen's loading and failed states. A
-/// screen supplies its groups and rows, nothing else.
-/// A page's placeholder on its first load, in its own shape: rows (under a list's columns, if it has them) or tiles.
+/// The one frame every sidebar screen sits in, inside `Page`.
 public enum PagePlaceholder {
     case rows(ListColumns?)
     case tiles
@@ -29,9 +25,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     @Environment(\.widthClass) private var widthClass
     @Environment(\.pageLoadDelay) private var loadDelay
 
-    /// `isUnderHeader`: a list's column titles stand over it, so it starts close; `failure` over the content,
-    /// `placeholder` on a first load (docs/UI.md §6), `paging` pages, `outline` for the rail, `place` where it was left; `lead` is what stands over the rows, laid out whole (a meeting's summary): as one tall
-    /// row among them it would throw off where the rest are guessed to be.
+    /// `isUnderHeader`: a list's column titles stand over it; `lead`: what stands over the rows, laid out whole.
     public init(
         width: PageWidth = .reading, isUnderHeader: Bool = false, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
@@ -109,8 +103,7 @@ extension DestinationPage where Lead == EmptyView {
     }
 }
 
-/// A group on a destination page: its rows under its label (pinned while they scroll), the next group the chat's turn
-/// gap below.
+/// A group on a destination page: its rows under its label, the next group the chat's turn gap below.
 public struct PageGroup<Content: View>: View {
     private let title: String
     private let content: Content
@@ -131,8 +124,7 @@ public struct PageGroup<Content: View>: View {
     }
 }
 
-/// A group's label on a destination page (a day, a kind): pinned at the top while its group scrolls, the page ground
-/// behind it so rows pass under it.
+/// A group's label on a destination page.
 public struct PageSectionLabel: View {
     private let title: String
 

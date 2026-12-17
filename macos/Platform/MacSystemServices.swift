@@ -6,8 +6,7 @@ import Foundation
 import SwiftUI
 import UI
 
-/// The Mac's `SystemServices` (ADR 0026): EventKit and Automation permissions, System Settings panes, Finder and
-/// other apps through NSWorkspace, Reminders lists through the app's one EventKit store.
+/// The Mac's `SystemServices`.
 @MainActor
 final class MacSystemServices: SystemServices {
     let dataFolder: URL

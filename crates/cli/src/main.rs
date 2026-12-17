@@ -1,7 +1,4 @@
-//! Developer CLI over the backend API: `chat`, `search`, `meetings list`, `dictate`, `eval` and `retrieval`.
-//!
-//! By default it keeps its own data folder and Keychain item, beside the app's, so it never writes to the app's data;
-//! `--data <folder>` points it at another one (the app's own included, on purpose only).
+//! Developer CLI over the backend API; it keeps its own data folder unless `--data` names another.
 
 mod eval;
 mod retrieval;
@@ -69,8 +66,7 @@ enum Command {
         /// The provider's base URL, for an OpenAI-compatible server.
         #[arg(long, conflicts_with = "server")]
         base_url: Option<String>,
-        /// A model server's address (e.g. `localhost:9931`), added as Settings › Add Server does: the server reports
-        /// its models' tools and context window, as in the app.
+        /// A model server's address, added as Settings › Add Server does.
         #[arg(long)]
         server: Option<String>,
         /// How many times each question is asked.
@@ -155,8 +151,7 @@ fn build_config(data: Option<PathBuf>) -> Result<BackendConfig, ApiError> {
     })
 }
 
-/// Saves `provider` (at `base_url`, when given) with `model` as its one model and its key from `<PROVIDER>_API_KEY` (when
-/// set), and makes `model` the chat model.
+/// Saves `provider` with `model` as its one model and its key from `<PROVIDER>_API_KEY`.
 async fn choose_chat_model(backend: &Backend, model: &str, base_url: Option<String>) -> Result<(), ApiError> {
     let (provider, model_id) = model
         .split_once("::")
@@ -303,8 +298,7 @@ struct EvalRun {
     only: Vec<String>,
 }
 
-/// Adds the server at `address` as the app's Add Server and Test Connection do, and makes its model `model_id` the chat
-/// model; returns the chat model's key (`local:<host:port>::<model>`).
+/// Adds the server at `address` as the app's Add Server and Test Connection do.
 async fn choose_server_model(backend: &Backend, address: &str, model_id: &str) -> Result<String, ApiError> {
     let provider = match backend.add_local_server(address.to_string(), true).await? {
         AddServerOutcome::Saved { provider } => provider,
@@ -321,8 +315,7 @@ async fn choose_server_model(backend: &Backend, address: &str, model_id: &str) -
             ));
         }
     };
-    // Test Connection, as in the app: it records what each model reports, tools among them. llama-server reports a
-    // model's tools only once it is loaded, so a model not loaded yet runs without tools until a later eval.
+    // Test Connection, as in the app.
     backend.test_provider(provider.clone()).await?;
     let model = format!("{provider}::{model_id}");
     backend

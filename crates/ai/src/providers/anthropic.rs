@@ -1,5 +1,4 @@
-//! Anthropic's Messages API through Rig's own client. Every chat asks for Anthropic's prompt cache
-//! (`make_chat_settings`: one top-level marker caches the whole conversation).
+//! Anthropic's Messages API through Rig's own client.
 
 use rig_core::driver::Model;
 use rig_core::providers::anthropic::{AnthropicConfig, Messages};

@@ -1,5 +1,4 @@
-//! What crosses to and from the Apple frameworks the Mac app implements (docs/adr/0002): Apple's on-device model and
-//! speech, notifications and the calendar.
+//! What crosses to and from the Apple frameworks the Mac app implements.
 
 use std::collections::HashMap;
 
@@ -285,8 +284,7 @@ impl From<notifications::Notice> for Notice {
     }
 }
 
-/// What the user did with a notification: an action id, `open` (clicked the banner) or `dismiss`
-/// (`core::integrations::notifications::Response`).
+/// What the user did with a notification: an action id, `open` or `dismiss`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct NotificationResponse {
     pub id: String,

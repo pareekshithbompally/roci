@@ -5,8 +5,7 @@ import Testing
 @testable import Features
 
 @MainActor @Suite struct IntegrationsViewModelTests {
-    /// Turning Reminders on without a list makes the app's list first and saves it with the switch; the agents switch
-    /// adds the app only to agents it can be added to.
+    /// Turning Reminders on without a list makes the app's list first and saves it with the switch.
     @Test func remindersGetAListAndAgentsOnlyTheAvailableOnes() async {
         let client = MockClient()
         client.update { state in

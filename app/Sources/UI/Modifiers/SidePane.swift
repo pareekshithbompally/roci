@@ -26,8 +26,7 @@ public final class SidePane {
         shown = pane.flatMap { offered.contains($0) ? $0 : nil }
     }
 
-    /// Another page is coming on screen (the shell, as it navigates, before anything draws): nothing is offered until
-    /// it offers; Ask is kept for it, a form belongs to the page that opened it and closes.
+    /// Another page is coming on screen: nothing is offered until it offers.
     public func pageChanged() {
         offered = []
         if shown == .form { shown = nil }
@@ -53,8 +52,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// The shell's side pane from the window's right edge, drawn from `pane`: `content`, `title` and `action` (its top
-    /// row) for what it shows, read by the pane alone so the window never redraws as it changes.
+    /// The shell's side pane, drawn from `pane`, which it alone reads so the window never redraws as it changes.
     public func sidePane<Pane: View>(
         _ pane: SidePane, title: @escaping (SurfacePane) -> String?, action: @escaping (SurfacePane) -> PanelBarAction?,
         @ViewBuilder content: @escaping (SurfacePane) -> Pane
@@ -99,15 +97,13 @@ private struct SidePaneHost<Pane: View>: ViewModifier {
                     }
                 }
             }
-            // A page change swaps the pane at once, as the page itself swaps: sliding it while the next page lays out
-            // makes that page's scroll readers fire several times a frame (measured).
+            // A page change swaps the pane at once, as the page itself swaps.
             .transaction(value: pane.offered) { $0.disablesAnimations = true }
     }
 }
 
 extension View {
-    /// Keeps a page's form in the side pane: opened, the pane shows it; the pane closing or showing something else puts
-    /// it away, and a form left open on another page is put away as this one comes back.
+    /// Keeps a page's form in the side pane: opened, the pane shows it.
     public func formPane(isOpen: Binding<Bool>) -> some View {
         modifier(FormPane(isOpen: isOpen))
     }
@@ -132,8 +128,6 @@ private struct FormPane: ViewModifier {
 }
 
 /// The one control showing or hiding the side pane, as every Mac app's inspector button: a plain button, never tinted.
-/// A toolbar item redraws only with the view that declares the toolbar, so that view reads `isShowing` and hands it
-/// here (measured).
 struct SidePaneToggle: View {
     let pane: SidePane?
     let isShowing: Bool

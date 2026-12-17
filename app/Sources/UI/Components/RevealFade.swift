@@ -1,12 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// Text still arriving: each newly shown character fades in from `Motion.Reveal.fadeFrom` to full over
-/// `Motion.Reveal.fadeDuration`, evenly, so new words land softly while the rest holds still. `ages` are the newest
-/// characters' ages in seconds (how long since each showed; below zero, it hasn't yet), newest first; every older
-/// character draws at full strength.
-/// `rises`: swept in, as a reply's lines are: each rises into its place as it fades in (`Motion.Reveal.rise`).
-/// Use none under Reduce Motion.
+/// Text still arriving: each new character fades in by its age in `ages` (seconds, newest first); `rises` sweeps it in.
 public struct RevealFade: TextRenderer {
     public var ages: [Double]
     private let rises: Bool

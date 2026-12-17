@@ -1,19 +1,5 @@
 #!/usr/bin/env bash
-# Builds, signs, notarizes and packages the Mac app for a release (docs/release.md). The release workflow runs it after
-# scripts/build-llama-server.sh and scripts/build-xcframework.sh --release; it runs the same way on a Mac.
-#
-# Usage: scripts/release-macos.sh [--dry-run]
-#   (default)  Developer ID signing and notarization. Needs the variables below.
-#   --dry-run  signs to run locally and skips notarization; every other check and the DMG run as in a release.
-#
-# Environment (release mode):
-#   APPLE_SIGNING_IDENTITY, APPLE_TEAM_ID       Developer ID Application identity, in an unlocked keychain
-#   APPLE_API_KEY, APPLE_API_ISSUER             App Store Connect API key id and issuer, for notarytool
-#   APPLE_API_KEY_PATH                          path of that key's .p8 file
-#   RELEASE_TAG                                 the pushed tag; must be v<workspace version>
-#   GITHUB_OUTPUT                               when set, the produced paths are written there for later steps
-#
-# Output: target/release-macos/dist/<name>-<version>.dmg, notarized and stapled.
+# Builds, signs, notarizes and packages the Mac app for a release (docs/release.md): release-macos.sh [--dry-run].
 set -euo pipefail
 
 DRY_RUN=0
@@ -31,8 +17,7 @@ source "$ROOT_DIR/scripts/read-config.sh"
 OUT="$ROOT_DIR/target/release-macos"
 DIST="$OUT/dist"
 
-# The bundle ID existing installs carry. Updates, the Keychain item, permissions and the data folder all depend on it,
-# so it must never change (docs/adr/0012). The one place it is repeated outside Cargo.toml, as a guard.
+# The bundle ID existing installs carry; it must never change (docs/adr/0012).
 INSTALLED_BUNDLE_ID="ai.roci.roci"
 
 fail() { echo "release: $*" >&2; exit 1; }
@@ -66,8 +51,7 @@ mkdir -p "$DIST"
 step "Project"
 # --release: the release backend (XCFramework) and llama-server; without it the debug XCFramework would replace them.
 "$ROOT_DIR/scripts/build-macos.sh" --release --project-only
-# The app's project and scheme, as scripts/build-macos.sh builds them (macos/project.yml); the Swift packages add
-# schemes of their own, so the scheme is named, never guessed.
+# The app's project and scheme, as scripts/build-macos.sh builds them; the Swift packages add schemes of their own.
 PROJECT="$ROOT_DIR/macos/Mac.xcodeproj"
 SCHEME="Mac"
 [[ -d "$PROJECT" ]] || fail "missing $PROJECT"

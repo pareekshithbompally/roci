@@ -78,7 +78,6 @@ extension MockClient {
     }
 
     /// A chat menu with what a real one has: two providers, models that see, use tools and think, one that needs setup.
-    /// This week's demo meetings, as Rust hands them to Upcoming: a recorded standup, a call to join, an all-day offsite.
     static func demoWeek(now: Date) -> [UpcomingEvent] {
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: now)

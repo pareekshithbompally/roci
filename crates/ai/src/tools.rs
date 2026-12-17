@@ -1,12 +1,4 @@
-//! The tools the agent calls, one file each; they call core directly.
-//!
-//! Every tool is an [`AgentTool`]: its name, description and JSON Schema as the model reads them, and a call that checks
-//! its arguments before running, so a malformed call comes back as an error the model can read and correct. The bridge
-//! ([`run_tool`], [`to_rig_tool`]) runs a call with the tool's limits (a timeout, a cut of long results) and never fails:
-//! a failure is a result the model reads. Chat and the MCP server share it.
-//!
-//! Built-in tools are registered in a [`ToolRegistry`]; MCP tools join the same registry later, as deferred tools
-//! ([`AgentTool::deferred`]) with their own source, limits and approval.
+//! The tools the agent calls, one file each; a failed call is a result the model reads, never an error.
 
 pub mod apple_calendar;
 pub mod apple_notes;
@@ -51,8 +43,7 @@ pub const TOOL_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_SNIPPET_CHARS: usize = 200;
 /// A citation's excerpt, in characters (shown on the answer's source card).
 pub const MAX_CITATION_EXCERPT_CHARS: usize = 300;
-/// Most of one meeting's transcript the model is sent (by `read`, and with a meeting attached to a question), in
-/// characters: about 6k tokens, its opening and end when longer; `find` with the meeting's id reaches the middle.
+/// Most of one meeting's transcript the model is sent, in characters: about 6k tokens, its opening and end when longer.
 pub const MAX_TRANSCRIPT_FOR_LLM: u64 = 24_000;
 /// Most of one document `read` returns (its first pages); find in documents looks up the rest.
 pub const MAX_DOCUMENT_FOR_LLM: usize = 12_000;
@@ -363,8 +354,7 @@ impl Proposal {
     }
 }
 
-/// A write a tool proposed and what became of it, kept in its call's result: the chat's card and the model's history
-/// both read it there.
+/// A write a tool proposed and what became of it, kept in its call's result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ProposedWrite {
@@ -401,8 +391,7 @@ pub enum Decision {
     Undone,
 }
 
-/// Who confirms a write a tool proposes. Chat shows a card and answers `Proposed` at once (the card commits on approval);
-/// an MCP agent already asked its user, so its calls commit at once ([`CommitAtOnce`]).
+/// Who confirms a write a tool proposes.
 pub trait Approval: Send + Sync {
     fn ask<'a>(&'a self, proposal: &'a Proposal) -> BoxFuture<'a, Result<Decision>>;
 
@@ -457,8 +446,7 @@ pub async fn commit_proposal(
     }
 }
 
-/// Commits every proposal at once, through the same writes the chat's cards use: for an MCP agent, which asked its user
-/// already.
+/// Commits every proposal at once, through the same writes the chat's cards use: for an MCP agent.
 #[derive(Clone)]
 pub struct CommitAtOnce {
     pub store: Store,
@@ -503,8 +491,7 @@ pub struct ToolContext {
 
 // ── Tools ──
 
-/// One tool the model can call. Built-ins check their arguments ([`Args`]) before running and answer a bad call with an
-/// error result.
+/// One tool the model can call.
 pub trait AgentTool: Send + Sync {
     /// Unique, snake_case: what the model calls.
     fn name(&self) -> &str;
@@ -709,8 +696,7 @@ pub fn estimate_schema_tokens(name: &str, description: &str, parameters: &Value)
 
 // ── Arguments ──
 
-/// A call's arguments as a tool reads them: models often send null or "" for an argument they mean to leave out, so
-/// those count as left out. Each read notes what is wrong; [`Args::finish_args`] answers a bad call with all of it.
+/// A call's arguments as a tool reads them: models often send null or "" for an argument they mean to leave out.
 pub struct Args {
     values: Map<String, Value>,
     problems: Vec<String>,
@@ -990,8 +976,7 @@ fn list_query_words(query: &str) -> Vec<String> {
     if long.is_empty() { words } else { long }
 }
 
-/// The items whose text has at least one of `query`'s words, any case, those with the most first (ties keep their
-/// order): a model's several-word query still finds the entry that holds most of it.
+/// The items whose text has at least one of `query`'s words, any case, those with the most first.
 pub fn rank_by_words<T>(items: Vec<T>, query: &str, text_of: impl Fn(&T) -> &str) -> Vec<T> {
     let words = list_query_words(query);
     let mut scored: Vec<(usize, T)> = items
@@ -1018,8 +1003,7 @@ pub fn todo_not_found(id: &str) -> ToolResult {
     ))
 }
 
-/// `- [ ] Book flights (due 2026-11-20, owner Sam, reminder 2026-11-19T09:00) — id: …`: the id suggest_todo takes, and
-/// dates in the form it takes them.
+/// `- [ ] Book flights — id: …`: the id suggest_todo takes, and dates in the form it takes them.
 pub fn format_todo_line(todo: &TodoWithReminder) -> String {
     let mut details = Vec::new();
     if let Some(due) = todo.due_date.as_deref().filter(|d| !d.is_empty()) {
@@ -1040,8 +1024,7 @@ pub fn format_todo_line(todo: &TodoWithReminder) -> String {
     format!("- [{mark}] {}{detail} — id: {}", todo.text, todo.id.as_str())
 }
 
-/// A document as a tool reads it: its name, its first pages within the budget (each under its number; a text file is one
-/// page), and whether anything was left out.
+/// A document as a tool reads it: its name, its first pages within the budget, and whether anything was left out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocumentReading {
     pub name: String,
@@ -1377,8 +1360,7 @@ mod tests {
         let registry = build_builtin_registry(&testing::open_test_data()).unwrap();
         let description = |name: &str| registry.get_tool(name).map(|t| t.description()).unwrap_or_default();
         let deferred = |name: &str| registry.get_tool(name).is_some_and(|t| t.deferred());
-        // Every built-in tool is always sent (a steady tool list keeps the prompt cache); only connected apps' tools
-        // load through tool_search.
+        // Every built-in tool is always sent; only connected apps' tools load through tool_search.
         assert!(registry.list_tools().iter().all(|t| !deferred(t.name())));
         assert!(description("suggest_todo").contains("task"));
         // Every to-do change is confirmed the same way, scoped to chat (MCP agents read these too).

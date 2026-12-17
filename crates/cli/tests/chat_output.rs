@@ -1,5 +1,4 @@
-//! `chat` prints the answer, and only the answer, on stdout: the native engines' logs and the backend's go to the log
-//! file, tool calls to stderr. Runs the built binary against a local OpenAI-compatible server (no network).
+//! `chat` prints the answer, and only the answer, on stdout.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::time::{SystemTime, UNIX_EPOCH};

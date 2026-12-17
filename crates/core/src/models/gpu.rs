@@ -1,7 +1,4 @@
-//! One GPU turn at a time across the app's in-process engines (speech-to-text, llama.cpp): Metal has no priority between
-//! engines, so it is decided here. Speech-to-text goes first, then work someone waits for (a chat reply, read-aloud), then
-//! background work (embeddings). Turns are handed over when one ends (Condvar), never polled. A long reply steps aside
-//! between pieces while more urgent work waits; meanwhile only that work runs.
+//! One GPU turn at a time across the app's in-process engines: Metal has no priority between engines.
 
 use std::sync::LazyLock;
 
@@ -89,8 +86,7 @@ pub fn run_in_turn<T>(priority: Priority, work: impl FnOnce() -> T) -> T {
     work()
 }
 
-/// Called by running `priority` work between pieces (a reply's next tokens): when more urgent work waits, it runs now and
-/// this resumes after it. Cheap when nothing waits. Only the in-process chat engine generates in pieces.
+/// Runs more urgent `priority` work waiting between pieces of a reply, which then resumes; cheap when nothing waits.
 pub fn step_aside(priority: Priority) {
     let mut state = QUEUE.state.lock();
     if !state.is_more_urgent_waiting(priority) {

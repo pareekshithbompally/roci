@@ -1,6 +1,4 @@
-# The Mac app's Xcode project (XcodeGen). Generate it with scripts/build-macos.sh, which supplies the values written
-# once elsewhere: BUNDLE_ID, DISPLAY_NAME, URL_SCHEME (docs/adr/0019), DEPLOYMENT_TARGET (docs/adr/0022),
-# APP_VERSION, COPYRIGHT, REPOSITORY_URL, SPARKLE_PUBLIC_KEY and LLAMA_SERVER. The generated Mac.xcodeproj is not committed.
+# The Mac app's Xcode project (XcodeGen).
 name: Mac
 options:
   deploymentTarget:

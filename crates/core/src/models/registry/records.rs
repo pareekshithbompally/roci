@@ -169,8 +169,7 @@ pub fn make_choices(
         .collect()
 }
 
-/// Chat models still on their way to this device that a setting already names (Download and Use saves them before
-/// they land): choices under Needs Setup with their download, so a picker shows what is saved.
+/// Chat models still on their way to this device that a setting already names.
 pub fn list_pending_choices(local: &[crate::models::status::ModelStatus], saved: &[&str]) -> Vec<ModelChoice> {
     local
         .iter()
@@ -248,7 +247,6 @@ pub(crate) mod tests {
     }
 
     // T1: a job's picker lists models the user never added.
-    // A downloaded voice model missing from Read Aloud's menu, or saved under a value speech can't find.
     #[test]
     fn voice_models_are_read_alouds_choices_valued_by_their_engine_id() {
         let voice = |id: &'static str, installed: bool| crate::models::status::ModelStatus {
@@ -288,8 +286,7 @@ pub(crate) mod tests {
         assert!(list_job_records(&empty, &[keyed("gemini", &[], "k")], ModelJob::Speak).is_empty());
     }
 
-    // T2: a speech, voice or image model shows under Chat, a model that doesn't take text chats, or a model with no
-    // known modalities fits a job.
+    // T2: a model that doesn't take text chats shows under Chat, or one with no known modalities fits a job.
     #[test]
     fn a_model_fits_every_job_its_modalities_cover_and_no_other() {
         let jobs = [ModelJob::Chat, ModelJob::Transcribe, ModelJob::Speak, ModelJob::Image];

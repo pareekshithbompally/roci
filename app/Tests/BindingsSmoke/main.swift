@@ -1,5 +1,4 @@
-// Calls the backend through the generated bindings: starts it on a data folder, counts what it holds and lists its
-// latest meetings. Built and run by scripts/check-bindings.sh.
+// Calls the backend through the generated bindings.
 
 import Bindings
 import Foundation

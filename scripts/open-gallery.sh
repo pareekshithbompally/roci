@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Builds and opens the component gallery (docs/adr/0025): every #Preview of the app's components and screens, in every
-# state each declares. Development only; the gallery is never part of the shipping app.
+# Builds and opens the component gallery.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

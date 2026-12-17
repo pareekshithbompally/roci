@@ -19,8 +19,7 @@ private struct ScrollEdgeFade: ViewModifier {
             } action: { _, scrolled in
                 isScrolled = scrolled
             }
-            // Edge to edge, through the safe areas: content shows under a page's dock, stays hidden under the toolbar's
-            // band, and fades in from the band's lower edge, read from the layout.
+            // Edge to edge, through the safe areas.
             .mask {
                 GeometryReader { proxy in
                     VStack(spacing: .zero) {

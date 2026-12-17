@@ -34,8 +34,7 @@ pub struct TimedText {
     pub end: f64,
 }
 
-/// What an engine heard: its timed segments, and each word's own time when the model gives them (Apple speech answers
-/// in the same shape).
+/// What an engine heard: its timed segments, and each word's own time when the model gives them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct Timed {
@@ -363,8 +362,7 @@ mod tests {
         assert_eq!(windows.last().unwrap().end, pcm.len());
     }
 
-    /// A downloaded speech model transcribes a recording through the warm engine. `ROCI_STT_GGUF` is a Parakeet or
-    /// Whisper model file, `ROCI_STT_WAV` a 16 kHz mono WAV, `ROCI_STT_ID` its catalog id.
+    /// A downloaded speech model transcribes a recording through the warm engine.
     #[test]
     #[ignore = "needs a downloaded speech model"]
     fn the_warm_engine_transcribes_a_recording() {
@@ -378,9 +376,7 @@ mod tests {
         assert!(!heard.segments.is_empty());
     }
 
-    /// Both engines in one process on the one ggml: Parakeet (transcribe.cpp) transcribes a recording, then a chat GGUF
-    /// (llama.cpp) answers a question. `ROCI_STT_GGUF` is a Parakeet model file, `ROCI_STT_WAV` a 16 kHz mono WAV,
-    /// `ROCI_LLAMA_GGUF` a chat model file.
+    /// Both engines in one process on the one ggml: Parakeet transcribes a recording.
     #[test]
     #[ignore = "needs downloaded models"]
     fn speech_and_chat_share_one_process() {

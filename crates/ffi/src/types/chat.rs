@@ -141,8 +141,7 @@ pub enum ChatEvent {
     ApprovalWithdrawn {
         call_id: String,
     },
-    /// The reply finished and is saved: `message` is the reply as the chat will reload it. Nothing
-    /// follows.
+    /// The reply finished and is saved: `message` is the reply as the chat will reload it.
     Finished {
         message: ChatMessageView,
     },
@@ -492,8 +491,7 @@ pub enum ApiEvent {
     Lagged { missed: u64 },
     /// The calendar's events changed: read them again.
     CalendarChanged,
-    /// A meeting reminder's Record or Join & record was pressed: record this event (open its call link first when
-    /// `join`).
+    /// A meeting reminder's Record or Join & record was pressed: record this event.
     MeetingRecordRequested {
         event: crate::types::platform::CalendarEvent,
         join: bool,
@@ -668,8 +666,7 @@ pub enum Event {
         current: u64,
         total: u64,
     },
-    /// A dictation moved to `state` at `changed_at` (Unix ms). Its band levels have their own stream
-    /// (`subscribe_dictation_levels`).
+    /// A dictation moved to `state` at `changed_at` (Unix ms).
     DictationStateChanged {
         id: String,
         state: super::DictationState,

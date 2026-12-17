@@ -1,5 +1,4 @@
-//! tool_search: the deferred tools (docs/adr/0014) are not sent to the model until it finds them here. It searches their
-//! names and descriptions and returns the matches' names and schemas; from the next turn on the agent sends them.
+//! tool_search: the deferred tools (docs/adr/0014) are not sent to the model until it finds them here.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

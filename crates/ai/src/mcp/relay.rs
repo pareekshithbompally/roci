@@ -1,5 +1,4 @@
-//! The stdio relay coding agents launch (`<app binary> mcp`): pipes stdio to the app's socket, launching the app first
-//! when the socket is down; never prints to stdout. Opening the app is the caller's (the Mac app knows its bundle).
+//! The stdio relay coding agents launch.
 
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
@@ -14,8 +13,7 @@ use crate::{Error, Result};
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_POLL: Duration = Duration::from_millis(250);
 
-/// Run the relay until either side closes. `launch_app` opens the app (hidden) when nothing listens on `socket_path`.
-/// The caller prints an error to stderr and exits non-zero.
+/// Run the relay until either side closes.
 pub fn run_mcp_relay(socket_path: &Path, launch_app: impl Fn() -> Result<()>) -> Result<()> {
     let stream = connect_or_launch(socket_path, launch_app, LAUNCH_TIMEOUT)?;
     relay_streams(stream, io::stdin(), io::stdout().lock())

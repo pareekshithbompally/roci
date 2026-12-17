@@ -81,8 +81,7 @@ pub fn read_listing(data: &Value) -> Vec<ListedModel> {
         .collect()
 }
 
-/// Gemini's list (`GET {base}/models?pageSize=…&key=…`). The key travels in the query; Google refuses a Bearer header
-/// that isn't an OAuth token, so no header is sent.
+/// Gemini's list (`GET {base}/models?pageSize=…&key=…`).
 pub async fn list_models(connection: &ListConnection) -> Result<Vec<ListedModel>> {
     let page_size = PAGE_SIZE.to_string();
     let key = connection.api_key.clone().unwrap_or_default();

@@ -1,5 +1,4 @@
-//! A model's structured output, defined once: the JSON schema the model is given comes from it, and its reply is read
-//! against it leniently — whatever fits is kept, so one malformed field never costs the rest.
+//! A model's structured output, defined once: the JSON schema the model is given comes from it.
 
 use serde_json::{Map, Value, json};
 
@@ -16,8 +15,7 @@ pub enum Kind {
     Object(Vec<(String, Field)>),
 }
 
-/// One field: what it holds, its description (prompt text: it is what the model reads), and whether it may be left
-/// out.
+/// One field: what it holds, its description (prompt text: it is what the model reads), and whether it may be left out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
     pub kind: Kind,
@@ -71,8 +69,7 @@ impl Field {
         self
     }
 
-    /// The object's properties with `more` added after them. As zod's `.extend()` did, the result carries no
-    /// description (the analysis schema with the user's notes has none on its summary).
+    /// The object's properties with `more` added after them.
     pub fn extend(mut self, more: Vec<(&str, Field)>) -> Field {
         self.description = None;
         if let Kind::Object(properties) = &mut self.kind {
@@ -82,8 +79,7 @@ impl Field {
     }
 }
 
-/// The field's JSON schema without its optionality (draft 7, as zod writes it: the shape's keys, then the
-/// description).
+/// The field's JSON schema without its optionality (draft 7, as zod writes it: the shape's keys, then the description).
 fn write_node(field: &Field) -> Map<String, Value> {
     let mut node = Map::new();
     match &field.kind {
@@ -136,10 +132,7 @@ fn write_strict(field: &Field) -> Value {
     Value::Object(nullable)
 }
 
-/// The JSON schema a model is given, in strict form (OpenAI's strict structured output rejects a schema with an
-/// optional property; every provider accepts the strict form): every object lists all its properties as required (an
-/// optional one may be null), descriptions kept, no `$schema` key (some on-device models reject it). A null sent back
-/// for an optional field is read as absent (`read_reply`).
+/// The JSON schema a model is given, in strict form.
 pub fn make_json_schema(field: &Field) -> Value {
     write_strict(field)
 }
@@ -178,8 +171,7 @@ fn parse_exact(field: &Field, value: &Value) -> Option<Value> {
     }
 }
 
-/// One field: as given when it fits; a list keeps its items that fit; a nested object is read the same way; anything
-/// else takes its empty value (`""`, `[]`), or stays out (None) when optional (null included) or a choice.
+/// One field: as given when it fits; a list keeps its items that fit; a nested object is read the same way.
 fn read_field(field: &Field, value: Option<&Value>) -> Option<Value> {
     // The strict schema sends an optional field as required-or-null: null means it was left out.
     if field.optional && matches!(value, None | Some(Value::Null)) {

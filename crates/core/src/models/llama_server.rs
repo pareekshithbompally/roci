@@ -1,10 +1,4 @@
-//! The Mac's llama-server engine: llama.cpp's own server, bundled with the app (`Paths::llama_server`) and run as a
-//! router. The app writes its model presets (one section per downloaded catalog model) and starts it on first use;
-//! llama.cpp loads each model in a process of its own, unloads the least recently used one when memory runs short and
-//! sleeps idle ones. The app only starts, restarts and stops it. Chat goes to it from `ai` (OpenAI-compatible, at
-//! `get_running_server_url`); search and read-aloud from here.
-//! Three layers set it up: the engine's flags (Settings › Providers › On this device), each chat model's preset (its
-//! maker's values under the user's, from Personalization › Model Tuning), and what a request asks.
+//! The Mac's llama-server engine: llama.cpp's own server, bundled with the app and run as a router.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -43,8 +37,7 @@ static SERVER: Mutex<Option<Running>> = Mutex::new(None);
 pub struct EngineSettings {
     /// Minutes an unused model stays loaded before llama.cpp sleeps it; 0 keeps it until the app quits.
     pub idle_minutes: u64,
-    /// MiB of memory kept free: the router unloads the least recently used model until a new one fits, and --fit sizes
-    /// what is unset to leave it.
+    /// MiB of memory kept free: the router unloads the least recently used model until a new one fits.
     pub memory_margin_mib: u32,
     /// MiB each model's process keeps of earlier prompts, so going back to a chat needn't read it again; 0 keeps none.
     pub cache_ram_mib: u32,
@@ -76,8 +69,7 @@ struct Config {
 
 static CONFIG: LazyLock<Mutex<Config>> = LazyLock::new(Mutex::default);
 
-/// The preset keys a chat model's options may set; the model and its drafting are the app's to write (its tuning's
-/// `spec-type = none` only leaves drafting out).
+/// The preset keys a chat model's options may set; the model and its drafting are the app's to write.
 const TUNABLE: &[&str] = &[
     "temp",
     "top-p",
@@ -95,8 +87,7 @@ const TUNABLE: &[&str] = &[
     "cache-type-v",
 ];
 
-/// The server's address (`http://127.0.0.1:<port>`), starting it first when it isn't running (blocking: a start waits
-/// for its ready line).
+/// The server's address, starting it first when it isn't running.
 pub fn get_server_address(paths: &Paths) -> Result<String> {
     let mut server = SERVER.lock();
     if let Some(running) = server.as_mut()
@@ -117,8 +108,7 @@ pub fn get_running_server_url() -> Option<String> {
     matches!(running.child.try_wait(), Ok(None)).then(|| running.url.clone())
 }
 
-/// Stops the server (and with it every model process); the next use starts it again with the current presets. The
-/// downloaded models or their folder changing stops it too (the router reads its presets only at its start).
+/// Stops the server (and with it every model process); the next use starts it again with the current presets.
 pub fn stop_server() {
     if let Some(mut running) = SERVER.lock().take() {
         end_process(&mut running.child);
@@ -132,16 +122,14 @@ fn end_process(child: &mut Child) {
     let _ = child.wait();
 }
 
-/// A model of `kind` was downloaded or removed: the server restarts only when it serves that kind, as a restart ends a
-/// reply or embedding in flight.
+/// A model of `kind` was downloaded or removed: the server restarts only when it serves that kind.
 pub fn restart_for_model(kind: Kind) {
     if serves_kind(kind) {
         stop_server();
     }
 }
 
-/// Takes the engine's flags and every chat model's options; true when the running server started with others (a
-/// restart applies them). Blocking: it waits for a start in progress and reads the model files.
+/// Takes the engine's flags and every chat model's options; true when the running server started with others.
 pub fn configure_server(paths: &Paths, engine: EngineSettings, models: HashMap<String, ModelOptions>) -> bool {
     *CONFIG.lock() = Config { engine, models };
     is_restart_pending(paths)
@@ -177,8 +165,7 @@ pub async fn speak_on_server(paths: &Paths, id: &str, text: &str, voice: Option<
     Ok(response.bytes().await?.to_vec())
 }
 
-/// Sends `body` to the server's `path`, starting the server first when needed; an error status is an error with the
-/// server's text.
+/// Sends `body` to the server's `path`, starting the server first when needed.
 async fn post_to_server(paths: &Paths, path: &str, body: Value) -> Result<reqwest::Response> {
     let paths = paths.clone();
     let address = tokio::task::spawn_blocking(move || get_server_address(&paths)).await??;
@@ -195,8 +182,7 @@ async fn post_to_server(paths: &Paths, path: &str, body: Value) -> Result<reqwes
     Err(Error::Internal(format!("llama-server {status}: {text}")))
 }
 
-/// Writes the presets, starts the router on a free local port, and waits for its ready line; a start that fails leaves
-/// no process behind.
+/// Writes the presets, starts the router on a free local port, and waits for its ready line.
 fn start_server(paths: &Paths) -> Result<Running> {
     let binary = get_server_binary(paths)?;
     let home = paths.app_data.join("llama-server");
@@ -232,8 +218,7 @@ fn start_server(paths: &Paths) -> Result<Running> {
     })
 }
 
-/// Records the router's pid (for [`end_leftover_server`]), follows its log, and waits for its ready line; the error
-/// carries the last line it logged.
+/// Records the router's pid, follows its log, and waits for its ready line; the error carries the last line it logged.
 fn wait_until_ready(home: &Path, child: &mut Child) -> Result<()> {
     std::fs::write(home.join("server.pid"), child.id().to_string())?;
     let last = Arc::new(Mutex::new(String::new()));
@@ -249,10 +234,7 @@ fn wait_until_ready(home: &Path, child: &mut Child) -> Result<()> {
     }
 }
 
-/// The router's flags from the engine settings, on Llama.app's baseline: llama.cpp keeps `memory_margin_mib` free (it
-/// unloads the least recently used model, and --fit sizes what is unset, to leave it), sleeps a model idle that long, and
-/// caps each model's prompt cache. Drafting is each model's own (its preset): the router lays these flags over every
-/// preset, so one here would reach every model.
+/// The router's flags from the engine settings, on Llama.app's baseline.
 fn build_engine_args(engine: &EngineSettings) -> Vec<String> {
     let idle = if engine.idle_minutes == 0 {
         -1
@@ -279,8 +261,7 @@ enum LogLevel {
     Debug,
 }
 
-/// Forwards one of the server's output streams into the app's log, keeping its last line in `last`, and signals once
-/// it reports itself ready.
+/// Forwards one of the server's output streams into the app's log, keeping its last line in `last`.
 fn follow_log(stream: Option<impl Read + Send + 'static>, last: Arc<Mutex<String>>) -> mpsc::Receiver<()> {
     let (ready, signal) = mpsc::channel();
     if let Some(stream) = stream {
@@ -300,8 +281,7 @@ fn follow_log(stream: Option<impl Read + Send + 'static>, last: Arc<Mutex<String
     signal
 }
 
-/// A log line's level by llama.cpp's own marker (`common/log.cpp`: an optional `[port]` of a model process, an optional
-/// timestamp, then `W` or `E`): its warnings and errors at warn, the rest at debug.
+/// A log line's level by llama.cpp's own marker: its warnings and errors at warn, the rest at debug.
 fn read_log_level(line: &str) -> LogLevel {
     let line = line.trim_start();
     let line = line
@@ -347,8 +327,7 @@ fn get_server_binary(paths: &Paths) -> Result<PathBuf> {
         .ok_or_else(|| Error::Unavailable("this build has no llama-server".into()))
 }
 
-/// One preset section per downloaded chat, search and voice model, named by its catalog id; keys are llama-server's
-/// options without their dashes.
+/// One preset section per downloaded chat, search and voice model, named by its catalog id.
 fn build_presets(paths: &Paths) -> String {
     let mut ini = String::from("; Written by the app at each start; changes here are replaced.\n");
     let config = CONFIG.lock();
@@ -403,8 +382,7 @@ fn serves_kind(kind: Kind) -> bool {
     matches!(kind, Kind::Chat | Kind::Embedding | Kind::Voice)
 }
 
-/// A model's options beyond its weights, by its kind: a chat model's drafting (no image projector: on-device chat on the
-/// Mac takes no images), a voice's projector (its audio decoder), the search model's embedding settings.
+/// A model's options beyond its weights, by its kind: drafting, a voice's projector, or embedding settings.
 fn build_model_options(paths: &Paths, model: &LocalModel, tuned: Option<&ModelOptions>) -> Vec<(&'static str, String)> {
     let file = |name: &dyn Fn(&str) -> bool| {
         model
@@ -437,8 +415,7 @@ fn build_model_options(paths: &Paths, model: &LocalModel, tuned: Option<&ModelOp
 /// The path of a model's file whose name passes the test, once downloaded.
 type FileOf<'a> = dyn Fn(&dyn Fn(&str) -> bool) -> Option<String> + 'a;
 
-/// A chat model's drafting: none when its tuning turns it off (llama.cpp's default is no drafting), else its own draft,
-/// else llama.cpp's default n-gram drafting (`spec-default`, a flag a preset sets with `true`).
+/// A chat model's drafting: none when its tuning turns it off, else its own draft.
 fn build_drafting(file: &FileOf, tuned: Option<&ModelOptions>) -> Vec<(&'static str, String)> {
     if tuned.and_then(|t| t.get("spec-type")).is_some_and(|t| t == "none") {
         return Vec::new();
@@ -493,8 +470,7 @@ mod tests {
         serde_json::from_value(value).unwrap()
     }
 
-    /// Gemma 4 E2B's section as a fresh start writes it: its weights, its draft, then its tuned options (Model Tuning's
-    /// merge of the maker's values, the app's and the user's), with anything outside the allow-list dropped.
+    /// Gemma 4 E2B's section as a fresh start writes it: its weights, its draft, then its tuned options.
     #[test]
     fn a_chat_model_section_carries_its_tuning() {
         let tuned = tuned(json!({

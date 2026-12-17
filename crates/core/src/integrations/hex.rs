@@ -1,5 +1,4 @@
-//! Hex app integration: its transcription models over loopback HTTP and one-way meeting sync. Hex keeps its files in
-//! `<hex_data_dir>/hex/`, where `hex_data_dir` is the user's Application Support folder (the caller gives it).
+//! Hex app integration: its transcription models over loopback HTTP and one-way meeting sync.
 
 mod client;
 mod discovery;
@@ -20,8 +19,7 @@ pub use meetings::{HexEntry, HexMeeting, HexMeetingDetail, HexNotes};
 /// The language a Hex transcription runs in when none is given.
 const DEFAULT_LANGUAGE: &str = "en";
 
-/// Why a Hex call failed. Converted to `Error` at this module's edge; each message starts with a stable code the apps
-/// key their copy on (`hex_not_running`, `hex_model_not_ready`, …).
+/// Why a Hex call failed.
 #[derive(Debug)]
 enum HexError {
     /// No discovery file, or nothing listening on its port.
@@ -65,8 +63,7 @@ pub struct HexStatus {
     pub models: Vec<HexModel>,
 }
 
-/// Whether Hex is running, and its models (installed or not). Hex not running is a normal state. The bearer token
-/// never leaves core.
+/// Whether Hex is running, and its models (installed or not).
 pub async fn get_hex_status(hex_data_dir: &Path) -> Result<HexStatus> {
     let not_running = || HexStatus {
         running: false,

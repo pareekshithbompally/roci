@@ -1,5 +1,4 @@
-//! For a server that takes a JSON schema but doesn't hold replies to it (Ollama): the schema as one more system
-//! message, after the call's own instructions.
+//! The schema as one more system message, for a server that takes a JSON schema but doesn't hold replies to it.
 
 use serde_json::Value;
 

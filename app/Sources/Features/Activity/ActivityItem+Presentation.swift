@@ -127,8 +127,7 @@ extension ActivitySummary {
 }
 
 extension ActivityView {
-    /// The task the button stands for, by Rust's summary and order: the first at work, else one waiting, else a failed
-    /// one, else the first.
+    /// The task the button stands for, by Rust's summary and order: the first at work, else one waiting.
     var lead: ActivityItem? {
         if summary.running {
             return items.first { $0.status == .active } ?? items.first { !$0.status.isSettled }

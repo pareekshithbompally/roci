@@ -1,6 +1,4 @@
-//! The API's types as UniFFI records and enums, one file per domain, each with its `From` conversions. Ids cross as
-//! their strings; open-ended JSON (MCP config entries, tool schemas and arguments) as JSON text; a chat's stored messages cross typed
-//! (`reply`).
+//! The API's types as UniFFI records and enums, one file per domain, each with its `From` conversions.
 
 mod activity;
 mod calendar;

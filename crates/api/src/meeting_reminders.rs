@@ -1,7 +1,4 @@
-//! Calendar meeting reminders, as the old app gave them: on each calendar, settings or recording change, macOS is handed
-//! the reminders to deliver as scheduled notifications (so they arrive while Roci is idle), each with Record, Join &
-//! record (when the invitation has a call link) and Not now. The schedule itself is core's `ReminderScheduler`; this
-//! runs it and answers the buttons.
+//! Calendar meeting reminders, as the old app gave them.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -179,8 +176,7 @@ impl MeetingReminders {
         }
     }
 
-    /// A reminder's button: Record or Join & record asks the app to record the meeting; any button stops the meeting's
-    /// call from being offered again (call detection).
+    /// A reminder's button: Record or Join & record asks the app to record the meeting.
     fn answer(&self, response: &Response) {
         let Some(occurrence) = response.id.strip_prefix(ID_PREFIX) else {
             return;

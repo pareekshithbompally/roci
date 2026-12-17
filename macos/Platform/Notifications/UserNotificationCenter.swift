@@ -66,8 +66,7 @@ final class UserNotificationCenter: NoticeCenter {
             withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
     }
 
-    /// The system delivers at that absolute moment (the components carry the time zone), through sleep and clock
-    /// changes; none, past, or under a second away shows now.
+    /// The system delivers at that absolute moment, through sleep and clock changes; a past one shows now.
     private static func trigger(_ at: Date?) -> UNNotificationTrigger? {
         guard let at, at.timeIntervalSinceNow >= 1 else { return nil }
         let parts = Calendar.current.dateComponents(

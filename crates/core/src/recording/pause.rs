@@ -1,8 +1,4 @@
-//! Pause detection over 16 kHz meeting audio, so the in-call transcript cuts chunks at natural pauses.
-//!
-//! Speech is any 20 ms frame at least 12 dB above an adaptive noise floor and never quieter than -55 dBFS. The floor starts at
-//! the first frame, falls immediately and rises slowly, so speech between word gaps cannot drag it up to the speech level.
-//! A piece ends in the middle of a pause, leaving both neighbours some silence as padding.
+//! Pause detection over 16 kHz meeting audio, so the in-call transcript cuts chunks in the middle of a natural pause.
 
 use std::time::Duration;
 

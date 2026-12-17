@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The kit's one popover: SwiftUI's own, inside a modifier of ours, so an optimised build never names SwiftUI's popover
-/// type outside this module (Xcode 27.2's SDK leaves it out: swiftlang/swift#92850).
+/// The kit's one popover: SwiftUI's own, inside a modifier of ours.
 public struct AnchoredPopover<Panel: View>: ViewModifier {
     @Binding var isPresented: Bool
     let arrowEdge: Edge

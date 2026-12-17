@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A square icon button, 28 high (docs/design-system.md §5). Its tone says what it does: neutral (secondary until
-/// hovered: info, more), accent (copper: a positive step such as Download), or destructive (red: Delete, Remove).
+/// A square icon button, 28 high (docs/design-system.md §5).
 public struct IconButton: View {
     public enum Tone: Sendable {
         case neutral, accent, destructive

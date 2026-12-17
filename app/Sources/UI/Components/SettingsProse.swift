@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Plain paragraphs in a settings page, under an optional heading and on no card: legal text, a licence
-/// (docs/design-system.md §5). `monospaced` keeps a licence's own line breaks and spacing.
+/// Plain paragraphs in a settings page, under an optional heading and on no card: legal text, a licence.
 public struct SettingsProse: View {
     private let title: String?
     private let paragraphs: [String]

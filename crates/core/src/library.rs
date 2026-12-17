@@ -1,11 +1,4 @@
-//! Kept files (recordings, images, attachments, library documents): one `assets` row and one folder.
-//!
-//! Every kept file is one `assets` row in one folder, `assets/`, named by its row: its `kind` (recording, image, speech,
-//! video, file) says what it is, never its folder. A row has at most one parent (a meeting or a chat), or is `kept` in the
-//! Knowledge library; deleting the row queues the file, `assets::drain_files` removes it.
-//!
-//! The `assets` functions take a connection; the ones here take the store, for writes that announce an event or remove
-//! files after their commit.
+//! Kept files: each is one `assets` row and one file in `assets/`, and deleting the row is what deletes the file.
 
 pub mod assets;
 pub mod gallery;
@@ -23,7 +16,6 @@ define_id!(
 );
 
 /// The one folder every kept file lives in, relative to app data; a file there without a row is a stray and is swept.
-/// A folder inside it is a recording's tracks.
 pub const ASSETS_DIR: &str = "assets";
 /// The folders files lived in by kind before v17, moved into `ASSETS_DIR` at the first open after the upgrade.
 pub(crate) const OLD_DIRS: &[&str] = &["recordings", "images", "speech"];
@@ -50,8 +42,7 @@ pub async fn find_kept_copy(store: &Store, source: PathBuf) -> Result<(String, O
     Ok((hash, kept))
 }
 
-/// Saves a file a feature just wrote (unclaimed until a chat save that references it claims it); returns its id. A file
-/// you gave (kind `file`) is announced, for the index.
+/// Saves a file a feature just wrote (unclaimed until a chat save that references it claims it); returns its id.
 pub async fn create_asset(store: &Store, asset: NewAsset) -> Result<AssetId> {
     let kind = asset.kind.clone();
     let id = store
@@ -144,8 +135,7 @@ pub async fn set_file_pictures(store: &Store, path: String, on: bool) -> Result<
     Ok(())
 }
 
-/// Writes `text` over the kept text file at `path` (a Markdown file edited in Knowledge): its content hash follows, so
-/// Knowledge still keeps one copy per content, and it is indexed again.
+/// Writes `text` over the kept text file at `path`; its content hash follows and it is indexed again.
 pub async fn save_file_text(store: &Store, path: String, text: String) -> Result<()> {
     let key = path.clone();
     store.read_blocking(move |conn| assets::file_id(conn, &key)).await?;
@@ -168,8 +158,7 @@ pub async fn save_file_text(store: &Store, path: String, text: String) -> Result
     Ok(())
 }
 
-/// Deletes a file the person sees (a library document, a Gallery image or audio; its file after commit); a meeting's
-/// recording goes with its meeting.
+/// Deletes a file the person sees; a meeting's recording goes with its meeting.
 pub async fn delete_asset(store: &Store, id: AssetId) -> Result<()> {
     let root = store.paths().app_data.clone();
     let deleted = store

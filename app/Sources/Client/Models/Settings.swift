@@ -227,8 +227,7 @@ public enum IntegrationChange: Sendable, Hashable {
 
 // MARK: Engine
 
-/// Settings › Providers › On this device › Memory: each value with its options (0 idle minutes: never; 0 cache: off;
-/// 0 models: as many as fit).
+/// Settings › Providers › On this device › Memory: each value with its options.
 public struct EngineSettings: Sendable, Hashable {
     public var idleMinutes: Int
     public var memoryMarginMib: Int
@@ -324,8 +323,7 @@ public struct DefaultSetReview: Sendable, Hashable {
     }
 }
 
-/// One job of a set: its model (id and name; nil: none), the default's id when the provider no longer lists it, and the
-/// provider's own models that can do the job.
+/// One job of a set: its model, the default its provider no longer lists, and the provider's models that can do it.
 public struct JobReview: Sendable, Hashable, Identifiable {
     public var id: ModelChoiceJob { job }
     public var job: ModelChoiceJob

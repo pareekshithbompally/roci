@@ -1,9 +1,4 @@
-//! Structured output: the one way every job that wants fields back asks a model (meeting analysis). The schema it is given and its reply is read against come from one definition (`schema`); every provider
-//! holds the reply to that schema (cloud APIs natively, local servers and on-device models through schema-constrained
-//! decoding, and a model whose replies drift from it with the schema in its instructions too); the reply's JSON is read
-//! wherever it sits in the text (fences, a sentence around it); a reply that isn't the JSON asked for gets one more try
-//! with the schema in the instructions; a prompt that didn't fit gets one shorter try; and the usage of every reply
-//! received is recorded.
+//! Structured output: the one way every job that wants fields back asks a model (meeting analysis).
 
 pub mod analysis;
 pub mod schema;
@@ -25,8 +20,7 @@ pub use analysis::{
 };
 pub use schema::read_reply;
 
-/// Where a call's usage is recorded: its category (`chat`, `summary`, `image` …), the meeting or chat it belongs to,
-/// and the provider and model that answered.
+/// Where a call's usage is recorded: its category, the meeting or chat it belongs to.
 #[derive(Clone)]
 pub struct UsageLog {
     pub store: roci_core::store::Store,
@@ -83,8 +77,7 @@ fn insert_after_system(request: &mut CompletionRequest, message: Message) {
     request.chat_history.insert(at, Arc::new(message));
 }
 
-/// A failed call: what to try next (a shorter prompt for one that didn't fit, the schema in the instructions for a reply
-/// that wasn't the JSON asked for), and the error.
+/// A failed call: what to try next, and the error.
 struct Failed {
     overflow: bool,
     unreadable: bool,
@@ -133,9 +126,7 @@ async fn ask(
     Ok((output, usage))
 }
 
-/// The call's reply read against its schema, with its usage recorded in `log` (a call that failed reports none). A
-/// prompt that didn't fit gets one more try with `call.shorter`; a reply that wasn't the JSON asked for, one more try with
-/// the schema in the instructions.
+/// The call's reply read against its schema, with its usage recorded in `log` (a call that failed reports none).
 pub async fn generate_structured(call: &StructuredCall<'_>, log: Option<&UsageLog>) -> Result<StructuredReply> {
     let schema_json = make_json_schema(call.schema);
     let in_prompt = call.model.schema_in_prompt;
@@ -272,8 +263,7 @@ mod tests {
         assert_eq!(mock.request_count(), 2);
     }
 
-    /// A reply that isn't the JSON asked for gets one more try with the schema in the instructions; a second such reply
-    /// is invalid output.
+    /// A reply that isn't the JSON asked for gets one more try with the schema in the instructions, then is invalid.
     #[tokio::test]
     async fn an_unreadable_reply_is_asked_again_with_the_schema_in_the_instructions() {
         let schema = title_schema();

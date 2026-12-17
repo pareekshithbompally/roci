@@ -46,8 +46,7 @@ struct AddServerSheet: View {
     }
 }
 
-/// Add Models: the provider's models not yet added, each with a checkbox, searchable; a name it doesn't list can still
-/// be ticked. Ticked rows stay in view while the search changes, and the action adds them all.
+/// Add Models: the provider's models not yet added, each with a checkbox, searchable.
 struct AddModelSheet: View {
     let model: ProvidersViewModel
     let provider: String

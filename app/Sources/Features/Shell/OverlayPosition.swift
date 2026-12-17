@@ -1,7 +1,6 @@
 import Foundation
 
-/// Where the dictation overlay shows: under the menu bar, above the Dock, or where it was last dragged (per display). A
-/// Mac window preference, kept beside Theme and Menu Bar.
+/// Where the dictation overlay shows: under the menu bar, above the Dock, or where it was last dragged (per display).
 public enum OverlayPosition: String, Sendable, CaseIterable {
     case top, bottom, remembered
 

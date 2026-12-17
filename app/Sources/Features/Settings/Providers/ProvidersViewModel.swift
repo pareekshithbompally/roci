@@ -2,8 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Providers: the rows Rust reads (catalog, saved rows, statuses, checks), changed one field at a time. Every
-/// rule (status, what a key or URL change clears, address checks) is Rust's; this sends changes and shows the result.
+/// Settings › Providers: the rows Rust reads (catalog, saved rows, statuses, checks), changed one field at a time.
 @Observable @MainActor
 public final class ProvidersViewModel {
     /// Where a provider row leads.

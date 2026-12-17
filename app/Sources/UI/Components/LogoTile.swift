@@ -1,9 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A brand's logo tile, as the old app drew it: a rounded square (corners 22% of its size) with a faint edge, at the
-/// list-art size by default (docs/design-system.md §5). `working`: its model is loading or replying, and a light runs
-/// round the tile, just outside it, so the tile never moves.
+/// A brand's logo tile, as the old app drew it: a rounded square with a faint edge, at the list-art size by default.
 public struct LogoTile: View {
     private let name: String
     private let size: CGFloat
@@ -40,9 +38,7 @@ public struct LogoTile: View {
     }
 }
 
-/// A light running round a tile: a ring just outside it, lit by a sweep (info into the accent) turning under it. The
-/// turn is one endless animation (`Motion.workingRingTurn`), so it never waits on the app's work; a still, lit ring under
-/// Reduce Motion.
+/// A light running round a tile: a ring just outside it, lit by a sweep (info into the accent) turning under it.
 private struct WorkingRing: View {
     let corner: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotionSetting

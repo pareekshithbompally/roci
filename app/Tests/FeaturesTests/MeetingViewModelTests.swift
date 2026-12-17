@@ -51,8 +51,7 @@ import Testing
         #expect(model.title == "Launch standup")
     }
 
-    // T3: New To-do files the form's draft under the meeting; a row's Edit opens the form on that to-do (the side pane
-    // that shows it holds one thing at a time by construction, `SidePane`).
+    // T3: New To-do files the form's draft under the meeting; a row's Edit opens the form on that to-do.
     @Test func theToDoFormOpensOnTheMeetingOrARow() async throws {
         let client = MockClient.demo()
         let model = MeetingViewModel(client: client, id: "meeting-standup")

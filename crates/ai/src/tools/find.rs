@@ -1,8 +1,4 @@
-//! find: the user's own meetings, chats, documents, to-dos, memories, or people and projects — searched when there is a query, newest
-//! first when there isn't. Meetings, chats and documents search the hybrid index (meaning and keywords; a document's passages
-//! each with its page, in the Knowledge library or one file attached to the chat); to-dos are read from the database;
-//! memories are matched word for word (a short list, already in chat's prompt); people and projects by
-//! name in the graph, else by the meetings closest to the words. Every result carries the id `read` and the suggest tools take.
+//! find: the user's own meetings, chats, documents, to-dos, memories, or people and projects.
 
 use crate::prompts::tool_results::{make_find_scopes, make_memory_off, make_unsearchable_document};
 use std::collections::{HashMap, HashSet};
@@ -57,8 +53,7 @@ const PASSAGE_LEAD_CHARS: usize = 120;
 /// Passages fetched per passage shown: a meeting's matches crowd the ranking, so fetch more to fill every meeting.
 const PASSAGE_OVERFETCH: usize = 2;
 
-/// How well the passages match, for the model: strong names the terms they hold; partial what they lack, to be checked;
-/// weak says to search again or say it isn't there, never to guess.
+/// How well the passages match, for the model: strong names the terms they hold; partial what they lack, to be checked.
 fn describe_match(report: &MatchReport) -> String {
     let quoted = |terms: &[String]| terms.iter().map(|t| format!("\"{t}\"")).collect::<Vec<_>>().join(", ");
     match report.strength {
@@ -76,8 +71,7 @@ fn describe_match(report: &MatchReport) -> String {
     }
 }
 
-/// The part of `text` a search result shows: `PASSAGE_CHARS` around the first word of `query` it contains (the start
-/// when none), with "…" where it was cut.
+/// The part of `text` a search result shows: `PASSAGE_CHARS` around the first word of `query` it contains.
 pub(super) fn take_passage(text: &str, query: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() <= PASSAGE_CHARS {
@@ -267,8 +261,7 @@ impl FindTool {
         }
     }
 
-    /// The meetings that match, best first; with dates, only meetings inside them (searched within, so none outside
-    /// the range crowds them out).
+    /// The meetings that match, best first; with dates, only meetings inside them.
     async fn search_meetings(&self, query: &str, input: &Input) -> Result<ToolResult> {
         let count = input.count();
         let range = describe_range(input);
@@ -690,8 +683,7 @@ impl FindTool {
 
     // ── To-dos ──
 
-    /// The to-dos asked for and how many there are in all (every one when searching, so a match further back is found);
-    /// none when the meeting doesn't exist.
+    /// The to-dos asked for and how many there are in all; none when the meeting doesn't exist.
     async fn list_todos_for(&self, input: &Input) -> Result<Option<(Vec<TodoWithReminder>, usize)>> {
         let completed = status_filter(input.status);
         let searching = input.query.is_some();
@@ -896,8 +888,7 @@ fn on_page(page: Option<i32>) -> String {
     }
 }
 
-/// The passages an answer cites: every one search returned is a real match (meaning above a floor, or the words), so the
-/// best few, each document page once.
+/// The passages an answer cites: every one search returned is a real match, so the best few, each document page once.
 fn document_citations_of(results: &[FileHit]) -> Vec<DocumentCitation> {
     let mut seen = HashSet::new();
     results

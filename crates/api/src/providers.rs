@@ -1,5 +1,4 @@
-//! Providers: the AI services and local servers models run on, their saved rows and their model lists, and the model
-//! pickers built from them.
+//! Providers: the AI services and local servers models run on, their saved rows and their model lists.
 
 use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::openai_compatible::{
@@ -106,8 +105,7 @@ pub struct ProviderModel {
     pub corrections: Vec<CapabilityToggle>,
 }
 
-/// How much `list_provider_settings` probes: nothing (instant: after a change), the saved servers, or this device's
-/// known ports too (Rescan).
+/// How much `list_provider_settings` probes: nothing, the saved servers, or this device's known ports too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderScan {
     None,
@@ -156,8 +154,7 @@ impl Backend {
         Ok(roci_core::settings::save_provider(self.store(), input).await?)
     }
 
-    /// Makes one change to a provider's row, keeping the rest of it. A price set on a model also prices its earlier
-    /// calls that had none (with models.dev's cache rates, which the user doesn't set).
+    /// Makes one change to a provider's row, keeping the rest of it.
     pub async fn update_providers(&self, change: ProviderChange) -> ApiResult<()> {
         let priced = match &change {
             ProviderChange::SetModelPrice {
@@ -186,8 +183,7 @@ impl Backend {
         Ok(roci_core::settings::delete_provider(self.store(), provider).await?)
     }
 
-    /// Settings › Providers. `scan_this_device` also probes the known apps' ports; saved servers that answer have
-    /// their models synced. Without a probe each server shows its last probe's status (`Unchecked` before any).
+    /// Settings › Providers: the saved providers, their keys and their models.
     pub async fn list_provider_settings(&self, scan: ProviderScan) -> ApiResult<ProviderSettings> {
         let rows: Vec<(LocalRow, bool)> = match scan {
             ProviderScan::None => {
@@ -274,8 +270,7 @@ impl Backend {
         Ok(make_models(&self.inner.models_dev.get_catalog(), &provider, &listed))
     }
 
-    /// Test Connection: lists the provider's models, saves the outcome (`connection_check`) and what the list says
-    /// about each saved model, and returns the outcome.
+    /// Test Connection: lists the provider's models, saves the outcome and what the list says about each saved model.
     pub async fn test_provider(&self, provider: String) -> ApiResult<ConnectionCheck> {
         let saved = self.find_saved_provider(&provider).await?;
         let listed = fetch_provider_models(&saved).await;
@@ -302,10 +297,7 @@ impl Backend {
         Ok(check)
     }
 
-    /// Saves a server by its address (Add Server, or switching on a detected or known one): a known app's port gets
-    /// its id (`local:ollama`), any other address `local:<host:port>`. `require_answer` asks the server for its models
-    /// first (a typo or a stopped server is caught); without it a known server not running yet is saved with no
-    /// models. An address already saved is returned as it is.
+    /// Saves a server by its address: a known app's port gets its id, any other address `local:<host:port>`.
     pub async fn add_local_server(&self, address: String, require_answer: bool) -> ApiResult<AddServerOutcome> {
         let base_url = match check_server_address(&address) {
             Ok(base_url) => base_url,
@@ -380,9 +372,7 @@ impl Backend {
         read_status(self.inner.apple_on_device.as_deref()).availability
     }
 
-    /// The servers found on this device (and, with `scan_this_device`, the known ports) beside the saved ones. A saved
-    /// server that answers has its models synced as it lists them now (renames and overrides kept, new ones added,
-    /// gone ones dropped), as the old app did on each scan.
+    /// The servers found on this device (and, with `scan_this_device`, the known ports) beside the saved ones.
     async fn list_local_servers(&self, scan_this_device: bool) -> ApiResult<Vec<LocalRow>> {
         let (_, providers) = self.read_settings_and_providers().await?;
         let servers = detect_local_servers(&providers, scan_this_device).await;
@@ -410,8 +400,7 @@ impl Backend {
             .ok_or_else(|| ApiError::new("not_found", format!("no provider {provider}")))
     }
 
-    /// The picker for one job: usable models by provider, then the ones that need setup. Each choice's value is its
-    /// key (`provider::model`), what the setting stores.
+    /// The picker for one job: usable models by provider, then the ones that need setup.
     pub async fn list_model_choices(&self, job: ModelJob) -> ApiResult<GroupedChoices> {
         let (settings, providers) = self.read_settings_and_providers().await?;
         let local = self.inner.models.list_models().await?;

@@ -1,7 +1,4 @@
 //! Settings, storage, and the integrations the Mac app drives: notifications, the calendar, call detection and Hex.
-//!
-//! Each settings area is read as a typed value and changed by one typed change (`core::settings`); raw JSON text
-//! (`list_settings`, `get_setting`, `set_setting`) is for the developer CLI only.
 
 use std::collections::HashMap;
 
@@ -82,8 +79,7 @@ const SET_JOBS: [ModelChoiceJob; 4] = [
     ModelChoiceJob::Image,
 ];
 
-/// A set's page: each job's model, the default the provider no longer lists, and the provider's own models that can do
-/// the job (a cloud provider's live list; none for this Mac's sets).
+/// A set's page: each job's model, the default its provider no longer lists, and the models that can do the job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DefaultSetReview {
     pub jobs: Vec<JobReview>,
@@ -164,8 +160,7 @@ pub struct NotificationKindOffer {
     pub available: bool,
 }
 
-/// Whether this device sends `kind`: meeting reminders need a calendar, detected calls call detection, model downloads
-/// the on-device engine.
+/// Whether this device sends `kind`.
 fn is_kind_available(kind: NotificationKind, capabilities: &Capabilities) -> bool {
     match kind {
         NotificationKind::MeetingReminders => capabilities.calendar,
@@ -201,9 +196,7 @@ impl Backend {
         Ok(core_settings::update_default_models(self.store(), change).await?)
     }
 
-    /// Settings › Default Models › Provider defaults: each set the user can apply, in order (saved providers that are
-    /// on and have a set, this device's sets, Apple Intelligence when it can run), with the models it holds and whether
-    /// the settings hold it now.
+    /// Settings › Default Models › Provider defaults: each set the user can apply, in order.
     pub async fn list_default_sets(&self) -> ApiResult<Vec<DefaultSetRow>> {
         let (settings, providers) = self.read_settings_and_providers().await?;
         let local = self.inner.models.list_models().await?;
@@ -280,8 +273,7 @@ impl Backend {
         Ok(rows)
     }
 
-    /// `provider`'s set (this device's `set`, where it has several) and the models it can use: a cloud provider's from
-    /// its live list (unreachable: `network`), with the defaults it no longer lists.
+    /// `provider`'s set and the models it can use: a cloud provider's from its live list.
     async fn find_set(
         &self,
         provider: &str,
@@ -334,10 +326,7 @@ impl Backend {
         Ok(DefaultSetReview { jobs })
     }
 
-    /// Makes `provider`'s set the default for every job, in one change: chat and summaries, speech, read aloud and
-    /// images, each `choices` pick in place of its default. A cloud provider is asked for its models first (unreachable:
-    /// `network`; no chat model: `not_found`; nothing changes); it is turned on with the set's models added. This
-    /// device's models not yet downloaded start downloading.
+    /// Makes `provider`'s set the default for every job, in one change.
     pub async fn apply_default_set(
         &self,
         provider: String,
@@ -488,8 +477,7 @@ impl Backend {
             .map_err(roci_core::Error::from)??)
     }
 
-    /// The user answered a notification (the Mac app calls this): it reaches its handlers and goes out as
-    /// `NotificationAnswered`.
+    /// The user answered a notification: it reaches its handlers and goes out as `NotificationAnswered`.
     pub fn answer_notification(&self, response: Response) {
         self.inner.notifications.receive_response(&response);
     }
@@ -511,8 +499,7 @@ impl Backend {
         Ok(fill_call_links(events))
     }
 
-    /// The calendar's events changed (EventKit's change notification, in the Mac app): `CalendarChanged` goes out so
-    /// whatever shows or schedules from them reads them again.
+    /// The calendar's events changed.
     pub fn report_calendar_changed(&self) {
         self.inner.own_events.send_event(ApiEvent::CalendarChanged);
     }

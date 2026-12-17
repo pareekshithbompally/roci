@@ -8,8 +8,7 @@ public enum Layout {
     public static let compactWidth: CGFloat = 560
     /// A facts popover's width (a reply's details, the context window).
     public static let factsPanelWidth: CGFloat = 300
-    /// A destination's column (`DestinationPage`): the chat's, so every screen reads at the same width; grids take the
-    /// wide one. Groups sit the chat's turn gap apart.
+    /// A destination's column: the chat's, so every screen reads at the same width; grids take the wide one.
     public static let pageColumn: CGFloat = chatColumn
     public static let pageWideColumn: CGFloat = 1040
     public static let pageGroupGap: CGFloat = 32
@@ -87,8 +86,7 @@ public enum Layout {
     public static let modelCardLogoOverlap: CGFloat = 20
     /// A searchable list inside a sheet (Add Model).
     public static let sheetListHeight: CGFloat = 320
-    /// A settings table (`SettingsTable`), as macOS draws it (measured): its headers, the space above and below the
-    /// rows, a row, and one with a second line. Past this many rows, on a page or in a sheet, they scroll.
+    /// A settings table, as macOS draws it: its headers, the space above and below the rows, a row.
     public static let tableHeader: CGFloat = 28
     public static let tableInset: CGFloat = 5
     public static let tableRow: CGFloat = 24
@@ -127,9 +125,7 @@ public enum Layout {
     /// The landing glow's square and blur.
     public static let glowSize: CGFloat = 352
     public static let glowBlur: CGFloat = 56
-    /// The dictation HUD, a glass pill under the menu bar: its width while listening and while the words are worked
-    /// on, its height, its gap below the menu bar, and how its Horizon line is scaled from the composer's (across and
-    /// up: the waves keep their height in the short pill).
+    /// The dictation HUD, a glass pill under the menu bar.
     public static let dictationHUDWidth: CGFloat = 168
     public static let dictationHUDWorkingWidth: CGFloat = 120
     public static let dictationHUDHeight: CGFloat = 32
@@ -153,8 +149,7 @@ public enum Layout {
     public static let tableColumnMin: CGFloat = 112
     public static let tableColumnMax: CGFloat = 280
     public static let tableCharacterWidth: CGFloat = 7.5
-    /// A list marker's column in a reply; the item's text starts after it and `Spacing.medium`, 32 pt in (Claude:
-    /// 33.5 pt, its bullet 12 pt in).
+    /// A list marker's column in a reply; the item's text starts after it and `Spacing.medium`, 32 pt in.
     public static let listMarker: CGFloat = 20
     /// Thinking still under way shows at most this tall, following its newest line.
     public static let thinkingMaxHeight: CGFloat = 144

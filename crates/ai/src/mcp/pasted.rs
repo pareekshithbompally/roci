@@ -1,5 +1,4 @@
-//! Keys in an MCP configuration the user pastes: found, held back, and named by a placeholder (`{{LINEAR_API_KEY}}`), so
-//! the model and the saved chat never hold them. The values go back in only as the server is saved.
+//! Keys in an MCP configuration the user pastes: found, held back, and named by a placeholder.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;

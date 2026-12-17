@@ -1,7 +1,4 @@
-//! Dictation capture behind one interface: record-then-transcribe, or live engine text as it's spoken. The microphone
-//! is whoever captures it (`dictation_session` hands its 16 kHz mono slices to `feed_audio`); this keeps the clip
-//! beside the stream so that, if the stream is refused or breaks, the clip is transcribed whole and nothing said is
-//! lost.
+//! Dictation capture behind one interface: record-then-transcribe, or live engine text as it's spoken.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -87,8 +84,7 @@ pub struct DictationCapture {
 }
 
 impl DictationCapture {
-    /// Record-then-transcribe: the clip is kept and transcribed whole at `finish`. `cancelled`, once set, drops what's
-    /// still queued (the dictation's own cancel flag, so a cancel takes effect before its driver gets here).
+    /// Record-then-transcribe: the clip is kept and transcribed whole at `finish`.
     pub fn record(transcribe: TranscribeClip, cancelled: Arc<AtomicBool>) -> Self {
         Self {
             shared: Arc::new(Shared {
@@ -102,8 +98,7 @@ impl DictationCapture {
         }
     }
 
-    /// Feeds the microphone to one live stream (`open`) and reports the engine's own text as it comes; the dictation is
-    /// the engine's final text. Call from the async runtime.
+    /// Feeds the microphone to one live stream and reports its text as it comes; call from the async runtime.
     pub fn stream<F>(
         open: F,
         on_text: OnText,

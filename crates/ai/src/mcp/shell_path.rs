@@ -12,8 +12,7 @@ use tokio::time::timeout;
 const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
 const FALLBACK_SHELL: &str = "/bin/zsh";
 
-/// The answer last read (`Some(None)`: the shell couldn't say); its lock is held while the shell is asked, so callers at
-/// once share one read.
+/// The answer last read; its lock is held while the shell is asked, so callers at once share one read.
 static LOGIN_PATH: Mutex<Option<Option<String>>> = Mutex::const_new(None);
 
 /// `PATH` as the user's interactive login shell sets it, or `None` when the shell could not be asked.

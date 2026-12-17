@@ -1,6 +1,4 @@
-//! Readings from the engines' shared ggml build that need no model running: a GGUF header (context length, chat
-//! template), the memory llama.cpp projects for a model's context, and the app's memory (footprint, highest, how much
-//! more it may use).
+//! Readings from the engines' shared ggml build that need no model running.
 
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::path::Path;
@@ -19,8 +17,7 @@ pub struct ModelInfo {
     pub chat_template: Option<String>,
 }
 
-/// A model file's context length and chat template, read from its GGUF header (no weights loaded); empty when the file
-/// can't be read.
+/// A model file's context length and chat template, read from its GGUF header; empty when the file can't be read.
 pub fn read_model_info(path: &Path) -> ModelInfo {
     let Ok(path) = to_c_path(path) else {
         return ModelInfo::default();
@@ -35,9 +32,7 @@ pub fn read_model_info(path: &Path) -> ModelInfo {
     }
 }
 
-/// The bytes llama.cpp projects for the model file at `path` run as llama-server runs it, with a context of `tokens` and
-/// a KV cache of `kv_type` (f16, q8_0, q4_0): its KV cache and compute buffers, measured with no weights read (the
-/// weights are memory-mapped, read from disk as needed, and not counted) (blocking).
+/// The bytes llama.cpp projects for the model file at `path` run as llama-server runs it.
 pub fn project_memory(path: &Path, tokens: u32, kv_type: &str) -> Result<u64> {
     let path = to_c_path(path)?;
     let kv_type = CString::new(kv_type).map_err(|e| Error::InvalidInput(e.to_string()))?;
@@ -65,8 +60,7 @@ pub fn log_memory(event: &str) {
     );
 }
 
-/// The shim's memory reading (`footprint`, `footprintPeak`, `available`, bytes). `available` is iOS's own per-app answer
-/// (`os_proc_available_memory`) on iPhone and iPad, and free plus inactive (reclaimable) memory on the Mac.
+/// The shim's memory reading (`footprint`, `footprintPeak`, `available`, bytes).
 pub(crate) fn read_memory() -> Option<Value> {
     // SAFETY: no input; the returned string is ours to free.
     take_reply(unsafe { sys::llama_shim_memory() }).ok()

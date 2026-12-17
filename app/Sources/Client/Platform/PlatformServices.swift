@@ -1,5 +1,4 @@
-/// The Apple frameworks the backend uses, as the Mac app provides them. Nil turns the feature off in
-/// `capabilities()`.
+/// The Apple frameworks the backend uses, as the Mac app provides them.
 public struct PlatformServices: Sendable {
     public var onDeviceModel: (any OnDeviceModel)?
     public var speechRecognizer: (any SpeechRecognizer)?

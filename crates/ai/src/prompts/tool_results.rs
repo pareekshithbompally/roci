@@ -1,8 +1,6 @@
-//! Text the tools give the model that names the app: from `src/extensions/tools`, byte-identical apart from the app's
-//! name, which comes from the identity values (docs/adr/0012).
+//! Text the tools give the model that names the app.
 
-/// How suggest_todo's description says a change is confirmed in the app's own chat (the same description goes to MCP
-/// agents, whose changes save at once, so it names chat).
+/// How suggest_todo's description says a change is confirmed in the app's own chat.
 pub fn make_confirmed_on_a_card(app_name: &str) -> String {
     format!(
         "In {app_name}'s chat the user confirms it on a card before it is saved: there, say you proposed it, never that it is done."

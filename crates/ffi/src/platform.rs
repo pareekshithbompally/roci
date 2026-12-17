@@ -1,5 +1,4 @@
-//! The Apple frameworks as traits the Mac app implements in Swift (docs/adr/0002), and the thin adapters that make each
-//! one the Rust trait core or ai calls.
+//! The Apple frameworks as traits the Mac app implements in Swift.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,8 +13,7 @@ use crate::types::{
     NoteWording, Notice, NotificationCategory, NotificationStatus, PermissionAnswer, Timed, convert_all,
 };
 
-/// Apple's on-device language model (FoundationModels). Calls block until done; `cancel` stops the call with that
-/// request id, even one not yet started.
+/// Apple's on-device language model (FoundationModels).
 #[uniffi::export(foreign)]
 pub trait AppleOnDeviceModel: Send + Sync {
     fn availability(&self) -> AppleAvailability;

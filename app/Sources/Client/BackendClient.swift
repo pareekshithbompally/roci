@@ -1,11 +1,6 @@
 import Foundation
 
-/// What the features call: the backend's API in Swift's own terms (docs/conventions.md). Every throwing method throws
-/// `ClientError`. `LocalClient` runs the backend in-process; `MockClient` serves tests and previews.
-///
-/// Only `capabilities()` answers synchronously. Every other call reaches the backend off the caller's thread (the
-/// synchronous ones without a result return at once), so a call from the main actor never runs a platform callback on
-/// the main thread (`CallbackThread`).
+/// What the features call: the backend's API in Swift's own terms; every throwing method throws `ClientError`.
 public protocol BackendClient: AnyObject, Sendable {
     // MARK: Lifecycle
 
@@ -19,8 +14,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func streamChat(_ input: ChatInput) async throws -> ChatReply
     /// Answers the chat's last question again in place: its failed or stopped reply is replaced, the question stays.
     func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply
-    /// Saves or declines what call `callId` of reply `messageId` proposed, with what was changed on its card; returns
-    /// it as it now is.
+    /// Saves or declines what call `callId` of reply `messageId` proposed, with what was changed on its card.
     func answerProposal(messageId: String, callId: String, approved: Bool, edits: ProposalEdits) async throws
         -> Proposal
     /// Puts back the settings that call changed; returns the proposal as it now is.
@@ -31,8 +25,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func listItems(before: ItemCursor?, limit: Int, filter: ItemFilter) async throws -> [SessionItem]
     func getItems(kind: ItemKind, ids: [String]) async throws -> [SessionItem]
     func countItems() async throws -> ItemCounts
-    /// Meetings, chats and dictations of `kinds` (all when empty) matching every word of `query`, newest first, a page
-    /// of `limit` after `cursor` (a page's `next`).
+    /// A page of meetings, chats and dictations of `kinds` (or all) matching every word of `query`, newest first.
     func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws -> SearchPage
     /// A chat's header (title, model, waiting proposals), without its messages.
     func getChat(id: String) async throws -> Chat
@@ -95,9 +88,7 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Transcription
 
-    /// Starts a dictation: its id, once it is `starting` and before its model loads, or the missing microphone
-    /// permission. Throws `micBusyMeeting`, `micBusyDictation` or `setupRequired`; what follows arrives as `dictation…`
-    /// events (a model that doesn't load ends it `failed`).
+    /// Starts a dictation: its id once it is `starting`, or the missing microphone permission.
     func startDictation() async throws -> DictationStart
     /// Stops dictation `id`'s recording: its words are finished, kept, and end it with `intent`. Nothing for another id.
     func stopDictation(id: String, intent: DictationIntent)
@@ -107,8 +98,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func getDictationState() async -> DictationSnapshot?
     /// The running dictation's band levels, newest only; ends when the iterating task is cancelled.
     func dictationLevels() -> AsyncStream<DictationLevels>
-    /// A dictation made outside the app couldn't be pasted where it was spoken: the backend says so in a notice that
-    /// opens it in Dictations.
+    /// A dictation made outside the app couldn't be pasted where it was spoken.
     func noteDictationUnpasted(id: String, text: String) async
     /// A page of `limit` dictations after `cursor` (a page's `next`), newest first.
     func listDictations(cursor: String?, limit: Int) async throws -> DictationPage
@@ -291,8 +281,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func listDefaultSets() async throws -> [DefaultSetRow]
     /// A set's page: each job's model, a default gone from the provider, the provider's own models for the job.
     func reviewDefaultSet(provider: String, set: OnDeviceSet?) async throws -> DefaultSetReview
-    /// Makes a set the default for every job (`set`: this device's, where it has several), `choices` in place of its
-    /// defaults.
+    /// Makes a set the default for every job, `choices` in place of its defaults.
     func applyDefaultSet(provider: String, set: OnDeviceSet?, choices: [JobChoice]) async throws
     func getNotifications() async throws -> NotificationSettings
     func updateNotifications(_ change: NotificationsChange) async throws

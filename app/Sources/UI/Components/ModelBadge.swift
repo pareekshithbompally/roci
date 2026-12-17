@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A model as a badge, as the old app drew it (`ModelBadge`): its logo tile and readable name on a neutral pill washed in
-/// the logo's own colour (a mono logo keeps the plain pill), its provider on hover. Every view that names a model that did
-/// some work shows it this way.
+/// A model as a badge, as the old app drew it.
 public struct ModelBadge: View {
     let logo: String
     let title: String

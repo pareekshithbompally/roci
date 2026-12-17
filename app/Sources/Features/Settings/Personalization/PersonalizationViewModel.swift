@@ -2,8 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Personalization: Prompts, Saved Prompts, Memory, Speech & Vocabulary and Model Tuning. Rust owns every limit,
-/// rule and default (and what the vocabulary and tuning drive); this sends one change at a time and words the problems.
+/// Settings › Personalization: Prompts, Saved Prompts, Memory, Speech & Vocabulary and Model Tuning.
 @Observable @MainActor
 public final class PersonalizationViewModel {
     /// Where the pane's rows lead.

@@ -70,8 +70,7 @@ extension ReplySource {
         }
     }
 
-    /// The screen it opens: its meeting, person, chat, or the document at its page; none for a note (Notes opens it) or a web
-    /// page (the browser does).
+    /// The screen it opens: its meeting, person, chat, or the document at its page; none for a note or a web page.
     var destination: Destination? {
         switch self {
         case .meeting(let id, _, _, _): .meeting(id: id)

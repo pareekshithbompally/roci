@@ -1,7 +1,4 @@
-//! Ollama, on this device or another (`local:ollama`, any server named as Ollama) and Ollama's hosted models (Ollama
-//! (Remote)), through Rig's native Ollama client: its `/api/chat`, the route that holds a reply to a JSON schema
-//! (`format`), takes the thinking level (`think`) and keeps thinking out of the answer. Its model lists stay on the
-//! OpenAI-compatible module (`openai_compatible::list_ollama_models`).
+//! Ollama, on this device or another and Ollama's hosted models, through Rig's native Ollama client.
 
 use rig_core::providers::ollama::OllamaConfig;
 use roci_core::models::registry::sources::{REMOTE_OLLAMA_PROVIDER, ResolvedModel, find_server_app};
@@ -19,8 +16,7 @@ pub fn serves(resolved: &ResolvedModel) -> bool {
             .is_some_and(|app| app.id == OLLAMA_APP)
 }
 
-/// The resolved model on Ollama's native chat, at its server's root (its saved address ends in the OpenAI-compatible
-/// `/v1`). A key goes only when the user gave one: a local server's placeholder key stays home.
+/// The resolved model on Ollama's native chat, at its server's root.
 pub fn create_model(resolved: &ResolvedModel) -> ProviderModel {
     let mut config = OllamaConfig::new().with_base_url(root_of(&resolved.base_url));
     let key = resolved.api_key.trim();
@@ -54,8 +50,7 @@ mod tests {
         }
     }
 
-    /// Ollama on this device, a server named as Ollama elsewhere, and Ollama (Remote) take Ollama's own client and write
-    /// a schema into the instructions; other servers and providers don't.
+    /// Ollama on this device, a server named as Ollama elsewhere.
     #[test]
     fn ollama_is_routed_to_its_own_client() {
         let cases = [

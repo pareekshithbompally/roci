@@ -1,6 +1,4 @@
-//! Settings › Integrations › Hex: the meeting importer. The Hex switch starts or stops the finished-meeting watcher;
-//! each finished meeting is imported and summarized; a catch-up imports what the app doesn't have yet (when the switch
-//! goes on, when the app comes forward at most once a minute, and on Sync now), one run at a time.
+//! Settings › Integrations › Hex: the meeting importer.
 
 use std::sync::Weak;
 
@@ -65,8 +63,7 @@ impl Backend {
         self.inner.hex_sync.state.lock().clone()
     }
 
-    /// Sync now: imports every finished Hex meeting the app doesn't have yet; one run at a time (a second call while
-    /// one runs returns at once). Returns the state after.
+    /// Sync now: imports every finished Hex meeting the app doesn't have yet; one run at a time.
     pub async fn sync_hex(&self) -> ApiResult<HexSyncState> {
         if !self.claim_sync() {
             return Ok(self.get_hex_sync());
@@ -116,8 +113,7 @@ impl Backend {
         true
     }
 
-    /// Every finished Hex meeting the app doesn't have: imported with its transcript, given Hex's notes or left for
-    /// the pipeline. One that fails is counted and the rest still import.
+    /// Every finished Hex meeting the app doesn't have.
     async fn catch_up(&self) -> ApiResult<CatchUp> {
         let finished: Vec<_> = hex::list_hex_meetings()
             .await?

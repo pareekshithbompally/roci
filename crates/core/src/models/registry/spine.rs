@@ -1,5 +1,4 @@
-//! Model spine: the jobs a model can do (as input→output modalities), and the name rules used when nothing else describes
-//! a model.
+//! Model spine: the jobs a model can do, and the name rules used when nothing else describes a model.
 
 use serde::{Deserialize, Serialize};
 
@@ -37,8 +36,7 @@ impl Modality {
         }
     }
 
-    /// The modality a source's word names, reading the source's own words as the app's (OpenRouter-style lists call PDF
-    /// input `file`); None for a word the app doesn't know.
+    /// The modality a source's word names, reading the source's own words as the app's.
     pub fn from_word(word: &str) -> Option<Modality> {
         let word = MODALITY_ALIASES
             .iter()
@@ -142,8 +140,7 @@ pub fn find_name_rule(model_id: &str) -> Option<&'static NameRule> {
 pub const ASSUMED_INPUT: &[Modality] = &[Text];
 pub const ASSUMED_OUTPUT: &[Modality] = &[Text];
 
-/// A model a server you run passes on to its maker's cloud (Ollama's `gemma4:31b-cloud`) ends `-cloud` or `:cloud`:
-/// paid, and listed in the catalog under its name without this ending.
+/// A model a server you run passes on to its maker's cloud ends `-cloud` or `:cloud`: paid.
 pub fn strip_cloud_suffix(model_id: &str) -> &str {
     ["-cloud", ":cloud"]
         .iter()

@@ -26,16 +26,14 @@ struct ReplyWait: Hashable {
     let percent: Int?
 }
 
-/// A step as shown: what it is, the newest part it covers (`index`: the live step while the reply streams), and its
-/// key (a tool call's id; thinking's first part), the same live and saved, so its open state holds.
+/// A step as shown: what it is, the newest part it covers, and its key, the same live and saved.
 struct IndexedStep: Hashable {
     var step: ActivityStep
     var index: Int
     let key: String
 }
 
-/// A reply's parts as the chat lays them out, in order: work done back to back is one run; text blocks back to back are
-/// one answer; what a tool showed (a chart, a table, an image) stands after its step.
+/// A reply's parts as the chat lays them out, in order: work done back to back is one run.
 enum ReplySegment: Hashable, Identifiable {
     case activity([IndexedStep])
     case text(String, key: Int)
@@ -60,8 +58,7 @@ enum ReplySegment: Hashable, Identifiable {
 }
 
 extension ChatTurn {
-    /// The reply's segments, then the tool calls still being written (`preparing`, live) as its newest steps; without
-    /// tool activity, its tool steps are left out (what they showed stays).
+    /// The reply's segments, then the tool calls still being written as its newest steps.
     func segments(showingTools: Bool, preparing: [PreparingCall] = []) -> [ReplySegment] {
         var segments: [ReplySegment] = []
         for (index, part) in parts.enumerated() {

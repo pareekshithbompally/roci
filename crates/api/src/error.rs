@@ -1,6 +1,4 @@
-//! The one error the apps see (docs/adr/0007): a stable snake_case `code` they key their sentences on, a `message`
-//! for logs, and the `recovery` when the user can do something about it (the app names the place and writes the
-//! words). Core's and ai's codes and recoveries pass through unchanged.
+//! The one error the apps see: a stable snake_case `code` they key their sentences on, a `message` for logs.
 
 use roci_core::Recovery;
 use serde::Serialize;
@@ -73,8 +71,7 @@ pub(crate) fn describe_reply_failure(error: &roci_ai::Error) -> ApiError {
     }
 }
 
-/// An error as the sentence a failed meeting step records (the user reads it under the meeting): the text inside the
-/// error, without its kind.
+/// An error as the sentence a failed meeting step records: the text inside the error, without its kind.
 pub(crate) fn describe_failure(error: &roci_ai::Error) -> String {
     use roci_ai::Error as Ai;
     use roci_core::Error as Core;

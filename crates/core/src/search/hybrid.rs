@@ -1,6 +1,4 @@
-//! Hybrid search over the one search index (`chunks`): BM25 keyword matches (FTS5) and nearest vectors (sqlite-vec), fused by
-//! Reciprocal Rank Fusion in one query, for one kind of owner (`meeting`, `chat`, …). Ranking happens in SQL; Rust keeps the
-//! best piece per owner. Every call runs on the store's one connection, so a search never sees half a write.
+//! Hybrid search over the one search index: keyword matches and nearest vectors, fused by rank in one query.
 
 use std::collections::HashSet;
 
@@ -35,8 +33,7 @@ pub struct ChatSearchHit {
     pub last_message_at: i64,
 }
 
-/// What to search: one kind of owner, the words, the query's vector (none: keywords only), how many to return; optionally
-/// only these owners, or only files kept in the library (then every matching piece, not just each owner's best).
+/// What to search: one kind of owner, the words, the query's vector, how many to return.
 pub struct SearchQuery<'a> {
     pub kind: &'a str,
     pub text: &'a str,
@@ -80,8 +77,7 @@ pub struct ChunkHit {
 
 /// RRF's smoothing constant (60 is the standard).
 pub const RRF_K: f64 = 60.0;
-/// BM25 cutoff (FTS5 ranks are negative, lower is better): a match near 0 only shares common words. Applied only beside the
-/// vector leg — alone, keywords are all there is, and in a small library every rank sits near 0.
+/// BM25 cutoff (FTS5 ranks are negative, lower is better): a match near 0 only shares common words.
 const BM25_MAX_RANK: f64 = -0.5;
 /// Most owners one search returns (sqlite-vec's KNN takes at most 4096, after overfetch).
 const MAX_LIMIT: usize = 1000;
@@ -130,8 +126,7 @@ fn build_vector_leg(q: &SearchQuery, pictures: bool) -> String {
     )
 }
 
-/// The fused query: the legs given, each piece scored Σ 1 / (RRF_K + rank), best first, with its closeness in meaning
-/// when the query has a vector.
+/// The fused query: the legs given, each piece scored by Reciprocal Rank Fusion, best first.
 fn build_fused_query(legs: &[String], with_vector: bool) -> String {
     let ctes: Vec<String> = legs
         .iter()
@@ -157,8 +152,7 @@ fn build_fused_query(legs: &[String], with_vector: bool) -> String {
     )
 }
 
-/// A query's terms worth matching, lower case: punctuation stripped (in-word apostrophes and hyphens kept), filler
-/// words left out. What the keyword leg searches for and what a match is judged by (`strength`).
+/// A query's terms worth matching, lower case: punctuation stripped, filler words left out.
 pub(crate) fn read_query_terms(query: &str) -> Vec<String> {
     let cleaned: String = query
         .chars()
@@ -284,8 +278,7 @@ mod tests {
         ranks.iter().map(|rank| 1.0 / (RRF_K + *rank as f64)).sum()
     }
 
-    /// Meetings with a keyword-only piece (no vector), a vector-only piece (no keyword), a piece matching both, and filler
-    /// talk without the word (so it is a word worth matching); a chat and two files with the same words and vectors.
+    /// Meetings with keyword-only, vector-only, matching and filler pieces, and a chat and files with the same words.
     fn seed(conn: &Connection) {
         let mut sql = String::new();
         let ids = ["both", "words", "meaning"]

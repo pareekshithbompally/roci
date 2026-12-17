@@ -64,8 +64,7 @@ import Testing
         #expect(document.blocks == MarkdownBlock.parse(markdown))
     }
 
-    /// Code with a language comes back coloured in the Palette's syntax roles (one known is used, one unknown guessed, as
-    /// on Markdown pages); with none, it shows plain.
+    /// Code with a language comes back coloured in the Palette's syntax roles; with none, it shows plain.
     @Test func codeIsColouredByItsLanguageAndPlainWithoutOne() async {
         let colored = await CodeHighlighter.colored("let answer = 42 // the answer", language: "swift")
         #expect((colored?.runs.count ?? 0) > 1)

@@ -1,5 +1,4 @@
-//! Microphone and System Audio (or Screen) Recording consent, as a recording needs it. Reading never prompts; the
-//! prompts themselves are the Mac app's.
+//! Microphone and System Audio (or Screen) Recording consent, as a recording needs it.
 
 #[cfg(target_os = "ios")]
 mod ios;
@@ -66,8 +65,7 @@ pub fn request_permission(kind: PermissionKind) -> PermissionState {
     get_permission_state(kind)
 }
 
-/// The first of `needs` that isn't ready as `read` tells it (`get_permission_state`, or a test's), in checklist order,
-/// and how it stands.
+/// The first of `needs` that isn't ready as `read` tells it, in checklist order, and how it stands.
 pub fn find_missing_permission(
     needs: &[PermissionKind],
     read: impl Fn(PermissionKind) -> PermissionState,

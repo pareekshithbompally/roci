@@ -2,9 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Analytics: what AI requests used and cost. Rust shapes every figure (windows, averages, the lead
-/// measure, the five named parts and Other, the change, prices and their sources); this picks the period, steps
-/// through it, and opens the pages.
+/// Settings › Analytics: what AI requests used and cost.
 @Observable @MainActor
 public final class AnalyticsViewModel {
     /// The pages Analytics drills into.
@@ -36,8 +34,7 @@ public final class AnalyticsViewModel {
         await saving.load { report = try await client.getUsageReport(period: period, offset: offset, split: split) }
     }
 
-    /// Loads the report for the current choice; a load overtaken by a newer choice is dropped, so quick clicks never
-    /// land an older period's report under the newer title.
+    /// Loads the report for the current choice; a load overtaken by a newer choice is dropped.
     private func reload() async {
         picked = nil
         loads += 1

@@ -1,5 +1,4 @@
-//! Media model credentials (images, voices, transcription) from the saved providers, with the reason the user reads when
-//! a provider can't run.
+//! Media model credentials from the saved providers, with the reason the user reads when a provider can't run.
 
 use super::ModelProvider;
 use super::keys::ModelRef;

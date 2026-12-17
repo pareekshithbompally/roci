@@ -118,8 +118,7 @@ fn describe_tap() -> Retained<CATapDescription> {
     }
 }
 
-/// Asks for System Audio Recording the way Apple documents it: creating a process tap shows macOS's prompt the first
-/// time; the tap is destroyed at once.
+/// Asks for System Audio Recording the way Apple documents it.
 pub(crate) fn request_system_audio() {
     let description = describe_tap();
     let mut tap: AudioObjectID = 0;

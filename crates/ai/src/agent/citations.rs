@@ -1,7 +1,4 @@
-//! Web search citations in the answer: GPT's private-use citation markers (`\u{e200}kind\u{e202}fields\u{e201}`) become
-//! source links (a `link` marker) or go (any other), and `[n]` and `<cite>` tags are removed. Used only while web search is
-//! on, so code like `arr[0]` survives otherwise. The answer is cleaned everywhere it goes: the screen, the saved chat, the
-//! next step's input.
+//! Web search citations in the answer: GPT's private-use citation markers become source links or go.
 
 /// GPT's private-use citation marker: open, kind, separator, field(s), close.
 const MARKER_OPEN: char = '\u{e200}';
@@ -11,8 +8,7 @@ const MARKER_SEPARATOR: char = '\u{e202}';
 /// The title a source link carries, so the chat draws it as a source pill.
 pub const SOURCE_LINK_TITLE: &str = "source";
 
-/// A `link` marker becomes a source pill (a markdown link titled `SOURCE_LINK_TITLE`, named by its site); any other is
-/// dropped.
+/// A `link` marker becomes a source pill; any other is dropped.
 fn marker_text(kind: &str, fields: &str) -> String {
     if kind != "link" {
         return String::new();
@@ -50,8 +46,7 @@ fn replace_markers(text: &str) -> String {
     out
 }
 
-/// `kind \u{e202} fields \u{e201}` at the start of `text` (just past an open): the kind (`[a-z_]+`), the fields (no open or
-/// close in them) and how many bytes the marker took.
+/// `kind \u{e202} fields \u{e201}` at the start of `text`: the kind, the fields and how many bytes the marker took.
 fn parse_marker(text: &str) -> Option<(&str, &str, usize)> {
     let kind_len = text.find(|c: char| !(c.is_ascii_lowercase() || c == '_'))?;
     if kind_len == 0 || !text[kind_len..].starts_with(MARKER_SEPARATOR) {
@@ -127,8 +122,7 @@ fn find_held_from(text: &str) -> usize {
     }
 }
 
-/// The answer's text as it streams, without citation markers. A marker split across chunks is held until it closes, or
-/// the text ends.
+/// The answer's text as it streams, without citation markers.
 #[derive(Debug, Default)]
 pub struct CitationFilter {
     held: String,

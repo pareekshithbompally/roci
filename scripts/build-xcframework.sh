@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
-# Builds crates/ffi for Apple silicon Macs and packages it for the Swift package (docs/adr/0017): the static library,
-# its C header and module map as app/Sources/FFI/BackendFFI.xcframework, and the UniFFI-generated Swift as
-# app/Sources/Bindings/Bindings.swift. The Swift is generated from the built library (UniFFI's library mode), by the
-# generator crates/ffi builds from the same UniFFI version.
-#
-# Usage: scripts/build-xcframework.sh [--release]
-#   (default)  debug: the dev profile, sharing target/debug with `cargo build`, so a rebuild is incremental.
-#   --release  the release profile (LTO, one codegen unit) for shipping builds; slow.
+# Builds crates/ffi as an XCFramework with its Swift bindings (docs/adr/0017): build-xcframework.sh [--release].
 set -euo pipefail
 
 PROFILE="debug"

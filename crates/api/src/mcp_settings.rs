@@ -1,6 +1,4 @@
-//! Settings › MCP Servers: the limits, the servers with their status, one change at a time, and the JSON sheets. Every
-//! change that touches a server reconfigures it: disconnected, then connected again when it is on. A server that fails
-//! to start is saved off and its failure reported by name.
+//! Settings › MCP Servers: the limits, the servers with their status, one change at a time, and the JSON sheets.
 
 use roci_ai::mcp::client::ServerState;
 use roci_ai::mcp::edit::{
@@ -128,8 +126,7 @@ impl Backend {
         Ok(serde_json::to_string_pretty(&config).unwrap_or_default())
     }
 
-    /// Saves the servers a "Paste JSON" / per-server JSON sheet holds; `replacing` is the server being edited (its old
-    /// name goes when the JSON renames it).
+    /// Saves the servers a "Paste JSON" / per-server JSON sheet holds; `replacing` is the server being edited.
     pub async fn save_mcp_servers_json(&self, text: String, replacing: Option<String>) -> ApiResult<McpJsonOutcome> {
         let servers = match parse_servers_json(&text) {
             Ok(servers) => servers,

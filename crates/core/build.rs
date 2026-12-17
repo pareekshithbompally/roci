@@ -1,6 +1,4 @@
-//! Compiles GraphQLite (vendor/graphqlite, docs/adr/0001) with `SQLITE_CORE` against the bundled SQLite's own header,
-//! so its calls bind to the SQLite rusqlite links and it registers like sqlite-vec: no loadable library, which macOS apps
-//! can't load.
+//! Compiles GraphQLite with `SQLITE_CORE` against the bundled SQLite's own header.
 
 use std::path::{Path, PathBuf};
 
@@ -36,9 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// ScreenCaptureKit's Swift bridge (recording's system audio) needs the Swift runtime. Linking: the compatibility
-/// libraries beside the selected toolchain's `swiftc`, found through xcrun (full Xcode or only the Command Line Tools).
-/// Running: the OS's copy in /usr/lib/swift, through the rpath `.cargo/config.toml` gives every binary of the workspace.
+/// ScreenCaptureKit's Swift bridge (recording's system audio) needs the Swift runtime.
 fn link_swift_libraries() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return;

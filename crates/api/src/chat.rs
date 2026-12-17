@@ -1,5 +1,4 @@
-//! Chat: one reply streamed as `ChatEvent`s, run by ai's agent loop, and saved the way the old chat saved it (the
-//! question before the reply, the reply once it settles — finished, failed or stopped — with its follow-ups).
+//! Chat: one reply streamed as `ChatEvent`s, run by ai's agent loop, and saved the way the old chat saved it.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -90,8 +89,7 @@ pub struct ChatInput {
     pub text: String,
     /// A new chat's meeting (a chat opened from a meeting).
     pub meeting_id: Option<String>,
-    /// Meetings the user @-mentioned: their summary, notes and to-dos (and a live one's transcript so far) go with the
-    /// question.
+    /// Meetings the user @-mentioned: their summary, notes and to-dos go with the question.
     #[serde(default)]
     pub mentioned_meeting_ids: Vec<String>,
     /// A new chat's thinking level (a chat keeps the one it started with).
@@ -164,8 +162,7 @@ pub enum ChatEvent {
     ApprovalWithdrawn {
         call_id: String,
     },
-    /// The reply finished and is saved: `message` is the reply as the chat will reload it. Nothing
-    /// follows.
+    /// The reply finished and is saved: `message` is the reply as the chat will reload it.
     Finished {
         message: ChatMessageView,
     },
@@ -534,8 +531,7 @@ struct Reply {
 }
 
 impl Backend {
-    /// Sends a question and streams its reply. The question is saved first (a new chat with it); the reply is saved once
-    /// it settles, with its follow-ups and a new chat's title, which the reply itself ends with.
+    /// Sends a question and streams its reply.
     pub async fn stream_chat(&self, input: ChatInput) -> ApiResult<ChatStream> {
         let question = self.post_question(&input).await?;
         let chosen = self
@@ -649,8 +645,7 @@ impl Backend {
         })
     }
 
-    /// Starts the reply on `chosen`; with no usable model the reply is the notice the user is shown, saved like any
-    /// reply (as the old chat did).
+    /// Starts the reply on `chosen`.
     async fn start_reply(&self, posted: PostedQuestion, chosen: ApiResult<ChatModel>) -> ApiResult<ChatStream> {
         let PostedQuestion {
             chat,
@@ -832,8 +827,7 @@ impl Backend {
         replies.iter().find(|r| r.id == reply_id).map(|r| r.parts.clone())
     }
 
-    /// Each attachment as its message part: a file from disk is copied in, kept in Knowledge or the chat's own as it
-    /// says; a file already in the app (Knowledge's, for Ask) is used as is.
+    /// Each attachment as its message part.
     async fn save_attachments(&self, attachments: &[ChatAttachment]) -> ApiResult<Vec<Value>> {
         let mut parts = Vec::with_capacity(attachments.len());
         for attachment in attachments {
@@ -862,8 +856,7 @@ impl Backend {
         Ok(parts)
     }
 
-    /// The @-mentioned meetings (and the chat's own meeting while it is being recorded) as prompt text; empty when
-    /// there are none.
+    /// The @-mentioned meetings as prompt text; empty when there are none.
     async fn load_mentions(&self, chat: &Chat, input: &ChatInput) -> String {
         let live = &self.inner.meeting_live;
         let mut ids: Vec<String> = input.mentioned_meeting_ids.clone();
@@ -1254,8 +1247,7 @@ fn context_metadata(context: &ContextTokens) -> Value {
     json!({ "prompt": context.prompt, "cached": context.cached, "reply": context.reply })
 }
 
-/// Runs one reply to its end — finished, failed or stopped — saving it once, with the follow-ups it ended with,
-/// and naming a new chat as it said.
+/// Runs one reply to its end — finished, failed or stopped.
 async fn run_reply(reply: Reply) {
     let Reply {
         backend,
@@ -1701,8 +1693,7 @@ mod tests {
         assert_eq!(saved.messages[1], *message);
     }
 
-    /// A chat goes on with any of its provider's models, kept however often it is opened; another provider's is refused,
-    /// and a model or provider removed since leaves it with none.
+    /// A chat goes on with any of its provider's models, kept however often it is opened.
     #[tokio::test]
     async fn a_chat_switches_models_within_its_provider_only() {
         let dir = tempfile::tempdir().unwrap();
@@ -1823,8 +1814,7 @@ mod tests {
         let mentions = question.parts.iter().find(|p| p["type"] == "data-meetings").unwrap();
         assert_eq!(mentions["data"]["ids"], json!(["m1"]));
     }
-    /// What a reply proposes is answered while the reply still runs, or once it is saved: the answer is kept in the call
-    /// itself, and read there by the card and by the model.
+    /// What a reply proposes is answered while the reply still runs, or once it is saved.
     #[tokio::test]
     async fn a_proposal_keeps_its_answer_in_its_reply() {
         let dir = tempfile::tempdir().unwrap();

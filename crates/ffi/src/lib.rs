@@ -1,6 +1,4 @@
-//! UniFFI exports of the API for the Swift apps (docs/adr/0017): `Backend` and its streams as objects, the API's
-//! types mirrored as records and enums, the Apple frameworks as traits Swift implements (docs/adr/0002). No logic:
-//! every call converts its arguments, calls the API and converts the answer back.
+//! UniFFI exports of the API for the Swift apps.
 
 mod backend;
 mod error;
@@ -27,8 +25,7 @@ pub fn start_logging(logs: String, file_name: String) -> Result<(), ApiError> {
     Ok(roci_api::start_logging(Path::new(&logs), &file_name)?)
 }
 
-/// Relays a coding agent's stdio to the app's MCP socket: what the app binary runs when launched with the `mcp`
-/// argument. `launcher` opens the app when its socket isn't up. Blocks until the agent hangs up.
+/// Relays a coding agent's stdio to the app's MCP socket.
 #[uniffi::export]
 pub fn run_mcp_relay(app_data: String, launcher: Arc<dyn AppLauncher>) -> Result<(), ApiError> {
     Ok(roci_api::run_mcp_relay(Path::new(&app_data), || {

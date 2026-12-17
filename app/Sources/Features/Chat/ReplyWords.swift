@@ -2,8 +2,7 @@ import Client
 import Foundation
 import UI
 
-/// What a reply says about itself while it waits and once it is done: what is loading, how long the provider has been
-/// silent, how fast the model wrote.
+/// What a reply says about itself while it waits and once it is done.
 enum ReplyWords {
     static func loading(_ stage: ModelLoad.Stage) -> String {
         switch stage {

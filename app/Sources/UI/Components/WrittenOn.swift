@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// Rows written on one after another, as a reply's own words show (`RevealFade`): the text goes straight on into them.
-/// Their places are held from the start, so nothing moves. Written once, from `since`; nil shows them as they are.
 public struct WrittenOn<Line: View>: View {
     private let lines: [String]
     private let since: Date?

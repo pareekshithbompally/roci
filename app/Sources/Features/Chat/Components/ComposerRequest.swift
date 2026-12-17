@@ -1,8 +1,7 @@
 import Client
 import SwiftUI
 
-/// What the chat asks the person, over the composer, one at a time: a tool call its reply is held by, then the changes
-/// the latest reply proposed. Answered, it shows in the reply. Its own view, so a streaming reply redraws this alone.
+/// What the chat asks the person, over the composer, one at a time: a tool call its reply is held by.
 struct ComposerRequest: View {
     let model: ChatViewModel
     let openSettings: (SettingsPane) -> Void

@@ -2,9 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The sidebar, as the old app laid it out: the mark and Search (or Back to App) at the top, destinations and Recents
-/// (or the settings panes) scrolling between, and Settings with the activity button at the foot (docs/design-system.md
-/// §7). New Chat and the sidebar toggle sit in the window's toolbar above it.
+/// The sidebar, as the old app laid it out: the mark and Search at the top, destinations and Recents scrolling between.
 struct SidebarView: View {
     @Bindable var model: ShellViewModel
     let onRename: (SessionItem) -> Void

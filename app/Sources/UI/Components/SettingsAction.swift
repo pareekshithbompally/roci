@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A settings row that is itself an action, its title in copper ("Add Server", "Rebuild All") or red for a destructive
-/// one ("Delete All Memories…"); a busy title replaces it while it runs (docs/design-system.md §5).
+/// A settings row that is itself an action, its title in copper or red for a destructive one.
 public struct SettingsAction: View {
     private let title: String
     private let busyTitle: String?

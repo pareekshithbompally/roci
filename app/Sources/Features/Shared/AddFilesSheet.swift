@@ -12,8 +12,7 @@ public struct PendingFiles: Identifiable, Sendable {
     public let purpose: Purpose
     /// Each file, with how many pictures it makes (a PDF's pages, one for an image).
     public let files: [(url: URL, pictures: Int)]
-    /// The files Knowledge already has, by content, with whether their pages are searched as pictures; a chat uses
-    /// that copy.
+    /// The files Knowledge already has, by content, with whether their pages are searched as pictures.
     public let kept: [URL: Bool]
 
     public init(_ urls: [URL], purpose: Purpose, kept: [URL: Bool] = [:]) {
@@ -22,8 +21,7 @@ public struct PendingFiles: Identifiable, Sendable {
         self.kept = kept
     }
 
-    /// Pictures start on when every file is an image (a photo has no text to find it by), or every one is already
-    /// searched so.
+    /// Pictures start on when every file is an image, or every one is already searched so.
     var picturesOn: Bool {
         files.allSatisfy { $0.url.isImage } || (allKept && kept.values.allSatisfy { $0 })
     }
@@ -32,8 +30,7 @@ public struct PendingFiles: Identifiable, Sendable {
     var anyKept: Bool { !kept.isEmpty }
 }
 
-/// The add sheet, the same for Knowledge and a chat: the files, whether a chat's are kept in Knowledge, and whether
-/// pages are also searched as pictures.
+/// The add sheet, the same for Knowledge and a chat: the files, whether a chat's are kept in Knowledge.
 struct AddFilesSheet: View {
     let pending: PendingFiles
     let onCancel: () -> Void

@@ -1,5 +1,4 @@
-//! apple_notes: finds, reads, creates and updates notes in Apple Notes. It saves at once, as the user asked for it and only
-//! Roci's own notes are changed ([`NotesWriter`]); one the user edited is left alone.
+//! apple_notes: finds, reads, creates and updates notes in Apple Notes.
 
 use std::time::Duration;
 

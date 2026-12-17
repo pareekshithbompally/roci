@@ -1,5 +1,4 @@
-//! Keeps the Mac from idle-sleeping (display and system) for as long as a `WakeLock` lives; a recording holds one from
-//! start to stop.
+//! Keeps the Mac from idle-sleeping for as long as a `WakeLock` lives; a recording holds one from start to stop.
 
 use core_foundation::base::TCFType;
 use core_foundation::string::{CFString, CFStringRef};

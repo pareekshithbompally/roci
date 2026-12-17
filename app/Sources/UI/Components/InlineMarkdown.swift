@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A run of inline Markdown (bold, italic, code, links, inline formulas), parsed once when its block is made; drawing it
-/// only styles what was parsed.
+/// A run of inline Markdown, parsed once when its block is made; drawing it only styles what was parsed.
 public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
     /// A piece of the line: text as parsed, or a formula drawn in the line.
     enum Piece: Equatable, Sendable {
@@ -64,8 +63,7 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
         }
     }
 
-    /// Parsed text in the kit's styles at `scale`: code in its face on its ground, links in the accent, strong runs at
-    /// the prose's strong weight, and the highlight.
+    /// Parsed text in the kit's styles at `scale`.
     @MainActor private static func styled(_ parsed: AttributedString, scale: CGFloat, highlight: SpokenHighlight?)
         -> Text
     {

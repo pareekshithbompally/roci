@@ -4,9 +4,7 @@ import CoreServices
 import Foundation
 import ScriptingBridge
 
-/// Apple Notes through Apple events: Scripting Bridge reads and changes notes, and one event makes them (Swift can't make
-/// a bridged object). Everything runs on its own queue, off the main thread and one at a time; AppleScript is no use
-/// here, as off the main thread it waits half a minute for each answer.
+/// Apple Notes through Apple events: Scripting Bridge reads and changes notes, and one event makes them.
 final class NotesAutomation: NotesStore, @unchecked Sendable {
     enum Access {
         case authorized
@@ -29,8 +27,7 @@ final class NotesAutomation: NotesStore, @unchecked Sendable {
 
     // MARK: Access
 
-    /// The Automation consent; `ask` raises the macOS prompt while undecided. Consent is only known for a running app, so
-    /// Notes is started first, hidden.
+    /// The Automation consent; `ask` raises the macOS prompt while undecided.
     @concurrent static func access(ask: Bool) async -> Access {
         if ask { await launchIfNeeded() }
         guard var target = NSAppleEventDescriptor(bundleIdentifier: bundleId).aeDesc?.pointee else {
@@ -153,8 +150,7 @@ final class NotesAutomation: NotesStore, @unchecked Sendable {
         return note
     }
 
-    /// The notes in Recently Deleted, which Notes still lists among the others. Its name is the only thing that tells the
-    /// folder, so it is read in the language Notes shows.
+    /// The notes in Recently Deleted, which Notes still lists among the others.
     private static func deletedIds(_ notes: SBApplication) throws -> Set<String> {
         let words = Bundle(path: "/System/Library/PrivateFrameworks/NotesShared.framework")
         let name = words?.localizedString(forKey: "Recently Deleted", value: nil, table: nil) ?? "Recently Deleted"

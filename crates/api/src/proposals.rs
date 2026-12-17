@@ -92,8 +92,7 @@ pub struct ProposalEdits {
 }
 
 impl Backend {
-    /// The user's answer to the write that call `call_id` of reply `message_id` proposed, with what they changed on its
-    /// card. It is recorded first, so it is saved once however often it is pressed; a save that fails asks again.
+    /// The user's answer to the write that call `call_id` of reply `message_id` proposed.
     pub async fn answer_proposal(
         &self,
         message_id: String,

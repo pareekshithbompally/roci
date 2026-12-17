@@ -1,6 +1,4 @@
-//! Settings › Personalization as prompts state it: who the user is, their custom instructions (chat only), what they
-//! approved the app to remember, and their custom vocabulary (the first terms in the user's priority order, within a
-//! character budget) for every prompt.
+//! Settings › Personalization as prompts state it.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +6,7 @@ use super::join_present;
 
 /// The most of the vocabulary a prompt states, in characters.
 const VOCABULARY_PROMPT_CHARS: usize = 1000;
-/// The most of the saved memories a chat's system prompt states, in characters (pinned first, then the newest); the
-/// rest are found with find (in memories).
+/// The most of the saved memories a chat's system prompt states, in characters; the rest are found with find.
 const MEMORY_PROMPT_CHARS: usize = 2000;
 
 /// Who the user is, as prompts introduce them.
@@ -139,8 +136,7 @@ pub enum PersonalizationScope {
     Transcript,
 }
 
-/// The first items whose rendered texts, `gap` characters apart, fit `max_chars` (characters, not UTF-16 units): the
-/// order is the user's priority, so the list stops at the first that doesn't fit.
+/// The first items whose rendered texts, `gap` characters apart, fit `max_chars`; it stops at the first that doesn't.
 fn find_within<T>(items: &[T], render: impl Fn(&T) -> String, max_chars: usize, gap: usize) -> &[T] {
     let mut used = 0;
     let overflow = items.iter().enumerate().position(|(index, item)| {
@@ -208,8 +204,7 @@ fn make_memory_line(memory: &MemoryLine) -> String {
     format!("- ({}) {}", memory.id, memory.text)
 }
 
-/// What the user approved the app to remember, as many lines as fit the budget; the rest are left to find (in
-/// memories) when the model has it.
+/// What the user approved the app to remember, as many lines as fit the budget.
 fn make_memory_section(memories: Option<&Vec<MemoryLine>>, can_find: bool) -> Option<String> {
     let memories = memories.map_or(&[][..], Vec::as_slice);
     if memories.is_empty() {

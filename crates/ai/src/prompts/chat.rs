@@ -1,5 +1,4 @@
-//! The chat system prompt: one short prompt for every model, built from what the request actually carries (the model's
-//! modalities and the tools sent). What each tool does, and its rules, live in its own description.
+//! The chat system prompt: one short prompt for every model, built from what the request actually carries.
 
 use roci_core::models::registry::spine::Modality;
 use serde::{Deserialize, Serialize};
@@ -151,8 +150,7 @@ fn make_identity(app_name: &str, has_meetings: bool, modalities: &ChatModalities
     )
 }
 
-/// Where their meetings come from: the meeting tools, else only meetings attached to the question (none to point at
-/// when nothing is recorded).
+/// Where their meetings come from: the meeting tools, else only meetings attached to the question.
 fn make_meetings_line(tools: &ChatToolset, has_meetings: bool) -> Option<String> {
     if tools.meetings {
         return Some("- Their meetings: `find` in meetings with a query. A search ranks every meeting, so don't list meetings to double-check it. The matches carry passages that often hold the answer; `read` a meeting only when they don't. Name the meeting each fact comes from.".into());
@@ -273,8 +271,7 @@ fn count_utf16(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// A text file the user attached, as the model reads it: its name, then its contents, and where they were cut when it
-/// is longer than the model is sent (`total_chars`, in UTF-16 units; None: the contents are whole).
+/// A text file the user attached, as the model reads it: its name, then its contents.
 pub fn make_attached_file_text(name: &str, contents: &str, total_chars: Option<usize>) -> String {
     let sent = count_utf16(contents);
     let total = total_chars.unwrap_or(sent);

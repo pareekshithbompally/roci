@@ -1,5 +1,4 @@
-//! An existing user database opens unchanged: the schema the app shipped at 1.13.5 (v18, `fixtures/schema_v18.sql`,
-//! taken from a real database with no data) and its rows are exactly as they were after core opens it.
+//! An existing user database opens unchanged.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::Path;
@@ -202,7 +201,6 @@ async fn an_existing_v18_database_opens_with_its_schema_and_rows_unchanged() {
 }
 
 /// The user's own database, copied first so it is never touched: `CORE_TEST_DATABASE=<path> cargo test -- --ignored`.
-/// Opening it must keep every table's schema and row count but for what the upgrades change: their own objects, and the graph.
 #[tokio::test]
 #[ignore = "reads a real database named by CORE_TEST_DATABASE"]
 async fn a_copy_of_a_real_database_keeps_its_rows() {

@@ -3,15 +3,12 @@ import Foundation
 import Observation
 import UI
 
-/// The reply streaming in, as shown: its text a whole line at a time (a paragraph, a list item, a line of code), laid out
-/// where it stays, then its words swept in (`ages(of:at:)`, `RevealFade`), so nothing on screen wraps again. Tool calls
-/// and sources show when the text before them has. Only the streaming reply's view reads it.
+/// The reply streaming in, as shown: its text a whole line at a time, laid out where it stays, then its words swept in.
 @Observable @MainActor
 final class LiveReply {
     /// The reply's parts shown so far.
     private(set) var parts: [ChatPart] = []
-    /// Each run of text's markdown (text parts with only sources between them, one segment on screen), by the index of
-    /// its first part, parsed as its blocks close.
+    /// Each run of text's markdown, by the index of its first part, parsed as its blocks close.
     private(set) var documents: [Int: MarkdownDocument] = [:]
     /// Whether anything waits to show or is still fading in: the fade's drawing clock runs only then.
     private(set) var isMoving = false
@@ -46,8 +43,7 @@ final class LiveReply {
     }
 
     func receive(_ event: ChatEvent) {
-        // What the reply waits on shows at once: it is status, not words to pace. A call being written shows after the
-        // words before it, so it never moves as they arrive.
+        // What the reply waits on shows at once: it is status, not words to pace.
         switch event {
         case .modelLoad(let load):
             self.load = load
@@ -87,8 +83,7 @@ final class LiveReply {
         await beat?.value
     }
 
-    /// One beat: the whole lines that have arrived are released, each once the sweep before it is done; the reply stops
-    /// moving once nothing waits and its last words are in place.
+    /// One beat: the whole lines that have arrived are released, each once the sweep before it is done.
     func advance(to now: Date) {
         let onBeat =
             lastRelease.map { now.timeIntervalSince($0) >= Motion.Reveal.chunkInterval - Motion.Reveal.beatSlack }
@@ -123,8 +118,7 @@ final class LiveReply {
         }
     }
 
-    /// Shows what waits, in order, until a line still arriving (unless the reply is `finishing`) or one still being swept
-    /// in; all of it at once with no `now`.
+    /// Shows what waits, in order, until a line still arriving or one still being swept in.
     private func reveal(finishing: Bool, at now: Date?) {
         while let event = waiting.first {
             if let now, sweptBy > now + Motion.Reveal.chunkInterval { return }
@@ -160,8 +154,7 @@ final class LiveReply {
         return false
     }
 
-    /// Where the line begun with `line` ends in `text`. Blank lines go with the line after them: shown alone, they would
-    /// take the place of what the reply waits on, with nothing to see.
+    /// Where the line begun with `line` ends in `text`.
     private static func lineEnd(in text: String, after line: String) -> String.Index? {
         let isBlank = line.allSatisfy(\.isWhitespace)
         guard let start = isBlank ? text.firstIndex(where: { !$0.isWhitespace }) : text.startIndex else { return nil }
@@ -236,8 +229,7 @@ final class LiveReply {
         preparing.append(PreparingCall(key: key, name: name, activity: activity))
     }
 
-    /// A call takes its own preparing line's place the first time it shows. Calls start in the order they were written, so
-    /// a line still before it is a call that was skipped, and goes too.
+    /// A call takes its own preparing line's place the first time it shows.
     private func start(_ call: ToolCall) {
         let isNew = !parts.contains { if case .tool(let old) = $0 { old.id == call.id } else { false } }
         guard isNew, let index = preparing.firstIndex(where: { $0.name == call.name }) else { return }

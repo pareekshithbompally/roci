@@ -1,5 +1,4 @@
-//! The key-value settings: each value is the JSON text the apps saved. `set_setting` writes raw JSON text for the
-//! developer CLI only; the app changes settings through the typed changes (`settings::patch`).
+//! The key-value settings: each value is the JSON text the apps saved.
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};

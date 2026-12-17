@@ -2,9 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Default Models: provider default sets, and the model each job uses (chat, summaries, transcription, read
-/// aloud and its voice, images). Rust owns each value, each set and whether it is in use; every change is one typed
-/// `DefaultModelsChange`, or applying a set.
+/// Settings › Default Models: provider default sets, and the model each job uses.
 @Observable @MainActor
 public final class DefaultModelsViewModel {
     /// A provider-and-model pair, as transcription and images are saved.
@@ -118,8 +116,7 @@ public final class DefaultModelsViewModel {
         }
     }
 
-    /// Runs a speech model's step: Speech Recognition access (System Settings once it was refused). Downloads run in
-    /// On this device's model, which reports their progress.
+    /// Runs a speech model's step: Speech Recognition access (System Settings once it was refused).
     public func allowSpeechRecognition() async {
         let granted = (try? await client.requestAppleSpeechAccess()) ?? false
         if !granted { system.openSettings(.speechRecognition) }
@@ -221,8 +218,7 @@ public final class DefaultModelsViewModel {
         }
     }
 
-    /// Applies a set with the user's `choices` in place of its defaults; the sentence for a failure names the provider
-    /// (the set's title, as the row shows it).
+    /// Applies a set with the user's `choices` in place of its defaults; the sentence for a failure names the provider.
     public func apply(_ set: DefaultSetRow, title: String, choices: [JobChoice]) async {
         guard applying == nil else { return }
         applying = set.id

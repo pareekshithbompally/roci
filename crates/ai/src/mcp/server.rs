@@ -1,7 +1,4 @@
-//! Our own MCP server (docs/adr/0004): serves the tool registry to coding agents on a Unix socket that only this user can
-//! open; the agents reach it through the stdio relay. Tools run here directly. Write tools are marked destructive and run
-//! with the caller's approval ([`CommitAtOnce`]: the agent asked its user already). Screens (MCP Apps) are not served
-//! (docs/adr/0005).
+//! Our own MCP server: serves the tool registry to coding agents on a Unix socket that only this user can open.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

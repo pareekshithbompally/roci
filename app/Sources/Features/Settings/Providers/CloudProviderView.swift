@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A cloud provider: its switch and key (its endpoint is fixed), the connection's status and test, and the models the
-/// app's pickers offer from it.
+/// A cloud provider: its switch and key, the connection's status and test.
 struct CloudProviderView: View {
     @Bindable var model: ProvidersViewModel
     let provider: String

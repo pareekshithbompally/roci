@@ -1,13 +1,11 @@
 import Foundation
 
-/// Puts dictated words into another app, where the cursor was when the dictation started (`AnywhereDictation`). The
-/// Mac's pastes through the clipboard the way Hex does; previews and tests use `PreviewTextInserter`.
+/// Puts dictated words into another app, where the cursor was when the dictation started (`AnywhereDictation`).
 @MainActor
 public protocol TextInserter: AnyObject {
     /// The app the words go to: the one in front now, read when a dictation starts.
     func captureTarget() -> InsertTarget
-    /// Pastes `text` into `target`'s app. `.pasted` only once that app has read it; otherwise the text is left on the
-    /// clipboard, and the outcome says why.
+    /// Pastes `text` into `target`'s app.
     func insert(_ text: String, into target: InsertTarget) async -> InsertOutcome
 }
 
@@ -42,21 +40,17 @@ public enum UnpastedReason: Sendable, Equatable {
     case notRead
 }
 
-/// Hex's paste rules (`anomalyco/hex` `src/paste/pacing.rs`, `src/paste/macos.rs`, `src/paste/return_to_app.rs`), kept
-/// apart from AppKit so they are tested once.
+/// Hex's paste rules, kept apart from AppKit so they are tested once.
 public enum PasteRules {
     /// The pause between ⌘V's key events for a local app: enough for the window server to stamp each in order.
     public static let localKeyGap: Duration = .milliseconds(3)
-    /// The pause for remote desktop, screen sharing and VM clients, which track modifiers from their own event stream
-    /// and can read a shortcut posted in one instant as its bare key.
+    /// The pause for remote desktop, screen sharing and VM clients.
     public static let remoteKeyGap: Duration = .milliseconds(15)
     /// How long the target has to read the clipboard after ⌘V before the paste counts as failed.
     public static let readDeadline: Duration = .seconds(2)
-    /// After the target reads, the clipboard stays put this long before the user's comes back, so a reader that asks
-    /// again (Electron, browsers) still gets the words.
+    /// After the target reads, the clipboard stays put this long before the user's comes back.
     public static let restoreDelay: Duration = .milliseconds(500)
-    /// Bringing the start app back: how long to wait for it, how often to check, and a settle once it's in front so
-    /// its key window takes the paste.
+    /// Bringing the start app back: how long to wait for it, how often to check.
     public static let returnTimeout: Duration = .milliseconds(500)
     public static let returnPoll: Duration = .milliseconds(10)
     public static let returnSettle: Duration = .milliseconds(50)
@@ -111,9 +105,7 @@ public enum PasteRules {
         return major
     }
 
-    /// Whether the user's clipboard comes back after a paste: only when the target read the words and nothing else
-    /// wrote to the clipboard since. Otherwise the words stay on it, so a late reader never gets the old clipboard
-    /// and the user can still paste them.
+    /// Whether the user's clipboard comes back after a paste.
     public static func restores(read: Bool, clipboardUnchanged: Bool) -> Bool {
         read && clipboardUnchanged
     }

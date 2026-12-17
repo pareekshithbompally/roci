@@ -1,5 +1,4 @@
-//! The Mac's consent reads (the microphone through AVCaptureDevice, System Audio Recording through TCC, Screen Recording
-//! through CoreGraphics), none of which prompts, and System Audio Recording's ask.
+//! The Mac's consent reads, none of which prompts, and System Audio Recording's ask.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
@@ -35,8 +34,7 @@ fn get_system_audio_state() -> PermissionState {
 const ANSWER_WAIT: Duration = Duration::from_secs(60);
 const ANSWER_POLL: Duration = Duration::from_millis(250);
 
-/// Asks for `kind` when it was never decided, waits for the answer, and says how it stands. The microphone is asked by
-/// the app (AVCaptureDevice), so here it is only read.
+/// Asks for `kind` when it was never decided, waits for the answer, and says how it stands.
 pub(super) fn request_permission(kind: PermissionKind) -> PermissionState {
     if kind == PermissionKind::SystemAudio
         && get_system_audio_authorization() == SystemAudioAuthorization::NotDetermined

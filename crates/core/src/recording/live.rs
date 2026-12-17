@@ -1,8 +1,4 @@
-//! The in-call transcript's audio: each source of the recording (microphone, system audio) at 16 kHz, for live
-//! transcription with the chosen speech model — cut into chunks that end at pauses when possible (a hard cut overlaps the
-//! next chunk, whose start the consumer splices at the seam), or into short frames when the model streams. Fed from the
-//! track writer, so it hears exactly what is recorded. The chunks go out on the channel given at start
-//! ([`LiveAudioSender`]); it closes when the recording stops, after the last chunk.
+//! The in-call transcript's audio.
 
 use std::collections::VecDeque;
 
@@ -35,12 +31,10 @@ const STREAM_FRAME: usize = RATE / 4;
 /// A source arriving this much later than its audio so far accounts for is a dropout, counted as silence.
 const GAP_TOLERANCE_MS: u64 = 500;
 
-/// The current recording's sound of both sources on one timeline, for the transcript's echo check; kept until the next
-/// recording.
+/// Both sources of the current recording on one timeline, for the transcript's echo check; kept until the next one.
 static ENVELOPE: Mutex<Option<EchoEnvelope>> = parking_lot::const_mutex(None);
 
-/// What the sound says about each microphone span (`[start_ms, end_ms]`, capture clock): bleed of the system audio, local
-/// speech, or undecided (`None`) when there is too little sound or remote audio to tell.
+/// What the sound says about each microphone span.
 pub fn get_echo_signals(spans: &[(u64, u64)]) -> Vec<Option<Signal>> {
     let envelope = ENVELOPE.lock();
     spans
@@ -192,8 +186,7 @@ impl Framer {
     }
 }
 
-/// How a source is cut for the webview: at pauses into chunks (transcribed one at a time), or into frames for a model that
-/// streams.
+/// How a source is cut for the webview: at pauses into chunks, or into frames for a model that streams.
 enum Cutter {
     Pauses(Chunker),
     Frames(Framer),

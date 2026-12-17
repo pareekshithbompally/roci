@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A sheet's searchable list: the search field over a fixed-height card of rows with dividers between, a note when none
-/// match, a spinner while `items` is nil. The caller filters `items` by `query`.
+/// A sheet's searchable list.
 public struct SearchList<Item: Identifiable, Row: View>: View {
     @Binding private var query: String
     private let prompt: String

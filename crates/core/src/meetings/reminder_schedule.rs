@@ -155,8 +155,7 @@ impl ReminderScheduler {
         updates
     }
 
-    /// Past its time, gone from the calendar (cancelled, moved, declined, off), or not yet shown while paused
-    /// or at a time the lead no longer gives (the lead changed), to be queued afresh.
+    /// Past its time, gone from the calendar, or not yet shown while paused or at an old lead, to be queued afresh.
     fn withdraw(&mut self, meetings: &[CalendarMeeting], now: i64, lead_ms: i64, paused: bool) -> Vec<ReminderUpdate> {
         let starts: HashMap<String, i64> = meetings
             .iter()

@@ -1,9 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// What leads a row or a menu item: an SF Symbol, a brand's logo, a piece of art (a pane's icon) or the app's mark. It
-/// sits in the row-glyph column, drawn in its list's style; the kit component picks the style, never a screen
-/// (docs/design-system.md §5).
+/// What leads a row or a menu item: an SF Symbol, a brand's logo, a piece of art (a pane's icon) or the app's mark.
 public enum Glyph {
     case symbol(String)
     /// A brand's logo tile (`LogoTile`), by name.

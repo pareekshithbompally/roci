@@ -1,7 +1,4 @@
-//! Meeting analysis (the Summary tab): a finished transcript → title, summary, action items, categories and what the
-//! meeting was about, through the one structured call. A transcript too long for the model is excerpted to fit (its
-//! opening and its end, joined by `[…]`), and if it still doesn't fit, once more to a shorter share. Nothing is saved
-//! here: the api saves the result through core::meetings (ADR 0009).
+//! Meeting analysis: a transcript, cut to fit the model, becomes a title, summary, action items and categories.
 
 use std::sync::Arc;
 
@@ -100,8 +97,7 @@ fn make_lines(description: &str) -> Field {
     Field::list(Field::line()).describe(description)
 }
 
-/// The summary; with the user's notes it also fills each one in. Each field's description is the one place its content
-/// is defined (the model reads it through the schema, and the prompt lists it).
+/// The summary; with the user's notes it also fills each one in.
 pub fn make_meeting_summary_schema(with_notes: bool) -> Field {
     let base = Field::object(vec![
         ("overview", Field::text().describe("2–3 sentences of plain prose: what the meeting was about, what came of it, and how it ended. No list, no heading.")),
@@ -237,8 +233,7 @@ pub fn make_transcription_request(options: &TranscriptionRequestOptions<'_>) -> 
     (prompt, schema)
 }
 
-/// The model's context window in tokens: Apple's reported window, a downloaded model's tuned context (what its engine
-/// loads), else the model's profile; None when unknown.
+/// The model's context window in tokens: Apple's reported window, a downloaded model's tuned context.
 pub fn find_context_tokens(
     resolved: &ResolvedModel,
     catalog: &Catalog,
@@ -263,8 +258,7 @@ pub fn find_transcript_budget(context_tokens: Option<u64>, instructions: &str) -
     Some((tokens.saturating_sub(OUTPUT_TOKENS) * CHARS_PER_TOKEN).saturating_sub(count_utf16(instructions)))
 }
 
-/// The transcript within `budget` characters (UTF-16 units, as the app always counted): whole, or opening + `[…]` +
-/// end, cut on line breaks.
+/// The transcript within `budget` characters: whole, or opening + `[…]` + end, cut on line breaks.
 pub fn excerpt_transcript(transcript: &str, budget: Option<u64>) -> String {
     let units: Vec<u16> = transcript.encode_utf16().collect();
     let length = units.len();
@@ -305,8 +299,7 @@ pub struct AnalysisInput {
     pub context_tokens: Option<u64>,
 }
 
-/// A finished transcript → title, summary, action items, categories and knowledge, its usage recorded in `log` (the
-/// meeting it belongs to). `InvalidOutput` when the reply had no summary in it. Saves nothing.
+/// A finished transcript → title, summary, action items, categories and knowledge, its usage recorded in `log`.
 pub async fn analyze_meeting(
     model: &ProviderModel,
     input: &AnalysisInput,

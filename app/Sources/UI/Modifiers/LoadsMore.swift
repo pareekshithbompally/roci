@@ -19,8 +19,7 @@ public struct Paging {
 }
 
 extension View {
-    /// On a scroll view: asks for the next page once its `edge` (the end, or the top for older messages) comes within
-    /// one screen's height of the visible part, while there is more and nothing is loading; again while it stays near.
+    /// On a scroll view: asks for the next page once its `edge` comes within one screen's height of the visible part.
     public func loadsMore(_ paging: Paging, edge: VerticalEdge = .bottom) -> some View {
         modifier(LoadsMore(paging: paging, edge: edge))
     }

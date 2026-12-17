@@ -1,6 +1,4 @@
-//! The on-device engine's settings (Settings › Providers › On this device › Memory): how long an unused model stays
-//! loaded (`modelIdleMinutes`) and llama-server's flags (`onDeviceEngine`). They are applied at startup and whenever
-//! either is saved; llama-server takes new flags at its next start, so the app offers Restart while one is pending.
+//! The on-device engine's settings: how long an unused model stays loaded and llama-server's flags.
 
 use std::collections::HashMap;
 
@@ -97,8 +95,7 @@ mod tests {
     use crate::testing::start_test_backend;
     use roci_core::settings::engine::EngineChange;
 
-    // T1: a saved idle time or memory setting doesn't reach what the engine runs with (or a change to it isn't
-    // followed), so the engine keeps its old flags.
+    // T1: a saved idle time or memory setting doesn't reach what the engine runs with.
     #[tokio::test]
     async fn engine_settings_reach_what_the_engine_runs_with() {
         let dir = tempfile::tempdir().unwrap();

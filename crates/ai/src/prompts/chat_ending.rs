@@ -1,6 +1,4 @@
-//! The block a reply ends with: follow-ups the user might send next and, in a chat's first answer, the chat's name. One
-//! answer, one call: the block is the last few tokens of the reply, and `agent::ending` takes it out as it streams. Its
-//! rules are the same on every turn, so they never change the cached prompt.
+//! The block a reply ends with: follow-ups the user might send next and, in a chat's first answer, the chat's name.
 
 use serde::{Deserialize, Serialize};
 

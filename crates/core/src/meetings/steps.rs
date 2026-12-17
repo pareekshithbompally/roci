@@ -1,6 +1,4 @@
-//! A meeting's pipeline steps, owned here: a step starts only when that meeting runs none (so two runs never race), every
-//! start is counted (a step a quit or crash keeps cutting off stops being retried at launch), and a step ends done,
-//! cancelled (back to waiting) or failed (with its reason). Renaming makes the title the user's.
+//! A meeting's pipeline steps, owned here: a step starts only when that meeting runs none, every start is counted.
 
 use parking_lot::Mutex;
 use rusqlite::Connection;
@@ -110,8 +108,7 @@ pub fn rename_meeting(conn: &Connection, id: &MeetingId, title: &str) -> Result<
     Ok(())
 }
 
-/// At launch: every meeting a quit or crash left mid-step. Those started fewer than `MAX_STEP_ATTEMPTS` times are returned
-/// to run again; the rest wait for Retry, saying why, and are returned second so their change is announced.
+/// At launch: every meeting a quit or crash left mid-step.
 pub fn recover_interrupted_meetings(conn: &Connection) -> Result<(Vec<MeetingId>, Vec<MeetingId>)> {
     RUNNING.lock().clear();
     let mut stmt = conn.prepare(

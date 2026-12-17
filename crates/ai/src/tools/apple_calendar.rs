@@ -1,5 +1,4 @@
-//! apple_calendar: finds and reads the user's calendar events, and suggests new ones or changes, which the user confirms
-//! on a card before they are saved ([`Proposal::Event`]).
+//! apple_calendar: finds and reads the user's calendar events, and suggests new ones or changes.
 
 use std::sync::Arc;
 use std::time::Duration;

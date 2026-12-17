@@ -1,9 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The words being dictated, on one line beside the HUD: each shows whole, where it belongs, and stays there. Words
-/// come one at a time at an even pace however unevenly they are heard; a full line rolls up once and the next begins at
-/// its start; a word heard better changes in place. The plate never changes size.
+/// The words being dictated, on one line beside the HUD: each shows whole, where it belongs, and stays there.
 struct LiveWords: View {
     let committed: String
     let tentative: String
@@ -38,8 +36,7 @@ struct LiveWords: View {
         .task(id: Heard(committed: committed, tentative: tentative)) { await stream() }
     }
 
-    /// Takes what is heard now, then shows the words still waiting, each when the pace lets it; what is heard next takes
-    /// over from there.
+    /// Takes what is heard now, then shows the words still waiting, each when the pace lets it.
     private func stream() async {
         pace.rest(until: .now)
         withAnimation(isStill ? nil : Motion.Voice.wordChange) { line.hear(committed: committed, tentative: tentative) }
@@ -92,8 +89,7 @@ private struct LiveWord: View {
     }
 }
 
-/// Where each dictated word stands. A word gets its line and place when it shows and keeps them; only a better hearing of
-/// a word on the current line moves the words after it, by the difference.
+/// Where each dictated word stands.
 struct LiveWordsLine {
     struct Word: Identifiable, Equatable {
         struct ID: Hashable {
@@ -187,8 +183,7 @@ struct LiveWordsLine {
         words[index].x = fits ? x : .zero
     }
 
-    /// The longest piece, characters: short enough to fit a line, so a long link or text written without spaces is
-    /// never cut.
+    /// The longest piece, characters: short enough to fit a line.
     private static let longest = 24
 
     private static func pieces(of text: String) -> [Piece] {
@@ -222,8 +217,7 @@ extension Character {
     }
 }
 
-/// When the next word shows: at a rate that follows how many wait, changing smoothly, so a burst of words comes out as a
-/// stream (`Motion.Voice.wordRate`).
+/// When the next word shows: at a rate that follows how many wait, changing smoothly.
 struct LiveWordsPace {
     private var rate = Motion.Voice.wordRateAtFirst
     /// How much of the next word's wait has passed, 0 to 1.

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A file by its type, as the old app drew it: a page with a folded corner and a coloured band naming the type (PDF,
-/// MD, CSV…), from `FileType` and the `file*` Palette roles. Rows use `small`, a document's header `medium`.
+/// A file by its type, as the old app drew it.
 public struct FileTypeIcon: View {
     private let name: String
     private let size: FileType.Size

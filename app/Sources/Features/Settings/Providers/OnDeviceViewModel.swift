@@ -2,8 +2,7 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Providers › On this device: Apple Intelligence, the downloadable models, where they are kept, and the
-/// engine's memory settings. Availability, sizes, options and what Restart applies all come from Rust.
+/// Settings › Providers › On this device: Apple Intelligence, the downloadable models, where they are kept.
 @Observable @MainActor
 public final class OnDeviceViewModel {
     public private(set) var models: [LocalModel] = []

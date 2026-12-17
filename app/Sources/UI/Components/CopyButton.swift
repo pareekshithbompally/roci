@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Copies text to the clipboard and says so in place for a moment, in place of a toast (docs/design-system.md §7): the
-/// icon form turns to a check, the titled form (a popover's or a sheet's button) reads "Copied".
+/// Copies text to the clipboard and says so in place for a moment, in place of a toast.
 public struct CopyButton: View {
     private let text: String
     private let help: String

@@ -1,6 +1,5 @@
 extension Array where Element == ChatPart {
-    /// A reply's parts with one more of its streamed events: text and thinking join the part of their kind they follow,
-    /// a tool call takes its place again as it changes, sources follow. The one way a reply's events become its parts.
+    /// A reply's parts with one more of its streamed events.
     public mutating func apply(_ event: ChatEvent) {
         switch event {
         case .textDelta(let text): add(text, as: ChatPart.text)

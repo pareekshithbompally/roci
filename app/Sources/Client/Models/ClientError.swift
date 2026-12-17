@@ -1,7 +1,6 @@
 import Foundation
 
-/// Every failure a `BackendClient` call throws. `text` is the sentence the user reads; `detail` is the backend's
-/// message, for logs and an expandable "details" only.
+/// Every failure a `BackendClient` call throws.
 public struct ClientError: Error, Sendable, Hashable, LocalizedError {
     public var code: ErrorCode
     public var detail: String

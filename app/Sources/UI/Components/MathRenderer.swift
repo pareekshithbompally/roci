@@ -1,8 +1,7 @@
 import AppKit
 import SwiftMath
 
-/// LaTeX drawn to images with SwiftMath, natively and on this Mac (docs/adr/0024). Images are cached by formula, size,
-/// mode and appearance; nil when the formula doesn't parse (the caller shows its source).
+/// LaTeX drawn to images with SwiftMath, natively and on this Mac (docs/adr/0024).
 @MainActor
 enum MathRenderer {
     private static let cache = NSCache<NSString, NSImage>()

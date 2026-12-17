@@ -1,6 +1,4 @@
-//! The one reader of a chat message's stored parts (the AI SDK shape kept whole, docs/adr/0015) into what the app shows.
-//! A reply streaming, a reply just saved and a reply reloaded all go through it, so the app sees one shape for all
-//! three.
+//! The one reader of a chat message's stored parts into what the app shows.
 
 use std::collections::HashSet;
 
@@ -17,8 +15,7 @@ use crate::ApiError;
 use crate::excerpt::{SOURCE_CHARS, make_excerpt};
 use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pretty_output, read_activity};
 
-/// What a tool call stopped before it finished is saved with (`output-error`): the model reads it on the next turn, and
-/// the app shows the call as stopped instead of still running.
+/// What a tool call stopped before it finished is saved with: the model reads it on the next turn.
 pub(crate) const STOPPED_TOOL_TEXT: &str = "Stopped before it finished.";
 
 /// A message as the chat shows it.
@@ -641,8 +638,7 @@ mod tests {
         assert_eq!(message.sources, vec![source]);
     }
 
-    /// Every stored shape the chat reads: steps' boundaries skipped, a tool call in each of its states (legacy ones
-    /// included), and an old failed reply whose only text is its failure.
+    /// Every stored shape the chat reads: steps' boundaries skipped, a tool call in each of its states.
     #[test]
     fn stored_parts_read_as_the_chat_shows_them() {
         let parts = [

@@ -1,5 +1,4 @@
-//! The one price rule: free when a model runs on this Mac or a server you run, else the price you set, else models.dev's;
-//! unknown otherwise (never free). Every cost the app shows or saves comes from here.
+//! The one price rule: free when a model runs on this Mac or a server you run, else the price you set.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +7,7 @@ use super::registry::ModelProvider;
 use super::registry::records::{ModelSource, read_model_source};
 use super::registry::spine::strip_cloud_suffix;
 
-/// A model's price in USD: per million tokens (cached input at the cache rates when stated, else the input rate), and
-/// per minute of audio for speech billed by the minute.
+/// A model's price in USD: per million tokens, and per minute of audio for speech billed by the minute.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ModelPrice {
@@ -30,8 +28,7 @@ const FREE: ModelPrice = ModelPrice {
     cache_write_per_1m: None,
 };
 
-/// A models.dev entry's `cost` (USD per 1M tokens), plus `per_minute` (USD per minute of audio), which only the app's
-/// seed for speech providers states.
+/// A models.dev entry's `cost`, plus `per_minute`, which only the app's seed for speech providers states.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct CatalogCost {
@@ -57,8 +54,7 @@ pub fn runs_locally(provider: &str, model_id: &str) -> bool {
     read_model_source(provider) != ModelSource::Cloud && strip_cloud_suffix(model_id) == model_id
 }
 
-/// A model's price: free when it runs locally, else `user_price` (the price the user set on its saved provider), else
-/// `catalog_price()` (models.dev's: `find_model_price` passes the loaded catalog's); None when unknown.
+/// A model's price: free when it runs locally, else `user_price`, else `catalog_price()`; None when unknown.
 pub fn get_model_price(
     provider: &str,
     model_id: &str,
@@ -71,8 +67,7 @@ pub fn get_model_price(
     user_price.or_else(catalog_price)
 }
 
-/// A model's price from the loaded models.dev `catalog` and the price the user set on its saved provider (`providers`,
-/// on or off); None when unknown.
+/// A model's price from the loaded models.dev `catalog` and the price the user set on its saved provider.
 pub fn find_model_price(
     catalog: &Catalog,
     providers: &[ModelProvider],
@@ -90,8 +85,7 @@ pub fn find_model_price(
     })
 }
 
-/// The user's price with models.dev's cache rates, which the user doesn't set: cached tokens keep their own (lower)
-/// rate rather than being charged as plain input.
+/// The user's price with models.dev's cache rates.
 pub fn keep_cache_rates(price: ModelPrice, catalog: Option<ModelPrice>) -> ModelPrice {
     ModelPrice {
         cache_read_per_1m: price.cache_read_per_1m.or(catalog.and_then(|c| c.cache_read_per_1m)),
@@ -100,8 +94,7 @@ pub fn keep_cache_rates(price: ModelPrice, catalog: Option<ModelPrice>) -> Model
     }
 }
 
-/// A model's price from its catalog entry's cost: per 1M tokens when both token rates are stated, per minute of audio
-/// when that is; None when neither is.
+/// A model's price from its catalog entry's cost.
 pub fn read_catalog_price(cost: &CatalogCost) -> Option<ModelPrice> {
     // a stated 0 is a price (a free model), not a missing one
     let tokens = cost.input.zip(cost.output);
@@ -183,8 +176,7 @@ mod tests {
         }
     }
 
-    // T1: a model is priced from the wrong source: a local model costs money, the user's price loses to models.dev
-    // (or drops models.dev's cache rate, charging cached tokens as input), or a model nobody prices counts as free.
+    // T1: a model is priced from the wrong source.
     #[test]
     fn a_price_comes_from_this_device_then_yours_then_models_dev() {
         let providers = [
@@ -225,8 +217,7 @@ mod tests {
         }
     }
 
-    // T2: a call's cost is wrong: cached input at the full rate, tokens and audio minutes not added together, or a
-    // call billed by what has no price shown as free.
+    // T2: a call's cost is wrong.
     #[test]
     fn a_calls_cost_adds_tokens_cache_and_minutes_or_stays_unknown() {
         let usage = TokenUsage {

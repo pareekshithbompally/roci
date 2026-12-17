@@ -9,8 +9,7 @@ const RUST_LOG_VAR: &str = "RUST_LOG";
 /// The variable that lowers the native engines' threshold (core's `models::native_log`).
 const LLAMA_LOG_VAR: &str = "LLAMA_LOG";
 
-/// Sends logs to `<logs>/<file_name>`, appending. `RUST_LOG` sets the filter (default `warn`); `LLAMA_LOG` lets the
-/// native engines' messages through at its level. Call once per process, before `Backend::start`.
+/// Sends logs to `<logs>/<file_name>`, appending.
 pub fn start_logging(logs: &Path, file_name: &str) -> Result<(), ApiError> {
     let io_error = |e: std::io::Error| ApiError::new("io", e.to_string());
     std::fs::create_dir_all(logs).map_err(io_error)?;

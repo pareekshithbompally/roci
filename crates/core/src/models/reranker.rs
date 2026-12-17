@@ -1,5 +1,4 @@
-//! Search's reranker (Settings › Default Models › Refine results): the local reranking model (Qwen3 Reranker,
-//! `catalog::find_search_reranker`) on the in-process engine, in a GPU turn at the caller's priority.
+//! Search's reranker: the local reranking model on the in-process engine, in a GPU turn at the caller's priority.
 
 use std::sync::Arc;
 

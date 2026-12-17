@@ -1,8 +1,7 @@
 import Client
 
 extension BackendClient {
-    /// The speech model a dictation or recording starting now runs on (Default Models › Transcription), as its badge
-    /// credits it; nil when none is chosen.
+    /// The speech model a dictation or recording starting now runs on, as its badge credits it.
     func chosenSpeechModel() async -> ModelCredit? {
         guard let chosen = try? await getDefaultModels().transcription,
             let option = try? await listSpeechModels().first(where: {

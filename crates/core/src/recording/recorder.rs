@@ -96,8 +96,7 @@ pub(super) struct Recorder {
 }
 
 impl Recorder {
-    /// Starts capturing `sources` into tracks beside `output`, which `stop` writes. Level frames and sources dropping or
-    /// returning go out on `events`; live chunks (frames when `live_streaming`) on `live`.
+    /// Starts capturing `sources` into tracks beside `output`, which `stop` writes.
     pub(super) fn start(
         meeting_id: &str,
         sources: Sources,
@@ -192,8 +191,7 @@ impl Recorder {
         mix_recording(&directory, &stats, &output)
     }
 
-    /// Finishes the tracks and leaves them for the next launch to mix down, for a quit mid-recording (iOS has no quit
-    /// to catch; a recording cut off there is mixed by `recover_recordings` at the next launch).
+    /// Finishes the tracks and leaves them for the next launch to mix down, for a quit mid-recording.
     #[cfg(target_os = "macos")]
     pub(super) fn abandon(self) {
         let directory = self.directory.clone();

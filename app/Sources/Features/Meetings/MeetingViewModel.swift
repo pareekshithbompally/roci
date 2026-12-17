@@ -161,8 +161,7 @@ public final class MeetingViewModel {
         }
     }
 
-    /// Reads what the page shows: for the shell before it shows, and again as it does. The to-dos first, as they sit inside
-    /// the summary; the meeting's phase before the recorder, so the page never shows neither.
+    /// Reads what the page shows: for the shell before it shows, and again as it does.
     public func prepare() async {
         await todos.load()
         await reload()

@@ -1,5 +1,4 @@
-//! iPhone and iPad: the app's one AVAudioSession. Recording and read aloud both go through it, and recording takes precedence.
-//! Its events (interruptions, route changes, a media-services reset) arrive as native notifications, never polled.
+//! iPhone and iPad: the app's one AVAudioSession.
 
 use std::ptr::NonNull;
 use std::sync::OnceLock;

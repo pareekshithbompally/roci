@@ -104,8 +104,7 @@ impl SpeechModelOption {
     }
 }
 
-/// A model that did some work (a dictation's, later a meeting's), as the screens credit it: its provider and model,
-/// their names, and what its logo tile is drawn from.
+/// A model that did some work, as the screens credit it: its provider and model, their names.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ModelCredit {
@@ -118,8 +117,7 @@ pub struct ModelCredit {
     pub maker: Option<String>,
 }
 
-/// The credit for a stored `provider::model` key, named as the picker names it; a model no longer offered keeps its
-/// ids and its provider's name. None when `key` names no model.
+/// The credit for a stored `provider::model` key, named as the picker names it.
 pub fn credit_speech_model(key: &str, options: &[SpeechModelOption]) -> Option<ModelCredit> {
     let selection = SpeechSelection::from_key(key)?;
     let offered = options
@@ -360,8 +358,7 @@ fn is_hex_enabled(settings: &SettingValues) -> bool {
     HAS_HEX && is_integration_on(settings, IntegrationKind::Hex)
 }
 
-/// The chosen speech model, when it can run: chosen, and its integration on (for recordings, live chunks and streams
-/// alike). `SetupRequired` says what to do otherwise.
+/// The chosen speech model, when it can run: chosen, and its integration on.
 pub fn require_speech_selection(settings: &SettingValues) -> Result<SpeechSelection> {
     let selection = read_speech_selection(settings)
         .ok_or_else(|| Error::setup_required(CHOOSE_TRANSCRIPTION, CHOOSE_SPEECH_MODEL))?;

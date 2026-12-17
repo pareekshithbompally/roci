@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// An SF Symbol in the glyph box: at its own type size, so ✕ and ‹ keep their drawn size beside a circled symbol, and
-/// scaled down only when it would outgrow the box (a trash can, a speaker).
+/// An SF Symbol in the glyph box: at its own type size.
 public struct BoxedSymbol: View {
     private let systemImage: String
 

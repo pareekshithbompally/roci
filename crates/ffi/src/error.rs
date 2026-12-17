@@ -1,12 +1,10 @@
-//! The errors that cross: the API's one error out to Swift, and the ones Swift's implementations of the Apple traits
-//! throw back in.
+//! The errors that cross: the API's one error out to Swift.
 
 use uniffi::UnexpectedUniFFICallbackError;
 
 use crate::types::{IntegrationKind, ModelChoiceJob};
 
-/// Every failure at the API boundary (`api::ApiError`): a stable snake_case `code` the app keys its sentences on,
-/// a `message` for logs, and what the user can do about it when there is something (`recovery`).
+/// Every failure at the API boundary: a stable snake_case `code` the app keys its sentences on, a `message` for logs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum ApiError {
     #[error("{code}: {message}")]

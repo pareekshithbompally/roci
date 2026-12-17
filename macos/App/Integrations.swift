@@ -1,8 +1,7 @@
 import Client
 import Foundation
 
-/// Runs the system integrations on the backend's events (ADR 0011): Spotlight and Reminders (Rust keeps
-/// Apple Notes itself). Each checks its own switch, so turning one off in Settings stops it at the next event.
+/// Runs the system integrations on the backend's events: Spotlight and Reminders.
 @MainActor
 final class Integrations {
     let spotlight: SpotlightIndexer

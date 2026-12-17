@@ -2,8 +2,7 @@ import Client
 import UI
 
 extension ModelBadge {
-    /// The badge for a model Rust credits: its maker's or provider's tile (`BrandLogo`), its readable name, and its
-    /// provider's name on hover.
+    /// The badge for a model Rust credits: its maker's or provider's tile, its readable name.
     public init(_ credit: ModelCredit) {
         let logo =
             credit.logo == nil && credit.maker == nil

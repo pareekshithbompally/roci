@@ -1,5 +1,4 @@
-/// One step of a streamed reply, in order. `finished`, `stopped` and `failed` are sent once the reply is saved, carrying
-/// the reply as the chat reloads it, a finished one with its follow-ups; nothing comes after.
+/// One step of a streamed reply, in order.
 public enum ChatEvent: Sendable, Hashable {
     case textDelta(String)
     case reasoningDelta(String)

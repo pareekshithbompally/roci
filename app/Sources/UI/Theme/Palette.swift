@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's colours: the old app's tokens (tokens.css, in git history), primitives then roles, each role with
-/// its light and dark value. Views use the role names, never a literal colour.
+/// The app's colours: the old app's tokens, primitives then roles, each role with its light and dark value.
 public enum Palette {
     // MARK: Grounds
 
@@ -12,8 +11,7 @@ public enum Palette {
     public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
     public static let raised = Color(nsColor: appKitRaised)
-    /// The composer (`floatingSurface`): solid, so nothing behind them (the landing glow, the
-    /// conversation) shows through; set off the page by its ring and shadow.
+    /// The composer: solid, so nothing behind them shows through; set off the page by its ring and shadow.
     public static let bar = role(light: Grey.g50, dark: Grey.g1000)
     /// Chips, key caps and bubbles on a raised ground.
     public static let layer2 = role(light: Grey.g200, dark: Grey.g900)

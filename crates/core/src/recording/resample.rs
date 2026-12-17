@@ -66,8 +66,7 @@ impl StreamingResampler {
     }
 }
 
-/// Resamples one full mono chunk; a full mono chunk always fits its slice and fixed-rate resampling succeeds, so an
-/// error here is a bug.
+/// Resamples one full mono chunk; a full mono chunk always fits its slice and fixed-rate resampling succeeds.
 fn resample_chunk(resampler: &mut Fft<f32>, samples: &[f32]) -> Result<Vec<f32>, String> {
     let input = InterleavedSlice::new(samples, 1, samples.len()).map_err(|error| error.to_string())?;
     Ok(resampler

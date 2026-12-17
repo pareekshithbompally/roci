@@ -100,7 +100,6 @@ struct AnalyticsSettingsView: View {
     }
 
     /// The named parts' names, then Other.
-    /// The named parts' keys in the chart's order, then Other's.
     private var partKeys: [String] { model.namedParts.map(\.key) + [UsageBars.other] }
 
     /// Each key's name, for the legend and VoiceOver.

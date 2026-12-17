@@ -12,8 +12,7 @@ public struct NotesEditor: View {
     @State private var text: String
     @State private var isFocused = false
 
-    /// `document`: whose notes (one editor's undo carries across them); `text`: the notes as the model has them, taken
-    /// when they change elsewhere; `onEdit`: every edit, as typed.
+    /// `document`: whose notes; `text`: the notes as the model has them; `onEdit`: every edit, as typed.
     public init(document: String, text: String, placeholder: String, onEdit: @escaping (String) -> Void) {
         self.document = document
         incoming = text

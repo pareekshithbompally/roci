@@ -1,6 +1,4 @@
-//! A chat's messages as the chat shows them: typed parts, tool calls in their states, and what a tool's result carries
-//! for the app only (citations, an image, a view, the meetings a find returned). The same shapes stream live and reload
-//! saved (`roci_api::chat_parts`).
+//! A chat's messages as the chat shows them: typed parts, tool calls in their states.
 
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::show as ai_show;

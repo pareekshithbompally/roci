@@ -1,7 +1,6 @@
 import Foundation
 
-/// The user's calendars (EventKit), for reminders, call detection and the chat. Throws `PlatformFailure`. The app calls
-/// `BackendClient.reportCalendarChanged()` when the store changes.
+/// The user's calendars (EventKit), for reminders, call detection and the chat.
 public protocol CalendarStore: AnyObject, Sendable {
     /// Whether the calendar may be used, asking the person while undecided.
     func requestAccess() async -> Bool

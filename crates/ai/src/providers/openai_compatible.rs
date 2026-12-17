@@ -1,6 +1,4 @@
-//! Any OpenAI-compatible server at its address (Ollama, LM Studio, vLLM, Jan, OpenRouter, a llama-server, any URL)
-//! through Rig's OpenAI chat wire with a base URL, asking every stream for its token usage; the model lists such servers
-//! give (OpenAI-style, Ollama's, LM Studio's); and finding the servers the user runs as ordinary providers.
+//! Any OpenAI-compatible server at its address, the model lists such servers give, and finding the ones the user runs.
 
 use std::time::Duration;
 
@@ -23,9 +21,7 @@ use super::{
 };
 use crate::Result;
 
-/// The chat wire every OpenAI-compatible server takes: Chat Completions under its base URL, streams asking for their
-/// usage chunk (the context gauge and usage need it), a JSON schema as `response_format` (servers decode to it), and a
-/// key sent only when there is one.
+/// The chat wire every OpenAI-compatible server takes.
 const OPENAI_COMPATIBLE: Dialect = {
     let mut quirks = Quirks::openai();
     quirks.auth = Auth::OptionalBearer;
@@ -39,8 +35,7 @@ const OPENAI_COMPATIBLE: Dialect = {
     .with_quirks(quirks)
 };
 
-/// OpenRouter, on Rig's own dialect (its upstream's finish reasons, a schema with tools), still asking each stream for
-/// its usage, which the context gauge reads.
+/// OpenRouter, on Rig's own dialect, still asking each stream for its usage, which the context gauge reads.
 const OPENROUTER_GATEWAY: Dialect = {
     let mut dialect = OPENROUTER;
     dialect.quirks.stream_include_usage = true;
@@ -51,8 +46,7 @@ const OPENROUTER_GATEWAY: Dialect = {
 const OPENROUTER_PROVIDER: &str = "openrouter";
 const LLAMACPP_APP: &str = "llamacpp";
 
-/// The chat wire a server takes: Rig's own dialect for the servers it knows (a llama.cpp server, OpenRouter), the
-/// generic one for every other.
+/// The chat wire a server takes: Rig's own dialect for the servers it knows, the generic one for every other.
 fn dialect_for(resolved: &ResolvedModel) -> &'static Dialect {
     let app = find_server_app(&resolved.provider, resolved.provider_config.server_app.as_deref());
     if app.is_some_and(|app| app.id == LLAMACPP_APP) {
@@ -69,8 +63,7 @@ pub(crate) fn config(resolved: &ResolvedModel) -> OpenAIConfig {
     OpenAIConfig::with_key(dialect_for(resolved), resolved.api_key.clone()).with_base_url(resolved.base_url.clone())
 }
 
-/// The resolved model on its server; with `options.llama_server` every request also carries llama-server's progress and
-/// thinking-budget fields.
+/// The resolved model on its server; `options.llama_server` adds its progress and thinking-budget fields.
 pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> ProviderModel {
     let model = config(resolved).connect(super::http()).chat(resolved.model_id.clone());
     let settings = options
@@ -152,8 +145,7 @@ fn is_truthy(value: &Value) -> bool {
     }
 }
 
-/// `{ data: [...] }`, a plain array, or `{ models: [...] }`; entries are ids or objects. OpenAI, Anthropic, Groq,
-/// Mistral, OpenRouter, vLLM, Jan and any unknown server list this way.
+/// `{ data: [...] }`, a plain array, or `{ models: [...] }`; entries are ids or objects.
 pub fn read_openai_listing(data: &Value) -> Vec<ListedModel> {
     let entries = match data {
         Value::Array(entries) => entries.as_slice(),
@@ -281,8 +273,7 @@ pub fn read_lm_studio_listing(data: &Value) -> Vec<ListedModel> {
         .collect()
 }
 
-/// LM Studio's own list (`GET /api/v0/models`): each model's type (llm, vlm, embeddings), tool use, context and load
-/// state.
+/// LM Studio's own list: each model's type, tool use, context and load state.
 pub async fn list_lm_studio_models(connection: &ListConnection) -> Result<Vec<ListedModel>> {
     let url = format!("{}{LM_STUDIO_MODELS_PATH}", root_of(&connection.base_url));
     Ok(read_lm_studio_listing(&get_json(&url, connection).await?))
@@ -385,8 +376,7 @@ async fn probe_target(target: ProbeTarget) -> LocalServer {
     }
 }
 
-/// Saved servers are probed at their own URL; `scan_this_device` adds known engines not yet saved, at their default
-/// port.
+/// Saved servers are probed at their own URL.
 fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<ProbeTarget> {
     // Only servers are probed: a cloud provider is never scanned.
     let mut targets: Vec<ProbeTarget> = saved
@@ -463,8 +453,7 @@ pub fn make_local_provider(server: &LocalServer, server_app: Option<&str>) -> Mo
     }
 }
 
-/// Keeps served models with the user's own choices (rename, overrides), refreshes what the server reports, adds new,
-/// drops the rest.
+/// Keeps served models with the user's own choices, refreshes what the server reports, adds new, drops the rest.
 pub fn sync_models(existing: &[SavedModel], listed: &[ListedModel]) -> Vec<SavedModel> {
     listed
         .iter()

@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// The settings a tool proposed to change, an MCP server among them: each old value beside the new, unticked to leave it
-/// out; for a server, exactly what runs and the keys it needs, typed here and never sent to a model.
+/// The settings a tool proposed to change, an MCP server among them.
 struct SettingsProposalCard: View {
     let proposal: Proposal
     let answer: ProposalAnswer?

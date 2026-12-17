@@ -1,8 +1,4 @@
-//! The search indexer, owning the index end to end: every knowledge source (a meeting, a chat, a document you gave the app)
-//! is split into pieces from the store when it's saved, searchable by words at once, then embedded on device, only pieces
-//! without a vector. Each source's index state says how far it got (pending, ready, failed and why; `Event::SourceIndexed`
-//! tells the apps of each change), so launch reads only what's left, never the whole index. The apps only ask: search, a
-//! document's pages, a recording's new stretch, a rebuild. No piece or vector crosses to them.
+//! The search indexer, owning the index end to end.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -80,8 +76,7 @@ enum Command {
     Rebuild(Scope, oneshot::Sender<Result<()>>),
 }
 
-/// What indexing and search need: the store, the embedding model, the reranker (Refine results), and (on the Mac) the
-/// document reader.
+/// What indexing and search need: the store, the embedding model, the reranker, and the document reader.
 struct Context {
     store: Store,
     embedder: Arc<dyn Embedder>,
@@ -105,10 +100,7 @@ impl std::fmt::Debug for Indexer {
 // ── Lifecycle ──
 
 impl Indexer {
-    /// Starts following meeting and chat saves and documents you gave the app (attached, or kept in the library), on a
-    /// tokio task; call it inside the runtime. `events` should be subscribed before the store opened, so the indexer sees
-    /// `Event::StoreOpened`: then the documents this indexer hasn't read are read, and (with search's model downloaded) the
-    /// pending sources get their missing vectors. Without a `reader`, PDFs are not indexed (each is failed, with why).
+    /// Starts following meeting and chat saves and documents you gave the app, on a tokio task.
     pub fn start_indexer(
         store: Store,
         events: broadcast::Receiver<Event>,
@@ -132,9 +124,7 @@ impl Indexer {
         let _ = self.commands.send(Command::EmbedderReady);
     }
 
-    /// Follows `events` on a tokio task and calls `notify_embedder_ready` each time a download of a model `is_embedder`
-    /// names finishes without an error. The task holds no indexer: it ends once every clone is dropped (at the next
-    /// download) or the events close.
+    /// Calls `notify_embedder_ready` when a model `is_embedder` names finishes downloading, until all clones drop.
     pub fn follow_downloads(&self, mut events: broadcast::Receiver<Event>, is_embedder: fn(&str) -> bool) {
         let commands = self.commands.downgrade();
         tokio::spawn(async move {
@@ -210,8 +200,7 @@ async fn follow_saves(
                     }
                     Ok(_) => None,
                     Err(RecvError::Lagged(missed)) => {
-                        // Saves among the missed events must not wait for their next save or the next launch: every
-                        // source not ready, or changed since it was indexed, is queued now.
+                        // Saves among the missed events must not wait for a relaunch: every stale source is queued.
                         tracing::warn!("the search indexer missed {missed} events; reconciling");
                         match context.store.read_blocking(list_stale_sources).await {
                             Ok(stale) => {
@@ -400,8 +389,7 @@ struct DocumentText {
     pictures: bool,
 }
 
-/// `hits` reordered by the reranker's scores, the best `limit`; search's own order when the reranker fails (a refined
-/// search is never a failed one).
+/// `hits` reordered by the reranker's scores, the best `limit`; search's own order when the reranker fails.
 async fn rerank_hits(reranker: Arc<dyn Reranker>, query: String, hits: Vec<FileHit>, limit: usize) -> Vec<FileHit> {
     let passages: Vec<String> = hits.iter().map(|h| h.chunk_text.clone()).collect();
     let scored = tokio::task::spawn_blocking(move || reranker.rerank(&query, &passages, Priority::Interactive)).await;
@@ -458,8 +446,7 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
     })
 }
 
-/// The pieces a source is saved as; `None` leaves its index as it is (gone, or a meeting still waiting for its transcript,
-/// whose live stretches stay until it's in); an error for a file with no text to search.
+/// The pieces a source is saved as; `None` leaves its index as it is; an error for a file with no text to search.
 fn split_source(source: Source) -> Result<Option<Vec<ChunkData>>> {
     Ok(match source {
         Source::Meeting(Some(text)) if !text.waiting => Some(split_meeting(&text)),
@@ -519,15 +506,13 @@ fn record_state(context: &Context, owner: ItemKind, id: &str, state: SourceState
     });
 }
 
-/// Keeps the failure as the source's state, with why (a meeting or chat tries again on its next save; a file only when the
-/// indexer changes, since the file won't) and returns it.
+/// Keeps the failure as the source's state, with why and returns it.
 fn mark_failed(context: &Context, owner: ItemKind, id: &str, error: Error) -> Result<()> {
     record_state(context, owner, id, SourceState::Failed, Some(&describe_failure(&error)));
     Err(error)
 }
 
-/// The pieces with vectors for the texts that had none (pictures excepted), `progress` told after each batch; `None`
-/// while the model isn't downloaded.
+/// The pieces with vectors for the texts that had none, `progress` told after each batch.
 fn add_new_vectors(
     embedder: &dyn Embedder,
     have: &BTreeSet<String>,
@@ -548,8 +533,7 @@ fn add_new_vectors(
     Ok(Some(pieces))
 }
 
-/// Vectors for `texts` in batches, each a GPU turn at `priority`, `progress` told how many are done after each; `None`
-/// while search's model isn't downloaded.
+/// Vectors for `texts` in batches, each a GPU turn at `priority`, `progress` told how many are done after each.
 fn embed_in_batches(
     embedder: &dyn Embedder,
     texts: &[String],
@@ -630,8 +614,7 @@ impl Indexer {
         }
     }
 
-    /// Meeting pieces matching `query`, by meaning and words, best first, in every meeting or only `within` these
-    /// (one meeting: a long one, or the one being recorded; several: the meetings of a date range).
+    /// Meeting pieces matching `query`, by meaning and words, best first, in every meeting or only `within` these.
     pub async fn search_meetings(
         &self,
         query: String,
@@ -656,8 +639,7 @@ impl Indexer {
             .await
     }
 
-    /// Documents' passages matching `query`, best first, each with its page: within the files at `paths` (a chat's
-    /// attachments), or the whole library. With Refine results on, the reranker reorders a wider pool first.
+    /// Documents' passages matching `query`, best first, each with its page.
     pub async fn search_documents(
         &self,
         query: String,
@@ -711,8 +693,7 @@ impl Indexer {
         .await?
     }
 
-    /// A recording's new stretch of transcript, added to its meeting's pieces as it's spoken (chat finds it mid-meeting);
-    /// returns the piece texts it added.
+    /// A recording's new stretch of transcript, added to its meeting's pieces as it's spoken.
     pub async fn index_stretch(&self, meeting_id: String, text: String) -> Result<Vec<String>> {
         let context = Arc::clone(&self.context);
         tokio::task::spawn_blocking(move || {
@@ -1099,8 +1080,7 @@ mod tests {
             })
             .await
             .unwrap();
-        // The save's own event, then more events than the channel holds, all before the indexer reads one: it lags
-        // and the save is among what it missed.
+        // The save's own event, then more events than the channel holds, so the indexer lags and misses the save.
         store.events().send_event(Event::MeetingUpdated {
             meeting_id: "lost".into(),
         });

@@ -20,8 +20,7 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
-    /// Real models: `ROCI_VOICE_DIRS` (voice model folders with their projector, comma-separated) each speak a sentence
-    /// in the in-process engine that the Parakeet model in `ROCI_STT_DIR` must transcribe back.
+    /// Real models: each voice in `ROCI_VOICE_DIRS` speaks a sentence the model in `ROCI_STT_DIR` transcribes back.
     #[test]
     #[ignore = "needs downloaded voice models and Parakeet"]
     fn each_voice_model_speaks_intelligibly() {

@@ -1,6 +1,4 @@
-//! llama-server: its chat model (Rig's llama.cpp dialect of the OpenAI wire, at the server's address), the request
-//! fields only it reads (progress, per-token timings, the thinking budget), what it reports about its models, their load
-//! and prompt-read progress, and its model list; recognised once by `build_info` on `GET /props`.
+//! llama-server: its chat model, the request fields only it reads, and what it reports about its models.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -22,8 +20,7 @@ use super::{
 };
 use crate::Result;
 
-/// The server's chat model at its address (Rig's llama.cpp dialect: a key only when the server was started with one);
-/// with `options.llama_server` every request also carries the server's progress and thinking-budget fields.
+/// The server's chat model at its address; `options.llama_server` adds its progress and thinking-budget fields.
 pub fn create_model(resolved: &ResolvedModel, options: &ModelOptions) -> ProviderModel {
     let model: Model<Chat> = OpenAIConfig::with_key(&LLAMACPP, resolved.api_key.clone())
         .with_base_url(resolved.base_url.clone())
@@ -56,8 +53,7 @@ pub fn get_thinking_budget(effort: ReasoningEffort) -> Option<i64> {
     }
 }
 
-/// llama-server's own request fields: its progress (`return_progress`, `timings_per_token`) and the chat's thinking
-/// budget (`thinking_budget_tokens`). Turning thinking off travels as Rig's reasoning `Off` (`make_chat_settings`).
+/// llama-server's own request fields: its progress and the chat's thinking budget.
 pub fn make_request_fields(effort: ReasoningEffort) -> Map<String, Value> {
     let mut fields = Map::new();
     fields.insert("return_progress".into(), json!(true));
@@ -85,8 +81,7 @@ pub async fn is_llama_server(base_url: &str) -> bool {
     is_server
 }
 
-/// How llama-server's own web UI (build b12359) tells a chat template thinks: a reasoning variable inside a template
-/// expression, a thinking conditional, or a thinking marker pair (None: the opening marker alone suffices).
+/// How llama-server's own web UI tells a chat template thinks.
 const THINKING_VARIABLES: &[&str] = &["enable_thinking", "reasoning_effort", "thinking_budget"];
 const THINKING_CONDITIONALS: &[&str] = &[
     r"(?i)\{%-?\s*if\s+\(?\s*\w*enable[\s_]+\w*(thinking|think|reasoning)",
@@ -129,8 +124,7 @@ pub struct TemplateCapabilities {
     pub reasoning: bool,
 }
 
-/// What a loaded model's chat template can do, from `GET /props?model=…&autoload=false`. `autoload=false` means this
-/// never loads a model; a model that isn't loaded answers 400 and gives None.
+/// What a loaded model's chat template can do, from `GET /props?model=…&autoload=false`.
 pub async fn fetch_template_capabilities(base_url: &str, model: &str) -> Result<Option<TemplateCapabilities>> {
     let url = reqwest::Url::parse_with_params(
         &format!("{}/props", root_of(base_url)),
@@ -165,8 +159,7 @@ fn find_load_stage(name: &str) -> Option<LoadStage> {
     }
 }
 
-/// The stage being loaded and the overall percent: the main weights fill all but one share per later part (draft,
-/// projector).
+/// The stage being loaded and the overall percent: the main weights fill all but one share per later part.
 fn read_load_progress(event: &Value) -> Option<ModelLoad> {
     let progress = &event["data"]["progress"];
     let current = progress["current"].as_str().unwrap_or_default();
@@ -238,8 +231,7 @@ impl Drop for ModelLoadFollower {
     }
 }
 
-/// Reports a model's load stage and rising percent (`GET /models/sse`), then `Loaded` once it's loaded or failed (the
-/// reply goes on either way), until the follow is stopped.
+/// Reports a model's load stage and rising percent, then `Loaded` once it's loaded or failed.
 pub fn follow_model_load(
     base_url: &str,
     model: &str,
@@ -326,8 +318,7 @@ async fn add_template_capabilities(base_url: &str, mut model: ListedModel) -> Li
     model
 }
 
-/// llama-server's list (`GET {base}/models`, router mode): OpenAI-style entries plus each model's running context and
-/// load state; a loaded model's chat template also says whether it takes tools and thinks.
+/// llama-server's list: OpenAI-style entries plus each model's running context and load state.
 pub async fn list_models(connection: &ListConnection) -> Result<Vec<ListedModel>> {
     let data = get_json(
         &format!("{}{OPENAI_MODELS_PATH}", trimmed(&connection.base_url)),

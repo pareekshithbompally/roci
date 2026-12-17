@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Where a macOS permission stands, at a row's end: "Allowed" with a check, an "Allow" button that asks, or an "Open
-/// Settings" button once macOS won't ask again (docs/design-system.md §5).
+/// Where a macOS permission stands, at a row's end.
 public struct PermissionAction: View {
     public enum State: Sendable, Equatable {
         /// Not known yet, or not offered on this Mac: nothing shows.

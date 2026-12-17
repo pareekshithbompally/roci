@@ -1,6 +1,4 @@
-//! One-way import of Hex's meetings as `hex-<id>` meetings: never writes to Hex, never deletes the app's copy. A
-//! meeting is imported once it has finished, with its transcript; Hex's own notes, when it wrote them, become the
-//! summary on a catch-up (a backlog isn't re-summarized), otherwise the meeting goes to the summary pipeline.
+//! One-way import of Hex's meetings as `hex-<id>` meetings: never writes to Hex, never deletes the app's copy.
 
 use super::meetings::{HexEntry, HexMeeting, HexMeetingDetail};
 use crate::Result;
@@ -81,8 +79,7 @@ fn make_segment(entry: &HexEntry) -> TranscriptSegment {
     }
 }
 
-/// Imports a finished Hex meeting with its transcript in one write; false when there is nothing to import yet or the
-/// app already has it.
+/// Imports a finished Hex meeting with its transcript in one write.
 pub async fn import_hex_meeting(store: &Store, detail: &HexMeetingDetail) -> Result<bool> {
     match make_hex_import(detail)? {
         Some(input) => meetings::create_meeting(store, input).await,
@@ -152,8 +149,7 @@ mod tests {
         }
     }
 
-    // T1: a finished Hex meeting is imported once as `hex-<id>` with its transcript labelled You / Others and Hex's
-    // notes title; one still in progress isn't; Hex's notes become the summary when it wrote them.
+    // T1: a finished Hex meeting is imported once as `hex-<id>`; one still in progress isn't.
     #[tokio::test]
     async fn a_finished_hex_meeting_is_imported_once_with_its_notes() {
         let store = open_test_store();

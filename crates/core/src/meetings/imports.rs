@@ -1,5 +1,4 @@
-//! The import queue (Settings › General › Imports): imported meetings run their pipeline at most `jobProcessing`'s
-//! imports at once; the rest wait their turn in the order they came. The limit follows the setting as it changes.
+//! The import queue: imported meetings run their pipeline at most `jobProcessing`'s imports at once.
 
 use std::collections::VecDeque;
 use std::sync::Arc;

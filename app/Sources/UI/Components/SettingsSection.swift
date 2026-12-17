@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A group of settings rows on one card, hairlines between rows, with an optional heading, footnote and the failure of
-/// its last action, shown under the card (docs/design-system.md §5).
+/// A group of settings rows on one card, hairlines between rows.
 public struct SettingsSection<Content: View>: View {
     private let title: String?
     private let footer: String?

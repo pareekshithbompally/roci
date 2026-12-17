@@ -6,8 +6,7 @@ import UI
 struct TodoList: View {
     @Bindable var model: TodosViewModel
 
-    /// The columns after due: the owner on a meeting's own list (the reminder is in the ⓘ, so the words keep the page
-    /// column's room); the meeting and the reminder on the To-dos screen.
+    /// The columns after due: the owner on a meeting's own list; the meeting and the reminder on the To-dos screen.
     static func columns(showsOwner: Bool) -> ListColumns {
         let facts: [ListColumns.Column] =
             showsOwner

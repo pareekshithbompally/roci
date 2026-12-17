@@ -1,6 +1,4 @@
-//! suggest_todo: add a to-do, change one (done, reopen, text, due date, reminder, owner) or delete one. In chat the user
-//! confirms it on a card before it is saved; a coding agent, which asked the user already, has it saved at once. Either way
-//! it is written by the one commit path the card uses ([`commit_todo_change`]).
+//! suggest_todo: add a to-do, change one (done, reopen, text, due date, reminder, owner) or delete one.
 
 use futures::future::BoxFuture;
 use roci_core::meetings::records::find_meeting;
@@ -99,8 +97,7 @@ pub fn check_reminder(reminder_at: &str) -> Option<ToolResult> {
     )))
 }
 
-/// Writes one approved change: a new to-do (and its reminder), its fields over the stored one (marking it done or open
-/// again the way a tap does, and a new reminder), or its delete.
+/// Writes one approved change: a new to-do, its fields over the stored one, or its delete.
 pub async fn commit_todo_change(
     store: &Store,
     change: &TodoChange,

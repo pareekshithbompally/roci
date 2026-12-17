@@ -1,6 +1,4 @@
-//! Watches the Hex app's meeting-finished SSE stream and reports `Event::HexMeetingFinished` and
-//! `Event::HexWatchChanged`. Between subscriptions it waits for Hex's folder to change (Hex writes `local-api.json` on
-//! launch, removes it on quit, and saves Labs to `settings.json`; FSEvents on macOS), not a timer.
+//! Watches the Hex app's meeting-finished stream; between subscriptions it waits for Hex's folder to change.
 
 use std::path::PathBuf;
 
@@ -31,7 +29,6 @@ pub struct HexWatch {
 
 impl HexWatch {
     /// Starts or stops the meeting-finished watcher (the integration switch); `hex_data_dir` holds Hex's `hex/` folder.
-    /// Starting needs the tokio runtime.
     pub fn set_hex_watch(&self, on: bool, hex_data_dir: PathBuf, events: Events) -> Result<()> {
         let mut task = self.task.lock();
         if let Some(running) = task.take() {

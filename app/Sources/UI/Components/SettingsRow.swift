@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// One setting: its title and an optional detail on the left, its control on the right, at least 44 high
-/// (docs/design-system.md §5).
+/// One setting: its title and an optional detail on the left, its control on the right, at least 44 high.
 public struct SettingsRow<Accessory: View>: View {
     private let title: String
     private let detail: String?
@@ -26,8 +25,7 @@ public struct SettingsRow<Accessory: View>: View {
                 }
             }
             Spacer(minLength: Spacing.large)
-            // Redaction greys text but not controls: a loading row hides its control's value behind a bar of its size,
-            // so no switch or menu shows a default that then flips (docs/design-system.md §6).
+            // Redaction greys text but not controls: a loading row hides its control's value behind a bar of its size.
             if redaction.contains(.placeholder) {
                 accessory.hidden().overlay { Capsule().fill(Palette.pressed) }
             } else {

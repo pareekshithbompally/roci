@@ -1,7 +1,4 @@
-//! read: one meeting (chosen parts: summary, notes, to-dos with their ids, transcript), one earlier chat (its latest
-//! messages when long), one document (its pages, the first ones when long) or one entity (its open to-dos, what the user
-//! approved about it, its relations, the meetings that discussed it), by the id `find` returned; read from the database
-//! as it is now, and a meeting being recorded reads its transcript so far.
+//! read: one meeting, one earlier chat, one document or one entity, by the id `find` returned.
 
 use crate::prompts::meetings::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;

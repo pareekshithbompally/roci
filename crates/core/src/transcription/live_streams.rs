@@ -1,5 +1,4 @@
-//! A streaming meeting: one stream per side (you and the call), audio fed in order; each stretch of text the model
-//! settles becomes a line, and the words it is still revising are reported until they settle.
+//! A streaming meeting: one stream per side, audio fed in order.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -55,8 +54,7 @@ struct SourceStream {
 }
 
 impl SourceStream {
-    /// The text settled since last time becomes a line spanning the audio it came from (a final text may come back
-    /// trimmed, so the two are compared without leading space).
+    /// The text settled since last time becomes a line spanning the audio it came from.
     fn settle(&mut self, sink: &dyn StreamSink, committed: String) {
         let had = self.committed.trim_start();
         let now = committed.trim_start();

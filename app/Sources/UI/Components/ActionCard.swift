@@ -21,9 +21,7 @@ public enum ActionCardPlace: Hashable, Sendable {
     case composer(waiting: Int)
 }
 
-/// One thing the app did or asks to do, in the conversation: its app's glyph, what it is, one line of facts with how it
-/// went, Undo and Open on that line, and under it any rows and its choices. Every such card is this one: in a reply, or
-/// floating over the composer while it asks.
+/// One thing the app did or asks to do, in the conversation.
 public struct ActionCard<Rows: View, Choices: View>: View {
     private let title: String
     private let glyph: Glyph

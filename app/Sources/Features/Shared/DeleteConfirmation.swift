@@ -1,8 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// Asks before deleting `item`, the one way every screen asks: `title` heads it, `message` says what goes, and Delete
-    /// runs `delete`; Cancel or Esc leaves it. Showing it is setting `item`.
+    /// Asks before deleting `item`, the one way every screen asks: `title` heads it, `message` says what goes.
     func deleteConfirmation<Item>(
         _ item: Binding<Item?>, title: @escaping (Item) -> String, message: @escaping (Item) -> String,
         delete: @escaping (Item) -> Void

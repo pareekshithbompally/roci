@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A settings pane's header, as macOS System Settings leads a pane: its art, its name and a line on what it covers, on a
-/// card above its rows; About adds a caption (the version) and a footer (a link, the copyright)
-/// (docs/design-system.md §5).
+/// A settings pane's header, as macOS System Settings leads a pane.
 public struct PaneHeader: View {
     /// A link under the header.
     public struct HeaderLink: Sendable {

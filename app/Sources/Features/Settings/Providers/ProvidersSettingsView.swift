@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Providers: this device, the cloud services, remote Ollama, and the OpenAI-compatible servers, each
-/// opening to its page.
+/// Settings › Providers: this device, the cloud services, remote Ollama.
 struct ProvidersSettingsView: View {
     @Bindable var model: ProvidersViewModel
     let onDevice: OnDeviceViewModel

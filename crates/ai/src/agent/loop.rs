@@ -1,11 +1,4 @@
-//! The agent loop: one chat reply as a rig-agent run (docs/adr/0013). The model picks the tools and when to answer; one
-//! hook applies our rules before every model call — context_fit trims the history to the window, step_guard turns tools off
-//! at the call limit or on a repeated call, and deferred tools stay hidden until `tool_search` reveals them (docs/adr/0014).
-//! The run streams as [`AgentEvent`]s.
-//!
-//! A chat's stored messages become the model's input here too: replies whole with their tool calls, each attached file as
-//! the model can take it, and calls to tools this run doesn't have (turned off since) left out, as providers refuse a
-//! history naming tools they weren't given.
+//! The agent loop: one chat reply as a rig-agent run (docs/adr/0013), one hook applying our rules to every model call.
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -71,8 +64,7 @@ pub fn format_sent_at(ms: i64) -> String {
 const UNTITLED_ATTACHMENT: &str = "Attachment";
 /// The most of one text file a model is sent (about 25k tokens); the rest is said to be cut.
 const MAX_TEXT_ATTACHMENT_CHARS: usize = 100_000;
-/// The app's own note on an attached file part (`providerMetadata` under this key, never sent): how it is sent. The key
-/// is the one saved messages already carry, so it keeps the stored name (docs/adr/0015).
+/// The app's own note on an attached file part (`providerMetadata` under this key, never sent): how it is sent.
 pub const ATTACHMENT_SEND_KEY: &str = "roci";
 /// The folder kept files live in, relative to app data.
 const ASSETS_PREFIX: &str = "assets/";
@@ -81,8 +73,7 @@ const LOOKUP_TOOLS: [&str; 2] = ["find", "read"];
 /// A reply's speed is given only when the model streamed at least this long: a shorter window gives a meaningless rate.
 const MIN_TIMED_STREAMING: Duration = Duration::from_millis(500);
 
-/// One stored chat message: its role (`user`, or `model` for a reply), the provider a reply came from, and the AI SDK
-/// parts and metadata kept whole in its `data` (docs/adr/0015).
+/// One stored chat message: its role, the provider a reply came from.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChatMessage {
     pub role: String,
@@ -223,7 +214,6 @@ fn percent_decode(text: &str) -> Option<String> {
 }
 
 /// A document's text as the model is sent it: cut at the most a model reads of one file.
-/// Lengths are UTF-16 units, as the old app's `String.length` and `slice` counted them.
 fn attached_text(name: &str, contents: &str) -> Value {
     let total = contents.encode_utf16().count();
     let mut sent = 0;
@@ -237,9 +227,7 @@ fn attached_text(name: &str, contents: &str) -> Value {
     text_part(make_attached_file_text(name, &shown, Some(total)))
 }
 
-/// An attached file kept in `assets/` as the model takes it: a document set to Search (the default, when the model can look
-/// things up) as a line naming it and its document id; a PDF sent whole as its text; any other with its bytes read in as a
-/// `data:` URL. One whose file is gone is a line saying so.
+/// An attached file kept in `assets/` as the model takes it.
 async fn read_file_data(part: Value, can_look_up: bool, files: &HistoryFiles) -> Value {
     let url = str_field(&part, "url").to_owned();
     if !url.starts_with(ASSETS_PREFIX) {
@@ -286,8 +274,7 @@ async fn read_file_data(part: Value, can_look_up: bool, files: &HistoryFiles) ->
     }
 }
 
-/// An attached file as this model can take it: a text file as its contents, a file it reads (its `input` has what the file
-/// needs) as itself, any other as a line naming it. The chat keeps the file; only what the model is sent changes.
+/// An attached file as this model can take it.
 fn readable_file(part: Value, input: &[Modality]) -> Value {
     let name = file_name(&part);
     let needs = attachment_input(str_field(&part, "mediaType"), str_field(&part, "filename"));
@@ -382,7 +369,6 @@ fn tool_output(part: &Value) -> Option<(String, bool)> {
 }
 
 /// A reply as the model sent it, step by step: each step's thinking, text and tool calls, then those calls' results.
-/// Provider-run tools (web search) aren't replayed.
 fn convert_reply(parts: &[Value]) -> Vec<Message> {
     let mut messages = Vec::new();
     let mut content: Vec<AssistantContent> = Vec::new();
@@ -435,8 +421,7 @@ fn convert_reply(parts: &[Value]) -> Vec<Message> {
     messages
 }
 
-/// The deferred tools this chat's earlier `tool_search` calls found (each result keeps their names): they stay loaded
-/// for the rest of the chat, so the model neither searches for them again nor calls one it isn't sent.
+/// The deferred tools this chat's earlier `tool_search` calls found: they stay loaded for the rest of the chat.
 fn list_revealed_tools(messages: &[ChatMessage]) -> Vec<String> {
     messages
         .iter()
@@ -471,7 +456,6 @@ fn prune_gone_tools(messages: Vec<Message>, tool_names: &BTreeSet<String>) -> Ve
 }
 
 /// The chat for its model: replies whole with their tool calls, each attached file as the model's `input` can take it.
-/// Calls to tools this run doesn't have (turned off since) are pruned; a stopped reply's unfinished tool calls are left out.
 pub async fn to_model_messages(
     messages: &[ChatMessage],
     tool_names: &BTreeSet<String>,
@@ -529,8 +513,7 @@ pub struct ChatRequest {
     pub provider_tools: Vec<ProviderToolDefinition>,
     /// Provider settings for the call (reasoning effort and the like).
     pub additional_params: Option<Value>,
-    /// What every model call of the run carries beyond its own (`ProviderModel.settings` merged with
-    /// `make_chat_settings`): Rig has no model-level hook, so the run's hook applies them to each request.
+    /// What every model call of the run carries beyond its own: Rig has no model-level hook.
     pub settings: CallSettings,
 }
 
@@ -580,8 +563,7 @@ struct RunState {
     kept_from: Option<usize>,
 }
 
-/// Our rules as one hook (docs/adr/0013): context_fit and step_guard before each model call, the deferred tools narrowed
-/// (docs/adr/0014), and each tool call's whole result kept for the stream.
+/// Our rules as one hook: context_fit and step_guard before each model call, the deferred tools narrowed.
 pub struct ChatRules {
     room: Option<usize>,
     /// The tools sent every turn, when some are deferred (then `tool_search` is among them).
@@ -620,8 +602,7 @@ impl ChatRules {
         Ok((!patch.is_empty()).then_some(patch))
     }
 
-    /// The guard's tools-off patch as this request can take it: a request whose settings carry their own `toolConfig`
-    /// (Gemini with web search) can't also set a tool choice, so tools go off inside that config instead.
+    /// The guard's tools-off patch; a request with its own `toolConfig` can't also set a tool choice: it goes inside.
     fn make_tools_off(&self, mut guard: RequestPatch) -> RequestPatch {
         let Some(Value::Object(config)) = self.settings.params.get(TOOL_CONFIG_PARAM) else {
             return guard;
@@ -638,8 +619,7 @@ impl AgentHook for ChatRules {
     async fn on_completion_call(&self, _ctx: &HookContext, event: CompletionCallEvent<'_>) -> CompletionCallAction {
         match self.build_patch(event.history, event.prompt, event.turn) {
             Ok(patch) => {
-                // The provider's body fields (its own tools among them) go in the turn's patch: Rig lets the tools
-                // change only here, not at dispatch.
+                // The provider's body fields go in the turn's patch: Rig lets the tools change only here.
                 let patch = match (patch, self.settings.params.is_empty()) {
                     (patch, true) => patch,
                     (patch, false) => {
@@ -672,8 +652,7 @@ impl AgentHook for ChatRules {
                 let mut request = self.settings.apply_options(original.clone());
                 // The same for every chat, so a new one reuses them; providers that cache without markers ignore it.
                 request.cache_points = vec![CachePoint::System];
-                // Only the final call gets a note here: nothing follows it in the reply, so no later call replays a
-                // history without it. Every other note travels inside a tool result.
+                // Only the final call gets a note here: nothing follows it in the reply.
                 if self.state.lock().final_turns.contains(&event.turn) {
                     request = append_final_answer(&request);
                 }
@@ -735,8 +714,7 @@ impl AgentHook for ChatRules {
         };
         state.results.insert(call_id, result);
         drop(state);
-        // The budget note joins the result the model reads (the app's copy stays as the tool gave it), so it stays in
-        // the history: a request's history is always a prefix of the next one's.
+        // The budget note joins the result the model reads.
         let (Some(note), Some(answer)) = (note, event.tool_result()) else {
             return OutcomeAction::Proceed;
         };
@@ -808,8 +786,7 @@ fn compute_context(usage: &rig_core::completion::Usage) -> Option<ContextTokens>
     })
 }
 
-/// Turns the run's stream into events: the answer cleaned of citation markers while web search is on, each tool call with
-/// its whole result, and the end.
+/// Turns the run's stream into events.
 struct EventMapper {
     web_search: bool,
     citations: CitationFilter,
@@ -828,8 +805,7 @@ struct EventMapper {
     held_space: String,
 }
 
-/// The time the model spent streaming: each model turn from its first streamed item to its last, summed, so the time
-/// tools run between turns is left out.
+/// The time the model spent streaming: each model turn from its first streamed item to its last, summed.
 #[derive(Default)]
 struct StreamClock {
     turn: Option<(Instant, Instant)>,
@@ -1149,8 +1125,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         builder = builder.additional_params(params);
     }
     let agent = builder.build();
-    // Every model call before the answer makes at least one call, run or refused; refused repeats don't spend the
-    // budget, so the turns allow one refusal per call before the final, tools-off answer.
+    // Every model call before the answer makes at least one call, so the turns allow one refusal per call.
     let max_turns = if has_tools { max_tool_calls * 2 + 1 } else { 1 };
     let run = agent.prompt(prompt).history(history).max_turns(max_turns).stream();
 
@@ -1383,9 +1358,7 @@ mod tests {
         assert!(carries_text(&requests[1], &make_budget_note(1, DEFAULT_MAX_TOOL_CALLS)));
     }
 
-    /// A thinking model's earlier blocks are bound to everything before them (Anthropic, "prefix checks"): within a
-    /// reply, each request's history is the one before it plus what came since, never edited; the budget note travels
-    /// inside the tool result, where it stays.
+    /// A thinking model's blocks are bound to what came before them, so a reply's history is only ever added to.
     #[tokio::test]
     async fn each_request_extends_the_one_before_it() {
         let step = |q: &str, id: &str| {

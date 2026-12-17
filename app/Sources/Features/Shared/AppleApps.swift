@@ -2,8 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// What the chat's cards about Apple's apps need from the shell: each app's own icon, a note opened, and the System
-/// Settings pane that allows it. Without a shell above (a preview) icons are symbols and nothing opens.
+/// What the chat's cards about Apple's apps need from the shell: each app's own icon, a note opened.
 public struct AppleApps: Sendable {
     /// The app's own name, which its notes' folder has too.
     var appName = ""

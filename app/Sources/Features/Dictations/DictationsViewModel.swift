@@ -3,9 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Dictations (P430–P436): every dictation kept, newest first under its day and paged as it scrolls; the toolbar's
-/// search asks the backend and shows its hits, matched words strong; one row open in place at a time. A notice about a
-/// dictation that couldn't be pasted opens it here (`reveal`).
+/// Dictations: every dictation kept, newest first under its day and paged as it scrolls.
 @Observable @MainActor
 public final class DictationsViewModel {
     /// Where its list was left.

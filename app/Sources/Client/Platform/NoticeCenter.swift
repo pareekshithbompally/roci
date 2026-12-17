@@ -1,7 +1,6 @@
 import Foundation
 
-/// Local notifications (UserNotifications). Answers go back through `BackendClient.answerNotification`. Throws
-/// `PlatformFailure`.
+/// Local notifications (UserNotifications).
 public protocol NoticeCenter: AnyObject, Sendable {
     func status() async throws -> NotificationStatus
     /// The status after asking; `error` when the system refused to ask.

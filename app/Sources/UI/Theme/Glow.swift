@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The landing glow's art direction (the old app's LandingGlow): a copper wash (the halo's body), an amber companion a
-/// little right, and a warm core behind the mark, each drifting on its own slow orbit.
+/// The landing glow's art direction: a copper wash, an amber companion a little right.
 public enum Glow {
     public struct Layer: Sendable {
         public let color: Color

@@ -1,5 +1,4 @@
-//! Groq through Rig's own client (Groq's dialect of the OpenAI wire); its web search is its own `browser_search` tool
-//! (`get_web_search_tools`).
+//! Groq through Rig's own client; its web search is its own `browser_search` tool.
 
 use rig_core::driver::Model;
 use rig_core::providers::openai::OpenAIConfig;

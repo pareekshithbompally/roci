@@ -2,8 +2,7 @@ import Client
 import Foundation
 import FoundationModels
 
-/// A JSON Schema (as the backend sends it) as FoundationModels' guided-generation schema: object, array, string,
-/// number, integer, boolean and string enums.
+/// A JSON Schema as FoundationModels' guided-generation schema.
 enum OutputSchema {
     static func generationSchema(from json: String) throws -> GenerationSchema {
         guard let root = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {

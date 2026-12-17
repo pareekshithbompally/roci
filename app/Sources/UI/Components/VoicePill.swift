@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// The composer while dictating (the old app's VoicePill): the words as they're spoken, and under them the Horizon line
-/// with ✕, the clock, Stop (the words go into the box) and Send (they're sent). Presentational: it shows the values it's
-/// given and calls back; it moves no layout. Bring it in and take it away with `VoicePill.transition(exit:reduceMotion:)`
-/// on `Motion.Voice.softIn` / `softOut`, so its line draws back into its centre as it leaves.
+/// The composer while dictating: the words as they're spoken.
 public struct VoicePill: View {
     /// Where the capture is. After it ends the pill holds a moment (`Motion.Voice.Hold`) in one of the last three.
     public enum Phase: Sendable, Equatable {
@@ -21,8 +18,7 @@ public struct VoicePill: View {
         case failed
     }
 
-    /// Which way the pill leaves: settling back down (into the box, a cancel, a message), or lifted toward the
-    /// conversation with the message its words became.
+    /// Which way the pill leaves: settling back down, or lifted toward the conversation with its message.
     public enum Exit: Sendable {
         case settle, lift
     }
@@ -74,14 +70,10 @@ public struct VoicePill: View {
     @State private var livePosition = ScrollPosition(edge: .bottom)
     @State private var following = true
     @State private var resuming: Task<Void, Never>?
-    /// The beat on screen as of the last change: in the render where `beat` changes it is still the old one, so the new
-    /// beat knows to wait for it to fade out first.
+    /// The beat on screen as of the last change, so a new beat knows to wait for the old one to fade out.
     @State private var lastBeat: Beat?
 
-    /// `levels`: each voice band's newest loudness, read by the line as it draws; `committed` / `tentative`: the live words, firm and still settling;
-    /// `liveLost`: the live words stopped and the recording will be transcribed instead; `elapsed`: seconds recorded;
-    /// `label`: what the pill is doing, for VoiceOver; `model`: the speech model transcribing it; `onSend`: nil while a
-    /// message can't go out.
+    /// `levels`: each voice band's newest loudness, read by the line as it draws.
     public init(
         phase: Phase, levels: HorizonLevels, committed: String, tentative: String, liveLost: Bool = false,
         elapsed: TimeInterval, label: String, model: ModelBadge? = nil, words: Words, onCancel: @escaping () -> Void,
@@ -101,8 +93,7 @@ public struct VoicePill: View {
         self.onSend = onSend
     }
 
-    /// The pill's entrance from just below its slot and its exit by `exit`; Reduce Motion: fades only. Its line draws
-    /// back into its centre as it leaves.
+    /// The pill's entrance from just below its slot and its exit by `exit`; Reduce Motion: fades only.
     public static func transition(exit: Exit, reduceMotion: Bool) -> some Transition {
         AsymmetricTransition(
             insertion: PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.pillCollapsed),
@@ -148,8 +139,7 @@ public struct VoicePill: View {
 
     // MARK: State
 
-    /// What sits at the line's end: the clock with Stop and Send while recording, "Transcribing…" while the words
-    /// aren't on screen yet, an ending's message while it holds, and nothing while the mic warms up.
+    /// What sits at the line's end.
     private enum Beat: Hashable {
         case controls, working, failed, empty
     }
@@ -226,8 +216,7 @@ public struct VoicePill: View {
         Text(text).font(Typography.figure).foregroundStyle(color)
     }
 
-    /// The live words above the line: at most `Motion.Voice.liveTextLines` lines, the newest at the bottom, the oldest
-    /// fading out at the top.
+    /// The live words above the line.
     @ViewBuilder private var liveText: some View {
         if hasWords || isListening {
             let content = VStack(alignment: .leading, spacing: Spacing.xSmall) {
@@ -257,8 +246,7 @@ public struct VoicePill: View {
 
     private var liveTextCap: CGFloat { Typography.spokenLineHeight * CGFloat(Motion.Voice.liveTextLines) }
 
-    /// The reader scrolling the live words: scrolled back, they hold still; left still for `Motion.Voice.resume`, or
-    /// brought back within `Motion.Voice.slack` of the end, they follow the newest again.
+    /// The reader scrolling the live words: scrolled back, they hold still.
     private func followNewest(after old: ScrollPhase, _ new: ScrollPhase, _ geometry: ScrollGeometry) {
         switch new {
         case .interacting:
@@ -299,8 +287,7 @@ public struct VoicePill: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
-    /// A beat swapping at the line's end: the old fades out to the left; once it has gone (`afterSwap`), the new fades
-    /// in from the right after `controlInBeat`.
+    /// A beat swapping at the line's end: the old fades out to the left.
     private func beatTransition(afterSwap: Bool) -> AnyTransition {
         let fadeOut = reduceMotion ? Motion.Voice.reducedDuration : Motion.Voice.fadeOutDuration
         return .asymmetric(
@@ -317,8 +304,7 @@ public struct VoicePill: View {
     }
 }
 
-/// Moves a view from `pose` to where it stands on insertion, or to `pose` on removal. While it isn't in place, a
-/// Horizon inside it draws back into its centre.
+/// Moves a view from `pose` to where it stands on insertion, or to `pose` on removal.
 struct PoseTransition: Transition {
     let pose: Motion.Voice.Pose
 

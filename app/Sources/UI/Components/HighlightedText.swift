@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Text with a search's matched words marked: strong (`Typography.matchWeight`) on a soft accent (`Palette.matchFill`),
-/// in the caller's font.
+/// Text with a search's matched words marked: strong on a soft accent, in the caller's font.
 public struct HighlightedText: View {
     private let text: String
     private let ranges: [Range<Int>]

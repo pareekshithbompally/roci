@@ -1,5 +1,4 @@
-//! AI token usage (docs/adr/0006): every AI call's tokens, audio and cost in `usage_log`, and the summaries Settings ›
-//! Usage shows (totals, per model and use case, per tool, and trends per local day or month).
+//! AI token usage: every AI call's tokens, audio and cost in `usage_log`, and the summaries Settings › Usage shows.
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -44,8 +43,7 @@ pub struct ProviderModelBreakdown {
     pub cache_write_tokens: i64,
     pub reasoning_tokens: i64,
     pub estimated_cost: f64,
-    /// Calls with no known price (cloud models models.dev doesn't price): left out of `estimated_cost`, never counted as
-    /// free.
+    /// Calls with no known price: left out of `estimated_cost`, never counted as free.
     pub unpriced_calls: i64,
     /// Audio the model heard or spoke, in seconds (0 for text models).
     pub audio_seconds: f64,
@@ -274,8 +272,7 @@ pub fn set_usage_costs(conn: &Connection, costs: &[UsageCost]) -> Result<usize> 
     Ok(priced)
 }
 
-/// The window every usage query reads (`[since, until)`, on the timestamp index); parameters ?1–?2 in `read_window`
-/// order.
+/// The window every usage query reads; parameters ?1–?2 in `read_window` order.
 const USAGE_WHERE: &str = "timestamp >= ?1 AND timestamp < ?2";
 
 fn read_window(q: &UsageQuery) -> (i64, i64) {
@@ -513,8 +510,7 @@ pub async fn price_usage(store: &Store, costs: Vec<UsageCost>) -> Result<usize> 
     store.write_blocking(move |conn| set_usage_costs(conn, &costs)).await
 }
 
-/// One AI call to log: which model it ran on, for what (`category`: chat, image, transcription, summary, readAloud), its
-/// tokens and the audio it heard or spoke.
+/// One AI call to log: which model it ran on, for what, its tokens and the audio it heard or spoke.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct UsageCall {
@@ -549,9 +545,7 @@ fn make_usage_record(call: UsageCall, provider: String, model: String, price: Op
     }
 }
 
-/// Logs one AI call, priced by the one price rule (the user's prices, then models.dev's, loaded first). A call without its
-/// provider or model isn't logged; a logging failure is only logged, never reaches the caller. Gives what the call cost, in
-/// USD; None when its price is unknown.
+/// Logs one AI call, priced by the one price rule (the user's prices, then models.dev's, loaded first).
 pub async fn log_usage(store: &Store, models_dev: &ModelsDev, call: UsageCall) -> Option<f64> {
     let (Some(provider), Some(model)) = (call.provider.clone(), call.model.clone()) else {
         return None;
@@ -578,8 +572,7 @@ pub async fn log_usage(store: &Store, models_dev: &ModelsDev, call: UsageCall) -
     }
 }
 
-/// What a saved call used, as `calculate_cost` takes it: no tokens means it was billed by its audio alone, as when it was
-/// logged.
+/// What a saved call used, as `calculate_cost` takes it; no tokens means it was billed by its audio alone.
 fn read_token_usage(row: &UnpricedUsageRow) -> Option<TokenUsage> {
     if row.input_tokens + row.output_tokens == 0 {
         return None;
@@ -592,8 +585,7 @@ fn read_token_usage(row: &UnpricedUsageRow) -> Option<TokenUsage> {
     })
 }
 
-/// The costs of calls saved without a price at `price`, by the same rule every call is logged with; a call the price
-/// can't bill (audio without a per-minute rate) stays unknown.
+/// The costs of calls saved without a price at `price`, by the same rule every call is logged with.
 pub fn price_unpriced_rows(rows: &[UnpricedUsageRow], price: &ModelPrice) -> Vec<UsageCost> {
     rows.iter()
         .filter_map(|row| {
@@ -615,8 +607,7 @@ pub async fn price_unpriced_usage(store: &Store, provider: String, model: String
     price_usage(store, costs).await
 }
 
-/// What some calls cost, as each was priced when logged (a price set later fills the unpriced ones): the USD total of the
-/// priced ones and how many have no price.
+/// What some calls cost, as each was priced when logged: the USD total of the priced ones and how many have no price.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SessionCost {

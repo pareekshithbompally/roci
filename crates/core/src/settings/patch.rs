@@ -1,7 +1,4 @@
-//! The patch engine: every settings change sets or removes one path of a key's stored JSON. The patches of one change
-//! are written in one `BEGIN IMMEDIATE` transaction; each key's stored value is read, patched and checked readable
-//! before it is saved, so fields the app doesn't know survive and a value it can't read is never overwritten (the
-//! change fails instead). The keys whose value changed are returned, for `SettingChanged`.
+//! The patch engine: every settings change sets or removes one path of a key's stored JSON.
 
 use rusqlite::{Connection, TransactionBehavior};
 use serde::Serialize;
@@ -11,8 +8,7 @@ use super::keys::{SettingKey, parse_stored_value};
 use super::values::get_setting;
 use crate::{Error, Result, now_ms};
 
-/// One path of one key's JSON, set to a value or removed. An empty path is the whole value; removing it deletes the
-/// setting.
+/// One path of one key's JSON, set to a value or removed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Patch {
     pub key: SettingKey,

@@ -1,9 +1,4 @@
-//! A turn's tool-call budget. Each call is checked as it is dispatched: it runs, or it is
-//! refused as a repeat of an earlier call (its result is already in the history) or as past the limit, so calls made at
-//! once in one step can't pass the limit. Each tool result that ran carries how many calls are used: inside the result
-//! it stays in the history, which only grows within a reply (a thinking model's earlier blocks are bound to everything
-//! before them; Anthropic, "prefix checks"). Once the limit is spent the next model call has tools off
-//! (`tool_choice: none`) and the "answer now" note goes last, after the tool results, so the cached prompt prefix is kept.
+//! A turn's tool-call budget.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -78,16 +73,13 @@ impl CallBudget {
         self.used >= self.max
     }
 
-    /// "N of M tool calls used" for the result of a call that ran, while tools stay on; none once the limit is spent
-    /// (the final note says so instead).
+    /// "N of M tool calls used" for the result of a call that ran, while tools stay on; none once the limit is spent.
     pub fn read_note(&self) -> Option<String> {
         (self.used > 0 && !self.is_spent()).then(|| make_budget_note(self.used, self.max))
     }
 }
 
-/// The model call's patch when it must answer: tools off, over `history` (the call's history, fitted). The note itself
-/// goes after the prompt: [`append_final_answer`]. The tools stay advertised: with none, Rig rewrites the history's tool
-/// calls as text, which every provider would then read flattened.
+/// The model call's patch when it must answer: tools off, over `history` (the call's history, fitted).
 pub fn make_final_step(history: Vec<Arc<Message>>) -> RequestPatch {
     tracing::info!("Final step, tools off: call limit");
     RequestPatch::new().tool_choice(ToolChoice::None).history(history)
@@ -105,8 +97,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // T1 Each call runs, is refused as a repeat (key order and nesting ignored, never counted), or is refused past the
-    // limit; the budget is spent exactly at the limit.
+    // T1 Each call runs, is refused as a repeat, or is refused past the limit.
     #[test]
     fn calls_run_until_the_limit_and_repeats_never_count() {
         let mut budget = CallBudget::new(3);

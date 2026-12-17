@@ -3,8 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Settings › MCP Servers: the permission, the limits and the servers. Rust reads and writes `mcp_config.json`, keeps
-/// the fields the app doesn't know, reconfigures the servers a change affects and reports any that fail to start.
+/// Settings › MCP Servers: the permission, the limits and the servers.
 @Observable @MainActor
 public final class McpViewModel {
     public private(set) var settings = McpSettings()
@@ -87,7 +86,6 @@ public final class McpViewModel {
     }
 
     /// Saves a JSON sheet: `replacing` the server it edits, or nil for pasted servers; `whole` for the whole config.
-    /// Returns the sentence for a problem, or nil when it saved.
     public func saveJson(_ text: String, replacing: String?, whole: Bool) async -> String? {
         do {
             let outcome =

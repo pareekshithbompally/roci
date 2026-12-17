@@ -1,7 +1,4 @@
-//! The agent: one chat turn as a Rig agent run (docs/adr/0013), with step_guard and context_fit as its per-step hook,
-//! citations from its sources and its ending (title, follow-ups) taken out as it streams.
-//!
-//! This file holds what the loop gives: its events (one per `ChatEvent` the api sends on) and the reply's token counts.
+//! The agent: one chat turn as a Rig agent run (docs/adr/0013), its events and its token counts.
 
 pub mod citations;
 pub mod context_fit;
@@ -41,13 +38,11 @@ pub enum AgentEvent {
     TextDelta(String),
     /// More of the model's thinking.
     ReasoningDelta(String),
-    /// The model began a tool call: its tool is named, its arguments are still coming. `key` names it within the reply
-    /// until `ToolCallPrepared`.
+    /// The model began a tool call: its tool is named, its arguments are still coming.
     ToolCallPreparing { key: String, tool_name: String },
     /// The tool call `key` is fully written; it runs next (`ToolCallStarted`), or not at all.
     ToolCallPrepared { key: String },
-    /// The model sent something that shows nothing (a tool call's arguments, thinking it keeps to itself): it is still
-    /// at work.
+    /// The model sent something that shows nothing: it is still at work.
     Working,
     /// A tool call started.
     ToolCallStarted {
@@ -59,8 +54,7 @@ pub enum AgentEvent {
     ToolCallFinished { call_id: String, result: Box<ToolResult> },
     /// Web pages the provider's search drew on.
     SourcesFound(Vec<WebSource>),
-    /// The reply is done: its whole answer, the tokens it used, what the window holds now, and how fast the model wrote
-    /// (output tokens over the seconds it spent streaming, tool time left out).
+    /// The reply is done: its whole answer, the tokens it used, what the window holds now.
     Finished {
         text: String,
         /// The chat's name and the follow-ups the reply ended with.

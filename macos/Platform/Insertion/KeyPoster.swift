@@ -2,9 +2,7 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Features
 
-/// Posts keys into the app in front, paced for it (`PasteRules.keyGap`): ⌘V as four events with the command key
-/// pressed explicitly, so remote desktop clients that track modifiers themselves read it as a paste; or the words
-/// typed one character at a time for those that read ⌘V as "v".
+/// Posts keys into the app in front, paced for it: ⌘V as four events with the command key pressed explicitly.
 enum KeyPoster {
     /// ⌘V; false when an event couldn't be made.
     static func paste(gap: Duration) async -> Bool {

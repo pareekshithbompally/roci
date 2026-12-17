@@ -1,6 +1,4 @@
-//! Speech to text: the on-device transcribe.cpp engine (one warm model, windows cut at quiet moments, live dictation),
-//! the bundled speech detector, the custom vocabulary, Apple's on-device speech (through `AppleSpeech`) and dictations.
-//! The engines the app offers: the catalog's transcribe.cpp models, Apple speech, and Hex (`integrations::hex`).
+//! Speech to text: the on-device engine, Apple speech, Hex, the custom vocabulary and dictations.
 
 pub mod adapters;
 pub mod apple;
@@ -47,8 +45,7 @@ use language::SpeechLanguage;
 use live::LiveSession;
 use vad::SpeechDetector;
 
-/// The warm engine, the speech detector and the live dictation, if one is running. Cheap to clone; every clone shares
-/// the one engine.
+/// The warm engine, the speech detector and the live dictation, if one is running.
 #[derive(Clone)]
 pub struct Transcription {
     inner: Arc<Inner>,
@@ -194,14 +191,12 @@ impl Transcription {
         self.schedule_idle_unload();
     }
 
-    /// Frees the model under memory pressure, unless it is transcribing right now (`Models::watch_memory_pressure`'s
-    /// `also`).
+    /// Frees the model under memory pressure, unless it is transcribing right now.
     pub fn release_idle_model(&self) {
         self.inner.engine.release_if_idle();
     }
 
-    /// Lets go of a speech model about to be deleted (no-op when another is warm). Call it before
-    /// `Models::delete_model` deletes a speech model's files.
+    /// Lets go of a speech model about to be deleted (no-op when another is warm).
     pub fn forget_model(&self, model: &ModelId) {
         self.inner.engine.forget(model.as_str());
     }
@@ -225,8 +220,7 @@ pub fn read_f32_samples(bytes: &[u8]) -> Result<Vec<f32>> {
         .collect())
 }
 
-/// An error as one plain sentence for the user (a failed meeting step, a live transcript's gap): its message without the
-/// kind's prefix.
+/// An error as one plain sentence for the user: its message without the kind's prefix.
 pub(crate) fn describe_error(error: &Error) -> String {
     match error {
         Error::NotFound(m)

@@ -1,7 +1,6 @@
 import Foundation
 
-/// The app's identity values (ADR 0012, ADR 0019), read from its bundle. Everything that names the app on disk, in
-/// the Keychain or on screen derives from these.
+/// The app's identity values (ADR 0012, ADR 0019), read from its bundle.
 public struct AppIdentity: Sendable, Hashable {
     public var bundleId: String
     public var displayName: String

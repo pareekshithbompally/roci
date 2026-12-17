@@ -5,10 +5,7 @@
     import SwiftUI
     import UI
 
-    /// Development only (`Roci --dictation-lab [--dark]`): the dictation HUD played through every phase on real glass, over a
-    /// page of text, without a microphone: the real panel and voice model on the mock backend, fed timed voice levels.
-    /// It prints the HUD's screen rectangle (for `screencapture -R`), runs its takes, and quits. Hex's HUD Lab is the
-    /// model (`anomalyco/hex` `src/rune_ui/hud_lab.rs`).
+    /// Development only (`Roci --dictation-lab [--dark]`): plays the dictation HUD through every phase, then quits.
     @MainActor
     enum DictationLab {
         /// How often the lab sends voice levels, s (the backend's band rate), and how long the microphone takes to wake.
@@ -58,8 +55,7 @@
             exit(0)
         }
 
-        /// One dictation: the microphone wakes after a moment (as a headset's does), it listens for `speaking` s to a
-        /// voice, then works for `working` s and ends with `ending` (a cancel ends it at once).
+        /// One dictation: the microphone wakes after a moment, it listens for `speaking` s to a voice.
         private static func take(
             _ client: MockClient, _ voice: VoiceViewModel, speaking: Double, working: Double, ending: DictationEnding
         ) async {

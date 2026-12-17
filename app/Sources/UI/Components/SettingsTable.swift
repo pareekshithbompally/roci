@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A native table on a settings card, as System Settings draws one (docs/design-system.md §5): its column headers, then
-/// only the rows it has, growing to `maxRows` and scrolling past them; empty, it is its headers alone. A search field
-/// leads it when given. Goes inside a `SettingsSection`; the table, its columns and selection are the caller's.
+/// A native table on a settings card: its column headers, then its rows, growing to `maxRows` and scrolling past them.
 public struct SettingsTable<Rows: View>: View {
     private let count: Int
     private let maxRows: Int

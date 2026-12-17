@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// A model's card, shown from its info button: a strip in its logo's tint (the copper AI gradient for a mono logo) with
-/// the logo hanging over its edge, then its name and repository, its facts, a link to its page, and its actions. As wide
-/// as its content, between `Layout.modelCardMinWidth` and `modelCardMaxWidth` (docs/design-system.md §5).
+/// A model's card, shown from its info button: a strip in its logo's tint with the logo hanging over its edge.
 public struct ModelCard<Actions: View>: View {
     private let logo: String
     private let name: String
@@ -83,8 +81,7 @@ public struct ModelCard<Actions: View>: View {
 }
 
 extension View {
-    /// Shows a model's card beside this view (its info button): the one popover the design system approves
-    /// (docs/design-system.md §5).
+    /// Shows a model's card beside this view: the one popover the design system approves.
     public func modelCard<Card: View>(isPresented: Binding<Bool>, @ViewBuilder card: @escaping () -> Card) -> some View
     {
         anchoredPopover(isPresented: isPresented, arrowEdge: .trailing, panel: card)

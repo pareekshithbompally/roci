@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Every list screen (design-system §7): a `ColumnList`; its count, filters and search are its surface's
-/// (`pageSurface`).
+/// Every list screen: a `ColumnList`; its count, filters and search are its surface's.
 public struct ListPage<Rows: View>: View {
     private let list: ColumnList<Rows>
 

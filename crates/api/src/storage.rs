@@ -1,5 +1,4 @@
-//! Settings › Storage: where the data is, how long each kind is kept (and its purge, at launch, on change and when the
-//! next item comes due), the space it takes, the search index, and the model catalog.
+//! Settings › Storage: where the data is, how long each kind is kept, the space it takes, the search index.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -39,8 +38,7 @@ pub struct RetentionRow {
     pub count: u64,
     /// The files' size, for a class of files (recordings, images).
     pub bytes: Option<u64>,
-    /// The offered periods that would remove items now: shorter than the one set (Forever is the longest), so the app
-    /// asks first.
+    /// The offered periods that would remove items now: shorter than the one set, so the app asks first.
     pub shorter_days: Vec<u32>,
 }
 

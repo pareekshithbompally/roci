@@ -132,8 +132,7 @@ struct WritingDocument: PreferenceKey {
 }
 
 extension View {
-    /// The page's dock (drawn by `pageSurface`); until `isReady` it keeps its place unseen, so it never grows into its
-    /// final shape.
+    /// The page's dock; until `isReady` it keeps its place unseen, so it never grows into its final shape.
     func dock(audio: MeetingDock?, actions: [PageAction], isAsking: Binding<Bool>?, isReady: Bool) -> some View {
         modifier(PageDockPlacement(audio: audio, actions: actions, isAsking: isAsking, isReady: isReady))
     }

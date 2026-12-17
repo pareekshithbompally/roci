@@ -1,6 +1,4 @@
-//! Live transcription, one rule: try real-time, and go live in chunks (a few seconds behind) when it can't. Real-time
-//! runs on the engines that stream (Apple speech, and the on-device models whose catalog says so), as many streams at
-//! once as the engine runs (dictation needs one; a meeting one per side).
+//! Live transcription, one rule: try real-time, and go live in chunks (a few seconds behind) when it can't.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -73,9 +71,7 @@ impl Drop for OnDeviceSlot {
     }
 }
 
-/// Streaming on-device with a model that streams (Parakeet, Nemotron: the catalog knows which). A second open is
-/// refused while one is held (a dictation then records its clip, a meeting goes to chunks), never replacing it.
-/// Dropped without a finish or cancel, it lets the engine's stream go too.
+/// Streaming on-device with a model that streams (Parakeet, Nemotron: the catalog knows which).
 struct OnDeviceStream {
     job: SpeechJob,
     slot: Mutex<Option<OnDeviceSlot>>,
@@ -273,8 +269,7 @@ where
     None
 }
 
-/// Opens `count` streams, or none: None when the engine can't run that many or the model refuses, so the caller goes
-/// live in chunks.
+/// Opens `count` streams, or none: None when the engine can't run that many or the model refuses.
 pub async fn try_live_streams(
     job: &SpeechJob,
     store: &Store,
@@ -331,8 +326,7 @@ pub(crate) mod tests {
         }
     }
 
-    // B5: an on-device stream dropped without a finish or cancel (its dictation panicked) frees the engine's one
-    // stream, so the next dictation streams again.
+    // B5: an on-device stream dropped without a finish or cancel frees the engine's one stream.
     #[test]
     fn a_dropped_on_device_stream_lets_the_next_one_open() {
         let held = OnDeviceSlot::take().unwrap();

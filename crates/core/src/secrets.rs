@@ -1,8 +1,4 @@
-//! Providers' API keys, kept the way Chromium keeps saved passwords: each one AES-256-GCM-encrypted in its provider's row
-//! (`providers.api_key`), under a random key that is one Keychain item (`KeychainItem`, given at startup). The Keychain is
-//! read once per run and only when a key is read or saved; the item is made with the first key ever saved. So macOS asks
-//! at most once (again only after a rebuild changes the app's signature). A provider's settings never hold its key on
-//! disk: the API-key field is blanked as the row is saved and filled as it's read.
+//! Providers' API keys, kept the way Chromium keeps saved passwords.
 
 use std::sync::OnceLock;
 

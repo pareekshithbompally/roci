@@ -144,8 +144,7 @@ public final class KnowledgeViewModel {
         for text in texts.values { await text.flush() }
     }
 
-    /// Loads the first page, then follows the index: a file added reads the first page again; a file read (or not)
-    /// reads that row again in place.
+    /// Loads the first page, then follows the index: a file added reads the first page again.
     public func load() async {
         await reload()
         guard listening == nil else { return }

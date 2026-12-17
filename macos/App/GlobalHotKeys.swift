@@ -4,8 +4,7 @@ import Features
 import KeyboardShortcuts
 import SwiftUI
 
-/// Registers Roci's system-wide shortcuts (`AppShortcut`'s `.anywhere` ones) with macOS through KeyboardShortcuts, so
-/// they work from any app.
+/// Registers Roci's system-wide shortcuts with macOS through KeyboardShortcuts, so they work from any app.
 @MainActor
 enum GlobalHotKeys {
     static func register(_ run: @escaping @MainActor (AppShortcut.Command) -> Void) {
@@ -17,8 +16,7 @@ enum GlobalHotKeys {
         }
     }
 
-    /// Esc, held system-wide only while a dictation into another app listens (`setDictationCancel`), so it cancels that
-    /// dictation from any app and is the other apps' own Esc the rest of the time.
+    /// Esc, held system-wide only while a dictation into another app listens.
     private static let dictationCancel = KeyboardShortcuts.Name(
         "dictationCancel", initial: KeyboardShortcuts.Shortcut(.escape))
 

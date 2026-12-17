@@ -1,6 +1,4 @@
-//! Who holds the microphone: a meeting's recording or a dictation, never both, and one dictation at a time. Both starts
-//! claim it here, in one step under one lock; a refusal names the holder, so the app can offer to stop it. Reading the
-//! recorder's state never comes here, so it never claims or refuses.
+//! Who holds the microphone: a meeting's recording or a dictation, never both, and one dictation at a time.
 
 use std::sync::{Arc, LazyLock};
 
@@ -36,8 +34,7 @@ pub(crate) fn shared_mic() -> Arc<Mic> {
 }
 
 impl Mic {
-    /// The microphone for `wanted`, when nothing else has it. A new recording still replaces a running one, as Record
-    /// always has.
+    /// The microphone for `wanted`, when nothing else has it.
     pub(crate) fn claim(self: &Arc<Self>, wanted: MicHolder) -> Result<MicHold> {
         let mut owner = self.owner.lock();
         match owner.holder {
@@ -80,8 +77,7 @@ mod tests {
     /// Rounds of two claims at once.
     const ROUNDS: usize = 1_000;
 
-    // T1 (B1): a recording and a dictation claiming at once never both get the microphone; a status read never makes
-    // a start fail; and the refusal names who has it (the app's Switch prompt words it).
+    // T1: a recording and a dictation claiming at once never both get the microphone.
     #[tokio::test]
     async fn one_claim_wins_and_a_status_read_never_refuses() {
         let mic = Arc::new(Mic::default());

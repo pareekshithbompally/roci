@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// What an empty list says (nothing yet, or no match): with a symbol, the `EmptyState`; without, one quiet line as the
-/// sidebar's Recents says it.
+/// What an empty list says: with a symbol, the `EmptyState`; without, one quiet line as the sidebar's Recents says it.
 public struct ListNote: View {
     private let title: String
     private let systemImage: String?

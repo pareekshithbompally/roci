@@ -1,6 +1,4 @@
-//! Apple Notes (ADR 0032): what Roci writes there, and when. Notes are Markdown rendered for Notes (`render`), written to
-//! the app's folder through [`NotesStore`], which the Mac app implements (Automation). Each is remembered with the content
-//! Notes returned, so a later write finds it again and never replaces one the user edited.
+//! Apple Notes (ADR 0032): what Roci writes there, and when.
 
 mod render;
 
@@ -151,8 +149,7 @@ impl NotesWriter {
         }
     }
 
-    /// Keeps the meeting's note as the meeting is now; None when there was nothing to write. A note the user deleted
-    /// isn't made again.
+    /// Keeps the meeting's note as the meeting is now; None when there was nothing to write.
     pub async fn sync_meeting(
         &self,
         meeting: &MeetingDetail,

@@ -1,6 +1,4 @@
-//! A chat model on this device as a Rig model over the in-process llama.cpp engine (`core::models::engine`): the request
-//! (with tool calls and results) goes to the shim as OpenAI-style JSON, its events stream back as the reply's text and
-//! tool calls, and its summary gives the usage. Stopping the stream ends generation on the device.
+//! A chat model on this device as a Rig model over the in-process llama.cpp engine.
 
 use std::marker::PhantomData;
 use std::path::PathBuf;
@@ -65,8 +63,7 @@ pub struct LocalRequest {
     pub context_tokens: Option<u32>,
 }
 
-/// One step of the engine's reply: a shim event (`{"type":"text"}`, `{"type":"tool-call"}`), or its summary
-/// (`promptTokens`, `completionTokens`, `cancelled`).
+/// One step of the engine's reply: a shim event, or its summary.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LocalFrame {
     Event(Value),
@@ -100,8 +97,7 @@ impl ReplayTarget for LocalWire {
         Accepts::ALL
     }
 
-    /// The engine takes its sampling from the model's tuning and the request's own temperature, top-p and cap; nothing
-    /// else is sent.
+    /// The engine takes its sampling from the model's tuning and the request's own temperature, top-p and cap.
     fn map_options(&self, _request: &CompletionRequest, fields: OptionFields<'_>) -> OptionMap {
         let omit = |set: bool| {
             if set {
@@ -197,7 +193,6 @@ fn read_tool_result_text(content: &[ToolResultContent]) -> String {
 }
 
 /// One Rig message as OpenAI-style turns (a message of tool results carries one turn per result).
-/// A request the shim can't take, with the reason.
 type Refused = String;
 
 fn make_turns(message: &Message) -> Result<Vec<Value>, Refused> {
@@ -260,9 +255,7 @@ fn make_turns(message: &Message) -> Result<Vec<Value>, Refused> {
     }
 }
 
-/// The request as the shim takes it: OpenAI-style messages and tools, the schema, the model's tuned sampling under the
-/// request's own, and the reply's cap (the request's own, else the tuned length for a free reply; a reply in a fixed
-/// format runs until it's complete).
+/// The request as the shim takes it.
 pub fn make_chat_body(request: &CompletionRequest, tuning: &ModelTuning) -> Result<Value, Refused> {
     let mut messages = Vec::new();
     for message in &request.chat_history {

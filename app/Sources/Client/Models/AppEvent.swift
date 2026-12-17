@@ -5,8 +5,7 @@ public enum AppEvent: Sendable, Hashable {
     /// The subscriber fell behind and `missed` events were dropped: re-read everything on screen.
     case lagged(missed: Int)
     case calendarChanged
-    /// A meeting reminder's Record or Join & record was pressed: record this event, opening its call link first when
-    /// `join`.
+    /// A meeting reminder's Record or Join & record was pressed.
     case meetingRecordRequested(event: CalendarEvent, join: Bool)
     /// A detected call's Record was pressed and no calendar meeting matches it: record it under `title`.
     case callRecordRequested(title: String)
