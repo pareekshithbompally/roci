@@ -1,4 +1,4 @@
-//! A turn's tool-call budget (docs/plans/agent-flow.md, M3). Each call is checked as it is dispatched: it runs, or it is
+//! A turn's tool-call budget. Each call is checked as it is dispatched: it runs, or it is
 //! refused as a repeat of an earlier call (its result is already in the history) or as past the limit, so calls made at
 //! once in one step can't pass the limit. Each tool result that ran carries how many calls are used: inside the result
 //! it stays in the history, which only grows within a reply (a thinking model's earlier blocks are bound to everything

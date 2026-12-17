@@ -3,7 +3,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Knowledge's files under their days; ↑↓ move, Return opens, ⌘C copies, Delete asks first (docs/plans/knowledge.md).
+/// Knowledge's files under their days; ↑↓ move, Return opens, ⌘C copies, Delete asks first.
 public struct KnowledgeView: View {
     @Bindable var model: KnowledgeViewModel
     @Environment(\.openDestination) private var openDestination
@@ -35,7 +35,7 @@ public struct KnowledgeView: View {
             ) { item in Task { await model.delete(item) } }
     }
 
-    /// The page's chrome (docs/plans/page-surface.md): the count, Show, search and Add in the dock.
+    /// The page's chrome: the count, Show, search and Add in the dock.
     private var surface: PageSurface {
         PageSurface(
             subtitle: KnowledgeCopy.count(model.count, more: model.countIsPartial), actions: [.filters([show])],

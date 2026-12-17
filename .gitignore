@@ -42,6 +42,8 @@ AUDIT.md
 .copilot/
 .playwright-mcp/
 generated_images/
+docs/plans/
+docs/investigations/
 
 
 # Patch leftovers

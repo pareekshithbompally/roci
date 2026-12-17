@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// The Gallery (docs/plans/gallery.md): one folder at a time, newest first under its day, paged as it scrolls.
+/// The Gallery: one folder at a time, newest first under its day, paged as it scrolls.
 @Observable @MainActor
 public final class GalleryViewModel {
     public typealias Day = DayGroup<GalleryItem>

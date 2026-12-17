@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A page's dock (docs/plans/page-dock.md): one glass capsule holding its audio and Ask, the Format tools while writing.
+/// A page's dock: one glass capsule holding its audio and Ask, the Format tools while writing.
 struct PageDock: View {
     let audio: MeetingDock?
     /// The notes being written on the page (`WritingDocument`); nil while reading.

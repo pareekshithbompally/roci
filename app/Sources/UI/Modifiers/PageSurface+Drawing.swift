@@ -18,7 +18,7 @@ extension View {
     }
 }
 
-/// The one drawer of every page's chrome (docs/plans/page-surface.md).
+/// The one drawer of every page's chrome.
 private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     let surface: PageSurface
     let query: Binding<String>?

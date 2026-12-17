@@ -100,7 +100,7 @@ struct ImagePage: View {
     /// The file on disk.
     private var url: URL { model.fileURL(path: current) }
 
-    /// The page's chrome (docs/plans/page-surface.md): Open Chat when the image came from one; Share and ⋯ beside it.
+    /// The page's chrome: Open Chat when the image came from one; Share and ⋯ beside it.
     private var surface: PageSurface {
         let fromChat = model.item(path: current)?.chatId != nil
         return PageSurface(

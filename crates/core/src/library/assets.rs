@@ -202,15 +202,6 @@ pub fn find_kept_by_hash(conn: &Connection, hash: &str) -> Result<Option<String>
         .optional()?)
 }
 
-/// How many files of `kind` there are, or only its kept ones (the Gallery's "N images").
-pub fn count_assets(conn: &Connection, kind: &str, kept: bool) -> Result<i64> {
-    Ok(conn.query_row(
-        "SELECT COUNT(*) FROM assets WHERE kind = ?1 AND (kept = 1 OR ?2 = 0)",
-        rusqlite::params![kind, kept],
-        |row| row.get(0),
-    )?)
-}
-
 /// Which of `paths` still have their file (a row): a chat shows the rest as removed.
 pub fn list_present_paths(conn: &Connection, paths: &[String]) -> Result<HashSet<String>> {
     let paths = serde_json::to_string(paths)?;

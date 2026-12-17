@@ -68,7 +68,7 @@ turns = [
   { ask = "Was it fixed? In which version?", must = ["2.3.1"], max_calls = 2 },
 ]
 
-# ── Every source and tool besides meetings (docs/plans/tools-coverage.md) ──
+# ── Every source and tool besides meetings ──
 
 [[question]]
 id = "src-todos"

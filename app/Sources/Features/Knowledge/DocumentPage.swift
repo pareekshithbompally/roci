@@ -47,7 +47,7 @@ public struct DocumentPage: View {
             }
     }
 
-    /// The page's chrome (docs/plans/page-surface.md): the file's actions, Ask in the dock, its chat in the pane.
+    /// The page's chrome: the file's actions, Ask in the dock, its chat in the pane.
     private var surface: PageSurface {
         let file = model.item(path: path)
         var actions: [SurfaceAction] = []

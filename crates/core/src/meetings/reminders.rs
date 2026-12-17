@@ -80,17 +80,6 @@ pub fn list_due_reminders(conn: &Connection) -> Result<Vec<ReminderDueItem>> {
     Ok(items)
 }
 
-/// Removes fired and cancelled reminders made more than `max_age_ms` ago.
-pub fn prune_reminders(conn: &Connection, max_age_ms: i64) -> Result<()> {
-    let cutoff = now_ms() - max_age_ms;
-    conn.execute(
-        "DELETE FROM reminders WHERE status IN ('fired', 'cancelled') AND created_at < ?1",
-        [cutoff],
-    )?;
-    tracing::info!("Pruned stale reminders older than {}", cutoff);
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

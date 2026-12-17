@@ -28,7 +28,7 @@ public final class ShellViewModel {
     public private(set) var pageLoadDelay = Motion.placeholderDelay
     /// Draws a slow page with its placeholders once the hold is over.
     private var turning: Task<Void, Never>?
-    /// The window's side pane: what it holds and what the page on screen offers (docs/plans/page-surface.md).
+    /// The window's side pane: what it holds and what the page on screen offers.
     public let sidePane = SidePane()
     /// The ⌘K palette, while it is open.
     public private(set) var search: SearchViewModel?

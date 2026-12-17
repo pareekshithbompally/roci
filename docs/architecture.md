@@ -39,7 +39,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 
 | Module | Holds |
 |---|---|
-| `store` | One SQLite writer and a pool of `query_only` readers (WAL; sqlite-vec and GraphQLite on every connection), the schema and its upgrades, retention purges, storage usage. Writes run through `Store::write_*`, reads through `Store::read_*` (docs/plans/db-readers.md). |
+| `store` | One SQLite writer and a pool of `query_only` readers (WAL; sqlite-vec and GraphQLite on every connection), the schema and its upgrades, retention purges, storage usage. Writes run through `Store::write_*`, reads through `Store::read_*`. |
 | `events` | The one `Event` enum (past tense) on a tokio broadcast channel. |
 | `secrets` | API keys AES-256-GCM-sealed in their provider rows under one Keychain item. |
 | `settings` | Key-value settings and provider rows. |

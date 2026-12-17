@@ -1,4 +1,4 @@
-//! A to-do's due date, stored one way: `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, local (docs/plans/todos.md).
+//! A to-do's due date, stored one way: `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, local.
 
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;

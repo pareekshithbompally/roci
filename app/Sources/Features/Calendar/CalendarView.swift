@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Upcoming (docs/plans/calendar.md): the week from the calendar as Calendar draws it, an event's popover to record it.
+/// Upcoming: the week from the calendar as Calendar draws it, an event's popover to record it.
 public struct CalendarView: View {
     @Bindable var model: CalendarViewModel
     /// Records an occurrence (opening its call link first when `join`): the shell's one way to record an event.

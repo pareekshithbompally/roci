@@ -11,8 +11,7 @@ that bug.
 
 1. **Data is never lost or corrupted.** Patches keep the rest of a record and fields the app doesn't know. A stored
    value that can't be read is never overwritten. Old-app data loads. Two edits at once both land.
-2. **A setting reaches what it controls.** One test for each consumer named in the key list
-   (`docs/plans/settings-rebuild.md`).
+2. **A setting reaches what it controls.** One test for each consumer that reads it.
 3. **Each error the user sees comes back typed.** Its code, its recovery and its typed reason (for example a wrong key
    → `Unauthorized`).
 4. **Rules with real branches.** Status order, address checks, option limits. Use one table-driven test per rule, not

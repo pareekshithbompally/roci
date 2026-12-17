@@ -3,10 +3,10 @@
 Status: accepted, 2026-12-05
 
 ## Context
-The audit of 2026-12-05 (`docs/investigations/settings-logic-boundary.md`) found Swift holding settings shapes,
+The audit of 2026-12-05 found Swift holding settings shapes,
 defaults, catalogs and status rules; whole-record writes that lose data (saving a provider key wiped the row; a
 setting decoded into a Swift struct lost the fields Swift didn't know); settings no backend code reads; and a
-`MockClient` whose own rules made tests pass while the real backend failed. Plan `docs/plans/settings-rebuild.md`
+`MockClient` whose own rules made tests pass while the real backend failed. The settings rebuild
 (pillars P1, P2, P4, P5, P6) sets the rules below.
 
 ## Decision

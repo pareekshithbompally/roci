@@ -3,7 +3,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Dictations on the list page (docs/plans/knowledge-dictations-ui.md): days of rows with their length, model and time,
+/// Dictations on the list page: days of rows with their length, model and time,
 /// one open in place with its words, Copy and Delete. The toolbar holds the search; ↑↓ move, Return opens or closes, ⌘C
 /// copies, Delete asks first.
 public struct DictationsView: View {

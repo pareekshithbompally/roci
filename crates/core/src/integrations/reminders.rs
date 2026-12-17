@@ -1,4 +1,4 @@
-//! Two-way to-do ↔ Reminders sync (title, due, done; rules in docs/plans/todos.md); the Mac app applies it (EventKit).
+//! Two-way to-do ↔ Reminders sync (title, due, done); the Mac app applies it (EventKit).
 
 use std::collections::{HashMap, HashSet};
 
@@ -105,7 +105,7 @@ fn merge_field<T: PartialEq + Clone>(last: Option<&T>, reminder: &T, todo: &T) -
     }
 }
 
-/// The sync's decisions, per field by `merge_field`; the rules are in the module comment and docs/plans/todos.md.
+/// The sync's decisions, per field by `merge_field`.
 fn decide_sync(
     todos: &[TodoWithReminder],
     found: &[FoundReminder],

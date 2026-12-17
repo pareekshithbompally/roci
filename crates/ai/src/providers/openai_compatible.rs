@@ -416,14 +416,6 @@ fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<Pr
     targets
 }
 
-/// Stable query-key parts for the saved providers detection depends on (`id url`).
-pub fn list_saved_target_keys(saved: &[ModelProvider]) -> Vec<String> {
-    saved
-        .iter()
-        .map(|p| format!("{} {}", p.provider, read_provider_credentials(p).1))
-        .collect()
-}
-
 /// Probes every saved server and, on a device that runs servers itself, every known port, in parallel.
 pub async fn detect_local_servers(saved: &[ModelProvider], scan_this_device: bool) -> Vec<LocalServer> {
     futures::future::join_all(
@@ -509,15 +501,6 @@ pub fn list_local_rows(servers: Vec<LocalServer>, providers: &[ModelProvider]) -
             server,
         })
         .filter(|row| row.server.running || row.saved.is_some())
-        .collect()
-}
-
-/// The saved providers that are servers the user runs.
-pub fn list_saved_local_providers(providers: &[ModelProvider]) -> Vec<ModelProvider> {
-    providers
-        .iter()
-        .filter(|p| is_local_provider(&p.provider))
-        .cloned()
         .collect()
 }
 

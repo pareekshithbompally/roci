@@ -1,6 +1,6 @@
-//! How well a document search matched its query, for the agent to read beside the passages (docs/plans/
-//! retrieval-quality.md): passages are never hidden; a weak match is said to be weak, so the agent says "not found"
-//! instead of answering from passages that don't hold the answer. Thresholds are set on the retrieval eval.
+//! How well a document search matched its query, for the agent to read beside the passages: passages are never hidden;
+//! a weak match is said to be weak, so the agent says "not found" instead of answering from passages that don't hold
+//! the answer. Thresholds are set on the retrieval eval.
 
 use serde::Serialize;
 

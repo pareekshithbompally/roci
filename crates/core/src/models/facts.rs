@@ -11,7 +11,7 @@ use parking_lot::RwLock;
 use serde_json::{Map, Value, json};
 
 use super::pricing::{CatalogCost, ModelPrice, read_catalog_price};
-use super::registry::report::{ListedModel, ModelReport, to_modalities};
+use super::registry::report::{ModelReport, to_modalities};
 use super::registry::spine::strip_cloud_suffix;
 use crate::events::{Event, Events};
 use crate::{Paths, Result, now_ms};
@@ -233,19 +233,6 @@ impl Catalog {
                 .find(|m| m.id == model_id)
                 .map(to_catalog_model)
         })
-    }
-
-    /// The seeded models of a provider models.dev doesn't list, for Add Model to offer; nothing is reported, so a model
-    /// added from them keeps no copy of the seed's facts and is always described by this catalog (models.dev first).
-    pub fn list_seeded_models(&self, provider: &str) -> Vec<ListedModel> {
-        find_seeded_models(provider)
-            .iter()
-            .map(|m| ListedModel {
-                id: m.id.to_string(),
-                report: ModelReport::default(),
-                loaded: None,
-            })
-            .collect()
     }
 
     /// The raw model entry in models.dev's catalog.

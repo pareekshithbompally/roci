@@ -4,7 +4,7 @@ import QuickLook
 import SwiftUI
 import UI
 
-/// The Gallery (docs/plans/gallery.md): images as tiles, recordings as rows, under their days; Images | Audio switches.
+/// The Gallery: images as tiles, recordings as rows, under their days; Images | Audio switches.
 public struct GalleryView: View {
     @Bindable var model: GalleryViewModel
     @Environment(\.openDestination) private var openDestination

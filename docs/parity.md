@@ -1,6 +1,6 @@
 # Parity: the old app against the new Mac app
 
-The checklist for Phase 2 (`docs/plans/phase-2-macos.md`). One row per feature, behavior, setting, shortcut and state
+The checklist for Phase 2. One row per feature, behavior, setting, shortcut and state
 of the old app (`legacy/web/src`, `legacy/swift`), inventoried 2026-12-03. Parity means the same features and behavior,
 not the old layout: each screen is designed fresh in the macOS idiom. Old UI text is quoted as it was; the new app
 takes the app's name from its bundle.

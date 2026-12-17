@@ -25,7 +25,7 @@ public struct TodosView: View {
         .task { await model.load() }
     }
 
-    /// The page's chrome (docs/plans/page-surface.md): the count, Show, search, ＋ in the dock, the form in the pane.
+    /// The page's chrome: the count, Show, search, ＋ in the dock, the form in the pane.
     private var surface: PageSurface {
         PageSurface(
             subtitle: TodosCopy.count(open: model.openCount, done: model.doneCount), actions: [.filters([show])],

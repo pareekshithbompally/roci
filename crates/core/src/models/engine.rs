@@ -464,12 +464,6 @@ impl LocalEngine {
         log_memory(&format!("{why}: freed {freed} model(s)"));
     }
 
-    /// Room for a speech model about to load (`need`: its footprint as measured on an earlier load; 0 the first time):
-    /// the least recently used model here is evicted until it fits, else the load is refused.
-    pub fn make_room_for_speech(&self, model: &str, need: u64) -> Result<()> {
-        make_room(&mut self.inner.loaded.lock(), None, model, need)
-    }
-
     /// Runs `work` on `role`'s model (picked or loaded by `open` under the registry's lock, which is let go before
     /// `work`): one job per role, in a GPU turn at `priority`.
     fn run_model<T>(

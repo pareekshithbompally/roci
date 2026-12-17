@@ -255,11 +255,6 @@ impl Backend {
         Ok(self.inner.mcp.client.start_server(&name, entry).await?)
     }
 
-    /// Disconnects one server.
-    pub async fn stop_mcp_server(&self, name: String) {
-        self.inner.mcp.client.stop_server(&name).await;
-    }
-
     /// Every configured server with its state.
     pub async fn list_mcp_servers(&self) -> Vec<McpServerInfo> {
         self.inner.mcp.client.list_server_info().await
@@ -268,11 +263,6 @@ impl Backend {
     /// Every connected server's tools.
     pub async fn list_mcp_tools(&self) -> Vec<McpToolInfo> {
         self.inner.mcp.client.list_mcp_tools().await
-    }
-
-    /// Marks a server "always allow".
-    pub async fn trust_mcp_server(&self, server: String) -> ApiResult<()> {
-        Ok(self.inner.mcp.client.trust_server(&server).await?)
     }
 
     /// Stops a running MCP tool call.

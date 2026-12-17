@@ -17,7 +17,7 @@ Codes are stable and tested; changing one is a breaking change to the app.
 
 ## Amended 2026-12-05
 Settings showed Rust and Swift both writing words for the same facts (statuses, failures, sizes, dates), and Swift
-guessing recovery from `message` text. Plan `docs/plans/settings-rebuild.md` (P1, decision D5) settles who writes what:
+guessing recovery from `message` text. The settings rebuild settles who writes what:
 
 - Rust returns **facts**: an enum for every closed set (statuses, presets, validation failures, recovery meanings),
   with the parameters each needs (a provider id, a limit, a count); numbers; byte counts; timestamps (Unix ms).

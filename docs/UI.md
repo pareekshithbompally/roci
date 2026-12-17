@@ -55,7 +55,7 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 - **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
   page's actions in its ⋯ menu.
 - **Chrome as data:** every screen declares its subtitle, tabs, actions, search, dock and side pane as its surface
-  (`pageSurface`, docs/plans/page-surface.md); the kit draws them alike. Create is ＋ in the dock; forms and Ask open
+  (`pageSurface`); the kit draws them alike. Create is ＋ in the dock; forms and Ask open
   in the side pane from the window's right edge. No screen draws its own toolbar, bottom bar or floating button.
 - **Narrow widths:** text wraps rather than clips; a line with an action moves the action under it when the line
   doesn't fit (`ViewThatFits`, as `FailureNote` does).

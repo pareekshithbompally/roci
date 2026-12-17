@@ -370,7 +370,7 @@ public struct ChatView: View {
     ChatView(model: ChatViewModel(client: MockClient.demo()), appName: "App")
 }
 
-/// A chat page's chrome (docs/plans/page-surface.md): its ⋯ menu; a chat in the side pane (no `actions`) has none.
+/// A chat page's chrome: its ⋯ menu; a chat in the side pane (no `actions`) has none.
 private struct ChatSurface: ViewModifier {
     let actions: SessionActions?
 

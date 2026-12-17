@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// People & Projects on the list page: the main ones, then the others; or the same as a graph (docs/plans/people-and-projects.md).
+/// People & Projects on the list page: the main ones, then the others; or the same as a graph.
 public struct PeopleView: View {
     @Bindable var model: PeopleViewModel
     @Environment(\.openDestination) private var openDestination
@@ -17,7 +17,7 @@ public struct PeopleView: View {
             .task { await model.follow() }
     }
 
-    /// The page's chrome (docs/plans/page-surface.md): List and Graph, the counts, Show and search.
+    /// The page's chrome: List and Graph, the counts, Show and search.
     private var surface: PageSurface {
         PageSurface(
             subtitle: model.count,

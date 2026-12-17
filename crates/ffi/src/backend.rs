@@ -932,13 +932,6 @@ impl Backend {
         Ok(self.inner.rebuild_index(scope.into()).await?)
     }
 
-    // ── Secrets ──
-
-    /// A provider's API key, opened; nil when it has none.
-    pub async fn get_api_key(&self, provider: String) -> Result<Option<String>, ApiError> {
-        Ok(self.inner.get_api_key(provider).await?)
-    }
-
     // ── Sessions ──
 
     /// Meetings and chats, newest first, `limit` at a time after `before`.

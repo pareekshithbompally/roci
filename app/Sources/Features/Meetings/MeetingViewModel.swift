@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// A meeting's page (docs/plans/meetings.md): Rust's phase and next action, summary, turns, notes, to-dos, recording.
+/// A meeting's page: Rust's phase and next action, summary, turns, notes, to-dos, recording.
 @Observable @MainActor
 public final class MeetingViewModel {
     /// The page's tabs: `meeting` is the summary, chapters and transcript in one (the live transcript while recording).

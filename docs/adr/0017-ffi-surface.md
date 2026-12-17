@@ -21,8 +21,8 @@ Status: accepted, 2026-12-02. Amended 2026-12-05 (typed settings and provider da
 
 ## Amended 2026-12-05
 JSON text for settings and provider data let Swift decode a value into its own struct and write the whole JSON back,
-dropping fields it didn't know and holding defaults Rust should own (`docs/investigations/settings-logic-boundary.md`).
-Plan `docs/plans/settings-rebuild.md` (P4) replaces it:
+dropping fields it didn't know and holding defaults Rust should own.
+The settings rebuild replaces it:
 
 - Settings values and provider data cross as typed UniFFI records and enums: each setting's typed value, provider rows
   for the screen, saved models and their overrides, the connection check, notification and integration settings.
@@ -37,7 +37,7 @@ This replaces the second bullet of the Decision for settings values, a saved mod
 settings fields; the Consequence "Swift parses the JSON strings it needs" now applies only to the three cases above.
 
 ## Amended 2026-12-08
-A chat's messages cross typed, not as their stored JSON (`docs/plans/chat-flow.md`, Tranche 1). `roci_api::chat_parts`
+A chat's messages cross typed, not as their stored JSON. `roci_api::chat_parts`
 is the one reader of the stored AI SDK parts (ADR 0015 storage unchanged): `get_chat` returns a `ChatThread` of
 `ChatMessageView`s with typed `MessagePart`s, tool calls in their `ToolState`, and a typed `ToolResultMeta`. A reply's
 stream sends the same shapes: `ToolCall` for a call starting or returning, and `Finished`, `Stopped` or `Failed` sent

@@ -43,18 +43,6 @@ pub enum NotificationStatus {
     Unsupported,
 }
 
-impl NotificationStatus {
-    /// The status by its system name; anything unknown is undecided.
-    pub fn from_name(name: &str) -> Self {
-        match name {
-            "authorized" => Self::Authorized,
-            "denied" => Self::Denied,
-            "unsupported" => Self::Unsupported,
-            _ => Self::NotDetermined,
-        }
-    }
-}
-
 /// The permission prompt's outcome: the status, and the error the system gave with it ("Don't Allow" also comes with
 /// one, so the status is the answer and the error is only logged).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

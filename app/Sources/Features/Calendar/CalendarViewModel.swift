@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Upcoming (docs/plans/calendar.md): the week (one day when compact) from Rust, read again on every change it hears of.
+/// Upcoming: the week (one day when compact) from Rust, read again on every change it hears of.
 @Observable @MainActor
 public final class CalendarViewModel {
     /// What the screen shows instead of the grid, when it can't show it.

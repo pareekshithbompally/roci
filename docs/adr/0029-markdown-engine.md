@@ -43,5 +43,5 @@ find requests; it isn't built yet.
 The engine is now `github.com/pareekshithbompally/swift-markdown-engine` (private), forked at `8f1efce`; upstream is not
 asked to take our changes. Apache-2.0: its LICENSE is kept and each changed file says it is the Roci fork. The fork adds
 the outline events on `MarkdownEditorBus` (`outlineDidChange`, `readingHeadingDidChange`, `revealHeading`,
-`outlineRequest`) for the outline rail (docs/plans/markdown-outline.md). The release runner reads the fork with a
+`outlineRequest`) for the outline rail. The release runner reads the fork with a
 read-only deploy key.

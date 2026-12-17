@@ -51,7 +51,7 @@ struct EntityPage: View {
         }
     }
 
-    /// The page's chrome (docs/plans/page-surface.md): its kind and counts, its ⋯ menu, a to-do's form in the pane.
+    /// The page's chrome: its kind and counts, its ⋯ menu, a to-do's form in the pane.
     private var surface: PageSurface {
         guard let detail = model.detail else { return PageSurface() }
         let entity = detail.entity

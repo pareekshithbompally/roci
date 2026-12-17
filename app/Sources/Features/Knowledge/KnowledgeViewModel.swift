@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Knowledge's kept files, each with its index state, by scope and search (docs/plans/knowledge.md).
+/// Knowledge's kept files, each with its index state, by scope and search.
 @Observable @MainActor
 public final class KnowledgeViewModel {
     /// Where its list was left.

@@ -192,12 +192,6 @@ pub fn is_recording() -> bool {
     }
 }
 
-/// Whether a recording is capturing, for the quit and close prompts; a start or stop in progress counts.
-#[cfg(target_os = "macos")]
-pub fn is_capture_active() -> bool {
-    is_recording()
-}
-
 /// Finishes a running recording's tracks on exit; the meeting stays `recording` until the next launch mixes it.
 #[cfg(target_os = "macos")]
 pub fn abandon_recording() {

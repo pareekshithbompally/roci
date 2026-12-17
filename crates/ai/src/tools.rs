@@ -20,7 +20,6 @@ pub mod suggest_memory;
 pub mod suggest_todo;
 pub mod tool_search;
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -590,13 +589,6 @@ pub fn build_lookup_registry(data: &ToolData) -> Result<ToolRegistry> {
     registry.register_tool(Arc::new(find::FindTool::new(data.clone())))?;
     registry.register_tool(Arc::new(read::ReadTool::new(data.clone())))?;
     Ok(registry)
-}
-
-/// The names of the tools a registry holds and those a chat adds, so an MCP tool with the same name is left out.
-pub fn list_reserved_names(registry: &ToolRegistry, extra: &[&str]) -> BTreeSet<String> {
-    let mut names: BTreeSet<String> = registry.list_tool_names().into_iter().collect();
-    names.extend(extra.iter().map(|n| (*n).to_owned()));
-    names
 }
 
 // ── The bridge ──

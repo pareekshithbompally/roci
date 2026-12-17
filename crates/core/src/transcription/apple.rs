@@ -63,20 +63,6 @@ pub enum AppleSpeechError {
     Failed(String),
 }
 
-impl AppleSpeechError {
-    /// A failure by the Swift side's kind (`not-authorized`, `model-not-ready`, …) and message.
-    pub fn from_kind(kind: &str, message: String) -> Self {
-        match kind {
-            "unavailable" => Self::Unavailable(message),
-            "timeout" => Self::Timeout,
-            "not-authorized" => Self::NotAuthorized,
-            "model-not-ready" => Self::ModelNotReady,
-            "unsupported-language" => Self::UnsupportedLanguage,
-            _ => Self::Failed(message),
-        }
-    }
-}
-
 impl From<AppleSpeechError> for Error {
     fn from(error: AppleSpeechError) -> Self {
         match error {

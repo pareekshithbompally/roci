@@ -1,6 +1,6 @@
-//! `eval`: asks a fixed question set over synthetic meetings and measures how the agent works (docs/plans/agent-flow.md,
-//! phase 0): tool calls per turn, calls past what the turn needs, repeats, calls in follow-up turns, time, tokens, and
-//! whether the answer states the facts it must. A developer tool on a real model, never a test.
+//! `eval`: asks a fixed question set over synthetic meetings and measures how the agent works: tool calls per turn,
+//! calls past what the turn needs, repeats, calls in follow-up turns, time, tokens, and whether the answer states the
+//! facts it must. A developer tool on a real model, never a test.
 //!
 //! It runs only on a scratch data folder (`--data`): it imports the meetings there once, and every question is saved
 //! there as a chat.

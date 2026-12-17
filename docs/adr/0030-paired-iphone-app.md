@@ -9,7 +9,7 @@ The owner froze the iPhone product on 2026-12-10:
 - a dictation keyboard in the first release.
 
 The Mac holds the one database, the embeddings and the models, and the iPhone works through it. To-dos and events reach
-the iPhone through Reminders and Calendar, which the Mac already syncs to. The plan is `docs/plans/ios.md`.
+the iPhone through Reminders and Calendar, which the Mac already syncs to.
 
 The conventions reserved `crates/server` and a `RemoteClient` over it. A Rust server would need serde DTOs for every
 type it carries: the api types have no serde, and ffi's 190 records are UniFFI-only. The iPhone would then map those

@@ -1,4 +1,4 @@
-//! `retrieval`: how well document search finds the passage that answers a question (docs/plans/retrieval-quality.md),
+//! `retrieval`: how well document search finds the passage that answers a question,
 //! with no model calls. It keeps the suite's documents in a scratch data folder, waits until each is indexed, asks every
 //! query through the `find` tool's own `search_documents`, and scores the ranked passages against labelled answer spans.
 //! A developer tool, never a test.

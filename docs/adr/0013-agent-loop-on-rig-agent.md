@@ -14,7 +14,7 @@ The TS agent was one `streamText` call with a 10-tool-call limit and two per-ste
 ## Consequences
 rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a later Rig removes these hooks, this ADR is replaced by our own loop.
 
-## Amendment, 2026-12-08: the tool-call budget (docs/plans/agent-flow.md, M3)
+## Amendment, 2026-12-08: the tool-call budget
 - The limit is enforced per call in `on_dispatch`, not between model calls: each tool call runs, or is refused with
   `DispatchAction::Deny` as a repeat (same tool, same input, already run this turn; not counted) or as past the limit.
   The model reads the refusal as the call's result, so calls made at once in one step can't pass the limit.
@@ -44,7 +44,7 @@ rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a 
   `type: adaptive`). Clean routes: a Rig release whose catalog marks Haiku 5.5, or `Messages::with_facts` with a
   `Compat { binds_context: true, .. }` override.
 
-## Amendment, 2026-12-09: left as they are (docs/plans/chat-flow.md, T6)
+## Amendment, 2026-12-09: left as they are
 
 - The in-process llama.cpp engine runs with thinking off; llama-server models keep their own thinking switch.
 - OpenAI citation cleaning stays in the loop's `CitationFilter`. Moving it into the provider adapter changes nothing the

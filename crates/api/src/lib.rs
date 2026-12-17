@@ -34,7 +34,6 @@ mod providers;
 mod recording;
 mod recording_check;
 mod search;
-mod secrets;
 mod sessions;
 mod settings;
 mod settings_catalog;

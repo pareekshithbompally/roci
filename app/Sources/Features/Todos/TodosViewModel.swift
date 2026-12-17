@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// To-dos (P374–P394, docs/plans/todos.md): Rust's sections, search and filter; edits show at once, roll back on failure.
+/// To-dos (P374–P394): Rust's sections, search and filter; edits show at once, roll back on failure.
 @Observable @MainActor
 public final class TodosViewModel {
     /// Where its list was left.

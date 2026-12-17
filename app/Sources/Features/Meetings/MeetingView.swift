@@ -60,7 +60,7 @@ public struct MeetingView: View {
         .onDisappear { model.playback.pause() }
     }
 
-    /// The page's chrome (docs/plans/page-surface.md): its tabs, ⋯, Find, the dock and what the side pane holds.
+    /// The page's chrome: its tabs, ⋯, Find, the dock and what the side pane holds.
     private var surface: PageSurface {
         PageSurface(
             subtitle: model.detail.map(MeetingCopy.subtitle),

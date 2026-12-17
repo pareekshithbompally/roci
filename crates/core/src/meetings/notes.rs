@@ -1,4 +1,4 @@
-//! A meeting's notes: one free-form document the user writes before, during or after it (docs/plans/meetings.md).
+//! A meeting's notes: one free-form document the user writes before, during or after it.
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use rusqlite::{Connection, OptionalExtension};

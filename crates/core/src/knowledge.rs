@@ -1,4 +1,4 @@
-//! The knowledge graph: the people, organizations and projects in the user's work, on GraphQLite (docs/plans/people-and-projects.md).
+//! The knowledge graph: the people, organizations and projects in the user's work, on GraphQLite.
 
 mod entities;
 pub(crate) mod graph;

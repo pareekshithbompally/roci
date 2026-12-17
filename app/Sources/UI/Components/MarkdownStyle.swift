@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// How Markdown reads: a reply's prose, or an aside (the model's thinking) quieter and smaller. The prose's spacing was
-/// measured from Claude's desktop app (2026-12-08, `docs/plans/chat-flow.md`): its text size and line height already
+/// measured from Claude's desktop app (2026-12-08): its text size and line height already
 /// matched; headings, lists and the room around them were set from it.
 public enum MarkdownStyle: Sendable {
     case prose

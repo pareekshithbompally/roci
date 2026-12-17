@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A screen's chrome as data, drawn by `pageSurface` alike on every screen (docs/plans/page-surface.md).
+/// A screen's chrome as data, drawn by `pageSurface` alike on every screen.
 public struct PageSurface: Equatable {
     /// The page's second line, as the window subtitle ("Mon, 14 Dec · 30 min", "101 files").
     public var subtitle: String?

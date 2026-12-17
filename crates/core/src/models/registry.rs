@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::pricing::ModelPrice;
-use crate::settings::providers::{ProviderRow, ProviderUpsertInput};
+use crate::settings::providers::ProviderRow;
 pub use crate::settings::values::{SettingValues, get_setting_text, read_setting_values};
 use report::ModelReport;
 
@@ -160,22 +160,6 @@ impl ModelProvider {
             settings: data["settings"].as_array().cloned().unwrap_or_default(),
             models,
             server_app: data["server_app"].as_str().map(str::to_string),
-        }
-    }
-
-    /// The row that saves this provider: its `data` JSON is `old_data` (a saved row's, so fields this type doesn't
-    /// read are kept) with the settings, models and server app replaced.
-    pub fn to_upsert_input(&self, old_data: Option<&str>) -> ProviderUpsertInput {
-        let mut data: Map<String, Value> = old_data
-            .and_then(|text| serde_json::from_str(text).ok())
-            .unwrap_or_default();
-        self.write_data(&mut data);
-        ProviderUpsertInput {
-            provider: self.provider.clone(),
-            active: Some(self.active),
-            api_key: self.api_key.clone(),
-            base_url: self.base_url.clone(),
-            data: Some(Value::Object(data).to_string()),
         }
     }
 
