@@ -7,27 +7,17 @@ public enum Glow {
         public let opacity: Double
         public let size: CGSize
         public let offset: CGSize
-        /// Seconds per orbit, and its radius.
-        public let period: Double
-        public let radius: CGFloat
     }
 
     public static let layers = [
-        Layer(
-            color: Palette.glowWash, opacity: 0.16, size: CGSize(width: 208, height: 192), offset: .zero, period: 23,
-            radius: 14),
+        Layer(color: Palette.glowWash, opacity: 0.16, size: CGSize(width: 208, height: 192), offset: .zero),
         Layer(
             color: Palette.glowCompanion, opacity: 0.16, size: CGSize(width: 128, height: 112),
-            offset: CGSize(width: 35, height: -6), period: 17, radius: 18),
+            offset: CGSize(width: 35, height: -6)),
         Layer(
             color: Palette.glowCore, opacity: 0.2, size: CGSize(width: 112, height: 96),
-            offset: CGSize(width: -21, height: -21), period: 13, radius: 10),
+            offset: CGSize(width: -21, height: -21)),
     ]
     /// Light mode needs a stronger tint to show on white.
     public static let lightModeStrength = 1.6
-    /// The orbit is an ellipse: its vertical reach and rate relative to the horizontal.
-    public static let verticalReach: CGFloat = 0.7
-    public static let verticalRate = 0.8
-    /// The glow redraws at most this often (it moves slowly).
-    public static let frameRate = 30.0
 }

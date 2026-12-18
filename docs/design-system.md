@@ -39,7 +39,7 @@ place. Approved before any further UI is written.
 | `warning` | #CB9F34 | #F2CF76 | |
 | `info` | #24796F | #5CC2B4 | |
 
-Brand: ship light #E8925A, ship shade #A9461F (the mark). Glow: copper-500 20%, copper-400 16%, copper-600 16% (dark;
+Brand: ship light #E8925A, ship shade #A9461F (the mark). Glow (still): copper-500 20%, copper-400 16%, copper-600 16% (dark;
 light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 
 ## 3. Type (SF Pro, macOS sizes; size / line height)
@@ -198,7 +198,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, never at the bottom, so what scrolls under a page's dock shows through its glass; nothing at rest is faded. The system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14).
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
-- **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom.
+- **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom. The turns are a lazy
+  stack of `TurnRow`s, each equal one skipped, so a long chat sends and scrolls as a short one.
 - **Model capabilities:** wherever a model is listed, its capabilities read takes → gives · can, from one Rust list:
   Settings › Providers' saved models (`CapabilityWords.line`, the grey detail line), Add Model's rows
   (`CapabilityIcons`), model menus' facts lines (`CapabilityWords.line`, then marks such as Live), and the model ⋯

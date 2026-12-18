@@ -175,8 +175,8 @@ public struct ChatView: View {
     /// The messages, opening at the latest, older pages arriving above in place; a sent question rises to the top once.
     private var conversation: some View {
         ScrollView {
-            // Not lazy: guessed row heights, corrected as a question rises, make its motion drag.
-            VStack(alignment: .leading, spacing: .zero) {
+            // Lazy: only the turns near the view are built, so a long chat sends and scrolls as a short one does.
+            LazyVStack(alignment: .leading, spacing: .zero) {
                 if model.olderFailed {
                     FailureNote(
                         ReplyWords.olderFailed, action: (SharedCopy.tryAgain, { Task { await model.retryOlder() } }))
@@ -186,30 +186,19 @@ public struct ChatView: View {
                     }
                 }
                 ForEach(model.turns) { turn in
-                    Group {
-                        if turn.isUser {
-                            QuestionView(turn: turn, fileStates: model.fileStates, fileProgress: model.fileProgress)
-                                .outlineAnchor(turn.id, identified: true)
-                                .onGeometryChange(for: CGRect.self) { [sent = model.sentQuestion] in
-                                    turn.id == sent ? $0.frame(in: .scrollView) : .zero
-                                } action: { frame in
-                                    guard turn.id == model.sentQuestion else { return }
-                                    sentQuestionHeight = frame.height
-                                    model.sentQuestionHeight = frame.height
-                                    raise(turn.id, over: frame.minY - Layout.sentQuestionTop)
-                                }
-                        } else {
-                            reply(turn).outlineAnchor(turn.id, identified: true)
-                        }
-                    }
-                    .frame(minHeight: room(after: turn), alignment: .top)
-                    // In the row, so a question scrolled to the top rests clear of the edge's fade, with nowhere left to go.
-                    .padding(.top, turn.isUser ? Layout.sentQuestionTop : Layout.turnGap)
-                    .holdsPlace(turn.id)
+                    row(turn)
+                        .frame(minHeight: room(after: turn), alignment: .top)
+                        // In the row, so a question at the top rests clear of the edge's fade, with nowhere left to go.
+                        .padding(.top, turn.isUser ? Layout.sentQuestionTop : Layout.turnGap)
+                        .holdsPlace(turn.id)
                 }
                 if let failure = model.failure {
-                    FailureNote(failure.text, action: recoveryAction(failure.recovery, retrying: model.turns.last))
-                        .padding(.top, Layout.turnGap)
+                    FailureNote(
+                        failure.text,
+                        action: model.recoveryAction(
+                            failure.recovery, retrying: model.turns.last, openSettings: openSettings)
+                    )
+                    .padding(.top, Layout.turnGap)
                 }
             }
             .scrollTargetLayout()
@@ -265,39 +254,26 @@ public struct ChatView: View {
             })
     }
 
-    private func reply(_ turn: ChatTurn) -> some View {
-        ReplyView(
-            turn: turn, live: turn.isStreaming ? model.live : nil,
-            spoken: model.readingAloud == turn.id ? model.spoken : nil, model: model.replyModel(of: turn),
-            suggestions: turn.id == model.turns.last?.id ? model.suggestions : [],
-            readAloud: readAloud(of: turn), showToolActivity: showToolActivity, fileURL: model.fileURL(path:),
-            isOpen: { step in openBinding(turn: turn, step: step) },
-            proposalAnswer: { model.proposalAnswers[ChatViewModel.stepKey(turn: turn.id, step: $0)] },
-            isAskedAtComposer: { model.isAskedAtComposer($0, callId: $1, of: turn) },
-            onAnswer: { callId, approved, edits in
-                Task { await model.answer(callId, of: turn, approved: approved, edits: edits) }
-            },
-            onUndo: { callId in Task { await model.undo(callId, of: turn) } }, openSettings: openSettings,
-            onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
-            onContinue: turn.id == model.turns.last?.id ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,
-            recoveryAction: { recovery in recoveryAction(recovery, retrying: turn) }
+    /// A turn, a question or a reply; the question just sent rises to the top once it is laid out.
+    @ViewBuilder private func row(_ turn: ChatTurn) -> some View {
+        let row = TurnRow(
+            turn: turn, isLast: turn.id == model.turns.last?.id, showToolActivity: showToolActivity, model: model,
+            openSettings: openSettings
         )
-        .environment(\.toolsAwaitingApproval, turn.isStreaming ? model.toolsAwaitingApproval : [])
-    }
-
-    private func readAloud(of turn: ChatTurn) -> ReplyActionBar.ReadAloudState {
-        guard model.readingAloud == turn.id else { return .idle }
-        return model.preparingSpeech ? .preparing : .speaking
-    }
-
-    /// A work section's open state, kept by the chat so it outlives the reply's view.
-    private func openBinding(turn: ChatTurn, step: String) -> Binding<Bool> {
-        let key = ChatViewModel.stepKey(turn: turn.id, step: step)
-        return Binding(
-            get: { model.openThoughts.contains(key) },
-            set: { open in
-                if open { model.openThoughts.insert(key) } else { model.openThoughts.remove(key) }
-            })
+        .equatable()
+        .outlineAnchor(turn.id, identified: true)
+        if turn.isUser {
+            row.onGeometryChange(for: CGRect.self) { [sent = model.sentQuestion] in
+                turn.id == sent ? $0.frame(in: .scrollView) : .zero
+            } action: { frame in
+                guard turn.id == model.sentQuestion else { return }
+                sentQuestionHeight = frame.height
+                model.sentQuestionHeight = frame.height
+                raise(turn.id, over: frame.minY - Layout.sentQuestionTop)
+            }
+        } else {
+            row
+        }
     }
 
     /// The first question leaves the composer's top edge for the top of the view, as every later send does.
@@ -315,16 +291,20 @@ public struct ChatView: View {
         let below = viewportHeight - Layout.sentQuestionTop
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
     }
+}
 
+extension ChatViewModel {
     /// What a failure offers, as its button: the chat offers to open Settings or to ask again; nothing else.
-    private func recoveryAction(_ recovery: Recovery, retrying reply: ChatTurn?) -> (title: String, run: () -> Void)? {
+    func recoveryAction(
+        _ recovery: Recovery, retrying reply: ChatTurn?, openSettings: @escaping (SettingsPane) -> Void
+    ) -> (title: String, run: () -> Void)? {
         guard let title = ReplyWords.recoveryTitle(recovery) else { return nil }
         return (
             title,
             {
                 switch recovery {
                 case .openSettings(let pane): openSettings(pane)
-                case .retry: if let reply { model.retry(reply) }
+                case .retry: if let reply { self.retry(reply) }
                 default: break
                 }
             }
