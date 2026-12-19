@@ -122,16 +122,7 @@ impl Backend {
             },
         )
         .await?;
-        let backend = self.clone();
-        let started = id.clone();
-        let imports = self.inner.imports.clone();
-        tokio::spawn(async move {
-            // At most Settings › General's imports at once run their pipeline; the rest wait their turn.
-            let _turn = imports.acquire_slot().await;
-            if let Err(error) = backend.run_meeting(started).await {
-                tracing::warn!("an imported meeting's pipeline failed: {}", error.message);
-            }
-        });
+        self.run_meetings_in_turn(vec![id.clone()], "an imported meeting");
         Ok(id)
     }
 
@@ -279,6 +270,20 @@ impl Backend {
             return Ok(StepOutcome::Done);
         };
         self.run_meeting_from(id, step, TranscribeFrom::Recording).await
+    }
+
+    /// Runs each meeting's pipeline one after another, each in a turn of the import queue: a backlog never runs at once.
+    pub(crate) fn run_meetings_in_turn(&self, ids: Vec<String>, what: &'static str) {
+        let backend = self.clone();
+        tokio::spawn(async move {
+            for id in ids {
+                // At most Settings › General's imports at once run their pipeline; the rest wait their turn.
+                let _turn = backend.inner.imports.acquire_slot().await;
+                if let Err(error) = backend.run_meeting(id).await {
+                    tracing::warn!("{what}: the pipeline failed: {}", error.message);
+                }
+            }
+        });
     }
 
     /// Stops a meeting's running step; what was saved stays, and the meeting waits for that step again.

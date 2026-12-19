@@ -79,7 +79,7 @@ impl Backend {
                 state.error = None;
                 drop(state);
                 self.post_imported(catch_up.imported);
-                self.summarize_in_turn(catch_up.to_summarize);
+                self.run_meetings_in_turn(catch_up.to_summarize, "a Hex meeting");
             }
             Err(error) => {
                 state.error = Some(error.message);
@@ -168,22 +168,9 @@ impl Backend {
         let detail = hex::get_hex_meeting(hex_id).await?;
         if import_hex_meeting(self.store(), &detail).await? {
             self.post_imported(1);
-            self.summarize_in_turn(vec![id]);
+            self.run_meetings_in_turn(vec![id], "a Hex meeting");
         }
         Ok(())
-    }
-
-    /// Runs each meeting's pipeline as the import queue gives it a turn.
-    fn summarize_in_turn(&self, ids: Vec<String>) {
-        for id in ids {
-            let backend = self.clone();
-            tokio::spawn(async move {
-                let _turn = backend.inner.imports.acquire_slot().await;
-                if let Err(error) = backend.run_meeting(id).await {
-                    tracing::warn!("an imported Hex meeting's pipeline failed: {}", error.message);
-                }
-            });
-        }
     }
 
     fn post_imported(&self, count: u32) {

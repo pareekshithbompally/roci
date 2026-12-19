@@ -184,19 +184,15 @@ impl Backend {
         self.inner.meeting_live.get_live_draft()
     }
 
-    /// At launch: recordings a quit or crash cut off are mixed, and the meetings left mid-step run that step again.
+    /// At launch: recordings a quit or crash cut off are mixed, and the meetings left mid-step run that step again in turn.
     pub async fn recover_meetings(&self) -> ApiResult<Vec<String>> {
-        let ids = recording::recover_recordings(self.store()).await?;
-        for id in &ids {
-            let backend = self.clone();
-            let id = id.0.clone();
-            tokio::spawn(async move {
-                if let Err(error) = backend.run_meeting(id.clone()).await {
-                    tracing::error!(%id, "resuming the meeting failed: {error}");
-                }
-            });
-        }
-        Ok(ids.into_iter().map(|id| id.0).collect())
+        let ids: Vec<String> = recording::recover_recordings(self.store())
+            .await?
+            .into_iter()
+            .map(|id| id.0)
+            .collect();
+        self.run_meetings_in_turn(ids.clone(), "a resumed meeting");
+        Ok(ids)
     }
 
     pub fn get_permission_state(&self, kind: PermissionKind) -> PermissionState {
