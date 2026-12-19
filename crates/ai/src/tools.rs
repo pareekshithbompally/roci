@@ -51,8 +51,10 @@ pub const MAX_DOCUMENT_FOR_LLM: usize = 12_000;
 pub const MAX_READ_CHARS: usize = MAX_TRANSCRIPT_FOR_LLM as usize + MAX_TOOL_RESULT_CHARS;
 /// Most document pages one answer cites: the best few, each page once.
 pub const MAX_DOCUMENT_CITATIONS: usize = 3;
-/// Most messages read reads back from a chat.
-pub const MAX_CHAT_MESSAGES_FOR_LLM: usize = 50;
+/// Most messages read reads back from a chat: its newest, about a transcript's budget at most.
+pub const MAX_CHAT_MESSAGES_FOR_LLM: usize = 30;
+/// The share of the model's window one tool result may take (a quarter), so a long read can't crowd out the reply.
+const RESULT_WINDOW_SHARE: usize = 4;
 /// Most to-dos find returns.
 pub const MAX_TODOS_FOR_LLM: usize = 50;
 
@@ -489,6 +491,8 @@ pub struct ToolData {
 pub struct ToolContext {
     pub approval: Arc<dyn Approval>,
     pub session_id: Option<SessionId>,
+    /// The calling model's window, when known: a result takes at most a share of it.
+    pub context_tokens: Option<u64>,
 }
 
 // ── Tools ──
@@ -596,6 +600,18 @@ fn truncate(mut result: ToolResult, max_chars: Option<usize>) -> ToolResult {
     result
 }
 
+/// The tool's own limit, lowered to a share of the model's window when that is smaller.
+fn fit_result_limit(max: Option<usize>, context_tokens: Option<u64>) -> Option<usize> {
+    let share = context_tokens
+        .and_then(|tokens| usize::try_from(tokens).ok())
+        .filter(|tokens| *tokens > 0)
+        .map(|tokens| tokens * crate::agent::context_fit::CHARS_PER_TOKEN / RESULT_WINDOW_SHARE);
+    match (max, share) {
+        (Some(max), Some(share)) => Some(max.min(share)),
+        (max, share) => max.or(share),
+    }
+}
+
 /// Runs one tool with its limits; never fails. Chat and the MCP server share it.
 pub async fn run_tool(tool: &dyn AgentTool, args: Value, context: &ToolContext, call_id: &str) -> ToolResult {
     let start = Instant::now();
@@ -614,7 +630,7 @@ pub async fn run_tool(tool: &dyn AgentTool, args: Value, context: &ToolContext, 
     let execution_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     match outcome {
         Ok(raw) => {
-            let mut result = truncate(raw, tool.max_result_chars());
+            let mut result = truncate(raw, fit_result_limit(tool.max_result_chars(), context.context_tokens));
             result.call_id = call_id.to_owned();
             result.meta.tool_name = name;
             result.meta.execution_ms = execution_ms;
@@ -1196,6 +1212,7 @@ pub(crate) mod testing {
         let context = ToolContext {
             approval: approval.clone(),
             session_id: Some(SessionId("c1".into())),
+            context_tokens: None,
         };
         (context, approval)
     }
@@ -1263,6 +1280,14 @@ mod tests {
 
     fn context() -> ToolContext {
         testing::chat_context().0
+    }
+
+    #[test]
+    fn a_small_window_lowers_a_results_limit() {
+        assert_eq!(fit_result_limit(Some(32_000), Some(8_000)), Some(6_000));
+        assert_eq!(fit_result_limit(Some(8_000), Some(200_000)), Some(8_000));
+        assert_eq!(fit_result_limit(Some(8_000), None), Some(8_000));
+        assert_eq!(fit_result_limit(None, Some(8_000)), Some(6_000));
     }
 
     #[tokio::test]

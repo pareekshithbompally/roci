@@ -350,6 +350,7 @@ mod tests {
                 reminders: None,
             }),
             session_id: None,
+            context_tokens: None,
         };
         run_tool(&tool, json!({"action": "save", "text": "Likes tea"}), &context, "c").await;
         let graph = data.store.write_now(|conn| get_memory_graph(conn)).unwrap();

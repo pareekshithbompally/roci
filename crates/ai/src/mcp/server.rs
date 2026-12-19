@@ -116,6 +116,7 @@ impl McpHost {
                 context: ToolContext {
                     approval: Arc::new(approval),
                     session_id: None,
+                    context_tokens: None,
                 },
                 events,
                 identity,

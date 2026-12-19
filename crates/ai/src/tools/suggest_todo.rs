@@ -413,6 +413,7 @@ mod tests {
                 reminders: None,
             }),
             session_id: None,
+            context_tokens: None,
         };
         let out = run_tool(&tool, json!({"action": "add", "text": "Book flights"}), &context, "c").await;
         assert_eq!(

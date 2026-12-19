@@ -721,6 +721,7 @@ impl Backend {
         let context = ToolContext {
             approval,
             session_id: Some(SessionId(chat.id.clone())),
+            context_tokens: chosen.context_tokens,
         };
         let mut messages: Vec<ChatMessage> = chat.messages.iter().map(Message::to_model_message).collect();
         // Turned off, earlier replies' follow-ups would still ask the model for more.
