@@ -144,21 +144,18 @@ pub async fn commit_todo_change(
                 .read_blocking(move |conn| Ok(get_todos(conn, &[todo_id])?.pop()))
                 .await?
                 .ok_or_else(|| roci_core::Error::NotFound("This to-do no longer exists".into()))?;
+            let done = change.done.unwrap_or(current.completed);
             let input = TodoUpsertInput {
                 id: current.id.clone(),
                 meeting_id: current.meeting_id.clone(),
                 text: change.text.clone(),
                 owner: change.owner.clone().filter(|o| !o.is_empty()),
                 due_date: change.due_date.clone(),
-                completed: Some(current.completed),
+                completed: Some(done),
                 source: Some(current.source.clone()),
                 created_at: Some(current.created_at),
             };
             meetings::save_todo(store, input).await?;
-            let done = change.done.unwrap_or(current.completed);
-            if done != current.completed {
-                meetings::set_todo_completed(store, current.id.clone(), done).await?;
-            }
             // Compared as instants: the proposal's time is local, the stored one an instant.
             let wanted = change
                 .reminder_date_time
