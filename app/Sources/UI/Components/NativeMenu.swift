@@ -14,6 +14,8 @@ public enum MenuEntry {
     case submenu(_ title: String, detail: String? = nil, icon: MenuIcon? = nil, entries: [MenuEntry])
     /// A title over the rows that follow.
     case section(_ title: String)
+    /// Read-only figures, drawn as a facts popover draws them (a submenu's whole content).
+    case facts([FactSection])
     case divider
 }
 
@@ -68,6 +70,7 @@ public enum MenuIcon {
             menu.items.count == entries.count
             && zip(menu.items, entries).allSatisfy {
                 $0.title == $1.title && ($0.view is MenuSwitchView) == $1.isToggle
+                    && ($0.view is FactsMenuView) == $1.isFacts
             }
         if !fits {
             menu.autoenablesItems = false
@@ -81,7 +84,7 @@ public enum MenuIcon {
         switch entry {
         case .divider: return .separator()
         case .section(let title): return .sectionHeader(title: title)
-        case .action, .toggle, .submenu: return NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+        case .action, .toggle, .submenu, .facts: return NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
         }
     }
 
@@ -113,6 +116,14 @@ public enum MenuIcon {
             let submenu = item.submenu ?? NSMenu()
             fill(submenu, with: entries)
             item.submenu = submenu
+        case .facts(let sections):
+            // Read-only: nothing in it can be chosen.
+            item.isEnabled = false
+            if let view = item.view as? FactsMenuView {
+                view.rootView = FactsPanel(sections: sections)
+            } else {
+                item.view = FactsMenuView(rootView: FactsPanel(sections: sections))
+            }
         case .section, .divider: break
         }
     }
@@ -147,13 +158,27 @@ extension MenuEntry {
         case .action(let title, _, _, _), .toggle(let title, _, _, _, _, _), .submenu(let title, _, _, _),
             .section(let title):
             title
-        case .divider: ""
+        case .facts, .divider: ""
         }
     }
 
     fileprivate var isToggle: Bool {
         if case .toggle = self { true } else { false }
     }
+
+    fileprivate var isFacts: Bool {
+        if case .facts = self { true } else { false }
+    }
+}
+
+/// Figures in the menu, sized to their panel.
+private final class FactsMenuView: NSHostingView<FactsPanel> {
+    required init(rootView: FactsPanel) {
+        super.init(rootView: rootView)
+        frame.size = fittingSize
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
 }
 
 /// A switch row in the menu: a click anywhere on it flips the switch, and the menu stays open.

@@ -25,16 +25,30 @@ enum ReplyWords {
         return Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
     }
 
-    /// The answer's Save to Knowledge button, by how its save went, and a saved answer's title when it has no words.
     static let olderFailed = String(localized: "Earlier messages couldn't load.")
+
+    /// Under a reply: its suggestions' label, Copy, and ⋯ with Read Aloud, the saves (by how they went) and its usage.
+    static let askNext = String(localized: "Ask next")
+    static let copy = String(localized: "Copy message")
+    static let more = String(localized: "More")
+    static let readAloud = String(localized: "Read Aloud")
+    static let stopReading = String(localized: "Stop Reading")
+    static let preparingVoice = String(localized: "Getting the voice ready…")
+    static let saving = String(localized: "Saving…")
     static let saveToKnowledge = String(localized: "Save to Knowledge")
     static let savedToKnowledge = String(localized: "Saved to Knowledge")
     static let saveFailed = String(localized: "Couldn’t save it to Knowledge. Try again.")
-    static let saveAudio = String(localized: "Save audio")
-    static let savingAudio = String(localized: "Saving audio…")
+    static let saveAudio = String(localized: "Save Audio")
     static let savedAudio = String(localized: "Saved to Gallery › Audio")
     static let saveAudioFailed = String(localized: "Couldn’t save the audio. Try again.")
+    static let turnUsage = String(localized: "Turn Usage")
+    /// A saved answer's title when its first line has no words.
     static let savedAnswer = String(localized: "Saved answer")
+
+    /// "7 sources".
+    static func sources(_ count: Int) -> String {
+        String(AttributedString(localized: "^[\(count) source](inflect: true)").characters)
+    }
 
     /// Under a reply that spent its turn's tool calls.
     static let callLimitReached = String(localized: "Stopped at the tool call limit.")

@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Under a finished reply: its sources, then its web sources' globe, Copy, Read aloud and details; its suggestions below.
+/// Under a finished reply, past a line: "Ask next" and the bar (Sources, Copy, ⋯) on one row, then its suggestions.
 struct ReplyActionBar: View {
     let turn: ChatTurn
     let modelTitle: String
@@ -10,7 +10,6 @@ struct ReplyActionBar: View {
     let readAloud: ReadAloudState
     let onReadAloud: () -> Void
     let onSuggestion: (String) -> Void
-    @State private var showsDetails = false
     /// How saving the answer to Knowledge went, this time the bar is shown.
     @State private var save = SaveState.idle
     /// How saving the answer's audio went, this time the bar is shown.
@@ -27,60 +26,101 @@ struct ReplyActionBar: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Divider().padding(.top, Spacing.small).padding(.bottom, Spacing.xSmall)
-            // Sources and actions on one line where they fit; else the sources above, the actions under them.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Spacing.small) {
-                    sources
-                    Spacer(minLength: 0)
-                    actions
+        VStack(alignment: .leading, spacing: .zero) {
+            Divider().padding(.top, Spacing.small)
+            HStack(spacing: Spacing.xSmall) {
+                if !suggestions.isEmpty {
+                    Text(ReplyWords.askNext).font(Typography.label).foregroundStyle(Palette.tertiaryText)
                 }
-                VStack(alignment: .trailing, spacing: Spacing.small) {
-                    sources.frame(maxWidth: .infinity, alignment: .leading)
-                    actions
-                }
+                Spacer(minLength: .zero)
+                if !turn.sources.isEmpty { SourcesButton(sources: turn.sources) }
+                CopyButton(turn.text, help: ReplyWords.copy)
+                more
             }
-            if !suggestions.isEmpty {
-                Text("Suggestions").font(Typography.label).foregroundStyle(Palette.tertiaryText)
-                    .padding(.top, Spacing.xSmall)
-                WrittenOn(suggestions, since: turn.suggestedAt) { suggestion in
-                    Button {
-                        onSuggestion(suggestion)
-                    } label: {
-                        Row(
-                            suggestion, systemImage: "arrow.right", tint: Palette.tertiaryText, size: .compact,
-                            lines: 2)
-                    }
-                    .buttonStyle(.plain)
-                }
-                // The rows' text sits on the column's edge; their hover ground hangs outside it.
-                .padding(.horizontal, -Spacing.snug)
-            }
+            .padding(.vertical, Spacing.xSmall)
+            if !suggestions.isEmpty { suggestionList }
         }
     }
 
-    /// What it drew on from your own things; the web is the actions' globe.
-    @ViewBuilder private var sources: some View {
-        if turn.sources.contains(where: { $0.kind != .web }) { SourcesBar(sources: turn.sources) }
+    /// The next questions, each sent by its row: a hairline between them, the send arrow at the trailing edge.
+    private var suggestionList: some View {
+        WrittenOn(suggestions, since: turn.suggestedAt) { suggestion in
+            Button {
+                onSuggestion(suggestion)
+            } label: {
+                Row(suggestion, glyph: nil, size: .compact, lines: Layout.suggestionLines) {
+                    Glyph.symbol("arrow.up").view(style: .line, tint: Palette.tertiaryText)
+                }
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) {
+                if suggestion != suggestions.first { Divider().padding(.horizontal, Spacing.snug) }
+            }
+        }
+        // The rows' text sits on the column's edge; their hover ground hangs outside it.
+        .padding(.horizontal, -Spacing.snug)
     }
 
-    /// Its web sources (when it has any), Save to Knowledge, Copy, Read aloud, Save audio and Details.
-    private var actions: some View {
-        HStack(spacing: Spacing.xSmall) {
-            let web = turn.sources.filter { $0.kind == .web }
-            if !web.isEmpty { SourceButton(.web, sources: web, asIcon: true) }
-            IconButton(save == .saved ? "checkmark" : "square.and.arrow.down", help: saveHelp) {
-                guard save == .idle || save == .failed else { return }
-                save = .saving
-                Task { save = await saveToKnowledge(noteTitle, turn.text) ? .saved : .failed }
+    /// ⋯: the Mac's own menu, with Read Aloud, the two saves, and the turn's usage beside it, read-only.
+    private var more: some View {
+        MenuButton {
+            [
+                readAloudEntry,
+                .action(
+                    save == .saved ? ReplyWords.savedToKnowledge : ReplyWords.saveToKnowledge,
+                    detail: detail(of: save, failure: ReplyWords.saveFailed), icon: .symbol("square.and.arrow.down"),
+                    run: saveAnswer),
+                .action(
+                    audio == .saved ? ReplyWords.savedAudio : ReplyWords.saveAudio,
+                    detail: detail(of: audio, failure: ReplyWords.saveAudioFailed),
+                    icon: .symbol("waveform.badge.plus"), run: saveAudio),
+                .divider,
+                .submenu(
+                    ReplyWords.turnUsage, icon: .symbol("gauge.with.dots.needle.33percent"), entries: [.facts(usage)]),
+            ]
+        } label: {
+            // Busy while something it started is under way: the voice getting ready, or a save.
+            if isBusy {
+                ProgressView().controlSize(.small)
+            } else {
+                BoxedSymbol("ellipsis")
             }
-            CopyButton(turn.text, help: String(localized: "Copy message"))
-            readAloudButton
-            saveAudioButton
-            IconButton("ellipsis", help: String(localized: "Details")) { showsDetails.toggle() }
-                .factsPopover(isPresented: $showsDetails, sections: details)
         }
+        .buttonStyle(.icon)
+        .help(ReplyWords.more)
+        .accessibilityLabel(ReplyWords.more)
+    }
+
+    private var isBusy: Bool { readAloud == .preparing || save == .saving || audio == .saving }
+
+    private var readAloudEntry: MenuEntry {
+        switch readAloud {
+        case .idle: .action(ReplyWords.readAloud, icon: .symbol("speaker.wave.2"), run: onReadAloud)
+        case .preparing:
+            .action(ReplyWords.stopReading, detail: ReplyWords.preparingVoice, icon: .symbol("stop"), run: onReadAloud)
+        case .speaking: .action(ReplyWords.stopReading, icon: .symbol("stop"), run: onReadAloud)
+        }
+    }
+
+    /// A save's line under its row: under way, or why it failed; nothing before it runs or once it is done.
+    private func detail(of state: SaveState, failure: String) -> String? {
+        switch state {
+        case .saving: ReplyWords.saving
+        case .failed: failure
+        case .idle, .saved: nil
+        }
+    }
+
+    private func saveAnswer() {
+        guard save == .idle || save == .failed else { return }
+        save = .saving
+        Task { save = await saveToKnowledge(noteTitle, turn.text) ? .saved : .failed }
+    }
+
+    private func saveAudio() {
+        guard audio == .idle || audio == .failed else { return }
+        audio = .saving
+        Task { audio = await saveSpeech(turn.text) ? .saved : .failed }
     }
 
     /// A saved answer's title: its first line, without Markdown's marks, cut to a title's length.
@@ -90,56 +130,10 @@ struct ReplyActionBar: View {
         return words.isEmpty ? ReplyWords.savedAnswer : String(words.prefix(Self.noteTitleLength))
     }
 
-    private var saveHelp: String {
-        switch save {
-        case .idle, .saving: ReplyWords.saveToKnowledge
-        case .saved: ReplyWords.savedToKnowledge
-        case .failed: ReplyWords.saveFailed
-        }
-    }
-
     private static let noteTitleLength = 60
 
-    @ViewBuilder private var readAloudButton: some View {
-        switch readAloud {
-        case .idle:
-            IconButton("speaker.wave.2", help: String(localized: "Read aloud"), action: onReadAloud)
-        case .preparing:
-            ProgressView()
-                .controlSize(.small)
-                .frame(width: Control.small, height: Control.small)
-                .help(String(localized: "Getting the voice ready"))
-        case .speaking:
-            IconButton("stop.fill", help: String(localized: "Stop reading"), action: onReadAloud)
-        }
-    }
-
-    /// Save audio: the answer spoken in the read-aloud voice, kept in Gallery › Audio.
-    @ViewBuilder private var saveAudioButton: some View {
-        if audio == .saving {
-            ProgressView()
-                .controlSize(.small)
-                .frame(width: Control.small, height: Control.small)
-                .help(ReplyWords.savingAudio)
-        } else {
-            IconButton(audio == .saved ? "checkmark" : "waveform.badge.plus", help: saveAudioHelp) {
-                guard audio == .idle || audio == .failed else { return }
-                audio = .saving
-                Task { audio = await saveSpeech(turn.text) ? .saved : .failed }
-            }
-        }
-    }
-
-    private var saveAudioHelp: String {
-        switch audio {
-        case .idle, .saving: ReplyWords.saveAudio
-        case .saved: ReplyWords.savedAudio
-        case .failed: ReplyWords.saveAudioFailed
-        }
-    }
-
     /// Who wrote it and when and how fast; then the tokens it read and wrote, and what they cost, when it recorded them.
-    private var details: [FactSection] {
+    private var usage: [FactSection] {
         var reply = [Fact(String(localized: "Sent"), turn.createdAt.formatted(date: .abbreviated, time: .shortened))]
         if !modelTitle.isEmpty { reply.insert(Fact(String(localized: "Model"), modelTitle), at: 0) }
         if let ms = turn.durationMs {

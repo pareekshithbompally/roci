@@ -21,7 +21,8 @@ public enum Glyph {
     }
 
     /// Draws the glyph in `style`, a line symbol in `tint`, in a column `size` wide.
-    @MainActor @ViewBuilder func view(style: Style, tint: Color, size: CGFloat = IconSize.rowGlyph) -> some View {
+    @MainActor @ViewBuilder
+    public func view(style: Style, tint: Color, size: CGFloat = IconSize.rowGlyph) -> some View {
         switch (self, style) {
         case (.symbol(let name), .line):
             Image(systemName: name)

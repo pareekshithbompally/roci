@@ -1,7 +1,7 @@
 import Client
 import Foundation
 
-/// How each kind of source shows: its symbol and its count ("2 meetings"). The one place a kind's look is decided.
+/// How each kind of source shows: its symbol and its heading in the sources list. The one place a kind's look is decided.
 extension ReplySource.Kind {
     var symbol: String {
         switch self {
@@ -14,15 +14,21 @@ extension ReplySource.Kind {
         }
     }
 
-    func count(_ count: Int) -> String {
+    /// Its group's label in the sources list ("Meetings").
+    var heading: String {
         switch self {
-        case .meeting: count == 1 ? String(localized: "1 meeting") : String(localized: "\(count) meetings")
-        case .entity: PeopleCopy.sourceCount(count)
-        case .document: count == 1 ? String(localized: "1 document") : String(localized: "\(count) documents")
-        case .chat: count == 1 ? String(localized: "1 chat") : String(localized: "\(count) chats")
-        case .note: count == 1 ? String(localized: "1 note") : String(localized: "\(count) notes")
-        case .web: count == 1 ? String(localized: "1 web source") : String(localized: "\(count) web sources")
+        case .meeting: String(localized: "Meetings")
+        case .entity: PeopleCopy.title
+        case .document: String(localized: "Documents")
+        case .chat: String(localized: "Chats")
+        case .note: String(localized: "Notes")
+        case .web: String(localized: "Web")
         }
+    }
+
+    /// The symbol for sources of `kinds`: the one kind's own, else the mark for sources of several kinds.
+    static func symbol(of kinds: [Self]) -> String {
+        kinds.count == 1 ? kinds[0].symbol : "books.vertical"
     }
 }
 

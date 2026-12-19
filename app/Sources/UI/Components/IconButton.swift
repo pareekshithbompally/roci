@@ -10,7 +10,6 @@ public struct IconButton: View {
     private let help: String
     private let tone: Tone
     private let action: () -> Void
-    @State private var isHovered = false
 
     public init(_ systemImage: String, help: String, tone: Tone = .neutral, action: @escaping () -> Void) {
         self.systemImage = systemImage
@@ -18,6 +17,36 @@ public struct IconButton: View {
         self.tone = tone
         self.action = action
     }
+
+    public var body: some View {
+        Button(action: action) { BoxedSymbol(systemImage) }
+            .buttonStyle(IconButtonStyle(tone: tone))
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+/// An icon button's look, for any button whose label is one symbol (a `MenuButton`'s ⋯ too): square, quiet until hovered.
+public struct IconButtonStyle: ButtonStyle {
+    let tone: IconButton.Tone
+
+    public init(tone: IconButton.Tone = .neutral) {
+        self.tone = tone
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        IconButtonFace(label: configuration.label, tone: tone)
+    }
+}
+
+extension ButtonStyle where Self == IconButtonStyle {
+    public static var icon: IconButtonStyle { IconButtonStyle() }
+}
+
+private struct IconButtonFace<Label: View>: View {
+    let label: Label
+    let tone: IconButton.Tone
+    @State private var isHovered = false
 
     private var color: Color {
         switch tone {
@@ -27,18 +56,13 @@ public struct IconButton: View {
         }
     }
 
-    public var body: some View {
-        Button(action: action) {
-            BoxedSymbol(systemImage)
-                .foregroundStyle(color)
-                .frame(width: Control.small, height: Control.small)
-                .background(isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .help(help)
-        .accessibilityLabel(help)
+    var body: some View {
+        label
+            .foregroundStyle(color)
+            .frame(width: Control.small, height: Control.small)
+            .background(isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
+            .contentShape(.rect)
+            .onHover { isHovered = $0 }
     }
 }
 

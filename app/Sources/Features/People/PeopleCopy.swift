@@ -63,11 +63,6 @@ enum PeopleCopy {
         String(AttributedString(localized: "^[\(count) meeting](inflect: true)").characters)
     }
 
-    /// A reply's sources: "3 people and projects".
-    static func sourceCount(_ count: Int) -> String {
-        count == 1 ? String(localized: "1 person or project") : String(localized: "\(count) people and projects")
-    }
-
     /// "Person · 6 meetings".
     static func facts(_ entity: Entity) -> String {
         kind(entity.entityType) + MenuOption.factSeparator + meetingCount(entity.meetings)
