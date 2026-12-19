@@ -11,11 +11,11 @@ use tokio::time::Instant;
 
 use super::hybrid::{ChatSearchHit, SearchHit};
 use super::index::{
-    self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, PictureTask, append_chunks, clear_index,
-    count_missing_vectors, drop_piece, find_file_id, find_next_picture, get_file_source, list_embedded_texts,
-    list_source_ids, read_chat_lines, read_dictation_text, read_meeting_text, save_file_vector, save_pieces,
+    self, ChatLine, ChunkData, FileHit, FileSource, MeetingText, PictureTask, clear_index, count_missing_vectors,
+    drop_piece, find_file_id, find_next_picture, get_file_source, list_embedded_texts, list_source_ids,
+    read_chat_lines, read_dictation_text, read_meeting_text, save_file_vector, save_pieces,
 };
-use super::pieces::{split_chat, split_dictation, split_document, split_meeting, split_pictures, split_transcript};
+use super::pieces::{split_chat, split_dictation, split_document, split_meeting, split_pictures};
 use super::sources::{
     SourceState, get_index_state, list_pending_sources, list_stale_sources, list_unindexed_sources, set_index_state,
 };
@@ -703,24 +703,6 @@ impl Indexer {
                 pages: read_document_text(&context, &file)?.pages,
                 name: file.name,
             })
-        })
-        .await?
-    }
-
-    /// A recording's new stretch of transcript, added to its meeting's pieces as it's spoken.
-    pub async fn index_stretch(&self, meeting_id: String, text: String) -> Result<Vec<String>> {
-        let context = Arc::clone(&self.context);
-        tokio::task::spawn_blocking(move || {
-            let mut pieces = split_transcript(&text);
-            let texts: Vec<String> = pieces.iter().map(|p| p.chunk_text.clone()).collect();
-            let quiet = |_, _| {};
-            if let Some(vectors) = embed_in_batches(context.embedder.as_ref(), &texts, Priority::Background, &quiet)? {
-                pieces.iter_mut().zip(vectors).for_each(|(p, v)| p.embedding = Some(v));
-            }
-            context
-                .store
-                .write_now(|conn| append_chunks(conn, &meeting_id, &pieces))?;
-            Ok(texts)
         })
         .await?
     }

@@ -1002,8 +1002,9 @@ mod tests {
         let text = text.to_owned();
         data.store
             .write_now(move |conn| {
-                roci_core::search::index::append_chunks(
+                roci_core::search::index::save_pieces(
                     conn,
+                    roci_core::sessions::items::ItemKind::Meeting,
                     id,
                     &[roci_core::search::ChunkData {
                         chunk_index: 0,

@@ -235,15 +235,6 @@ pub fn split_pictures(name: &str, pages: Option<usize>, first: usize) -> Vec<Chu
         .collect()
 }
 
-/// A transcript stretch's pieces, numbered from 0.
-pub fn split_transcript(text: &str) -> Vec<ChunkData> {
-    split_long(text)
-        .iter()
-        .enumerate()
-        .map(|(i, s)| make_piece(i, s.text.clone(), "transcript", Some(s)))
-        .collect()
-}
-
 /// A meeting's pieces: its title and summary first, then its transcript, then its notes and to-dos.
 pub fn split_meeting(text: &MeetingText) -> Vec<ChunkData> {
     let mut pieces = Vec::new();
@@ -354,7 +345,10 @@ mod tests {
         assert!(kinds(&split_meeting(&meeting_of("t", "", "   ", &[])), "transcript").is_empty());
 
         let long = "This is one sentence of a long meeting. ".repeat(120);
-        let pieces = split_transcript(&long);
+        let pieces: Vec<_> = split_meeting(&meeting_of("t", "", &long, &[]))
+            .into_iter()
+            .filter(|p| p.chunk_type == "transcript")
+            .collect();
         assert!(pieces.len() > 1);
         assert!(pieces.iter().all(|p| count_chars(&p.chunk_text) <= MAX_PIECE_CHARS));
         assert!(

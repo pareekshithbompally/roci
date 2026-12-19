@@ -106,47 +106,6 @@ fn put_vector(tx: &Connection, kind: ItemKind, chunk_id: i64, embedding: &[f32])
     Ok(())
 }
 
-/// One meeting piece (its keyword entry follows by trigger) and its vector, when it has one.
-fn insert_chunk(tx: &Connection, meeting_id: &str, chunk_index: i32, chunk: &ChunkData) -> Result<()> {
-    let kind = ItemKind::Meeting;
-    tx.execute(
-        "INSERT INTO chunks (owner_kind, owner_id, chunk_index, chunk_text, chunk_type, start_pos, end_pos, page)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        rusqlite::params![
-            kind.index_kind(),
-            meeting_id,
-            chunk_index,
-            chunk.chunk_text,
-            chunk.chunk_type,
-            chunk.start_pos,
-            chunk.end_pos,
-            chunk.page
-        ],
-    )?;
-    match &chunk.embedding {
-        Some(embedding) => put_vector(tx, kind, tx.last_insert_rowid(), embedding),
-        None => Ok(()),
-    }
-}
-
-/// Adds chunks after the meeting's last one, keeping what is there; their own `chunk_index` is ignored.
-pub fn append_chunks(conn: &Connection, meeting_id: &str, chunks: &[ChunkData]) -> Result<()> {
-    let tx = conn.unchecked_transaction()?;
-    if !ItemKind::Meeting.exists(&tx, meeting_id)? {
-        return Ok(());
-    }
-    let next: i32 = tx.query_row(
-        "SELECT COALESCE(MAX(chunk_index) + 1, 0) FROM chunks WHERE owner_kind = ?1 AND owner_id = ?2",
-        rusqlite::params![ItemKind::Meeting.index_kind(), meeting_id],
-        |row| row.get(0),
-    )?;
-    for (offset, chunk) in (0..).zip(chunks) {
-        insert_chunk(&tx, meeting_id, next + offset, chunk)?;
-    }
-    tx.commit()?;
-    Ok(())
-}
-
 /// An owner's search pieces after a save.
 pub fn save_chunks(tx: &Connection, owner: ItemKind, owner_id: &str, chunks: &[ChunkData]) -> Result<()> {
     if !owner.exists(tx, owner_id)? {
@@ -699,52 +658,6 @@ mod tests {
             .unwrap();
     }
 
-    fn stretch(text: &str) -> ChunkData {
-        ChunkData {
-            chunk_index: 99,
-            ..piece(text)
-        }
-    }
-
-    fn chunk_texts(conn: &Connection, meeting_id: &str) -> Vec<(i32, String)> {
-        let mut stmt = conn
-            .prepare("SELECT chunk_index, chunk_text FROM chunks WHERE owner_kind = 'meeting' AND owner_id = ?1 ORDER BY chunk_index")
-            .unwrap();
-        stmt.query_map([meeting_id], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect()
-    }
-
-    #[test]
-    fn appending_keeps_earlier_chunks_numbers_after_them_and_is_searchable_at_once() {
-        let store = open_test_store();
-        store
-            .write_now(|conn| {
-                insert_meeting(conn, "m1", "recording");
-                append_chunks(conn, "m1", &[stretch("budget for the launch")]).unwrap();
-                append_chunks(conn, "m1", &[stretch("ship on friday"), stretch("hire two engineers")]).unwrap();
-                assert_eq!(
-                    chunk_texts(conn, "m1"),
-                    vec![
-                        (0, "budget for the launch".into()),
-                        (1, "ship on friday".into()),
-                        (2, "hire two engineers".into())
-                    ]
-                );
-                let found: i64 = conn
-                    .query_row(
-                        "SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'budget'",
-                        [],
-                        |row| row.get(0),
-                    )
-                    .unwrap();
-                assert_eq!(found, 1);
-                Ok(())
-            })
-            .unwrap();
-    }
-
     #[test]
     fn a_search_limited_to_one_meeting_finds_its_chunks_however_close_other_meetings_are() {
         let store = open_test_store();
@@ -754,21 +667,17 @@ mod tests {
                 insert_meeting(conn, "other", "recording");
                 let dim = DEFAULT_DIM as usize;
                 let query: Vec<f32> = (0..dim).map(|i| if i == 0 { 1.0 } else { 0.0 }).collect();
-                let near = |text: &str| ChunkData {
+                let near = |index: i32| ChunkData {
+                    chunk_index: index,
                     embedding: Some(query.clone()),
-                    ..stretch(text)
+                    ..piece("other meeting")
                 };
                 let mine = ChunkData {
                     embedding: Some((0..dim).map(|i| if i == 1 { 1.0 } else { 0.0 }).collect()),
-                    ..stretch("budget talk")
+                    ..piece("budget talk")
                 };
-                append_chunks(conn, "this", &[mine]).unwrap();
-                append_chunks(
-                    conn,
-                    "other",
-                    &(0..40).map(|_| near("other meeting")).collect::<Vec<_>>(),
-                )
-                .unwrap();
+                save_pieces(conn, ItemKind::Meeting, "this", &[mine]).unwrap();
+                save_pieces(conn, ItemKind::Meeting, "other", &(0..40).map(near).collect::<Vec<_>>()).unwrap();
                 let within = vec!["this".to_string()];
                 let q = SearchQuery {
                     within: Some(&within),
