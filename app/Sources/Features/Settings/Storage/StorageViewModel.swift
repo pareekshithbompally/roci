@@ -93,7 +93,8 @@ public final class StorageViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .meetingDeleted, .chatDeleted, .indexRebuilt, .settingChanged(.storageRetention):
+                case .meetingDeleted, .chatDeleted, .dictationDeleted, .assetsChanged, .indexRebuilt,
+                    .settingChanged(.storageRetention):
                     await self?.refresh()
                 default: break
                 }
