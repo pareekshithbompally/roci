@@ -95,10 +95,11 @@ struct ReplyActionBar: View {
 
     private var readAloudEntry: MenuEntry {
         switch readAloud {
-        case .idle: .action(ReplyWords.readAloud, icon: .symbol("speaker.wave.2"), run: onReadAloud)
+        case .idle: .action(ReplyWords.readAloud, icon: .symbol("speaker.wave.2"), run: toggleReadAloud)
         case .preparing:
-            .action(ReplyWords.stopReading, detail: ReplyWords.preparingVoice, icon: .symbol("stop"), run: onReadAloud)
-        case .speaking: .action(ReplyWords.stopReading, icon: .symbol("stop"), run: onReadAloud)
+            .action(
+                ReplyWords.stopReading, detail: ReplyWords.preparingVoice, icon: .symbol("stop"), run: toggleReadAloud)
+        case .speaking: .action(ReplyWords.stopReading, icon: .symbol("stop"), run: toggleReadAloud)
         }
     }
 
@@ -110,6 +111,8 @@ struct ReplyActionBar: View {
         case .idle, .saved: nil
         }
     }
+
+    private func toggleReadAloud() { onReadAloud() }
 
     private func saveAnswer() {
         guard save == .idle || save == .failed else { return }
