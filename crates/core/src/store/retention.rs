@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use crate::events::Event;
 use crate::library::assets::remove_queued_files;
-use crate::meetings::MeetingId;
 use crate::meetings::records::delete_meeting_rows;
+use crate::meetings::{MeetingId, announce_todos};
 use crate::sessions::SessionId;
 use crate::sessions::chats::delete_chat_rows;
 use crate::store::Store;
@@ -29,6 +29,17 @@ pub struct PurgeResult {
     /// The chats removed, so an open one is left rather than saved back.
     pub chat_ids: Vec<SessionId>,
     pub next_due_at: Option<i64>,
+}
+
+/// What a purge removed that screens follow, announced as the single deletes announce it.
+#[derive(Debug, Default, PartialEq)]
+pub struct Removed {
+    pub meetings: Vec<MeetingId>,
+    /// The to-dos that went with those meetings.
+    pub todo_ids: Vec<String>,
+    pub dictations: Vec<String>,
+    /// Each file kind that lost a file.
+    pub asset_kinds: Vec<String>,
 }
 
 /// One class's eligible rows: table, the time they age by, and the filter (`:kind` is the asset kind where there is one).
@@ -80,12 +91,12 @@ fn find_next_due(conn: &Connection, class: &str, keep_ms: i64, now: i64) -> Resu
     Ok(oldest.unwrap_or(now) + keep_ms)
 }
 
-/// Removes one class's expired rows inside `tx`; returns their ids.
-fn purge_class(tx: &Connection, class: &str, cutoff: i64) -> Result<Vec<String>> {
+/// Removes one class's expired rows inside `tx`; returns their ids, adding the to-dos that went with a meeting.
+fn purge_class(tx: &Connection, class: &str, cutoff: i64, todo_ids: &mut Vec<String>) -> Result<Vec<String>> {
     let ids = list_expired_ids(tx, class, cutoff)?;
     for id in &ids {
         match class {
-            "meetings" => delete_meeting_rows(tx, &MeetingId::from(id.as_str()))?,
+            "meetings" => todo_ids.extend(delete_meeting_rows(tx, &MeetingId::from(id.as_str()))?),
             "chats" => delete_chat_rows(tx, &SessionId::from(id.as_str()))?,
             "dictations" => {
                 tx.execute("DELETE FROM dictations WHERE id = ?1", [id])?;
@@ -98,29 +109,33 @@ fn purge_class(tx: &Connection, class: &str, cutoff: i64) -> Result<Vec<String>>
     Ok(ids)
 }
 
-/// Applies `keep_days` (absent class = forever) at `now`; returns the result and the deleted meetings to announce.
-pub fn purge_expired(
-    conn: &Connection,
-    keep_days: &HashMap<String, u32>,
-    now: i64,
-) -> Result<(PurgeResult, Vec<MeetingId>)> {
+/// Applies `keep_days` (absent class = forever) at `now`; returns the result and what to announce.
+pub fn purge_expired(conn: &Connection, keep_days: &HashMap<String, u32>, now: i64) -> Result<(PurgeResult, Removed)> {
     let mut result = PurgeResult::default();
-    let mut deleted_meetings = Vec::new();
+    let mut removed = Removed::default();
     let tx = conn.unchecked_transaction()?;
     for (class, days) in keep_days {
-        let ids = purge_class(&tx, class, now - i64::from(*days) * DAY_MS)?;
-        let removed = u32::try_from(ids.len()).unwrap_or(u32::MAX);
+        let ids = purge_class(&tx, class, now - i64::from(*days) * DAY_MS, &mut removed.todo_ids)?;
+        let count = u32::try_from(ids.len()).unwrap_or(u32::MAX);
         match class.as_str() {
             "meetings" => {
-                result.meetings += removed;
-                deleted_meetings.extend(ids.into_iter().map(MeetingId));
+                result.meetings += count;
+                removed.meetings.extend(ids.into_iter().map(MeetingId));
             }
             "chats" => {
-                result.chats += removed;
+                result.chats += count;
                 result.chat_ids.extend(ids.into_iter().map(SessionId));
             }
-            "dictations" => result.dictations += removed,
-            _ => result.assets += removed,
+            "dictations" => {
+                result.dictations += count;
+                removed.dictations.extend(ids);
+            }
+            kind => {
+                result.assets += count;
+                if count > 0 {
+                    removed.asset_kinds.push(kind.to_string());
+                }
+            }
         }
     }
     tx.commit()?;
@@ -128,30 +143,43 @@ pub fn purge_expired(
         let due = find_next_due(conn, class, i64::from(*days) * DAY_MS, now)?;
         result.next_due_at = Some(result.next_due_at.map_or(due, |at| at.min(due)));
     }
-    Ok((result, deleted_meetings))
+    Ok((result, removed))
 }
 
-/// Applies the keep policies now, removes the files they let go, and announces each meeting and chat deleted.
+/// Applies the keep policies now, removes the files they let go, and announces everything it deleted.
 pub async fn purge_storage(store: &Store, keep_days: HashMap<String, u32>) -> Result<PurgeResult> {
     let root = store.paths().app_data.clone();
-    let (result, deleted_meetings) = store
+    let (result, removed) = store
         .write_blocking(move |conn| {
             let purged = purge_expired(conn, &keep_days, now_ms())?;
             remove_queued_files(conn, &root);
             Ok(purged)
         })
         .await?;
-    for id in deleted_meetings {
-        store.events().send_event(Event::MeetingDeleted {
+    announce_removed(store, removed, &result.chat_ids);
+    Ok(result)
+}
+
+/// Sends the events each single delete sends, so every screen drops what the purge removed.
+fn announce_removed(store: &Store, removed: Removed, chat_ids: &[SessionId]) {
+    let events = store.events();
+    for id in removed.meetings {
+        events.send_event(Event::MeetingDeleted {
             meeting_id: id.to_string(),
         });
     }
-    for id in &result.chat_ids {
-        store.events().send_event(Event::ChatDeleted {
+    announce_todos(store, removed.todo_ids);
+    for id in chat_ids {
+        events.send_event(Event::ChatDeleted {
             session_id: id.to_string(),
         });
     }
-    Ok(result)
+    for id in removed.dictations {
+        events.send_event(Event::DictationDeleted { id });
+    }
+    for kind in removed.asset_kinds {
+        events.send_event(Event::AssetsChanged { kind });
+    }
 }
 
 #[cfg(test)]
@@ -176,7 +204,8 @@ mod tests {
                  ('r-raw', 'recording', 'recordings/raw.wav', 'raw', {old});
              INSERT INTO assets (id, kind, path, created_at) VALUES ('unclaimed', 'image', 'images/u.png', {old});
              INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c-old', 'C', 0, {old}), ('c-new', 'C', 0, {new});
-             INSERT INTO dictations (id, text, created_at) VALUES ('d-old', 'x', {old}), ('d-new', 'y', {new});"
+             INSERT INTO dictations (id, text, created_at) VALUES ('d-old', 'x', {old}), ('d-new', 'y', {new});
+             INSERT INTO todos (id, meeting_id, text, source, created_at) VALUES ('t-old', 'old', 'Send it', 'ai', 0);"
         ))
         .unwrap();
     }
@@ -199,12 +228,18 @@ mod tests {
             ("chats".to_string(), 30),
             ("dictations".to_string(), 30),
         ]);
-        let (result, mut deleted) = purge_expired(&conn, &keep, NOW).unwrap();
-        deleted.sort();
+        let (result, mut removed) = purge_expired(&conn, &keep, NOW).unwrap();
+        removed.meetings.sort();
         assert_eq!(ids(&conn, "meetings"), vec!["busy", "new"]);
         assert_eq!(ids(&conn, "chats"), vec!["c-new"]);
         assert_eq!(ids(&conn, "dictations"), vec!["d-new"]);
-        assert_eq!(deleted, vec![MeetingId::from("old"), MeetingId::from("raw")]);
+        assert_eq!(removed.meetings, vec![MeetingId::from("old"), MeetingId::from("raw")]);
+        assert_eq!(removed.dictations, vec!["d-old"]);
+        assert_eq!(
+            removed.todo_ids,
+            vec!["t-old"],
+            "a meeting's to-dos are announced with it"
+        );
         assert_eq!(result.chat_ids, vec![SessionId::from("c-old")]);
         assert_eq!((result.meetings, result.chats, result.dictations), (2, 1, 1));
         // The next to come due: the new meeting, chat and dictation, all made 5 days ago, kept 30.
@@ -216,8 +251,13 @@ mod tests {
         let conn = open_test_db();
         seed(&conn);
         let keep = HashMap::from([("recording".to_string(), 30), ("image".to_string(), 0)]);
-        let (result, _) = purge_expired(&conn, &keep, NOW).unwrap();
+        let (result, removed) = purge_expired(&conn, &keep, NOW).unwrap();
         assert_eq!(ids(&conn, "assets"), vec!["r-busy", "r-raw", "unclaimed"]);
+        assert_eq!(
+            removed.asset_kinds,
+            vec!["recording"],
+            "only a kind that lost a file is announced"
+        );
         assert_eq!(ids(&conn, "meetings"), vec!["busy", "new", "old", "raw"]);
         assert_eq!(result.assets, 2);
         let queued: i64 = conn
@@ -245,8 +285,8 @@ mod tests {
     fn keeping_forever_removes_nothing_and_arms_no_timer() {
         let conn = open_test_db();
         seed(&conn);
-        let (result, deleted) = purge_expired(&conn, &HashMap::new(), NOW).unwrap();
-        assert!(deleted.is_empty());
+        let (result, removed) = purge_expired(&conn, &HashMap::new(), NOW).unwrap();
+        assert_eq!(removed, Removed::default());
         assert_eq!(result.next_due_at, None);
         assert_eq!(ids(&conn, "meetings").len(), 4);
     }

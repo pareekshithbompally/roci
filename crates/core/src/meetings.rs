@@ -87,10 +87,9 @@ pub async fn delete_meeting(store: &Store, id: MeetingId) -> Result<()> {
     let deleted = id.clone();
     let todo_ids = store
         .write_blocking(move |conn| {
-            let todos = todos::list_meeting_todos(conn, &deleted)?;
-            records::delete_meeting(conn, &deleted)?;
+            let todo_ids = records::delete_meeting(conn, &deleted)?;
             crate::library::assets::remove_queued_files(conn, &root);
-            Ok(todos.into_iter().map(|todo| todo.id.0).collect())
+            Ok(todo_ids)
         })
         .await?;
     store.events().send_event(Event::MeetingDeleted {

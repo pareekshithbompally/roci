@@ -444,20 +444,24 @@ pub fn save_meeting(conn: &Connection, input: &MeetingUpsertInput) -> Result<()>
 }
 
 /// Deletes a meeting and everything it owns in one transaction.
-pub fn delete_meeting(conn: &Connection, id: &MeetingId) -> Result<()> {
+pub fn delete_meeting(conn: &Connection, id: &MeetingId) -> Result<Vec<String>> {
     let tx = conn.unchecked_transaction()?;
-    delete_meeting_rows(&tx, id)?;
+    let todo_ids = delete_meeting_rows(&tx, id)?;
     tx.commit()?;
-    Ok(())
+    Ok(todo_ids)
 }
 
-/// A meeting and everything it owns, inside the caller's transaction.
-pub(crate) fn delete_meeting_rows(tx: &Connection, id: &MeetingId) -> Result<()> {
+/// A meeting and everything it owns, inside the caller's transaction; returns the ids of the to-dos that went with it.
+pub(crate) fn delete_meeting_rows(tx: &Connection, id: &MeetingId) -> Result<Vec<String>> {
+    let todo_ids = tx
+        .prepare("SELECT id FROM todos WHERE meeting_id = ?1")?
+        .query_map([id], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
     // CASCADE removes the meeting's transcripts, summaries, notes, todos, reminders and assets; a trigger its search pieces.
     tx.execute("DELETE FROM meetings WHERE id = ?1", [id])?;
     forget_meeting_knowledge(tx, id)?;
     tracing::info!("Deleted meeting {}", id);
-    Ok(())
+    Ok(todo_ids)
 }
 
 /// Creates the meeting (and its recording row, and its transcript when it comes with one) in one write.
