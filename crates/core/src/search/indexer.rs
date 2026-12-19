@@ -188,9 +188,15 @@ async fn follow_saves(
                     Ok(Event::FileAdded { asset_id }) => vec![(ItemKind::File, asset_id)],
                     Ok(Event::DictationSaved { id }) => vec![(ItemKind::Dictation, id)],
                     Ok(Event::StoreOpened) => {
-                        run_indexing(&context, retry_unindexed).await;
+                        run_indexing(&context, |context| {
+                            retry_unindexed(context);
+                            if context.embedder.is_installed() {
+                                catch_up_pending(context);
+                            }
+                        })
+                        .await;
                         pictures_due = true;
-                        // A save still settling when the app last quit, or a source left pending, is indexed now.
+                        // A save still settling when the app last quit, or one that failed, is indexed now.
                         list_stale(&context).await
                     }
                     Ok(_) => Vec::new(),
@@ -610,17 +616,14 @@ fn rebuild_scope(context: &Context, scope: Scope) -> Result<()> {
 // ── What the apps ask ──
 
 impl Indexer {
-    /// One query's vector, or none (words only) while the model isn't downloaded or fails.
+    /// One query's vector, or none (words only) while the model isn't downloaded.
     async fn embed_query(&self, query: &str) -> Result<Option<Vec<f32>>> {
         let embedder = Arc::clone(&self.context.embedder);
         let query = query.to_owned();
         match tokio::task::spawn_blocking(move || embedder.embed_query(&query, Priority::Interactive)).await? {
             Ok(vector) => Ok(Some(vector)),
             Err(Error::Unavailable(_)) => Ok(None),
-            Err(error) => {
-                tracing::warn!("embedding a query failed ({error}); searching by words");
-                Ok(None)
-            }
+            Err(error) => Err(error),
         }
     }
 

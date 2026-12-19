@@ -135,24 +135,24 @@ pub fn list_unindexed_sources(conn: &Connection, version: i64) -> Result<Vec<(It
     read_sources(conn, &sql, [version])
 }
 
-/// Sources the indexer may have missed when its receiver lagged: not ready, or changed since they were indexed.
+/// Sources a missed event or a quit may have left behind: never indexed, failed, or changed since; pending ones wait for the model.
 pub fn list_stale_sources(conn: &Connection) -> Result<Vec<(ItemKind, String)>> {
     let sql = format!(
         "SELECT 'meeting', m.id FROM meetings m
              LEFT JOIN index_state s ON s.owner_kind = 'meeting' AND s.owner_id = m.id
-             WHERE s.owner_id IS NULL OR s.state != 'ready' OR m.updated_at > s.attempted_at
+             WHERE s.owner_id IS NULL OR s.state = 'failed' OR m.updated_at > s.attempted_at
          UNION
          SELECT 'chat', c.id FROM chats c
              LEFT JOIN index_state s ON s.owner_kind = 'chat' AND s.owner_id = c.id
-             WHERE s.owner_id IS NULL OR s.state != 'ready' OR c.last_message_at > s.attempted_at
+             WHERE s.owner_id IS NULL OR s.state = 'failed' OR c.last_message_at > s.attempted_at
          UNION
          SELECT 'file', a.id FROM assets a
              LEFT JOIN index_state s ON s.owner_kind = 'file' AND s.owner_id = a.id
-             WHERE a.kind = 'file' AND {DOCUMENT} AND (s.owner_id IS NULL OR s.state = 'pending' OR a.created_at > s.attempted_at)
+             WHERE a.kind = 'file' AND {DOCUMENT} AND (s.owner_id IS NULL OR a.created_at > s.attempted_at)
          UNION
          SELECT 'dictation', d.id FROM dictations d
              LEFT JOIN index_state s ON s.owner_kind = 'dictation' AND s.owner_id = d.id
-             WHERE s.owner_id IS NULL OR s.state != 'ready' OR d.created_at > s.attempted_at"
+             WHERE s.owner_id IS NULL OR s.state = 'failed' OR d.created_at > s.attempted_at"
     );
     read_sources(conn, &sql, [])
 }
