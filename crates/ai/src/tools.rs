@@ -985,7 +985,7 @@ const MIN_QUERY_WORD_CHARS: usize = 3;
 
 /// `query`'s words, lower-cased: its short words left out when it has longer ones.
 fn list_query_words(query: &str) -> Vec<String> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let words = roci_core::search::split_query_words(query);
     let long: Vec<String> = words
         .iter()
         .filter(|w| w.chars().count() >= MIN_QUERY_WORD_CHARS)

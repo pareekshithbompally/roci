@@ -150,15 +150,22 @@ fn build_fused_query(legs: &[String], with_vector: bool) -> String {
     )
 }
 
-/// A query's terms worth matching, lower case: punctuation stripped, filler words left out.
-pub(crate) fn read_query_terms(query: &str) -> Vec<String> {
-    let cleaned: String = query
+/// The query's words, lower case: letters, digits, `'` and `-` kept, each with at least one letter or digit. The one splitter.
+pub fn split_query_words(query: &str) -> Vec<String> {
+    query
         .chars()
         .filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'' || *c == '-')
-        .collect();
-    cleaned
+        .collect::<String>()
         .split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
         .map(str::to_lowercase)
+        .collect()
+}
+
+/// A query's terms worth matching: its words, filler words left out.
+pub(crate) fn read_query_terms(query: &str) -> Vec<String> {
+    split_query_words(query)
+        .into_iter()
         .filter(|w| !FILLER_WORDS.contains(&w.as_str()))
         .collect()
 }

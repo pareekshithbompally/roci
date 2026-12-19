@@ -3,6 +3,7 @@
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use super::hybrid::split_query_words;
 use crate::library::assets::FILE_NAME;
 use crate::sessions::items::{ItemCursor, ItemKind};
 use crate::{Error, Result};
@@ -131,7 +132,7 @@ const BAD_CURSOR: &str = "The search cursor isn't one this search gave";
 
 /// The next page of sources matching every word of `params.query`, newest first; equal times ordered by kind, then id.
 pub fn search_text(conn: &Connection, params: &SearchParams) -> Result<SearchPage> {
-    let terms = extract_search_terms(&params.query);
+    let terms = split_query_words(&params.query);
     let words = build_fts_words(&terms);
     if words.is_empty() {
         return Ok(SearchPage {
@@ -281,18 +282,6 @@ pub(crate) fn find_term_ranges(text: &str, terms: &[String]) -> Vec<TextRange> {
         }
     }
     joined
-}
-
-/// The query's words, lowercase: letters, digits, `'` and `-` kept, each with at least one letter or digit.
-fn extract_search_terms(query: &str) -> Vec<String> {
-    query
-        .chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'' || *c == '-')
-        .collect::<String>()
-        .split_whitespace()
-        .filter(|word| word.chars().any(char::is_alphanumeric))
-        .map(str::to_lowercase)
-        .collect()
 }
 
 /// The FTS5 query for `terms`, the last as a prefix: ["billing", "int"] → `"billing" "int"*`; none → empty.

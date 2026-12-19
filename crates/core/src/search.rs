@@ -13,7 +13,7 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 
 pub use crate::store::schema::{DEFAULT_DIM, DEFAULT_MODEL};
-pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_search};
+pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_search, split_query_words};
 pub use index::{ChunkData, FileHit, IndexStats, get_index_stats};
 pub use indexer::{DocumentPages, Indexer, Scope};
 pub use sources::{
