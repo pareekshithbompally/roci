@@ -47,6 +47,8 @@ pub const MAX_CITATION_EXCERPT_CHARS: usize = 300;
 pub const MAX_TRANSCRIPT_FOR_LLM: u64 = 24_000;
 /// Most of one document `read` returns (its first pages); find in documents looks up the rest.
 pub const MAX_DOCUMENT_FOR_LLM: usize = 12_000;
+/// Most of one `read` result: a transcript's budget with room for the meeting's other parts, so its own budgets decide.
+pub const MAX_READ_CHARS: usize = MAX_TRANSCRIPT_FOR_LLM as usize + MAX_TOOL_RESULT_CHARS;
 /// Most document pages one answer cites: the best few, each page once.
 pub const MAX_DOCUMENT_CITATIONS: usize = 3;
 /// Most messages read reads back from a chat.

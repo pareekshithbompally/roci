@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use super::{
     AgentTool, Args, ChatCitation, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS,
-    MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line,
-    format_tool_date, meeting_not_found, more_of, ok, read_document, take_chars,
+    MAX_READ_CHARS, MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail,
+    format_todo_line, format_tool_date, meeting_not_found, more_of, ok, read_document, take_chars,
 };
 use crate::Result;
 
@@ -49,6 +49,10 @@ impl AgentTool for ReadTool {
 
     fn description(&self) -> String {
         DESCRIPTION.into()
+    }
+
+    fn max_result_chars(&self) -> Option<usize> {
+        Some(MAX_READ_CHARS)
     }
 
     fn parameters(&self) -> Value {

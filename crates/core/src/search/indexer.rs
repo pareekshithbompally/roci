@@ -627,18 +627,19 @@ impl Indexer {
         }
     }
 
-    /// Meeting pieces matching `query`, by meaning and words, best first, in every meeting or only `within` these.
+    /// Meeting pieces matching `query`, best first, in every meeting or only `within` these, at most `per_meeting` of each.
     pub async fn search_meetings(
         &self,
         query: String,
         limit: usize,
         within: Option<Vec<String>>,
+        per_meeting: Option<usize>,
     ) -> Result<Vec<SearchHit>> {
         let vector = self.embed_query(&query).await?;
         self.context
             .store
             .read_blocking(move |conn| {
-                index::search_meetings(conn, &query, vector.as_deref(), limit, within.as_deref())
+                index::search_meetings(conn, &query, vector.as_deref(), limit, within.as_deref(), per_meeting)
             })
             .await
     }
@@ -898,7 +899,7 @@ mod tests {
         assert_eq!(embedded, pieces, "every piece has a vector");
         assert_eq!((state.as_str(), error), ("ready", None));
 
-        let hits = indexer.search_meetings("Priya".into(), 5, None).await.unwrap();
+        let hits = indexer.search_meetings("Priya".into(), 5, None, Some(1)).await.unwrap();
         assert_eq!(hits.first().map(|h| h.meeting_id.as_str()), Some("m1"));
     }
 

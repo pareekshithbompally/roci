@@ -50,8 +50,6 @@ const PASSAGES_PER_MEETING: usize = 2;
 const PASSAGE_CHARS: usize = 600;
 /// How far before the first matching word a passage starts.
 const PASSAGE_LEAD_CHARS: usize = 120;
-/// Passages fetched per passage shown: a meeting's matches crowd the ranking, so fetch more to fill every meeting.
-const PASSAGE_OVERFETCH: usize = 2;
 
 /// How well the passages match, for the model: strong names the terms they hold; partial what they lack, to be checked.
 fn describe_match(report: &MatchReport) -> String {
@@ -279,8 +277,9 @@ impl FindTool {
             .indexer
             .search_meetings(
                 query.to_owned(),
-                count * PASSAGES_PER_MEETING * PASSAGE_OVERFETCH,
+                count * PASSAGES_PER_MEETING,
                 within,
+                Some(PASSAGES_PER_MEETING),
             )
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
@@ -304,9 +303,7 @@ impl FindTool {
                 }
                 order.push(id);
             }
-            if held.len() < PASSAGES_PER_MEETING {
-                held.push(hit);
-            }
+            held.push(hit);
         }
         let hits: Vec<&SearchHit> = order.iter().filter_map(|id| passages[id].first().copied()).collect();
         let meetings: Vec<MeetingRow> = hits
@@ -372,7 +369,7 @@ impl FindTool {
         let results = self
             .data
             .indexer
-            .search_meetings(query.to_owned(), count, Some(vec![meeting_id.to_owned()]))
+            .search_meetings(query.to_owned(), count, Some(vec![meeting_id.to_owned()]), None)
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         let Some(first) = results.first() else {
@@ -826,7 +823,7 @@ impl FindTool {
         let passages = self
             .data
             .indexer
-            .search_meetings(query.to_owned(), ENTITY_PASSAGES, None)
+            .search_meetings(query.to_owned(), ENTITY_PASSAGES, None, Some(1))
             .await
             .map_err(|e| core_error(FIND_TOOL, e))?;
         let close = passages.into_iter().filter(|hit| hit.score >= SCORE_MEDIUM);

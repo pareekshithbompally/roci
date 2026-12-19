@@ -1,6 +1,6 @@
 //! Hybrid search over the one search index: keyword matches and nearest vectors, fused by rank in one query.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,7 @@ pub struct ChatSearchHit {
     pub last_message_at: i64,
 }
 
-/// What to search: one kind of owner, the words, the query's vector, how many to return.
+/// What to search: one kind of owner, the words, the query's vector, how many pieces to return.
 pub struct SearchQuery<'a> {
     pub kind: &'a str,
     pub text: &'a str,
@@ -41,6 +41,8 @@ pub struct SearchQuery<'a> {
     pub limit: usize,
     pub within: Option<&'a [String]>,
     pub library: bool,
+    /// Most pieces kept of each owner, best first; none keeps every matching piece.
+    pub per_owner: Option<usize>,
 }
 
 impl<'a> SearchQuery<'a> {
@@ -53,12 +55,8 @@ impl<'a> SearchQuery<'a> {
             limit,
             within: None,
             library: false,
+            per_owner: Some(1),
         }
-    }
-
-    /// Every matching piece, not just each owner's best.
-    fn passages(&self) -> bool {
-        self.within.is_some() || self.library
     }
 }
 
@@ -179,7 +177,7 @@ pub(crate) fn encode_vector(vector: &[f32]) -> Vec<u8> {
     vector.iter().flat_map(|f| f.to_le_bytes()).collect()
 }
 
-/// The best owners' pieces (one per owner), or every piece of the owners searched `within`, best first.
+/// The matching pieces, best first, at most `per_owner` of each owner.
 pub fn hybrid_search(conn: &Connection, q: &SearchQuery) -> Result<Vec<ChunkHit>> {
     if let Some(vector) = q.embedding
         && vector.len() != DEFAULT_DIM as usize
@@ -232,19 +230,19 @@ pub fn hybrid_search(conn: &Connection, q: &SearchQuery) -> Result<Vec<ChunkHit>
         })
     })?;
     let ranked = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(if q.passages() {
-        ranked.into_iter().take(q.limit).collect()
-    } else {
-        keep_best_per_owner(ranked, q.limit)
-    })
+    Ok(keep_per_owner(ranked, q.per_owner, q.limit))
 }
 
-/// The first (best) piece of each owner, up to `limit` owners.
-fn keep_best_per_owner(ranked: Vec<ChunkHit>, limit: usize) -> Vec<ChunkHit> {
-    let mut seen = HashSet::new();
+/// The first (best) `per_owner` pieces of each owner (all with none), up to `limit` pieces.
+fn keep_per_owner(ranked: Vec<ChunkHit>, per_owner: Option<usize>, limit: usize) -> Vec<ChunkHit> {
+    let mut kept: HashMap<String, usize> = HashMap::new();
     ranked
         .into_iter()
-        .filter(|hit| seen.insert(hit.owner_id.clone()))
+        .filter(|hit| {
+            let count = kept.entry(hit.owner_id.clone()).or_default();
+            *count += 1;
+            per_owner.is_none_or(|most| *count <= most)
+        })
         .take(limit)
         .collect()
 }
@@ -372,6 +370,23 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    // A meeting search shows the same share of each meeting, with or without dates.
+    #[test]
+    fn each_owner_keeps_at_most_its_share_of_pieces() {
+        let hit = |owner: &str| ChunkHit {
+            owner_id: owner.into(),
+            chunk_text: String::new(),
+            chunk_type: String::new(),
+            score: 0.0,
+            page: None,
+            similarity: None,
+        };
+        let ranked = vec![hit("a"), hit("a"), hit("a"), hit("b")];
+        let owners = |kept: Vec<ChunkHit>| kept.into_iter().map(|h| h.owner_id).collect::<Vec<_>>();
+        assert_eq!(owners(keep_per_owner(ranked.clone(), Some(2), 10)), ["a", "a", "b"]);
+        assert_eq!(owners(keep_per_owner(ranked, None, 3)), ["a", "a", "a"]);
     }
 
     #[test]

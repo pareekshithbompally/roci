@@ -36,10 +36,11 @@ impl Backend {
         limit: u32,
         meeting_id: Option<String>,
     ) -> ApiResult<Vec<SearchHit>> {
+        let per_meeting = meeting_id.is_none().then_some(1);
         Ok(self
             .inner
             .indexer
-            .search_meetings(query, to_usize(limit), meeting_id.map(|id| vec![id]))
+            .search_meetings(query, to_usize(limit), meeting_id.map(|id| vec![id]), per_meeting)
             .await?)
     }
 

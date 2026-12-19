@@ -437,6 +437,7 @@ pub fn search_files(
     let q = SearchQuery {
         within: ids.as_deref(),
         library: ids.is_none(),
+        per_owner: None,
         // A page found by its text and its picture counts once: fetch twice the passages, keep `limit` after.
         ..SearchQuery::owners(ItemKind::File.index_kind(), query, embedding, limit * 2)
     };
@@ -482,16 +483,18 @@ pub fn search_files(
     Ok(out)
 }
 
-/// Meeting pieces matching `query`, best first.
+/// Meeting pieces matching `query`, best first, at most `per_meeting` of each (all with none).
 pub fn search_meetings(
     conn: &Connection,
     query: &str,
     embedding: Option<&[f32]>,
     limit: usize,
     meeting_ids: Option<&[String]>,
+    per_meeting: Option<usize>,
 ) -> Result<Vec<SearchHit>> {
     let q = SearchQuery {
         within: meeting_ids,
+        per_owner: per_meeting,
         ..SearchQuery::owners(ItemKind::Meeting.index_kind(), query, embedding, limit)
     };
     let hits = hybrid_search(conn, &q)?;
