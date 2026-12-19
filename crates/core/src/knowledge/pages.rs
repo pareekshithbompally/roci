@@ -197,21 +197,27 @@ fn take_listed<T>(mut items: Vec<T>) -> (Vec<T>, i64) {
     (items, count)
 }
 
-/// What the user approved about an entity, newest first; nothing while Memory is off.
+/// What the user approved about an entity, newest first (the user's own page also those about no one); nothing while Memory is off.
 fn list_facts(conn: &Connection, id: &EntityId, memory_on: bool) -> Result<Vec<String>> {
     #[derive(Deserialize)]
     struct Fact {
         text: String,
+        about: Option<EntityId>,
     }
     if !memory_on {
         return Ok(Vec::new());
     }
+    let is_user = find_self(conn)?.as_ref() == Some(id);
     let facts = query_rows::<Fact>(
         conn,
-        "MATCH (f:Fact)-[:ABOUT]->({id: $id}) RETURN f.text AS text ORDER BY f.updated_at DESC",
-        json!({ "id": id }),
+        "MATCH (f:Fact) OPTIONAL MATCH (f)-[:ABOUT]->(e) RETURN f.text AS text, e.id AS about ORDER BY f.updated_at DESC",
+        json!({}),
     )?;
-    Ok(facts.into_iter().map(|fact| fact.text).collect())
+    Ok(facts
+        .into_iter()
+        .filter(|fact| fact.about.as_ref() == Some(id) || (is_user && fact.about.is_none()))
+        .map(|fact| fact.text)
+        .collect())
 }
 
 /// The entity as lists show it; none when it is gone, or known only from a memory while Memory is off.
@@ -558,6 +564,26 @@ mod tests {
         assert_eq!(shared, [("rare", "Rare"), ("commoner", "Common"), ("common", "Common")]);
         assert_eq!(related.entities.len(), 2, "the user isn't listed");
     }
+    // A memory saved about no one is about the user, so the user's own page holds it.
+    #[test]
+    fn the_users_page_holds_the_memories_about_them() {
+        let conn = open_test_db();
+        insert_discussed(&conn, "m1", 1, &["Me", "Priya"]);
+        let me = find_id(&conn, "Me");
+        set_self(&conn, &me).unwrap();
+        let memory = MemoryInput {
+            id: None,
+            text: "Prefers mornings".into(),
+            source: "you".into(),
+            about: None,
+            pinned: false,
+        };
+        save_memory(&conn, &memory, 2).unwrap();
+        assert_eq!(get_entity(&conn, &me).unwrap().unwrap().facts, ["Prefers mornings"]);
+        let priya = find_id(&conn, "Priya");
+        assert!(get_entity(&conn, &priya).unwrap().unwrap().facts.is_empty());
+    }
+
     // A year and more of work: every read a screen waits on stays quick as the graph grows.
     #[test]
     #[ignore = "a speed check, for a release build"]
