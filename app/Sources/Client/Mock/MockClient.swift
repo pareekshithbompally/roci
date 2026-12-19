@@ -429,25 +429,6 @@ public final class MockClient: BackendClient {
         return store.withLock { state in ids.filter { state.meetings[$0] != nil } }
     }
 
-    public func saveMeeting(_ input: MeetingInput) async throws {
-        try enter()
-        store.withLock { state in
-            let now = Date()
-            var meeting =
-                state.meetings[input.id]
-                ?? MeetingDetail(
-                    id: input.id, title: input.title ?? "", phase: .ready, createdAt: input.createdAt ?? now,
-                    updatedAt: now, categories: [])
-            if let title = input.title { meeting.title = title }
-            if let categories = input.categories { meeting.categories = categories }
-            meeting.inputSource = input.inputSource ?? meeting.inputSource
-            meeting.calendarEventId = input.calendarEventId ?? meeting.calendarEventId
-            meeting.updatedAt = now
-            state.meetings[input.id] = meeting
-        }
-        send(.meetingUpdated(meetingId: input.id))
-    }
-
     public func importMeeting(_ input: ImportInput) async throws -> String {
         try enter()
         let id = UUID().uuidString
@@ -1103,16 +1084,15 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.assets.values.contains { $0.path == path } }
     }
 
-    public func createAsset(_ asset: NewAsset) async throws -> String {
+    /// Keeps a sample file in Knowledge.
+    private func addFile(path: String, meta: String) throws {
         try enter()
         let id = UUID().uuidString
         store.withLock { state in
             state.assets[id] = Asset(
-                id: id, kind: asset.kind, path: asset.path, previewPath: asset.previewPath,
-                durationSeconds: asset.durationSeconds, meta: asset.meta, createdAt: Date())
+                id: id, kind: "file", path: path, previewPath: nil, durationSeconds: nil, meta: meta, createdAt: Date())
         }
         send(.fileAdded(assetId: id))
-        return id
     }
 
     public func keepAsset(path: String) async throws { try enter() }
@@ -1120,7 +1100,7 @@ public final class MockClient: BackendClient {
     public func addToKnowledge(source: URL, mediaType: String, pictures: Bool) async throws -> String {
         let path = "assets/\(UUID().uuidString).\(source.pathExtension)"
         let meta = #"{"name":"\#(source.lastPathComponent)","mediaType":"\#(mediaType)","pictures":\#(pictures)}"#
-        _ = try await createAsset(NewAsset(kind: "file", path: path, meta: meta, kept: true))
+        try addFile(path: path, meta: meta)
         return path
     }
 
@@ -1129,7 +1109,7 @@ public final class MockClient: BackendClient {
     public func saveToKnowledge(title: String, text: String) async throws -> String {
         let path = "assets/\(UUID().uuidString).md"
         let meta = #"{"name":"\#(title).md","mediaType":"text/markdown","note":true}"#
-        _ = try await createAsset(NewAsset(kind: "file", path: path, meta: meta, kept: true))
+        try addFile(path: path, meta: meta)
         return path
     }
 

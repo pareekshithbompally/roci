@@ -1,6 +1,6 @@
 //! The library's files, and search over meetings, chats and documents.
 
-use roci_core::library::{assets, gallery};
+use roci_core::library::gallery;
 use roci_core::search as core_search;
 
 use super::{ModelCredit, TextRange, convert_all};
@@ -89,31 +89,6 @@ impl From<roci_api::GalleryEntry> for GalleryItem {
             voice: item.voice,
             marks: super::convert_all(item.marks),
             chat_title: item.chat_title,
-        }
-    }
-}
-
-/// A file a feature just wrote. `meta` is JSON text the kind defines.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct NewAsset {
-    pub kind: String,
-    pub path: String,
-    pub preview_path: Option<String>,
-    pub duration_seconds: Option<f64>,
-    pub meta: Option<String>,
-    /// Kept in the Knowledge library.
-    pub kept: bool,
-}
-
-impl From<NewAsset> for assets::NewAsset {
-    fn from(asset: NewAsset) -> Self {
-        Self {
-            kind: asset.kind,
-            path: asset.path,
-            preview_path: asset.preview_path,
-            duration_seconds: asset.duration_seconds,
-            meta: asset.meta,
-            kept: asset.kept,
         }
     }
 }

@@ -18,7 +18,7 @@ use roci_core::meetings::due::local_today;
 use roci_core::meetings::export::{ExportFormat, ExportPart, NoteHeadings, export_meeting, read_meeting_content};
 use roci_core::meetings::find::{MeetingMatches, find_in_meeting};
 use roci_core::meetings::notes;
-use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, MeetingUpsertInput, NewTranscript};
+use roci_core::meetings::records::{self, MeetingCreateInput, MeetingDetail, NewTranscript};
 use roci_core::meetings::reminders;
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::todos::{self, TodoQuery, TodoSearchResult, TodoUpsertInput, TodoWithReminder};
@@ -172,11 +172,6 @@ impl Backend {
             .read_blocking(move |conn| records::list_existing_meetings(conn, &ids))
             .await?;
         Ok(kept.into_iter().map(|id| id.0).collect())
-    }
-
-    /// Saves a meeting's title, source, calendar fields or categories.
-    pub async fn save_meeting(&self, input: MeetingUpsertInput) -> ApiResult<()> {
-        Ok(meetings::save_meeting(self.store(), input).await?)
     }
 
     pub async fn rename_meeting(&self, id: String, title: String) -> ApiResult<()> {

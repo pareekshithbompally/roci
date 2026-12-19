@@ -370,31 +370,6 @@ impl From<categories::CategoryRow> for CategoryRow {
     }
 }
 
-/// A meeting update; only the fields given change.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct MeetingUpsertInput {
-    pub id: String,
-    pub title: Option<String>,
-    pub input_source: Option<String>,
-    pub calendar_event_id: Option<String>,
-    pub categories: Option<Vec<String>>,
-    pub created_at: Option<i64>,
-}
-
-impl From<MeetingUpsertInput> for records::MeetingUpsertInput {
-    fn from(input: MeetingUpsertInput) -> Self {
-        Self {
-            id: input.id.into(),
-            title: input.title,
-            input_source: input.input_source,
-            calendar_event_id: input.calendar_event_id,
-            calendar_meta: None,
-            categories: input.categories,
-            created_at: input.created_at,
-        }
-    }
-}
-
 /// A meeting made from a file: a WAV recording or a transcript's text.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ImportInput {

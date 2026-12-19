@@ -44,7 +44,6 @@ public protocol BackendClient: AnyObject, Sendable {
     /// Turns `from..<from + limit` of a meeting's transcript, with how many it has.
     func getMeetingTurns(id: String, from: Int, limit: Int) async throws -> MeetingTurns
     func listExistingMeetings(ids: [String]) async throws -> [String]
-    func saveMeeting(_ input: MeetingInput) async throws
     /// Creates a meeting from a WAV file or a transcript and starts its pipeline; returns its id.
     func importMeeting(_ input: ImportInput) async throws -> String
     func renameMeeting(id: String, title: String) async throws
@@ -159,7 +158,6 @@ public protocol BackendClient: AnyObject, Sendable {
     func hasAsset(path: String) async throws -> Bool
     /// The copy in Knowledge of the file at `source`, by its content; nil when it has none.
     func findKeptFile(source: URL) async throws -> String?
-    func createAsset(_ asset: NewAsset) async throws -> String
     func keepAsset(path: String) async throws
     func deleteAsset(id: String) async throws
     func getDocumentPages(path: String) async throws -> DocumentPages

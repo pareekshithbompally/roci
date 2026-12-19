@@ -7,9 +7,7 @@ use crate::knowledge::{forget_meeting_knowledge, invite_people};
 use crate::library::AssetId;
 use crate::library::assets::{extract_recording_filename, insert_recording};
 use crate::meetings::calendar_meta::CalendarMeta;
-use crate::meetings::categories::{
-    list_categories_for_meetings, list_meeting_categories, save_categories, sync_meeting_categories,
-};
+use crate::meetings::categories::{list_categories_for_meetings, list_meeting_categories};
 use crate::meetings::notes::{MeetingNotes, get_meeting_notes};
 use crate::meetings::transcripts::write_transcript;
 use crate::meetings::{MeetingId, collect_readable_rows};
@@ -161,19 +159,6 @@ pub struct NewTranscript {
     pub language: Option<String>,
     pub model: Option<String>,
     pub segments: Option<String>,
-}
-
-/// A meeting update; only the fields given change.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct MeetingUpsertInput {
-    pub id: MeetingId,
-    pub title: Option<String>,
-    pub input_source: Option<String>,
-    pub calendar_event_id: Option<String>,
-    pub calendar_meta: Option<String>,
-    pub categories: Option<Vec<String>>,
-    pub created_at: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -405,44 +390,6 @@ pub fn list_existing_meetings(conn: &Connection, ids: &[MeetingId]) -> Result<Ve
     Ok(kept)
 }
 
-/// Changes the fields given; a meeting not there yet is made.
-pub fn save_meeting(conn: &Connection, input: &MeetingUpsertInput) -> Result<()> {
-    let now = now_ms();
-
-    let tx = conn.unchecked_transaction()?;
-
-    let created_at = input.created_at.unwrap_or(now);
-    tx.execute(
-        "INSERT INTO meetings (id, title, input_source, calendar_event_id, calendar_meta, created_at, updated_at)
-         VALUES (?1, COALESCE(?2, ''), ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(id) DO UPDATE SET
-            title = COALESCE(?2, meetings.title),
-            input_source = COALESCE(excluded.input_source, meetings.input_source),
-            calendar_event_id = COALESCE(excluded.calendar_event_id, meetings.calendar_event_id),
-            calendar_meta = COALESCE(excluded.calendar_meta, meetings.calendar_meta),
-            updated_at = ?7",
-        rusqlite::params![
-            input.id,
-            input.title,
-            input.input_source,
-            input.calendar_event_id,
-            input.calendar_meta,
-            created_at,
-            now,
-        ],
-    )?;
-
-    if let Some(cat_names) = &input.categories
-        && !cat_names.is_empty()
-    {
-        let cat_ids = save_categories(&tx, cat_names, now)?;
-        sync_meeting_categories(&tx, &input.id, &cat_ids)?;
-    }
-
-    tx.commit()?;
-    Ok(())
-}
-
 /// Deletes a meeting and everything it owns in one transaction.
 pub fn delete_meeting(conn: &Connection, id: &MeetingId) -> Result<Vec<String>> {
     let tx = conn.unchecked_transaction()?;
@@ -620,16 +567,18 @@ pub(crate) mod tests {
     use crate::sessions::chats::{ChatsUpsertInput, save_chat};
 
     pub(crate) fn seed_meeting(conn: &Connection, id: &str) {
-        save_meeting(
+        create_meeting(
             conn,
-            &MeetingUpsertInput {
+            &MeetingCreateInput {
                 id: id.into(),
-                title: Some("Seed".into()),
+                title: "Seed".into(),
+                status: "ready".into(),
                 input_source: None,
+                recording_filename: None,
                 calendar_event_id: None,
                 calendar_meta: None,
-                categories: None,
                 created_at: None,
+                transcript: None,
             },
         )
         .expect("seed meeting");
@@ -637,18 +586,6 @@ pub(crate) mod tests {
 
     pub(crate) fn count(conn: &Connection, sql: &str, id: &str) -> i64 {
         conn.query_row(sql, [id], |r| r.get(0)).unwrap()
-    }
-
-    fn update(id: &str) -> MeetingUpsertInput {
-        MeetingUpsertInput {
-            id: id.into(),
-            title: None,
-            input_source: None,
-            calendar_event_id: None,
-            calendar_meta: None,
-            categories: None,
-            created_at: None,
-        }
     }
 
     pub(crate) fn create_recording(conn: &Connection, id: &str) {
@@ -786,38 +723,6 @@ pub(crate) mod tests {
             get_meeting(&conn, &"m-silent".into()).unwrap().stop_reason,
             Some(reason)
         );
-    }
-
-    #[test]
-    fn partial_update_changes_only_given_fields() {
-        let conn = open_test_db();
-        create_recording(&conn, "m1");
-
-        save_meeting(
-            &conn,
-            &MeetingUpsertInput {
-                title: Some("Renamed".into()),
-                ..update("m1")
-            },
-        )
-        .expect("rename");
-
-        let detail = get_meeting(&conn, &"m1".into()).unwrap();
-        assert_eq!(detail.title, "Renamed");
-        assert_eq!(detail.input_source.as_deref(), Some("systemAndMicrophone"));
-        assert_eq!(detail.calendar_event_id.as_deref(), Some("evt-123"));
-        assert!(detail.calendar_meta.is_some());
-        assert_eq!(detail.status, MeetingStatus::at("recording"));
-
-        save_meeting(
-            &conn,
-            &MeetingUpsertInput {
-                categories: Some(vec!["work".into()]),
-                ..update("m1")
-            },
-        )
-        .expect("categorise");
-        assert_eq!(get_meeting(&conn, &"m1".into()).unwrap().title, "Renamed");
     }
 
     #[test]

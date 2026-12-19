@@ -21,7 +21,7 @@ use rusqlite::Connection;
 use crate::events::Event;
 use crate::store::Store;
 use crate::{Result, define_id};
-use records::{MeetingCreateInput, MeetingStatus, MeetingUpsertInput};
+use records::{MeetingCreateInput, MeetingStatus};
 use steps::{Step, StepEnd};
 use todos::TodoUpsertInput;
 use transcripts::{SummarySaveInput, SummarySaved, TranscriptSaveInput};
@@ -73,12 +73,6 @@ pub(crate) fn announce_meeting(store: &Store, meeting_id: &MeetingId) {
 pub async fn create_meeting(store: &Store, input: MeetingCreateInput) -> Result<bool> {
     let id = input.id.clone();
     write_meeting(store, &id, move |conn| records::create_meeting(conn, &input)).await
-}
-
-/// Changes the fields given (title, source, calendar, categories).
-pub async fn save_meeting(store: &Store, input: MeetingUpsertInput) -> Result<()> {
-    let id = input.id.clone();
-    write_meeting(store, &id, move |conn| records::save_meeting(conn, &input)).await
 }
 
 /// Deletes a meeting and everything it owns, then its files.

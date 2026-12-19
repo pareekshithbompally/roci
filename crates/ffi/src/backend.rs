@@ -276,11 +276,6 @@ impl Backend {
         Ok(self.inner.has_asset(path).await?)
     }
 
-    /// Records a file a feature just wrote under app data; returns its id.
-    pub async fn create_asset(&self, asset: NewAsset) -> Result<String, ApiError> {
-        Ok(self.inner.create_asset(asset.into()).await?)
-    }
-
     /// Keep in Knowledge: the attached file at `path` joins the library.
     pub async fn keep_asset(&self, path: String) -> Result<(), ApiError> {
         Ok(self.inner.keep_asset(path).await?)
@@ -494,10 +489,6 @@ impl Backend {
     /// The ids among `ids` that are meetings still kept.
     pub async fn list_existing_meetings(&self, ids: Vec<String>) -> Result<Vec<String>, ApiError> {
         Ok(self.inner.list_existing_meetings(ids).await?)
-    }
-
-    pub async fn save_meeting(&self, input: MeetingUpsertInput) -> Result<(), ApiError> {
-        Ok(self.inner.save_meeting(input.into()).await?)
     }
 
     pub async fn rename_meeting(&self, id: String, title: String) -> Result<(), ApiError> {

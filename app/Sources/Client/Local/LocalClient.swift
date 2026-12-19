@@ -182,10 +182,6 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.listExistingMeetings(ids: ids) }
     }
 
-    @concurrent public func saveMeeting(_ input: MeetingInput) async throws {
-        try await ClientError.mapping { try await backend.saveMeeting(input: input.bindings) }
-    }
-
     /// Imports a meeting; a recording that isn't WAV is converted first (the backend copies it in before returning).
     @concurrent public func importMeeting(_ input: ImportInput) async throws -> String {
         var input = input
@@ -532,10 +528,6 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func findKeptFile(source: URL) async throws -> String? {
         try await ClientError.mapping { try await backend.findKeptFile(source: source.path) }
-    }
-
-    @concurrent public func createAsset(_ asset: NewAsset) async throws -> String {
-        try await ClientError.mapping { try await backend.createAsset(asset: asset.bindings) }
     }
 
     @concurrent public func keepAsset(path: String) async throws {
