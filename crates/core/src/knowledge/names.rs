@@ -34,7 +34,7 @@ pub(super) fn find_by_other_name(conn: &Connection, kind: &str, name: &str) -> R
         .optional()?)
 }
 
-/// The entity of `kind` this name already means.
+/// The entity of `kind` this name already means: by its other names, then its own. The one lookup of a name.
 pub(super) fn find_entity(conn: &Connection, kind: &str, name: &str) -> Result<Option<EntityId>> {
     if let Some(id) = find_by_other_name(conn, kind, name)? {
         return Ok(Some(id));
@@ -132,12 +132,12 @@ pub(super) fn mark_seen(conn: &Connection, id: EntityId, now: i64) -> Result<Ent
     Ok(id)
 }
 
-/// The entity this name means, by its other names, then its own; created when new.
+/// The entity this name means (`find_entity`), created when new.
 pub(crate) fn resolve_entity(conn: &Connection, entity: &EntityRef, now: i64) -> Result<EntityId> {
     let name = check_text(&entity.name, MAX_NAME_CHARS, "name")?;
     let kind = entity.entity_type.as_str();
     let label = find_label(kind)?;
-    if let Some(id) = find_by_other_name(conn, kind, &name)? {
+    if let Some(id) = find_entity(conn, kind, &name)? {
         return mark_seen(conn, id, now);
     }
     let key = normalize_name(&name);
