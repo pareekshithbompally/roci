@@ -28,6 +28,7 @@ pub struct SummarySections {
     pub decisions_made: Vec<String>,
     #[serde(default)]
     pub next_steps: Vec<String>,
+    /// Older rows' filled-in note texts, by line order; new ones write `filled_notes` only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enhanced_notes: Option<Vec<String>>,
     /// Each note line with its filled-in text, paired when the summary was written.

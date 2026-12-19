@@ -427,7 +427,8 @@ impl Backend {
             key_discussion_points: summary.key_discussion_points.clone(),
             decisions_made: summary.decisions_made.clone(),
             next_steps: summary.next_steps.clone(),
-            enhanced_notes: summary.enhanced_notes.clone(),
+            // Only the paired notes are written; `enhancedNotes` is read from older rows.
+            enhanced_notes: None,
             filled_notes: FilledNote::pair(&note_lines, summary.enhanced_notes.as_deref().unwrap_or_default()),
             // A chapter whose start isn't a transcript time is left out: it could be shown nowhere.
             chapters: summary
