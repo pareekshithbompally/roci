@@ -93,6 +93,9 @@ public enum Palette {
     public static let glowCore = Color(nsColor: Copper.c500)
     public static let glowCompanion = Color(nsColor: Copper.c400)
     public static let glowWash = Color(nsColor: Copper.c600)
+    /// The dot ground (`dotGround`): its dots at rest, and lit round the pointer in the accent.
+    public static let dotRest = role(light: Overlay.black(0.12), dark: Overlay.white(0.1))
+    public static let dotLit = accent
 
     // MARK: Horizon (dictation's voice line, tokens.css `--horizon-*`)
 

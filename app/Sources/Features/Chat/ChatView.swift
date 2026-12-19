@@ -323,7 +323,7 @@ extension ChatViewModel {
 
 #Preview("Chat: Ask panel", traits: .fixedLayout(width: Layout.paneWidth, height: Layout.previewWindowHeight)) {
     let file = ChatAttachment(path: "plan.pdf", mediaType: "application/pdf", filename: "Launch plan.pdf")
-    ChatView(model: ChatViewModel(client: MockClient.demo(), context: .file(file)), appName: "App")
+    ChatView(model: ChatViewModel(client: MockClient.demo(), context: .file(file)), appName: "App").dotGround()
 }
 
 /// A chat page's chrome: its ⋯ menu; a chat in the side pane (no `actions`) has none.

@@ -40,7 +40,7 @@ place. Approved before any further UI is written.
 | `info` | #24796F | #5CC2B4 | |
 
 Brand: ship light #E8925A, ship shade #A9461F (the mark). Glow (still): copper-500 20%, copper-400 16%, copper-600 16% (dark;
-light ×1.6). Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
+light ×1.6). Dot ground: `dotRest` black 12% / white 10%, `dotLit` copper. Shadow `bar`: white 12% hairline ring + black 25%, radius 10, y 2.
 
 ## 3. Type (SF Pro, macOS sizes; size / line height)
 
@@ -103,6 +103,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `BubbleLayout` | A sent message at the trailing edge, at most `Layout.bubbleMaxShare` of the width, sized in the layout pass |
 | `KeyCaps` | caption, `layer2`, radius 4 |
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
+| `dotGround()` | The Ask panel's ground: dots 1.5 wide every 12 (`Dots`) in `dotRest`; those within 56 of the pointer lit in `dotLit`, fading with distance. Applied by the shell around an Ask chat, never inside `ChatView`; the page chat has none. Still, so Reduce Motion changes nothing |
 | `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
 | `SymbolTile` | An SF Symbol on a rounded tile in the panes' art style (copper on `tileGround`): a Settings row's icon |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |

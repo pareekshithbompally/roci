@@ -152,7 +152,7 @@ public struct ShellView: View {
     @ViewBuilder private func pane(_ shown: SurfacePane) -> some View {
         switch (model.page, shown) {
         case (let page?, .ask):
-            if let ask = model.askChat(on: page) { chat(ask).id(ObjectIdentifier(ask)) }
+            if let ask = model.askChat(on: page) { chat(ask).dotGround().id(ObjectIdentifier(ask)) }
         case (.meeting?, .form):
             if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
         case (.todos?, .form):
