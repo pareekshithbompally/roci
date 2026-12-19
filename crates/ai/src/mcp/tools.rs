@@ -192,7 +192,7 @@ impl AgentTool for McpAgentTool {
         None
     }
 
-    /// The client caps the output (Settings › MCP).
+    /// The client caps the output (Settings › MCP); in chat the bridge still keeps it to a share of the model's window.
     fn max_result_chars(&self) -> Option<usize> {
         None
     }

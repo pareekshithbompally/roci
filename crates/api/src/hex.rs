@@ -79,7 +79,7 @@ impl Backend {
                 state.error = None;
                 drop(state);
                 self.post_imported(catch_up.imported);
-                self.run_meetings_in_turn(catch_up.to_summarize, "a Hex meeting");
+                self.run_meetings_in_turn(catch_up.to_summarize, true, "a Hex meeting");
             }
             Err(error) => {
                 state.error = Some(error.message);
@@ -168,7 +168,7 @@ impl Backend {
         let detail = hex::get_hex_meeting(hex_id).await?;
         if import_hex_meeting(self.store(), &detail).await? {
             self.post_imported(1);
-            self.run_meetings_in_turn(vec![id], "a Hex meeting");
+            self.run_meetings_in_turn(vec![id], true, "a Hex meeting");
         }
         Ok(())
     }

@@ -122,7 +122,7 @@ impl Backend {
             },
         )
         .await?;
-        self.run_meetings_in_turn(vec![id.clone()], "an imported meeting");
+        self.run_meetings_in_turn(vec![id.clone()], true, "an imported meeting");
         Ok(id)
     }
 
@@ -272,13 +272,17 @@ impl Backend {
         self.run_meeting_from(id, step, TranscribeFrom::Recording).await
     }
 
-    /// Runs each meeting's pipeline one after another, each in a turn of the import queue: a backlog never runs at once.
-    pub(crate) fn run_meetings_in_turn(&self, ids: Vec<String>, what: &'static str) {
+    /// Runs each meeting's pipeline one after another, `queued` ones each in a turn of the import queue: a backlog never runs at once.
+    pub(crate) fn run_meetings_in_turn(&self, ids: Vec<String>, queued: bool, what: &'static str) {
         let backend = self.clone();
         tokio::spawn(async move {
             for id in ids {
                 // At most Settings › General's imports at once run their pipeline; the rest wait their turn.
-                let _turn = backend.inner.imports.acquire_slot().await;
+                let _turn = if queued {
+                    Some(backend.inner.imports.acquire_slot().await)
+                } else {
+                    None
+                };
                 if let Err(error) = backend.run_meeting(id).await {
                     tracing::warn!("{what}: the pipeline failed: {}", error.message);
                 }
@@ -300,7 +304,9 @@ impl Backend {
         first: Step,
         from: TranscribeFrom,
     ) -> ApiResult<StepOutcome> {
-        let cancel = self.begin_running(&id);
+        let Some(cancel) = self.begin_running(&id) else {
+            return Ok(StepOutcome::Refused);
+        };
         let ran = self.run_steps(&id, first, from, &cancel).await;
         self.end_running(&id);
         ran
@@ -322,11 +328,15 @@ impl Backend {
         self.run_summarize_step(id, cancel).await
     }
 
-    /// The meeting's cancel token for the run starting now.
-    pub(crate) fn begin_running(&self, id: &MeetingId) -> CancelToken {
+    /// The meeting's cancel token for the run starting now; none when a run of it is already going (it keeps its own).
+    pub(crate) fn begin_running(&self, id: &MeetingId) -> Option<CancelToken> {
+        let mut running = self.inner.running.lock();
+        if running.contains_key(id.as_str()) {
+            return None;
+        }
         let cancel = CancelToken::new();
-        self.inner.running.lock().insert(id.0.clone(), cancel.clone());
-        cancel
+        running.insert(id.0.clone(), cancel.clone());
+        Some(cancel)
     }
 
     pub(crate) fn end_running(&self, id: &MeetingId) {

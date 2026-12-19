@@ -157,7 +157,9 @@ impl Backend {
 
     /// Save for later: only the transcribe step, keeping the in-call transcript.
     async fn keep_for_later(&self, id: MeetingId) {
-        let cancel = self.begin_running(&id);
+        let Some(cancel) = self.begin_running(&id) else {
+            return;
+        };
         if let Err(error) = self
             .run_transcribe_step(&id, TranscribeFrom::KeepForLater, &cancel)
             .await
@@ -191,7 +193,8 @@ impl Backend {
             .into_iter()
             .map(|id| id.0)
             .collect();
-        self.run_meetings_in_turn(ids.clone(), "a resumed meeting");
+        // The user's own recordings: started at once, one after another, never behind an import.
+        self.run_meetings_in_turn(ids.clone(), false, "a resumed meeting");
         Ok(ids)
     }
 
