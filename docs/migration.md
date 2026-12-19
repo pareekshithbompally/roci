@@ -293,7 +293,7 @@ The file is 3,711 lines, about 900 of them tests. Every `#[tauri::command]` shel
 | Dictations: `dictations_list`, `dictations_create`, `dictations_delete` | Logic | core::transcription |
 | Settings: `settings_get_all`, `settings_set` | Logic: key–value table | core::settings |
 | Providers: `providers_list`, `providers_upsert`, `providers_delete`, `with_key` | Logic: rows, and sealing and opening the API key | core::settings + core::secrets |
-| Search index: `put_vector`, `insert_chunk`, `append_chunks`, `save_chunks`, `embedded_chunk_texts`, `index_stats` | Logic: `chunks` and `vec_chunks` writes | core::search |
+| Search index: `put_vector`, `save_chunks`, `embedded_chunk_texts`, `index_stats` | Logic: `chunks` and `vec_chunks` writes | core::search |
 | `search_sessions` | Shell over `session_search` | Deleted (Backend method) |
 | AI usage: `insert_usage`, `get_usage_summary`, `usage_trend`, `usage_model_use_cases`, `usage_tools`, `get_session_usage`, `unpriced_usage`, `set_usage_costs` | Logic: `usage_log` writes, local-time trends, per model and tool | core::models (usage) |
 | Tests (31) | Tests of the `_impl` functions on an in-memory database | Move with each group above |
