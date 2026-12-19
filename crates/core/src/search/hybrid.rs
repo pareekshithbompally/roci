@@ -150,11 +150,17 @@ fn build_fused_query(legs: &[String], with_vector: bool) -> String {
     )
 }
 
-/// The query's words, lower case: letters, digits, `'` and `-` kept, each with at least one letter or digit. The one splitter.
+/// The query's words, lower case: letters, digits, `'` and `-` kept, other marks split words ("Q3/Q4" is two). The one splitter.
 pub fn split_query_words(query: &str) -> Vec<String> {
     query
         .chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'' || *c == '-')
+        .map(|c| {
+            if c.is_alphanumeric() || c == '\'' || c == '-' {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect::<String>()
         .split_whitespace()
         .filter(|word| word.chars().any(char::is_alphanumeric))
