@@ -1,9 +1,9 @@
 //! A meeting's content read once and written out: Markdown (Copy, Export, Apple Notes), plain text or JSON.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::records::MeetingDetail;
-use super::transcripts::SummarySections;
+use super::todos::TodoWithReminder;
 use crate::transcription::format::format_clock;
 use crate::transcription::meeting::read_stored_segments;
 use crate::transcription::turns::make_turns;
@@ -63,59 +63,46 @@ pub enum ExportPart {
     All,
 }
 
-/// An action item as it is written out: its text.
-#[derive(Deserialize)]
-struct ActionText {
-    text: String,
-}
-
-/// The meeting's content under `headings`.
-pub fn read_meeting_content(meeting: &MeetingDetail, headings: &NoteHeadings) -> MeetingContent {
-    let overview = meeting
-        .summary
-        .as_ref()
-        .map(|s| s.overview.trim().to_string())
-        .unwrap_or_default();
-    let mut sections = Vec::new();
-    if let Some(found) = meeting
-        .summary
-        .as_ref()
-        .and_then(|s| SummarySections::<ActionText>::read(&s.data))
-    {
-        let actions = found.action_items.into_iter().map(|item| item.text).collect();
-        // A chapter as one line: where it starts, its title, and what it covers.
-        let chapters = found
-            .chapters
-            .iter()
-            .map(|c| {
-                format!(
-                    "{} {} — {}",
-                    format_clock(c.start_ms as f64 / 1000.0),
-                    c.title,
-                    c.summary
-                )
-            })
-            .collect();
-        let lists = [
-            (&headings.key_points, found.key_discussion_points),
-            (&headings.decisions, found.decisions_made),
-            (&headings.action_items, actions),
-            (&headings.next_steps, found.next_steps),
-            (&headings.chapters, chapters),
-        ];
-        sections = lists
-            .into_iter()
-            .filter(|(_, items)| !items.is_empty())
-            .map(|(heading, items)| ContentList {
-                heading: heading.clone(),
-                items,
-            })
-            .collect();
-    }
+/// The meeting's content under `headings`, its action items being its to-dos as they are now.
+pub fn read_meeting_content(
+    meeting: &MeetingDetail,
+    todos: &[TodoWithReminder],
+    headings: &NoteHeadings,
+) -> MeetingContent {
+    let summary = meeting.read_summary().unwrap_or_default();
+    let actions = todos.iter().map(|todo| todo.text.clone()).collect();
+    // A chapter as one line: where it starts, its title, and what it covers.
+    let chapters = summary
+        .chapters
+        .iter()
+        .map(|c| {
+            format!(
+                "{} {} — {}",
+                format_clock(c.start_ms as f64 / 1000.0),
+                c.title,
+                c.summary
+            )
+        })
+        .collect();
+    let lists = [
+        (&headings.key_points, summary.key_points),
+        (&headings.decisions, summary.decisions),
+        (&headings.action_items, actions),
+        (&headings.next_steps, summary.next_steps),
+        (&headings.chapters, chapters),
+    ];
+    let sections = lists
+        .into_iter()
+        .filter(|(_, items)| !items.is_empty())
+        .map(|(heading, items)| ContentList {
+            heading: heading.clone(),
+            items,
+        })
+        .collect();
     MeetingContent {
         title: meeting.title.clone(),
         created_at: meeting.created_at,
-        overview,
+        overview: summary.overview.trim().to_string(),
         sections,
         transcript: read_transcript_lines(meeting),
     }

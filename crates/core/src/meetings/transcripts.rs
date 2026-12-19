@@ -18,16 +18,14 @@ pub struct ActionItemInput {
     pub due_date: Option<String>,
 }
 
-/// A summary's sections as `summaries.data` keeps them; the overview has its own column.
+/// A summary's sections as `summaries.data` keeps them; older rows' `actionItems` go unread (to-dos live in `todos`).
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SummarySections<A> {
+pub struct SummarySections {
     #[serde(default)]
     pub key_discussion_points: Vec<String>,
     #[serde(default)]
     pub decisions_made: Vec<String>,
-    #[serde(default = "Vec::new")]
-    pub action_items: Vec<A>,
     #[serde(default)]
     pub next_steps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -88,6 +86,23 @@ pub struct Summary {
     pub updated_at: i64,
 }
 
+impl Summary {
+    /// Every line it says, in reading order: what search finds a summary by.
+    pub fn list_lines(&self) -> Vec<String> {
+        let chapters = self.chapters.iter().map(|c| format!("{} — {}", c.title, c.summary));
+        let filled = self.filled_notes.iter().map(|n| n.text.clone());
+        std::iter::once(self.overview.clone())
+            .chain(self.key_points.iter().cloned())
+            .chain(self.decisions.iter().cloned())
+            .chain(self.next_steps.iter().cloned())
+            .chain(filled)
+            .chain(chapters)
+            .map(|line| line.trim().to_string())
+            .filter(|line| !line.is_empty())
+            .collect()
+    }
+}
+
 impl crate::meetings::records::MeetingDetail {
     /// Its summary in typed sections, its notes' lines paired with their filled-in text.
     pub fn read_summary(&self) -> Option<Summary> {
@@ -99,7 +114,7 @@ impl crate::meetings::records::MeetingDetail {
 impl crate::meetings::records::SummaryRow {
     /// The stored summary read into its typed sections; older ones without paired notes pair by line order.
     pub fn read(&self, note_lines: &[String]) -> Summary {
-        let sections = SummarySections::<serde::de::IgnoredAny>::read(&self.data);
+        let sections = SummarySections::read(&self.data);
         let chapters = sections.as_ref().map(|s| s.chapters.clone()).unwrap_or_default();
         let (key_points, decisions, next_steps, filled_notes) = match sections {
             Some(sections) => {
@@ -129,14 +144,12 @@ impl crate::meetings::records::SummaryRow {
     }
 }
 
-impl<A: Serialize> SummarySections<A> {
+impl SummarySections {
     /// The text `summaries.data` stores.
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
     }
-}
 
-impl<A: serde::de::DeserializeOwned> SummarySections<A> {
     /// Stored text read back; None when it isn't the stored shape.
     pub fn read(text: &str) -> Option<Self> {
         serde_json::from_str(text).ok()
@@ -309,6 +322,19 @@ pub(crate) mod tests {
             ]
         );
         assert!(FilledNote::pair(&lines, &filled[..1]).is_empty());
+    }
+
+    // An older summary still holds its action items; they live in `todos`, so nothing reads them from it.
+    #[test]
+    fn a_summary_lists_its_lines_without_old_action_items() {
+        let row = crate::meetings::records::SummaryRow {
+            overview: "We met.".into(),
+            data: r#"{"keyDiscussionPoints":["Budget"],"actionItems":[{"text":"Send the brief"}],"nextSteps":["Call Ana"]}"#
+                .into(),
+            created_at: 0,
+            updated_at: 0,
+        };
+        assert_eq!(row.read(&[]).list_lines(), ["We met.", "Budget", "Call Ana"]);
     }
 
     pub(crate) fn summary(meeting_id: &str) -> SummarySaveInput {

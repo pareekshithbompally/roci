@@ -92,10 +92,9 @@ pub async fn keep_hex_notes(store: &Store, detail: &HexMeetingDetail) -> Result<
     let Some(notes) = detail.notes.as_ref().filter(|notes| !notes.summary.trim().is_empty()) else {
         return Ok(false);
     };
-    let sections: SummarySections<String> = SummarySections {
+    let sections = SummarySections {
         key_discussion_points: Vec::new(),
         decisions_made: Vec::new(),
-        action_items: Vec::new(),
         next_steps: Vec::new(),
         enhanced_notes: None,
         filled_notes: Vec::new(),

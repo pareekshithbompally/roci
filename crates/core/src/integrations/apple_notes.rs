@@ -12,6 +12,7 @@ pub use render::render_note;
 use crate::meetings::MeetingId;
 use crate::meetings::export::{ExportFormat, ExportPart, NoteHeadings, export_meeting, read_meeting_content};
 use crate::meetings::records::{MeetingDetail, MeetingPhase};
+use crate::meetings::todos::list_meeting_todos;
 use crate::settings::integrations::IntegrationSetting;
 use crate::store::Store;
 use crate::{Error, Result};
@@ -181,8 +182,13 @@ impl NotesWriter {
 
     async fn render_meeting(&self, meeting: &MeetingDetail) -> Result<String> {
         let (id, created_at) = (meeting.id.0.clone(), meeting.created_at);
+        let meeting_id = meeting.id.clone();
+        let todos = self
+            .store
+            .read_blocking(move |conn| list_meeting_todos(conn, &meeting_id))
+            .await?;
         let wording = self.call(move |notes| Ok(notes.word_note(&id, created_at))).await?;
-        let content = read_meeting_content(meeting, &wording.headings);
+        let content = read_meeting_content(meeting, &todos, &wording.headings);
         let body = export_meeting(&content, &wording.headings, ExportFormat::Markdown, ExportPart::All);
         // The export opens with the title as its heading, which the note's own title replaces.
         let body = body.split_once('\n').map_or("", |(_, rest)| rest);

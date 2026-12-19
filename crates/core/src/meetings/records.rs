@@ -257,6 +257,24 @@ fn get_transcript(conn: &Connection, id: &MeetingId) -> Result<Option<Transcript
         .optional()?)
 }
 
+/// A meeting's summary row, by its key; none before it is summarized.
+pub fn get_summary(conn: &Connection, id: &MeetingId) -> Result<Option<SummaryRow>> {
+    Ok(conn
+        .query_row(
+            "SELECT overview, data, created_at, updated_at FROM summaries WHERE meeting_id = ?1",
+            [id],
+            |row| {
+                Ok(SummaryRow {
+                    overview: row.get(0)?,
+                    data: row.get(1)?,
+                    created_at: row.get(2)?,
+                    updated_at: row.get(3)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
 /// Turns `from..from + limit` of a meeting's transcript and their count, from its transcript row alone.
 pub fn get_meeting_turns(conn: &Connection, id: &MeetingId, from: usize, limit: usize) -> Result<TurnPage> {
     let turns = get_transcript(conn, id)?.map(|t| t.read_turns()).unwrap_or_default();
@@ -304,20 +322,7 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
 
     let transcript = get_transcript(conn, id)?;
 
-    let summary: Option<SummaryRow> = conn
-        .query_row(
-            "SELECT overview, data, created_at, updated_at FROM summaries WHERE meeting_id = ?1",
-            [id],
-            |row| {
-                Ok(SummaryRow {
-                    overview: row.get(0)?,
-                    data: row.get(1)?,
-                    created_at: row.get(2)?,
-                    updated_at: row.get(3)?,
-                })
-            },
-        )
-        .optional()?;
+    let summary = get_summary(conn, id)?;
 
     let mut rec_stmt = conn.prepare(
         "SELECT id, path, duration_seconds, created_at FROM assets

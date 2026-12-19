@@ -2,12 +2,12 @@
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::hybrid::{ChatSearchHit, ChunkHit, SearchHit, SearchQuery, encode_vector, hybrid_search};
 use crate::Result;
 use crate::library::assets::{DOCUMENT, FILE_NAME};
 use crate::meetings::notes::list_note_lines;
+use crate::meetings::records::get_summary;
 use crate::sessions::items::ItemKind;
 use crate::store::schema::PICTURE_PIECE;
 
@@ -243,30 +243,6 @@ pub fn clear_index(conn: &Connection, owner: ItemKind) -> Result<()> {
 
 // ── What a source is indexed from ──
 
-/// Every string a summary's data holds, in order (its lists, and the text of each item in them).
-fn collect_summary_words(data: &str, out: &mut Vec<String>) {
-    fn walk(value: &Value, out: &mut Vec<String>) {
-        match value {
-            Value::String(s) if !s.trim().is_empty() => out.push(s.trim().to_string()),
-            Value::Array(items) => items.iter().for_each(|v| walk(v, out)),
-            Value::Object(fields) => fields.values().for_each(|v| walk(v, out)),
-            _ => {}
-        }
-    }
-    if let Ok(value) = serde_json::from_str::<Value>(data) {
-        walk(&value, out);
-    }
-}
-
-/// A summary as searched: its overview, then every line its data lists (one per line).
-fn build_summary_text(overview: &str, data: &str) -> String {
-    let mut words = vec![overview.trim().to_string()];
-    collect_summary_words(data, &mut words);
-    words.retain(|w| !w.is_empty());
-    words.dedup();
-    words.join("\n")
-}
-
 /// The texts one query returns, a row that can't be read logged and left out (as the meeting read skipped such rows).
 fn read_texts(conn: &Connection, sql: &str, id: &str) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(sql)?;
@@ -295,18 +271,13 @@ pub fn read_meeting_text(conn: &Connection, id: &str) -> Result<Option<MeetingTe
             row.get(0)
         })
         .optional()?;
-    let summary: Option<(String, String)> = conn
-        .query_row(
-            "SELECT overview, data FROM summaries WHERE meeting_id = ?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
+    let summary = get_summary(conn, &id.into())?;
     let notes = read_texts(
         conn,
         "SELECT text FROM notes WHERE meeting_id = ?1 ORDER BY created_at",
         id,
     )?;
+    let note_lines: Vec<String> = notes.iter().flat_map(|text| list_note_lines(text)).collect();
     let todos = read_texts(
         conn,
         "SELECT text FROM todos WHERE meeting_id = ?1 ORDER BY created_at",
@@ -315,7 +286,7 @@ pub fn read_meeting_text(conn: &Connection, id: &str) -> Result<Option<MeetingTe
     Ok(Some(MeetingText {
         title,
         summary: summary
-            .map(|(overview, data)| build_summary_text(&overview, &data))
+            .map(|row| row.read(&note_lines).list_lines().join("\n"))
             .unwrap_or_default(),
         transcript: transcript.unwrap_or_default(),
         // Notes are Markdown: indexed as their words, without the marks.
@@ -588,18 +559,6 @@ mod tests {
     use super::*;
     use crate::search::testing::{axis_vector, insert_meeting, open_test_store};
     use crate::store::schema::DEFAULT_DIM;
-
-    #[test]
-    fn a_summary_is_searched_as_its_overview_then_every_line_it_lists() {
-        let data = r#"{"keyDiscussionPoints":["Budget"],"actionItems":[{"text":"Send the brief","owner":"Ana"}],"nextSteps":[]}"#;
-        let text = build_summary_text("We met.", data);
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines[0], "We met.");
-        for line in ["Budget", "Send the brief", "Ana"] {
-            assert!(lines.contains(&line), "{line} is searchable");
-        }
-        assert_eq!(build_summary_text("Only this.", "not json"), "Only this.");
-    }
 
     #[test]
     fn a_document_search_finds_passages_by_meaning_with_their_pages_in_the_library_or_one_attachment() {

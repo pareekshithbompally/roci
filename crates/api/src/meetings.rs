@@ -167,8 +167,9 @@ impl Backend {
         format: ExportFormat,
         part: ExportPart,
     ) -> ApiResult<String> {
+        let todos = self.list_meeting_todos(id.clone()).await?;
         let meeting = self.get_meeting(id).await?;
-        let content = read_meeting_content(&meeting, &headings);
+        let content = read_meeting_content(&meeting, &todos, &headings);
         Ok(export_meeting(&content, &headings, format, part))
     }
 
@@ -415,7 +416,6 @@ impl Backend {
         let data = SummarySections {
             key_discussion_points: summary.key_discussion_points.clone(),
             decisions_made: summary.decisions_made.clone(),
-            action_items: summary.action_items.clone(),
             next_steps: summary.next_steps.clone(),
             enhanced_notes: summary.enhanced_notes.clone(),
             filled_notes: FilledNote::pair(&note_lines, summary.enhanced_notes.as_deref().unwrap_or_default()),

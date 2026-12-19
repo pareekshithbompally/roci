@@ -5,11 +5,11 @@ use crate::prompts::tool_results::make_unreadable_document;
 use futures::future::BoxFuture;
 use roci_core::knowledge::{EntityDetail, EntityId, get_entity};
 use roci_core::meetings::MeetingId;
-use roci_core::meetings::records::{MeetingDetail, SummaryRow, find_meeting};
+use roci_core::meetings::records::{MeetingDetail, find_meeting};
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos};
+use roci_core::meetings::transcripts::Summary;
 use roci_core::sessions::SessionId;
 use roci_core::sessions::chats::get_chat;
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
@@ -22,7 +22,8 @@ use crate::Result;
 pub const READ_TOOL: &str = "read";
 
 const PARTS: [&str; 4] = ["summary", "notes", "todos", "transcript"];
-const DEFAULT_PARTS: [&str; 3] = ["summary", "notes", "todos"];
+/// What a meeting read gives unless asked otherwise: its saved parts, not its long transcript.
+pub const DEFAULT_PARTS: [&str; 3] = ["summary", "notes", "todos"];
 
 /// Most of an entity's meetings listed to a model.
 const MAX_ENTITY_MEETINGS: usize = 20;
@@ -130,68 +131,54 @@ fn read_parts(args: &mut Args) -> Vec<&'static str> {
     parts
 }
 
-/// A summary's lists as the stored JSON keeps them (camelCase, docs/adr/0015).
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct StoredSummary {
-    key_discussion_points: Vec<String>,
-    decisions_made: Vec<String>,
-    action_items: Vec<StoredActionItem>,
-    next_steps: Vec<String>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct StoredActionItem {
-    text: String,
-    owner: Option<String>,
-    due_date: Option<String>,
-}
-
 fn bullets(heading: &str, lines: &[String]) -> String {
     let items: Vec<String> = lines.iter().map(|line| format!("- {line}")).collect();
     format!("{heading}:\n{}", items.join("\n"))
 }
 
-/// A meeting's summary as plain text for a model: overview, then each list that has entries.
-fn format_summary(summary: &SummaryRow) -> String {
-    let stored: StoredSummary = serde_json::from_str(&summary.data).unwrap_or_default();
-    let mut parts = Vec::new();
-    if !summary.overview.is_empty() {
-        parts.push(summary.overview.clone());
+/// A meeting's summary as plain text for a model: overview, then each list that has entries (to-dos are their own part).
+fn format_summary(summary: &Summary) -> String {
+    let lists = [
+        ("Key Discussion Points", &summary.key_points),
+        ("Decisions Made", &summary.decisions),
+        ("Next Steps", &summary.next_steps),
+    ];
+    let overview = (!summary.overview.is_empty()).then(|| summary.overview.clone());
+    overview
+        .into_iter()
+        .chain(
+            lists
+                .into_iter()
+                .filter(|(_, lines)| !lines.is_empty())
+                .map(|(heading, lines)| bullets(heading, lines)),
+        )
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// A meeting's heading as a model reads it: its title, date and id.
+pub fn format_meeting_header(detail: &MeetingDetail) -> String {
+    format!(
+        "## Meeting: {}\n{} — ID: {}",
+        detail.title,
+        format_tool_date(detail.created_at),
+        detail.id.as_str()
+    )
+}
+
+/// One saved part of a meeting as a model reads it (summary, notes or to-dos); none when it has nothing there.
+pub fn format_meeting_part(part: &str, detail: &MeetingDetail, todos: &[TodoWithReminder]) -> Option<String> {
+    match part {
+        "summary" => detail
+            .read_summary()
+            .map(|summary| format!("### Summary\n{}", format_summary(&summary))),
+        "notes" => (!detail.notes.text.trim().is_empty()).then(|| format!("### Notes\n{}", detail.notes.text.trim())),
+        "todos" => (!todos.is_empty()).then(|| {
+            let lines: Vec<String> = todos.iter().map(format_todo_line).collect();
+            format!("### To-dos\n{}", lines.join("\n"))
+        }),
+        _ => None,
     }
-    if !stored.key_discussion_points.is_empty() {
-        parts.push(bullets("Key Discussion Points", &stored.key_discussion_points));
-    }
-    if !stored.decisions_made.is_empty() {
-        parts.push(bullets("Decisions Made", &stored.decisions_made));
-    }
-    if !stored.action_items.is_empty() {
-        let items: Vec<String> = stored
-            .action_items
-            .iter()
-            .map(|a| {
-                let owner = a
-                    .owner
-                    .as_deref()
-                    .filter(|o| !o.is_empty())
-                    .map(|o| format!(" ({o})"))
-                    .unwrap_or_default();
-                let due = a
-                    .due_date
-                    .as_deref()
-                    .filter(|d| !d.is_empty())
-                    .map(|d| format!(" — due {d}"))
-                    .unwrap_or_default();
-                format!("{}{owner}{due}", a.text)
-            })
-            .collect();
-        parts.push(bullets("Action Items", &items));
-    }
-    if !stored.next_steps.is_empty() {
-        parts.push(bullets("Next Steps", &stored.next_steps));
-    }
-    parts.join("\n\n")
 }
 
 impl ReadTool {
@@ -218,12 +205,7 @@ impl ReadTool {
             .iter()
             .filter_map(|part| self.format_section(part, &detail, &todos))
             .collect();
-        let header = format!(
-            "## Meeting: {}\n{} — ID: {}",
-            detail.title,
-            format_tool_date(detail.created_at),
-            detail.id.as_str()
-        );
+        let header = format_meeting_header(&detail);
         let body = if sections.is_empty() {
             format!("This meeting has no {} yet.", parts.join(" or "))
         } else {
@@ -248,33 +230,21 @@ impl ReadTool {
     }
 
     fn format_section(&self, part: &str, detail: &MeetingDetail, todos: &[TodoWithReminder]) -> Option<String> {
-        match part {
-            "summary" => detail
-                .summary
-                .as_ref()
-                .map(|s| format!("### Summary\n{}", format_summary(s))),
-            "notes" => {
-                (!detail.notes.text.trim().is_empty()).then(|| format!("### Notes\n{}", detail.notes.text.trim()))
-            }
-            "todos" => (!todos.is_empty()).then(|| {
-                let lines: Vec<String> = todos.iter().map(format_todo_line).collect();
-                format!("### To-dos\n{}", lines.join("\n"))
-            }),
-            _ => {
-                let saved = detail
-                    .transcript
-                    .as_ref()
-                    .map(|t| t.text.clone())
-                    .filter(|t| !t.is_empty());
-                let text = saved.or_else(|| {
-                    self.data
-                        .live
-                        .as_ref()
-                        .and_then(|live| live.running_transcript(detail.id.as_str()))
-                })?;
-                (!text.is_empty()).then(|| make_transcript_section(&text, detail.id.as_str()))
-            }
+        if part != "transcript" {
+            return format_meeting_part(part, detail, todos);
         }
+        let saved = detail
+            .transcript
+            .as_ref()
+            .map(|t| t.text.clone())
+            .filter(|t| !t.is_empty());
+        let text = saved.or_else(|| {
+            self.data
+                .live
+                .as_ref()
+                .and_then(|live| live.running_transcript(detail.id.as_str()))
+        })?;
+        (!text.is_empty()).then(|| make_transcript_section(&text, detail.id.as_str()))
     }
 
     // ── Chat ──
@@ -564,16 +534,16 @@ mod tests {
     }
 
     #[test]
-    fn a_summary_reads_as_plain_text() {
-        let summary = SummaryRow {
+    fn a_summary_reads_as_plain_text_without_to_dos() {
+        let summary = Summary {
             overview: "We planned Q3.".into(),
-            data: r#"{"keyDiscussionPoints":["Budget"],"decisionsMade":[],"actionItems":[{"text":"Send deck","owner":"Sam","dueDate":"2026-11-20"}],"nextSteps":[]}"#.into(),
-            created_at: 0,
-            updated_at: 0,
+            key_points: vec!["Budget".into()],
+            next_steps: vec!["Send deck".into()],
+            ..Summary::default()
         };
         assert_eq!(
             format_summary(&summary),
-            "We planned Q3.\n\nKey Discussion Points:\n- Budget\n\nAction Items:\n- Send deck (Sam) — due 2026-11-20"
+            "We planned Q3.\n\nKey Discussion Points:\n- Budget\n\nNext Steps:\n- Send deck"
         );
     }
 }
