@@ -182,41 +182,27 @@ async fn follow_saves(
         tokio::select! {
             biased;
             event = events.recv() => {
-                let saved = match event {
-                    Ok(Event::MeetingUpdated { meeting_id }) => Some((ItemKind::Meeting, meeting_id)),
-                    Ok(Event::ChatSaved { session_id }) => Some((ItemKind::Chat, session_id)),
-                    Ok(Event::FileAdded { asset_id }) => Some((ItemKind::File, asset_id)),
-                    Ok(Event::DictationSaved { id }) => Some((ItemKind::Dictation, id)),
+                let queued = match event {
+                    Ok(Event::MeetingUpdated { meeting_id }) => vec![(ItemKind::Meeting, meeting_id)],
+                    Ok(Event::ChatSaved { session_id }) => vec![(ItemKind::Chat, session_id)],
+                    Ok(Event::FileAdded { asset_id }) => vec![(ItemKind::File, asset_id)],
+                    Ok(Event::DictationSaved { id }) => vec![(ItemKind::Dictation, id)],
                     Ok(Event::StoreOpened) => {
-                        run_indexing(&context, |context| {
-                            retry_unindexed(context);
-                            if context.embedder.is_installed() {
-                                catch_up_pending(context);
-                            }
-                        })
-                        .await;
+                        run_indexing(&context, retry_unindexed).await;
                         pictures_due = true;
-                        None
+                        // A save still settling when the app last quit, or a source left pending, is indexed now.
+                        list_stale(&context).await
                     }
-                    Ok(_) => None,
+                    Ok(_) => Vec::new(),
                     Err(RecvError::Lagged(missed)) => {
                         // Saves among the missed events must not wait for a relaunch: every stale source is queued.
                         tracing::warn!("the search indexer missed {missed} events; reconciling");
-                        match context.store.read_blocking(list_stale_sources).await {
-                            Ok(stale) => {
-                                if !stale.is_empty() {
-                                    pending.extend(stale);
-                                    due = due.or_else(|| Some(Instant::now() + SETTLE));
-                                }
-                            }
-                            Err(error) => tracing::error!("reconciling the search index failed: {error}"),
-                        }
-                        None
+                        list_stale(&context).await
                     }
                     Err(RecvError::Closed) => return,
                 };
-                if let Some(source) = saved {
-                    pending.insert(source);
+                if !queued.is_empty() {
+                    pending.extend(queued);
                     due = due.or_else(|| Some(Instant::now() + SETTLE));
                 }
             }
@@ -252,6 +238,16 @@ async fn follow_saves(
             }
         }
     }
+}
+
+/// Sources changed or unfinished since they were last indexed; none when they can't be read (logged).
+async fn list_stale(context: &Arc<Context>) -> Vec<(ItemKind, String)> {
+    context
+        .store
+        .read_blocking(list_stale_sources)
+        .await
+        .inspect_err(|error| tracing::error!("finding stale sources failed: {error}"))
+        .unwrap_or_default()
 }
 
 /// Embeds the next waiting picture in a GPU turn of its own; whether there may be more (false: none, or no model yet).
@@ -323,16 +319,21 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
         Ok(None) => return Ok(()),
         Err(error) => return mark_failed(context, owner, id, error),
     };
-    let have: BTreeSet<String> = store
-        .read_now(|conn| list_embedded_texts(conn, owner, id))?
-        .into_iter()
-        .collect();
-    let missing = pieces.iter().filter(|p| !have.contains(&p.chunk_text)).count();
-    if missing == 0 && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
-        return Ok(());
+    let read_have = || -> Result<BTreeSet<String>> {
+        Ok(store
+            .read_now(|conn| list_embedded_texts(conn, owner, id))?
+            .into_iter()
+            .collect())
+    };
+    if is_unchanged(&pieces, &read_have()?) && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
+        // Checked now, so a launch doesn't take it for stale.
+        return store
+            .write_now(|conn| set_index_state(conn, owner, id, INDEXER_VERSION, SourceState::Ready, None, now_ms()));
     }
     store.write_now(|conn| save_pieces(conn, owner, id, &pieces))?;
-    if missing == 0 {
+    // Read after the save: a piece that moved to another place lost its vector and is embedded again.
+    let have = read_have()?;
+    if pieces.iter().all(|p| have.contains(&p.chunk_text)) {
         record_state(context, owner, id, SourceState::Ready, None);
         return Ok(());
     }
@@ -353,6 +354,12 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether the saved pieces are these, each with its vector: nothing added, changed or removed.
+fn is_unchanged(pieces: &[ChunkData], have: &BTreeSet<String>) -> bool {
+    let wanted: BTreeSet<&String> = pieces.iter().map(|p| &p.chunk_text).collect();
+    wanted.len() == have.len() && wanted.iter().all(|text| have.contains(*text))
 }
 
 /// The source's pieces as the store has it now; `None` leaves its index as it is.
@@ -603,14 +610,17 @@ fn rebuild_scope(context: &Context, scope: Scope) -> Result<()> {
 // ── What the apps ask ──
 
 impl Indexer {
-    /// One query's vector, or none (words only) while the model isn't downloaded.
+    /// One query's vector, or none (words only) while the model isn't downloaded or fails.
     async fn embed_query(&self, query: &str) -> Result<Option<Vec<f32>>> {
         let embedder = Arc::clone(&self.context.embedder);
         let query = query.to_owned();
         match tokio::task::spawn_blocking(move || embedder.embed_query(&query, Priority::Interactive)).await? {
             Ok(vector) => Ok(Some(vector)),
             Err(Error::Unavailable(_)) => Ok(None),
-            Err(error) => Err(error),
+            Err(error) => {
+                tracing::warn!("embedding a query failed ({error}); searching by words");
+                Ok(None)
+            }
         }
     }
 
@@ -887,6 +897,53 @@ mod tests {
 
         let hits = indexer.search_meetings("Priya".into(), 5, None).await.unwrap();
         assert_eq!(hits.first().map(|h| h.meeting_id.as_str()), Some("m1"));
+    }
+
+    // Every piece left after the save already has its vector; the removed one must still leave search.
+    #[tokio::test(start_paused = true)]
+    async fn a_save_that_only_removes_text_takes_it_out_of_search() {
+        let store = open_test_store();
+        let mut seen = store.events().subscribe_events();
+        let _indexer = Indexer::start_indexer(
+            store.clone(),
+            store.events().subscribe_events(),
+            Arc::new(FakeEmbedder),
+            None,
+            None,
+        );
+        store
+            .write_blocking(|conn| {
+                insert_meeting(conn, "m1", "ready");
+                conn.execute_batch(
+                    "INSERT INTO transcripts (meeting_id, text, created_at) VALUES ('m1', 'We ship on Friday.', 1);
+                     INSERT INTO notes (id, meeting_id, text, created_at, updated_at) VALUES ('n1', 'm1', 'Ask Priya about the budget', 1, 1);",
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let updated = || Event::MeetingUpdated {
+            meeting_id: "m1".into(),
+        };
+        store.events().send_event(updated());
+        wait_for_state(&mut seen, "m1", "ready").await;
+        store
+            .write_blocking(|conn| Ok(conn.execute("DELETE FROM notes WHERE meeting_id = 'm1'", [])?))
+            .await
+            .unwrap();
+        store.events().send_event(updated());
+        wait_for_state(&mut seen, "m1", "ready").await;
+        let left: i64 = store
+            .write_blocking(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM chunks WHERE owner_id = 'm1' AND chunk_text LIKE '%Priya%'",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "the removed note is no longer searchable");
     }
 
     // S3 a kept dictation is indexed on its save and found by its words; its delete takes it out.
