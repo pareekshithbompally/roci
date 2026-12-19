@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Under a finished reply: its sources and suggestions' label, then Copy, Read aloud and details; suggestions below.
+/// Under a finished reply: its sources, then its web sources' globe, Copy, Read aloud and details; its suggestions below.
 struct ReplyActionBar: View {
     let turn: ChatTurn
     let modelTitle: String
@@ -29,26 +29,21 @@ struct ReplyActionBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             Divider().padding(.top, Spacing.small).padding(.bottom, Spacing.xSmall)
-            HStack(spacing: Spacing.small) {
-                if !suggestions.isEmpty {
-                    Text("Suggestions").font(Typography.label).foregroundStyle(Palette.tertiaryText)
+            // Sources and actions on one line where they fit; else the sources above, the actions under them.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.small) {
+                    sources
+                    Spacer(minLength: 0)
+                    actions
                 }
-                if !turn.sources.isEmpty { SourcesBar(sources: turn.sources) }
-                Spacer(minLength: 0)
-                HStack(spacing: Spacing.xSmall) {
-                    IconButton(save == .saved ? "checkmark" : "square.and.arrow.down", help: saveHelp) {
-                        guard save == .idle || save == .failed else { return }
-                        save = .saving
-                        Task { save = await saveToKnowledge(noteTitle, turn.text) ? .saved : .failed }
-                    }
-                    CopyButton(turn.text, help: String(localized: "Copy message"))
-                    readAloudButton
-                    saveAudioButton
-                    IconButton("ellipsis", help: String(localized: "Details")) { showsDetails.toggle() }
-                        .factsPopover(isPresented: $showsDetails, sections: details)
+                VStack(alignment: .trailing, spacing: Spacing.small) {
+                    sources.frame(maxWidth: .infinity, alignment: .leading)
+                    actions
                 }
             }
             if !suggestions.isEmpty {
+                Text("Suggestions").font(Typography.label).foregroundStyle(Palette.tertiaryText)
+                    .padding(.top, Spacing.xSmall)
                 WrittenOn(suggestions, since: turn.suggestedAt) { suggestion in
                     Button {
                         onSuggestion(suggestion)
@@ -62,6 +57,29 @@ struct ReplyActionBar: View {
                 // The rows' text sits on the column's edge; their hover ground hangs outside it.
                 .padding(.horizontal, -Spacing.snug)
             }
+        }
+    }
+
+    /// What it drew on from your own things; the web is the actions' globe.
+    @ViewBuilder private var sources: some View {
+        if turn.sources.contains(where: { $0.kind != .web }) { SourcesBar(sources: turn.sources) }
+    }
+
+    /// Its web sources (when it has any), Save to Knowledge, Copy, Read aloud, Save audio and Details.
+    private var actions: some View {
+        HStack(spacing: Spacing.xSmall) {
+            let web = turn.sources.filter { $0.kind == .web }
+            if !web.isEmpty { SourceButton(.web, sources: web, asIcon: true) }
+            IconButton(save == .saved ? "checkmark" : "square.and.arrow.down", help: saveHelp) {
+                guard save == .idle || save == .failed else { return }
+                save = .saving
+                Task { save = await saveToKnowledge(noteTitle, turn.text) ? .saved : .failed }
+            }
+            CopyButton(turn.text, help: String(localized: "Copy message"))
+            readAloudButton
+            saveAudioButton
+            IconButton("ellipsis", help: String(localized: "Details")) { showsDetails.toggle() }
+                .factsPopover(isPresented: $showsDetails, sections: details)
         }
     }
 

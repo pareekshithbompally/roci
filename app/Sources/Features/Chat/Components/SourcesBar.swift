@@ -2,38 +2,41 @@ import Client
 import SwiftUI
 import UI
 
-/// What a reply drew on: one chip per kind it has (meetings, people and projects, documents, chats, notes, web), each opening its sources in a popover.
+/// What a reply drew on from your own things: one chip per kind it has, each opening its sources in a popover. Web is
+/// the action bar's globe (`SourceButton(.web, …, asIcon: true)`).
 struct SourcesBar: View {
     let sources: [ReplySource]
 
     var body: some View {
-        HStack(spacing: Spacing.xSmall) {
-            ForEach(ReplySource.Kind.allCases, id: \.self) { kind in
+        // Chips wrap to a new line rather than run past a narrow column.
+        FlowLayout(spacing: Spacing.xSmall) {
+            ForEach(ReplySource.Kind.allCases.filter { $0 != .web }, id: \.self) { kind in
                 let ofKind = sources.filter { $0.kind == kind }
-                if !ofKind.isEmpty { SourceChip(kind: kind, sources: ofKind) }
+                if !ofKind.isEmpty { SourceButton(kind, sources: ofKind) }
             }
         }
     }
 }
 
-/// One kind's sources: each row names a source and when or where, with the words it was drawn on; choosing it opens it.
-private struct SourceChip: View {
+/// One kind's sources, as a chip with their count or a bare icon: each row names a source and when or where, with the
+/// words it was drawn on; choosing it opens it.
+struct SourceButton: View {
     let kind: ReplySource.Kind
     let sources: [ReplySource]
+    let asIcon: Bool
     @Environment(\.openURL) private var openURL
     @Environment(\.openDestination) private var openDestination
     @Environment(\.appleApps) private var apps
     @State private var isOpen = false
 
+    init(_ kind: ReplySource.Kind, sources: [ReplySource], asIcon: Bool = false) {
+        self.kind = kind
+        self.sources = sources
+        self.asIcon = asIcon
+    }
+
     var body: some View {
-        Button {
-            isOpen.toggle()
-        } label: {
-            Label(kind.count(sources.count), systemImage: kind.symbol)
-        }
-        .buttonStyle(.chip)
-        .fixedSize()
-        .listPopover(isPresented: $isOpen) {
+        trigger.listPopover(isPresented: $isOpen) {
             ListPopover(kind.count(sources.count)) {
                 ForEach(sources, id: \.key) { source in
                     ListPopoverRow(
@@ -45,6 +48,20 @@ private struct SourceChip: View {
                     .disabled(source.kind == .web && source.webURL == nil)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var trigger: some View {
+        if asIcon {
+            IconButton(kind.symbol, help: kind.count(sources.count)) { isOpen.toggle() }
+        } else {
+            Button {
+                isOpen.toggle()
+            } label: {
+                Label(kind.count(sources.count), systemImage: kind.symbol)
+            }
+            .buttonStyle(.chip)
+            .fixedSize()
         }
     }
 
