@@ -831,54 +831,6 @@ public final class MockClient: BackendClient {
 
     // MARK: Search
 
-    public func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit] {
-        try enter()
-        let needle = query.lowercased()
-        return store.withLock { state in
-            state.meetings.values
-                .filter { meetingId == nil || $0.id == meetingId }
-                .compactMap { meeting -> MeetingHit? in
-                    let text = meeting.turns.map(\.text).joined(separator: " ")
-                    guard text.lowercased().contains(needle) else { return nil }
-                    return MeetingHit(
-                        meetingId: meeting.id, meetingTitle: meeting.title, chunkText: String(text.prefix(200)),
-                        chunkType: "transcript", score: 1, createdAt: meeting.createdAt)
-                }
-                .prefix(limit)
-                .map { $0 }
-        }
-    }
-
-    public func searchChats(query: String, limit: Int) async throws -> [ChatHit] {
-        try enter()
-        let needle = query.lowercased()
-        return store.withLock { state in
-            state.chats.values.compactMap { chat -> ChatHit? in
-                let messages = state.chatMessages[chat.id] ?? []
-                guard let message = messages.first(where: { $0.text.lowercased().contains(needle) }) else {
-                    return nil
-                }
-                return ChatHit(
-                    chatId: chat.id, chatTitle: chat.title, chunkText: message.text, chunkType: "message", score: 1,
-                    lastMessageAt: chat.lastMessageAt)
-            }
-            .prefix(limit)
-            .map { $0 }
-        }
-    }
-
-    public func searchDocuments(query: String, limit: Int, paths: [String]?) async throws -> [DocumentHit] {
-        try enter()
-        return []
-    }
-
-    public func listRelatedSources(kind: ItemKind, id: String, minScore: Double, limit: Int) async throws
-        -> [RelatedSource]
-    {
-        try enter()
-        return []
-    }
-
     public func getIndexStats() async throws -> IndexStats {
         try enter()
         return store.withLock {

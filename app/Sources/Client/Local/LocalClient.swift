@@ -372,34 +372,6 @@ public final class LocalClient: BackendClient {
 
     // MARK: Search
 
-    @concurrent public func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit] {
-        try await ClientError.mapping {
-            try await backend.searchMeetings(query: query, limit: UInt32(limit), meetingId: meetingId)
-                .map(MeetingHit.init)
-        }
-    }
-
-    @concurrent public func searchChats(query: String, limit: Int) async throws -> [ChatHit] {
-        try await ClientError.mapping {
-            try await backend.searchChats(query: query, limit: UInt32(limit)).map(ChatHit.init)
-        }
-    }
-
-    @concurrent public func searchDocuments(query: String, limit: Int, paths: [String]?) async throws -> [DocumentHit] {
-        try await ClientError.mapping {
-            try await backend.searchDocuments(query: query, limit: UInt32(limit), paths: paths).map(DocumentHit.init)
-        }
-    }
-
-    @concurrent public func listRelatedSources(kind: ItemKind, id: String, minScore: Double, limit: Int) async throws
-        -> [RelatedSource]
-    {
-        try await ClientError.mapping {
-            try await backend.listRelatedSources(kind: kind.bindings, id: id, minScore: minScore, limit: UInt32(limit))
-                .map(RelatedSource.init)
-        }
-    }
-
     @concurrent public func getIndexStats() async throws -> IndexStats {
         try await ClientError.mapping { IndexStats(try await backend.getIndexStats()) }
     }

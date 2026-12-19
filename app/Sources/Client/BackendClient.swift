@@ -109,10 +109,6 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Search
 
-    func searchMeetings(query: String, limit: Int, meetingId: String?) async throws -> [MeetingHit]
-    func searchChats(query: String, limit: Int) async throws -> [ChatHit]
-    func searchDocuments(query: String, limit: Int, paths: [String]?) async throws -> [DocumentHit]
-    func listRelatedSources(kind: ItemKind, id: String, minScore: Double, limit: Int) async throws -> [RelatedSource]
     func getIndexStats() async throws -> IndexStats
     func listIndexStates(kind: ItemKind) async throws -> [SourceStatus]
     func rebuildIndex(_ scope: IndexScope) async throws

@@ -76,8 +76,6 @@ pub struct RelatedSource {
     pub at: i64,
 }
 
-/// The kinds a related source can be, searched one partition at a time.
-pub const RELATED_KINDS: [ItemKind; 3] = [ItemKind::Meeting, ItemKind::Chat, ItemKind::File];
 /// Pieces each kind's nearest-vector search returns before they're grouped by owner.
 const NEIGHBOURS: i64 = 64;
 
@@ -492,7 +490,15 @@ mod tests {
         store
             .write_now(|conn| {
                 seed(conn);
-                let related = list_related_sources(conn, ItemKind::File, "f1", &RELATED_KINDS, 0.5, 5).unwrap();
+                let related = list_related_sources(
+                    conn,
+                    ItemKind::File,
+                    "f1",
+                    &[ItemKind::Meeting, ItemKind::Chat, ItemKind::File],
+                    0.5,
+                    5,
+                )
+                .unwrap();
                 assert_eq!(
                     related
                         .iter()
@@ -631,7 +637,15 @@ mod tests {
                     })
                     .collect();
                 save_pieces(conn, ItemKind::File, "f1", &own).unwrap();
-                let related = list_related_sources(conn, ItemKind::File, "f1", &RELATED_KINDS, 0.5, 5).unwrap();
+                let related = list_related_sources(
+                    conn,
+                    ItemKind::File,
+                    "f1",
+                    &[ItemKind::Meeting, ItemKind::Chat, ItemKind::File],
+                    0.5,
+                    5,
+                )
+                .unwrap();
                 assert_eq!(related.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["m1"]);
                 Ok(())
             })

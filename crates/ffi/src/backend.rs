@@ -858,46 +858,6 @@ impl Backend {
 
     // ── Search ──
 
-    /// Meeting passages matching `query`, best first.
-    pub async fn search_meetings(
-        &self,
-        query: String,
-        limit: u32,
-        meeting_id: Option<String>,
-    ) -> Result<Vec<SearchHit>, ApiError> {
-        Ok(convert_all(self.inner.search_meetings(query, limit, meeting_id).await?))
-    }
-
-    /// Chat passages matching `query`, best first.
-    pub async fn search_chats(&self, query: String, limit: u32) -> Result<Vec<ChatSearchHit>, ApiError> {
-        Ok(convert_all(self.inner.search_chats(query, limit).await?))
-    }
-
-    /// Document passages matching `query`, within `paths` or the whole library.
-    pub async fn search_documents(
-        &self,
-        query: String,
-        limit: u32,
-        paths: Option<Vec<String>>,
-    ) -> Result<Vec<FileHit>, ApiError> {
-        Ok(convert_all(self.inner.search_documents(query, limit, paths).await?))
-    }
-
-    /// Meetings, chats and documents close in meaning to one of them.
-    pub async fn list_related_sources(
-        &self,
-        kind: ItemKind,
-        id: String,
-        min_score: f64,
-        limit: u32,
-    ) -> Result<Vec<RelatedSource>, ApiError> {
-        Ok(convert_all(
-            self.inner
-                .list_related_sources(kind.into(), id, min_score, limit)
-                .await?,
-        ))
-    }
-
     pub async fn get_index_stats(&self) -> Result<IndexStats, ApiError> {
         Ok(self.inner.get_index_stats().await?.into())
     }
