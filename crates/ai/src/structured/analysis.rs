@@ -11,7 +11,7 @@ use roci_core::models::registry::sources::ResolvedModel;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::schema::{Field, make_json_schema, read_reply};
+use super::schema::{Field, make_json_schema};
 use super::{StructuredCall, UsageLog, generate_structured};
 use crate::prompts::PromptPersonalization;
 use crate::prompts::temporal::format_temporal_context;
@@ -193,11 +193,6 @@ pub fn make_analysis_schema(categories: &[String], with_notes: bool) -> Field {
     ])
 }
 
-/// A stored summary as a whole `MeetingSummary`: every list present, so no reader can crash on a field a model left out.
-pub fn parse_meeting_summary(raw: &Value) -> MeetingSummary {
-    serde_json::from_value(read_reply(&make_meeting_summary_schema(true), raw)).unwrap_or_default()
-}
-
 /// Whether a summary says anything at all (a reply with no summary in it is a failure to retry, not an empty meeting).
 pub fn has_summary(summary: &MeetingSummary) -> bool {
     !summary.overview.is_empty() || !summary.key_discussion_points.is_empty() || !summary.action_items.is_empty()
@@ -366,16 +361,13 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_summary_always_has_every_list() {
-        let summary =
-            parse_meeting_summary(&json!({ "overview": " Hi ", "actionItems": [{ "text": "Send", "owner": null }] }));
-        assert_eq!(summary.overview, "Hi");
-        assert!(summary.key_discussion_points.is_empty());
-        assert_eq!(summary.action_items[0].text, "Send");
-        assert_eq!(summary.action_items[0].owner, None);
-        assert_eq!(summary.enhanced_notes, Some(Vec::new()));
-        assert!(has_summary(&summary));
-        assert!(!has_summary(&parse_meeting_summary(&json!(null))));
+    fn a_summary_with_nothing_in_it_is_no_summary() {
+        let said = MeetingSummary {
+            overview: "Hi".into(),
+            ..Default::default()
+        };
+        assert!(has_summary(&said));
+        assert!(!has_summary(&MeetingSummary::default()));
     }
 
     #[test]

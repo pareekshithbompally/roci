@@ -16,7 +16,7 @@ pub use schema::{Field, make_json_schema};
 pub use analysis::{
     AnalysisInput, AnalysisResult, GAP_MARKER, MeetingSummary, SummaryActionItem, analyze_meeting, excerpt_transcript,
     find_context_tokens, find_transcript_budget, has_summary, make_analysis_schema, make_meeting_summary_schema,
-    make_transcription_request, parse_meeting_summary,
+    make_transcription_request,
 };
 pub use schema::read_reply;
 

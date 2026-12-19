@@ -210,7 +210,7 @@ pub fn search_todos(
     })
 }
 
-/// To-dos newest first, optionally only open or done ones, a page at a time; and how many there are in all.
+/// To-dos newest first (those written together in the order written), optionally only open or done ones, a page at a time; and how many there are in all.
 pub fn list_todos_with_reminders(
     conn: &Connection,
     meeting_id: Option<&MeetingId>,
@@ -226,7 +226,7 @@ pub fn list_todos_with_reminders(
         |row| row.get(0),
     )?;
     let mut stmt = conn.prepare(&format!(
-        "{TODO_SELECT} WHERE {filter} ORDER BY t.created_at DESC LIMIT ?3 OFFSET ?4"
+        "{TODO_SELECT} WHERE {filter} ORDER BY t.created_at DESC, t.rowid LIMIT ?3 OFFSET ?4"
     ))?;
     let rows = stmt.query_map(
         rusqlite::params![

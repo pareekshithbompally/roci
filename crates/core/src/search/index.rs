@@ -280,7 +280,7 @@ pub fn read_meeting_text(conn: &Connection, id: &str) -> Result<Option<MeetingTe
     let note_lines: Vec<String> = notes.iter().flat_map(|text| list_note_lines(text)).collect();
     let todos = read_texts(
         conn,
-        "SELECT text FROM todos WHERE meeting_id = ?1 ORDER BY created_at",
+        "SELECT text || COALESCE(' (' || NULLIF(owner, '') || ')', '') FROM todos WHERE meeting_id = ?1 ORDER BY created_at",
         id,
     )?;
     Ok(Some(MeetingText {
