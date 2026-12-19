@@ -339,7 +339,7 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
     store.write_now(|conn| save_pieces(conn, owner, id, &pieces))?;
     // Read after the save: a piece that moved to another place lost its vector and is embedded again.
     let have = read_have()?;
-    if pieces.iter().all(|p| have.contains(&p.chunk_text)) {
+    if !is_searched_by_meaning(owner) || pieces.iter().all(|p| have.contains(&p.chunk_text)) {
         record_state(context, owner, id, SourceState::Ready, None);
         return Ok(());
     }
@@ -360,6 +360,11 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether a source of `owner` gets vectors: dictations are only ever found by their words.
+fn is_searched_by_meaning(owner: ItemKind) -> bool {
+    owner != ItemKind::Dictation
 }
 
 /// Whether the saved pieces are these, each with its vector: nothing added, changed or removed.
@@ -975,6 +980,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(page.hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["d1"]);
+        let unembedded = store
+            .read_blocking(|conn| count_missing_vectors(conn, ItemKind::Dictation, "d1"))
+            .await
+            .unwrap();
+        assert_eq!(unembedded, 1, "a dictation is never embedded");
         let (pieces, states) = store
             .write_blocking(|conn| {
                 delete_dictation(conn, &"d1".into())?;
