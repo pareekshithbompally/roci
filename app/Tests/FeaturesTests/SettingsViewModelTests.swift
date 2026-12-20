@@ -39,8 +39,8 @@ import Testing
         model.closeSettings()
         #expect(model.settings == nil)
         model.openSettings()
-        model.open(.todos)
+        model.open(.agenda(.todos))
         #expect(model.settings == nil)
-        #expect(model.destination == .todos)
+        #expect(model.destination == .agenda(.todos))
     }
 }

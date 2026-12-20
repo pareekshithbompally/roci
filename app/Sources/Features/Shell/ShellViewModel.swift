@@ -15,12 +15,14 @@ public final class ShellViewModel {
     public var destination: Destination? = .newChat {
         didSet {
             bringOpenDetailForward()
-            if let destination, agendaTabs.contains(destination) { agendaTab = destination }
+            if case .agenda(let tab) = destination { agendaTab = tab }
             if destination != oldValue { turn() }
         }
     }
-    /// The Agenda tab shown last: the sidebar's Agenda row opens it again.
-    public private(set) var agendaTab = Destination.overview
+    /// Agenda's tab: the page's own state, as a meeting's tab is; the sidebar's Agenda row opens it again.
+    public var agendaTab = AgendaTab.overview
+    /// The to-do list Agenda's ＋ adds to and its pane's form edits: the Overview's own rows there, else To-dos.
+    public var agendaTodos: TodosViewModel { agendaTab == .overview ? overview.todos : todos }
     /// The page drawn: `destination`, once its first view is ready or has kept the page before waiting long enough.
     public var page: Destination? { pagePath.last }
     /// The screen at the stack's root, then the pages pushed over it; the last is the one drawn.
@@ -72,8 +74,9 @@ public final class ShellViewModel {
     public private(set) var showToolActivity = true
 
     private var listening: Task<Void, Never>?
-    /// Keeps the Overview current from the start: the sidebar shows what needs the user.
-    private var followingOverview: Task<Void, Never>?
+    /// Agenda's tabs, read once from the start and kept current by events, so a tab shows at once: never re-read on
+    /// a switch (the sidebar shows the Overview's count).
+    private var followingAgenda: Task<Void, Never>?
     /// The detail screens kept in memory, the one opened last first: chats, Ask chats and meeting pages.
     private var details: [Detail] = []
     /// How many details stay in memory; opening one more releases the oldest that may go.
@@ -119,7 +122,14 @@ public final class ShellViewModel {
         _ = try? await client.recoverMeetings()
         await readGeneral()
         guard listening == nil else { return }
-        followingOverview = Task { [overview] in await overview.follow() }
+        followingAgenda = Task { [overview, todos, upcoming, people] in
+            await withDiscardingTaskGroup { group in
+                group.addTask { await overview.follow() }
+                group.addTask { await todos.load() }
+                group.addTask { await upcoming.load() }
+                group.addTask { await people.follow() }
+            }
+        }
         let events = client.events()
         listening = Task { [weak self] in
             for await event in events {
@@ -131,8 +141,8 @@ public final class ShellViewModel {
     public func stop() {
         listening?.cancel()
         listening = nil
-        followingOverview?.cancel()
-        followingOverview = nil
+        followingAgenda?.cancel()
+        followingAgenda = nil
     }
 
     // MARK: Commands
@@ -321,10 +331,14 @@ public final class ShellViewModel {
         if shown != .dictations { dictations.trimToFirstPage() }
         if shown != .knowledge { knowledge.trimToFirstPage() }
         if shown != .library { gallery.trimToFirstPage() }
-        if shown != .todos { todos.trimToFirstPage() }
+        if shown?.isAgenda != true || agendaTab != .todos { todos.trimToFirstPage() }
     }
 
     public func open(_ destination: Destination) {
+        // On Agenda, a link to a tab only shows it, as a pick does: no page turns.
+        if case .agenda(let tab) = destination, settings == nil, case .agenda? = page {
+            return agendaTab = tab
+        }
         let wasInSettings = settings != nil
         settings = nil
         if destination.isPushed, let from = self.destination, from != destination {
@@ -368,14 +382,11 @@ public final class ShellViewModel {
         switch destination {
         case .chat: !chatModel(for: destination).isLoading
         case .meeting(let id): !meetingModel(id: id).isOpening
-        case .overview: !overview.isOpening
-        case .todos: todos.phase.stage != .loading
-        case .people: people.phase.stage != .loading
         case .entity(let id): !entityModel(id: id).isOpening
         case .knowledge: knowledge.phase.stage != .loading
         case .library: gallery.phase.stage != .loading
         case .dictations: dictations.phase.stage != .loading
-        case .newChat, .calendar, .document, .image: true
+        case .newChat, .agenda, .document, .image: true
         }
     }
 
@@ -384,14 +395,11 @@ public final class ShellViewModel {
         switch destination {
         case .chat: await chatModel(for: destination).prepare()
         case .meeting(let id): await meetingModel(id: id).prepare()
-        case .overview: await overview.reload()
-        case .todos: await todos.load()
-        case .people: await people.reload()
         case .entity(let id): await entityModel(id: id).reload()
         case .knowledge: await knowledge.load()
         case .library: await gallery.load()
         case .dictations: await dictations.load()
-        case .newChat, .calendar, .document, .image: break
+        case .newChat, .agenda, .document, .image: break
         }
     }
 
@@ -492,7 +500,7 @@ public final class ShellViewModel {
                 action: .openSettings),
         ]
         let destinations: [(Destination, String, String)] =
-            agendaTabs.map { ($0, AgendaCopy.tab($0), AgendaCopy.symbol($0)) } + [
+            agendaTabs.map { (.agenda($0), AgendaCopy.tab($0), AgendaCopy.symbol($0)) } + [
                 (.knowledge, String(localized: "Knowledge"), "books.vertical"),
                 (.library, String(localized: "Gallery"), "photo.on.rectangle"),
                 (.dictations, String(localized: "Dictations"), "mic"),
@@ -509,19 +517,19 @@ public final class ShellViewModel {
     }
 
     /// Agenda's tabs on this Mac: Calendar only where calendars can be read (when off, its tab says how to turn it on).
-    public var agendaTabs: [Destination] {
-        capabilities.calendar ? Destination.agenda : Destination.agenda.filter { $0 != .calendar }
+    public var agendaTabs: [AgendaTab] {
+        capabilities.calendar ? AgendaTab.allCases : AgendaTab.allCases.filter { $0 != .calendar }
     }
 
     /// The sidebar's Agenda row: the tab shown last.
     public func openAgenda() {
-        open(agendaTab)
+        open(.agenda(agendaTab))
     }
 
     /// People & Projects' graph with `id` lit.
     public func showInGraph(_ id: String) {
         people.reveal(id)
-        open(.people)
+        open(.agenda(.people))
     }
 
     /// Runs one of the app's links. Showing the window is the app's own part.
@@ -731,7 +739,7 @@ public final class ShellViewModel {
                 case "dictation":
                     dictations.reveal(target[1])
                     open(.dictations)
-                case "todo": open(.todos)
+                case "todo": open(.agenda(.todos))
                 default: break
                 }
             }

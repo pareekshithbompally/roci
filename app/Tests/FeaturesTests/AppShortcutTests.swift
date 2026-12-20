@@ -19,7 +19,7 @@ import Testing
     @Test func focusingTheComposerLeavesSettingsForAChat() async {
         let shell = ShellViewModel(client: MockClient(), appName: "App")
         shell.openSettings()
-        shell.open(.todos)
+        shell.open(.agenda(.todos))
         await shell.perform(.focusComposer)
         #expect(shell.settings == nil)
         #expect(shell.destination == .newChat)

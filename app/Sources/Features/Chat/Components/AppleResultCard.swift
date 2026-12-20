@@ -29,7 +29,7 @@ struct AppleResultCard: View {
         case .events(let start, let end, let events):
             ActionCard(
                 CalendarCopy.span(from: start, to: end, calendar: calendar), glyph: apps.glyph(.calendar),
-                facts: Text(CalendarCopy.count(events.count)), onOpen: { openDestination(.calendar) }
+                facts: Text(CalendarCopy.count(events.count)), onOpen: { openDestination(.agenda(.calendar)) }
             ) {
                 if !events.isEmpty { EventList(events: events, isOneDay: isOneDay(start, end)) }
             }

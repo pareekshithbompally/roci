@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// To-dos on the list page (docs/design-system.md §7): sections of rows; ＋ in the dock opens the form in the side pane.
+/// Agenda › To-dos: sections of rows. Agenda owns the dock's ＋ and the form's pane; this tab adds Show and search.
 public struct TodosView: View {
     @Bindable var model: TodosViewModel
 
@@ -19,21 +19,14 @@ public struct TodosView: View {
             TodoList(model: model)
         }
         .modifier(TodoKeys(model: model))
-        .pageSurface(surface, query: $model.query, perform: perform)
-        .formPane(isOpen: $model.isFormOpen)
         .modifier(TodoDeleteConfirmation(model: model))
-        .task { await model.load() }
     }
 
-    /// The page's chrome: the count, Show, search, ＋ in the dock, the form in the pane.
-    private var surface: PageSurface {
+    /// The tab's chrome: the count, Show and search.
+    var surface: PageSurface {
         PageSurface(
             subtitle: TodosCopy.count(open: model.openCount, done: model.doneCount), actions: [.filters([show])],
-            search: .field(prompt: TodosCopy.search),
-            dock: SurfaceDock(actions: [
-                SurfaceAction(Action.newTodo.rawValue, title: TodosCopy.newTodo, systemImage: "plus")
-            ]),
-            pane: [.form])
+            search: .field(prompt: TodosCopy.search))
     }
 
     private var show: SurfaceFilter {
@@ -43,18 +36,9 @@ public struct TodosView: View {
             selected: model.show.surfaceID)
     }
 
-    /// The page's actions, by their ids in the surface.
-    private enum Action: String {
-        case newTodo
-    }
-
-    private func perform(_ event: SurfaceEvent) {
+    func perform(_ event: SurfaceEvent) {
         guard case .action(let id) = event else { return }
-        if Action(rawValue: id) == .newTodo {
-            model.isFormOpen = true
-        } else if let picked = show.option(picked: id).flatMap(TodoShow.init(surfaceID:)) {
-            model.show = picked
-        }
+        if let picked = show.option(picked: id).flatMap(TodoShow.init(surfaceID:)) { model.show = picked }
     }
 }
 

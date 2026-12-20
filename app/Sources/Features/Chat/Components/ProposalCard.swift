@@ -94,8 +94,8 @@ struct ProposalCard: View {
     private var saved: (() -> Void)? {
         guard proposal.decision == .committed else { return nil }
         switch (proposal.kind, proposal.action) {
-        case (.event, _): return { openDestination(.calendar) }
-        case (.todo, .create), (.todo, .update): return { openDestination(.todos) }
+        case (.event, _): return { openDestination(.agenda(.calendar)) }
+        case (.todo, .create), (.todo, .update): return { openDestination(.agenda(.todos)) }
         default: return nil
         }
     }

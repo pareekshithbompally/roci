@@ -11,30 +11,11 @@ struct OverviewView: View {
     @Environment(\.calendar) private var calendar
 
     var body: some View {
-        content
-            .pageSurface(surface, perform: perform)
-            .formPane(isOpen: Bindable(model.todos).isFormOpen)
-            .modifier(TodoDeleteConfirmation(model: model.todos))
+        content.modifier(TodoDeleteConfirmation(model: model.todos))
     }
 
-    /// The page's chrome: the day and what needs you, ＋ in the dock, the to-do form in the pane.
-    private var surface: PageSurface {
-        PageSurface(
-            subtitle: AgendaCopy.subtitle(Date(), needsYou: model.needsYou),
-            dock: SurfaceDock(actions: [
-                SurfaceAction(Action.newTodo.rawValue, title: TodosCopy.newTodo, systemImage: "plus")
-            ]),
-            pane: [.form])
-    }
-
-    /// The page's actions, by their ids in the surface.
-    private enum Action: String {
-        case newTodo
-    }
-
-    private func perform(_ event: SurfaceEvent) {
-        if event == .action(Action.newTodo.rawValue) { model.todos.isFormOpen = true }
-    }
+    /// The tab's chrome: the day and what needs you.
+    var surface: PageSurface { PageSurface(subtitle: AgendaCopy.subtitle(Date(), needsYou: model.needsYou)) }
 
     @ViewBuilder private var content: some View {
         if model.isClear {
@@ -52,7 +33,7 @@ struct OverviewView: View {
     @ViewBuilder private func sections(_ overview: Overview) -> some View {
         section(
             AgendaCopy.needsYou, "exclamationmark.circle", count: model.needsYou,
-            more: overflow(overview.late.count, to: .todos)
+            more: overflow(overview.late.count, to: .agenda(.todos))
         ) {
             todoRows(overview.late)
             ForEach(overview.failed) { failed($0) }
@@ -60,16 +41,13 @@ struct OverviewView: View {
         nextUp(overview.next)
         section(
             AgendaCopy.laterToday, "calendar", count: overview.laterToday.count + overview.dueToday.count,
-            more: overflow(overview.dueToday.count, to: .todos)
+            more: overflow(overview.dueToday.count, to: .agenda(.todos))
         ) {
             ForEach(overview.laterToday) { event($0) }
             todoRows(overview.dueToday)
         }
-        section(
-            AgendaCopy.waitingOn, "hourglass", count: overview.waiting.count,
-            more: overflow(overview.waiting.count, to: .todos)
-        ) {
-            ForEach(overview.waiting.prefix(OverviewViewModel.preview)) { waiting($0) }
+        section(AgendaCopy.waitingOn, "hourglass", count: overview.waiting.count) {
+            ForEach(overview.waiting) { waiting($0) }
         }
         section(AgendaCopy.thisWeek, "calendar.badge.clock", count: overview.thisWeek.count) {
             ForEach(model.thisWeek) { day in
@@ -104,7 +82,7 @@ struct OverviewView: View {
             }
         } else if let note = model.calendarNote {
             PageSection(AgendaCopy.nextUp, systemImage: "clock") {
-                DestinationLink(note, systemImage: "calendar", to: .calendar) { EmptyView() }
+                DestinationLink(note, systemImage: "calendar", to: .agenda(.calendar)) { EmptyView() }
             }
         }
     }
@@ -155,7 +133,7 @@ struct OverviewView: View {
     private func event(_ upcoming: UpcomingEvent) -> some View {
         DestinationLink(
             upcoming.event.title, detail: upcoming.invitees.isEmpty ? nil : CalendarCopy.invitees(upcoming),
-            systemImage: "calendar", to: .calendar
+            systemImage: "calendar", to: .agenda(.calendar)
         ) {
             Text(CalendarCopy.time(upcoming.event, calendar: calendar))
         }
@@ -165,7 +143,7 @@ struct OverviewView: View {
     private func waiting(_ waiting: WaitingOn) -> some View {
         DestinationLink(
             waiting.owner, detail: AgendaCopy.owed(waiting), systemImage: "person",
-            to: waiting.entityId.map { Destination.entity(id: $0) } ?? .todos
+            to: waiting.entityId.map { Destination.entity(id: $0) } ?? .agenda(.todos)
         ) {
             Text(waiting.todos.first.map(TodosCopy.due) ?? "")
         }

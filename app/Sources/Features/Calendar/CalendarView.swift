@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Agenda › Calendar: the week as Calendar.app draws it, an event's popover to record it.
+/// Agenda › Calendar: the week as Calendar.app draws it, an event's popover to record it. Its chrome joins Agenda's tabs.
 public struct CalendarView: View {
     @Bindable var model: CalendarViewModel
     /// Records an occurrence (opening its call link first when `join`): the shell's one way to record an event.
@@ -24,11 +24,6 @@ public struct CalendarView: View {
         content
             .measuresWidthClass($widthClass)
             .onChange(of: widthClass, initial: true) { model.isCompact = widthClass == .compact }
-            .pageSurface(PageSurface(subtitle: CalendarCopy.span(model.days))) { _ in
-            } accessory: {
-                navigation
-            }
-            .task { await model.load() }
     }
 
     @ViewBuilder private var content: some View {
@@ -90,8 +85,15 @@ public struct CalendarView: View {
             })
     }
 
-    /// ‹ Today ›, Go to Date and Calendars: controls data can't describe, in the page's one toolbar group.
-    @ViewBuilder private var navigation: some View {
+    /// The tab's chrome: the span shown; its controls are `CalendarNavigation`.
+    var surface: PageSurface { PageSurface(subtitle: CalendarCopy.span(model.days)) }
+}
+
+/// ‹ Today ›, Go to Date and Calendars: controls data can't describe, in the Calendar tab's toolbar group.
+struct CalendarNavigation: View {
+    let model: CalendarViewModel
+
+    var body: some View {
         // ‹ Today ›, as Calendar.app: Today stays in place, greyed while today is on screen.
         ControlGroup {
             Button(CalendarCopy.previous, systemImage: "chevron.left") { model.move(-1) }

@@ -8,22 +8,22 @@ enum AgendaCopy {
     static let symbol = "calendar.badge.checkmark"
 
     /// A tab's name, one word each.
-    static func tab(_ destination: Destination) -> String {
-        switch destination {
+    static func tab(_ tab: AgendaTab) -> String {
+        switch tab {
+        case .overview: String(localized: "Overview")
         case .todos: TodosCopy.title
         case .calendar: CalendarCopy.title
         case .people: String(localized: "People")
-        default: String(localized: "Overview")
         }
     }
 
     /// A tab's symbol, where ⌘K lists it.
-    static func symbol(_ destination: Destination) -> String {
-        switch destination {
+    static func symbol(_ tab: AgendaTab) -> String {
+        switch tab {
+        case .overview: symbol
         case .todos: "checklist"
         case .calendar: "calendar"
         case .people: PeopleCopy.symbol
-        default: symbol
         }
     }
 

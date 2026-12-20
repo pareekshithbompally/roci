@@ -97,7 +97,7 @@ public struct SearchView: View {
             commands: [
                 PaletteItem(
                     id: "n", title: "New Chat", systemImage: "square.and.pencil", keys: ["⌘", "N"], action: .newChat),
-                PaletteItem(id: "t", title: "To-dos", systemImage: "checklist", action: .open(.todos)),
+                PaletteItem(id: "t", title: "To-dos", systemImage: "checklist", action: .open(.agenda(.todos))),
             ]), onChoose: { _ in }, onClose: {}
     )
     .padding(Spacing.xLarge)

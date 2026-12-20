@@ -5,7 +5,7 @@ extension View {
     public func pageSurface(
         _ surface: PageSurface, query: Binding<String>? = nil, perform: @escaping (SurfaceEvent) -> Void
     ) -> some View {
-        modifier(PageSurfaceDrawing(surface: surface, query: query, perform: perform, accessory: EmptyView()))
+        modifier(PageSurfaceDrawing(surface: surface, query: query, perform: perform, accessory: EmptyView?.none))
     }
 
     /// As `pageSurface(_:query:perform:)`, with `accessory`.
@@ -15,6 +15,14 @@ extension View {
     ) -> some View {
         modifier(PageSurfaceDrawing(surface: surface, query: query, perform: perform, accessory: accessory()))
     }
+
+    /// As `pageSurface(_:query:perform:)`, with `accessory` when there is one (a tab's own controls).
+    public func pageSurface<Accessory: View>(
+        _ surface: PageSurface, query: Binding<String>? = nil, perform: @escaping (SurfaceEvent) -> Void,
+        accessory: Accessory?
+    ) -> some View {
+        modifier(PageSurfaceDrawing(surface: surface, query: query, perform: perform, accessory: accessory))
+    }
 }
 
 /// The one drawer of every page's chrome.
@@ -22,9 +30,9 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     let surface: PageSurface
     let query: Binding<String>?
     let perform: (SurfaceEvent) -> Void
-    let accessory: Accessory
+    /// Controls data can't describe, at the end of the actions' group; nil for none.
+    let accessory: Accessory?
     @Environment(\.sidePane) private var sidePane
-    @Environment(\.sectionTabs) private var sectionTabs
     @State private var isFinding = false
 
     func body(content: Content) -> some View {
@@ -41,9 +49,9 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     }
 
     @ToolbarContentBuilder private func toolbar(isPaneShowing: Bool) -> some ToolbarContent {
-        if let tabs = sectionTabs?.tabs ?? surface.tabs {
+        if let tabs = surface.tabs {
             ToolbarItem(placement: .principal) {
-                Picker(selection: Binding(get: { tabs.selected }, set: pick)) {
+                Picker(selection: Binding(get: { tabs.selected }, set: { perform(.tab($0)) })) {
                     ForEach(tabs.tabs) { Text($0.title).tag($0.id) }
                 } label: {
                     EmptyView()
@@ -54,10 +62,10 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
             }
         }
         // The page's own actions in one group, one glass capsule; a document's Find ends it.
-        if !surface.actions.isEmpty || findPrompt != nil || Accessory.self != EmptyView.self {
+        if !surface.actions.isEmpty || findPrompt != nil || accessory != nil {
             ToolbarItemGroup {
                 ForEach(surface.actions) { SurfaceActionView(action: $0, perform: perform) }
-                accessory
+                if let accessory { accessory }
                 if let findPrompt {
                     Button(findPrompt, systemImage: "magnifyingglass") {
                         if isFinding { closeFind() } else { isFinding = true }
@@ -72,11 +80,6 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
             ToolbarSpacer(.fixed)
             ToolbarItem { SidePaneToggle(pane: sidePane, isShowing: isPaneShowing) }
         }
-    }
-
-    /// A section's tab opens its screen; a page's own goes to the page.
-    private func pick(_ id: SurfaceTabs.Tab.ID) {
-        if let sectionTabs { sectionTabs.select(id) } else { perform(.tab(id)) }
     }
 
     @ViewBuilder private var findBar: some View {

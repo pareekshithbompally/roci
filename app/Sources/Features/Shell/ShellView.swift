@@ -155,10 +155,8 @@ public struct ShellView: View {
             if let ask = model.askChat(on: page) { chat(ask).dotGround().id(ObjectIdentifier(ask)) }
         case (.meeting?, .form):
             if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
-        case (.overview?, .form):
-            TodoFormContent(model: model.overview.todos)
-        case (.todos?, .form):
-            TodoFormContent(model: model.todos)
+        case (.agenda?, .form):
+            TodoFormContent(model: model.agendaTodos)
         case (.entity?, .form):
             if let entity = model.shownEntity { TodoFormContent(model: entity.todos) }
         default:
@@ -173,10 +171,8 @@ public struct ShellView: View {
             return askTitle(model.askChat(on: page))
         case (.meeting?, .form):
             return model.shownMeeting.map { formTitle($0.todos) }
-        case (.overview?, .form):
-            return formTitle(model.overview.todos)
-        case (.todos?, .form):
-            return formTitle(model.todos)
+        case (.agenda?, .form):
+            return formTitle(model.agendaTodos)
         case (.entity?, .form):
             return model.shownEntity.map { formTitle($0.todos) }
         default:
@@ -204,23 +200,7 @@ public struct ShellView: View {
     }
 
     /// The stack's root: the destination, or for a pushed page (a document, an image) the screen it was opened from.
-    private var detail: some View {
-        let root = model.pagePath.first
-        return screen(root).environment(\.sectionTabs, root.flatMap(agendaTabs(on:)))
-    }
-
-    /// Agenda's tabs over one of its screens (not over a page pushed on it); a pick opens that tab's screen.
-    private func agendaTabs(on screen: Destination) -> SectionTabs? {
-        let tabs = model.agendaTabs
-        guard tabs.contains(screen) else { return nil }
-        return SectionTabs(
-            SurfaceTabs(tabs.map { .init(Self.tabID($0), title: AgendaCopy.tab($0)) }, selected: Self.tabID(screen))
-        ) { id in
-            if let picked = tabs.first(where: { Self.tabID($0) == id }) { model.open(picked) }
-        }
-    }
-
-    private static func tabID(_ destination: Destination) -> String { String(describing: destination) }
+    private var detail: some View { screen(model.pagePath.first) }
 
     @ViewBuilder private func screen(_ destination: Destination?) -> some View {
         switch destination {
@@ -237,16 +217,11 @@ public struct ShellView: View {
                 onDelete: { deleting = $0 }, onAsk: { model.startAsk(on: .meeting(id: id)) }
             )
             .id(id)
-        case .overview:
-            OverviewView(model: model.overview, record: record)
-        case .todos:
-            TodosView(model: model.todos)
-        case .calendar:
-            CalendarView(
-                model: model.upcoming, record: record,
+        case .agenda:
+            AgendaView(
+                tab: $model.agendaTab, tabs: model.agendaTabs, form: model.agendaTodos, overview: model.overview,
+                todos: model.todos, calendar: model.upcoming, people: model.people, record: record,
                 openSettings: { model.openSettings(.integrations) })
-        case .people:
-            PeopleView(model: model.people)
         case .entity:
             EmptyView()
         case .knowledge:
@@ -329,7 +304,7 @@ public struct ShellView: View {
         case .newChat, nil: return model.chatModel(for: .newChat).title
         case .chat(let id): return model.chatModel(for: .chat(id: id)).title
         case .meeting(let id): return model.meetingModel(id: id).title
-        case .overview, .todos, .calendar, .people, .entity: return AgendaCopy.title
+        case .agenda, .entity: return AgendaCopy.title
         case .knowledge: return KnowledgeCopy.title
         case .document: return KnowledgeCopy.title
         case .library, .image: return GalleryCopy.title

@@ -213,9 +213,14 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Destinations** (Agenda's tabs, Knowledge, Gallery, Dictations, a meeting): one frame, `DestinationPage`, inside
   `Page`, so every sidebar screen has the same width, header and rhythm and a new screen supplies only its rows.
   - **Agenda:** one sidebar row (its count is what needs the user) over four screens shown as toolbar tabs: Overview,
-    To-dos, Calendar (only on a Mac that reads calendars), People. Each tab is its own screen; the shell hands them
-    the tabs through `sectionTabs`, which takes the place of a page's own, and a pick opens that screen. A page pushed
-    on one (a person) has no tabs. The row opens the tab shown last.
+    To-dos, Calendar (only on a Mac that reads calendars), People. Tabs as every tabbed page has them: one screen
+    (`AgendaView`) with one `pageSurface(tabs:)`, the shown tab's content under it. Agenda owns the tabs, the dock's
+    ＋ New To-do and the to-do form's pane on every tab, as a meeting does, so the toolbar keeps its shape; a tab adds
+    only its subtitle, Show and search (the Calendar its `CalendarNavigation`). One destination,
+    `.agenda(AgendaTab)`, so a link opens a tab; the tab itself is the page's state (`agendaTab`), set by a pick as a
+    meeting's is, and a link to a tab while on Agenda only switches it, never a page turn; the shell reads all four lists
+    once from launch and events keep them current, so a tab never re-reads when shown. A page pushed on one (a
+    person) has no tabs. The row opens the tab shown last.
   - **Sections pages** (a person, the Overview, a meeting's Summary): `PageSection` per section (heading and count,
     flush rows, then a link to all or a note), hidden when empty; rows that open a page are `DestinationLink`s.
     Days ahead are grouped by `DayGroup` (soonest first). A screen that changes on its own (an offer opening, a
@@ -247,7 +252,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
     | Screen | Subtitle | Body | Filter menu | Floating button |
     |---|---|---|---|---|
-    | Overview | the day · N need you | sections: Needs You, Next Up (one `ContentCard`: the event, its people's briefs, Record), Later Today, Waiting On, This Week, Most Discussed (chips); each shows 5, then All n | none | ＋ New To-do (form) |
+    | Overview | the day · N need you | sections: Needs You, Next Up (one `ContentCard`: the event, its people's briefs, Record), Later Today, Waiting On, This Week, Most Discussed (chips); a to-do section shows 5, then All n (the To-dos tab, which lists them all); Waiting On lists everyone | none | ＋ New To-do (form) |
     | To-dos | N open · N done | column rows in due sections | Show | ＋ New To-do (form) |
     | Calendar | this week's range | time grid (week; day on iPhone) | Calendars | none |
     | People | N main · N in all | column rows in Main and Others, or the graph (Show › View); drills in | Show | none |

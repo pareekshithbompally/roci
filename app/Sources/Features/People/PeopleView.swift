@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// People & Projects on the list page: the main ones, then the others; or the same as a graph (Show › View).
+/// Agenda › People: the main ones, then the others; or the same as a graph (Show › View). Its chrome joins Agenda's tabs.
 public struct PeopleView: View {
     @Bindable var model: PeopleViewModel
     @Environment(\.openDestination) private var openDestination
@@ -13,12 +13,10 @@ public struct PeopleView: View {
 
     public var body: some View {
         content
-            .pageSurface(surface, query: $model.query, perform: perform)
-            .task { await model.follow() }
     }
 
-    /// The page's chrome: the counts, Show (View, then kinds) and search.
-    private var surface: PageSurface {
+    /// The tab's chrome: the counts, Show (View, then kinds) and search.
+    var surface: PageSurface {
         PageSurface(
             subtitle: model.count, actions: [.filters([display, show])], search: .field(prompt: PeopleCopy.search))
     }
@@ -37,7 +35,7 @@ public struct PeopleView: View {
             selected: model.show.surfaceID)
     }
 
-    private func perform(_ event: SurfaceEvent) {
+    func perform(_ event: SurfaceEvent) {
         guard case .action(let id) = event else { return }
         if let picked = display.option(picked: id).flatMap(PeopleViewModel.Display.init(surfaceID:)) {
             model.display = picked
