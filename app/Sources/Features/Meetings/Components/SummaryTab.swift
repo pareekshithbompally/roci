@@ -34,7 +34,7 @@ struct SummaryTab: View {
 
     @ViewBuilder private func items(_ title: String, systemImage: String, _ items: [String]) -> some View {
         if !items.isEmpty {
-            section(title, systemImage: systemImage, count: items.count) {
+            PageSection(title, systemImage: systemImage, count: items.count) {
                 // One bullet per item: an item's own line breaks fold into it, so it never splits into more blocks.
                 MarkdownView(
                     items.map { "- \($0.split(whereSeparator: \.isNewline).joined(separator: " "))" }.joined(
@@ -47,10 +47,11 @@ struct SummaryTab: View {
     @ViewBuilder private var todoPreview: some View {
         let shown = Array(todos.items.prefix(Self.todoPreview))
         if !shown.isEmpty {
-            section(TodosCopy.title, systemImage: "checklist", count: todos.openCount) {
+            PageSection(TodosCopy.title, systemImage: "checklist", count: todos.openCount) {
                 ForEach(shown) { item in
                     TodoItemRow(item: item, model: todos, columns: Self.todoColumns)
                 }
+            } footer: {
                 if todos.total > shown.count {
                     Button(MeetingCopy.allTodos(todos.total), action: onAllTodos)
                         .buttonStyle(.link)
@@ -67,13 +68,4 @@ struct SummaryTab: View {
             .init(TodosCopy.dueColumn, width: Layout.listColumnWide),
             .init(TodosCopy.ownerColumn, width: Layout.listColumnBadge),
         ])
-
-    private func section(
-        _ title: String, systemImage: String, count: Int, @ViewBuilder content: () -> some View
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            SectionHeading(title, systemImage: systemImage, count: count)
-            content()
-        }
-    }
 }

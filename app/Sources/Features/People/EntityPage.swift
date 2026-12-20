@@ -9,7 +9,6 @@ struct EntityPage: View {
     /// Starts the chat about it as Ask opens.
     let onAsk: () -> Void
     let onShowInGraph: (String) -> Void
-    @Environment(\.openDestination) private var openDestination
     @State private var showsAllMeetings = false
     @State private var isChoosing = false
     /// The one picked as the same, and the question about it while it shows.
@@ -112,7 +111,7 @@ struct EntityPage: View {
     @ViewBuilder private func sections(_ detail: EntityDetail) -> some View {
         section(PeopleCopy.openTodos, "checklist", detail.openTodoCount, shown: detail.openTodos.count) {
             ForEach(detail.openTodos) { todo in
-                TodoItemRow(item: todo, model: model.todos, columns: Self.todoColumns, offersOwner: false)
+                TodoItemRow(item: todo, model: model.todos, columns: TodoList.sectionColumns, offersOwner: false)
             }
         }
         section(PeopleCopy.remembered, SessionSymbol.memory, detail.factCount, shown: detail.facts.count) {
@@ -123,7 +122,7 @@ struct EntityPage: View {
         section(PeopleCopy.meetings, SessionSymbol.meeting, detail.meetings.count, shown: detail.meetings.count) {
             let shown = showsAllMeetings ? detail.meetings.count : EntityViewModel.meetingPreview
             ForEach(detail.meetings.prefix(shown)) { meeting in
-                link(meeting.title, to: .meeting(id: meeting.id)) { Text(PeopleCopy.day(meeting.createdAt)) }
+                DestinationLink(meeting.title, to: .meeting(id: meeting.id)) { Text(PeopleCopy.day(meeting.createdAt)) }
             }
             if detail.meetings.count > shown {
                 Button(PeopleCopy.showAll) { showsAllMeetings = true }
@@ -136,29 +135,19 @@ struct EntityPage: View {
             shown: detail.relations.count
         ) {
             ForEach(detail.relations, id: \.self) { relation in
-                link(PeopleCopy.connection(relation, of: detail.entity), to: .entity(id: relation.otherId)) {
+                DestinationLink(PeopleCopy.connection(relation, of: detail.entity), to: .entity(id: relation.otherId)) {
                     Text(relation.meeting.title).lineLimit(1)
                 }
             }
         }
     }
 
-    /// The to-dos' columns: when each is due and the meeting it came from.
-    private static let todoColumns = ListColumns(
-        name: TodosCopy.todoColumn, hasGlyph: true,
-        columns: [
-            .init(TodosCopy.dueColumn, width: Layout.listColumnWide),
-            .init(TodosCopy.meetingColumn, width: Layout.listColumnBadge),
-        ])
-
     /// One section, saying so when only the newest of its `count` are `shown`; nothing when it has none.
     @ViewBuilder private func section(
         _ title: String, _ systemImage: String, _ count: Int, shown: Int, @ViewBuilder rows: () -> some View
     ) -> some View {
         if count > 0 {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionHeading(title, systemImage: systemImage, count: count)
-                VStack(alignment: .leading, spacing: .zero) { rows() }
+            PageSection(title, systemImage: systemImage, count: count, rows: rows) {
                 if shown < count {
                     Text(PeopleCopy.newest(shown))
                         .font(Typography.callout)
@@ -167,17 +156,6 @@ struct EntityPage: View {
                 }
             }
         }
-    }
-
-    /// A row that opens `destination`, its fact at the end.
-    private func link(_ title: String, to destination: Destination, @ViewBuilder fact: () -> some View) -> some View {
-        let fact = fact()
-        return Button {
-            openDestination(destination)
-        } label: {
-            Row(title) { fact.font(Typography.figure).foregroundStyle(Palette.secondaryText) }
-        }
-        .buttonStyle(.plain)
     }
 }
 

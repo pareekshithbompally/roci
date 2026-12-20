@@ -121,6 +121,8 @@ public protocol BackendClient: AnyObject, Sendable {
     /// The known people `event` is with, and what is open between them and the user.
     func prepareMeeting(for event: CalendarEvent) async throws -> [PersonBrief]
     func getMeetingRelations(meetingId: String) async throws -> MeetingRelations
+    /// The Agenda's Overview: today and the week ahead.
+    func getOverview() async throws -> Overview
     /// Makes `other` the same entity as `keep`; it can't be undone.
     func mergeEntities(keep: String, other: String) async throws
     /// The person the user said they are; nil until they say.

@@ -404,6 +404,12 @@ public final class LocalClient: BackendClient {
         }
     }
 
+    @concurrent public func getOverview() async throws -> Overview {
+        try await ClientError.mapping {
+            Overview(try await backend.getOverview())
+        }
+    }
+
     @concurrent public func getMeetingRelations(meetingId: String) async throws -> MeetingRelations {
         try await ClientError.mapping {
             MeetingRelations(try await backend.getMeetingRelations(meetingId: meetingId))

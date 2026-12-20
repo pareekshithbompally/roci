@@ -171,6 +171,11 @@ impl Backend {
         Ok(convert_all(self.inner.prepare_meeting(event.into()).await?))
     }
 
+    /// The Agenda's Overview: today and the week ahead.
+    pub async fn get_overview(&self) -> Result<Overview, ApiError> {
+        Ok(self.inner.get_overview().await?.into())
+    }
+
     /// What a meeting discussed, and the meetings that relate to it.
     pub async fn get_meeting_relations(&self, meeting_id: String) -> Result<MeetingRelations, ApiError> {
         Ok(self.inner.get_meeting_relations(meeting_id).await?.into())

@@ -872,6 +872,36 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.personBriefs }
     }
 
+    /// The demo's Overview: its own calendar and brief, its to-dos sorted as Rust sorts them, roughly.
+    public func getOverview() async throws -> Overview {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let tomorrow = (calendar.date(byAdding: .day, value: 1, to: today) ?? today).timeIntervalSince1970 * 1000
+        let week = try await listUpcoming(start: today, end: today.addingTimeInterval(7 * 86_400))
+        let now = Date().timeIntervalSince1970 * 1000
+        var meetings = week.events.filter { !$0.event.isAllDay && $0.event.endMs > now }
+        let next = meetings.isEmpty ? nil : meetings.removeFirst()
+        var briefs: [PersonBrief] = []
+        if let next { briefs = try await prepareMeeting(for: next.event) }
+        return store.withLock { state in
+            let open = state.todos.values.filter { !$0.completed }.sorted { $0.createdAt < $1.createdAt }
+            let mine = open.filter { ($0.owner ?? "").isEmpty || $0.owner == "You" }
+            let theirs = Dictionary(grouping: open.filter { !mine.contains($0) }) { $0.owner ?? "" }
+            let failed = state.meetings.values.map(\.row).filter {
+                if case .failed = $0.phase { true } else { false }
+            }
+            let late = mine.filter { $0.section == .overdue }
+            return Overview(
+                late: late, dueToday: mine.filter { $0.section == .today }, failed: failed,
+                waiting: theirs.keys.sorted().map { WaitingOn(owner: $0, todos: theirs[$0] ?? []) },
+                discussed: Array(state.entities.values.map(\.entity).sorted { $0.meetings > $1.meetings }.prefix(6)),
+                needsYou: late.count + failed.count, calendar: week.enabled ? .shown : .off,
+                next: next.map { NextUp(meeting: $0, briefs: briefs) },
+                laterToday: meetings.filter { $0.event.startMs < tomorrow },
+                thisWeek: meetings.filter { $0.event.startMs >= tomorrow })
+        }
+    }
+
     public func getMeetingRelations(meetingId: String) async throws -> MeetingRelations {
         try enter()
         return store.withLock {

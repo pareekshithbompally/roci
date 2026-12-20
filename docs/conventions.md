@@ -23,7 +23,7 @@ app/           Swift package: shared client, UI and features
                codes and tokens. macOS and iOS (ADR 0030).
     UI/        theme and components. Imports nothing else from this repo.
     Features/  Chat/, Meetings/, Knowledge/, Library/, Memories/, Models/,
-               Settings/, Onboarding/, People/, Shell/, Search/, Todos/, Calendar/, Dictations/ (ADR 0023)
+               Settings/, Onboarding/, Agenda/, People/, Shell/, Search/, Todos/, Calendar/, Dictations/ (ADR 0023)
   Tests/
 macos/         Mac app shell (XcodeGen project.yml)
   App/         app entry, delegate, menu commands

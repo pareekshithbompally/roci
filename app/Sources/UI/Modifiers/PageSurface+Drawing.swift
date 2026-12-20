@@ -24,6 +24,7 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     let perform: (SurfaceEvent) -> Void
     let accessory: Accessory
     @Environment(\.sidePane) private var sidePane
+    @Environment(\.sectionTabs) private var sectionTabs
     @State private var isFinding = false
 
     func body(content: Content) -> some View {
@@ -40,9 +41,9 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     }
 
     @ToolbarContentBuilder private func toolbar(isPaneShowing: Bool) -> some ToolbarContent {
-        if let tabs = surface.tabs {
+        if let tabs = sectionTabs?.tabs ?? surface.tabs {
             ToolbarItem(placement: .principal) {
-                Picker(selection: Binding(get: { tabs.selected }, set: { perform(.tab($0)) })) {
+                Picker(selection: Binding(get: { tabs.selected }, set: pick)) {
                     ForEach(tabs.tabs) { Text($0.title).tag($0.id) }
                 } label: {
                     EmptyView()
@@ -71,6 +72,11 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
             ToolbarSpacer(.fixed)
             ToolbarItem { SidePaneToggle(pane: sidePane, isShowing: isPaneShowing) }
         }
+    }
+
+    /// A section's tab opens its screen; a page's own goes to the page.
+    private func pick(_ id: SurfaceTabs.Tab.ID) {
+        if let sectionTabs { sectionTabs.select(id) } else { perform(.tab(id)) }
     }
 
     @ViewBuilder private var findBar: some View {

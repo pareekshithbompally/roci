@@ -30,14 +30,7 @@ struct EventPopover: View {
                 }
             }
         } actions: {
-            if let action = upcoming.action {
-                Button(action == .joinAndRecord ? CalendarCopy.joinAndRecord : CalendarCopy.record) {
-                    onRecord(action == .joinAndRecord)
-                }
-                .buttonStyle(.borderedProminent)
-            } else if let meetingId = upcoming.meetingId {
-                ItemAction(SharedCopy.openMeeting, systemImage: "arrow.up.forward") { onOpenMeeting(meetingId) }
-            }
+            EventAction(upcoming: upcoming, onRecord: onRecord, onOpenMeeting: onOpenMeeting)
         }
     }
 }

@@ -2,9 +2,9 @@ import Client
 import Foundation
 import UI
 
-/// Every word the Upcoming screen shows; Record and Join & Record are the menu bar's too.
+/// Every word the Calendar shows; Record and Join & Record are the menu bar's too.
 public enum CalendarCopy {
-    static let title = String(localized: "Upcoming")
+    static let title = String(localized: "Calendar")
     static let today = String(localized: "Today")
     static let previous = String(localized: "Previous")
     static let next = String(localized: "Next")
@@ -15,7 +15,7 @@ public enum CalendarCopy {
     static let offMessage = String(localized: "Turn it on to see your week and record meetings from it.")
     static let openSettings = String(localized: "Open Settings")
     static let needsAccessTitle = String(localized: "Allow calendar access")
-    static let needsAccessMessage = String(localized: "Upcoming shows your meetings with a reminder and Record.")
+    static let needsAccessMessage = String(localized: "Calendar shows your meetings with a reminder and Record.")
     static let allow = String(localized: "Allow Access")
     static let deniedTitle = String(localized: "Calendar access is off")
     static let deniedMessage = String(localized: "Allow access to your calendars in System Settings.")

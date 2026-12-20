@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// People & Projects on the list page: the main ones, then the others; or the same as a graph.
+/// People & Projects on the list page: the main ones, then the others; or the same as a graph (Show › View).
 public struct PeopleView: View {
     @Bindable var model: PeopleViewModel
     @Environment(\.openDestination) private var openDestination
@@ -17,14 +17,17 @@ public struct PeopleView: View {
             .task { await model.follow() }
     }
 
-    /// The page's chrome: List and Graph, the counts, Show and search.
+    /// The page's chrome: the counts, Show (View, then kinds) and search.
     private var surface: PageSurface {
         PageSurface(
-            subtitle: model.count,
-            tabs: SurfaceTabs(
-                PeopleViewModel.Tab.allCases.map { .init($0.surfaceID, title: PeopleCopy.tab($0)) },
-                selected: model.tab.surfaceID),
-            actions: [.filters([show])], search: .field(prompt: PeopleCopy.search))
+            subtitle: model.count, actions: [.filters([display, show])], search: .field(prompt: PeopleCopy.search))
+    }
+
+    private var display: SurfaceFilter {
+        SurfaceFilter(
+            "display", title: PeopleCopy.display,
+            options: PeopleViewModel.Display.allCases.map { .init($0.surfaceID, title: PeopleCopy.display($0)) },
+            selected: model.display.surfaceID)
     }
 
     private var show: SurfaceFilter {
@@ -35,17 +38,16 @@ public struct PeopleView: View {
     }
 
     private func perform(_ event: SurfaceEvent) {
-        switch event {
-        case .tab(let id):
-            if let tab = PeopleViewModel.Tab(surfaceID: id) { model.tab = tab }
-        case .action(let id):
-            if let picked = show.option(picked: id).flatMap(PeopleShow.init(surfaceID:)) { model.show = picked }
-        default: break
+        guard case .action(let id) = event else { return }
+        if let picked = display.option(picked: id).flatMap(PeopleViewModel.Display.init(surfaceID:)) {
+            model.display = picked
+        } else if let picked = show.option(picked: id).flatMap(PeopleShow.init(surfaceID:)) {
+            model.show = picked
         }
     }
 
     @ViewBuilder private var content: some View {
-        switch model.tab {
+        switch model.display {
         case .list: list
         case .graph: PeopleGraph(model: model)
         }

@@ -78,7 +78,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 - **Layout:** chat column 680 (about 95 characters of prose a line), sidebar 260 (min 220, max 360), section gap 24, popover 240–340 wide.
 - **Width class (one rule, in `WidthClass`):** a chat, a list page or the side pane measures its own width
   (`measuresWidthClass`): under 560 it is `compact` (a 20
-  gutter; a grid shows three tiles a row, Upcoming fewer days), else `regular` (a 24 gutter). A chat changes nothing but
+  gutter; a grid shows three tiles a row, the Calendar fewer days), else `regular` (a 24 gutter). A chat changes nothing but
   the gutter: the same controls, words, text size and motion at every width. Every margin to a view's edge is its class's `gutter`, never a number of its
   own; on iOS the class is the system's horizontal size class. Trailing facts on a row (a time, a count) never wrap or
   shrink, and their digits are even; only the title truncates.
@@ -110,12 +110,12 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete, in a confirmation). A list row carries no action icons: its actions are its right-click menu, its keys and its details popover |
 | `ModelCard` | A model's card from its info button (`modelCard(isPresented:)`, the one approved popover): logo, name, repository, facts, its Hugging Face link, its actions |
 | `FlowLayout` | Chips in a line that wraps (a meeting's people and projects) |
-| `GraphCanvas` (`GraphLayout` places it) | Things and their links as a map in one Canvas (People & Projects): colours from `Palette.categories`, size by how central; a click lights what a point touches, a double-click opens it, drag moves, pinch zooms, a double-click on the ground shows it whole; names that would overlap wait for a zoom |
-| `WeekGrid`, `EventBlock` | Upcoming's days as Calendar draws them: week number, day headers (today's date in `today` red), an all-day strip when needed, hours with the now line, events in their calendar's colour side by side where they overlap; an event opens its `DetailsPopover` |
+| `GraphCanvas` (`GraphLayout` places it) | Things and their links as a map in one Canvas (People): colours from `Palette.categories`, size by how central; a click lights what a point touches, a double-click opens it, drag moves, pinch zooms, a double-click on the ground shows it whole; names that would overlap wait for a zoom |
+| `WeekGrid`, `EventBlock` | The Calendar tab's days as Calendar.app draws them: week number, day headers (today's date in `today` red), an all-day strip when needed, hours with the now line, events in their calendar's colour side by side where they overlap; an event opens its `DetailsPopover` |
 | `DetailsPopover`, `detailsPopover(isPresented:)`, `InfoButton` | An item's details beside it, as Calendar and Reminders show them (approved 2026-12-10): title or full text, its own content (a player, a call row), facts as label–value rows (`FactRows`, a long value wraps), its actions in one line (`DetailsActions`: the first in words, the rest as symbols with tooltips, Delete last in red); the system popover's glass and motion, a sheet on iPhone. Opened by a row's ⓘ (fades in on hover or selection), Return or a double-click; it always pops out from the ⓘ, which a row is given as its `RowDetails`. Every list uses it; nothing expands inside a list |
 | `ActionCard` (`ActionCardPlace`) | Something to approve or its outcome: icon, title, rows, then its choices. `.composer` while it waits: the composer's floating surface, right above it, "N more waiting" in its header. `.reply` once answered: the outcome in words, Undo and Open |
 | `ItemAction` | One of an item's actions, symbol and words: the same in its context menu, its ⋯ menu and its details popover. Every item action uses it |
-| `DatePickerButton` | A toolbar button (`calendar` symbol) that opens a month to pick a day from, Calendar.app's mini month, in a popover (approved 2026-12-10); picking a day closes it: Upcoming's Go to Date beside ‹ Today ›, whose Today stays in place, greyed while today shows |
+| `DatePickerButton` | A toolbar button (`calendar` symbol) that opens a month to pick a day from, Calendar.app's mini month, in a popover (approved 2026-12-10); picking a day closes it: the Calendar tab's Go to Date beside ‹ Today ›, whose Today stays in place, greyed while today shows |
 | `anchoredPopover`, `AnchoredPopover` | The one route to SwiftUI's popover, which every approved popover above takes (lint `design_native_menus` allows `.popover` only here). It keeps SwiftUI's popover type inside the kit: Xcode 27.2's SDK doesn't export it, so an optimised (Release) build that named it elsewhere fails to link (swiftlang/swift#92850) |
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`). A page drilled into has its title in the toolbar beside Back. A drilled-into page with nothing to set passes `empty` (a `ListNote`), centred on the page. A row that opens a sheet ends in a button (**Edit…**, **View…**); a chevron means a page |
 | `SettingsTable`, `EditableList` | Every table in Settings, as System Settings draws one: its column headers, then only the rows it has (no stripes, no filler rows, nothing printed over them), scrolling past 10 on a page or 4 in a sheet. `EditableList` adds + and − under it; empty, it is the headers and + −. A list that can't be added to says why it is empty in a line under the headers. A page with one table doesn't repeat its title over it |
@@ -210,8 +210,17 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   Settings › Providers' saved models (`CapabilityWords.line`, the grey detail line), Add Model's rows
   (`CapabilityIcons`), model menus' facts lines (`CapabilityWords.line`, then marks such as Live), and the model ⋯
   menu's corrections in the same groups (Takes, Gives, Can). On this device's info popover is unchanged.
-- **Destinations** (Dictations, To-dos, Upcoming, Knowledge, Gallery, a meeting): one frame, `DestinationPage`, inside
+- **Destinations** (Agenda's tabs, Knowledge, Gallery, Dictations, a meeting): one frame, `DestinationPage`, inside
   `Page`, so every sidebar screen has the same width, header and rhythm and a new screen supplies only its rows.
+  - **Agenda:** one sidebar row (its count is what needs the user) over four screens shown as toolbar tabs: Overview,
+    To-dos, Calendar (only on a Mac that reads calendars), People. Each tab is its own screen; the shell hands them
+    the tabs through `sectionTabs`, which takes the place of a page's own, and a pick opens that screen. A page pushed
+    on one (a person) has no tabs. The row opens the tab shown last.
+  - **Sections pages** (a person, the Overview, a meeting's Summary): `PageSection` per section (heading and count,
+    flush rows, then a link to all or a note), hidden when empty; rows that open a page are `DestinationLink`s.
+    Days ahead are grouped by `DayGroup` (soonest first). A screen that changes on its own (an offer opening, a
+    meeting ending) reads again at Rust's `next_change_at` through one `NextDeadline`; the day turning is a calendar
+    change event.
   - **Column:** centred, capped at `Layout.pageColumn` (680, the chat's), `Layout.sectionGap` (24) around it.
     Grids (Gallery, Knowledge) take `Layout.pageWideColumn` (1040). No screen sets its own width.
   - **No third column.** The window is sidebar + one page. A list item opens in place (it expands in its row) or
@@ -238,9 +247,10 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
     | Screen | Subtitle | Body | Filter menu | Floating button |
     |---|---|---|---|---|
+    | Overview | the day · N need you | sections: Needs You, Next Up (one `ContentCard`: the event, its people's briefs, Record), Later Today, Waiting On, This Week, Most Discussed (chips); each shows 5, then All n | none | ＋ New To-do (form) |
     | To-dos | N open · N done | column rows in due sections | Show | ＋ New To-do (form) |
-    | Upcoming | this week's range | time grid (week; day on iPhone) | Calendars | none |
-    | People & Projects | N main · N in all | tabs: column rows in Main and Others, or the graph; drills in | Show | none |
+    | Calendar | this week's range | time grid (week; day on iPhone) | Calendars | none |
+    | People | N main · N in all | column rows in Main and Others, or the graph (Show › View); drills in | Show | none |
     | Knowledge | N files | column rows in day groups; drills in | Show | ＋ Add files (picker) |
     | Gallery | N items | grid in day groups | Kind | none |
     | Dictations | N dictations | column rows in day groups; open in place | none | none |

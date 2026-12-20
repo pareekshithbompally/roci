@@ -50,12 +50,23 @@ struct SidebarView: View {
     }
 
     @ViewBuilder private var destinations: some View {
-        destination(.todos, String(localized: "To-dos"), "checklist")
-        if model.showsUpcoming { destination(.calendar, String(localized: "Upcoming"), "calendar") }
-        destination(.people, PeopleCopy.title, PeopleCopy.symbol)
+        agenda
         destination(.knowledge, String(localized: "Knowledge"), "books.vertical")
         destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
         destination(.dictations, String(localized: "Dictations"), "mic")
+    }
+
+    /// Agenda: To-dos, Calendar and People under one row, opening the tab shown last; its count is what needs the user.
+    private var agenda: some View {
+        let count = model.overview.needsYou
+        return button(
+            Row(AgendaCopy.title, systemImage: AgendaCopy.symbol, isSelected: model.destination?.isAgenda == true) {
+                if count > 0 {
+                    Text(count, format: .number).font(Typography.figure).foregroundStyle(Palette.secondaryText)
+                }
+            }
+        ) { model.openAgenda() }
+        .accessibilityValue(count > 0 ? AgendaCopy.needCount(count) : "")
     }
 
     @ViewBuilder private var recents: some View {

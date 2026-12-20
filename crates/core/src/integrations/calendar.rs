@@ -165,6 +165,27 @@ pub fn find_next_change_at(events: &[CalendarEvent], now: i64, lead_ms: i64) -> 
         .min()
 }
 
+/// Today's start, tomorrow's, and the end of `days` days from today, on this Mac's clock, as Unix ms.
+#[derive(Debug, Clone, Copy)]
+pub struct LocalDays {
+    pub today: i64,
+    pub tomorrow: i64,
+    pub end: i64,
+}
+
+/// The days from today on this Mac's clock, `days` of them.
+pub fn read_local_days(days: i64) -> Result<LocalDays> {
+    let failed = |error: jiff::Error| crate::Error::Internal(error.to_string());
+    let today = jiff::ZonedDateTime::now().start_of_day().map_err(failed)?;
+    let tomorrow = today.tomorrow().and_then(|day| day.start_of_day()).map_err(failed)?;
+    let end = today.checked_add(jiff::Span::new().days(days)).map_err(failed)?;
+    Ok(LocalDays {
+        today: today.timestamp().as_millisecond(),
+        tomorrow: tomorrow.timestamp().as_millisecond(),
+        end: end.timestamp().as_millisecond(),
+    })
+}
+
 /// The people invited who haven't declined, by name (else address): the first `INVITEES_SHOWN`, and how many more.
 pub fn list_invitees(event: &CalendarEvent) -> (Vec<String>, u32) {
     let people: Vec<String> = event

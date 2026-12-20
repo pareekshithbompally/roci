@@ -27,7 +27,7 @@ import Testing
     /// A kind keeps the meetings linked to it and drops the rest, with no link left hanging.
     @Test func theGraphShowsOneKindWithItsMeetings() async {
         let model = PeopleViewModel(client: MockClient.demo())
-        model.tab = .graph
+        model.display = .graph
         await model.reload()
         model.show = .organization
         let drawn = Set(model.nodes.map(\.id))

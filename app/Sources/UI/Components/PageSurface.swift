@@ -4,7 +4,7 @@ import SwiftUI
 public struct PageSurface: Equatable {
     /// The page's second line, as the window subtitle ("Mon, 14 Dec · 30 min", "101 files").
     public var subtitle: String?
-    /// The page's views, as the segmented control in the toolbar's centre.
+    /// The page's views, as the segmented control in the toolbar's centre; a section's tabs (`sectionTabs`) take its place.
     public var tabs: SurfaceTabs?
     /// The page's own actions: one toolbar group, one glass capsule.
     public var actions: [SurfaceAction]
@@ -106,6 +106,22 @@ public struct SurfaceTabs: Equatable {
         self.tabs = tabs
         self.selected = selected
     }
+}
+
+/// The tabs the screens of one sidebar row share (Agenda): each of them shows these, and a pick opens that screen.
+public struct SectionTabs {
+    public let tabs: SurfaceTabs
+    public let select: (SurfaceTabs.Tab.ID) -> Void
+
+    public init(_ tabs: SurfaceTabs, select: @escaping (SurfaceTabs.Tab.ID) -> Void) {
+        self.tabs = tabs
+        self.select = select
+    }
+}
+
+extension EnvironmentValues {
+    /// Set by the shell over a sidebar row's screens; a page never has tabs of its own beside these.
+    @Entry public var sectionTabs: SectionTabs?
 }
 
 /// How a page is searched: a list filtered as you type, or a document's matches stepped through.

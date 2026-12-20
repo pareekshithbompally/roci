@@ -1,16 +1,17 @@
 import Foundation
 
-/// Items under their day, newest first (Today, Yesterday, then dates): every screen that lists by day groups with it.
+/// Items under their day (Today, Yesterday, then dates): every screen that lists by day groups with it.
 public struct DayGroup<Item: Sendable>: Identifiable, Sendable {
     public let title: String
     public let items: [Item]
     public var id: String { title }
 
-    /// `items` grouped by the day `date` gives each, newest first.
+    /// `items` grouped by the day `date` gives each, newest first, or soonest first for what is to come.
     public static func group(
-        _ items: [Item], by date: (Item) -> Date, now: Date = .now, calendar: Calendar = .current
+        _ items: [Item], by date: (Item) -> Date, soonestFirst: Bool = false, now: Date = .now,
+        calendar: Calendar = .current
     ) -> [DayGroup] {
-        let sorted = items.sorted { date($0) > date($1) }
+        let sorted = items.sorted { soonestFirst ? date($0) < date($1) : date($0) > date($1) }
         var groups: [DayGroup] = []
         for item in sorted {
             let title = title(of: date(item), now: now, calendar: calendar)

@@ -4,6 +4,7 @@ mod entities;
 pub(crate) mod graph;
 mod meetings;
 mod names;
+mod overview;
 mod pages;
 mod view;
 
@@ -16,6 +17,7 @@ pub use meetings::{MeetingKnowledge, RelationRef};
 pub(crate) use meetings::{forget_meeting_knowledge, invite_people, record_meeting_knowledge};
 pub use names::set_self;
 pub(crate) use names::{is_self, resolve_entity};
+pub use overview::{Overview, WaitingOn, read_overview};
 pub use pages::{
     EntityDetail, EntityRelation, FoundEntity, MeetingRelations, PersonBrief, SharedMeeting, find_entities, get_entity,
     get_meeting_relations, get_self, get_todo_owner, list_meeting_entities, prepare_meeting,

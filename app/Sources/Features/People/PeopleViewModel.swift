@@ -13,7 +13,8 @@ public enum PeopleShow: String, CaseIterable, Sendable {
 /// People & Projects: everyone and everything the meetings and memories mention, as a list and as a graph.
 @Observable @MainActor
 public final class PeopleViewModel {
-    public enum Tab: CaseIterable, Sendable {
+    /// How it is drawn, from the Show menu's View section.
+    public enum Display: CaseIterable, Sendable {
         case list, graph
     }
 
@@ -34,12 +35,12 @@ public final class PeopleViewModel {
     public var show = PeopleShow.all {
         didSet { if show != oldValue { Task { await readList() } } }
     }
-    public var tab = Tab.list {
-        didSet { if tab == .graph, graph == nil { Task { await readGraph() } } }
+    public var display = Display.list {
+        didSet { if display == .graph, graph == nil { Task { await readGraph() } } }
     }
     /// Whom the graph is drawn around; nil: the most central of all.
     public private(set) var focus: String?
-    /// The graph as Rust ranks it; nil until its tab needs it.
+    /// The graph as Rust ranks it; nil until it is drawn.
     public private(set) var graph: KnowledgeGraph?
     public private(set) var graphFailed = false
     /// The graph's lit point.
@@ -76,10 +77,10 @@ public final class PeopleViewModel {
         }
     }
 
-    /// Reads what its tab shows, the list always; a graph off screen is let go.
+    /// Reads what it shows, the list always; a graph off screen is let go.
     func reload() async {
         await readList()
-        if tab == .graph { await readGraph() } else { graph = nil }
+        if display == .graph { await readGraph() } else { graph = nil }
     }
 
     private func readList() async {
@@ -157,7 +158,7 @@ public final class PeopleViewModel {
         lit = id
         focus = id
         graph = nil
-        tab = .graph
+        display = .graph
     }
 }
 

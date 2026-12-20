@@ -45,7 +45,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `settings` | Key-value settings and provider rows. |
 | `sessions` | Chats, and the sidebar list of meetings and chats. |
 | `meetings` | Meetings, transcripts, summaries, notes, categories, to-dos, reminders, pipeline steps, call links, reminder timing, call detection. |
-| `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. |
+| `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. `knowledge::overview` reads the Agenda's lists in one pass: late and due-today to-dos that are the user's, meetings whose steps failed, others' open to-dos grouped by person, the week's most discussed. `api`'s `get_overview` takes today and the week on this Mac's clock (`read_local_days`), keeps the calendar's meetings (`is_meeting`, as reminders do), and splits them into Next Up (with its people's briefs), Later Today and This Week; the app only lays them out. |
 | `library` | Kept files (`assets/`), and the `DocumentReader` trait for PDF text. |
 | `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. At launch it indexes what changed since, failed, or waits for the model. |
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |

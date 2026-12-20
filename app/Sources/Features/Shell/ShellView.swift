@@ -148,13 +148,15 @@ public struct ShellView: View {
         }
     }
 
-    /// What the side pane holds for the page on screen: a meeting's Ask or to-do form, To-dos' form, a file's Ask.
+    /// What the side pane holds: a meeting's Ask or to-do form, a to-do list's form, a file's Ask.
     @ViewBuilder private func pane(_ shown: SurfacePane) -> some View {
         switch (model.page, shown) {
         case (let page?, .ask):
             if let ask = model.askChat(on: page) { chat(ask).dotGround().id(ObjectIdentifier(ask)) }
         case (.meeting?, .form):
             if let meeting = model.shownMeeting { TodoFormContent(model: meeting.todos) }
+        case (.overview?, .form):
+            TodoFormContent(model: model.overview.todos)
         case (.todos?, .form):
             TodoFormContent(model: model.todos)
         case (.entity?, .form):
@@ -171,6 +173,8 @@ public struct ShellView: View {
             return askTitle(model.askChat(on: page))
         case (.meeting?, .form):
             return model.shownMeeting.map { formTitle($0.todos) }
+        case (.overview?, .form):
+            return formTitle(model.overview.todos)
         case (.todos?, .form):
             return formTitle(model.todos)
         case (.entity?, .form):
@@ -200,7 +204,23 @@ public struct ShellView: View {
     }
 
     /// The stack's root: the destination, or for a pushed page (a document, an image) the screen it was opened from.
-    private var detail: some View { screen(model.pagePath.first) }
+    private var detail: some View {
+        let root = model.pagePath.first
+        return screen(root).environment(\.sectionTabs, root.flatMap(agendaTabs(on:)))
+    }
+
+    /// Agenda's tabs over one of its screens (not over a page pushed on it); a pick opens that tab's screen.
+    private func agendaTabs(on screen: Destination) -> SectionTabs? {
+        let tabs = model.agendaTabs
+        guard tabs.contains(screen) else { return nil }
+        return SectionTabs(
+            SurfaceTabs(tabs.map { .init(Self.tabID($0), title: AgendaCopy.tab($0)) }, selected: Self.tabID(screen))
+        ) { id in
+            if let picked = tabs.first(where: { Self.tabID($0) == id }) { model.open(picked) }
+        }
+    }
+
+    private static func tabID(_ destination: Destination) -> String { String(describing: destination) }
 
     @ViewBuilder private func screen(_ destination: Destination?) -> some View {
         switch destination {
@@ -217,11 +237,13 @@ public struct ShellView: View {
                 onDelete: { deleting = $0 }, onAsk: { model.startAsk(on: .meeting(id: id)) }
             )
             .id(id)
+        case .overview:
+            OverviewView(model: model.overview, record: record)
         case .todos:
             TodosView(model: model.todos)
         case .calendar:
             CalendarView(
-                model: model.upcoming, record: { event, join in Task { await model.record(event, join: join) } },
+                model: model.upcoming, record: record,
                 openSettings: { model.openSettings(.integrations) })
         case .people:
             PeopleView(model: model.people)
@@ -238,6 +260,11 @@ public struct ShellView: View {
         case .dictations:
             DictationsView(model: model.dictations)
         }
+    }
+
+    /// Records a calendar event, opening its call first when `join`: the Calendar's and the Overview's Record.
+    private func record(_ event: CalendarEvent, join: Bool) {
+        Task { await model.record(event, join: join) }
     }
 
     /// The detail's pushed pages: Settings' drill-ins, an open document, image or person.
@@ -302,9 +329,7 @@ public struct ShellView: View {
         case .newChat, nil: return model.chatModel(for: .newChat).title
         case .chat(let id): return model.chatModel(for: .chat(id: id)).title
         case .meeting(let id): return model.meetingModel(id: id).title
-        case .todos: return TodosCopy.title
-        case .calendar: return String(localized: "Upcoming")
-        case .people, .entity: return PeopleCopy.title
+        case .overview, .todos, .calendar, .people, .entity: return AgendaCopy.title
         case .knowledge: return KnowledgeCopy.title
         case .document: return KnowledgeCopy.title
         case .library, .image: return GalleryCopy.title

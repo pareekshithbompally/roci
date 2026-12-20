@@ -26,6 +26,7 @@ mod memories;
 mod menu_bar;
 mod models;
 mod notices;
+mod overview;
 mod personalization;
 mod proposals;
 mod providers;
@@ -89,6 +90,7 @@ pub use mcp_settings::{McpFailure, McpJsonOutcome, McpServerStatus, McpServerVie
 pub use meetings::ImportInput;
 pub use menu_bar::{MenuItem, MenuModel, MenuRow};
 pub use models::LocalModelInfo;
+pub use overview::{CalendarReach, NextUp, Overview};
 pub use personalization::{
     LanguageView, LanguagesUse, PersonalizationChange, PersonalizationProblem, PersonalizationView, SpeechModelView,
     TemplateView, TuningChange, TuningModelView,

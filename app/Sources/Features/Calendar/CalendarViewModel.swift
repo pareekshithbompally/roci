@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Upcoming: the week (one day when compact) from Rust, read again on every change it hears of.
+/// Agenda › Calendar: the week (one day when compact) from Rust, read again on every change it hears of.
 @Observable @MainActor
 public final class CalendarViewModel {
     /// What the screen shows instead of the grid, when it can't show it.
@@ -33,8 +33,8 @@ public final class CalendarViewModel {
     /// Who the open event is with, as far as Roci knows them.
     public private(set) var briefs: [PersonBrief] = []
     private var listening: Task<Void, Never>?
-    /// Wakes the read when Rust said an offer opens or closes (a one-off wait, rescheduled with each read).
-    private var nextChange: Task<Void, Never>?
+    /// Wakes the read when Rust said an offer opens or closes.
+    private let nextChange = NextDeadline()
     /// Bumped by every read, so one that answers late for an older span is dropped.
     private var generation = 0
 
@@ -77,13 +77,8 @@ public final class CalendarViewModel {
         guard listening == nil else { return }
         let events = client.events()
         listening = Task { [weak self] in
-            for await event in events {
-                switch event {
-                case .calendarChanged, .recordingStarted, .recordingStopped, .meetingDeleted,
-                    .settingChanged(.calendarIntegration), .settingChanged(.notifications):
-                    await self?.reload()
-                default: break
-                }
+            for await event in events where event.changesCalendar {
+                await self?.reload()
             }
         }
     }
@@ -101,7 +96,7 @@ public final class CalendarViewModel {
             guard current == generation else { return }
             week = read
             blocked = read.enabled ? nil : .integrationOff
-            schedule(read.nextChangeAt)
+            nextChange.schedule(read.nextChangeAt) { [weak self] in await self?.reload() }
         } catch {
             guard current == generation else { return }
             blocked =
@@ -118,17 +113,6 @@ public final class CalendarViewModel {
         guard let id = selection, let event = upcoming(id)?.event else { return }
         let read = (try? await client.prepareMeeting(for: event)) ?? []
         if selection == id { briefs = read }
-    }
-
-    /// Reads again when an offer next opens or closes.
-    private func schedule(_ at: Date?) {
-        nextChange?.cancel()
-        guard let at else { return }
-        nextChange = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(at.timeIntervalSinceNow, 0)))
-            guard !Task.isCancelled else { return }
-            await self?.reload()
-        }
     }
 
     /// ‹ and ›: the previous or next span (a week, or a day when compact).
@@ -173,5 +157,17 @@ public final class CalendarViewModel {
     /// Opens a call link in its app (Zoom, Meet in the browser).
     public func join(_ event: CalendarEvent) {
         if let link = event.meetingUrl.flatMap(URL.init(string:)) { system.open(link) }
+    }
+}
+
+extension AppEvent {
+    /// The calendar's events, or what each offers now (record, a meeting from it, the lead time), may have changed.
+    nonisolated var changesCalendar: Bool {
+        switch self {
+        case .calendarChanged, .recordingStarted, .recordingStopped, .meetingDeleted,
+            .settingChanged(.calendarIntegration), .settingChanged(.notifications):
+            true
+        default: false
+        }
     }
 }

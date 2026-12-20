@@ -24,8 +24,9 @@ enum PeopleCopy {
         }
     }
 
-    static func tab(_ tab: PeopleViewModel.Tab) -> String {
-        switch tab {
+    static let display = String(localized: "View")
+    static func display(_ display: PeopleViewModel.Display) -> String {
+        switch display {
         case .list: String(localized: "List")
         case .graph: String(localized: "Graph")
         }

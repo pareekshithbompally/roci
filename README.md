@@ -22,8 +22,8 @@
 - **Meetings.** Roci records your mic and the call, with no bot on the call. You get a transcript, a summary and to-dos.
 - **Chat.** Ask about your meetings and files. Each answer links to the meetings it used.
 - **Dictation.** Speak, and Roci types in any app.
-- **To-dos.** See the to-dos from every meeting in one list.
-- **People & Projects.** See who and what your meetings are about, as a list or a graph.
+- **Agenda.** See what needs you today: late to-dos, your next meeting and who is in it, and what others owe you.
+  Its tabs hold your to-dos, your calendar, and the people and projects your meetings are about.
 - **Knowledge.** Add your own files, and chat can read them.
 - **Search.** Press ⌘K to find any meeting, chat or dictation.
 

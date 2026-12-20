@@ -15,9 +15,12 @@ public final class ShellViewModel {
     public var destination: Destination? = .newChat {
         didSet {
             bringOpenDetailForward()
+            if let destination, agendaTabs.contains(destination) { agendaTab = destination }
             if destination != oldValue { turn() }
         }
     }
+    /// The Agenda tab shown last: the sidebar's Agenda row opens it again.
+    public private(set) var agendaTab = Destination.overview
     /// The page drawn: `destination`, once its first view is ready or has kept the page before waiting long enough.
     public var page: Destination? { pagePath.last }
     /// The screen at the stack's root, then the pages pushed over it; the last is the one drawn.
@@ -58,6 +61,7 @@ public final class ShellViewModel {
     public let gallery: GalleryViewModel
     public let upcoming: CalendarViewModel
     public let todos: TodosViewModel
+    public let overview: OverviewViewModel
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel? {
@@ -66,10 +70,10 @@ public final class ShellViewModel {
 
     /// Tool calls show in replies (General › Tool Activity).
     public private(set) var showToolActivity = true
-    /// Upcoming is offered: this Mac reads calendars and the Calendar integration is on (it follows the switch).
-    public private(set) var showsUpcoming = false
 
     private var listening: Task<Void, Never>?
+    /// Keeps the Overview current from the start: the sidebar shows what needs the user.
+    private var followingOverview: Task<Void, Never>?
     /// The detail screens kept in memory, the one opened last first: chats, Ask chats and meeting pages.
     private var details: [Detail] = []
     /// How many details stay in memory; opening one more releases the oldest that may go.
@@ -102,6 +106,7 @@ public final class ShellViewModel {
         gallery = GalleryViewModel(client: client)
         upcoming = CalendarViewModel(client: client, system: system)
         todos = TodosViewModel(client: client)
+        overview = OverviewViewModel(client: client)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 
@@ -113,8 +118,8 @@ public final class ShellViewModel {
         // Meetings a quit or crash stopped mid-step carry on (Rust resumes them).
         _ = try? await client.recoverMeetings()
         await readGeneral()
-        await readCalendarSwitch()
         guard listening == nil else { return }
+        followingOverview = Task { [overview] in await overview.follow() }
         let events = client.events()
         listening = Task { [weak self] in
             for await event in events {
@@ -126,6 +131,8 @@ public final class ShellViewModel {
     public func stop() {
         listening?.cancel()
         listening = nil
+        followingOverview?.cancel()
+        followingOverview = nil
     }
 
     // MARK: Commands
@@ -361,6 +368,7 @@ public final class ShellViewModel {
         switch destination {
         case .chat: !chatModel(for: destination).isLoading
         case .meeting(let id): !meetingModel(id: id).isOpening
+        case .overview: !overview.isOpening
         case .todos: todos.phase.stage != .loading
         case .people: people.phase.stage != .loading
         case .entity(let id): !entityModel(id: id).isOpening
@@ -376,6 +384,7 @@ public final class ShellViewModel {
         switch destination {
         case .chat: await chatModel(for: destination).prepare()
         case .meeting(let id): await meetingModel(id: id).prepare()
+        case .overview: await overview.reload()
         case .todos: await todos.load()
         case .people: await people.reload()
         case .entity(let id): await entityModel(id: id).reload()
@@ -482,14 +491,12 @@ public final class ShellViewModel {
                 id: "settings", title: String(localized: "Settings"), systemImage: "gearshape", keys: ["⌘", ","],
                 action: .openSettings),
         ]
-        var destinations: [(Destination, String, String)] = [(.todos, String(localized: "To-dos"), "checklist")]
-        if showsUpcoming { destinations.append((.calendar, String(localized: "Upcoming"), "calendar")) }
-        destinations += [
-            (.people, PeopleCopy.title, PeopleCopy.symbol),
-            (.knowledge, String(localized: "Knowledge"), "books.vertical"),
-            (.library, String(localized: "Gallery"), "photo.on.rectangle"),
-            (.dictations, String(localized: "Dictations"), "mic"),
-        ]
+        let destinations: [(Destination, String, String)] =
+            agendaTabs.map { ($0, AgendaCopy.tab($0), AgendaCopy.symbol($0)) } + [
+                (.knowledge, String(localized: "Knowledge"), "books.vertical"),
+                (.library, String(localized: "Gallery"), "photo.on.rectangle"),
+                (.dictations, String(localized: "Dictations"), "mic"),
+            ]
         return actions
             + destinations.map { PaletteItem(id: "go-\($0.1)", title: $0.1, systemImage: $0.2, action: .open($0.0)) }
     }
@@ -499,6 +506,16 @@ public final class ShellViewModel {
         newChat()
         chatModel(for: .newChat).draft = question
         composerFocusRequest += 1
+    }
+
+    /// Agenda's tabs on this Mac: Calendar only where calendars can be read (when off, its tab says how to turn it on).
+    public var agendaTabs: [Destination] {
+        capabilities.calendar ? Destination.agenda : Destination.agenda.filter { $0 != .calendar }
+    }
+
+    /// The sidebar's Agenda row: the tab shown last.
+    public func openAgenda() {
+        open(agendaTab)
     }
 
     /// People & Projects' graph with `id` lit.
@@ -690,13 +707,6 @@ public final class ShellViewModel {
         await recents.refresh()
     }
 
-    /// Whether Upcoming is offered, from the Calendar switch; leaving it shows a new chat when the switch goes off.
-    private func readCalendarSwitch() async {
-        let on = (try? await client.getIntegration(.calendar))?.enabled == true
-        showsUpcoming = capabilities.calendar && on
-        if !showsUpcoming, destination == .calendar { destination = .newChat }
-    }
-
     // MARK: Events
 
     private func receive(_ event: AppEvent) async {
@@ -725,8 +735,6 @@ public final class ShellViewModel {
                 default: break
                 }
             }
-        case .settingChanged(.calendarIntegration):
-            await readCalendarSwitch()
         case .settingChanged(.hideToolCalls), .settingChanged(.onboarding):
             await readGeneral()
         case .meetingRecordRequested(let event, let join):

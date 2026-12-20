@@ -20,6 +20,14 @@ struct TodoList: View {
             columns: [.init(TodosCopy.dueColumn, width: Layout.listColumnWide)] + facts)
     }
 
+    /// A page section's to-dos (a person's, the Overview's): when each is due and the meeting it came from.
+    static let sectionColumns = ListColumns(
+        name: TodosCopy.todoColumn, hasGlyph: true,
+        columns: [
+            .init(TodosCopy.dueColumn, width: Layout.listColumnWide),
+            .init(TodosCopy.meetingColumn, width: Layout.listColumnBadge),
+        ])
+
     /// What an empty list says: on a meeting page, where its to-dos come from; on To-dos, all of them.
     static func empty(meeting: Bool) -> ListNote {
         meeting

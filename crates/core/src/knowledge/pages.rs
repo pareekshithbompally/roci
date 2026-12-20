@@ -101,15 +101,15 @@ pub struct MeetingRelations {
     pub similar: Vec<MeetingRef>,
 }
 
-/// An open to-do, whose it is, and whether that is the user.
-struct OwnedTodo {
-    todo: TodoWithReminder,
-    owner: Option<EntityId>,
-    yours: bool,
+/// An open to-do, whose it is, and whether it is the user's (theirs by name, or no one's named).
+pub(super) struct OwnedTodo {
+    pub(super) todo: TodoWithReminder,
+    pub(super) owner: Option<EntityId>,
+    pub(super) yours: bool,
 }
 
 /// Every open to-do with its owner: who the name meant in its meeting, else who goes by it.
-fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
+pub(super) fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
     #[derive(Deserialize)]
     struct Used {
         meeting: MeetingId,
@@ -136,7 +136,8 @@ fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
             let name = normalize_name(todo.owner.as_deref().unwrap_or_default());
             let in_meeting = todo.meeting_id.clone().and_then(|id| used.get(&(id, name.clone())));
             let owner = in_meeting.or_else(|| known.get(&name)).cloned();
-            let yours = name == SELF_NAME || (owner.is_some() && owner.as_ref() == known.get(SELF_NAME));
+            let yours =
+                name.is_empty() || name == SELF_NAME || (owner.is_some() && owner.as_ref() == known.get(SELF_NAME));
             OwnedTodo { todo, owner, yours }
         })
         .collect())
@@ -221,7 +222,7 @@ fn list_facts(conn: &Connection, id: &EntityId, memory_on: bool) -> Result<Vec<S
 }
 
 /// The entity as lists show it; none when it is gone, or known only from a memory while Memory is off.
-fn get_hit(conn: &Connection, id: &EntityId, memory_on: bool) -> Result<Option<EntityHit>> {
+pub(super) fn get_hit(conn: &Connection, id: &EntityId, memory_on: bool) -> Result<Option<EntityHit>> {
     Ok(query_rows(
         conn,
         &format!(

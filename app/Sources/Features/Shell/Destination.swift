@@ -8,6 +8,8 @@ public enum Destination: Hashable, Sendable {
     case meeting(id: String)
     /// A document in Knowledge, by its app path, at `page` when given (a citation's).
     case document(path: String, page: Int?)
+    /// Agenda's first tab: what needs the user, the next meeting, the week and who owes them.
+    case overview
     case todos
     case calendar
     /// People & Projects: everyone and everything the meetings mention.
@@ -33,7 +35,13 @@ public enum Destination: Hashable, Sendable {
         }
     }
 
-    /// The sidebar row it is under: a document is Knowledge's, an image the Gallery's, a person People & Projects'.
+    /// Agenda's tabs, in order: each a screen of its own under the one sidebar row.
+    public static let agenda: [Destination] = [.overview, .todos, .calendar, .people]
+
+    /// Under the sidebar's Agenda row: one of its tabs, or a person pushed over People.
+    public var isAgenda: Bool { Self.agenda.contains(section) }
+
+    /// The screen under it, its row selected: a document's is Knowledge, an image's the Gallery, a person's People.
     public var section: Destination {
         switch self {
         case .document: .knowledge
