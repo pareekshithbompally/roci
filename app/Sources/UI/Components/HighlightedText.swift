@@ -1,33 +1,46 @@
 import SwiftUI
 
-/// Text with a search's matched words marked: strong on a soft accent, in the caller's font.
+/// Text with a search's matched words marked (strong on a soft accent) and the stretch in hand shaded, in the
+/// caller's font.
 public struct HighlightedText: View {
     private let text: String
     private let ranges: [Range<Int>]
+    private let current: Range<Int>?
 
-    /// `ranges`: the matches as UTF-8 byte offsets into `text`; one out of bounds or splitting a character is ignored.
-    public init(text: String, ranges: [Range<Int>] = []) {
+    /// `ranges`: the matches, and `current`: the stretch in hand (a transcript's playing line), as UTF-8 byte offsets
+    /// into `text`; one out of bounds or splitting a character is ignored.
+    public init(text: String, ranges: [Range<Int>] = [], current: Range<Int>? = nil) {
         self.text = text
         self.ranges = ranges
+        self.current = current
     }
 
     public var body: some View {
-        var cursor = text.startIndex
-        var line = Text(verbatim: "")
-        for match in Self.matches(in: text, ranges) where match.lowerBound >= cursor {
-            let plain = Text(verbatim: String(text[cursor..<match.lowerBound]))
-            var marked = AttributedString(text[match])
-            marked.backgroundColor = Palette.matchFill
-            let strong = Text(marked)
-                .fontWeight(Typography.matchWeight)
-                .foregroundStyle(Palette.matchText)
-            line = Text("\(line)\(plain)\(strong)")
-            cursor = match.upperBound
+        let matches = Self.matches(in: text, ranges)
+        let current = current.flatMap { Self.matches(in: text, [$0]).first }
+        // Cut where any mark starts or ends; each piece is wholly in or out of each.
+        let marks = matches + (current.map { [$0] } ?? [])
+        let cuts = Set(marks.flatMap { [$0.lowerBound, $0.upperBound] } + [text.startIndex, text.endIndex]).sorted()
+        return zip(cuts, cuts.dropFirst()).reduce(Text(verbatim: "")) { line, cut in
+            let words = piece(
+                cut.0..<cut.1, isMatch: matches.contains { $0.contains(cut.0) },
+                isCurrent: current?.contains(cut.0) == true)
+            return Text("\(line)\(words)")
         }
-        return Text("\(line)\(Text(verbatim: String(text[cursor...])))")
     }
 
-    /// The ranges that land on character boundaries, in order; overlapping ones are skipped by the caller's cursor.
+    /// A piece of the text: a match strong on the soft accent, else in hand on the selected shade, else plain.
+    private func piece(_ range: Range<String.Index>, isMatch: Bool, isCurrent: Bool) -> Text {
+        var words = AttributedString(text[range])
+        guard isMatch else {
+            if isCurrent { words.backgroundColor = Palette.pressed }
+            return Text(words)
+        }
+        words.backgroundColor = Palette.matchFill
+        return Text(words).fontWeight(Typography.matchWeight).foregroundStyle(Palette.matchText)
+    }
+
+    /// The ranges that land on character boundaries, in order.
     static func matches(in text: String, _ ranges: [Range<Int>]) -> [Range<String.Index>] {
         ranges.compactMap { range in
             guard range.lowerBound >= 0, !range.isEmpty,
@@ -67,6 +80,10 @@ public struct HighlightedText: View {
         HighlightedText(text: "Out of bounds is ignored", ranges: [0..<3, 20..<99])
             .font(Typography.body)
             .foregroundStyle(Palette.secondaryText)
+        // The playing line "It shipped Friday." 20..<38, a match inside it.
+        HighlightedText(text: "First, the release. It shipped Friday. Docs next.", ranges: [31..<37], current: 20..<38)
+            .font(Typography.prose)
+            .foregroundStyle(Palette.primaryText)
     }
     .padding(Spacing.large)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

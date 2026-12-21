@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use crate::meetings::records::{MeetingDetail, SummaryRow, TranscriptRow};
+use crate::search::TextRange;
 use crate::transcription::meeting::read_row_segments;
 use crate::transcription::types::TranscriptSegment;
 
@@ -21,6 +22,32 @@ pub struct Turn {
     pub pause_before_ms: Option<i64>,
     /// The chapter it falls in (from that chapter's start to the next's); none before the first or without chapters.
     pub chapter: Option<usize>,
+    /// Each line it joins, in order: where it sits in `text` and when it was said; none without timings (an import).
+    pub lines: Vec<TurnLine>,
+}
+
+/// One line of a turn: its words' place in the turn's text, said from `start_ms`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct TurnLine {
+    pub start_ms: i64,
+    pub range: TextRange,
+}
+
+impl Turn {
+    /// Adds a line said from `start_ms`, after a space when it follows another.
+    fn add_line(&mut self, start_ms: i64, text: &str) {
+        if !self.text.is_empty() {
+            self.text.push(' ');
+        }
+        let start = self.text.len();
+        self.text.push_str(text);
+        let range = TextRange {
+            start,
+            end: self.text.len(),
+        };
+        self.lines.push(TurnLine { start_ms, range });
+    }
 }
 
 /// The turns of timed segments, in order; a turn never runs across a chapter's start (`chapter_starts`, in order).
@@ -42,22 +69,21 @@ pub fn make_turns(segments: &[TranscriptSegment], chapter_starts: &[i64]) -> Vec
         // The furthest end so far: a short line inside a long one doesn't open a false gap.
         let end_ms = to_ms(segment.end_second);
         last_end_ms = Some(last_end_ms.map_or(end_ms, |end| end.max(end_ms)));
-        match turns.last_mut() {
-            Some(turn)
-                if turn.speaker == segment.speaker
-                    && turn.chapter == chapter
-                    && gap.is_some_and(|gap| gap < JOIN_GAP_MS) =>
-            {
-                turn.text.push(' ');
-                turn.text.push_str(text);
-            }
-            _ => turns.push(Turn {
+        let joins = turns.last().is_some_and(|turn| {
+            turn.speaker == segment.speaker && turn.chapter == chapter && gap.is_some_and(|gap| gap < JOIN_GAP_MS)
+        });
+        if !joins {
+            turns.push(Turn {
                 speaker: segment.speaker.clone(),
                 start_ms,
-                text: text.to_string(),
+                text: String::new(),
                 pause_before_ms: gap.filter(|gap| *gap >= PAUSE_MS),
                 chapter,
-            }),
+                lines: Vec::new(),
+            });
+        }
+        if let Some(turn) = turns.last_mut() {
+            turn.add_line(start_ms, text);
         }
     }
     turns
@@ -115,6 +141,7 @@ impl TranscriptRow {
                 text: text.to_string(),
                 pause_before_ms: None,
                 chapter: None,
+                lines: Vec::new(),
             }];
         }
         turns
@@ -198,5 +225,23 @@ mod tests {
                 (8_500, "Next, the watch.", Some(1)),
             ]
         );
+    }
+
+    // T3: each joined line keeps its place in the turn's text and when it was said, for the player to mark.
+    #[test]
+    fn a_turn_knows_where_each_line_sits() {
+        let turns = make_turns(
+            &[
+                said("You", 0.0, 2.0, "So the plan"),
+                said("You", 3.0, 4.0, " is the fifteenth. "),
+            ],
+            &[],
+        );
+        let lines: Vec<(i64, &str)> = turns[0]
+            .lines
+            .iter()
+            .map(|line| (line.start_ms, &turns[0].text[line.range.start..line.range.end]))
+            .collect();
+        assert_eq!(lines, [(0, "So the plan"), (3_000, "is the fifteenth.")]);
     }
 }

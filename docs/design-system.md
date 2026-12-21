@@ -138,7 +138,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `FindBar` | A page's find bar under its toolbar (⌘F), over the page column only: the system search field, "3 of 12", ‹ › and ✕; Return steps on, Esc closes. Never a toolbar search field, which macOS places over the side pane |
 | `MeetingDock`, `AudioPlayback` | A meeting's audio in its page dock; compact (play and time, or the dot and clock) while notes are written. `.recording(clock, isPaused, isLive, hasWords, levels)` is a small pill: the red dot, the clock (paused time not counted), the live mic mark (`LevelMeter`'s three red bars, only while words are written live and the voice is heard; still under Reduce Motion), Pause or Resume and Stop (`.action(.secondary)`: Stop ends and saves, so it isn't red), ⋯ with Save for Later (also Stop's context menu); no level meter. `.playing(AudioPlayback)` is the player, as Voice Memos: back 15 s, play or pause, forward 15 s, the scrubber between elapsed and remaining, a speed menu (1×, 1.25×, 1.5×, 2×), capped at the page column; it stops at the end and when the page is left. `.audioRemoved` is a quiet line. Stop morphs the pill into the player (`Motion.standard`); notices never sit on it. |
 | `OutlineRail`, `outlineRail(_:position:)`, `outlineAnchor(_:)`, `Outline` | A Markdown page's headings as ticks at its leading edge (3 or more, only where the margin beside the column fits the rail), the current section's strong; hovered, a glass panel lists them, indented by level, the current marked by a bar; a click scrolls a heading to the top on `Motion.standard`. Each renderer names its headings (`MarkdownView` from its blocks); chat lists each question with its reply's headings under it. VoiceOver: one Outline element with an action per heading |
-| `followsEnd(_:newest:)` (`FollowsEnd`) | The one at-end owner of a scroll view (chat, a live transcript): keeps to the newest content as `newest` changes unless the reader scrolled up, and shows the ↓ button (`RoundButton` `.overlay`, fading on `Motion.quick`) until the end is back in view |
+| `followsEnd(_:newest:)` (`FollowsEnd`) | The one at-end owner of a scroll view (chat; a live `DestinationPage` through its `newest`): keeps to the newest content as `newest` changes unless the reader scrolled up, and shows the ↓ button (`RoundButton` `.overlay`, fading on `Motion.quick`) until the end is back in view |
 | `symbolActivity(_:)` (`SymbolActivity`) | What a symbol does while its work runs, with SF Symbols' own effects: `.pulse` (work under way: recording, transcribing, summarizing, a live task; the dock's dot stays still), `.variableColor` (listening: only symbols with variable levels), `.none`; held still under Reduce Motion |
 | `EmptyState` | The system's empty view centred on the page: a symbol (its `tint`, secondary by default; red for a recording, `Palette.recording`), a title, one line, an optional action |
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
@@ -281,12 +281,17 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       a `SectionHeading` over Markdown bullets (Key points, Decisions, To-dos' first 3 as rows with "All n To-dos",
       Next steps, Your notes, filled in); **Chapters**: start (▶ and the time: plays from there and scrolls the
       transcript to it; without audio, only scrolls), title, one line, Copy Section (`CopyButton`: the chapter's title,
-      line and transcript as Markdown); **Transcript**: each chapter's title over its first turn, then per
-      turn "Speaker · time" (time plays from there; the playing speaker in the accent) over its words, a pause as a
-      centred caption; a turn never runs across a chapter's start. ⌘F's matches marked with `HighlightedText`, the current one scrolled to.
+      line and transcript as Markdown); **Transcript**: each chapter's start and title over its first turn, a section's
+      gap above, as the Chapters list shows them (`ChapterStart`, one link for both), then per turn "Speaker · time"
+      (time plays from there) over its words, a pause as a centred caption; a turn never runs across a chapter's start.
+      The playing turn takes a row's hover shade (`Palette.fill`, `Radius.small`, drawn round the words so nothing
+      moves), its speaker in the accent, and the line being heard the selected shade (`Palette.pressed`, through
+      `HighlightedText`'s `current`; a turn of one line has none). ⌘F's matches keep the copper wash (`matchFill`), the
+      current one scrolled to.
     - While recording, the first tab's body is one of:
       **Listening…** (`EmptyState` with the waveform's variable-colour effect) until the first words; the live
-      transcript, following its newest line (`followsEnd`), each side's words still settling at full strength with the
+      transcript, following its newest line (`DestinationPage`'s `newest`, through `followsEnd` on the page's own scroll
+      position), each side's words still settling at full strength with the
       newest fading in (`RevealFade`); or, with no live transcript (After, Manual, or no model), the red recording
       symbol, "Recording" and "The transcript is written when you stop" (Manual: "…when you choose Transcribe"). The
       stage comes from Rust's `LiveDraft.live`, crossfading once per stage. Notices above it, in the page, crossfading

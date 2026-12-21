@@ -17,18 +17,8 @@ struct ChaptersSection: View {
             ForEach(Array(chapters.enumerated()), id: \.offset) { index, chapter in
                 let match = index < matches.count ? matches[index] : ChapterMatch()
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                    Button {
-                        onOpen(index)
-                    } label: {
-                        HStack(spacing: Spacing.xSmall) {
-                            if canPlay { Image(systemName: "play.fill") }
-                            Text(MeetingCopy.time(chapter.startMs))
-                        }
-                    }
-                    .buttonStyle(.link)
-                    .font(Typography.figure)
-                    .foregroundStyle(Palette.tertiaryText)
-                    .help(canPlay ? MeetingCopy.playChapter : MeetingCopy.showChapter)
+                    ChapterStart(startMs: chapter.startMs, canPlay: canPlay) { onOpen(index) }
+                        .help(canPlay ? MeetingCopy.playChapter : MeetingCopy.showChapter)
                     VStack(alignment: .leading, spacing: Spacing.hairline) {
                         HighlightedText(text: chapter.title, ranges: match.title.map(\.bytes))
                             .font(Typography.section)
@@ -44,5 +34,24 @@ struct ChaptersSection: View {
                 .id("chapter-\(index)")
             }
         }
+    }
+}
+
+/// A chapter's start, as the list and the transcript show it: a link of its time, led by ▶ when it can play.
+struct ChapterStart: View {
+    let startMs: Int
+    let canPlay: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.xSmall) {
+                if canPlay { Image(systemName: "play.fill") }
+                Text(MeetingCopy.time(startMs))
+            }
+        }
+        .buttonStyle(.link)
+        .font(Typography.figure)
+        .foregroundStyle(Palette.tertiaryText)
     }
 }

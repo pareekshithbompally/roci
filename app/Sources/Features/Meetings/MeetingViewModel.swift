@@ -105,11 +105,19 @@ public final class MeetingViewModel {
     /// The transcript turn the player is in while it plays: the last one that started at or before where it is.
     public var playingTurn: Int? {
         guard playback.isPlaying else { return nil }
-        let ms = Int(playback.position * 1000)
-        let index = turns.lastIndex { $0.startMs <= ms }
+        let index = turns.lastIndex { $0.startMs <= playingMs }
         // Past the turns read so far, the turn playing isn't on the page yet: nothing is marked.
         return index == turns.count - 1 && turns.count < turnCount ? nil : index
     }
+
+    /// The line of the playing turn the player is in, as UTF-8 bytes of its text; none in a turn of one line.
+    public var playingLine: Range<Int>? {
+        guard let index = playingTurn, turns[index].lines.count > 1 else { return nil }
+        return turns[index].lines.last { $0.startMs <= playingMs }?.range.bytes
+    }
+
+    /// Where the player is, ms.
+    private var playingMs: Int { Int(playback.position * 1000) }
 
     /// The notice's button: Cancel while a step runs, Set up AI when Rust says so, Run while Rust names a next step.
     public var noticeAction: NoticeAction? {

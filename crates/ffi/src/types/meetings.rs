@@ -248,6 +248,24 @@ pub struct Turn {
     pub pause_before_ms: Option<i64>,
     /// The summary's chapter it falls in, by its place; none before the first or without chapters.
     pub chapter: Option<u32>,
+    /// Each line it joins, in order: where it sits in `text` and when it was said; none without timings (an import).
+    pub lines: Vec<TurnLine>,
+}
+
+/// One line of a turn: its words' place in the turn's text, said from `start_ms`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TurnLine {
+    pub start_ms: i64,
+    pub range: TextRange,
+}
+
+impl From<turns::TurnLine> for TurnLine {
+    fn from(line: turns::TurnLine) -> Self {
+        Self {
+            start_ms: line.start_ms,
+            range: line.range.into(),
+        }
+    }
 }
 
 impl From<turns::Turn> for Turn {
@@ -258,6 +276,7 @@ impl From<turns::Turn> for Turn {
             text: turn.text,
             pause_before_ms: turn.pause_before_ms,
             chapter: turn.chapter.and_then(|chapter| u32::try_from(chapter).ok()),
+            lines: convert_all(turn.lines),
         }
     }
 }

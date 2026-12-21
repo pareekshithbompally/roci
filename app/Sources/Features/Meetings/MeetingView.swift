@@ -14,8 +14,6 @@ public struct MeetingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text the save panel is writing, while it is open.
     @State private var exporting: TextFile?
-    /// Where the live transcript is scrolled: at its newest line unless the reader scrolled up.
-    @State private var livePosition = ScrollPosition(edge: .bottom)
 
     /// `onRename` and `onDelete` are the shell's (they ask first); `onAsk` starts the meeting's chat as Ask opens.
     public init(
@@ -262,7 +260,7 @@ public struct MeetingView: View {
                     message: MeetingCopy.notLiveMessage(manual: manual), tint: MeetingPhase.recording.tint)
             default:
                 // The live turns, then each side's words still settling; it follows the newest unless scrolled up.
-                page {
+                DestinationPage(newest: AnyHashable(model.live)) {
                     // Its own stack, so the turns sit a turn's gap apart, not the page's section gap.
                     VStack(alignment: .leading, spacing: .zero) {
                         TranscriptTab(
@@ -271,7 +269,6 @@ public struct MeetingView: View {
                             onPlay: { _ in })
                     }
                 }
-                .followsEnd($livePosition, newest: AnyHashable(model.live))
             }
         case .meeting:
             if let detail = model.detail, detail.summary != nil || detail.turnCount > 0 {
@@ -323,7 +320,8 @@ public struct MeetingView: View {
             } content: {
                 TranscriptTab(
                     turns: model.turns, chapters: detail.summary?.chapters ?? [], playing: model.playingTurn,
-                    canPlay: canPlay, onPlay: model.play(fromMs:), matches: model.matches.turns)
+                    playingLine: model.playingLine, canPlay: canPlay, onPlay: model.play(fromMs:),
+                    matches: model.matches.turns)
                 if model.turnsFailed {
                     FailureNote(
                         MeetingCopy.turnsFailed, action: (SharedCopy.tryAgain, { Task { await model.retryTurns() } }))

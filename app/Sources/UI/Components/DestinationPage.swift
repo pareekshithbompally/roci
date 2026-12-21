@@ -17,6 +17,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     private let paging: Paging?
     private let outline: Outline
     private let place: PagePlace?
+    private let newest: AnyHashable?
     private let lead: Lead
     private let content: Content
     @State private var position: ScrollPosition
@@ -25,11 +26,13 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     @Environment(\.widthClass) private var widthClass
     @Environment(\.pageLoadDelay) private var loadDelay
 
-    /// `isUnderHeader`: a list's column titles stand over it; `lead`: what stands over the rows, laid out whole.
+    /// `isUnderHeader`: a list's column titles stand over it; `newest`: a live page opens at its end and keeps to it
+    /// as that changes (`followsEnd`); `lead`: what stands over the rows, laid out whole.
     public init(
         width: PageWidth = .reading, isUnderHeader: Bool = false, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
-        place: PagePlace? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder content: () -> Content
+        place: PagePlace? = nil, newest: AnyHashable? = nil, @ViewBuilder lead: () -> Lead,
+        @ViewBuilder content: () -> Content
     ) {
         self.width = width
         self.isUnderHeader = isUnderHeader
@@ -39,7 +42,8 @@ public struct DestinationPage<Lead: View, Content: View>: View {
         self.paging = paging
         self.outline = outline
         self.place = place
-        let spot = place?.spot ?? .top
+        self.newest = newest
+        let spot = place?.spot ?? (newest == nil ? .top : .end)
         _spot = State(initialValue: spot)
         _position = State(initialValue: spot.position)
         self.lead = lead()
@@ -54,7 +58,16 @@ public struct DestinationPage<Lead: View, Content: View>: View {
         }
     }
 
+    // One position, the page's own: a live page's follows the newest through it.
     public var body: some View {
+        if let newest {
+            scroll.followsEnd($position, newest: newest)
+        } else {
+            scroll.scrollPosition($position)
+        }
+    }
+
+    private var scroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: .zero) {
                 lead.leadsPlace()
@@ -70,7 +83,6 @@ public struct DestinationPage<Lead: View, Content: View>: View {
             .padding(.top, width == .full || isUnderHeader ? Spacing.small : widthClass.gutter)
             .pageColumn(maxWidth, alignment: .leading)
         }
-        .scrollPosition($position)
         .keepsPlace(place)
         // Again once the rows around it have their real heights, before anything is drawn.
         .onAppear { spot.scroll(&position) }
@@ -93,12 +105,12 @@ extension DestinationPage where Lead == EmptyView {
     public init(
         width: PageWidth = .reading, isUnderHeader: Bool = false, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
-        place: PagePlace? = nil, @ViewBuilder content: () -> Content
+        place: PagePlace? = nil, newest: AnyHashable? = nil, @ViewBuilder content: () -> Content
     ) {
         self.init(
             width: width, isUnderHeader: isUnderHeader, failure: failure, isLoading: isLoading,
-            placeholder: placeholder, paging: paging,
-            outline: outline, place: place, lead: { EmptyView() }, content: content)
+            placeholder: placeholder, paging: paging, outline: outline, place: place, newest: newest,
+            lead: { EmptyView() }, content: content)
     }
 }
 

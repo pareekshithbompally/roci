@@ -7,7 +7,7 @@ extension View {
     }
 }
 
-/// The one at-end owner (chat, the live transcript): whether the end shows, following the newest, and the ↓ button.
+/// The one at-end owner (chat, a live `DestinationPage`): whether the end shows, following the newest, and the ↓ button.
 private struct FollowsEnd: ViewModifier {
     @Binding var position: ScrollPosition
     let newest: AnyHashable?
