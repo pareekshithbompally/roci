@@ -51,7 +51,7 @@ The bridge to Roci's engine, system-wide shortcuts and updates.
 
 ## Interface
 
-Provider logos, math in chat replies, and Markdown notes and documents.
+Provider logos, math in chat replies, Markdown notes and documents, and the libraries an artifact's page can load.
 
 ### highlight.js
 
@@ -105,6 +105,24 @@ XITS Math: Copyright (c) 2001-2011 the STI Pub Companies, with Reserved Font Nam
 - Source: <https://github.com/mgriebling/SwiftMath>
 - Copyright (c) 2013 MathChat
 Copyright (c) 2023 Computer Inspirations
+
+### React
+
+- Licence: MIT
+- Source: <https://github.com/facebook/react>
+- Copyright (c) Facebook, Inc. and its affiliates.
+
+### React DOM
+
+- Licence: MIT
+- Source: <https://github.com/facebook/react>
+- Copyright (c) Facebook, Inc. and its affiliates.
+
+### Babel
+
+- Licence: MIT
+- Source: <https://github.com/babel/babel>
+- Copyright (c) 2014-present Sebastian McKenzie and other contributors
 
 ## AI and speech
 

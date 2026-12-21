@@ -55,7 +55,7 @@
     },
     {
       "title": "Interface",
-      "description": "Provider logos, math in chat replies, and Markdown notes and documents.",
+      "description": "Provider logos, math in chat replies, Markdown notes and documents, and the libraries an artifact's page can load.",
       "items": [
         {
           "name": "highlight.js",
@@ -106,6 +106,27 @@
           "license": "MIT",
           "url": "https://github.com/mgriebling/SwiftMath",
           "copyright": "Copyright (c) 2013 MathChat\nCopyright (c) 2023 Computer Inspirations",
+          "text": "MIT"
+        },
+        {
+          "name": "React",
+          "license": "MIT",
+          "url": "https://github.com/facebook/react",
+          "copyright": "Copyright (c) Facebook, Inc. and its affiliates.",
+          "text": "MIT"
+        },
+        {
+          "name": "React DOM",
+          "license": "MIT",
+          "url": "https://github.com/facebook/react",
+          "copyright": "Copyright (c) Facebook, Inc. and its affiliates.",
+          "text": "MIT"
+        },
+        {
+          "name": "Babel",
+          "license": "MIT",
+          "url": "https://github.com/babel/babel",
+          "copyright": "Copyright (c) 2014-present Sebastian McKenzie and other contributors",
           "text": "MIT"
         }
       ]

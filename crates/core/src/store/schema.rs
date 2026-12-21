@@ -9,7 +9,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 29;
+pub const SCHEMA_VERSION: u32 = 30;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -47,11 +47,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v28 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v29 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=28 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=29 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -172,7 +172,20 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 27 {
         upgrade_to_v28(conn)?;
     }
-    upgrade_to_v29(conn)
+    if version <= 28 {
+        upgrade_to_v29(conn)?;
+    }
+    upgrade_to_v30(conn)
+}
+
+/// v29 → v30: an artifact keeps its earlier pages.
+fn upgrade_to_v30(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(ARTIFACT_VERSIONS_DDL)?;
+    write_schema_version(&tx, 30)?;
+    tx.commit()?;
+    tracing::info!("Schema v29→v30 (artifact versions)");
+    Ok(())
 }
 
 /// A built-in tool's name before v29 as it is now; none for any other name.
@@ -909,6 +922,16 @@ pub(crate) const FILL_TOOL_CALLS: &str = "
     WHERE (?1 IS NULL OR m.chat_id = ?1)
       AND (json_extract(p.value, '$.type') LIKE 'tool-%' OR json_extract(p.value, '$.type') = 'dynamic-tool')";
 
+/// An artifact's earlier pages, each the whole page its version was; they go with their asset.
+const ARTIFACT_VERSIONS_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS artifact_versions (
+        asset_id   TEXT    NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+        version    INTEGER NOT NULL,
+        content    TEXT    NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (asset_id, version)
+    );";
+
 /// Dictations made in the app, newest first.
 const DICTATIONS_DDL: &str = "
     CREATE TABLE IF NOT EXISTS dictations (
@@ -1104,6 +1127,8 @@ fn create_tables(conn: &Connection) -> Result<()> {
         .map_err(|e| Error::Database(format!("create assets: {}", e)))?;
     conn.execute_batch(RECORDING_REMOVED_TRIGGER)
         .map_err(|e| Error::Database(format!("create assets: {}", e)))?;
+    conn.execute_batch(ARTIFACT_VERSIONS_DDL)
+        .map_err(|e| Error::Database(format!("create artifact versions: {}", e)))?;
     conn.execute_batch(DICTATIONS_DDL)
         .map_err(|e| Error::Database(format!("create dictations table: {}", e)))?;
     conn.execute_batch(TOOL_CALLS_DDL)
@@ -1388,6 +1413,30 @@ mod tests {
         assert_eq!(rename_tool_parts(&once), None);
     }
 
+    /// v29 → v30: the table is added, and an artifact's earlier pages go with its asset.
+    #[test]
+    fn a_v29_database_gains_artifact_versions_that_go_with_their_asset() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "DROP TABLE artifact_versions;
+             UPDATE meta SET value = '29' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        conn.execute_batch(
+            "INSERT INTO assets (id, kind, path, created_at) VALUES ('a', 'artifact', 'assets/a.html', 1);
+             INSERT INTO artifact_versions (asset_id, version, content, created_at) VALUES ('a', 1, '<p>old</p>', 1);
+             DELETE FROM assets WHERE id = 'a';",
+        )
+        .unwrap();
+        let left: i64 = conn
+            .query_row("SELECT COUNT(*) FROM artifact_versions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
     #[test]
     fn a_v28_database_keeps_its_chats_under_the_new_names() {
         let conn = open_test_db();
@@ -1412,7 +1461,7 @@ mod tests {
         )
         .unwrap();
         migrate_schema(&conn, &test_secrets()).unwrap();
-        assert_eq!(read_schema_version(&conn).unwrap(), 29);
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
         let data = |id: &str| -> String {
             conn.query_row("SELECT data FROM chat_messages WHERE id = ?1", [id], |r| r.get(0))
                 .unwrap()

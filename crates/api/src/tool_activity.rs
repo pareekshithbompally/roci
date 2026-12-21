@@ -3,6 +3,7 @@
 use roci_ai::tools::ToolResultMeta;
 use roci_ai::tools::apple_calendar::APPLE_CALENDAR_TOOL;
 use roci_ai::tools::apple_notes::APPLE_NOTES_TOOL;
+use roci_ai::tools::artifact::ARTIFACT_TOOL;
 use roci_ai::tools::chart::CHART_TOOL;
 use roci_ai::tools::knowledge::KNOWLEDGE_TOOL;
 use roci_ai::tools::memory::MEMORY_TOOL;
@@ -15,7 +16,8 @@ use serde_json::Value;
 const WEB_SEARCH_TOOLS: [&str; 4] = ["webSearch", "web_search", "googleSearch", "browserSearch"];
 
 /// The argument that says which way a built-in tool went, by tool.
-const MODE_ARGUMENTS: [(&str, &str); 6] = [
+const MODE_ARGUMENTS: [(&str, &str); 7] = [
+    (ARTIFACT_TOOL, "action"),
     (TODO_TOOL, "action"),
     (MEMORY_TOOL, "action"),
     (CHART_TOOL, "kind"),
@@ -99,6 +101,8 @@ pub(crate) fn read_activity(
     };
     let subject = match name {
         CHART_TOOL => text("title"),
+        // An update names no title: its result carries the artifact's. A read has none.
+        ARTIFACT_TOOL => text("title").or_else(|| meta.and_then(|m| m.media.first()).map(|media| media.alt.clone())),
         _ => text("text").or_else(|| text("title")).or_else(|| text("query")),
     };
     ToolActivity {

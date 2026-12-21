@@ -461,6 +461,7 @@ impl From<ai_tools::DocumentCitation> for DocumentCitation {
 pub enum MediaKind {
     Image,
     Audio,
+    Artifact,
 }
 
 impl From<ai_tools::MediaKind> for MediaKind {
@@ -468,6 +469,7 @@ impl From<ai_tools::MediaKind> for MediaKind {
         match kind {
             ai_tools::MediaKind::Image => Self::Image,
             ai_tools::MediaKind::Audio => Self::Audio,
+            ai_tools::MediaKind::Artifact => Self::Artifact,
         }
     }
 }

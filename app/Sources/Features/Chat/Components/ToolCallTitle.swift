@@ -39,6 +39,9 @@ enum ToolCallTitle {
         "roci_chart.chart": ("Drawing chart", "Drew chart"),
         "roci_chart.stats": ("Laying out figures", "Showed figures"),
         "roci_chart.table": ("Building table", "Showed table"),
+        "roci_artifact.create": ("Building artifact", "Built artifact"),
+        "roci_artifact.update": ("Updating artifact", "Updated artifact"),
+        "roci_artifact.read": ("Reading artifact", "Read artifact"),
         "roci_image": ("Making image", "Made image"),
         "roci_audio": ("Making audio", "Made audio"),
         "tool_search": ("Finding tools", "Found tools"),
@@ -75,6 +78,7 @@ enum ToolCallTitle {
         "apple_calendar": String(localized: "Opening Calendar…"),
         "roci_settings": String(localized: "Opening settings…"),
         "roci_chart": String(localized: "Preparing a view…"),
+        "roci_artifact": String(localized: "Building an artifact…"),
         "roci_image": String(localized: "Making an image…"),
         "roci_audio": String(localized: "Making audio…"),
         "tool_search": String(localized: "Finding tools…"),
@@ -125,7 +129,7 @@ enum ToolCallTitle {
 
     private static let symbols = [
         "roci_knowledge": "magnifyingglass", "roci_todo": "checklist", "roci_memory": "brain",
-        "roci_chart": "chart.bar", "roci_image": "photo", "roci_audio": "waveform",
+        "roci_chart": "chart.bar", "roci_image": "photo", "roci_audio": "waveform", "roci_artifact": "macwindow",
         "roci_settings": "gearshape", "tool_search": "wrench.and.screwdriver",
         "apple_notes": AppleApp.notes.symbol, "apple_calendar": AppleApp.calendar.symbol,
     ]

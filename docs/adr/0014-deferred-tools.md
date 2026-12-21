@@ -51,3 +51,7 @@ A model sees an MCP tool only after asking for it, as before. The narrowing inte
 - Loaded when needed, through `tool_search`: `roci_settings`, `roci_image`, `roci_audio`, `apple_notes`,
   `apple_calendar`.
 - Nothing else changes: which group a tool is in, how a found tool stays for the chat, and what is cached.
+
+## Amendment, 2026-12-21: `roci_artifact` is always ready (ADR 0034)
+
+- The model has to think of an artifact unasked, as it does of a chart, so the tool is sent with every message.

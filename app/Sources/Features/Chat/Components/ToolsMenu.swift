@@ -133,6 +133,7 @@ private struct ToolGroup {
                     ToolRow(images: menu.imageGeneration),
                     ToolRow(String(localized: "Audio"), .builtIn(.audioGeneration), menu.audioGeneration),
                     ToolRow(String(localized: "Charts & Tables"), .builtIn(.resultViews), menu.resultViews),
+                    ToolRow(String(localized: "Artifacts"), .builtIn(.artifacts), menu.artifacts),
                 ]),
             ToolGroup(
                 name: String(localized: "Apple Apps"), symbol: "apple.logo",

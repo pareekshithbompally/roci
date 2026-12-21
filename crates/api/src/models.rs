@@ -255,7 +255,8 @@ impl Backend {
             .map_err(roci_core::Error::from)?,
             kept: true,
         };
-        Ok(save_file(self.store(), file).await?)
+        let (_, path) = save_file(self.store(), file).await?;
+        Ok(path)
     }
 
     pub(crate) async fn read_read_aloud(&self) -> ApiResult<ReadAloud> {

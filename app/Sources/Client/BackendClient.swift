@@ -158,6 +158,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func findKeptFile(source: URL) async throws -> String?
     func keepAsset(path: String) async throws
     func deleteAsset(id: String) async throws
+    /// The artifact a reply shows by its app path; nil when it was deleted.
+    func findArtifact(path: String) async throws -> Artifact?
     func getDocumentPages(path: String) async throws -> DocumentPages
     /// Adds a file from disk to Knowledge (copied in, kept, indexed), its pages searched as pictures too when asked.
     func addToKnowledge(source: URL, mediaType: String, pictures: Bool) async throws -> String

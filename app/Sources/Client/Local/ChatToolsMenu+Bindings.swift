@@ -6,7 +6,7 @@ extension ChatToolsMenu {
         self.init(
             model: value.model, takesTools: value.takesTools, webSearch: BuiltIn(value.webSearch),
             imageGeneration: BuiltIn(value.imageGeneration), audioGeneration: BuiltIn(value.audioGeneration),
-            resultViews: BuiltIn(value.resultViews),
+            resultViews: BuiltIn(value.resultViews), artifacts: BuiltIn(value.artifacts),
             meetings: BuiltIn(value.meetings), todos: BuiltIn(value.todos), memory: BuiltIn(value.memory),
             settings: BuiltIn(value.settings), appleNotes: BuiltIn(value.appleNotes),
             appleCalendar: BuiltIn(value.appleCalendar), servers: value.servers.map(Server.init),

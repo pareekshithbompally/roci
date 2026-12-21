@@ -109,8 +109,8 @@ public struct WordTimings: Sendable, Hashable {
 }
 
 public enum ChatTool: Sendable, Hashable {
-    case meetingTools, todos, settings, imageGeneration, audioGeneration, resultViews, webSearch, appleNotes,
-        appleCalendar
+    case meetingTools, todos, settings, imageGeneration, audioGeneration, resultViews, artifacts, webSearch,
+        appleNotes, appleCalendar
 }
 
 public struct ChatTools: Sendable, Hashable {
@@ -120,6 +120,7 @@ public struct ChatTools: Sendable, Hashable {
     public var imageGeneration = true
     public var audioGeneration = true
     public var resultViews = true
+    public var artifacts = true
     public var webSearch = true
     public var appleNotes = true
     public var appleCalendar = true

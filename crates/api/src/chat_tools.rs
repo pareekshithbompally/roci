@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use roci_ai::agent::r#loop::estimate_sent_tool_tokens;
 use roci_ai::mcp::{McpToolInfo, estimate_mcp_tool_tokens, make_mcp_tool_key};
 use roci_ai::providers::get_web_search_tools;
+use roci_ai::tools::artifact::ArtifactTool;
 use roci_ai::tools::chart::ChartTool;
 use roci_ai::tools::knowledge::KnowledgeTool;
 use roci_ai::tools::memory::MemoryTool;
@@ -28,6 +29,7 @@ pub(crate) struct ToolChoices {
     pub(crate) image: bool,
     pub(crate) audio: bool,
     pub(crate) views: bool,
+    pub(crate) artifacts: bool,
     pub(crate) web_search: bool,
     pub(crate) apple_notes: bool,
     pub(crate) apple_calendar: bool,
@@ -44,6 +46,7 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
         image: saved.image_generation,
         audio: saved.audio_generation,
         views: saved.result_views,
+        artifacts: saved.artifacts,
         web_search: saved.web_search,
         apple_notes: saved.apple_notes,
         apple_calendar: saved.apple_calendar,
@@ -97,6 +100,7 @@ pub struct ChatToolsMenu {
     pub image_generation: BuiltInTool,
     pub audio_generation: BuiltInTool,
     pub result_views: BuiltInTool,
+    pub artifacts: BuiltInTool,
     pub meetings: BuiltInTool,
     pub todos: BuiltInTool,
     /// Its switch is Personalization's Memory.
@@ -190,6 +194,11 @@ impl Backend {
             available: takes_tools,
             ..one_tool(&ChartTool)
         };
+        let artifacts = BuiltInTool {
+            on: choices.artifacts,
+            available: takes_tools,
+            ..one_tool(&ArtifactTool::new(self.tool_data()))
+        };
         let notes_tool = self.notes_tool();
         let apple_notes = BuiltInTool {
             on: choices.apple_notes,
@@ -252,6 +261,7 @@ impl Backend {
             image_generation,
             audio_generation,
             result_views,
+            artifacts,
             meetings,
             todos,
             memory,

@@ -516,6 +516,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.deleteAsset(id: id) }
     }
 
+    @concurrent public func findArtifact(path: String) async throws -> Artifact? {
+        try await ClientError.mapping { try await backend.findArtifact(path: path).map(Artifact.init) }
+    }
+
     @concurrent public func getDocumentPages(path: String) async throws -> DocumentPages {
         try await ClientError.mapping { DocumentPages(try await backend.getDocumentPages(path: path)) }
     }

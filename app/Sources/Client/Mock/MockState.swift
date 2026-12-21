@@ -68,7 +68,7 @@ public struct MockState: Sendable {
     public var chatTools = ChatToolsMenu(
         model: "Mock", takesTools: true, webSearch: .init(on: true, available: false),
         imageGeneration: .init(on: true, available: false), audioGeneration: .init(on: true, available: true),
-        resultViews: .init(on: true, available: true),
+        resultViews: .init(on: true, available: true), artifacts: .init(on: true, available: true),
         meetings: .init(on: true, available: true), todos: .init(on: true, available: true),
         memory: .init(on: true, available: true), settings: .init(on: true, available: true),
         appleNotes: .init(on: true, available: true),

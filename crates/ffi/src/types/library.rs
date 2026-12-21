@@ -1,9 +1,70 @@
 //! The library's files, and search over meetings, chats and documents.
 
+use roci_core::library::artifacts;
 use roci_core::library::gallery;
 use roci_core::search as core_search;
 
 use super::{ModelCredit, TextRange, convert_all};
+
+/// An artifact without its page: a live web page a chat made.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Artifact {
+    pub id: String,
+    pub path: String,
+    pub chat_id: Option<String>,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub version: u32,
+    pub created_at: i64,
+}
+
+impl From<artifacts::Artifact> for Artifact {
+    fn from(artifact: artifacts::Artifact) -> Self {
+        Self {
+            id: artifact.id.0,
+            path: artifact.path,
+            chat_id: artifact.chat_id.map(|id| id.0),
+            title: artifact.facts.title,
+            tags: artifact.facts.tags,
+            version: artifact.facts.version,
+            created_at: artifact.created_at,
+        }
+    }
+}
+
+/// An earlier page of an artifact.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ArtifactVersion {
+    pub version: u32,
+    pub created_at: i64,
+}
+
+impl From<artifacts::ArtifactVersion> for ArtifactVersion {
+    fn from(version: artifacts::ArtifactVersion) -> Self {
+        Self {
+            version: version.version,
+            created_at: version.created_at,
+        }
+    }
+}
+
+/// An artifact with its page and its earlier pages, newest first.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ArtifactPage {
+    pub artifact: Artifact,
+    pub content: String,
+    pub versions: Vec<ArtifactVersion>,
+}
+
+impl From<artifacts::ArtifactPage> for ArtifactPage {
+    fn from(page: artifacts::ArtifactPage) -> Self {
+        Self {
+            artifact: page.artifact.into(),
+            content: page.content,
+            versions: convert_all(page.versions),
+        }
+    }
+}
 
 /// One Gallery folder.
 #[derive(Debug, Clone, Copy, uniffi::Enum)]

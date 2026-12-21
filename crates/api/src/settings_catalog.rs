@@ -403,6 +403,7 @@ impl Backend {
             ),
             ("tool_todos", "To-dos", ChatTool::Todos, on.todos),
             ("tool_charts", "Charts & Tables", ChatTool::ResultViews, on.result_views),
+            ("tool_artifacts", "Artifacts", ChatTool::Artifacts, on.artifacts),
             ("tool_web_search", "Web Search", ChatTool::WebSearch, on.web_search),
             ("tool_images", "Images", ChatTool::ImageGeneration, on.image_generation),
             ("tool_audio", "Audio", ChatTool::AudioGeneration, on.audio_generation),

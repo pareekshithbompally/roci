@@ -2,6 +2,7 @@
 
 pub mod apple_calendar;
 pub mod apple_notes;
+pub mod artifact;
 pub mod audio;
 pub mod chart;
 pub mod image;
@@ -22,7 +23,7 @@ use rig_core::tool::{ContextValue, DynamicTool, ToolErrorKind, ToolExecutionErro
 use roci_core::Error as CoreError;
 use roci_core::integrations::calendar::{CalendarEvent, CalendarSource, EventDraft};
 use roci_core::knowledge::EntityHit;
-use roci_core::library::assets::{AUDIO_KIND, IMAGE_KIND};
+use roci_core::library::assets::{ARTIFACT_KIND, AUDIO_KIND, IMAGE_KIND};
 use roci_core::meetings::todos::TodoWithReminder;
 use roci_core::search::Indexer;
 use roci_core::sessions::SessionId;
@@ -209,12 +210,13 @@ pub struct FoundNote {
     pub excerpt: String,
 }
 
-/// What kind of file a tool made: an image or audio, each kept as an asset of its kind.
+/// What kind of file a tool made: an image, audio or an artifact, each kept as an asset of its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MediaKind {
     Image,
     Audio,
+    Artifact,
 }
 
 impl MediaKind {
@@ -223,6 +225,7 @@ impl MediaKind {
         match self {
             MediaKind::Image => IMAGE_KIND,
             MediaKind::Audio => AUDIO_KIND,
+            MediaKind::Artifact => ARTIFACT_KIND,
         }
     }
 }

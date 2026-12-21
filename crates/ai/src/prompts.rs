@@ -129,6 +129,7 @@ mod tests {
             image: true,
             audio: false,
             views: true,
+            artifacts: false,
             apps: vec!["Linear".into(), "Exa".into()],
             memory: true,
             todos: true,

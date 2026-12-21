@@ -120,6 +120,7 @@ mod tests {
         let cases: Vec<(ApiError, &str)> = vec![
             (Core::NotFound("x".into()).into(), "not_found"),
             (Core::Conflict("x".into()).into(), "conflict"),
+            (Core::ArtifactChanged { current: 2 }.into(), "artifact_changed"),
             (Core::InvalidInput("x".into()).into(), "invalid_input"),
             (Core::Constraint("x".into()).into(), "constraint"),
             (Core::Database("x".into()).into(), "database"),
@@ -192,6 +193,7 @@ mod tests {
         let _ = |error: &Core| match error {
             Core::NotFound(_)
             | Core::Conflict(_)
+            | Core::ArtifactChanged { .. }
             | Core::InvalidInput(_)
             | Core::Constraint(_)
             | Core::Database(_)

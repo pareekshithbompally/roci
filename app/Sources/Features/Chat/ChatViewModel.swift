@@ -10,6 +10,8 @@ public final class ChatViewModel {
     public private(set) var sessionId: String?
     public private(set) var title = ""
     public private(set) var turns: [ChatTurn] = []
+    /// The artifacts this chat's replies show, by app path, as they are now.
+    public private(set) var artifacts: [String: Artifact] = [:]
     public private(set) var isLoading = false
     /// A page of older messages is being read, above the ones shown.
     public private(set) var isLoadingOlder = false
@@ -364,6 +366,11 @@ public final class ChatViewModel {
     /// An app path (`assets/…`, a tool's image) as the file on disk.
     public func fileURL(path: String) -> URL {
         client.fileURL(path: path)
+    }
+
+    /// Reads the artifact a reply shows at `path`: its card asks as it appears, and it is read again when artifacts change.
+    public func loadArtifact(path: String) async {
+        artifacts[path] = try? await client.findArtifact(path: path)
     }
 
     /// A screenshot to attach, or why it couldn't be taken.
@@ -1005,6 +1012,9 @@ public final class ChatViewModel {
             fileProgress.finish(path)
         case .sourceProgressed(ownerKind: "file", let id, let done, let total):
             if let path = followedFiles[id] { fileProgress.update(path, done: done, total: total) }
+        case .assetsChanged(kind: "artifact"):
+            let shown = Array(artifacts.keys)
+            Task { for path in shown { await loadArtifact(path: path) } }
         case .lagged:
             if let sessionId, !isStreaming { Task { await load(sessionId) } }
         default:

@@ -44,6 +44,9 @@ pub enum Error {
     NotFound(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    /// An artifact was changed since the version a change was based on: read it again, then change it.
+    #[error("the artifact is at version {current}, not the version this change was based on")]
+    ArtifactChanged { current: u32 },
     #[error("invalid input: {0}")]
     InvalidInput(String),
     #[error("constraint failed: {0}")]
@@ -86,6 +89,7 @@ impl Error {
         match self {
             Error::NotFound(_) => "not_found",
             Error::Conflict(_) => "conflict",
+            Error::ArtifactChanged { .. } => "artifact_changed",
             Error::InvalidInput(_) => "invalid_input",
             Error::Constraint(_) => "constraint",
             Error::Database(_) => "database",

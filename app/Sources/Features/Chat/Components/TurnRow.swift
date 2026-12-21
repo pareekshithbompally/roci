@@ -35,7 +35,8 @@ struct TurnRow: View, Equatable {
             turn: turn, live: turn.isStreaming ? model.live : nil,
             spoken: model.readingAloud == turn.id ? model.spoken : nil, model: model.replyModel(of: turn),
             suggestions: isLast ? model.suggestions : [], readAloud: readAloud, showToolActivity: showToolActivity,
-            fileURL: model.fileURL(path:), isOpen: openBinding(step:),
+            fileURL: model.fileURL(path:), artifact: { model.artifacts[$0] },
+            loadArtifact: model.loadArtifact(path:), isOpen: openBinding(step:),
             proposalAnswer: { model.proposalAnswers[ChatViewModel.stepKey(turn: turn.id, step: $0)] },
             isAskedAtComposer: { model.isAskedAtComposer($0, callId: $1, of: turn) },
             onAnswer: { callId, approved, edits in

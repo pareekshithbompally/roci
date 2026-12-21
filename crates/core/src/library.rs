@@ -1,5 +1,6 @@
 //! Kept files: each is one `assets` row and one file in `assets/`, and deleting the row is what deletes the file.
 
+pub mod artifacts;
 pub mod assets;
 pub mod gallery;
 
@@ -63,19 +64,19 @@ pub async fn create_asset(store: &Store, asset: NewAsset) -> Result<AssetId> {
 
 /// A file the app made (a tool's image or audio, a reply read aloud), to keep: its row's fields and its bytes.
 pub struct NewFile<'a> {
-    /// Its asset kind (`IMAGE_KIND`, `AUDIO_KIND`, `SPEECH_KIND`).
+    /// Its asset kind (`IMAGE_KIND`, `AUDIO_KIND`, `SPEECH_KIND`, `ARTIFACT_KIND`).
     pub kind: &'a str,
     pub bytes: &'a [u8],
     pub media_type: &'a str,
     pub duration_seconds: Option<f64>,
-    /// Its kind's one stored shape (`ImageFacts`, `AudioFacts`) as JSON.
+    /// Its kind's one stored shape (`ImageFacts`, `AudioFacts`, `ArtifactFacts`) as JSON.
     pub meta: String,
     /// Kept on its own (a saved reply); else a chat claims it.
     pub kept: bool,
 }
 
-/// Writes a file the app made into the assets folder with its row (a file whose row failed goes); returns its app path.
-pub async fn save_file(store: &Store, file: NewFile<'_>) -> Result<String> {
+/// Writes a file the app made into the assets folder with its row (a file whose row failed goes); returns its id and app path.
+pub async fn save_file(store: &Store, file: NewFile<'_>) -> Result<(AssetId, String)> {
     let name = format!("{}.{}", new_id(), file_extension(file.media_type));
     let folder = store.paths().app_data.join(ASSETS_DIR);
     tokio::fs::create_dir_all(&folder).await?;
@@ -90,11 +91,13 @@ pub async fn save_file(store: &Store, file: NewFile<'_>) -> Result<String> {
         kept: file.kept,
     };
     let app_path = asset.path.clone();
-    if let Err(error) = create_asset(store, asset).await {
-        let _ = tokio::fs::remove_file(&path).await;
-        return Err(error);
+    match create_asset(store, asset).await {
+        Ok(id) => Ok((id, app_path)),
+        Err(error) => {
+            let _ = tokio::fs::remove_file(&path).await;
+            Err(error)
+        }
     }
-    Ok(app_path)
 }
 
 /// The extension a made file of `media_type` is saved with.
@@ -109,6 +112,7 @@ fn file_extension(media_type: &str) -> &'static str {
         "audio/aac" => "aac",
         "audio/flac" => "flac",
         "audio/mp4" => "m4a",
+        "text/html" => "html",
         _ => "bin",
     }
 }
@@ -135,16 +139,20 @@ pub async fn set_file_pictures(store: &Store, path: String, on: bool) -> Result<
     Ok(())
 }
 
+/// Writes `text` beside `target`, then swaps it in, so a crash mid-write never leaves the file half written.
+pub(crate) fn swap_file(target: &Path, text: &str) -> std::io::Result<()> {
+    let draft = target.with_extension("saving");
+    std::fs::write(&draft, text)?;
+    std::fs::rename(&draft, target)
+}
+
 /// Writes `text` over the kept text file at `path`; its content hash follows and it is indexed again.
 pub async fn save_file_text(store: &Store, path: String, text: String) -> Result<()> {
     let key = path.clone();
     store.read_blocking(move |conn| assets::file_id(conn, &key)).await?;
     let target = store.paths().app_data.join(&path);
     let hash = tokio::task::spawn_blocking(move || {
-        // Written beside it, then swapped in, so a crash mid-write never leaves the file half written.
-        let draft = target.with_extension("saving");
-        std::fs::write(&draft, text)?;
-        std::fs::rename(&draft, &target)?;
+        swap_file(&target, &text)?;
         crate::models::storage::hash_file_sha256(&target)
     })
     .await

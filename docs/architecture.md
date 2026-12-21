@@ -46,7 +46,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `sessions` | Chats, and the sidebar list of meetings and chats. |
 | `meetings` | Meetings, transcripts, summaries, notes, categories, to-dos, reminders, pipeline steps, call links, reminder timing, call detection. |
 | `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. `knowledge::overview` reads the Agenda's lists in one pass: late and due-today to-dos that are the user's, meetings whose steps failed, others' open to-dos grouped by person, the week's most discussed. `api`'s `get_overview` takes today and the week on this Mac's clock (`read_local_days`), keeps the calendar's meetings (`is_meeting`, as reminders do), and splits them into Next Up (with its people's briefs), Later Today and This Week; the app only lays them out. |
-| `library` | Kept files (`assets/`), and the `DocumentReader` trait for PDF text. |
+| `library` | Kept files (`assets/`), and the `DocumentReader` trait for PDF text. `library::artifacts` is the one place an artifact (a web page a chat made) is written: its file is the page, a change keeps the page it replaces in `artifact_versions` and then swaps the new one in, and `artifacts::runtime` is the one list of bundled libraries a page may load. |
 | `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. At launch it indexes what changed since, failed, or waits for the model. |
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
 | `recording` | Microphone and system audio (Core Audio tap, ScreenCaptureKit fallback), tracks, mixdown, recovery, pause and echo, the wake lock, permission reads (ADR 0003). |
@@ -60,7 +60,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 |---|---|
 | `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, ollama, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media_client` (the one provider switch for media: Rig's `DynModel` per operation), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
 | `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
-| `tools` | roci_knowledge (find and read), roci_todo, roci_memory, roci_chart, roci_image, roci_audio, roci_settings, apple_notes, apple_calendar, tool_search, named by one rule (ADR 0033); each calls core directly. Writes go through the `Approval` trait. |
+| `tools` | roci_knowledge (find and read), roci_todo, roci_memory, roci_chart, roci_artifact, roci_image, roci_audio, roci_settings, apple_notes, apple_calendar, tool_search, named by one rule (ADR 0033); each calls core directly. Writes go through the `Approval` trait. |
 | `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |
 | `structured` | Schema-checked output with one shorter retry; the meeting analysis. |
 | `prompts` | Every prompt text the model reads, one file per prompt. The app's name comes from the identity values. |
@@ -152,7 +152,7 @@ Mac app before it reaches `transcription` (core decodes WAV only).
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v29; databases from v10 on are
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v30; databases from v10 on are
 upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors

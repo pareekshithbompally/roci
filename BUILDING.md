@@ -45,6 +45,20 @@ server.
 - `scripts/security-scan.sh` runs gitleaks and Semgrep (`brew install gitleaks semgrep`). The pre-commit hook calls it; turn
   the hook on once with `git config core.hooksPath .githooks`.
 
+## The artifact runtime files
+
+`crates/core/src/library/artifacts/runtime/` holds the three libraries an artifact's page can load, built into the
+backend with `include_bytes!`. They are pinned; `runtime.rs` beside them lists each with the version it tells the model.
+
+| File | From the npm package | File in the package |
+|---|---|---|
+| `react.js` | `react` 18.3.1 | `umd/react.production.min.js` |
+| `react-dom.js` | `react-dom` 18.3.1 | `umd/react-dom.production.min.js` |
+| `babel.js` | `@babel/standalone` 7.29.21 | `babel.min.js` |
+
+To update one: download the package's tarball from the npm registry, check it against the registry's `dist.integrity`
+hash, copy the file over the old one, and change its version in `runtime.rs`, here, and in ADR 0034.
+
 ## The Mac app
 
 ```sh

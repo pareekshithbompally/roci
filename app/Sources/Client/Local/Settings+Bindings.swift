@@ -111,6 +111,7 @@ extension ChatTool {
         case .imageGeneration: .imageGeneration
         case .audioGeneration: .audioGeneration
         case .resultViews: .resultViews
+        case .artifacts: .artifacts
         case .webSearch: .webSearch
         case .appleNotes: .appleNotes
         case .appleCalendar: .appleCalendar
@@ -137,6 +138,7 @@ extension DefaultModels {
         chatTools.imageGeneration = value.chatTools.imageGeneration
         chatTools.audioGeneration = value.chatTools.audioGeneration
         chatTools.resultViews = value.chatTools.resultViews
+        chatTools.artifacts = value.chatTools.artifacts
         chatTools.webSearch = value.chatTools.webSearch
         chatTools.appleNotes = value.chatTools.appleNotes
         chatTools.appleCalendar = value.chatTools.appleCalendar

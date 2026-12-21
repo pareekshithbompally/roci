@@ -9,6 +9,7 @@ extension ChatToolsMenu {
             case .imageGeneration: \.imageGeneration
             case .audioGeneration: \.audioGeneration
             case .resultViews: \.resultViews
+            case .artifacts: \.artifacts
             case .webSearch: \.webSearch
             case .appleNotes: \.appleNotes
             case .appleCalendar: \.appleCalendar

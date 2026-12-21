@@ -134,7 +134,7 @@ pub(crate) async fn save_media_asset(
         meta: media.meta,
         kept: false,
     };
-    let path = roci_core::library::save_file(store, file).await?;
+    let (_, path) = roci_core::library::save_file(store, file).await?;
     Ok(ToolMedia {
         kind: media.kind,
         path,

@@ -21,6 +21,8 @@ pub const IMAGE_KIND: &str = "image";
 pub const AUDIO_KIND: &str = "audio";
 /// A reply read aloud and saved (the old app's Save in Read Aloud).
 pub const SPEECH_KIND: &str = "speech";
+/// A web page a tool made, with its earlier pages in `artifact_versions`.
+pub const ARTIFACT_KIND: &str = "artifact";
 /// A `file` row the index reads: PDF, text, JSON, Word, RTF, ODT or an image (OCR); `is_plain_text` splits them.
 pub(crate) const DOCUMENT: &str = "(json_extract(meta, '$.mediaType') IN ('application/pdf', 'application/json',
     'application/rtf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

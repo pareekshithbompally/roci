@@ -50,7 +50,7 @@ public struct ToolResultMeta: Sendable, Hashable {
 
     /// What kind of file a tool made.
     public enum MediaKind: Sendable, Hashable {
-        case image, audio
+        case image, audio, artifact
     }
 
     /// A file a tool made, kept in the app's files (its app path is its asset's key).

@@ -27,6 +27,7 @@ use roci_ai::providers::{
 use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::apple_calendar::AppleCalendarTool;
 use roci_ai::tools::apple_notes::AppleNotesTool;
+use roci_ai::tools::artifact::ArtifactTool;
 use roci_ai::tools::audio::{AUDIO_TOOL, AudioGenerator, AudioTool, RenderedSpeech};
 use roci_ai::tools::chart::ChartTool;
 use roci_ai::tools::image::{DrawnImage, ImageGenerator, ImageTool};
@@ -1098,6 +1099,10 @@ impl Backend {
         if choices.views {
             tools.register_tool(Arc::new(ChartTool))?;
             toolset.views = true;
+        }
+        if choices.artifacts {
+            tools.register_tool(Arc::new(ArtifactTool::new(data.clone())))?;
+            toolset.artifacts = true;
         }
         if choices.apple_notes
             && let Some(tool) = self.notes_tool()

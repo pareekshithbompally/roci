@@ -112,6 +112,8 @@ impl McpAgentTool {
                 };
                 save_image_media(&self.store, &returned.bytes, &facts, alt).await
             }
+            // A server returns images and audio only: an artifact is the app's own.
+            MediaKind::Artifact => return None,
             MediaKind::Audio => match serde_json::to_string(&AudioFacts::default()) {
                 Ok(meta) => {
                     let media = NewMedia {

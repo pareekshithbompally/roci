@@ -1101,6 +1101,11 @@ public final class MockClient: BackendClient {
         URL(filePath: "/tmp/mock/\(path)")
     }
 
+    public func findArtifact(path: String) async throws -> Artifact? {
+        try enter()
+        return Artifact(id: path, path: path, title: "How a pendulum swings")
+    }
+
     public func deleteAsset(id: String) async throws {
         try enter()
         let gone = store.withLock { state in

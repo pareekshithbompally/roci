@@ -13,7 +13,7 @@ const SCHEMA_V18: &str = include_str!("fixtures/schema_v18.sql");
 /// GraphQLite's tables, by how their names start.
 const GRAPH_TABLES: [&str; 5] = ["nodes", "edges", "node_", "edge_", "property_keys"];
 /// What the upgrades since v18 change.
-const UPGRADED_OBJECTS: [&str; 18] = [
+const UPGRADED_OBJECTS: [&str; 20] = [
     "chunks_ai",
     "chunks_ad",
     "chunks_au",
@@ -32,6 +32,8 @@ const UPGRADED_OBJECTS: [&str; 18] = [
     "merged_entities",
     "sqlite_autoindex_merged_entities_1",
     "idx_entity_names_entity",
+    "artifact_versions",
+    "sqlite_autoindex_artifact_versions_1",
 ];
 /// The vector table, its shadow tables and their indexes, remade when search's model changes.
 const VECTORS: &str = "vec_chunks";

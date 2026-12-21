@@ -325,6 +325,54 @@ impl Backend {
         Ok(self.inner.delete_asset(id).await?)
     }
 
+    /// An artifact with its page and the earlier pages it keeps.
+    pub async fn get_artifact(&self, id: String) -> Result<ArtifactPage, ApiError> {
+        Ok(self.inner.get_artifact(id).await?.into())
+    }
+
+    /// The artifact a reply shows by its app path; none when it was deleted.
+    pub async fn find_artifact(&self, path: String) -> Result<Option<Artifact>, ApiError> {
+        Ok(self.inner.find_artifact(path).await?.map(Into::into))
+    }
+
+    /// A chat's artifacts, oldest first.
+    pub async fn list_chat_artifacts(&self, chat_id: String) -> Result<Vec<Artifact>, ApiError> {
+        Ok(convert_all(self.inner.list_chat_artifacts(chat_id).await?))
+    }
+
+    /// Every tag an artifact carries.
+    pub async fn list_artifact_tags(&self) -> Result<Vec<String>, ApiError> {
+        Ok(self.inner.list_artifact_tags().await?)
+    }
+
+    /// Saves the user's edit of a page, based on the version they edited.
+    pub async fn save_artifact(&self, id: String, based_on: u32, content: String) -> Result<Artifact, ApiError> {
+        Ok(self.inner.save_artifact(id, based_on, content).await?.into())
+    }
+
+    /// Makes an earlier page the current one; the page it replaces is kept.
+    pub async fn restore_artifact(&self, id: String, based_on: u32, version: u32) -> Result<Artifact, ApiError> {
+        Ok(self.inner.restore_artifact(id, based_on, version).await?.into())
+    }
+
+    pub async fn set_artifact_title(&self, id: String, title: String) -> Result<(), ApiError> {
+        Ok(self.inner.set_artifact_title(id, title).await?)
+    }
+
+    pub async fn set_artifact_tags(&self, id: String, tags: Vec<String>) -> Result<(), ApiError> {
+        Ok(self.inner.set_artifact_tags(id, tags).await?)
+    }
+
+    /// The page as one standalone file's text, its libraries written into it.
+    pub async fn export_artifact(&self, id: String) -> Result<String, ApiError> {
+        Ok(self.inner.export_artifact(id).await?)
+    }
+
+    /// A bundled library a page loads, by its name.
+    pub fn get_artifact_runtime_file(&self, name: String) -> Option<Vec<u8>> {
+        self.inner.get_artifact_runtime_file(name)
+    }
+
     /// A document's text, page by page.
     pub async fn get_document_pages(&self, path: String) -> Result<DocumentPages, ApiError> {
         Ok(self.inner.get_document_pages(path).await?.into())

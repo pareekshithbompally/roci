@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use roci_core::library::artifacts::runtime::find_runtime_file;
+use roci_core::library::artifacts::{self, Artifact, ArtifactChange, ArtifactPage};
 use roci_core::library::assets::{self, FILE_KIND, NewAsset, make_asset_path};
 use roci_core::library::gallery::{self, GalleryItem, GalleryKind};
 use roci_core::library::{self, AssetId};
@@ -252,6 +254,55 @@ impl Backend {
     /// Saves `text` as the kept text file at `path` (edited in Knowledge); it is indexed again.
     pub async fn save_knowledge_text(&self, path: String, text: String) -> ApiResult<()> {
         Ok(library::save_file_text(self.store(), path, text).await?)
+    }
+
+    /// An artifact with its page and the earlier pages it keeps.
+    pub async fn get_artifact(&self, id: String) -> ApiResult<ArtifactPage> {
+        Ok(artifacts::read_artifact(self.store(), id.into()).await?)
+    }
+
+    /// The artifact a reply shows by its app path; none when it was deleted.
+    pub async fn find_artifact(&self, path: String) -> ApiResult<Option<Artifact>> {
+        Ok(artifacts::find_artifact(self.store(), path).await?)
+    }
+
+    /// A chat's artifacts, oldest first.
+    pub async fn list_chat_artifacts(&self, chat_id: String) -> ApiResult<Vec<Artifact>> {
+        Ok(artifacts::list_chat_artifacts(self.store(), chat_id.into()).await?)
+    }
+
+    /// Every tag an artifact carries.
+    pub async fn list_artifact_tags(&self) -> ApiResult<Vec<String>> {
+        Ok(artifacts::list_artifact_tags(self.store()).await?)
+    }
+
+    /// Saves the user's edit of a page, based on the version they edited; refused when it changed since.
+    pub async fn save_artifact(&self, id: String, based_on: u32, content: String) -> ApiResult<Artifact> {
+        let change = ArtifactChange::Content(content);
+        Ok(artifacts::change_artifact(self.store(), id.into(), based_on, change, None).await?)
+    }
+
+    /// Makes an earlier page the current one; the page it replaces is kept.
+    pub async fn restore_artifact(&self, id: String, based_on: u32, version: u32) -> ApiResult<Artifact> {
+        Ok(artifacts::restore_artifact(self.store(), id.into(), based_on, version).await?)
+    }
+
+    pub async fn set_artifact_title(&self, id: String, title: String) -> ApiResult<()> {
+        Ok(artifacts::set_artifact_title(self.store(), id.into(), &title).await?)
+    }
+
+    pub async fn set_artifact_tags(&self, id: String, tags: Vec<String>) -> ApiResult<()> {
+        Ok(artifacts::set_artifact_tags(self.store(), id.into(), tags).await?)
+    }
+
+    /// The page as one standalone file's text, its libraries written into it.
+    pub async fn export_artifact(&self, id: String) -> ApiResult<String> {
+        Ok(artifacts::export_artifact(self.store(), id.into()).await?)
+    }
+
+    /// A bundled library a page loads, by its name; none for any other name.
+    pub fn get_artifact_runtime_file(&self, name: String) -> Option<Vec<u8>> {
+        find_runtime_file(&name).map(|file| file.bytes.to_vec())
     }
 
     /// An app path (`assets/…`, as the backend gave it) as the file on disk, for a viewer that opens it.

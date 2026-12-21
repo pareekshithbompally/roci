@@ -16,6 +16,10 @@ struct ReplyView: View {
     let showToolActivity: Bool
     /// An app path (a file a tool made) as the file on disk.
     let fileURL: (String) -> URL
+    /// The artifact at an app path, once read.
+    let artifact: (String) -> Artifact?
+    /// Reads the artifact at an app path.
+    let loadArtifact: (String) async -> Void
     /// A work section's open state, by its key in the reply.
     let isOpen: (String) -> Binding<Bool>
     /// What became of a proposal answered here, by its call's id.
@@ -60,7 +64,11 @@ struct ReplyView: View {
                             onAnswer: { onAnswer(callId, $0, $1) }, onUndo: { onUndo(callId) })
                     }
                 case .media(let files, _):
-                    ForEach(files, id: \.path) { ReplyMedia(media: $0, url: fileURL($0.path)) }
+                    ForEach(files, id: \.path) { file in
+                        ReplyMedia(
+                            media: file, url: fileURL(file.path), artifact: artifact(file.path),
+                            loadArtifact: { await loadArtifact(file.path) })
+                    }
                 }
             }
             // A part arriving eases in and the rest make room, rather than jumping.
