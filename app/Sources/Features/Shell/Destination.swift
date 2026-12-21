@@ -16,6 +16,8 @@ public enum Destination: Hashable, Sendable {
     case library
     /// An image, by its app path (its asset's key): pushed over where it was opened (the Gallery, a chat).
     case image(path: String)
+    /// An artifact, by its app path: pushed over where it was opened (the Gallery, a chat).
+    case artifact(path: String)
     case dictations
 
     /// What the page shows, wherever in it: a document's page number is left out.
@@ -23,10 +25,10 @@ public enum Destination: Hashable, Sendable {
         if case .document(let path, _) = self { .document(path: path, page: nil) } else { self }
     }
 
-    /// A page pushed over the screen it was opened from (Back returns there): a document, an image, a person.
+    /// A page pushed over the screen it was opened from (Back returns there): a document, an image, an artifact, a person.
     public var isPushed: Bool {
         switch self {
-        case .document, .image, .entity: true
+        case .document, .image, .artifact, .entity: true
         default: false
         }
     }
@@ -40,7 +42,7 @@ public enum Destination: Hashable, Sendable {
     public var section: Destination {
         switch self {
         case .document: .knowledge
-        case .image: .library
+        case .image, .artifact: .library
         case .entity: .agenda(.people)
         default: self
         }

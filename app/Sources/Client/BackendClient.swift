@@ -139,11 +139,11 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Library
 
-    /// One page of a Gallery folder, newest first, `limit` after `before`.
-    func listGallery(kind: GalleryKind, before: ItemCursor?, limit: Int) async throws -> [GalleryItem]
-    /// How many items a Gallery folder holds.
-    func countGallery(kind: GalleryKind) async throws -> Int
-    /// The Gallery item at app path `path` (an image a chat shows), however old; nil when it isn't one.
+    /// One page of a Gallery folder, newest first, `limit` after `before`; only `tag`'s when given.
+    func listGallery(kind: GalleryKind, tag: String?, before: ItemCursor?, limit: Int) async throws -> [GalleryItem]
+    /// How many items a Gallery folder holds; only `tag`'s when given.
+    func countGallery(kind: GalleryKind, tag: String?) async throws -> Int
+    /// The Gallery item at app path `path` (a file a chat shows), however old; nil when it isn't one.
     func getGalleryItem(path: String) async throws -> GalleryItem?
     /// One page of the files kept in Knowledge that `show` picks, with their index state, newest first after `before`.
     func listKnowledge(show: KnowledgeShow, before: ItemCursor?, limit: Int) async throws -> [KnowledgeFile]
@@ -160,6 +160,22 @@ public protocol BackendClient: AnyObject, Sendable {
     func deleteAsset(id: String) async throws
     /// The artifact a reply shows by its app path; nil when it was deleted.
     func findArtifact(path: String) async throws -> Artifact?
+    /// An artifact with its page and the earlier pages it keeps.
+    func getArtifact(id: String) async throws -> ArtifactDetail
+    /// A chat's artifacts, oldest first.
+    func listChatArtifacts(chatId: String) async throws -> [Artifact]
+    /// Every tag an artifact carries.
+    func listArtifactTags() async throws -> [String]
+    /// Saves an edit of the page read at version `basedOn`; refused (`artifactChanged`) when it has changed since.
+    func saveArtifact(id: String, basedOn: Int, content: String) async throws -> Artifact
+    /// Makes an earlier page the current one; the page it replaces is kept.
+    func restoreArtifact(id: String, basedOn: Int, version: Int) async throws -> Artifact
+    func setArtifactTitle(id: String, title: String) async throws
+    func setArtifactTags(id: String, tags: [String]) async throws
+    /// The page as one file's text that runs on its own.
+    func exportArtifact(id: String) async throws -> String
+    /// A bundled file an artifact's page loads, by its name.
+    nonisolated func artifactRuntimeFile(name: String) -> Data?
     func getDocumentPages(path: String) async throws -> DocumentPages
     /// Adds a file from disk to Knowledge (copied in, kept, indexed), its pages searched as pictures too when asked.
     func addToKnowledge(source: URL, mediaType: String, pictures: Bool) async throws -> String

@@ -143,6 +143,8 @@ public struct MeetingView: View {
             } else if let action = Action(rawValue: id) {
                 perform(action)
             }
+        // A page has no switcher: that is a pane's title.
+        case .switcher: break
         }
     }
 

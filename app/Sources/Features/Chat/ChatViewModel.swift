@@ -10,8 +10,8 @@ public final class ChatViewModel {
     public private(set) var sessionId: String?
     public private(set) var title = ""
     public private(set) var turns: [ChatTurn] = []
-    /// The artifacts this chat's replies show, by app path, as they are now.
-    public private(set) var artifacts: [String: Artifact] = [:]
+    /// The artifacts this chat's replies show: their cards, the pane and the page read from it.
+    public let artifacts: ArtifactViewModel
     public private(set) var isLoading = false
     /// A page of older messages is being read, above the ones shown.
     public private(set) var isLoadingOlder = false
@@ -138,6 +138,7 @@ public final class ChatViewModel {
     ) {
         self.client = client
         composer = ComposerViewModel(client: client)
+        artifacts = ArtifactViewModel(client: client)
         self.sessionId = sessionId
         self.context = context
         placeholder = context?.placeholder ?? Self.hints.randomElement() ?? ""
@@ -368,9 +369,9 @@ public final class ChatViewModel {
         client.fileURL(path: path)
     }
 
-    /// Reads the artifact a reply shows at `path`: its card asks as it appears, and it is read again when artifacts change.
+    /// Takes the artifact a reply's card shows at `path`, as the card appears; one a reply under way made is shown.
     public func loadArtifact(path: String) async {
-        artifacts[path] = try? await client.findArtifact(path: path)
+        await artifacts.add(path: path, isNew: isStreaming)
     }
 
     /// A screenshot to attach, or why it couldn't be taken.
@@ -723,6 +724,7 @@ public final class ChatViewModel {
             await follow(loaded.flatMap(\.files))
             if older.isEmpty { olderCursor = page.olderCursor }
             olderFailed = false
+            await artifacts.open(chatId: id)
         } catch let error as ClientError {
             if turns.isEmpty { failure = error }
         } catch {}
@@ -997,6 +999,7 @@ public final class ChatViewModel {
     }
 
     private func receive(_ event: AppEvent) {
+        artifacts.receive(event)
         switch event {
         case .chatSaved(let id) where id == sessionId && !isStreaming:
             Task { await load(id) }
@@ -1012,9 +1015,6 @@ public final class ChatViewModel {
             fileProgress.finish(path)
         case .sourceProgressed(ownerKind: "file", let id, let done, let total):
             if let path = followedFiles[id] { fileProgress.update(path, done: done, total: total) }
-        case .assetsChanged(kind: "artifact"):
-            let shown = Array(artifacts.keys)
-            Task { for path in shown { await loadArtifact(path: path) } }
         case .lagged:
             if let sessionId, !isStreaming { Task { await load(sessionId) } }
         default:

@@ -25,3 +25,32 @@ public struct Artifact: Sendable, Hashable, Identifiable {
         self.createdAt = createdAt
     }
 }
+
+/// An earlier page an artifact keeps.
+public struct ArtifactVersion: Sendable, Hashable, Identifiable {
+    public var version: Int
+    public var createdAt: Date
+    public var id: Int { version }
+
+    public init(version: Int, createdAt: Date) {
+        self.version = version
+        self.createdAt = createdAt
+    }
+}
+
+/// An artifact with its page and its earlier pages, newest first.
+public struct ArtifactDetail: Sendable, Hashable {
+    public var artifact: Artifact
+    /// The page as written: a body, or a whole page.
+    public var content: String
+    /// The page as it runs: `content` in the app's frame when it is a body.
+    public var shown: String
+    public var versions: [ArtifactVersion]
+
+    public init(artifact: Artifact, content: String, shown: String, versions: [ArtifactVersion] = []) {
+        self.artifact = artifact
+        self.content = content
+        self.shown = shown
+        self.versions = versions
+    }
+}

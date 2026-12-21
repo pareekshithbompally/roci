@@ -102,7 +102,7 @@ tools (one file each), mcp, structured, prompts
 - Suffixes: *View, *ViewModel (@Observable @MainActor), *Client. Domain types
   have no suffix (Meeting, Memory). Banned: Manager, Helper, Utils, Handler, Impl.
 - Feature folder: <Feature>View.swift, <Feature>ViewModel.swift, Components/.
-- No web views. No third-party UI frameworks.
+- No web views, but for the kit's one `SandboxedWebView`, which shows an artifact's page and nothing else (ADR 0035). No third-party UI frameworks.
 
 ## Comments
 - One line. A doc comment says what a thing is or why it exists, in a single line (Rust `///` and `//`, Swift `///` and `//`).

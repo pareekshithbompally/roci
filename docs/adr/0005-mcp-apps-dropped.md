@@ -12,3 +12,6 @@ MCP Apps may come back later through a sandboxed web view limited to MCP App pan
 
 ## Consequences
 Until then, servers that rely on a screen show their text result instead.
+
+## Note, 2026-12-21
+ADR 0035 allows one sandboxed web view, for an artifact's page only. MCP Apps stay deferred.

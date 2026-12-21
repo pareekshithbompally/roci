@@ -33,6 +33,8 @@ public final class ShellViewModel {
     private var turning: Task<Void, Never>?
     /// The window's side pane: what it holds and what the page on screen offers.
     public let sidePane = SidePane()
+    /// The artifact open as a full page.
+    public let artifactPage: ArtifactViewModel
     /// The ⌘K palette, while it is open.
     public private(set) var search: SearchViewModel?
     /// Recents: meetings and chats, newest first, a page at a time.
@@ -107,6 +109,7 @@ public final class ShellViewModel {
         people = PeopleViewModel(client: client)
         knowledge = KnowledgeViewModel(client: client)
         gallery = GalleryViewModel(client: client)
+        artifactPage = ArtifactViewModel(client: client)
         upcoming = CalendarViewModel(client: client, system: system)
         todos = TodosViewModel(client: client)
         overview = OverviewViewModel(client: client)
@@ -386,7 +389,7 @@ public final class ShellViewModel {
         case .knowledge: knowledge.phase.stage != .loading
         case .library: gallery.phase.stage != .loading
         case .dictations: dictations.phase.stage != .loading
-        case .newChat, .agenda, .document, .image: true
+        case .newChat, .agenda, .document, .image, .artifact: true
         }
     }
 
@@ -399,7 +402,7 @@ public final class ShellViewModel {
         case .knowledge: await knowledge.load()
         case .library: await gallery.load()
         case .dictations: await dictations.load()
-        case .newChat, .agenda, .document, .image: break
+        case .newChat, .agenda, .document, .image, .artifact: break
         }
     }
 

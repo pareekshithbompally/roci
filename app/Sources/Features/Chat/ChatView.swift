@@ -56,12 +56,14 @@ public struct ChatView: View {
     }
 
     @Environment(\.pageLoadDelay) private var loadDelay
+    /// The chat's own width, as measured: a narrow one has no room for a pane beside it.
+    @State private var widthClass = WidthClass.regular
     /// The centred start; a chat about something (`ChatContext`) starts at the bottom, where every chat goes next.
     private var isLanding: Bool { model.context == nil && model.turns.isEmpty && !model.isLoading }
 
     public var body: some View {
-        page.measuresWidthClass()
-            .modifier(ChatSurface(actions: actions))
+        page.measuresWidthClass($widthClass)
+            .modifier(ChatSurface(actions: actions, artifacts: model.artifacts, widthClass: widthClass))
             .sheet(item: $model.pendingAttach) { pending in
                 AddFilesSheet(pending, onCancel: { model.pendingAttach = nil }) { keep, pictures in
                     model.confirmAttach(keep: keep, pictures: pictures)
@@ -326,13 +328,30 @@ extension ChatViewModel {
     ChatView(model: ChatViewModel(client: MockClient.demo(), context: .file(file)), appName: "App").dotGround()
 }
 
-/// A chat page's chrome: its ⋯ menu; a chat in the side pane (no `actions`) has none.
+/// A chat page's chrome: its ⋯ menu, and its artifacts in the side pane; a chat in the side pane (no `actions`) has none.
 private struct ChatSurface: ViewModifier {
     let actions: SessionActions?
+    let artifacts: ArtifactViewModel
+    let widthClass: WidthClass
+    /// The arrivals already answered, so one answered is not answered again when the chat comes back on screen.
+    @State private var answered: Int
+    @Environment(\.sidePane) private var sidePane
+
+    init(actions: SessionActions?, artifacts: ArtifactViewModel, widthClass: WidthClass) {
+        self.actions = actions
+        self.artifacts = artifacts
+        self.widthClass = widthClass
+        _answered = State(initialValue: artifacts.arrivals)
+    }
+
+    /// A reply just made an artifact and the page has offered its pane, in whichever order the two happened.
+    private var hasArrival: Bool {
+        artifacts.arrivals != answered && sidePane?.offered.contains(.artifacts) == true
+    }
 
     func body(content: Content) -> some View {
         if let actions {
-            content.pageSurface(PageSurface()) { _ in
+            content.pageSurface(PageSurface(pane: artifacts.list.isEmpty ? [] : [.artifacts])) { _ in
             } accessory: {
                 Menu {
                     actions
@@ -340,6 +359,12 @@ private struct ChatSurface: ViewModifier {
                     Label(SharedCopy.chatActions, systemImage: "ellipsis")
                 }
                 .help(SharedCopy.chatActions)
+            }
+            // An artifact a reply just made opens the pane on it, where there is room.
+            .onChange(of: hasArrival) {
+                guard hasArrival else { return }
+                answered = artifacts.arrivals
+                if widthClass == .regular { sidePane?.show(.artifacts) }
             }
         } else {
             content

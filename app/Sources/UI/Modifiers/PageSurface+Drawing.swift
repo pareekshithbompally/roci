@@ -50,16 +50,7 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
 
     @ToolbarContentBuilder private func toolbar(isPaneShowing: Bool) -> some ToolbarContent {
         if let tabs = surface.tabs {
-            ToolbarItem(placement: .principal) {
-                Picker(selection: Binding(get: { tabs.selected }, set: { perform(.tab($0)) })) {
-                    ForEach(tabs.tabs) { Text($0.title).tag($0.id) }
-                } label: {
-                    EmptyView()
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
+            ToolbarItem(placement: .principal) { SurfaceTabsPicker(tabs: tabs, perform: perform) }
         }
         // The page's own actions in one group, one glass capsule; a document's Find ends it.
         if !surface.actions.isEmpty || findPrompt != nil || accessory != nil {
@@ -149,8 +140,25 @@ private struct SearchFieldLayer: ViewModifier {
     }
 }
 
-/// One of a page's actions, drawn by its kind: a button, a toggle shown on or off, or a menu of sections.
-private struct SurfaceActionView: View {
+/// A page's or a pane's tabs: the system's segmented choice.
+struct SurfaceTabsPicker: View {
+    let tabs: SurfaceTabs
+    let perform: (SurfaceEvent) -> Void
+
+    var body: some View {
+        Picker(selection: Binding(get: { tabs.selected }, set: { perform(.tab($0)) })) {
+            ForEach(tabs.tabs) { Text($0.title).tag($0.id) }
+        } label: {
+            EmptyView()
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+}
+
+/// One of a page's or a pane's actions, drawn by its kind: a button, a toggle shown on or off, or a menu of sections.
+struct SurfaceActionView: View {
     let action: SurfaceAction
     let perform: (SurfaceEvent) -> Void
     /// An item of a menu: a toggle is its checkmark there, a toolbar toggle elsewhere.

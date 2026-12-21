@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 /// Text to save through the system's save panel (`fileExporter`), as the type it is written in.
 public struct TextFile: FileDocument {
     public static let readableContentTypes: [UTType] = [.plainText]
-    /// Plain text covers Markdown (it conforms); JSON is its own type.
-    public static let writableContentTypes: [UTType] = [.plainText, .json]
+    /// Plain text covers Markdown (it conforms); JSON and HTML are their own types.
+    public static let writableContentTypes: [UTType] = [.plainText, .json, .html]
     public let text: String
     public let contentType: UTType
 

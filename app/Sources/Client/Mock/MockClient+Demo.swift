@@ -39,6 +39,19 @@ extension MockClient {
                 id: "m2", role: "model", text: "The docs are still open; the beta ships Friday.",
                 provider: "mock", model: "mock", createdAt: now.addingTimeInterval(-3 * hour)),
         ]
+        state.addDemoArtifacts(chatId: "chat-launch", now: now)
+        for (index, ask) in ["Show me how a pendulum swings", "And how compound interest grows?"].enumerated() {
+            let id = index == 0 ? "artifact-0" : "artifact-2"
+            let said = index == 0 ? "Drag the length and watch the swing slow." : "Move the sliders to see it bend."
+            let parts = [state.demoArtifactCall(id), ChatPart.text(said)].compactMap(\.self)
+            let asked = now.addingTimeInterval(-2 * hour)
+            state.chatMessages["chat-launch"]? += [
+                ChatMessage(id: "a\(index)u", role: "user", text: ask, createdAt: asked),
+                ChatMessage(
+                    id: "a\(index)m", role: "model", text: said, parts: parts, provider: "mock", model: "mock",
+                    createdAt: asked),
+            ]
+        }
         state.chats["chat-formulas"] = Chat(
             id: "chat-formulas", title: "Navier–Stokes", lastMessageAt: now.addingTimeInterval(-30 * hour))
         state.chatMessages["chat-formulas"] = [

@@ -4,7 +4,7 @@ import QuickLook
 import SwiftUI
 import UI
 
-/// The Gallery: images as tiles, recordings as rows, under their days; Images | Audio switches.
+/// The Gallery: images as tiles, recordings and artifacts as rows, under their days; its tabs switch between them.
 public struct GalleryView: View {
     @Bindable var model: GalleryViewModel
     @Environment(\.openDestination) private var openDestination
@@ -21,10 +21,10 @@ public struct GalleryView: View {
                     subtitle: GalleryCopy.count(model.total, kind: model.kind),
                     tabs: SurfaceTabs(
                         GalleryKind.allCases.map { .init($0.surfaceID, title: GalleryCopy.kind($0)) },
-                        selected: model.kind.surfaceID))
-            ) { event in
-                if case .tab(let id) = event, let kind = GalleryKind(surfaceID: id) { model.kind = kind }
-            }
+                        selected: model.kind.surfaceID),
+                    actions: model.kind == .artifact && !model.tags.isEmpty ? [.filters([tagFilter])] : []),
+                perform: perform
+            )
             .task { await model.load() }
             .quickLookPreview($quickLook)
             .deleteConfirmation($model.deleting, title: GalleryCopy.deleteQuestion, message: GalleryCopy.deleteMessage)
@@ -37,6 +37,29 @@ public struct GalleryView: View {
         switch model.kind {
         case .image: images
         case .audio: recordings
+        case .artifact: artifacts
+        }
+    }
+
+    /// The Artifacts folder's filter: every tag, or all.
+    private var tagFilter: SurfaceFilter {
+        SurfaceFilter(
+            "tag", title: GalleryCopy.tagFilter,
+            options: [.init(Self.allTags, title: GalleryCopy.allTags)] + model.tags.map { .init($0, title: $0) },
+            selected: model.tag ?? Self.allTags)
+    }
+
+    /// The filter's option for every tag; no tag is empty, so it is never one of them.
+    private static let allTags = ""
+
+    private func perform(_ event: SurfaceEvent) {
+        switch event {
+        case .tab(let id):
+            if let kind = GalleryKind(surfaceID: id) { model.kind = kind }
+        case .action(let id):
+            if let picked = tagFilter.option(picked: id) { model.tag = picked == Self.allTags ? nil : picked }
+        default:
+            break
         }
     }
 
@@ -101,6 +124,74 @@ public struct GalleryView: View {
 
     private func open(_ item: GalleryItem) {
         openDestination(.image(path: item.path))
+    }
+
+    // MARK: Artifacts
+
+    /// Title, then tags, the chat it came from, and when it was made.
+    private static let columns = ListColumns(
+        name: GalleryCopy.titleColumn, hasGlyph: true,
+        columns: [
+            .init(GalleryCopy.tagsColumn, width: Layout.listColumnBadge),
+            .init(GalleryCopy.chatColumn, width: Layout.listColumnBadge),
+            .init(GalleryCopy.made, width: Layout.listColumnRegular),
+        ])
+
+    private var artifacts: some View {
+        ListPage(
+            columns: Self.columns, phase: model.phase, empty: empty,
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging,
+            place: model.place
+        ) {
+            ForEach(model.days) { day in
+                PageGroup(day.title) {
+                    ForEach(day.items) { artifactRow($0) }
+                }
+            }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) {
+            model.move(-1); return .handled
+        }
+        .onKeyPress(.downArrow) {
+            model.move(1); return .handled
+        }
+        .onKeyPress(.return) {
+            guard let selected = model.selected else { return .ignored }
+            openDestination(.artifact(path: selected.path))
+            return .handled
+        }
+        .onKeyPress(.delete) {
+            guard let selected = model.selected else { return .ignored }
+            model.deleting = selected
+            return .handled
+        }
+    }
+
+    /// An artifact: a click opens its page; its menu opens its chat, shows its file or deletes it.
+    private func artifactRow(_ item: GalleryItem) -> some View {
+        ColumnRow(
+            item.title ?? GalleryCopy.kind(.artifact), columns: Self.columns,
+            isSelected: model.selection.selectedId == item.id
+        ) {
+            Image(systemName: ArtifactCopy.symbol).foregroundStyle(Palette.secondaryText)
+        } cells: {
+            Text(item.tags.joined(separator: ", "))
+            Text(item.chatTitle ?? "")
+            Text(item.createdAt.formatted(date: .omitted, time: .shortened))
+        }
+        .onTapGesture {
+            model.select(item.id)
+            openDestination(.artifact(path: item.path))
+        }
+        .contextMenu {
+            ItemAction(GalleryCopy.open, systemImage: "arrow.up.forward") {
+                openDestination(.artifact(path: item.path))
+            }
+            GalleryActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
+        }
+        .accessibilityAddTraits(.isButton)
     }
 
     // MARK: Recordings
@@ -171,7 +262,7 @@ public struct GalleryView: View {
     }
 }
 
-/// An image's or a recording's actions, the same in its context menu, its ⋯ menu and its details.
+/// A Gallery item's actions, the same in its context menu, its ⋯ menu and its details.
 struct GalleryActions: View {
     let item: GalleryItem
     let url: URL

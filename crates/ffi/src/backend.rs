@@ -208,28 +208,29 @@ impl Backend {
 
     // ── Library ──
 
-    /// One page of a Gallery folder, newest first, `limit` after `before`.
+    /// One page of a Gallery folder, newest first, `limit` after `before`; only `tag`'s when given.
     pub async fn list_gallery(
         &self,
         kind: GalleryKind,
+        tag: Option<String>,
         before: Option<ItemCursor>,
         limit: u32,
     ) -> Result<Vec<GalleryItem>, ApiError> {
         Ok(convert_all(
             self.inner
-                .list_gallery(kind.into(), before.map(Into::into), limit)
+                .list_gallery(kind.into(), tag, before.map(Into::into), limit)
                 .await?,
         ))
     }
 
-    /// The Gallery item at app path `path` (an image a chat shows), however old; None when it isn't one.
+    /// The Gallery item at app path `path` (a file a chat shows), however old; None when it isn't one.
     pub async fn get_gallery_item(&self, path: String) -> Result<Option<GalleryItem>, ApiError> {
         Ok(self.inner.get_gallery_item(path).await?.map(Into::into))
     }
 
-    /// How many items a Gallery folder holds.
-    pub async fn count_gallery(&self, kind: GalleryKind) -> Result<i64, ApiError> {
-        Ok(self.inner.count_gallery(kind.into()).await?)
+    /// How many items a Gallery folder holds; only `tag`'s when given.
+    pub async fn count_gallery(&self, kind: GalleryKind, tag: Option<String>) -> Result<i64, ApiError> {
+        Ok(self.inner.count_gallery(kind.into(), tag).await?)
     }
 
     /// One page of the files kept in Knowledge that `show` picks, newest first, after `before`.

@@ -60,6 +60,7 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
                 localized:
                     "A server on another computer needs an https:// address, such as the one tailscale serve gives it.")
         case .notFound: String(localized: "It's no longer there.")
+        case .artifactChanged: String(localized: "This artifact changed while you were editing it.")
         case .checksumMismatch: String(localized: "The download was damaged and was deleted. Download it again.")
         case .keychain: String(localized: "Couldn't use the Keychain. Allow access when macOS asks, then try again.")
         case .newerData:
@@ -92,7 +93,7 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .checksumMismatch: return .downloadAgain
         case .keychain: return .allowKeychain
         case .contextTooLong, .toolFailed, .unavailable, .invalidAddress, .needsHttps, .notFound, .conflict,
-            .constraint, .invalidInput, .database, .newerData,
+            .artifactChanged, .constraint, .invalidInput, .database, .newerData,
             .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation:
             return .none
         }

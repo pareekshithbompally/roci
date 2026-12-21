@@ -3,7 +3,7 @@
 use futures::future::BoxFuture;
 use roci_core::Error as CoreError;
 use roci_core::library::AssetId;
-use roci_core::library::artifacts::runtime::{RUNTIME_FILES, RUNTIME_FOLDER};
+use roci_core::library::artifacts::runtime::{RUNTIME_FILES, STYLESHEET};
 use roci_core::library::artifacts::{
     ARTIFACT_MEDIA_TYPE, Artifact, ArtifactChange, ArtifactEdit, MAX_ARTIFACT_CHARS, change_artifact, create_artifact,
     get_artifact, read_artifact,
@@ -40,11 +40,12 @@ impl ArtifactTool {
     }
 }
 
-/// The bundled libraries as the description lists them: the path a page loads each from, and what it gives.
+/// The bundled files as the description lists them: the tag a page loads each with, and what it gives.
 fn list_runtime() -> String {
     RUNTIME_FILES
         .iter()
-        .map(|file| format!("`{RUNTIME_FOLDER}/{}` ({})", file.name, file.description))
+        .filter(|file| file.name != STYLESHEET.name)
+        .map(|file| format!("`{}` ({})", file.write_tag(), file.description))
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -111,7 +112,8 @@ impl AgentTool for ArtifactTool {
 
     fn description(&self) -> String {
         format!(
-            "Make a live, interactive web page the user sees and uses beside the chat: a visual explainer, simulation, diagram, small tool or prototype. Use it unasked when showing beats telling; never for plain text or a static chart. create: one whole, self-contained HTML page (its own CSS and JavaScript inline) of at most {MAX_ARTIFACT_CHARS} characters, and a short title. update: change one you made, by its id: small changes as `edits` (each `find` must be in the page exactly once), a rewrite as a whole new `content`; the page before is kept and the user can go back. read: its current source, which the user may have edited; read first when an edit doesn't match. The page has no network: load nothing from a CDN or any URL. These libraries are built in, loaded with a script tag from these paths: {}. For React, load all three and write the app in a `<script type=\"text/babel\">`. Follow the system's light and dark (`prefers-color-scheme`) and reduced motion, and fit any width. It is shown to the user as a card in your reply: never repeat its source in your answer.",
+            "Make a live, interactive web page the user sees and uses beside the chat: a visual explainer, simulation, diagram, small tool or prototype. Use it unasked when showing beats telling; never for plain text or a static chart. create: the page's body as HTML of at most {MAX_ARTIFACT_CHARS} characters (no doctype, `<head>` or `<body>` tags: the app adds them and its stylesheet), and a short title. update: change one you made, by its id: small changes as `edits` (each `find` must be in the page exactly once), a rewrite as a whole new `content`; the page before is kept and the user can go back. read: its current source, which the user may have edited; read first when an edit doesn't match. The stylesheet does the design: {}. So write plain HTML and a small `<script>`, the least that carries the idea; add CSS only for what is special to the page, and never a colour of your own. The page has no network, so nothing loads from a CDN or any URL; only these built-in scripts do, each with its tag: {}. For React, load all three and write the app in a `<script type=\"text/babel\">`. Only a page that needs its own head is written whole, starting `<!doctype html>`: it then gets no stylesheet. It is shown to the user as a card in your reply: never repeat its source in your answer.",
+            STYLESHEET.description,
             list_runtime()
         )
     }
@@ -123,7 +125,7 @@ impl AgentTool for ArtifactTool {
                 "action": { "type": "string", "enum": ACTIONS },
                 "id": { "type": "string", "minLength": 1, "description": "update / read: the artifact. Copy it exactly from the create or update that returned it." },
                 "title": { "type": "string", "minLength": 1, "description": "create: a short name, e.g. \"How a transformer attends\". update: a new name, only when it should change." },
-                "content": { "type": "string", "minLength": 1, "description": "create: the whole HTML page. update: a whole new page, instead of edits." },
+                "content": { "type": "string", "minLength": 1, "description": "create: the page's body. update: a whole new body, instead of edits." },
                 "edits": {
                     "type": "array",
                     "minItems": 1,
@@ -297,14 +299,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_description_lists_every_bundled_library_by_its_path() {
+    async fn the_description_gives_the_stylesheet_and_every_script_by_its_tag() {
         let description = ArtifactTool::new(open_test_data()).description();
-        for file in &RUNTIME_FILES {
-            assert!(
-                description.contains(&format!("`runtime/{}`", file.name)),
-                "{}",
-                file.name
-            );
+        assert!(description.contains(STYLESHEET.description));
+        for file in RUNTIME_FILES.iter().filter(|file| file.name != STYLESHEET.name) {
+            assert!(description.contains(&file.write_tag()), "{}", file.name);
         }
     }
 }

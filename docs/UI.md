@@ -52,7 +52,8 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
   grids use `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
 - **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
 - **Toolbar groups:** a toolbar's own actions are one `ToolbarItemGroup`, so they share one glass capsule with no gap
-  (the sidebar's New Chat and Record, a page's ⋯ and 🔍, the side pane's New Chat and ✕). Only the side pane's toggle is
+  (a page's ⋯ and 🔍, the side pane's tabs and actions). The sidebar has one button, New Chat, so nothing of it is
+  pushed behind the toolbar's overflow arrow when the sidebar is hidden; Record is in the composer's + menu. Only the side pane's toggle is
   set apart (`ToolbarSpacer(.fixed)`), and the system search field is always its own capsule.
 - **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
   page's actions in its ⋯ menu.

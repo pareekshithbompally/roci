@@ -1,0 +1,124 @@
+/* The app's look for an artifact's page: every plain element reads like Roci with nothing set, light and dark. */
+
+/* Colours are real colours to a script too: a canvas reads `getPropertyValue("--accent")` and paints with it. */
+@property --page { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --raised { syntax: "<color>"; inherits: true; initial-value: #fafafa; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #1d1d1f; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #5c5c5c; }
+@property --axis { syntax: "<color>"; inherits: true; initial-value: #8a8a8a; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: rgb(0 0 0 / 0.14); }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #b4532a; }
+@property --on-accent { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --c1 { syntax: "<color>"; inherits: true; initial-value: #2f74cc; }
+@property --c2 { syntax: "<color>"; inherits: true; initial-value: #c94e1e; }
+@property --c3 { syntax: "<color>"; inherits: true; initial-value: #15855e; }
+@property --c4 { syntax: "<color>"; inherits: true; initial-value: #9a6700; }
+@property --c5 { syntax: "<color>"; inherits: true; initial-value: #c23f71; }
+@property --c6 { syntax: "<color>"; inherits: true; initial-value: #6f62d6; }
+
+/* Text is at least 4.5:1 on the page and on a card; --axis, --accent and --c1 to --c6 at least 3:1. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, #161616);
+  --raised: light-dark(#fafafa, #242424);
+  --text: light-dark(#1d1d1f, #f2f2f2);
+  --muted: light-dark(#5c5c5c, #aeaeae);
+  --axis: light-dark(#8a8a8a, #7a7a7a);
+  --line: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.16));
+  --accent: light-dark(#b4532a, #e39b4a);
+  --on-accent: light-dark(#ffffff, #161616);
+  --c1: light-dark(#2f74cc, #5b9bea);
+  --c2: light-dark(#c94e1e, #ec7a4b);
+  --c3: light-dark(#15855e, #35b98a);
+  --c4: light-dark(#9a6700, #d9a21b);
+  --c5: light-dark(#c23f71, #e570a0);
+  --c6: light-dark(#6f62d6, #a59cf0);
+  --radius: 8px;
+  --gap: 12px;
+  accent-color: var(--accent);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px;
+  font: 13px/1.5 -apple-system, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--page);
+}
+
+/* Text */
+h1, h2, h3 { line-height: 1.25; margin: 1.2em 0 0.4em; }
+h1 { font-size: 22px; }
+h2 { font-size: 17px; }
+h3 { font-size: 15px; }
+h1:first-child, h2:first-child, h3:first-child { margin-top: 0; }
+p, ul, ol, table, figure, pre, details { margin: 0 0 var(--gap); }
+small, figcaption, label, .muted { color: var(--muted); }
+small, figcaption, label { font-size: 12px; }
+label { display: block; }
+a { color: var(--accent); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+code, pre, kbd { font: 12px/1.5 ui-monospace, monospace; }
+
+/* Cards */
+pre, article, fieldset, details {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+pre { overflow-x: auto; }
+article, fieldset { margin: 0 0 var(--gap); }
+article > :last-child, fieldset > :last-child, details > :last-child { margin-bottom: 0; }
+legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
+summary { cursor: default; font-weight: 600; }
+details[open] > summary { margin-bottom: 8px; }
+
+/* Controls */
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select, input:not([type]), input[type="text"], input[type="number"], input[type="search"], textarea {
+  padding: 4px 10px;
+  border: 1px solid var(--axis);
+  border-radius: 6px;
+  background: var(--raised);
+}
+button { cursor: default; }
+button:active { opacity: 0.7; }
+button:disabled { color: var(--muted); border-color: var(--line); }
+button[type="submit"], button.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+  font-weight: 600;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"], progress, meter { width: 100%; }
+
+/* Tables */
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+
+/* Drawings: a shape with no colour set takes the text's, never black on a dark page. */
+svg, canvas, img { max-width: 100%; height: auto; }
+svg { fill: currentColor; }
+
+/* Layout */
+main { max-width: 760px; margin: 0 auto; }
+.row { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; margin: 0 0 var(--gap); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
+.grid > *, .row > article { margin: 0; }
+.row > article { flex: 1; }
+.stat > strong { display: block; font-size: 20px; line-height: 1.3; }
+.tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

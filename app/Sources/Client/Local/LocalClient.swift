@@ -456,17 +456,19 @@ public final class LocalClient: BackendClient {
 
     // MARK: Library
 
-    @concurrent public func listGallery(kind: GalleryKind, before: ItemCursor?, limit: Int) async throws
+    @concurrent public func listGallery(kind: GalleryKind, tag: String?, before: ItemCursor?, limit: Int) async throws
         -> [GalleryItem]
     {
         try await ClientError.mapping {
-            try await backend.listGallery(kind: kind.bindings, before: before?.bindings, limit: UInt32(limit))
-                .map(GalleryItem.init)
+            try await backend.listGallery(
+                kind: kind.bindings, tag: tag, before: before?.bindings, limit: UInt32(limit)
+            )
+            .map(GalleryItem.init)
         }
     }
 
-    @concurrent public func countGallery(kind: GalleryKind) async throws -> Int {
-        try await ClientError.mapping { Int(try await backend.countGallery(kind: kind.bindings)) }
+    @concurrent public func countGallery(kind: GalleryKind, tag: String?) async throws -> Int {
+        try await ClientError.mapping { Int(try await backend.countGallery(kind: kind.bindings, tag: tag)) }
     }
 
     @concurrent public func getGalleryItem(path: String) async throws -> GalleryItem? {
@@ -518,6 +520,46 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func findArtifact(path: String) async throws -> Artifact? {
         try await ClientError.mapping { try await backend.findArtifact(path: path).map(Artifact.init) }
+    }
+
+    @concurrent public func getArtifact(id: String) async throws -> ArtifactDetail {
+        try await ClientError.mapping { ArtifactDetail(try await backend.getArtifact(id: id)) }
+    }
+
+    @concurrent public func listChatArtifacts(chatId: String) async throws -> [Artifact] {
+        try await ClientError.mapping { try await backend.listChatArtifacts(chatId: chatId).map(Artifact.init) }
+    }
+
+    @concurrent public func listArtifactTags() async throws -> [String] {
+        try await ClientError.mapping { try await backend.listArtifactTags() }
+    }
+
+    @concurrent public func saveArtifact(id: String, basedOn: Int, content: String) async throws -> Artifact {
+        try await ClientError.mapping {
+            Artifact(try await backend.saveArtifact(id: id, basedOn: UInt32(basedOn), content: content))
+        }
+    }
+
+    @concurrent public func restoreArtifact(id: String, basedOn: Int, version: Int) async throws -> Artifact {
+        try await ClientError.mapping {
+            Artifact(try await backend.restoreArtifact(id: id, basedOn: UInt32(basedOn), version: UInt32(version)))
+        }
+    }
+
+    @concurrent public func setArtifactTitle(id: String, title: String) async throws {
+        try await ClientError.mapping { try await backend.setArtifactTitle(id: id, title: title) }
+    }
+
+    @concurrent public func setArtifactTags(id: String, tags: [String]) async throws {
+        try await ClientError.mapping { try await backend.setArtifactTags(id: id, tags: tags) }
+    }
+
+    @concurrent public func exportArtifact(id: String) async throws -> String {
+        try await ClientError.mapping { try await backend.exportArtifact(id: id) }
+    }
+
+    public nonisolated func artifactRuntimeFile(name: String) -> Data? {
+        backend.getArtifactRuntimeFile(name: name)
     }
 
     @concurrent public func getDocumentPages(path: String) async throws -> DocumentPages {

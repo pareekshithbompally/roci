@@ -19,6 +19,8 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case needsHttps = "needs_https"
     case notFound = "not_found"
     case conflict
+    /// An artifact changed since the page being saved was read: nothing was saved.
+    case artifactChanged = "artifact_changed"
     case constraint
     case invalidInput = "invalid_input"
     case checksumMismatch = "checksum_mismatch"

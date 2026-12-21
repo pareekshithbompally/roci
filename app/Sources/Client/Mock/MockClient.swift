@@ -988,24 +988,29 @@ public final class MockClient: BackendClient {
 
     // MARK: Library
 
-    public func listGallery(kind: GalleryKind, before: ItemCursor?, limit: Int) async throws -> [GalleryItem] {
+    public func listGallery(kind: GalleryKind, tag: String?, before: ItemCursor?, limit: Int) async throws
+        -> [GalleryItem]
+    {
         try enter()
         return store.withLock { state in
-            state.gallery.values.filter { $0.kind == kind }
+            state.galleryItems(kind: kind, tag: tag)
                 .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
                 .filter { item in before.map { (item.createdAt, item.id) < ($0.at, $0.id) } ?? true }
                 .prefix(limit).map { $0 }
         }
     }
 
-    public func countGallery(kind: GalleryKind) async throws -> Int {
+    public func countGallery(kind: GalleryKind, tag: String?) async throws -> Int {
         try enter()
-        return store.withLock { $0.gallery.values.filter { $0.kind == kind }.count }
+        return store.withLock { $0.galleryItems(kind: kind, tag: tag).count }
     }
 
     public func getGalleryItem(path: String) async throws -> GalleryItem? {
         try enter()
-        return store.withLock { $0.gallery.values.first { $0.path == path } }
+        return store.withLock { state in
+            state.gallery.values.first { $0.path == path }
+                ?? state.galleryItems(kind: .artifact, tag: nil).first { $0.path == path }
+        }
     }
 
     public func listKnowledge(show: KnowledgeShow, before: ItemCursor?, limit: Int) async throws -> [KnowledgeFile] {
@@ -1103,16 +1108,70 @@ public final class MockClient: BackendClient {
 
     public func findArtifact(path: String) async throws -> Artifact? {
         try enter()
-        return Artifact(id: path, path: path, title: "How a pendulum swings")
+        return store.withLock { $0.artifacts.values.first { $0.artifact.path == path }?.artifact }
     }
+
+    public func getArtifact(id: String) async throws -> ArtifactDetail {
+        try enter()
+        guard let page = store.withLock({ $0.artifacts[id] }) else { throw notFound("artifact") }
+        return page
+    }
+
+    public func listChatArtifacts(chatId: String) async throws -> [Artifact] {
+        try enter()
+        return store.withLock { state in
+            state.artifacts.values.map(\.artifact).filter { $0.chatId == chatId }
+                .sorted { $0.createdAt < $1.createdAt }
+        }
+    }
+
+    public func listArtifactTags() async throws -> [String] {
+        try enter()
+        return store.withLock { Set($0.artifacts.values.flatMap(\.artifact.tags)).sorted() }
+    }
+
+    public func saveArtifact(id: String, basedOn: Int, content: String) async throws -> Artifact {
+        try enter()
+        let saved = try store.withLock { try $0.changeArtifact(id: id, basedOn: basedOn) { _ in content } }
+        send(.assetsChanged(kind: "artifact"))
+        return saved
+    }
+
+    public func restoreArtifact(id: String, basedOn: Int, version: Int) async throws -> Artifact {
+        try enter()
+        let restored = try store.withLock { state in
+            try state.changeArtifact(id: id, basedOn: basedOn) { $0.artifactPages[id]?[version] }
+        }
+        send(.assetsChanged(kind: "artifact"))
+        return restored
+    }
+
+    public func setArtifactTitle(id: String, title: String) async throws {
+        try enter()
+        store.withLock { $0.artifacts[id]?.artifact.title = title }
+        send(.assetsChanged(kind: "artifact"))
+    }
+
+    public func setArtifactTags(id: String, tags: [String]) async throws {
+        try enter()
+        store.withLock { $0.artifacts[id]?.artifact.tags = tags }
+        send(.assetsChanged(kind: "artifact"))
+    }
+
+    public func exportArtifact(id: String) async throws -> String {
+        try await getArtifact(id: id).content
+    }
+
+    public nonisolated func artifactRuntimeFile(name: String) -> Data? { nil }
 
     public func deleteAsset(id: String) async throws {
         try enter()
-        let gone = store.withLock { state in
+        let (item, artifact) = store.withLock { state in
             state.assets.removeValue(forKey: id)
-            return state.gallery.removeValue(forKey: id)
+            return (state.gallery.removeValue(forKey: id), state.artifacts.removeValue(forKey: id))
         }
-        if gone != nil { send(.assetsChanged(kind: "audio")) }
+        if item != nil { send(.assetsChanged(kind: "audio")) }
+        if artifact != nil { send(.assetsChanged(kind: "artifact")) }
     }
 
     public func getDocumentPages(path: String) async throws -> DocumentPages {

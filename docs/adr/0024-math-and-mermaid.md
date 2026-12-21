@@ -25,3 +25,6 @@ view is embedded.
 ## Consequences
 Updating SwiftMath is a deliberate change of the pin. Diagrams can be drawn natively later, by ADR, without changing
 what is stored.
+
+## Note, 2026-12-21
+ADR 0035 allows one sandboxed web view, for an artifact's page. This decision's ground stands for replies: they stay native.

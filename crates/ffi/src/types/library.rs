@@ -53,6 +53,7 @@ impl From<artifacts::ArtifactVersion> for ArtifactVersion {
 pub struct ArtifactPage {
     pub artifact: Artifact,
     pub content: String,
+    pub shown: String,
     pub versions: Vec<ArtifactVersion>,
 }
 
@@ -61,6 +62,7 @@ impl From<artifacts::ArtifactPage> for ArtifactPage {
         Self {
             artifact: page.artifact.into(),
             content: page.content,
+            shown: page.shown,
             versions: convert_all(page.versions),
         }
     }
@@ -71,6 +73,7 @@ impl From<artifacts::ArtifactPage> for ArtifactPage {
 pub enum GalleryKind {
     Image,
     Audio,
+    Artifact,
 }
 
 impl From<GalleryKind> for gallery::GalleryKind {
@@ -78,6 +81,7 @@ impl From<GalleryKind> for gallery::GalleryKind {
         match kind {
             GalleryKind::Image => Self::Image,
             GalleryKind::Audio => Self::Audio,
+            GalleryKind::Artifact => Self::Artifact,
         }
     }
 }
@@ -87,6 +91,7 @@ impl From<gallery::GalleryKind> for GalleryKind {
         match kind {
             gallery::GalleryKind::Image => Self::Image,
             gallery::GalleryKind::Audio => Self::Audio,
+            gallery::GalleryKind::Artifact => Self::Artifact,
         }
     }
 }
@@ -111,7 +116,7 @@ impl From<gallery::ImageFacts> for ImageFacts {
     }
 }
 
-/// One Gallery item: an image with its facts, or audio with its words.
+/// One Gallery item: an image with its facts, audio with its words, or an artifact with its title and tags.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GalleryItem {
     pub id: String,
@@ -131,12 +136,19 @@ pub struct GalleryItem {
     pub marks: Vec<super::SpeechMark>,
     /// The title of the chat it came from.
     pub chat_title: Option<String>,
+    /// An artifact's title, or none for another kind.
+    pub title: Option<String>,
+    /// An artifact's tags.
+    pub tags: Vec<String>,
 }
 
 impl From<roci_api::GalleryEntry> for GalleryItem {
     fn from(entry: roci_api::GalleryEntry) -> Self {
         let item = entry.item;
+        let artifact = item.artifact.unwrap_or_default();
         Self {
+            title: Some(artifact.title).filter(|title| !title.is_empty()),
+            tags: artifact.tags,
             id: item.id.0,
             kind: item.kind.into(),
             path: item.path,

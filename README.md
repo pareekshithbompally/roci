@@ -23,6 +23,8 @@
   Chapters split the transcript. Click a chapter to hear it and see its words, or copy just that part.
   As a meeting plays, the words you hear stand out.
 - **Chat.** Ask about your meetings and files. Each answer links to the meetings it used.
+- **Artifacts.** Ask chat to show you something, and it builds a live page beside the chat: a diagram you can drag,
+  a small calculator, a timeline. Ask for changes, or edit it yourself. Each one is kept in the Gallery.
 - **Dictation.** Speak, and Roci types in any app.
 - **Agenda.** See what needs you today: late to-dos, your next meeting and who is in it, and what others owe you.
   Its tabs hold your to-dos, your calendar, and the people and projects your meetings are about.
@@ -64,6 +66,7 @@ Pick the model for each job. Speech turns into text on your Mac, unless you pick
 
 Your meetings, chats and recordings stay on your Mac. Roci has no server of its own. If you pick a cloud model, the text
 or audio it needs goes to that company. Your keys are locked with the macOS Keychain.
+An artifact's page runs on your Mac, shut off from the web: it can't load pages, pictures or scripts from it, and a link opens only when you say yes.
 
 ## For developers
 

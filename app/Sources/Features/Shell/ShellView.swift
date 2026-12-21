@@ -22,21 +22,10 @@ public struct ShellView: View {
                 )
                 .toolbar {
                     if model.settings == nil {
-                        // New Chat and Record in one group, one glass capsule; the recording's red is its own row.
-                        ToolbarItemGroup {
+                        // The sidebar's one button, so it has room with the sidebar hidden; Record is in the composer's +.
+                        ToolbarItem {
                             Button(SharedCopy.newChat, systemImage: "square.and.pencil") { model.newChat() }
                                 .help(String(localized: "New chat (⌘N)"))
-                            let isRecording = model.recorder.meetingId != nil
-                            Button(
-                                isRecording ? String(localized: "Stop Recording") : String(localized: "Record"),
-                                systemImage: isRecording ? "stop.circle.fill" : "record.circle"
-                            ) {
-                                Task { await model.toggleRecording() }
-                            }
-                            .foregroundStyle(Palette.secondaryText)
-                            .help(
-                                isRecording
-                                    ? String(localized: "Stop recording (⌥⇧R)") : String(localized: "Record (⌥⇧R)"))
                         }
                     }
                 }
@@ -54,13 +43,14 @@ public struct ShellView: View {
                 }
                 .navigationDestination(for: DocumentRoute.self) { document($0) }
                 .navigationDestination(for: ImageRoute.self) { image($0) }
+                .navigationDestination(for: ArtifactRoute.self) { artifact($0) }
                 .navigationDestination(for: EntityRoute.self) { entity($0) }
             }
             .id(model.settings?.pane)
             .inert(model.search != nil)
         }
         // On the split view: on the stack, the pane re-read its path each frame and navigation froze (measured).
-        .sidePane(model.sidePane, title: paneTitle, action: paneAction) { pane($0) }
+        .sidePane(model.sidePane, bar: paneBar, perform: performInPane) { pane($0) }
         .tint(Palette.accent)
         // The shell's actions every screen may ask for: open a screen, save an answer to Knowledge.
         .environment(\.openDestination) { model.open($0) }
@@ -148,9 +138,11 @@ public struct ShellView: View {
         }
     }
 
-    /// What the side pane holds: a meeting's Ask or to-do form, a to-do list's form, a file's Ask.
+    /// What the side pane holds: a meeting's Ask or to-do form, a to-do list's form, a file's Ask, a chat's artifacts.
     @ViewBuilder private func pane(_ shown: SurfacePane) -> some View {
         switch (model.page, shown) {
+        case (let page, .artifacts):
+            if let artifacts = shownArtifacts(on: page) { ArtifactPane(model: artifacts) }
         case (let page?, .ask):
             if let ask = model.askChat(on: page) { chat(ask).dotGround().id(ObjectIdentifier(ask)) }
         case (.meeting?, .form):
@@ -164,19 +156,54 @@ public struct ShellView: View {
         }
     }
 
-    /// The pane's title: its chat's, once it has one, else what the pane is for.
-    private func paneTitle(_ shown: SurfacePane) -> String? {
+    /// The artifacts of the chat on screen; nil on any other page.
+    private func shownArtifacts(on page: Destination?) -> ArtifactViewModel? {
+        switch page {
+        case .newChat, .chat, nil: model.chatModel(for: page ?? .newChat).artifacts
+        default: nil
+        }
+    }
+
+    /// The pane's top row: its title (its chat's, once it has one, else what the pane is for) and its controls.
+    private func paneBar(_ shown: SurfacePane) -> PaneBar {
         switch (model.page, shown) {
+        case (let page, .artifacts):
+            guard let artifacts = shownArtifacts(on: page) else { return PaneBar() }
+            return PaneBar(
+                title: .switcher(artifacts.switcher), tabs: artifacts.tabs,
+                actions: artifacts.actions(canOpenPage: true))
         case (let page?, .ask):
-            return askTitle(model.askChat(on: page))
+            return PaneBar(
+                title: .text(askTitle(model.askChat(on: page))),
+                actions: [SurfaceAction(Self.newAsk, title: SharedCopy.newChat, systemImage: "square.and.pencil")])
         case (.meeting?, .form):
-            return model.shownMeeting.map { formTitle($0.todos) }
+            return PaneBar(title: model.shownMeeting.map { .text(formTitle($0.todos)) })
         case (.agenda?, .form):
-            return formTitle(model.agendaTodos)
+            return PaneBar(title: .text(formTitle(model.agendaTodos)))
         case (.entity?, .form):
-            return model.shownEntity.map { formTitle($0.todos) }
+            return PaneBar(title: model.shownEntity.map { .text(formTitle($0.todos)) })
         default:
-            return nil
+            return PaneBar()
+        }
+    }
+
+    /// Ask's New Chat, over its pane.
+    private static let newAsk = "newAsk"
+
+    /// What the person did in the pane's top row.
+    private func performInPane(_ shown: SurfacePane, _ event: SurfaceEvent) {
+        switch (model.page, shown) {
+        case (let page, .artifacts):
+            guard let artifacts = shownArtifacts(on: page) else { return }
+            if artifacts.asksForPage(event), let path = artifacts.selected?.path {
+                model.open(.artifact(path: path))
+            } else {
+                artifacts.perform(event)
+            }
+        case (let page?, .ask) where event == .action(Self.newAsk):
+            model.newAsk(on: page)
+        default:
+            break
         }
     }
 
@@ -189,14 +216,6 @@ public struct ShellView: View {
     private func askTitle(_ chat: ChatViewModel?) -> String {
         if let title = chat?.title, !title.isEmpty { return title }
         return chat?.context.map { SharedCopy.askAbout($0.title) } ?? SharedCopy.ask
-    }
-
-    /// The pane's one control: Ask's New Chat.
-    private func paneAction(_ shown: SurfacePane) -> PanelBarAction? {
-        switch (model.page, shown) {
-        case (let page?, .ask): .newChat { model.newAsk(on: page) }
-        default: nil
-        }
     }
 
     /// The stack's root: the destination, or for a pushed page (a document, an image) the screen it was opened from.
@@ -230,7 +249,7 @@ public struct ShellView: View {
             EmptyView()
         case .library:
             GalleryView(model: model.gallery)
-        case .image:
+        case .image, .artifact:
             EmptyView()
         case .dictations:
             DictationsView(model: model.dictations)
@@ -242,7 +261,7 @@ public struct ShellView: View {
         Task { await model.record(event, join: join) }
     }
 
-    /// The detail's pushed pages: Settings' drill-ins, an open document, image or person.
+    /// The detail's pushed pages: Settings' drill-ins, an open document, image, artifact or person.
     private var settingsPath: Binding<NavigationPath> {
         Binding(
             get: {
@@ -252,6 +271,7 @@ public struct ShellView: View {
                     switch pushed {
                     case .document(let file, let page): path.append(DocumentRoute(path: file, page: page))
                     case .image(let file): path.append(ImageRoute(path: file))
+                    case .artifact(let file): path.append(ArtifactRoute(path: file))
                     case .entity(let id): path.append(EntityRoute(id: id))
                     default: break
                     }
@@ -286,6 +306,13 @@ public struct ShellView: View {
         }
     }
 
+    /// An open artifact, as a page pushed on the detail's stack.
+    private func artifact(_ route: ArtifactRoute) -> some View {
+        Page(title: model.artifactPage.selected?.title ?? ArtifactCopy.title) {
+            ArtifactPage(model: model.artifactPage, path: route.path, onBack: model.closePage)
+        }
+    }
+
     /// An open person, organization or project, as a page pushed on the detail's stack.
     private func entity(_ route: EntityRoute) -> some View {
         let entity = model.entityModel(id: route.id)
@@ -307,7 +334,7 @@ public struct ShellView: View {
         case .agenda, .entity: return AgendaCopy.title
         case .knowledge: return KnowledgeCopy.title
         case .document: return KnowledgeCopy.title
-        case .library, .image: return GalleryCopy.title
+        case .library, .image, .artifact: return GalleryCopy.title
         case .dictations: return String(localized: "Dictations")
         }
     }
@@ -389,6 +416,11 @@ private struct DocumentRoute: Hashable {
 
 /// An image opened on the detail's stack, by its app path.
 private struct ImageRoute: Hashable {
+    let path: String
+}
+
+/// An artifact opened on the detail's stack, by its app path.
+private struct ArtifactRoute: Hashable {
     let path: String
 }
 

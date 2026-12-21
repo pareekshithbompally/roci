@@ -356,21 +356,11 @@ struct McpJsonSheet: View {
             canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isDirty: text != loaded,
             failure: failure, onCancel: done, onSubmit: save
         ) {
-            TextEditor(text: $text)
-                .font(Typography.code)
-                .scrollContentBackground(.hidden)
-                .padding(Spacing.small)
-                .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
-                .frame(height: Layout.sheetListHeight)
-                .overlay(alignment: .topLeading) {
-                    if text.isEmpty {
-                        Text(verbatim: #"{ "server-name": { "type": "http", "url": "https://…" } }"#)
-                            .font(Typography.code)
-                            .foregroundStyle(Palette.tertiaryText)
-                            .padding(Spacing.medium)
-                            .allowsHitTesting(false)
-                    }
-                }
+            SourceEditor(
+                text: $text, language: "json",
+                placeholder: #"{ "server-name": { "type": "http", "url": "https://…" } }"#
+            )
+            .frame(height: Layout.sheetListHeight)
         }
         .task {
             if whole {

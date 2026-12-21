@@ -6,6 +6,7 @@ extension GalleryKind {
         switch value {
         case .image: self = .image
         case .audio: self = .audio
+        case .artifact: self = .artifact
         }
     }
 
@@ -13,6 +14,7 @@ extension GalleryKind {
         switch self {
         case .image: .image
         case .audio: .audio
+        case .artifact: .artifact
         }
     }
 }
@@ -34,7 +36,9 @@ extension GalleryItem {
             text: value.text,
             voice: value.voice,
             marks: value.marks.map(SpeechMark.init),
-            chatTitle: value.chatTitle
+            chatTitle: value.chatTitle,
+            title: value.title,
+            tags: value.tags
         )
     }
 }

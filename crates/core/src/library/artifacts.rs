@@ -59,7 +59,10 @@ pub struct ArtifactVersion {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtifactPage {
     pub artifact: Artifact,
+    /// The page as written: a body, or a whole page.
     pub content: String,
+    /// The page as it runs: `content` in the app's frame when it is a body.
+    pub shown: String,
     pub versions: Vec<ArtifactVersion>,
 }
 
@@ -271,6 +274,7 @@ pub async fn read_artifact(store: &Store, id: AssetId) -> Result<ArtifactPage> {
     let content = tokio::fs::read_to_string(locate_page(store, &artifact)).await?;
     Ok(ArtifactPage {
         artifact,
+        shown: runtime::frame_page(&content),
         content,
         versions,
     })
@@ -362,7 +366,7 @@ pub async fn set_artifact_tags(store: &Store, id: AssetId, tags: Vec<String>) ->
 /// The page as one standalone text: each runtime file it loads is written into it.
 pub async fn export_artifact(store: &Store, id: AssetId) -> Result<String> {
     let page = read_artifact(store, id).await?;
-    Ok(runtime::inline_runtime(&page.content))
+    Ok(runtime::inline_runtime(&page.shown))
 }
 
 #[cfg(test)]

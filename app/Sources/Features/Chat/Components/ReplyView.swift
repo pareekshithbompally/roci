@@ -20,6 +20,8 @@ struct ReplyView: View {
     let artifact: (String) -> Artifact?
     /// Reads the artifact at an app path.
     let loadArtifact: (String) async -> Void
+    /// Makes the artifact at an app path the one its pane shows.
+    let selectArtifact: (String) async -> Void
     /// A work section's open state, by its key in the reply.
     let isOpen: (String) -> Binding<Bool>
     /// What became of a proposal answered here, by its call's id.
@@ -67,7 +69,8 @@ struct ReplyView: View {
                     ForEach(files, id: \.path) { file in
                         ReplyMedia(
                             media: file, url: fileURL(file.path), artifact: artifact(file.path),
-                            loadArtifact: { await loadArtifact(file.path) })
+                            loadArtifact: { await loadArtifact(file.path) },
+                            selectArtifact: { await selectArtifact(file.path) })
                     }
                 }
             }

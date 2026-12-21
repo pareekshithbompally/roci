@@ -60,21 +60,22 @@ async fn write_file(
 }
 
 impl Backend {
-    /// One page of a Gallery folder, newest first, `limit` after `before`; each image credits its model.
+    /// One page of a Gallery folder, newest first, `limit` after `before`, only `tag`'s when given; each image credits its model.
     pub async fn list_gallery(
         &self,
         kind: GalleryKind,
+        tag: Option<String>,
         before: Option<ItemCursor>,
         limit: u32,
     ) -> ApiResult<Vec<GalleryEntry>> {
         let items = self
             .store()
-            .read_blocking(move |conn| gallery::list_gallery(conn, kind, before.as_ref(), limit))
+            .read_blocking(move |conn| gallery::list_gallery(conn, kind, tag.as_deref(), before.as_ref(), limit))
             .await?;
         self.credit_gallery(items).await
     }
 
-    /// The Gallery item at app path `path` (an image a chat shows), however old; None when it isn't one.
+    /// The Gallery item at app path `path` (a file a chat shows), however old; None when it isn't one.
     pub async fn get_gallery_item(&self, path: String) -> ApiResult<Option<GalleryEntry>> {
         let item = self
             .store()
@@ -99,11 +100,11 @@ impl Backend {
             .collect())
     }
 
-    /// How many items a Gallery folder holds.
-    pub async fn count_gallery(&self, kind: GalleryKind) -> ApiResult<i64> {
+    /// How many items a Gallery folder holds; only `tag`'s when given.
+    pub async fn count_gallery(&self, kind: GalleryKind, tag: Option<String>) -> ApiResult<i64> {
         Ok(self
             .store()
-            .read_blocking(move |conn| gallery::count_gallery(conn, kind))
+            .read_blocking(move |conn| gallery::count_gallery(conn, kind, tag.as_deref()))
             .await?)
     }
 

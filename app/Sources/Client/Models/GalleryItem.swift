@@ -4,6 +4,7 @@ import Foundation
 public enum GalleryKind: Sendable, Hashable, CaseIterable {
     case image
     case audio
+    case artifact
 }
 
 /// How an image was made.
@@ -21,7 +22,7 @@ public struct ImageFacts: Sendable, Hashable {
     }
 }
 
-/// One Gallery item: an image with its facts, or audio with its words.
+/// One Gallery item: an image with its facts, audio with its words, or an artifact with its title and tags.
 public struct GalleryItem: Sendable, Hashable, Identifiable {
     public var id: String
     public var kind: GalleryKind
@@ -40,6 +41,9 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
     public var marks: [SpeechMark]
     /// The title of the chat it came from.
     public var chatTitle: String?
+    /// An artifact's title and tags.
+    public var title: String?
+    public var tags: [String]
 
     public init(
         id: String,
@@ -54,7 +58,9 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         text: String? = nil,
         voice: String? = nil,
         marks: [SpeechMark] = [],
-        chatTitle: String? = nil
+        chatTitle: String? = nil,
+        title: String? = nil,
+        tags: [String] = []
     ) {
         self.id = id
         self.kind = kind
@@ -69,6 +75,8 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
         self.voice = voice
         self.marks = marks
         self.chatTitle = chatTitle
+        self.title = title
+        self.tags = tags
     }
 
     /// Where the list resumes after this item.

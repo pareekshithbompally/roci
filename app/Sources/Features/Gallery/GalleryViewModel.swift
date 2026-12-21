@@ -17,15 +17,27 @@ public final class GalleryViewModel {
             guard kind != oldValue else { return }
             selection.clear()
             Task { await load(nil) }
-            Task { await shown.refresh() }
+            Task { await reload() }
         }
     }
     /// Each folder's items, newest first, a page at a time; each keeps its rows while the other shows.
     private let images: Items
     private let audio: Items
+    /// The artifacts, of `tag` alone when one is picked.
+    @ObservationIgnored private lazy var artifacts = Self.folder(.artifact, client: client) { [weak self] in self?.tag }
+    /// The tag the Artifacts folder shows alone; nil for all.
+    public var tag: String? {
+        didSet {
+            guard tag != oldValue else { return }
+            Task { await artifacts.load(Self.fetch(.artifact, client: client) { [weak self] in self?.tag }) }
+        }
+    }
+    /// Every tag an artifact carries, for the filter.
+    public private(set) var tags: [String] = []
     /// Where each folder was left.
     private let imagesPlace = PagePlace()
     private let audioPlace = PagePlace()
+    private let artifactsPlace = PagePlace()
     /// The item the keys act on, and the recording whose details show.
     public private(set) var selection = ListSelection()
     /// The last failed action, over the folder.
@@ -45,11 +57,20 @@ public final class GalleryViewModel {
         audio = Self.folder(.audio, client: client)
     }
 
-    /// A folder's pages, newest first; the first brings how many it holds.
-    private static func folder(_ kind: GalleryKind, client: any BackendClient) -> Items {
-        Items(failure: GalleryCopy.loadFailed) { after, limit in
-            let items = try await client.listGallery(kind: kind, before: after, limit: limit)
-            let total = after == nil ? try await client.countGallery(kind: kind) : nil
+    /// A folder's pages, newest first, of `tag` alone when it gives one; the first brings how many it holds.
+    private static func folder(
+        _ kind: GalleryKind, client: any BackendClient, tag: @escaping @MainActor () -> String? = { nil }
+    ) -> Items {
+        Items(failure: GalleryCopy.loadFailed, fetch: fetch(kind, client: client, tag: tag))
+    }
+
+    /// A folder's pages, newest first, with its count beside the first.
+    private static func fetch(
+        _ kind: GalleryKind, client: any BackendClient, tag: @escaping @MainActor () -> String?
+    ) -> Items.Fetch {
+        { after, limit in
+            let items = try await client.listGallery(kind: kind, tag: tag(), before: after, limit: limit)
+            let total = after == nil ? try await client.countGallery(kind: kind, tag: tag()) : nil
             return .resuming(items, limit: limit, summary: total, cursor: \.cursor)
         }
     }
@@ -58,6 +79,7 @@ public final class GalleryViewModel {
         switch kind {
         case .image: images
         case .audio: audio
+        case .artifact: artifacts
         }
     }
 
@@ -66,6 +88,7 @@ public final class GalleryViewModel {
         switch kind {
         case .image: imagesPlace
         case .audio: audioPlace
+        case .artifact: artifactsPlace
         }
     }
 
@@ -80,6 +103,7 @@ public final class GalleryViewModel {
     func trimToFirstPage() {
         images.trimToFirstPage()
         audio.trimToFirstPage()
+        artifacts.trimToFirstPage()
     }
 
     public func item(id: String) -> GalleryItem? { items.first { $0.id == id } }
@@ -129,15 +153,19 @@ public final class GalleryViewModel {
         }
     }
 
-    /// The shown folder's first page again, the rows after it kept.
+    /// The shown folder's first page again, the rows after it kept; the Artifacts folder's tags with it.
     func reload() async {
         await shown.refresh()
+        guard kind == .artifact else { return }
+        tags = (try? await client.listArtifactTags()) ?? tags
+        if let tag, !tags.contains(tag) { self.tag = nil }
     }
 
-    /// A chat gone with its files: out of both folders at once, then the count read again.
+    /// A chat gone with its files: out of every folder at once, then the count read again.
     private func dropChat(_ id: String) async {
         images.remove { $0.chatId == id }
         audio.remove { $0.chatId == id }
+        artifacts.remove { $0.chatId == id }
         await reload()
     }
 
@@ -187,7 +215,7 @@ public final class GalleryViewModel {
         (try? await client.saveSpeech(text: text)) != nil
     }
 
-    /// Deletes `item` (an image or a recording); when that fails the folder comes back from the backend, with a note.
+    /// Deletes `item` (an image, a recording or an artifact); when that fails the folder comes back from the backend, with a note.
     public func delete(_ item: GalleryItem) async {
         deleting = nil
         shown.remove { $0.id == item.id }

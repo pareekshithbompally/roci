@@ -1,15 +1,31 @@
 import SwiftUI
 
-/// A side pane's one control, in the toolbar over it (Ask's New Chat), by its symbol and tooltip.
-public struct PanelBarAction {
-    let systemImage: String
-    let help: String
-    let action: () -> Void
+/// The side pane's top row, as data: its title, its tabs and its actions. The kit draws it; no feature draws a toolbar.
+public struct PaneBar: Equatable {
+    public enum Title: Equatable {
+        case text(String)
+        /// The title as a control: a pop-up of what the pane can show, the one shown picked.
+        case switcher(SurfaceTabs)
+    }
 
-    public init(_ systemImage: String, help: String, action: @escaping () -> Void) {
-        self.systemImage = systemImage
-        self.help = help
-        self.action = action
+    public var title: Title?
+    public var tabs: SurfaceTabs?
+    public var actions: [SurfaceAction]
+
+    public init(title: Title? = nil, tabs: SurfaceTabs? = nil, actions: [SurfaceAction] = []) {
+        self.title = title
+        self.tabs = tabs
+        self.actions = actions
+    }
+}
+
+extension SurfacePane {
+    /// The widths its pane opens between.
+    var widths: (min: CGFloat, ideal: CGFloat, max: CGFloat) {
+        switch self {
+        case .ask, .form: (Layout.paneMinWidth, Layout.paneWidth, Layout.paneMaxWidth)
+        case .artifacts: (Layout.widePaneMinWidth, Layout.widePaneWidth, Layout.widePaneMaxWidth)
+        }
     }
 }
 
@@ -39,7 +55,7 @@ public final class SidePane {
         if let shown, !panes.contains(shown) { self.shown = nil }
     }
 
-    /// The pane the toolbar's toggle opens: Ask when the page has one, else its form.
+    /// The pane the toolbar's toggle opens: Ask when the page has one, else the one it offers.
     var opening: SurfacePane? { offered.contains(.ask) ? .ask : offered.first }
 
     /// Showing: something is open and the page on screen offers it.
@@ -54,10 +70,11 @@ extension EnvironmentValues {
 extension View {
     /// The shell's side pane, drawn from `pane`, which it alone reads so the window never redraws as it changes.
     public func sidePane<Pane: View>(
-        _ pane: SidePane, title: @escaping (SurfacePane) -> String?, action: @escaping (SurfacePane) -> PanelBarAction?,
+        _ pane: SidePane, bar: @escaping (SurfacePane) -> PaneBar,
+        perform: @escaping (SurfacePane, SurfaceEvent) -> Void,
         @ViewBuilder content: @escaping (SurfacePane) -> Pane
     ) -> some View {
-        modifier(SidePaneHost(pane: pane, title: title, action: action, content: content))
+        modifier(SidePaneHost(pane: pane, bar: bar, perform: perform, content: content))
             .environment(\.sidePane, pane)
     }
 }
@@ -65,36 +82,22 @@ extension View {
 /// The trailing inspector on the split view; its top row in the toolbar over it, only while it shows.
 private struct SidePaneHost<Pane: View>: ViewModifier {
     let pane: SidePane
-    let title: (SurfacePane) -> String?
-    let action: (SurfacePane) -> PanelBarAction?
+    let bar: (SurfacePane) -> PaneBar
+    let perform: (SurfacePane, SurfaceEvent) -> Void
     let content: (SurfacePane) -> Pane
 
     func body(content page: Content) -> some View {
-        page
+        let widths = (pane.shown ?? .ask).widths
+        return
+            page
             .inspector(isPresented: Binding(get: { pane.isShowing }, set: { if !$0 { pane.show(nil) } })) {
                 Group {
                     if let shown = pane.shown { content(shown) }
                 }
-                .inspectorColumnWidth(min: Layout.paneMinWidth, ideal: Layout.paneWidth, max: Layout.paneMaxWidth)
+                .inspectorColumnWidth(min: widths.min, ideal: widths.ideal, max: widths.max)
                 .onExitCommand { pane.show(nil) }
                 .toolbar {
-                    if pane.isShowing, let shown = pane.shown {
-                        // Plain text, never a glass button, shortened to fit beside the pane's control.
-                        if let title = title(shown) {
-                            ToolbarItem {
-                                Text(title).font(Typography.section).lineLimit(1).truncationMode(.middle)
-                                    .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
-                            }
-                            .sharedBackgroundVisibility(.hidden)
-                        }
-                        ToolbarSpacer(.flexible)
-                        if let action = action(shown) {
-                            ToolbarItem {
-                                Button(action.help, systemImage: action.systemImage, action: action.action)
-                                    .help(action.help)
-                            }
-                        }
-                    }
+                    if pane.isShowing, let shown = pane.shown { topRow(bar(shown)) { perform(shown, $0) } }
                 }
             }
             // A page change swaps the pane at once, as the page itself swaps.
@@ -143,6 +146,42 @@ private struct FormPane: ViewModifier {
 
     private func putAwayUnlessShown(_ shown: SurfacePane?) {
         if shown != .form && isOpen { isOpen = false }
+    }
+}
+
+extension SidePaneHost {
+    /// The pane's top row: its title, then its tabs and actions at the far end.
+    @ToolbarContentBuilder
+    fileprivate func topRow(_ bar: PaneBar, perform: @escaping (SurfaceEvent) -> Void) -> some ToolbarContent {
+        if case .text(let title) = bar.title {
+            // Plain text, never a glass button, shortened to fit beside the pane's controls.
+            ToolbarItem {
+                Text(title).font(Typography.section).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        if case .switcher(let items) = bar.title {
+            ToolbarItem {
+                Picker(selection: Binding(get: { items.selected }, set: { perform(.switcher($0)) })) {
+                    ForEach(items.tabs) { Text($0.title).tag($0.id) }
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
+            }
+        }
+        ToolbarSpacer(.flexible)
+        if let tabs = bar.tabs {
+            ToolbarItem { SurfaceTabsPicker(tabs: tabs, perform: perform) }
+        }
+        if !bar.actions.isEmpty {
+            ToolbarItemGroup {
+                ForEach(bar.actions) { SurfaceActionView(action: $0, perform: perform) }
+            }
+        }
     }
 }
 

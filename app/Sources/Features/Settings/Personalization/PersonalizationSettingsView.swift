@@ -163,11 +163,7 @@ struct TemplateSheet: View {
             canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isDirty: text != template.text,
             failure: failure, onCancel: done, onSubmit: save
         ) {
-            TextEditor(text: $text)
-                .font(Typography.code)
-                .scrollContentBackground(.hidden)
-                .padding(Spacing.small)
-                .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
+            SourceEditor(text: $text)
                 .frame(height: Layout.sheetListHeight)
             SettingsAction(String(localized: "Reset to Default")) { text = template.defaultText }
                 .disabled(text == template.defaultText)

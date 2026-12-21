@@ -16,11 +16,12 @@ enum GalleryCopy {
     static let voice = String(localized: "Voice")
     static let made = String(localized: "Made")
 
-    /// Delete's question: an image or a recording.
+    /// Delete's question: an image, a recording or an artifact.
     static func deleteQuestion(_ item: GalleryItem) -> String {
         switch item.kind {
         case .image: String(localized: "Delete this image?")
         case .audio: String(localized: "Delete this recording?")
+        case .artifact: String(localized: "Delete this artifact?")
         }
     }
 
@@ -31,13 +32,21 @@ enum GalleryCopy {
             : String(localized: "It’s deleted from this Mac, and its chat shows it as removed.")
     }
 
-    /// A folder's name on the toolbar's Images | Audio switch.
+    /// A folder's name on the toolbar's Images | Audio | Artifacts switch.
     static func kind(_ kind: GalleryKind) -> String {
         switch kind {
         case .image: String(localized: "Images")
         case .audio: String(localized: "Audio")
+        case .artifact: String(localized: "Artifacts")
         }
     }
+
+    static let titleColumn = String(localized: "Title")
+    static let tagsColumn = String(localized: "Tags")
+    static let chatColumn = String(localized: "Chat")
+    static let tagFilter = String(localized: "Tag")
+    static let allTags = String(localized: "All")
+    static let open = String(localized: "Open")
 
     /// A folder's empty state: its title and what fills it.
     static func empty(_ kind: GalleryKind) -> (title: String, message: String) {
@@ -48,6 +57,11 @@ enum GalleryCopy {
                 String(localized: "No recordings yet"),
                 String(localized: "Audio made in chat and replies saved from Read Aloud appear here.")
             )
+        case .artifact:
+            (
+                String(localized: "No artifacts yet"),
+                String(localized: "Interactive pages made in chat appear here.")
+            )
         }
     }
 
@@ -57,6 +71,7 @@ enum GalleryCopy {
         return switch kind {
         case .image: String(localized: "\(count) images")
         case .audio: String(localized: "\(count) recordings")
+        case .artifact: String(localized: "\(count) artifacts")
         }
     }
 

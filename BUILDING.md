@@ -47,8 +47,10 @@ server.
 
 ## The artifact runtime files
 
-`crates/core/src/library/artifacts/runtime/` holds the three libraries an artifact's page can load, built into the
-backend with `include_bytes!`. They are pinned; `runtime.rs` beside them lists each with the version it tells the model.
+`crates/core/src/library/artifacts/runtime/` holds the files an artifact's page can load, built into the backend with
+`include_bytes!`: `roci.css`, the app's own stylesheet (ours to edit; its accent follows `UI/Theme/Palette.swift`, and every colour
+keeps 4.5:1 for text and 3:1 for lines and chart series in light and dark), and
+three pinned libraries. `runtime.rs` beside them lists each with what it tells the model.
 
 | File | From the npm package | File in the package |
 |---|---|---|

@@ -62,6 +62,10 @@ public enum Layout {
     public static let paneMinWidth: CGFloat = 320
     public static let paneWidth: CGFloat = 400
     public static let paneMaxWidth: CGFloat = 560
+    /// A pane that shows a page of its own (a chat's artifacts): wider, beside a chat that keeps its measure.
+    public static let widePaneMinWidth: CGFloat = 420
+    public static let widePaneWidth: CGFloat = 560
+    public static let widePaneMaxWidth: CGFloat = 960
     /// The side pane's title at its widest, leaving its control room at the narrowest pane.
     public static let paneTitleWidth: CGFloat = paneMinWidth - 2 * Layout.sectionGap - Control.small
     /// Preview canvases (#Preview traits) for whole columns and panes.

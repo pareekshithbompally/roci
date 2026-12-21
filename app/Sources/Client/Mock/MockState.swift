@@ -22,6 +22,9 @@ public struct MockState: Sendable {
     public var assets: [String: Asset] = [:]
     /// The Gallery's images and kept speech, by id.
     public var gallery: [String: GalleryItem] = [:]
+    /// Artifacts with their pages, by id, and the earlier pages each keeps, by version.
+    public var artifacts: [String: ArtifactDetail] = [:]
+    public var artifactPages: [String: [Int: String]] = [:]
     public var general = GeneralSettings()
     public var defaultModels = DefaultModels()
     public var notifications = NotificationSettings(

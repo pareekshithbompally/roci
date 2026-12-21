@@ -30,6 +30,8 @@ public struct PageSurface: Equatable {
 public enum SurfaceEvent: Equatable {
     case action(SurfaceAction.ID)
     case tab(SurfaceTabs.Tab.ID)
+    /// The side pane's title, when it is a switcher: the item picked.
+    case switcher(SurfaceTabs.Tab.ID)
     /// The find bar's next (+1) or previous (−1) match.
     case find(step: Int)
     case audio(AudioControl)
@@ -40,9 +42,9 @@ public enum AudioControl: Equatable {
     case pause, resume, stop, saveForLater
 }
 
-/// What the side pane holds: Ask (the page's chat) or the page's form.
+/// What the side pane holds: Ask (the page's chat), the page's form, or a chat's artifacts.
 public enum SurfacePane: Hashable, Sendable {
-    case ask, form
+    case ask, form, artifacts
 }
 
 /// One action of a page: a button, a toggle shown on or off, or a menu of sections.

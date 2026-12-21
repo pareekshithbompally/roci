@@ -8,3 +8,13 @@ extension Artifact {
             version: Int(value.version), createdAt: Date(unixMs: value.createdAt))
     }
 }
+
+extension ArtifactDetail {
+    init(_ value: Bindings.ArtifactPage) {
+        self.init(
+            artifact: Artifact(value.artifact), content: value.content, shown: value.shown,
+            versions: value.versions.map {
+                ArtifactVersion(version: Int($0.version), createdAt: Date(unixMs: $0.createdAt))
+            })
+    }
+}
