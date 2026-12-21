@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Text with a search's matched words marked (strong on a soft accent) and the stretch in hand shaded, in the
-/// caller's font.
+/// Text with a search's matched words marked (strong on a soft accent), in the caller's font; given the stretch in hand,
+/// the rest steps back to secondary text.
 public struct HighlightedText: View {
     private let text: String
     private let ranges: [Range<Int>]
     private let current: Range<Int>?
 
-    /// `ranges`: the matches, and `current`: the stretch in hand (a transcript's playing line), as UTF-8 byte offsets
-    /// into `text`; one out of bounds or splitting a character is ignored.
+    /// `ranges`: the matches, and `current`: the stretch in hand (a transcript's line being heard), as UTF-8 byte
+    /// offsets into `text`; one out of bounds or splitting a character is ignored.
     public init(text: String, ranges: [Range<Int>] = [], current: Range<Int>? = nil) {
         self.text = text
         self.ranges = ranges
@@ -24,16 +24,17 @@ public struct HighlightedText: View {
         return zip(cuts, cuts.dropFirst()).reduce(Text(verbatim: "")) { line, cut in
             let words = piece(
                 cut.0..<cut.1, isMatch: matches.contains { $0.contains(cut.0) },
-                isCurrent: current?.contains(cut.0) == true)
+                stepsBack: current.map { !$0.contains(cut.0) } ?? false)
             return Text("\(line)\(words)")
         }
     }
 
-    /// A piece of the text: a match strong on the soft accent, else in hand on the selected shade, else plain.
-    private func piece(_ range: Range<String.Index>, isMatch: Bool, isCurrent: Bool) -> Text {
+    /// A piece of the text: a match strong on the soft accent, else outside the stretch in hand in secondary text, else
+    /// plain.
+    private func piece(_ range: Range<String.Index>, isMatch: Bool, stepsBack: Bool) -> Text {
         var words = AttributedString(text[range])
         guard isMatch else {
-            if isCurrent { words.backgroundColor = Palette.pressed }
+            if stepsBack { words.foregroundColor = Palette.secondaryText }
             return Text(words)
         }
         words.backgroundColor = Palette.matchFill

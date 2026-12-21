@@ -12,7 +12,8 @@ struct TranscriptTab: View {
     var drafts: [SidePartial] = []
     /// While recording: the newest turn's words fade in as they land.
     var settlesNewest = false
-    /// The turn the player is in, shaded, and its line it is in (UTF-8 bytes of its text), shaded deeper.
+    /// The turn the player is in, ruled in the accent, and its line being heard (UTF-8 bytes of its text), its others
+    /// stepped back.
     let playing: Int?
     var playingLine: Range<Int>?
     let canPlay: Bool
@@ -74,8 +75,8 @@ struct TranscriptTab: View {
         return chapters[chapter]
     }
 
-    /// A turn: its speaker (accent while playing) and its time (none while settling), then its words; shaded while
-    /// playing.
+    /// A turn: its speaker and its time (none while settling), then its words; while playing, its speaker and a rule
+    /// beside it in the accent.
     private func turnView<Words: View>(
         speaker: String?, startMs: Int? = nil, isPlaying: Bool = false, @ViewBuilder words: () -> Words
     ) -> some View {
@@ -98,12 +99,11 @@ struct TranscriptTab: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background {
-            // Round the words, as a row's shade sits round its title, so nothing moves as it plays.
-            (isPlaying ? Palette.fill : .clear)
-                .clipShape(.rect(cornerRadius: Radius.small))
-                .padding(.horizontal, -Spacing.snug)
-                .padding(.vertical, -Spacing.xSmall)
+        .overlay(alignment: .leading) {
+            // A quote's rule, in the accent, in the margin, so nothing moves as it plays.
+            if isPlaying {
+                Rectangle().fill(Palette.accent).frame(width: Layout.quoteRule).offset(x: -Spacing.snug)
+            }
         }
     }
 }

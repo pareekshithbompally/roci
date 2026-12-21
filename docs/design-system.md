@@ -284,10 +284,10 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       line and transcript as Markdown); **Transcript**: each chapter's start and title over its first turn, a section's
       gap above, as the Chapters list shows them (`ChapterStart`, one link for both), then per turn "Speaker · time"
       (time plays from there) over its words, a pause as a centred caption; a turn never runs across a chapter's start.
-      The playing turn takes a row's hover shade (`Palette.fill`, `Radius.small`, drawn round the words so nothing
-      moves), its speaker in the accent, and the line being heard the selected shade (`Palette.pressed`, through
-      `HighlightedText`'s `current`; a turn of one line has none). ⌘F's matches keep the copper wash (`matchFill`), the
-      current one scrolled to.
+      The playing turn has no box: its speaker in the accent and a quote's rule beside it in the accent (in the margin,
+      so nothing moves); the line being heard stays primary and its others step back to secondary text
+      (`HighlightedText`'s `current`; a turn of one line stays whole). ⌘F's matches keep the copper wash (`matchFill`),
+      the current one scrolled to.
     - While recording, the first tab's body is one of:
       **Listening…** (`EmptyState` with the waveform's variable-colour effect) until the first words; the live
       transcript, following its newest line (`DestinationPage`'s `newest`, through `followsEnd` on the page's own scroll
