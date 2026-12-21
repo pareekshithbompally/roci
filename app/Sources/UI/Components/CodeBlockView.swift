@@ -10,6 +10,11 @@ struct CodeBlockView: View {
     @State private var isHovered = false
     /// The code as last coloured, and the colours.
     @State private var colored: (source: String, text: AttributedString)?
+    /// When the colours were last made, and whether a colouring is under way.
+    @State private var coloredAt = Date.distantPast
+    @State private var isColoring = false
+    /// A streaming block in pieces, so only the newest piece draws again as its words arrive.
+    @State private var pieces = CodePieces()
 
     init(language: String?, code: String, edge: MarkdownView.LiveEdge? = nil) {
         self.language = language
@@ -55,7 +60,17 @@ struct CodeBlockView: View {
     }
 
     @ViewBuilder private var codeText: some View {
-        if let edge { Text(shown).textRenderer(RevealFade(ages: edge.ages, rises: true)) } else { Text(shown) }
+        if let edge {
+            let cut = pieces.cut(code, colored: colored, shown: { shown })
+            // Stacked with the code's own line spacing, so the joins read as one block.
+            VStack(alignment: .leading, spacing: Typography.codeLineSpacing) {
+                ForEach(Array(zip(cut.pieces, cut.shares(of: edge.ages)).enumerated()), id: \.offset) { _, part in
+                    CodePiece(piece: part.0, ages: part.1).equatable()
+                }
+            }
+        } else {
+            Text(shown)
+        }
     }
 
     /// The coloured code, then whatever came after it plain; the code plain when none of it is coloured yet.
@@ -66,17 +81,108 @@ struct CodeBlockView: View {
         return colored.text + AttributedString(String(code.dropFirst(colored.source.count)))
     }
 
-    /// Colours the code; code that is still growing waits for a pause first.
+    /// Colours the code; code still growing is coloured at most once a beat, so a stream that never rests keeps up.
     private func color() async {
         if colored?.source == code { return }
-        if let colored, colored.source != code, code.hasPrefix(colored.source) {
-            try? await Task.sleep(for: .seconds(Motion.recolorPause))
+        if let colored, code.hasPrefix(colored.source) {
+            let wait = Motion.recolorPause - Date.now.timeIntervalSince(coloredAt)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard !Task.isCancelled else { return }
         }
+        guard !isColoring else { return }
+        isColoring = true
+        defer { isColoring = false }
+        // Kept even if more code came meanwhile: it colours what came before, and the rest shows plain.
         guard let text = await CodeHighlighter.colored(code, language: language),
-            !Task.isCancelled
+            code.count > colored?.source.count ?? -1
         else { return }
         colored = (code, text)
+        coloredAt = .now
+    }
+}
+
+/// A streaming block cut every `lines` lines, made again only when its code or colours change.
+private final class CodePieces {
+    private static let lines = 40
+
+    /// A piece's text, and a number that changes only when its text does, so an unchanged piece is never redrawn.
+    struct Piece {
+        let text: AttributedString
+        /// Its characters, counted once.
+        let count: Int
+        let revision: Int
+    }
+
+    struct Cut {
+        let pieces: [Piece]
+        /// Characters after the last piece (a line break just arrived), which draw nothing.
+        let after: Int
+
+        /// Each piece's share of the newest characters' ages, newest first; the break between pieces takes one.
+        func shares(of ages: [Double]) -> [[Double]] {
+            var rest = ages.dropFirst(after)
+            var shares: [[Double]] = []
+            for piece in pieces.reversed() {
+                shares.append(Array(rest.prefix(piece.count)))
+                rest = rest.dropFirst(piece.count + 1)
+            }
+            return shares.reversed()
+        }
+    }
+
+    private var code: String?
+    private var source: String?
+    private var last = Cut(pieces: [], after: 0)
+    private var revisions = 0
+
+    func cut(
+        _ code: String, colored: (source: String, text: AttributedString)?, shown: () -> AttributedString
+    ) -> Cut {
+        guard code != self.code || colored?.source != source else { return last }
+        self.code = code
+        source = colored?.source
+        let texts = Self.split(shown())
+        let pieces = texts.enumerated().map { index, text in
+            if index < last.pieces.count, last.pieces[index].text == text { return last.pieces[index] }
+            revisions += 1
+            return Piece(text: text, count: text.characters.count, revision: revisions)
+        }
+        let after = code.count - pieces.reduce(pieces.count - 1) { $0 + $1.count }
+        last = Cut(pieces: pieces, after: max(after, 0))
+        return last
+    }
+
+    /// The text in pieces of `lines` lines, the line breaks between them left out; a piece is never empty.
+    private static func split(_ text: AttributedString) -> [AttributedString] {
+        var pieces: [AttributedString] = []
+        var start = text.startIndex
+        var breaks = 0
+        for index in text.characters.indices where text.characters[index] == "\n" {
+            breaks += 1
+            guard breaks.isMultiple(of: lines) else { continue }
+            pieces.append(AttributedString(text[start..<index]))
+            start = text.characters.index(after: index)
+        }
+        if start < text.endIndex || pieces.isEmpty { pieces.append(AttributedString(text[start...])) }
+        return pieces
+    }
+}
+
+/// One piece of a streaming block: drawn again only while its own newest characters fade in.
+private struct CodePiece: View, Equatable {
+    let piece: CodePieces.Piece
+    let ages: [Double]
+
+    nonisolated static func == (lhs: CodePiece, rhs: CodePiece) -> Bool {
+        lhs.piece.revision == rhs.piece.revision && lhs.ages == rhs.ages
+    }
+
+    var body: some View {
+        if ages.isEmpty {
+            Text(piece.text)
+        } else {
+            Text(piece.text).textRenderer(RevealFade(ages: ages, rises: true))
+        }
     }
 }
 

@@ -52,7 +52,7 @@ public enum Motion {
         public static let fadeDuration: Double = 0.3
     }
 
-    /// A code block still growing is coloured again once it has paused this long.
+    /// A code block still growing is coloured again at most this often.
     public static let recolorPause: Double = 0.3
 
     /// How long a control shows that its action worked (Copy's check) before it returns.
