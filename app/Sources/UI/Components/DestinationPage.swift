@@ -66,10 +66,9 @@ public struct DestinationPage<Lead: View, Content: View>: View {
                 }
                 .scrollTargetLayout(isEnabled: place?.holdsRows == true)
             }
-            .frame(maxWidth: maxWidth, alignment: .leading)
-            .padding([.horizontal, .bottom], widthClass.gutter)
+            .padding(.bottom, widthClass.gutter)
             .padding(.top, width == .full || isUnderHeader ? Spacing.small : widthClass.gutter)
-            .frame(maxWidth: .infinity)
+            .pageColumn(maxWidth, alignment: .leading)
         }
         .scrollPosition($position)
         .keepsPlace(place)

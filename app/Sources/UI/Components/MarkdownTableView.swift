@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A Markdown table: its columns set once so they hold still as rows arrive; wider than its place, it scrolls sideways.
+/// A Markdown table: columns set once, held still as rows arrive; too wide, it widens into the page, then scrolls.
 struct MarkdownTableView: View {
     let header: [InlineMarkdown]
     let rows: [[InlineMarkdown]]
@@ -25,6 +25,7 @@ struct MarkdownTableView: View {
             Button("Copy as TSV") { copy(separated(by: "\t")) }
             Button("Copy as CSV") { copy(separated(by: ",")) }
         }
+        .pageOutset(wanting: columns.total)
     }
 
     private func table(_ columns: TableColumns, isScrolling: Bool) -> some View {
