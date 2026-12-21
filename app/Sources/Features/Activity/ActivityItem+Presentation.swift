@@ -72,7 +72,7 @@ extension ActivityItem {
         switch action {
         case .pause: ("pause.fill", String(localized: "Pause"), .neutral)
         case .resume: ("play.fill", String(localized: "Resume"), .neutral)
-        case .stop: ("stop.fill", String(localized: "Stop"), .destructive)
+        case .stop: ("stop.fill", String(localized: "Stop"), .neutral)
         case .cancel: ("xmark", String(localized: "Cancel"), .neutral)
         case .retry: ("arrow.clockwise", String(localized: "Try Again"), .neutral)
         case .open: ("arrow.up.forward.square", String(localized: "Open"), .neutral)
@@ -127,11 +127,11 @@ extension ActivitySummary {
 }
 
 extension ActivityView {
-    /// The task the button stands for, by Rust's summary and order: the first at work, else one waiting.
+    /// The task the button stands for, in Rust's order: the first at work, one waiting, one failed, else the first.
+    /// A live recording isn't one: its row in Recents and its dock show it.
     var lead: ActivityItem? {
-        if summary.running {
-            return items.first { $0.status == .active } ?? items.first { !$0.status.isSettled }
-        }
-        return summary.failed ? items.first { $0.status == .failed } : items.first
+        let work = items.filter { $0.kind != .recording || $0.status.isSettled }
+        return work.first { $0.status == .active } ?? work.first { !$0.status.isSettled }
+            ?? work.first { $0.status == .failed } ?? work.first
     }
 }

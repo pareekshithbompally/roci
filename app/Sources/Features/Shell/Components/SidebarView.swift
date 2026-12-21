@@ -35,7 +35,7 @@ struct SidebarView: View {
                         ActivityTray(shell: model)
                     }
                     .padding(.vertical, Spacing.small)
-                    .motion(Motion.quick, value: model.activity.items.isEmpty)
+                    .motion(Motion.quick, value: model.activity.view.lead == nil)
                 }
             }
         }

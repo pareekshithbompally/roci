@@ -22,7 +22,7 @@ public struct ShellView: View {
                 )
                 .toolbar {
                     if model.settings == nil {
-                        // New Chat and Record in one group, one glass capsule; Record red while a recording runs.
+                        // New Chat and Record in one group, one glass capsule; the recording's red is its own row.
                         ToolbarItemGroup {
                             Button(SharedCopy.newChat, systemImage: "square.and.pencil") { model.newChat() }
                                 .help(String(localized: "New chat (⌘N)"))
@@ -33,7 +33,7 @@ public struct ShellView: View {
                             ) {
                                 Task { await model.toggleRecording() }
                             }
-                            .foregroundStyle(isRecording ? Palette.recording : Palette.secondaryText)
+                            .foregroundStyle(Palette.secondaryText)
                             .help(
                                 isRecording
                                     ? String(localized: "Stop recording (⌥⇧R)") : String(localized: "Record (⌥⇧R)"))

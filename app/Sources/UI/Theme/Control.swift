@@ -45,8 +45,6 @@ public enum ActionRole: Sendable {
     case primary
     /// Any further action: bordered.
     case secondary
-    /// Ends or throws away work: filled red.
-    case destructive
 }
 
 extension View {
@@ -63,7 +61,6 @@ private struct ActionStyle: ViewModifier {
         switch role {
         case .primary: content.buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.regular)
         case .secondary: content.buttonStyle(.bordered).controlSize(.regular)
-        case .destructive: content.buttonStyle(.borderedProminent).tint(Palette.failure).controlSize(.regular)
         }
     }
 }

@@ -76,7 +76,7 @@ public struct ActivityRow<Detail: View>: View {
     VStack(spacing: .zero) {
         ActivityRow(
             "Weekly design review", mark: ActivityMark("record.circle.fill", tint: Palette.recording, activity: .pulse),
-            actions: [.init("pause.fill", help: "Pause") {}, .init("stop.fill", help: "Stop", tone: .destructive) {}]
+            actions: [.init("pause.fill", help: "Pause") {}, .init("stop.fill", help: "Stop") {}]
         ) { Text("Recording · 12:04") }
         ActivityRow(
             "Whisper Large v3 Turbo", mark: ActivityMark("arrow.down.circle", tint: Palette.accent, activity: .pulse),

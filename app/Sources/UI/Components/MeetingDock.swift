@@ -120,7 +120,7 @@ public struct MeetingDock: View {
         .motion(Motion.standard, value: state.kind)
     }
 
-    /// A plain status dot, never a button: red while recording, grey while paused (Stop is the red button).
+    /// A plain status dot, never a button: red while recording, grey while paused; the page's one red mark.
     private func statusDot(isPaused: Bool) -> some View {
         Image(systemName: "circle.fill")
             .foregroundStyle(isPaused ? Palette.secondaryText : Palette.recording)
@@ -161,7 +161,7 @@ public struct MeetingDock: View {
             .action(.secondary)
             .help(isPaused ? String(localized: "Resume") : String(localized: "Pause"))
             Button(String(localized: "Stop"), systemImage: "stop.fill", action: onStop)
-                .action(.destructive)
+                .action(.secondary)
                 .help(String(localized: "Stop"))
                 .contextMenu { saveForLater }
             Menu {
