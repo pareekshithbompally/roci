@@ -65,7 +65,7 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 ## 4. Components
 
 - Compose from the kit; the catalogue and each component's rules are in `design-system.md` §5.
-- **Buttons:** one role each, through `.action(_:)`: `.primary` (the one main action), `.secondary`, `.destructive`.
+- **Buttons:** one role each, through `.action(_:)`: `.primary` (the one main action), `.secondary`.
   One primary per view.
 - **Popovers** anchor at the control that opened them (a row's ⓘ owns its details through `RowDetails`); Esc and a
   click outside close them; an action that opens something else closes them first.
@@ -142,7 +142,7 @@ Every changed screen is checked against this table:
 | The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
 | Reply text streaming | Words fading in at the end, code too; a table's rows fade in whole, its columns set once. The text can be selected once the reply is done |
-| Live dictation words (the overlay) | Hex's live text plate: one line, newest word at the end, settled words full and settling ones dimmer; each word is its own view, so a new word comes in at the end and pushes the line along on `Motion.Voice.push`, never crossfaded; a revised word fades in where it stands. Changing sides fades out of one side and into the other, never across the pill |
+| Live dictation words (the overlay) | A live text plate: one line, newest word at the end, settled words full and settling ones dimmer; each word is its own view, so a new word comes in at the end and pushes the line along on `Motion.Voice.push`, never crossfaded; a revised word fades in where it stands. Changing sides fades out of one side and into the other, never across the pill |
 | The overlay dragged | The system's window drag; on release it settles inside the screen and its words line up with the near edge |
 | The work line's words changing (a reply's wait → thinking → a tool); the model's line above it never moves | Slides over with no crossfade: the old moves up and out, the new up in from below (`Rolling`, `Motion.roll`); the line never moves |
 | Indexing progress (a sent document's chip, Knowledge's Index Status) | The ring fills and the percent counts over (`numericText`); the words go once it is read |
