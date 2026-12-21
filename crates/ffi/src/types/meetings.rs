@@ -148,6 +148,10 @@ pub enum ExportPart {
     Summary,
     Transcript,
     All,
+    /// One chapter of the summary, by its place: its title, its line and its transcript (Copy Section).
+    Chapter {
+        index: u32,
+    },
 }
 
 impl From<ExportPart> for export::ExportPart {
@@ -156,6 +160,7 @@ impl From<ExportPart> for export::ExportPart {
             ExportPart::Summary => Self::Summary,
             ExportPart::Transcript => Self::Transcript,
             ExportPart::All => Self::All,
+            ExportPart::Chapter { index } => Self::Chapter(index as usize),
         }
     }
 }
@@ -241,6 +246,8 @@ pub struct Turn {
     pub start_ms: i64,
     pub text: String,
     pub pause_before_ms: Option<i64>,
+    /// The summary's chapter it falls in, by its place; none before the first or without chapters.
+    pub chapter: Option<u32>,
 }
 
 impl From<turns::Turn> for Turn {
@@ -250,6 +257,7 @@ impl From<turns::Turn> for Turn {
             start_ms: turn.start_ms,
             text: turn.text,
             pause_before_ms: turn.pause_before_ms,
+            chapter: turn.chapter.and_then(|chapter| u32::try_from(chapter).ok()),
         }
     }
 }

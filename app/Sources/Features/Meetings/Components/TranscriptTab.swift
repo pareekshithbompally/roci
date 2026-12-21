@@ -2,9 +2,12 @@ import Client
 import SwiftUI
 import UI
 
-/// The transcript as Rust's turns, as Hex shows it: "Speaker · time" (a click plays from there) over the words, no box.
+/// The transcript as Rust's turns: "Speaker · time" (a click plays from there) over the words, no box; each chapter's
+/// title over its first turn.
 struct TranscriptTab: View {
     let turns: [Turn]
+    /// The summary's chapters, each titled where its turns begin.
+    var chapters: [Chapter] = []
     /// While recording: each speaker's words still settling, after the turns; new ones fade in (`RevealFade`).
     var drafts: [SidePartial] = []
     /// While recording: the newest turn's words fade in as they land.
@@ -22,6 +25,12 @@ struct TranscriptTab: View {
             ForEach(turns.indices.map { (target: "turn-\($0)", index: $0) }, id: \.target) { row in
                 let turn = turns[row.index]
                 VStack(alignment: .leading, spacing: Layout.turnGap) {
+                    if let chapter = opening(row.index) {
+                        Text(chapter.title)
+                            .font(Typography.section)
+                            .foregroundStyle(Palette.primaryText)
+                            .padding(.top, Spacing.small)
+                    }
                     if let pause = turn.pauseBeforeMs {
                         Text(MeetingCopy.pause(pause))
                             .font(Typography.caption)
@@ -49,6 +58,14 @@ struct TranscriptTab: View {
                     .padding(.bottom, Layout.turnGap)
             }
         }
+    }
+
+    /// The chapter turn `index` opens: the first turn in it.
+    private func opening(_ index: Int) -> Chapter? {
+        guard let chapter = turns[index].chapter, chapters.indices.contains(chapter),
+            index == 0 || turns[index - 1].chapter != chapter
+        else { return nil }
+        return chapters[chapter]
     }
 
     /// A turn: its speaker (accent while playing) and its time (none while settling), then its words.

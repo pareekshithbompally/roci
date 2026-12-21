@@ -322,8 +322,8 @@ public struct MeetingView: View {
                 .padding(.bottom, Spacing.small)
             } content: {
                 TranscriptTab(
-                    turns: model.turns, playing: model.playingTurn, canPlay: canPlay,
-                    onPlay: model.play(fromMs:), matches: model.matches.turns)
+                    turns: model.turns, chapters: detail.summary?.chapters ?? [], playing: model.playingTurn,
+                    canPlay: canPlay, onPlay: model.play(fromMs:), matches: model.matches.turns)
                 if model.turnsFailed {
                     FailureNote(
                         MeetingCopy.turnsFailed, action: (SharedCopy.tryAgain, { Task { await model.retryTurns() } }))
@@ -361,7 +361,8 @@ public struct MeetingView: View {
             if !summary.chapters.isEmpty {
                 ChaptersSection(
                     chapters: summary.chapters, matches: model.matches.chapters, canPlay: canPlay,
-                    onPlay: model.play(fromMs:))
+                    onOpen: { index in Task { await model.openChapter(index) } },
+                    section: { await model.exportText(.markdown, .chapter($0)) })
             }
         }
     }

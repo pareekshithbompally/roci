@@ -14,6 +14,10 @@ enum MeetingCopy {
     static let transcript = String(localized: "Transcript")
     static let meeting = String(localized: "Meeting")
     static let chapters = String(localized: "Chapters")
+    /// A chapter's time and its Copy button.
+    static let playChapter = String(localized: "Play from Here")
+    static let showChapter = String(localized: "Show in Transcript")
+    static let copySection = String(localized: "Copy Section")
     static let find = String(localized: "Find in Meeting")
     static let turnsFailed = String(localized: "The rest of the transcript couldn't load.")
     static let findNext = String(localized: "Find Next")

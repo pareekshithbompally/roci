@@ -2,12 +2,14 @@ import Client
 import SwiftUI
 import UI
 
-/// The meeting's chapters, as Hex lists them: each start (a click plays from there), title and line; ⌘F marks matches.
+/// The meeting's chapters: each start (plays from there and takes the transcript to it), title, line and Copy Section.
 struct ChaptersSection: View {
     let chapters: [Chapter]
     let matches: [ChapterMatch]
     let canPlay: Bool
-    let onPlay: (Int) -> Void
+    let onOpen: (Int) -> Void
+    /// Chapter `index` as Markdown, for Copy Section; nil when it can't be written.
+    let section: (Int) async -> String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
@@ -15,11 +17,18 @@ struct ChaptersSection: View {
             ForEach(Array(chapters.enumerated()), id: \.offset) { index, chapter in
                 let match = index < matches.count ? matches[index] : ChapterMatch()
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-                    Button(MeetingCopy.time(chapter.startMs)) { onPlay(chapter.startMs) }
-                        .buttonStyle(.link)
-                        .font(Typography.figure)
-                        .foregroundStyle(Palette.tertiaryText)
-                        .disabled(!canPlay)
+                    Button {
+                        onOpen(index)
+                    } label: {
+                        HStack(spacing: Spacing.xSmall) {
+                            if canPlay { Image(systemName: "play.fill") }
+                            Text(MeetingCopy.time(chapter.startMs))
+                        }
+                    }
+                    .buttonStyle(.link)
+                    .font(Typography.figure)
+                    .foregroundStyle(Palette.tertiaryText)
+                    .help(canPlay ? MeetingCopy.playChapter : MeetingCopy.showChapter)
                     VStack(alignment: .leading, spacing: Spacing.hairline) {
                         HighlightedText(text: chapter.title, ranges: match.title.map(\.bytes))
                             .font(Typography.section)
@@ -29,6 +38,8 @@ struct ChaptersSection: View {
                                 .foregroundStyle(Palette.secondaryText)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    CopyButton(help: MeetingCopy.copySection) { await section(index) }
                 }
                 .id("chapter-\(index)")
             }

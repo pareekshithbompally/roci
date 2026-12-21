@@ -115,8 +115,8 @@ impl crate::meetings::records::MeetingDetail {
 impl crate::meetings::records::SummaryRow {
     /// The stored summary read into its typed sections; older ones without paired notes pair by line order.
     pub fn read(&self, note_lines: &[String]) -> Summary {
+        let chapters = self.read_chapters();
         let sections = SummarySections::read(&self.data);
-        let chapters = sections.as_ref().map(|s| s.chapters.clone()).unwrap_or_default();
         let (key_points, decisions, next_steps, filled_notes) = match sections {
             Some(sections) => {
                 let filled = if sections.filled_notes.is_empty() {
@@ -142,6 +142,15 @@ impl crate::meetings::records::SummaryRow {
             chapters,
             updated_at: self.updated_at,
         }
+    }
+
+    /// Its chapters by their start, as every reader splits the transcript; none when it has none or can't be read.
+    pub fn read_chapters(&self) -> Vec<Chapter> {
+        let mut chapters = SummarySections::read(&self.data)
+            .map(|sections| sections.chapters)
+            .unwrap_or_default();
+        chapters.sort_by_key(|chapter| chapter.start_ms);
+        chapters
     }
 }
 

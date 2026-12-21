@@ -25,5 +25,7 @@ public enum MeetingExport {
 
     public enum Part: Sendable {
         case summary, transcript, all
+        /// One chapter, by its place: its title, its line and its transcript.
+        case chapter(Int)
     }
 }

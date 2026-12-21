@@ -108,6 +108,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SymbolTile` | An SF Symbol on a rounded tile in the panes' art style (copper on `tileGround`): a Settings row's icon |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete, in a confirmation). A list row carries no action icons: its actions are its right-click menu, its keys and its details popover |
+| `CopyButton` | Copy in place of a toast: the icon (or titled) button shows ✓ Copied for a moment. Its text is given, or read when clicked (a section Rust writes, as Copy Section); nothing to read copies nothing |
 | `ModelCard` | A model's card from its info button (`modelCard(isPresented:)`, the one approved popover): logo, name, repository, facts, its Hugging Face link, its actions |
 | `FlowLayout` | Chips in a line that wraps (a meeting's people and projects) |
 | `GraphCanvas` (`GraphLayout` places it) | Things and their links as a map in one Canvas (People): colours from `Palette.categories`, size by how central; a click lights what a point touches, a double-click opens it, drag moves, pinch zooms, a double-click on the ground shows it whole; names that would overlap wait for a zoom |
@@ -276,11 +277,13 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       the page column, the page gutter). Over it, placed once for every tab and staying while the tab scrolls: the
       last failed action (`FailureNote`) and the phase `Notice` while there is a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up
       AI when Rust says so). No tab scrolls inside the column.
-    - Meeting (Hex's layout, no cards, no dividers): **Summary**: the overview as the lead paragraph, then each list as
+    - Meeting (one document, no cards, no dividers): **Summary**: the overview as the lead paragraph, then each list as
       a `SectionHeading` over Markdown bullets (Key points, Decisions, To-dos' first 3 as rows with "All n To-dos",
-      Next steps, Your notes, filled in); **Chapters**: start (plays from there), title, one line; **Transcript**: per
+      Next steps, Your notes, filled in); **Chapters**: start (▶ and the time: plays from there and scrolls the
+      transcript to it; without audio, only scrolls), title, one line, Copy Section (`CopyButton`: the chapter's title,
+      line and transcript as Markdown); **Transcript**: each chapter's title over its first turn, then per
       turn "Speaker · time" (time plays from there; the playing speaker in the accent) over its words, a pause as a
-      centred caption. ⌘F's matches marked with `HighlightedText`, the current one scrolled to.
+      centred caption; a turn never runs across a chapter's start. ⌘F's matches marked with `HighlightedText`, the current one scrolled to.
     - While recording, the first tab's body is one of:
       **Listening…** (`EmptyState` with the waveform's variable-colour effect) until the first words; the live
       transcript, following its newest line (`followsEnd`), each side's words still settling at full strength with the

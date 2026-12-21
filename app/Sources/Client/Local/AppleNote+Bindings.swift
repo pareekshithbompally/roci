@@ -35,6 +35,7 @@ extension MeetingExport.Part {
         case .summary: .summary
         case .transcript: .transcript
         case .all: .all
+        case .chapter(let index): .chapter(index: UInt32(index))
         }
     }
 }

@@ -20,6 +20,7 @@
 ## What it does
 
 - **Meetings.** Roci records your mic and the call, with no bot on the call. You get a transcript, a summary and to-dos.
+  Chapters split the transcript. Click a chapter to hear it and see its words, or copy just that part.
 - **Chat.** Ask about your meetings and files. Each answer links to the meetings it used.
 - **Dictation.** Speak, and Roci types in any app.
 - **Agenda.** See what needs you today: late to-dos, your next meeting and who is in it, and what others owe you.

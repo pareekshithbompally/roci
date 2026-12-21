@@ -3,7 +3,9 @@ import SwiftUI
 
 /// Copies text to the clipboard and says so in place for a moment, in place of a toast.
 public struct CopyButton: View {
-    private let text: String
+    /// The text, read when clicked; nil copies nothing.
+    private let read: () async -> String?
+    private let isEmpty: Bool
     private let help: String
     /// The button's words; nil for the icon form.
     private let title: String?
@@ -11,16 +13,26 @@ public struct CopyButton: View {
 
     /// The icon form, for toolbars and rows.
     public init(_ text: String, help: String = String(localized: "Copy")) {
-        self.text = text
+        self.read = { text }
+        self.isEmpty = text.isEmpty
         self.help = help
         self.title = nil
     }
 
     /// The titled form, for a row of buttons.
     public init(_ text: String, title: String) {
-        self.text = text
+        self.read = { text }
+        self.isEmpty = text.isEmpty
         self.help = title
         self.title = title
+    }
+
+    /// The icon form for text written on demand (a section Rust renders); nil copies nothing.
+    public init(help: String, read: @escaping () async -> String?) {
+        self.read = read
+        self.isEmpty = false
+        self.help = help
+        self.title = nil
     }
 
     public var body: some View {
@@ -38,12 +50,15 @@ public struct CopyButton: View {
             try? await Task.sleep(for: Motion.confirmation)
             copied = false
         }
-        .disabled(text.isEmpty)
+        .disabled(isEmpty)
     }
 
     private func copy() {
-        Clipboard.copy(text)
-        copied = true
+        Task {
+            guard let text = await read() else { return }
+            Clipboard.copy(text)
+            copied = true
+        }
     }
 }
 

@@ -11,7 +11,7 @@ use crate::meetings::categories::{list_categories_for_meetings, list_meeting_cat
 use crate::meetings::notes::{MeetingNotes, get_meeting_notes};
 use crate::meetings::transcripts::write_transcript;
 use crate::meetings::{MeetingId, collect_readable_rows};
-use crate::transcription::turns::TurnPage;
+use crate::transcription::turns::{TurnPage, read_chapter_starts};
 use crate::{Error, Result, now_ms};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -260,9 +260,12 @@ pub fn get_summary(conn: &Connection, id: &MeetingId) -> Result<Option<SummaryRo
         .optional()?)
 }
 
-/// Turns `from..from + limit` of a meeting's transcript and their count, from its transcript row alone.
+/// Turns `from..from + limit` of a meeting's transcript, split at its chapters, and their count.
 pub fn get_meeting_turns(conn: &Connection, id: &MeetingId, from: usize, limit: usize) -> Result<TurnPage> {
-    let turns = get_transcript(conn, id)?.map(|t| t.read_turns()).unwrap_or_default();
+    let starts = read_chapter_starts(get_summary(conn, id)?.as_ref());
+    let turns = get_transcript(conn, id)?
+        .map(|t| t.read_turns(&starts))
+        .unwrap_or_default();
     Ok(TurnPage::new(turns, from, limit))
 }
 

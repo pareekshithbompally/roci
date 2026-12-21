@@ -40,10 +40,10 @@ public final class MeetingViewModel {
     private var turnsLoad: Task<Void, Never>?
     /// A read of turns failed: no more are asked for until Try Again or a reload, so a failing read never repeats.
     public private(set) var turnsFailed = false
-    /// The match the page scrolls to, set once its turn is read (a new value each time, so the same match scrolls again).
+    /// Where the page scrolls (a match, a chapter's start), set once its turn is read; a new value each time.
     public private(set) var revealed: Reveal?
 
-    /// A match ready on the page: its scroll target, and a count so a repeat of the same target is still a change.
+    /// A place ready on the page: its scroll target, and a count so a repeat of the same target is still a change.
     public struct Reveal: Equatable {
         public let target: String
         public let count: Int
@@ -193,6 +193,11 @@ public final class MeetingViewModel {
             await loadTurns(through: matchedTurns[currentMatch - matchedChapters.count])
         }
         guard target == currentTarget else { return }
+        reveal(target)
+    }
+
+    /// Marks `target` ready on the page, so it scrolls there once its row exists.
+    private func reveal(_ target: String) {
         revealed = Reveal(target: target, count: (revealed?.count ?? 0) + 1)
     }
 
@@ -237,9 +242,10 @@ public final class MeetingViewModel {
     func reload() async {
         do {
             let detail = try await client.getMeeting(id: id)
+            // Later pages read stay while the transcript keeps its length and its chapters, which split its turns.
+            let keeps = detail.turnCount == turnCount && detail.summary?.chapters == self.detail?.summary?.chapters
             self.detail = detail
-            // The first page as Rust has it now; later pages read stay while the transcript keeps its length.
-            turns = detail.turnCount == turnCount ? detail.turns + turns.dropFirst(detail.turns.count) : detail.turns
+            turns = keeps ? detail.turns + turns.dropFirst(detail.turns.count) : detail.turns
             turnCount = detail.turnCount
             turnsFailed = false
             notes.received(detail.notes.text)
@@ -435,6 +441,20 @@ public final class MeetingViewModel {
     /// Plays the recording from a transcript turn.
     public func play(fromMs ms: Int) {
         playback.play(from: TimeInterval(ms) / 1000)
+    }
+
+    /// A chapter's time: plays from its start when there is audio, and takes the transcript to its first words.
+    public func openChapter(_ index: Int) async {
+        guard let chapters = detail?.summary?.chapters, chapters.indices.contains(index) else { return }
+        if playback.duration > 0 { play(fromMs: chapters[index].startMs) }
+        // Its turns may be pages down: read on until its first one is on the page, or the transcript ends.
+        while turns.firstIndex(where: { $0.chapter == index }) == nil, turns.count < turnCount, !turnsFailed {
+            let read = turns.count
+            await loadTurns(through: read)
+            if turns.count == read { return }
+        }
+        guard let first = turns.firstIndex(where: { $0.chapter == index }) else { return }
+        reveal("turn-\(first)")
     }
 
     private func report(_ outcome: StepOutcome) {

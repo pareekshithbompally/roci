@@ -82,7 +82,7 @@ impl LiveDraft {
     pub fn list_turns(&self) -> Vec<Turn> {
         let mut entries = self.entries.clone();
         entries.sort_by(|a, b| a.start_ms.total_cmp(&b.start_ms));
-        make_turns(&make_live_transcript_result(&entries).segments)
+        make_turns(&make_live_transcript_result(&entries).segments, &[])
     }
 }
 

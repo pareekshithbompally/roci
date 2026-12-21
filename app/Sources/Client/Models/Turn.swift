@@ -6,11 +6,14 @@ public struct Turn: Sendable, Hashable {
     public var startMs: Int
     public var text: String
     public var pauseBeforeMs: Int?
+    /// The summary's chapter it falls in, by its place; nil before the first or without chapters.
+    public var chapter: Int?
 
-    public init(speaker: String?, startMs: Int, text: String, pauseBeforeMs: Int? = nil) {
+    public init(speaker: String?, startMs: Int, text: String, pauseBeforeMs: Int? = nil, chapter: Int? = nil) {
         self.speaker = speaker
         self.startMs = startMs
         self.text = text
         self.pauseBeforeMs = pauseBeforeMs
+        self.chapter = chapter
     }
 }
