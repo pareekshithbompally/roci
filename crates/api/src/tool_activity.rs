@@ -3,12 +3,11 @@
 use roci_ai::tools::ToolResultMeta;
 use roci_ai::tools::apple_calendar::APPLE_CALENDAR_TOOL;
 use roci_ai::tools::apple_notes::APPLE_NOTES_TOOL;
-use roci_ai::tools::find::FIND_TOOL;
-use roci_ai::tools::read::READ_TOOL;
-use roci_ai::tools::roci_settings::ROCI_SETTINGS_TOOL;
-use roci_ai::tools::show::SHOW_TOOL;
-use roci_ai::tools::suggest_memory::SUGGEST_MEMORY_TOOL;
-use roci_ai::tools::suggest_todo::SUGGEST_TODO_TOOL;
+use roci_ai::tools::chart::CHART_TOOL;
+use roci_ai::tools::knowledge::KNOWLEDGE_TOOL;
+use roci_ai::tools::memory::MEMORY_TOOL;
+use roci_ai::tools::settings::SETTINGS_TOOL;
+use roci_ai::tools::todo::TODO_TOOL;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -16,17 +15,16 @@ use serde_json::Value;
 const WEB_SEARCH_TOOLS: [&str; 4] = ["webSearch", "web_search", "googleSearch", "browserSearch"];
 
 /// The argument that says which way a built-in tool went, by tool.
-const MODE_ARGUMENTS: [(&str, &str); 7] = [
-    (FIND_TOOL, "in"),
-    (SUGGEST_TODO_TOOL, "action"),
-    (SUGGEST_MEMORY_TOOL, "action"),
-    (SHOW_TOOL, "kind"),
+const MODE_ARGUMENTS: [(&str, &str); 6] = [
+    (TODO_TOOL, "action"),
+    (MEMORY_TOOL, "action"),
+    (CHART_TOOL, "kind"),
     (APPLE_NOTES_TOOL, "action"),
     (APPLE_CALENDAR_TOOL, "action"),
-    (ROCI_SETTINGS_TOOL, "action"),
+    (SETTINGS_TOOL, "action"),
 ];
 
-/// What a call did (`key`, such as `find.meetings`, `read.document`, `web_search` or `mcp`) and what it worked on.
+/// What a call did (`key`, such as `roci_knowledge.find.meetings`, `roci_todo.create`, `web_search` or `mcp`) and what it worked on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ToolActivity {
     pub key: String,
@@ -85,33 +83,8 @@ pub(crate) fn read_activity(
             },
         };
     }
-    if name == READ_TOOL {
-        let (key, subject) = if input.get("chat_id").is_some() {
-            (
-                "read.chat",
-                meta.and_then(|m| m.chat_citations.first())
-                    .map(|c| c.chat_title.clone()),
-            )
-        } else if input.get("entity_id").is_some() {
-            (
-                "read.entity",
-                meta.and_then(|m| m.entity_citations.first()).map(|e| e.name.clone()),
-            )
-        } else if input.get("document_id").is_some() {
-            (
-                "read.document",
-                meta.and_then(|m| m.document_citations.first()).map(|c| c.name.clone()),
-            )
-        } else {
-            (
-                "read.meeting",
-                meta.and_then(|m| m.citations.first()).map(|c| c.meeting_title.clone()),
-            )
-        };
-        return ToolActivity {
-            key: key.into(),
-            subject,
-        };
+    if name == KNOWLEDGE_TOOL {
+        return read_knowledge_activity(input, meta, text("query"));
     }
     let mode = MODE_ARGUMENTS
         .iter()
@@ -124,24 +97,63 @@ pub(crate) fn read_activity(
             subject: text("query"),
         };
     };
-    let query = text("query");
-    match name {
-        FIND_TOOL if query.is_none() => ToolActivity {
-            key: format!("find.{mode}.list"),
+    let subject = match name {
+        CHART_TOOL => text("title"),
+        _ => text("text").or_else(|| text("title")).or_else(|| text("query")),
+    };
+    ToolActivity {
+        key: format!("{name}.{mode}"),
+        subject,
+    }
+}
+
+/// A roci_knowledge call: a find by its scope and query (a list by its limit), a read by what it read.
+fn read_knowledge_activity(input: &Value, meta: Option<&ToolResultMeta>, query: Option<String>) -> ToolActivity {
+    let field = |name: &str| input.get(name).and_then(Value::as_str);
+    match (field("action"), field("in")) {
+        (Some("read"), _) => read_read_activity(input, meta),
+        (Some("find"), Some(scope)) if query.is_none() => ToolActivity {
+            key: format!("{KNOWLEDGE_TOOL}.find.{scope}.list"),
             subject: input.get("limit").and_then(Value::as_u64).map(|l| l.to_string()),
         },
-        FIND_TOOL => ToolActivity {
-            key: format!("find.{mode}"),
+        (Some("find"), Some(scope)) => ToolActivity {
+            key: format!("{KNOWLEDGE_TOOL}.find.{scope}"),
             subject: query,
         },
-        SHOW_TOOL => ToolActivity {
-            key: format!("show.{mode}"),
-            subject: text("title"),
-        },
         _ => ToolActivity {
-            key: format!("{name}.{mode}"),
-            subject: text("text").or_else(|| text("title")).or(query),
+            key: KNOWLEDGE_TOOL.into(),
+            subject: query,
         },
+    }
+}
+
+/// A read by the id it was given; its subject is the title its result cited.
+fn read_read_activity(input: &Value, meta: Option<&ToolResultMeta>) -> ToolActivity {
+    let (kind, subject) = if input.get("chat_id").is_some() {
+        (
+            "chat",
+            meta.and_then(|m| m.chat_citations.first())
+                .map(|c| c.chat_title.clone()),
+        )
+    } else if input.get("entity_id").is_some() {
+        (
+            "entity",
+            meta.and_then(|m| m.entity_citations.first()).map(|e| e.name.clone()),
+        )
+    } else if input.get("document_id").is_some() {
+        (
+            "document",
+            meta.and_then(|m| m.document_citations.first()).map(|c| c.name.clone()),
+        )
+    } else {
+        (
+            "meeting",
+            meta.and_then(|m| m.citations.first()).map(|c| c.meeting_title.clone()),
+        )
+    };
+    ToolActivity {
+        key: format!("{KNOWLEDGE_TOOL}.read.{kind}"),
+        subject,
     }
 }
 
@@ -195,14 +207,45 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_find_reads_as_its_kind_and_query_and_an_mcp_call_as_its_server() {
-        let find = read_activity("find", &json!({"in": "meetings", "query": " budget "}), None, None);
-        assert_eq!(find.key, "find.meetings");
+    fn a_knowledge_call_reads_as_its_action_and_scope() {
+        let call = |input: Value| read_activity(KNOWLEDGE_TOOL, &input, None, None);
+        let find = call(json!({"action": "find", "in": "meetings", "query": " budget "}));
+        assert_eq!(find.key, "roci_knowledge.find.meetings");
         assert_eq!(find.subject.as_deref(), Some("budget"));
-        let listing = read_activity("find", &json!({"in": "chats", "limit": 5}), None, None);
+        let listing = call(json!({"action": "find", "in": "chats", "limit": 5}));
         assert_eq!(
             (listing.key.as_str(), listing.subject.as_deref()),
-            ("find.chats.list", Some("5"))
+            ("roci_knowledge.find.chats.list", Some("5"))
+        );
+        assert_eq!(
+            call(json!({"action": "read", "document_id": "assets/x.pdf"})).key,
+            "roci_knowledge.read.document"
+        );
+        assert_eq!(
+            call(json!({"action": "read", "meeting_id": "m1"})).key,
+            "roci_knowledge.read.meeting"
+        );
+        // A call still being written, or one with no action, is the tool alone.
+        assert_eq!(call(json!({"in": "meetings"})).key, "roci_knowledge");
+        assert_eq!(read_preparing(KNOWLEDGE_TOOL, None).key, "roci_knowledge");
+    }
+
+    #[test]
+    fn a_change_reads_as_its_tool_and_action_and_an_mcp_call_as_its_server() {
+        let todo = read_activity(
+            TODO_TOOL,
+            &json!({"action": "create", "text": "Book flights"}),
+            None,
+            None,
+        );
+        assert_eq!(
+            (todo.key.as_str(), todo.subject.as_deref()),
+            ("roci_todo.create", Some("Book flights"))
+        );
+        let chart = read_activity(CHART_TOOL, &json!({"kind": "stats", "title": "Q3"}), None, None);
+        assert_eq!(
+            (chart.key.as_str(), chart.subject.as_deref()),
+            ("roci_chart.stats", Some("Q3"))
         );
         let mcp = read_activity("create_issue", &json!({"title": "x"}), None, Some("linear"));
         assert_eq!((mcp.key.as_str(), mcp.subject.as_deref()), ("mcp", Some("linear")));

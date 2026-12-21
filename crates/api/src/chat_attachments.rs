@@ -36,7 +36,7 @@ pub struct AttachItem {
 pub struct AttachOptions {
     /// The kinds the model takes, in menu order. PDFs and text are read as text when the model takes no files.
     pub kinds: Vec<AttachItem>,
-    /// A document can be looked up instead of sent whole: the reply has the `find` and `read` tools.
+    /// A document can be looked up instead of sent whole: the reply has roci_knowledge.
     pub can_look_up: bool,
     /// Whether a screenshot can go (the model takes images).
     pub takes_images: bool,

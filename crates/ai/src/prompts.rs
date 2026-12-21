@@ -13,9 +13,8 @@ pub mod transcript;
 pub mod transcription;
 
 pub use chat::{
-    ChatModalities, ChatPromptOptions, ChatToolset, FINAL_ANSWER_PROMPT, NO_TOOLS, TOOL_SEARCH_TOOL,
-    make_attached_context_text, make_attached_file_text, make_chat_system_prompt, make_searchable_file_text,
-    make_unreadable_file_text,
+    ChatModalities, ChatPromptOptions, ChatToolset, FINAL_ANSWER_PROMPT, NO_TOOLS, make_attached_context_text,
+    make_attached_file_text, make_chat_system_prompt, make_searchable_file_text, make_unreadable_file_text,
 };
 pub use chat_ending::{ChatEnding, make_chat_ending};
 pub use mcp_server::make_mcp_server_instructions;

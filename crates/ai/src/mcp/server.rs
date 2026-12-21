@@ -375,7 +375,7 @@ mod tests {
 
         let tools = agent.list_all_tools().await.unwrap();
         let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names, vec!["find", "read", "suggest_todo"]);
+        assert_eq!(names, vec!["roci_knowledge", "roci_todo"]);
         let writes = |name: &str| {
             tools
                 .iter()
@@ -383,13 +383,14 @@ mod tests {
                 .and_then(|t| t.annotations.as_ref())
                 .and_then(|a| a.destructive_hint)
         };
-        assert_eq!(writes("read"), Some(false));
-        assert_eq!(writes("suggest_todo"), Some(true));
+        assert_eq!(writes("roci_knowledge"), Some(false));
+        assert_eq!(writes("roci_todo"), Some(true));
 
         let mut arguments = Map::new();
+        arguments.insert("action".into(), Value::String("read".into()));
         arguments.insert("meeting_id".into(), Value::String("m1".into()));
         let result = agent
-            .call_tool(CallToolRequestParams::new("read").with_arguments(arguments))
+            .call_tool(CallToolRequestParams::new("roci_knowledge").with_arguments(arguments))
             .await
             .unwrap();
         assert_ne!(result.is_error, Some(true));

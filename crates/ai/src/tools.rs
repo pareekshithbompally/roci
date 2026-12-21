@@ -2,14 +2,13 @@
 
 pub mod apple_calendar;
 pub mod apple_notes;
-pub mod find;
-pub mod generate_audio;
-pub mod generate_image;
-pub mod read;
-pub mod roci_settings;
-pub mod show;
-pub mod suggest_memory;
-pub mod suggest_todo;
+pub mod audio;
+pub mod chart;
+pub mod image;
+pub mod knowledge;
+pub mod memory;
+pub mod settings;
+pub mod todo;
 pub mod tool_search;
 
 use std::sync::Arc;
@@ -45,9 +44,9 @@ pub const MAX_SNIPPET_CHARS: usize = 200;
 pub const MAX_CITATION_EXCERPT_CHARS: usize = 300;
 /// Most of one meeting's transcript the model is sent, in characters: about 6k tokens, its opening and end when longer.
 pub const MAX_TRANSCRIPT_FOR_LLM: u64 = 24_000;
-/// Most of one document `read` returns (its first pages); find in documents looks up the rest.
+/// Most of one document a read returns (its first pages); find in documents looks up the rest.
 pub const MAX_DOCUMENT_FOR_LLM: usize = 12_000;
-/// Most of one `read` result: a transcript's budget with room for the meeting's other parts, so its own budgets decide.
+/// Most of one read's result: a transcript's budget with room for the meeting's other parts, so its own budgets decide.
 pub const MAX_READ_CHARS: usize = MAX_TRANSCRIPT_FOR_LLM as usize + MAX_TOOL_RESULT_CHARS;
 /// Most document pages one answer cites: the best few, each page once.
 pub const MAX_DOCUMENT_CITATIONS: usize = 3;
@@ -84,13 +83,13 @@ pub struct ToolResultMeta {
     pub tool_name: String,
     pub execution_ms: u64,
     pub result_count: Option<usize>,
-    /// Citation cards: the meetings a find or read drew on.
+    /// Citation cards: the meetings a roci_knowledge call drew on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub citations: Vec<MeetingCitation>,
-    /// Citation rows: the document passages a find or read drew on, each with its page.
+    /// Citation rows: the document passages a roci_knowledge call drew on, each with its page.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub document_citations: Vec<DocumentCitation>,
-    /// The earlier chats a find or read drew on.
+    /// The earlier chats a roci_knowledge call drew on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chat_citations: Vec<ChatCitation>,
     /// The people, organizations and projects a read was about or a find matched by name.
@@ -99,8 +98,8 @@ pub struct ToolResultMeta {
     /// The files the tool made (an image, audio), shown in the reply where it ran.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub media: Vec<ToolMedia>,
-    /// A chart, figures or table `show` drew, shown in the reply where the tool ran.
-    pub view: Option<show::ResultView>,
+    /// A chart, figures or table roci_chart drew, shown in the reply where the tool ran.
+    pub view: Option<chart::ResultView>,
     /// What an Apple app's tool did, shown as a card or the reply's sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apple: Option<AppleResult>,
@@ -328,20 +327,20 @@ pub(crate) fn access_off(app: AppleApp) -> ToolResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Proposal {
-    Todo(suggest_todo::TodoChange),
-    Memory(suggest_memory::MemoryChange),
+    Todo(todo::TodoChange),
+    Memory(memory::MemoryChange),
     Event(EventDraft),
-    Settings(roci_settings::SettingsChange),
+    Settings(settings::SettingsChange),
 }
 
 impl Proposal {
     /// The change in one line, as the model reads it.
     fn describe(&self) -> String {
         match self {
-            Self::Todo(change) => suggest_todo::describe_todo_change(change),
+            Self::Todo(change) => todo::describe_todo_change(change),
             Self::Memory(change) => format!("{} memory \"{}\"", change.action.as_str(), change.text),
             Self::Event(draft) => apple_calendar::describe_event_draft(draft),
-            Self::Settings(change) => roci_settings::describe_settings_change(change),
+            Self::Settings(change) => settings::describe_settings_change(change),
         }
     }
 
@@ -425,11 +424,7 @@ pub(crate) async fn submit_proposal(proposal: Proposal, context: &ToolContext) -
 
 /// Schedules a to-do's reminder: the app's notifications. Without one, a committed to-do keeps no reminder.
 pub trait ScheduleReminder: Send + Sync {
-    fn schedule_reminder<'a>(
-        &'a self,
-        change: &'a suggest_todo::TodoChange,
-        todo_id: &'a str,
-    ) -> BoxFuture<'a, Result<()>>;
+    fn schedule_reminder<'a>(&'a self, change: &'a todo::TodoChange, todo_id: &'a str) -> BoxFuture<'a, Result<()>>;
 }
 
 /// Saves a proposed write.
@@ -440,8 +435,8 @@ pub async fn commit_proposal(
     calendar: Option<&Arc<dyn CalendarSource>>,
 ) -> Result<()> {
     match proposal {
-        Proposal::Todo(change) => suggest_todo::commit_todo_change(store, change, reminders).await,
-        Proposal::Memory(change) => suggest_memory::commit_memory_change(store, change).await,
+        Proposal::Todo(change) => todo::commit_todo_change(store, change, reminders).await,
+        Proposal::Memory(change) => memory::commit_memory_change(store, change).await,
         Proposal::Event(draft) => {
             let calendar = calendar.ok_or_else(|| roci_core::Error::Unavailable("no calendar here".into()))?;
             apple_calendar::commit_event(calendar, draft).await
@@ -569,18 +564,17 @@ impl ToolRegistry {
     }
 }
 
-/// The built-in tools the MCP server publishes: find, read, suggest_todo. The rest are chat only and built per chat.
+/// The built-in tools the MCP server publishes: roci_knowledge and roci_todo. The rest are chat only and built per chat.
 pub fn build_builtin_registry(data: &ToolData) -> Result<ToolRegistry> {
     let mut registry = build_lookup_registry(data)?;
-    registry.register_tool(Arc::new(suggest_todo::SuggestTodoTool::new(data.clone())))?;
+    registry.register_tool(Arc::new(todo::TodoTool::new(data.clone())))?;
     Ok(registry)
 }
 
-/// find and read: what looks things up in the app.
+/// roci_knowledge: what looks things up in the app.
 pub fn build_lookup_registry(data: &ToolData) -> Result<ToolRegistry> {
     let mut registry = ToolRegistry::new();
-    registry.register_tool(Arc::new(find::FindTool::new(data.clone())))?;
-    registry.register_tool(Arc::new(read::ReadTool::new(data.clone())))?;
+    registry.register_tool(Arc::new(knowledge::KnowledgeTool::new(data.clone())))?;
     Ok(registry)
 }
 
@@ -1011,17 +1005,17 @@ pub fn rank_by_words<T>(items: Vec<T>, query: &str, text_of: impl Fn(&T) -> &str
 
 pub fn meeting_not_found(id: &str) -> ToolResult {
     fail(format!(
-        "No meeting has the ID \"{id}\". Get meeting IDs from find in meetings."
+        "No meeting has the ID \"{id}\". Get meeting IDs from roci_knowledge find in meetings."
     ))
 }
 
 pub fn todo_not_found(id: &str) -> ToolResult {
     fail(format!(
-        "No to-do has the id \"{id}\". Get to-do ids from find in todos."
+        "No to-do has the id \"{id}\". Get to-do ids from roci_knowledge find in todos."
     ))
 }
 
-/// `- [ ] Book flights — id: …`: the id suggest_todo takes, and dates in the form it takes them.
+/// `- [ ] Book flights — id: …`: the id roci_todo takes, and dates in the form it takes them.
 pub fn format_todo_line(todo: &TodoWithReminder) -> String {
     let mut details = Vec::new();
     if let Some(due) = todo.due_date.as_deref().filter(|d| !d.is_empty()) {
@@ -1095,7 +1089,9 @@ pub async fn read_document(indexer: &Indexer, path: &str) -> Option<DocumentRead
 
 /// What a model is told when a document was read only in part.
 pub fn more_of(path: &str) -> String {
-    format!("(Not all of it is shown: look things up in the rest with find in documents, document \"{path}\".)")
+    format!(
+        "(Not all of it is shown: look things up in the rest with roci_knowledge find in documents, document \"{path}\".)"
+    )
 }
 
 /// A core error as the model reads it.
@@ -1374,11 +1370,13 @@ mod tests {
         let mut first = ToolRegistry::new();
         let mut second = ToolRegistry::new();
         let data = testing::open_test_data();
-        first.register_tool(Arc::new(show::ShowTool)).unwrap();
+        first.register_tool(Arc::new(chart::ChartTool)).unwrap();
         first.register_tool(Arc::new(Probe)).unwrap();
-        second.register_tool(Arc::new(read::ReadTool::new(data))).unwrap();
-        assert_eq!(first.list_tool_names(), vec!["show", "probe"]);
-        assert_eq!(second.list_tool_names(), vec!["read"]);
+        second
+            .register_tool(Arc::new(knowledge::KnowledgeTool::new(data)))
+            .unwrap();
+        assert_eq!(first.list_tool_names(), vec![chart::CHART_TOOL, "probe"]);
+        assert_eq!(second.list_tool_names(), vec![knowledge::KNOWLEDGE_TOOL]);
         assert!(ToolRegistry::new().list_tool_names().is_empty());
     }
 
@@ -1389,19 +1387,20 @@ mod tests {
         let deferred = |name: &str| registry.get_tool(name).is_some_and(|t| t.deferred());
         // Every built-in tool is always sent; only connected apps' tools load through tool_search.
         assert!(registry.list_tools().iter().all(|t| !deferred(t.name())));
-        assert!(description("suggest_todo").contains("task"));
+        assert!(description(todo::TODO_TOOL).contains("task"));
         // Every to-do change is confirmed the same way, scoped to chat (MCP agents read these too).
         assert!(
-            description("suggest_todo").contains(&crate::prompts::tool_results::make_confirmed_on_a_card("TestApp"))
+            description(todo::TODO_TOOL).contains(&crate::prompts::tool_results::make_confirmed_on_a_card("TestApp"))
         );
-        assert!(description("suggest_todo").contains("In TestApp's chat"));
+        assert!(description(todo::TODO_TOOL).contains("In TestApp's chat"));
         // find, then read only when the find did not answer.
-        assert!(description("find").contains("read one only when the snippets do not answer"));
-        assert!(description("read").contains("by the id find returned"));
-        // find is for the user's own things, people and projects included; suggest_todo names no tool it may not have.
-        assert!(description("find").contains("not for facts about the world"));
-        assert!(description("find").contains("people and projects"));
-        assert!(!description("suggest_todo").contains("suggest_memory"));
+        let knowledge = description(knowledge::KNOWLEDGE_TOOL);
+        assert!(knowledge.contains("read one only when the snippets do not answer"));
+        assert!(knowledge.contains("by the id find returned"));
+        // It is for the user's own things, people and projects included; roci_todo names no tool it may not have.
+        assert!(knowledge.contains("not for facts about the world"));
+        assert!(knowledge.contains("people and projects"));
+        assert!(!description(todo::TODO_TOOL).contains(memory::MEMORY_TOOL));
     }
 
     #[test]

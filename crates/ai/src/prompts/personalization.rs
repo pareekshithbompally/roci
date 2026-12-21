@@ -6,7 +6,7 @@ use super::join_present;
 
 /// The most of the vocabulary a prompt states, in characters.
 const VOCABULARY_PROMPT_CHARS: usize = 1000;
-/// The most of the saved memories a chat's system prompt states, in characters; the rest are found with find.
+/// The most of the saved memories a chat's system prompt states, in characters; the rest are found with roci_knowledge.
 const MEMORY_PROMPT_CHARS: usize = 2000;
 
 /// Who the user is, as prompts introduce them.
@@ -216,7 +216,9 @@ fn make_memory_section(memories: Option<&Vec<MemoryLine>>, can_find: bool) -> Op
         .collect();
     let more = memories.len() - lines.len();
     if more > 0 && can_find {
-        lines.push(format!("- {more} more saved: find them with find in memories."));
+        lines.push(format!(
+            "- {more} more saved: find them with roci_knowledge find in memories."
+        ));
     }
     Some(format!(
         "## What you know\n\nAbout the user, and the people and things in their work; the user approved each. Use them where they help; don't repeat them back unasked.\n\n{}",
@@ -224,7 +226,7 @@ fn make_memory_section(memories: Option<&Vec<MemoryLine>>, can_find: bool) -> Op
     ))
 }
 
-/// The sections a prompt carries for its scope (`can_find`: chat's model has `find`); none while nothing is set.
+/// The sections a prompt carries for its scope (`can_find`: chat's model has roci_knowledge); none while nothing is set.
 pub fn make_personalization_sections(
     personalization: &PromptPersonalization,
     scope: PersonalizationScope,

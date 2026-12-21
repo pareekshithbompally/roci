@@ -6,9 +6,8 @@ public struct Proposal: Sendable, Hashable {
         case todo, memory, event, settings
     }
 
-    /// Delete is a to-do's, forget a memory's.
     public enum Action: Sendable, Hashable {
-        case create, update, delete, forget
+        case create, update, delete
     }
 
     /// Committed is saved, until then nothing is; undone was saved, then put back.

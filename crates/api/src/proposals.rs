@@ -6,7 +6,7 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use roci_ai::mcp::pasted::HeldKeys;
-use roci_ai::tools::suggest_memory::{MemoryAction, is_same_memory};
+use roci_ai::tools::memory::{MemoryAction, is_same_memory};
 use roci_ai::tools::{Approval, Decision, Proposal, ProposedWrite, commit_proposal};
 use serde_json::{Value, json};
 
@@ -181,7 +181,7 @@ impl Backend {
             (_, Decision::Undone) => {
                 return Err(ApiError::new("invalid_input", "only settings can be put back"));
             }
-            (Proposal::Memory(change), Decision::Declined) if change.action != MemoryAction::Forget => {
+            (Proposal::Memory(change), Decision::Declined) if change.action != MemoryAction::Delete => {
                 self.inner.declined_memories.add(&change.text);
             }
             _ => {}

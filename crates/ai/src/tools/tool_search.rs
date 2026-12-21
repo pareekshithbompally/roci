@@ -159,6 +159,7 @@ impl AgentTool for ToolSearchTool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::knowledge::KNOWLEDGE_TOOL;
     use crate::tools::run_tool;
     use crate::tools::testing::{AppTool, chat_context, open_test_data};
 
@@ -176,8 +177,8 @@ mod tests {
         assert_eq!(deferred.list_revealed(), vec![AppTool::NAME]);
         let out = run_tool(&tool, json!({"query": "zebra"}), &chat_context().0, "c").await;
         assert_eq!(out.content, "No tools match. Try other words.");
-        // find and read are sent whole; only deferred ones are searched.
-        let out = run_tool(&tool, json!({"query": "find read"}), &chat_context().0, "c").await;
-        assert!(!out.meta.revealed_tools.contains(&"find".to_owned()));
+        // roci_knowledge is sent whole; only deferred ones are searched.
+        let out = run_tool(&tool, json!({"query": "knowledge find read"}), &chat_context().0, "c").await;
+        assert!(!out.meta.revealed_tools.contains(&KNOWLEDGE_TOOL.to_owned()));
     }
 }

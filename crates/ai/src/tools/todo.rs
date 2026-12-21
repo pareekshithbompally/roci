@@ -1,4 +1,4 @@
-//! suggest_todo: add a to-do, change one (done, reopen, text, due date, reminder, owner) or delete one.
+//! roci_todo: create a to-do, change one (done, reopen, text, due date, reminder, owner) or delete one.
 
 use futures::future::BoxFuture;
 use roci_core::meetings::records::find_meeting;
@@ -15,9 +15,9 @@ use super::{
 };
 use crate::{Error, Result};
 
-pub const SUGGEST_TODO_TOOL: &str = "suggest_todo";
+pub const TODO_TOOL: &str = "roci_todo";
 
-const ACTIONS: [&str; 3] = ["add", "update", "delete"];
+const ACTIONS: [&str; 3] = ["create", "update", "delete"];
 
 /// What a to-do change does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,11 +178,11 @@ pub async fn commit_todo_change(
     }
 }
 
-pub struct SuggestTodoTool {
+pub struct TodoTool {
     data: ToolData,
 }
 
-impl SuggestTodoTool {
+impl TodoTool {
     pub fn new(data: ToolData) -> Self {
         Self { data }
     }
@@ -200,14 +200,14 @@ struct Input {
     meeting_id: Option<String>,
 }
 
-impl AgentTool for SuggestTodoTool {
+impl AgentTool for TodoTool {
     fn name(&self) -> &str {
-        SUGGEST_TODO_TOOL
+        TODO_TOOL
     }
 
     fn description(&self) -> String {
         format!(
-            "Suggest one to-do change. add: when the user asks to add a task, or to be reminded to do something. update: give only what changes (done=true finishes it). delete: remove it for good. todo_id comes from find. {}",
+            "Suggest one to-do change. create: when the user asks to add a task, or to be reminded to do something. update: give only what changes (done=true finishes it). delete: remove it for good. todo_id comes from roci_knowledge find in todos. {}",
             crate::prompts::tool_results::make_confirmed_on_a_card(&self.data.app_name)
         )
     }
@@ -216,14 +216,14 @@ impl AgentTool for SuggestTodoTool {
         json!({
             "type": "object",
             "properties": {
-                "action": { "type": "string", "enum": ACTIONS, "description": "add a new to-do, update one (done, text, dates, owner), or delete one for good." },
-                "todo_id": { "type": "string", "minLength": 1, "description": "update / delete: the to-do. Copy it exactly from find in todos or read of a meeting." },
-                "text": { "type": "string", "minLength": 1, "description": "add: what to do, as a short task (\"Send the Q3 report to Priya\"). update: new wording." },
+                "action": { "type": "string", "enum": ACTIONS, "description": "create a new to-do, update one (done, text, dates, owner), or delete one for good." },
+                "todo_id": { "type": "string", "minLength": 1, "description": "update / delete: the to-do. Copy it exactly from roci_knowledge: find in todos, or read of a meeting." },
+                "text": { "type": "string", "minLength": 1, "description": "create: what to do, as a short task (\"Send the Q3 report to Priya\"). update: new wording." },
                 "done": { "type": "boolean", "description": "update: true marks it done, false reopens it." },
                 "due_date": { "type": "string", "description": "When it is due, YYYY-MM-DD." },
                 "reminder_at": { "type": "string", "description": "When to notify the user, local time YYYY-MM-DDTHH:MM. Must be in the future." },
                 "owner": { "type": "string", "minLength": 1, "description": "Who will do it, when it is not the user." },
-                "meeting_id": { "type": "string", "minLength": 1, "description": "add: the meeting it comes from, only when it comes from one. Copy it exactly from find in meetings." }
+                "meeting_id": { "type": "string", "minLength": 1, "description": "create: the meeting it comes from, only when it comes from one. Copy it exactly from roci_knowledge find in meetings." }
             },
             "required": ["action"]
         })
@@ -238,7 +238,7 @@ impl AgentTool for SuggestTodoTool {
             let mut args = Args::new(args);
             let action = args.require_choice("action", &ACTIONS);
             let input = Input {
-                action: action.unwrap_or("add"),
+                action: action.unwrap_or("create"),
                 todo_id: args.read_id("todo_id"),
                 text: args.read_text("text", false),
                 done: args.read_bool("done"),
@@ -247,12 +247,12 @@ impl AgentTool for SuggestTodoTool {
                 owner: args.read_text("owner", false),
                 meeting_id: args.read_id("meeting_id"),
             };
-            if let Some(bad) = args.finish_args(SUGGEST_TODO_TOOL) {
+            if let Some(bad) = args.finish_args(TODO_TOOL) {
                 return Ok(bad);
             }
-            if input.action != "add" && input.todo_id.is_none() {
+            if input.action != "create" && input.todo_id.is_none() {
                 return Ok(fail(format!(
-                    "{} needs todo_id: get it from find in todos.",
+                    "{} needs todo_id: get it from roci_knowledge find in todos.",
                     input.action
                 )));
             }
@@ -260,7 +260,7 @@ impl AgentTool for SuggestTodoTool {
                 return Ok(past);
             }
             match input.action {
-                "add" => self.add_todo(input, context).await,
+                "create" => self.create_todo(input, context).await,
                 "update" => self.update_todo(input, context).await,
                 _ => self.delete_todo(input, context).await,
             }
@@ -268,19 +268,19 @@ impl AgentTool for SuggestTodoTool {
     }
 }
 
-impl SuggestTodoTool {
+impl TodoTool {
     async fn get_todo(&self, id: &str) -> Result<Option<TodoWithReminder>> {
         let id = TodoId(id.to_owned());
         self.data
             .store
             .read_blocking(move |conn| Ok(get_todos(conn, &[id])?.pop()))
             .await
-            .map_err(|e| core_error(SUGGEST_TODO_TOOL, e))
+            .map_err(|e| core_error(TODO_TOOL, e))
     }
 
-    async fn add_todo(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
+    async fn create_todo(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
         let Some(task) = input.text else {
-            return Ok(fail("add needs text: what to do."));
+            return Ok(fail("create needs text: what to do."));
         };
         let meeting = match &input.meeting_id {
             Some(id) => {
@@ -290,7 +290,7 @@ impl SuggestTodoTool {
                     .store
                     .read_blocking(move |conn| Ok(find_meeting(conn, &id)?.map(|m| (m.id.0, m.title))))
                     .await
-                    .map_err(|e| core_error(SUGGEST_TODO_TOOL, e))?;
+                    .map_err(|e| core_error(TODO_TOOL, e))?;
                 match found {
                     Some(meeting) => Some(meeting),
                     None => return Ok(meeting_not_found(input.meeting_id.as_deref().unwrap_or_default())),
@@ -378,11 +378,11 @@ mod tests {
     async fn in_chat_a_new_todo_is_proposed_on_a_card_and_not_saved() {
         let data = open_test_data();
         insert_meeting(&data.store, "m1", "Standup", 0);
-        let tool = SuggestTodoTool::new(data.clone());
+        let tool = TodoTool::new(data.clone());
         let (context, approval) = chat_context();
         let out = run_tool(
             &tool,
-            json!({"action": "add", "text": "Send the deck", "due_date": "2026-11-20", "meeting_id": "m1"}),
+            json!({"action": "create", "text": "Send the deck", "due_date": "2026-11-20", "meeting_id": "m1"}),
             &context,
             "c",
         )
@@ -403,7 +403,7 @@ mod tests {
     #[tokio::test]
     async fn over_mcp_a_change_commits_at_once() {
         let data = open_test_data();
-        let tool = SuggestTodoTool::new(data.clone());
+        let tool = TodoTool::new(data.clone());
         let context = ToolContext {
             approval: Arc::new(CommitAtOnce {
                 store: data.store.clone(),
@@ -412,7 +412,13 @@ mod tests {
             session_id: None,
             context_tokens: None,
         };
-        let out = run_tool(&tool, json!({"action": "add", "text": "Book flights"}), &context, "c").await;
+        let out = run_tool(
+            &tool,
+            json!({"action": "create", "text": "Book flights"}),
+            &context,
+            "c",
+        )
+        .await;
         assert_eq!(
             out.content,
             "Done: create to-do \"Book flights\" — not tied to a meeting."
@@ -447,13 +453,16 @@ mod tests {
 
     #[tokio::test]
     async fn refuses_what_it_cannot_do() {
-        let tool = SuggestTodoTool::new(open_test_data());
+        let tool = TodoTool::new(open_test_data());
         let (context, _) = chat_context();
         let out = run_tool(&tool, json!({"action": "update"}), &context, "c").await;
-        assert_eq!(out.content, "update needs todo_id: get it from find in todos.");
+        assert_eq!(
+            out.content,
+            "update needs todo_id: get it from roci_knowledge find in todos."
+        );
         let out = run_tool(
             &tool,
-            json!({"action": "add", "text": "x", "reminder_at": "2000-01-01T09:00"}),
+            json!({"action": "create", "text": "x", "reminder_at": "2000-01-01T09:00"}),
             &context,
             "c",
         )
@@ -465,9 +474,9 @@ mod tests {
         let out = run_tool(&tool, json!({"action": "delete", "todo_id": "nope"}), &context, "c").await;
         assert_eq!(
             out.content,
-            "No to-do has the id \"nope\". Get to-do ids from find in todos."
+            "No to-do has the id \"nope\". Get to-do ids from roci_knowledge find in todos."
         );
-        let out = run_tool(&tool, json!({"action": "add"}), &context, "c").await;
-        assert_eq!(out.content, "add needs text: what to do.");
+        let out = run_tool(&tool, json!({"action": "create"}), &context, "c").await;
+        assert_eq!(out.content, "create needs text: what to do.");
     }
 }

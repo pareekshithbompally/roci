@@ -1,4 +1,4 @@
-//! The settings the chat's roci_settings tool reads and suggests.
+//! The settings the chat's roci_settings tool reads and updates.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -10,9 +10,7 @@ use roci_ai::mcp::edit::{
 };
 use roci_ai::mcp::pasted::{fill_keys, hold_back_keys, name_needed_keys};
 use roci_ai::prompts::personalization::PromptTemplateId;
-use roci_ai::tools::roci_settings::{
-    NeededKey, ROCI_SETTINGS_TOOL, SettingChange, SettingEdit, SettingsAccess, SettingsChange,
-};
+use roci_ai::tools::settings::{NeededKey, SETTINGS_TOOL, SettingChange, SettingEdit, SettingsAccess, SettingsChange};
 use roci_core::models::registry::keys::{make_model_key, parse_model_key};
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
@@ -1026,7 +1024,7 @@ pub(crate) struct SettingsCatalog(pub(crate) Backend);
 
 fn to_tool_error(error: ApiError) -> roci_ai::Error {
     roci_ai::Error::Tool {
-        tool: ROCI_SETTINGS_TOOL.into(),
+        tool: SETTINGS_TOOL.into(),
         message: error.message,
     }
 }
@@ -1084,7 +1082,7 @@ mod tests {
     async fn every_setting_listed_can_be_found_again() {
         let dir = tempfile::tempdir().unwrap();
         let backend = start_test_backend(dir.path()).await;
-        for section in roci_ai::tools::roci_settings::SETTINGS_SECTIONS {
+        for section in roci_ai::tools::settings::SETTINGS_SECTIONS {
             for row in backend.list_setting_rows(section).await.unwrap() {
                 assert_eq!(find_section(row.id), section, "{}", row.id);
                 assert!(!row.label.is_empty());

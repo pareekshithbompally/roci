@@ -1,4 +1,4 @@
-//! What is attached to a chat question: meetings as `read` gives them, and people and projects, by id.
+//! What is attached to a chat question: meetings as roci_knowledge's read gives them, and people and projects, by id.
 
 use roci_core::knowledge::{EntityId, get_entity};
 use roci_core::meetings::MeetingId;
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::Result;
 use crate::structured::excerpt_transcript;
 use crate::tools::MAX_TRANSCRIPT_FOR_LLM;
-use crate::tools::read::{DEFAULT_PARTS, format_entity, format_meeting_header, format_meeting_part};
+use crate::tools::knowledge::read::{DEFAULT_PARTS, format_entity, format_meeting_header, format_meeting_part};
 
 /// A meeting's transcript as the model reads it: whole, or its opening and end with how to reach the middle.
 pub fn make_transcript_section(transcript: &str, meeting_id: &str) -> String {
@@ -20,7 +20,7 @@ pub fn make_transcript_section(transcript: &str, meeting_id: &str) -> String {
     }
     format!(
         "### Transcript (long: its opening and end; the middle is left out where it shows […]. To find something in \
-         the middle, call find in meetings with meeting_id \"{meeting_id}\" and a query)\n{shown}"
+         the middle, call roci_knowledge find in meetings with meeting_id \"{meeting_id}\" and a query)\n{shown}"
     )
 }
 
@@ -35,7 +35,7 @@ pub struct MentionedMeetings {
     pub meeting_ids: Vec<String>,
 }
 
-/// The attached meetings as `read` gives them, a live one with its newest words; a failure is logged and gives no text.
+/// The attached meetings as roci_knowledge's read gives them, a live one with its newest words; a failure is logged and gives no text.
 pub async fn load_mentioned_meetings(
     store: &Store,
     ids: Vec<MeetingId>,
@@ -80,7 +80,7 @@ fn format_mentioned_meeting(detail: &MeetingDetail, todos: &[TodoWithReminder], 
         .filter_map(|part| format_meeting_part(part, detail, todos));
     let live = live.filter(|text| !text.is_empty()).map(|text| {
         format!(
-            "### Live transcript (recording now, meeting ID {}; its newest part. For earlier parts, find in meetings with this meeting_id and a query, or read its transcript)\n{text}",
+            "### Live transcript (recording now, meeting ID {}; its newest part. For earlier parts, roci_knowledge find in meetings with this meeting_id and a query, or read its transcript)\n{text}",
             detail.id.as_str()
         )
     });
@@ -91,7 +91,7 @@ fn format_mentioned_meeting(detail: &MeetingDetail, todos: &[TodoWithReminder], 
         .join("\n\n")
 }
 
-/// The attached people, organizations and projects, as `read` gives them; one gone or unreadable is left out.
+/// The attached people, organizations and projects, as roci_knowledge's read gives them; one gone or unreadable is left out.
 pub async fn load_mentioned_entities(store: &Store, ids: Vec<EntityId>) -> String {
     if ids.is_empty() {
         return String::new();
@@ -123,7 +123,7 @@ mod tests {
         let long = line.repeat(usize::try_from(MAX_TRANSCRIPT_FOR_LLM).unwrap() / line.len() + 10);
         let section = make_transcript_section(&long, "m1");
         assert!(section.contains("[…]"));
-        assert!(section.contains("find in meetings with meeting_id \"m1\" and a query"));
+        assert!(section.contains("roci_knowledge find in meetings with meeting_id \"m1\" and a query"));
         assert!(section.len() < long.len());
     }
 

@@ -5,33 +5,32 @@ use serde::{Deserialize, Serialize};
 
 use super::chat_ending::{ChatEnding, make_chat_ending};
 use super::join_present;
+use crate::tools::tool_search::TOOL_SEARCH_TOOL;
+
 use super::personalization::{
     NO_PERSONALIZATION, PersonalizationScope, PromptPersonalization, PromptTemplateId, ResponseFormat, ResponseLength,
     ResponsePreferences, ResponseTone, get_template_text, make_personalization_sections,
 };
 
-/// The tool the model calls to load a tool that isn't sent until it is found.
-pub const TOOL_SEARCH_TOOL: &str = "tool_search";
-
 /// The tools a chat request carries: some sent whole, some loaded through `tool_search` (docs/adr/0014).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ChatToolset {
-    /// find and read: meetings, chats, to-dos, documents.
+    /// roci_knowledge: meetings, chats, to-dos, documents.
     pub meetings: bool,
-    /// suggest_todo.
+    /// roci_todo.
     pub todos: bool,
     /// The provider's own web search.
     pub web_search: bool,
-    /// generate_image, with the image model chosen in Settings.
+    /// roci_image, with the image model chosen in Settings.
     pub image: bool,
-    /// generate_audio, with the Read Aloud voice chosen in Settings.
+    /// roci_audio, with the Read Aloud voice chosen in Settings.
     pub audio: bool,
-    /// show: charts, headline figures and tables drawn in the chat.
+    /// roci_chart: charts, headline figures and tables drawn in the chat.
     pub views: bool,
     /// Connected apps (MCP servers) whose tools are sent, by name (loaded on demand).
     pub apps: Vec<String>,
-    /// suggest_memory, while Memory is on.
+    /// roci_memory, while Memory is on.
     pub memory: bool,
     /// apple_notes and apple_calendar.
     pub notes: bool,
@@ -153,7 +152,7 @@ fn make_identity(app_name: &str, has_meetings: bool, modalities: &ChatModalities
 /// Where their meetings come from: the meeting tools, else only meetings attached to the question.
 fn make_meetings_line(tools: &ChatToolset, has_meetings: bool) -> Option<String> {
     if tools.meetings {
-        return Some("- Their meetings: `find` in meetings with a query. A search ranks every meeting, so don't list meetings to double-check it. The matches carry passages that often hold the answer; `read` a meeting only when they don't. Name the meeting each fact comes from.".into());
+        return Some("- Their meetings: `roci_knowledge` find in meetings with a query. A search ranks every meeting, so don't list meetings to double-check it. The matches carry passages that often hold the answer; `roci_knowledge` read a meeting only when they don't. Name the meeting each fact comes from.".into());
     }
     has_meetings.then(|| {
         "- Their meetings: you see only meetings attached to the question; if none is, suggest attaching one with @."
@@ -284,10 +283,10 @@ pub fn make_attached_file_text(name: &str, contents: &str, total_chars: Option<u
     format!("## File the user attached: {name}\n\n{contents}{cut}")
 }
 
-/// A file the user attached to be searched rather than sent whole: named with its document id, for find and read.
+/// A file the user attached to be searched rather than sent whole: named with its document id, for roci_knowledge.
 pub fn make_searchable_file_text(name: &str, document_id: &str) -> String {
     format!(
-        "(The user attached \"{name}\" (document id: {document_id}). It isn't included here: look up what you need in it with find in documents and document \"{document_id}\", or read it whole.)"
+        "(The user attached \"{name}\" (document id: {document_id}). It isn't included here: look up what you need in it with roci_knowledge find in documents and document \"{document_id}\", or read it whole.)"
     )
 }
 

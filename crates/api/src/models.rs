@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use roci_ai::tools::generate_audio::RenderedSpeech;
+use roci_ai::tools::audio::RenderedSpeech;
 use roci_core::library::assets::SPEECH_KIND;
 use roci_core::library::gallery::AudioFacts;
 use roci_core::library::{NewFile, save_file};

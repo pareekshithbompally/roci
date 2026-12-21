@@ -77,7 +77,6 @@ extension Proposal.Action {
         case .create: self = .create
         case .update: self = .update
         case .delete: self = .delete
-        case .forget: self = .forget
         }
     }
 }

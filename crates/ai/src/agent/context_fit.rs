@@ -226,7 +226,7 @@ pub(crate) mod tests {
         Arc::new(Message::Assistant(AssistantMessage::new(content)))
     }
     pub(crate) fn call(id: &str) -> Arc<Message> {
-        let name = ToolName::new("find").unwrap();
+        let name = ToolName::new("probe").unwrap();
         Arc::new(Message::Assistant(AssistantMessage::new(vec![
             AssistantContent::tool_call(id, name, json!({"q": id})),
         ])))
@@ -234,7 +234,7 @@ pub(crate) mod tests {
     pub(crate) fn result(id: &str, text: &str) -> Arc<Message> {
         Arc::new(Message::tool_result(
             CallId::from_wire(id),
-            ToolName::new("find").unwrap(),
+            ToolName::new("probe").unwrap(),
             text,
         ))
     }

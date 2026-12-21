@@ -8,7 +8,7 @@ use roci_ai::prompts::transcription::{MeetingContext, Participant, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
 use roci_ai::tools::ScheduleReminder;
-use roci_ai::tools::suggest_todo::TodoChange;
+use roci_ai::tools::todo::TodoChange;
 use roci_core::events::Event;
 use roci_core::integrations::notifications::Notifications;
 use roci_core::library::assets;

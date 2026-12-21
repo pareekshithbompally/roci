@@ -102,12 +102,12 @@ mod tests {
     fn calls_run_until_the_limit_and_repeats_never_count() {
         let mut budget = CallBudget::new(3);
         let steps = [
-            ("find", json!({"q": "a", "n": 5}), CallVerdict::Run),
-            ("find", json!({"n": 5, "q": "a"}), CallVerdict::Repeated),
-            ("read", json!({"q": "a", "n": 5}), CallVerdict::Run),
-            ("find", json!({"f": {"x": 1, "y": 2}}), CallVerdict::Run),
-            ("find", json!({"f": {"y": 2, "x": 1}}), CallVerdict::Repeated),
-            ("find", json!({"q": "b"}), CallVerdict::OverLimit),
+            ("probe", json!({"q": "a", "n": 5}), CallVerdict::Run),
+            ("probe", json!({"n": 5, "q": "a"}), CallVerdict::Repeated),
+            ("other", json!({"q": "a", "n": 5}), CallVerdict::Run),
+            ("probe", json!({"f": {"x": 1, "y": 2}}), CallVerdict::Run),
+            ("probe", json!({"f": {"y": 2, "x": 1}}), CallVerdict::Repeated),
+            ("probe", json!({"q": "b"}), CallVerdict::OverLimit),
         ];
         for (i, (name, input, verdict)) in steps.iter().enumerate() {
             assert_eq!(budget.check_call(name, input), *verdict, "call {i}");
@@ -121,9 +121,9 @@ mod tests {
         let request = CompletionRequest::new(Message::user("tool results"));
         let mut budget = CallBudget::new(2);
         assert_eq!(budget.read_note(), None);
-        budget.check_call("find", &json!({"q": "a"}));
+        budget.check_call("probe", &json!({"q": "a"}));
         assert_eq!(budget.read_note(), Some(make_budget_note(1, 2)));
-        budget.check_call("find", &json!({"q": "b"}));
+        budget.check_call("probe", &json!({"q": "b"}));
         assert_eq!(budget.read_note(), None);
         assert_eq!(
             append_final_answer(&request).chat_history.last().map(|m| m.as_ref()),

@@ -34,11 +34,12 @@ import UI
         client.update {
             $0.chatScript = [
                 .reasoningDelta("Looking"),
-                .toolCall(ToolCall(id: "c1", name: "find", arguments: [.init(name: "q", value: "x")])),
+                .toolCall(ToolCall(id: "c1", name: "roci_knowledge", arguments: [.init(name: "q", value: "x")])),
                 .toolCall(
                     ToolCall(
-                        id: "c1", name: "find", arguments: [.init(name: "q", value: "x")], state: .done,
-                        output: .init(content: "1 meeting", meta: ToolResultMeta(toolName: "find", executionMs: 12)))),
+                        id: "c1", name: "roci_knowledge", arguments: [.init(name: "q", value: "x")], state: .done,
+                        output: .init(
+                            content: "1 meeting", meta: ToolResultMeta(toolName: "roci_knowledge", executionMs: 12)))),
                 .textDelta("Found it."), .sourcesFound([WebSource(url: "https://example.com", title: "Example")]),
             ]
         }
@@ -99,11 +100,23 @@ import UI
         #expect(live.load == nil)
     }
 
+    /// A knowledge call is titled by its action and what it worked on; one with no action yet by the tool alone.
+    @Test func aKnowledgeCallIsTitledByItsAction() {
+        let title = { (key: String, subject: String?) in
+            ToolCallTitle.title(
+                of: ToolCall(
+                    id: "c", name: "roci_knowledge", activity: .init(key: key, subject: subject), state: .done))
+        }
+        #expect(title("roci_knowledge.find.meetings", "budget") == "Searched meetings for “budget”")
+        #expect(title("roci_knowledge.read.document", "Handbook") == "Read document “Handbook”")
+        #expect(title("roci_knowledge", nil) == "Looked up")
+    }
+
     /// A tool call keeps its line from being written to running, and shows after the words before it.
     @Test func aToolCallKeepsItsPlaceFromWrittenToRunning() {
         let live = LiveReply(keepsTime: false)
         live.receive(.textDelta("Let me look. "))
-        live.receive(.toolCallPreparing(key: "1.0", name: "find", activity: .init(key: "find")))
+        live.receive(.toolCallPreparing(key: "1.0", name: "roci_knowledge", activity: .init(key: "roci_knowledge")))
         #expect(live.preparing.isEmpty)
         var now = Date()
         for _ in 0..<10 {
@@ -115,7 +128,7 @@ import UI
         now += 1
         live.advance(to: now)
         #expect(live.preparing.count == 1)
-        live.receive(.toolCall(ToolCall(id: "c1", name: "find", arguments: [], state: .running)))
+        live.receive(.toolCall(ToolCall(id: "c1", name: "roci_knowledge", arguments: [], state: .running)))
         now += 1
         live.advance(to: now)
         #expect(live.preparing.isEmpty)
@@ -139,13 +152,13 @@ import UI
         #expect(live.ages(of: 0, at: now).isEmpty)
         #expect(
             live.documents[0]?.blocks == [.paragraph("Here it is:"), .table(header: ["A", "B"], rows: [["1", "2"]])])
-        live.receive(.toolCallPreparing(key: "1.0", name: "find", activity: .init(key: "find")))
+        live.receive(.toolCallPreparing(key: "1.0", name: "roci_knowledge", activity: .init(key: "roci_knowledge")))
         live.receive(.toolCallPrepared(key: "1.0"))
         now += 1
         live.advance(to: now)
-        #expect(live.preparing.map(\.name) == ["find"])
-        live.receive(.toolCallPreparing(key: "1.1", name: "read", activity: .init(key: "read")))
-        live.receive(.toolCall(ToolCall(id: "c1", name: "read", arguments: [], state: .running)))
+        #expect(live.preparing.map(\.name) == ["roci_knowledge"])
+        live.receive(.toolCallPreparing(key: "1.1", name: "roci_todo", activity: .init(key: "roci_todo")))
+        live.receive(.toolCall(ToolCall(id: "c1", name: "roci_todo", arguments: [], state: .running)))
         now += 1
         live.advance(to: now)
         #expect(live.preparing.isEmpty)
@@ -211,7 +224,7 @@ import UI
 
         let called = LiveReply(keepsTime: false)
         called.receive(.textDelta("Let me look"))
-        called.receive(.toolCall(ToolCall(id: "c1", name: "find", arguments: [], state: .running)))
+        called.receive(.toolCall(ToolCall(id: "c1", name: "roci_knowledge", arguments: [], state: .running)))
         called.advance(to: now)
         #expect(called.parts.count == 2 && Self.text(of: called) == "Let me look")
 
@@ -271,8 +284,8 @@ import UI
         let client = MockClient.demo()
         let proposal = Proposal(kind: .todo, action: .create, text: "Ship")
         let call = ToolCall(
-            id: "c1", name: "suggest_todo", state: .done,
-            output: .init(content: "", meta: ToolResultMeta(toolName: "suggest_todo", proposal: proposal)))
+            id: "c1", name: "roci_todo", state: .done,
+            output: .init(content: "", meta: ToolResultMeta(toolName: "roci_todo", proposal: proposal)))
         client.update {
             $0.chatMessages["chat-launch"] = [
                 ChatMessage(id: "r1", role: "model", text: "", parts: [.tool(call), .text("Done?")], createdAt: Date())
@@ -385,9 +398,9 @@ import UI
     @Test func replyPartsGroupIntoRuns() {
         let view = ResultView.stats(title: "T", source: .init(name: "s"), stats: [], asOf: nil)
         let shown = ToolCall(
-            id: "c2", name: "show", state: .done,
-            output: .init(content: "", meta: ToolResultMeta(toolName: "show", view: view)))
-        let find = ToolCall(id: "c1", name: "find")
+            id: "c2", name: "roci_chart", state: .done,
+            output: .init(content: "", meta: ToolResultMeta(toolName: "roci_chart", view: view)))
+        let find = ToolCall(id: "c1", name: "roci_knowledge")
         let turn = ChatTurn(
             id: "r", isUser: false,
             parts: [.reasoning("a"), .reasoning("b"), .tool(find), .text("x"), .text("y"), .tool(shown)])

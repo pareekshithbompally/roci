@@ -27,7 +27,7 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         }
     }
 
-    /// What a call did (`find.meetings`, `web_search`, `mcp`, …) and on what: a query, title, site, limit or server.
+    /// What a call did (`roci_knowledge.find.meetings`, `web_search`, `mcp`, …) and on what: a query, title, site, limit or server.
     public struct Activity: Sendable, Hashable {
         public var key: String
         public var subject: String?

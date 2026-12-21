@@ -61,7 +61,7 @@ struct ProposalCard: View {
     }
 
     @ViewBuilder private var answers: some View {
-        if ![.delete, .forget].contains(proposal.action) {
+        if proposal.action != .delete {
             Button(editing ? "Done Editing" : "Edit") {
                 if !editing { text = proposal.text }
                 editing.toggle()
@@ -110,7 +110,7 @@ struct ProposalCard: View {
             )
         case (.event, _):
             (String(localized: "Add Event"), String(localized: "Added to Calendar"), String(localized: "Not added"))
-        case (.memory, .forget):
+        case (.memory, .delete):
             (String(localized: "Forget"), String(localized: "Forgotten"), String(localized: "Kept"))
         case (.memory, _):
             (String(localized: "Remember"), String(localized: "Remembered"), String(localized: "Not remembered"))

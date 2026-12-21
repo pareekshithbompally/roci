@@ -205,7 +205,7 @@ impl Speech {
         spoken
     }
 
-    /// A reply rendered in `engine` and `voice` into one WAV file with its marks, unplayed (Save audio, `generate_audio`).
+    /// A reply rendered in `engine` and `voice` into one WAV file with its marks, unplayed (Save audio, `roci_audio`).
     pub async fn render_speech(
         &self,
         text: &str,

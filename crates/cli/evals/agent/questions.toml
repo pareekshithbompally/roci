@@ -99,9 +99,9 @@ turns = [{ ask = "In an earlier chat I mentioned the team offsite. Where is it a
 [[question]]
 id = "tool-chart"
 kind = "single"
-turns = [{ ask = "Draw a chart of the Atlas Base and Pro prices.", must_call = ["show"], max_calls = 3 }]
+turns = [{ ask = "Draw a chart of the Atlas Base and Pro prices.", must_call = ["roci_chart"], max_calls = 3 }]
 
 [[question]]
 id = "tool-todo"
 kind = "none"
-turns = [{ ask = "Add a to-do for me: send Hana the fleet dashboard plan by Friday.", must_call = ["suggest_todo"], max_calls = 1 }]
+turns = [{ ask = "Add a to-do for me: send Hana the fleet dashboard plan by Friday.", must_call = ["roci_todo"], max_calls = 1 }]

@@ -3,7 +3,7 @@
 Status: accepted, 2026-12-08
 
 ## Context
-`find` reaches six sources. Three go through the search index (pieces with embeddings and full-text search); three are
+`roci_knowledge`'s find reaches six sources. Three go through the search index (pieces with embeddings and full-text search); three are
 read from the database directly. The rule behind the split was never written down, and the question came up whether
 chats belong in the index at all.
 
@@ -23,12 +23,12 @@ How others do it (read 2026-12-08):
 - **Looked up directly: short records with fields.** To-dos (text, owner, due date, done), memories (a handful of
   sentences, also sent in the prompt) and knowledge entities (people, organisations, projects, topics, found by name).
 - **A chat is indexed with both sides.** "What did you tell me about X" needs the answers; the study compares against
-  raw history of both. `find` searches chats only when asked (`in: chats`), so earlier answers aren't taken for meeting
+  raw history of both. find searches chats only when asked (`in: chats`), so earlier answers aren't taken for meeting
   facts.
 - **No memory is built from chats automatically.** Memories are what the user or the model proposes and the user
   confirms.
 - **The index is namespaced by owner kind.** Every piece carries `owner_kind` (`meeting`, `chat`, `file`), its owner's
-  id and its piece type; each `find` scope searches one kind.
+  id and its piece type; each find scope searches one kind.
 
 ## Consequences
 - A new kind of content is indexed only if it is long free text a question needs passages of; a new record type gets a

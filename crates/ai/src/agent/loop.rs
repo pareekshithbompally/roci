@@ -42,6 +42,7 @@ use super::step_guard::{CallBudget, CallVerdict, DEFAULT_MAX_TOOL_CALLS, append_
 use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use crate::prompts::chat_ending::write_follow_ups;
 use crate::providers::{CallSettings, TOOL_CONFIG_PARAM};
+use crate::tools::knowledge::KNOWLEDGE_TOOL;
 use crate::tools::tool_search::{DeferredTools, TOOL_SEARCH_TOOL, ToolSearchTool};
 use crate::tools::{
     AgentTool, ToolCallRecord, ToolContext, ToolRegistry, ToolResult, estimate_tool_tokens, to_rig_tool,
@@ -68,8 +69,6 @@ const MAX_TEXT_ATTACHMENT_CHARS: usize = 100_000;
 pub const ATTACHMENT_SEND_KEY: &str = "roci";
 /// The folder kept files live in, relative to app data.
 const ASSETS_PREFIX: &str = "assets/";
-/// The tools a document set to Search is looked up with; without them every document goes whole.
-const LOOKUP_TOOLS: [&str; 2] = ["find", "read"];
 /// A reply's speed is given only when the model streamed at least this long: a shorter window gives a meaningless rate.
 const MIN_TIMED_STREAMING: Duration = Duration::from_millis(500);
 
@@ -462,7 +461,8 @@ pub async fn to_model_messages(
     input: &[Modality],
     files: &HistoryFiles,
 ) -> Vec<Message> {
-    let can_look_up = LOOKUP_TOOLS.iter().all(|t| tool_names.contains(*t));
+    // A document set to Search is looked up with roci_knowledge; without it every document goes whole.
+    let can_look_up = tool_names.contains(KNOWLEDGE_TOOL);
     let mut converted = Vec::new();
     for message in messages.iter().filter(|m| m.is_conversation()) {
         if !message.is_user() {
@@ -1461,10 +1461,10 @@ mod tests {
             names
         };
         // The built-ins are always sent; the app's tool only once tool_search found it.
-        assert_eq!(names(0), vec!["find", "read", "suggest_todo", "tool_search"]);
+        assert_eq!(names(0), vec!["roci_knowledge", "roci_todo", "tool_search"]);
         assert_eq!(
             names(1),
-            vec!["find", AppTool::NAME, "read", "suggest_todo", "tool_search"]
+            vec![AppTool::NAME, "roci_knowledge", "roci_todo", "tool_search"]
         );
     }
 
@@ -1560,9 +1560,9 @@ mod tests {
             provider: Some("openai".into()),
             parts: vec![
                 json!({"type": "step-start"}),
-                json!({"type": "tool-find", "toolCallId": "a", "state": "output-available", "input": {"in": "todos"}, "output": {"content": "none", "isError": false}}),
+                json!({"type": "tool-roci_knowledge", "toolCallId": "a", "state": "output-available", "input": {"in": "todos"}, "output": {"content": "none", "isError": false}}),
                 json!({"type": "tool-gone", "toolCallId": "b", "state": "output-available", "input": {}, "output": {"content": "x", "isError": false}}),
-                json!({"type": "tool-find", "toolCallId": "c", "state": "input-available", "input": {}}),
+                json!({"type": "tool-roci_knowledge", "toolCallId": "c", "state": "input-available", "input": {}}),
                 json!({"type": "step-start"}),
                 json!({"type": "text", "text": "Nothing open."}),
             ],
@@ -1574,7 +1574,7 @@ mod tests {
             parts: vec![json!({"type": "text", "text": "half"})],
             metadata: json!({"state": "streaming"}),
         };
-        let names: BTreeSet<String> = ["find".to_owned()].into();
+        let names: BTreeSet<String> = [KNOWLEDGE_TOOL.to_owned()].into();
         let files = HistoryFiles {
             app_data: PathBuf::new(),
             indexer: None,

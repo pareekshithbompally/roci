@@ -1,6 +1,6 @@
 use rusqlite::{Connection, OptionalExtension};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::knowledge::graph::{query_rows, run_cypher};
 use crate::knowledge::{EntityId, EntityRef, PROJECT, move_links, resolve_entity};
@@ -9,7 +9,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 28;
+pub const SCHEMA_VERSION: u32 = 29;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -47,11 +47,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v27 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v28 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=27 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=28 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -169,7 +169,131 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 26 {
         upgrade_to_v27(conn)?;
     }
-    upgrade_to_v28(conn)
+    if version <= 27 {
+        upgrade_to_v28(conn)?;
+    }
+    upgrade_to_v29(conn)
+}
+
+/// A built-in tool's name before v29 as it is now; none for any other name.
+fn rename_tool(name: &str) -> Option<&'static str> {
+    match name {
+        "find" | "read" => Some("roci_knowledge"),
+        "suggest_todo" => Some("roci_todo"),
+        "suggest_memory" => Some("roci_memory"),
+        "show" => Some("roci_chart"),
+        "generate_image" => Some("roci_image"),
+        "generate_audio" => Some("roci_audio"),
+        _ => None,
+    }
+}
+
+/// An action or scope a tool took before v29 as it is now; none where it is unchanged.
+fn rename_tool_value(tool: &str, field: &str, value: &str) -> Option<&'static str> {
+    match (tool, field, value) {
+        ("find", "in", "knowledge") => Some("people_and_projects"),
+        ("suggest_todo", "action", "add") => Some("create"),
+        ("suggest_memory", "action", "save") => Some("create"),
+        ("suggest_memory", "action", "forget") => Some("delete"),
+        ("roci_settings", "action", "suggest") => Some("update"),
+        _ => None,
+    }
+}
+
+/// Renames `field` of `object` when `tool` took another value there before v29; whether it did.
+fn rename_tool_field(object: Option<&mut Value>, tool: &str, field: &str) -> bool {
+    let Some(slot) = object.and_then(|o| o.get_mut(field)) else {
+        return false;
+    };
+    let Some(new) = slot.as_str().and_then(|old| rename_tool_value(tool, field, old)) else {
+        return false;
+    };
+    *slot = json!(new);
+    true
+}
+
+/// Brings one of our own tool calls (no `server`) to its v29 name, action and scope; whether anything changed.
+fn rename_tool_part(part: &mut Value) -> bool {
+    let old = match part
+        .get("type")
+        .and_then(Value::as_str)
+        .and_then(|t| t.strip_prefix("tool-"))
+    {
+        Some(name) if part.get("server").is_none() => name.to_owned(),
+        _ => return false,
+    };
+    let mut changed = false;
+    if let Some(new) = rename_tool(&old) {
+        part["type"] = json!(format!("tool-{new}"));
+        if let Some(name) = part.pointer_mut("/output/meta/tool_name") {
+            *name = json!(new);
+        }
+        changed = true;
+    }
+    if let ("find" | "read", Some(input)) = (old.as_str(), part.get_mut("input").and_then(Value::as_object_mut)) {
+        input.insert("action".into(), json!(old));
+    }
+    changed |= rename_tool_field(part.get_mut("input"), &old, "in");
+    changed |= rename_tool_field(part.get_mut("input"), &old, "action");
+    changed |= rename_tool_field(part.pointer_mut("/output/meta/proposed/proposal"), &old, "action");
+    changed | rename_revealed_tools(part)
+}
+
+/// Brings the tools a `tool_search` call found to their v29 names; whether any changed.
+fn rename_revealed_tools(part: &mut Value) -> bool {
+    let Some(revealed) = part
+        .pointer_mut("/output/meta/revealed_tools")
+        .and_then(Value::as_array_mut)
+    else {
+        return false;
+    };
+    let mut changed = false;
+    for name in revealed {
+        if let Some(new) = name.as_str().and_then(rename_tool) {
+            *name = json!(new);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// A saved message with its tool calls under their v29 names; none when it can't be read or nothing in it changes.
+fn rename_tool_parts(data: &str) -> Option<String> {
+    let mut message: Value = serde_json::from_str(data).ok()?;
+    let parts = message.get_mut("parts")?.as_array_mut()?;
+    let mut changed = false;
+    for part in parts {
+        changed |= rename_tool_part(part);
+    }
+    changed.then(|| message.to_string())
+}
+
+/// v28 → v29: saved tool calls take the tools' new names, actions and scopes, and the tool-call rows are refilled.
+fn upgrade_to_v29(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    let renamed: Vec<(String, String)> = {
+        let mut rows = tx.prepare("SELECT id, data FROM chat_messages")?;
+        let messages = rows.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })?;
+        let mut renamed = Vec::new();
+        for message in messages {
+            let (id, data) = message?;
+            if let Some(new) = data.as_deref().and_then(rename_tool_parts) {
+                renamed.push((id, new));
+            }
+        }
+        renamed
+    };
+    for (id, data) in &renamed {
+        tx.execute("UPDATE chat_messages SET data = ?1 WHERE id = ?2", [data, id])?;
+    }
+    tx.execute("DELETE FROM tool_calls", [])?;
+    tx.execute(FILL_TOOL_CALLS, [Option::<String>::None])?;
+    write_schema_version(&tx, 29)?;
+    tx.commit()?;
+    tracing::info!("Schema v28→v29 (tool names; {} messages renamed)", renamed.len());
+    Ok(())
 }
 
 /// v27 → v28: a chat keeps the model picked for it.
@@ -1207,6 +1331,106 @@ mod tests {
         let refused = migrate_schema(&conn, &test_secrets()).unwrap_err();
         assert_eq!(refused.code(), "newer_data");
         assert_eq!(read_schema_version(&conn).unwrap(), newer);
+    }
+
+    #[test]
+    fn v29_renames_a_tool_part_and_leaves_the_rest() {
+        let part = |ty: &str, input: Value, meta: Value| {
+            json!({ "type": ty, "toolCallId": "a", "state": "output-available",
+                    "input": input, "output": { "content": "x", "isError": false, "meta": meta } })
+        };
+        let data = json!({ "parts": [
+            part("tool-find", json!({"in": "knowledge", "query": "q"}), json!({"tool_name": "find"})),
+            part("tool-read", json!({"meeting_id": "m1"}), json!({"tool_name": "read"})),
+            part("tool-suggest_todo", json!({"action": "add", "text": "t"}), json!({"tool_name": "suggest_todo"})),
+            part("tool-suggest_memory", json!({"action": "forget", "memory_id": "x"}),
+                 json!({"tool_name": "suggest_memory", "proposed": {"proposal": {"kind": "memory", "action": "forget", "text": "t"}, "decision": "proposed"}})),
+            part("tool-roci_settings", json!({"action": "suggest"}), json!({"tool_name": "roci_settings"})),
+            part("tool-show", json!({"kind": "chart"}), json!({"tool_name": "show"})),
+            part("tool-tool_search", json!({"query": "image"}), json!({"tool_name": "tool_search", "revealed_tools": ["generate_image", "apple_notes"]})),
+            json!({ "type": "tool-read", "toolCallId": "s", "state": "output-error", "errorText": "Stopped before it finished." }),
+            json!({ "type": "tool-read", "toolCallId": "m", "server": "files", "state": "output-available", "input": {"path": "/x"} }),
+            json!({ "type": "text", "text": "find and read are words too" }),
+        ]})
+        .to_string();
+        let out: Value = serde_json::from_str(&rename_tool_parts(&data).unwrap()).unwrap();
+        let p = &out["parts"];
+        assert_eq!(p[0]["type"], "tool-roci_knowledge");
+        assert_eq!(
+            p[0]["input"],
+            json!({"action": "find", "in": "people_and_projects", "query": "q"})
+        );
+        assert_eq!(p[0]["output"]["meta"]["tool_name"], "roci_knowledge");
+        assert_eq!(p[1]["input"], json!({"action": "read", "meeting_id": "m1"}));
+        assert_eq!(p[2]["type"], "tool-roci_todo");
+        assert_eq!(p[2]["input"]["action"], "create");
+        assert_eq!(p[3]["input"]["action"], "delete");
+        assert_eq!(p[3]["output"]["meta"]["proposed"]["proposal"]["action"], "delete");
+        assert_eq!(p[4]["type"], "tool-roci_settings");
+        assert_eq!(p[4]["input"]["action"], "update");
+        assert_eq!(p[5]["type"], "tool-roci_chart");
+        assert_eq!(
+            p[6]["output"]["meta"]["revealed_tools"],
+            json!(["roci_image", "apple_notes"])
+        );
+        assert_eq!(p[7]["type"], "tool-roci_knowledge");
+        assert_eq!(p[7]["errorText"], "Stopped before it finished.");
+        assert_eq!(p[8]["type"], "tool-read");
+        assert_eq!(p[9]["text"], "find and read are words too");
+    }
+
+    #[test]
+    fn v29_leaves_what_it_cannot_read_and_what_needs_no_change() {
+        assert_eq!(rename_tool_parts("not json"), None);
+        assert_eq!(rename_tool_parts(r#"{"parts":[{"type":"text","text":"hi"}]}"#), None);
+        // A second pass finds nothing left to rename.
+        let once = rename_tool_parts(r#"{"parts":[{"type":"tool-find","input":{"in":"meetings"}}]}"#).unwrap();
+        assert_eq!(rename_tool_parts(&once), None);
+    }
+
+    #[test]
+    fn a_v28_database_keeps_its_chats_under_the_new_names() {
+        let conn = open_test_db();
+        init_db(&conn);
+        let parts = json!({ "parts": [
+            { "type": "tool-find", "toolCallId": "a", "state": "output-available", "input": { "in": "meetings" },
+              "output": { "content": "x", "isError": false, "meta": { "tool_name": "find" } } },
+            { "type": "tool-read", "toolCallId": "b", "server": "files", "state": "output-available", "input": {} },
+        ]})
+        .to_string();
+        conn.execute_batch("INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c', 'Chat', 1, 1);")
+            .unwrap();
+        conn.execute(
+            "INSERT INTO chat_messages (id, chat_id, seq, role, data, created_at) VALUES ('a', 'c', 0, 'model', ?1, 1)",
+            [&parts],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO chat_messages (id, chat_id, seq, role, data, created_at) VALUES ('b', 'c', 1, 'model', 'not json', 2);
+             INSERT INTO tool_calls (chat_id, tool, ok, created_at) VALUES ('c', 'find', 1, 1);
+             UPDATE meta SET value = '28' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), 29);
+        let data = |id: &str| -> String {
+            conn.query_row("SELECT data FROM chat_messages WHERE id = ?1", [id], |r| r.get(0))
+                .unwrap()
+        };
+        let renamed: Value = serde_json::from_str(&data("a")).unwrap();
+        assert_eq!(renamed["parts"][0]["type"], "tool-roci_knowledge");
+        assert_eq!(
+            renamed["parts"][0]["input"],
+            json!({"in": "meetings", "action": "find"})
+        );
+        assert_eq!(data("b"), "not json");
+        let mut rows = conn.prepare("SELECT tool FROM tool_calls ORDER BY rowid").unwrap();
+        let tools: Vec<String> = rows
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|tool| tool.unwrap())
+            .collect();
+        assert_eq!(tools, vec!["roci_knowledge", "read"]);
     }
 
     /// v27 → v28: chats stay, with no model picked.

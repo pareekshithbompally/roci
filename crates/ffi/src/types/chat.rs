@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_ai::tools as ai_tools;
-use roci_ai::tools::roci_settings;
-use roci_ai::tools::suggest_memory::MemoryAction;
-use roci_ai::tools::suggest_todo::TodoAction;
+use roci_ai::tools::memory::MemoryAction;
+use roci_ai::tools::settings as ai_settings;
+use roci_ai::tools::todo::TodoAction;
 use roci_core::events as core_events;
 
 use super::{ChatMessageView, EventDraft, McpApprovalRequest, SettingKey, ToolActivity, ToolCallPart, convert_all};
@@ -278,13 +278,12 @@ pub enum ProposalKind {
     Settings,
 }
 
-/// What a proposal does to it: delete is a to-do's, forget a memory's.
+/// What a proposal does to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ProposalAction {
     Create,
     Update,
     Delete,
-    Forget,
 }
 
 /// What became of a proposed write.
@@ -332,8 +331,8 @@ pub struct SettingChange {
     pub left_out: bool,
 }
 
-impl From<roci_settings::SettingChange> for SettingChange {
-    fn from(change: roci_settings::SettingChange) -> Self {
+impl From<ai_settings::SettingChange> for SettingChange {
+    fn from(change: ai_settings::SettingChange) -> Self {
         Self {
             section: change.section,
             label: change.label,
@@ -452,7 +451,7 @@ impl From<ai_tools::ProposedWrite> for ProposedWrite {
                 let action = match change.action {
                     MemoryAction::Create => ProposalAction::Create,
                     MemoryAction::Update => ProposalAction::Update,
-                    MemoryAction::Forget => ProposalAction::Forget,
+                    MemoryAction::Delete => ProposalAction::Delete,
                 };
                 let (about_name, about_kind) = change.about.unzip();
                 Self {

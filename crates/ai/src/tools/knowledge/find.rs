@@ -1,9 +1,8 @@
-//! find: the user's own meetings, chats, documents, to-dos, memories, or people and projects.
+//! roci_knowledge's find: the user's own meetings, chats, documents, to-dos, memories, or people and projects.
 
 use crate::prompts::tool_results::{make_find_scopes, make_memory_off, make_unsearchable_document};
 use std::collections::{HashMap, HashSet};
 
-use futures::future::BoxFuture;
 use roci_core::knowledge::{EntityHit, find_entities, list_meeting_entities};
 use roci_core::library::assets::list_assets;
 use roci_core::meetings::MeetingId;
@@ -12,17 +11,16 @@ use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos, list_todo
 use roci_core::memories::{get_memory_graph, is_memory_on};
 use roci_core::search::{FileHit, MatchReport, MatchStrength, SCORE_HIGH, SCORE_MEDIUM, SearchHit, assess_match};
 use roci_core::sessions::items::{Item, ItemFilter, ItemKind, list_items};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use super::{
-    AgentTool, Args, ChatCitation, DocumentCitation, MAX_CITATION_EXCERPT_CHARS, MAX_DOCUMENT_CITATIONS,
-    MAX_SNIPPET_CHARS, MAX_TODOS_FOR_LLM, MeetingCitation, MeetingRow, ToolContext, ToolData, ToolResult,
-    ToolResultMeta, core_error, format_todo_line, format_tool_date, meeting_not_found, more_of, ok, ok_counted,
-    rank_by_words, read_document, start_of_day_ms, take_chars,
-};
+use super::KNOWLEDGE_TOOL;
 use crate::Result;
-
-pub const FIND_TOOL: &str = "find";
+use crate::tools::{
+    Args, ChatCitation, DocumentCitation, MAX_CITATION_EXCERPT_CHARS, MAX_DOCUMENT_CITATIONS, MAX_SNIPPET_CHARS,
+    MAX_TODOS_FOR_LLM, MeetingCitation, MeetingRow, ToolData, ToolResult, ToolResultMeta, core_error, format_todo_line,
+    format_tool_date, meeting_not_found, more_of, ok, ok_counted, rank_by_words, read_document, start_of_day_ms,
+    take_chars,
+};
 
 const SCOPES: [&str; 6] = [
     "meetings",
@@ -70,7 +68,7 @@ fn describe_match(report: &MatchReport) -> String {
 }
 
 /// The part of `text` a search result shows: `PASSAGE_CHARS` around the first word of `query` it contains.
-pub(super) fn take_passage(text: &str, query: &str) -> String {
+pub(in crate::tools) fn take_passage(text: &str, query: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() <= PASSAGE_CHARS {
         return text.to_owned();
@@ -99,8 +97,6 @@ pub(super) fn take_passage(text: &str, query: &str) -> String {
     passage
 }
 
-const DESCRIPTION: &str = "Find the user's own meetings, chats, documents, to-dos, memories, or the people and projects in them; not for facts about the world. Set `in`: meetings, unless the question is about to-dos, memories, documents, a person or project, or past chats. With a query: the best matches, by meaning and keywords, each with a snippet. Without: the newest. Results carry ids; read one only when the snippets do not answer.";
-
 /// The call, checked.
 struct Input {
     scope: &'static str,
@@ -121,75 +117,64 @@ impl Input {
     }
 }
 
-pub struct FindTool {
+/// The find action: a search, or the newest, in one of the scopes.
+pub struct KnowledgeFind {
     data: ToolData,
 }
 
-impl FindTool {
+impl KnowledgeFind {
     pub fn new(data: ToolData) -> Self {
         Self { data }
     }
 }
 
-impl AgentTool for FindTool {
-    fn name(&self) -> &str {
-        FIND_TOOL
-    }
-
-    fn description(&self) -> String {
-        DESCRIPTION.into()
-    }
-
-    fn parameters(&self) -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "in": {
-                    "type": "string",
-                    "enum": SCOPES,
-                    "description": make_find_scopes(&self.data.app_name)
-                },
-                "query": { "type": "string", "minLength": 1, "description": "Words to look for: topics, names, keywords. Leave out to list the newest." },
-                "from_date": { "type": "string", "description": "meetings: only those on or after this day, YYYY-MM-DD, for a search or a list." },
-                "to_date": { "type": "string", "description": "meetings: only those on or before this day, YYYY-MM-DD, for a search or a list." },
-                "status": { "type": "string", "enum": STATUSES, "default": "open", "description": "todos: open (not done yet), done, or all." },
-                "document": { "type": "string", "minLength": 1, "description": "documents: search only this document (its document id, e.g. an attached file). Copy it exactly from the attached file's note or find in documents." },
-                "meeting_id": { "type": "string", "minLength": 1, "description": "todos: only this meeting's to-dos. meetings with a query: this meeting's passages that match (a long meeting, or the one being recorded). Copy it exactly from find in meetings." },
-                "limit": { "type": "integer", "minimum": 1, "maximum": LIST_COUNT.1, "description": format!("How many to return: a search up to {}, a list up to {}.", SEARCH_COUNT.1, LIST_COUNT.1) }
+impl KnowledgeFind {
+    /// The arguments find takes, as the model is shown them.
+    pub(super) fn properties(&self) -> Map<String, Value> {
+        let properties = json!({
+            "in": {
+                "type": "string",
+                "enum": SCOPES,
+                "description": make_find_scopes(&self.data.app_name)
             },
-            "required": ["in"]
-        })
+            "query": { "type": "string", "minLength": 1, "description": "find: words to look for: topics, names, keywords. Leave out to list the newest." },
+            "from_date": { "type": "string", "description": "find in meetings: only those on or after this day, YYYY-MM-DD, for a search or a list." },
+            "to_date": { "type": "string", "description": "find in meetings: only those on or before this day, YYYY-MM-DD, for a search or a list." },
+            "status": { "type": "string", "enum": STATUSES, "default": "open", "description": "find in todos: open (not done yet), done, or all." },
+            "document": { "type": "string", "minLength": 1, "description": "find in documents: search only this document (its document id, e.g. an attached file). Copy it exactly from the attached file's note or find in documents." },
+            "meeting_id": { "type": "string", "minLength": 1, "description": "read: the meeting to read. find in todos: only this meeting's to-dos. find in meetings with a query: this meeting's passages that match (a long meeting, or the one being recorded). Copy it exactly from find in meetings." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": LIST_COUNT.1, "description": format!("find: how many to return: a search up to {}, a list up to {}.", SEARCH_COUNT.1, LIST_COUNT.1) }
+        });
+        properties.as_object().cloned().unwrap_or_default()
     }
 
-    fn execute<'a>(&'a self, args: Value, _context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
-        Box::pin(async move {
-            let mut args = Args::new(args);
-            let scope = args.require_choice("in", &SCOPES);
-            let input = Input {
-                query: args.read_text("query", false),
-                from_date: args.read_day("from_date"),
-                to_date: args.read_day("to_date"),
-                status: args.read_choice("status", &STATUSES, Some("open")).unwrap_or("open"),
-                document: args.read_id("document"),
-                meeting_id: args.read_id("meeting_id"),
-                limit: args.read_int("limit", 1, LIST_COUNT.1),
-                scope: scope.unwrap_or("meetings"),
-            };
-            if let Some(bad) = args.finish_args(FIND_TOOL) {
-                return Ok(bad);
+    /// Runs a find from the call's arguments.
+    pub(super) async fn run(&self, mut args: Args) -> Result<ToolResult> {
+        let scope = args.require_choice("in", &SCOPES);
+        let input = Input {
+            query: args.read_text("query", false),
+            from_date: args.read_day("from_date"),
+            to_date: args.read_day("to_date"),
+            status: args.read_choice("status", &STATUSES, Some("open")).unwrap_or("open"),
+            document: args.read_id("document"),
+            meeting_id: args.read_id("meeting_id"),
+            limit: args.read_int("limit", 1, LIST_COUNT.1),
+            scope: scope.unwrap_or("meetings"),
+        };
+        if let Some(bad) = args.finish_args(KNOWLEDGE_TOOL) {
+            return Ok(bad);
+        }
+        match input.scope {
+            "meetings" => self.find_meetings(&input).await,
+            "chats" => self.find_chats(&input).await,
+            "documents" => self.find_documents(&input).await,
+            "todos" => self.find_todos(&input).await,
+            "memories" => self.find_memories(input.query.as_deref()).await,
+            _ => {
+                self.find_people_and_projects(input.query.as_deref(), input.count())
+                    .await
             }
-            match input.scope {
-                "meetings" => self.find_meetings(&input).await,
-                "chats" => self.find_chats(&input).await,
-                "documents" => self.find_documents(&input).await,
-                "todos" => self.find_todos(&input).await,
-                "memories" => self.find_memories(input.query.as_deref()).await,
-                _ => {
-                    self.find_people_and_projects(input.query.as_deref(), input.count())
-                        .await
-                }
-            }
-        })
+        }
     }
 }
 
@@ -245,7 +230,7 @@ fn one_line(text: &str) -> String {
     text.replace('\n', " ")
 }
 
-impl FindTool {
+impl KnowledgeFind {
     // ── Meetings ──
 
     /// Meetings: one meeting's matching passages, the meetings that match, or the newest.
@@ -282,7 +267,7 @@ impl FindTool {
                 Some(PASSAGES_PER_MEETING),
             )
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         if results.is_empty() {
             return Ok(ok_counted(
                 format!(
@@ -371,7 +356,7 @@ impl FindTool {
             .indexer
             .search_meetings(query.to_owned(), count, Some(vec![meeting_id.to_owned()]), None)
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         let Some(first) = results.first() else {
             return Ok(ok_counted(
                 "Nothing in that meeting matches. Try other words, or read its transcript.",
@@ -417,7 +402,7 @@ impl FindTool {
             .store
             .read_blocking(move |conn| list_items(conn, None, u32::MAX, &filter))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?
             .into_iter()
             .filter_map(|item| match item {
                 Item::Meeting(m) => Some(m.id.0),
@@ -436,7 +421,7 @@ impl FindTool {
             .store
             .read_blocking(move |conn| list_items(conn, None, limit, &filter))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?
             .into_iter()
             .filter_map(|item| match item {
                 Item::Meeting(m) => Some((m.id.0, m.title, m.created_at)),
@@ -494,7 +479,7 @@ impl FindTool {
             .indexer
             .search_chats(query.clone(), count)
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         if results.is_empty() {
             return Ok(ok_counted(
                 "No chats match that search. Try other words, or find chats without a query to list them.",
@@ -549,7 +534,7 @@ impl FindTool {
             .store
             .read_blocking(move |conn| list_items(conn, None, limit, &filter))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?
             .into_iter()
             .filter_map(|item| match item {
                 Item::Chat(c) => Some((c.id.0, c.title, c.last_message_at)),
@@ -589,7 +574,7 @@ impl FindTool {
             .indexer
             .search_documents(query.to_owned(), count, document.map(|d| vec![d.to_owned()]))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         if results.is_empty() {
             return match document {
                 Some(path) => Ok(self.first_pages_of(path).await),
@@ -658,7 +643,7 @@ impl FindTool {
             .store
             .read_blocking(move |conn| list_assets(conn, "file", true, None, limit))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         if documents.is_empty() {
             return Ok(ok_counted("No documents in Knowledge yet.", 0));
         }
@@ -711,7 +696,7 @@ impl FindTool {
                 Ok(Some((todos, total)))
             })
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))
     }
 
     async fn find_todos(&self, input: &Input) -> Result<ToolResult> {
@@ -760,11 +745,11 @@ impl FindTool {
             .store
             .read_blocking(|conn| is_memory_on(conn)?.then(|| get_memory_graph(conn)).transpose())
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         let Some(graph) = graph else {
             return Ok(ok_counted(make_memory_off(&self.data.app_name), 0));
         };
-        let all = super::suggest_memory::list_memory_lines(&graph);
+        let all = crate::tools::memory::list_memory_lines(&graph);
         let found: Vec<&(String, String)> = match query {
             Some(query) => rank_by_words(all.iter().collect(), query, |(_, text)| text.as_str()),
             None => all.iter().collect(),
@@ -790,7 +775,7 @@ impl FindTool {
             .store
             .read_blocking(move |conn| list_meeting_entities(conn, &meetings))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         entities.truncate(count);
         Ok(entities)
     }
@@ -804,7 +789,7 @@ impl FindTool {
             .store
             .read_blocking(move |conn| find_entities(conn, &name, None, limit))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         if !named.is_empty() {
             let named: Vec<EntityHit> = named.into_iter().map(|found| found.entity).collect();
             return Ok(ok(
@@ -825,7 +810,7 @@ impl FindTool {
             .indexer
             .search_meetings(query.to_owned(), ENTITY_PASSAGES, None, Some(1))
             .await
-            .map_err(|e| core_error(FIND_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         let close = passages.into_iter().filter(|hit| hit.score >= SCORE_MEDIUM);
         let meetings = close.map(|hit| MeetingId(hit.meeting_id)).collect();
         let discussed = self.list_discussed(meetings, count).await?;
@@ -918,6 +903,7 @@ fn document_name(meta: Option<&str>, path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::knowledge::KnowledgeTool;
     use crate::tools::run_tool;
     use crate::tools::testing::{chat_context, insert_meeting, open_test_data};
     use roci_core::knowledge::{EntityRef, MeetingKnowledge};
@@ -926,7 +912,9 @@ mod tests {
     use roci_core::meetings::transcripts::{SummarySaveInput, save_summary};
     use roci_core::settings::values::{SettingsSetInput, set_setting};
 
-    async fn find(tool: &FindTool, args: Value) -> ToolResult {
+    /// A find through the tool, as the model calls it.
+    async fn find(tool: &KnowledgeTool, mut args: Value) -> ToolResult {
+        args["action"] = json!("find");
         run_tool(tool, args, &chat_context().0, "call").await
     }
 
@@ -962,7 +950,7 @@ mod tests {
         let day = start_of_day_ms("2026-11-18", 0).unwrap();
         insert_meeting(&data.store, "m1", "Standup", day + 1_000);
         insert_meeting(&data.store, "m2", "Planning", day + 2_000);
-        let tool = FindTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let out = find(&tool, json!({"in": "meetings", "limit": 1})).await;
         assert!(!out.is_error, "{}", out.content);
         assert_eq!(
@@ -981,7 +969,7 @@ mod tests {
         add_todo(&data, "t1", Some("m1"), "Send the Q3 report", false, 10);
         add_todo(&data, "t2", None, "Book flights", false, 20);
         add_todo(&data, "t3", None, "Old task", true, 30);
-        let tool = FindTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let out = find(&tool, json!({"in": "todos"})).await;
         assert_eq!(
             out.content,
@@ -993,7 +981,7 @@ mod tests {
         assert!(out.is_error);
         assert_eq!(
             out.content,
-            "No meeting has the ID \"nope\". Get meeting IDs from find in meetings."
+            "No meeting has the ID \"nope\". Get meeting IDs from roci_knowledge find in meetings."
         );
     }
 
@@ -1029,7 +1017,7 @@ mod tests {
         insert_meeting(&data.store, "late", "Status", nov_30);
         index_passage(&data, "early", "The pricing decision was to hold list price");
         index_passage(&data, "late", "The pricing decision is unchanged");
-        let tool = FindTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let dated = json!({"in": "meetings", "query": "pricing decision", "from_date": "2026-11-20"});
         let out = find(&tool, dated).await;
         assert!(
@@ -1056,7 +1044,7 @@ mod tests {
             "m1",
             &format!("{filler}Omar said the Lisbon office opens on March 3. {filler}"),
         );
-        let tool = FindTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let out = find(
             &tool,
             json!({"in": "meetings", "query": "Lisbon office", "meeting_id": "m1"}),
@@ -1075,7 +1063,7 @@ mod tests {
         let data = open_test_data();
         insert_meeting(&data.store, "m1", "Budget review", 1_000);
         index_passage(&data, "m1", "We agreed the marketing budget");
-        let tool = FindTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let out = find(&tool, json!({"in": "meetings", "query": "marketing budget"})).await;
         assert!(
             out.content.starts_with("Found 1 relevant meeting(s):"),
@@ -1111,7 +1099,7 @@ mod tests {
         };
         data.store.write_now(|conn| save_summary(conn, &summary)).unwrap();
         index_passage(&data, "m1", "We agreed the marketing budget");
-        let tool = FindTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let priya = "- Priya Raman (person) — 1 meeting(s)";
         let by_name = find(&tool, json!({"in": "people_and_projects", "query": "priya"})).await;
         assert!(by_name.content.starts_with(priya), "{}", by_name.content);
@@ -1129,7 +1117,7 @@ mod tests {
     #[tokio::test]
     async fn memories_and_people_say_when_there_is_nothing() {
         let data = open_test_data();
-        let tool = FindTool::new(data.clone());
+        let tool = KnowledgeTool::new(data.clone());
         assert_eq!(
             find(&tool, json!({"in": "memories"})).await.content,
             "Nothing is saved in memory yet."
@@ -1155,7 +1143,7 @@ mod tests {
 
     #[tokio::test]
     async fn needs_in() {
-        let tool = FindTool::new(open_test_data());
+        let tool = KnowledgeTool::new(open_test_data());
         let out = find(&tool, json!({"query": "x"})).await;
         assert!(out.is_error);
         assert!(out.content.contains("→ at in"));

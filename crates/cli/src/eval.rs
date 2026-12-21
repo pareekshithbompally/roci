@@ -361,6 +361,12 @@ async fn ask_turn(backend: &Backend, session: Option<String>, turn: &Turn) -> Re
     Ok((session, run))
 }
 
+/// Whether a call read one thing in full: roci_knowledge with the read action.
+fn is_read(name: &str, input: &str) -> bool {
+    let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
+    name == "roci_knowledge" && input["action"] == "read"
+}
+
 /// Same tool with the same input more than once in the chat so far.
 fn count_repeats(calls: &[(String, String)]) -> usize {
     let mut seen = HashSet::new();
@@ -424,7 +430,7 @@ pub async fn run_eval(
                 .map(|(want, ran)| ran.calls.len().saturating_sub(want.max_calls))
                 .sum();
             let follow: usize = turns.iter().skip(1).map(|t| t.calls.len()).sum();
-            let reads = chat_calls.iter().filter(|(name, _)| name == "read").count();
+            let reads = chat_calls.iter().filter(|(name, input)| is_read(name, input)).count();
             let repeats = count_repeats(&chat_calls);
             let found: usize = turns.iter().map(|t| t.found).sum();
             let must: usize = turns.iter().map(|t| t.must).sum();

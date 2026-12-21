@@ -9,7 +9,7 @@ use roci_core::meetings::records::find_meeting;
 use roci_core::store::Store;
 use serde_json::{Value, json};
 
-use super::find::take_passage;
+use super::knowledge::find::take_passage;
 use super::{
     AgentTool, AppleApp, AppleResult, Args, FoundNote, MAX_CITATION_EXCERPT_CHARS, ToolContext, ToolResult, access_off,
     core_error, fail, fail_apple, list_query_words, meeting_not_found, ok_apple, rank_by_words, take_chars,
@@ -66,7 +66,7 @@ impl AgentTool for AppleNotesTool {
                 "note_id": { "type": "string", "minLength": 1, "description": "read / update: copied exactly from an earlier result." },
                 "title": { "type": "string", "minLength": 1, "description": "create / update: a short title. Don't repeat it in markdown." },
                 "markdown": { "type": "string", "minLength": 1, "description": "create / update: the whole note." },
-                "meeting_id": { "type": "string", "minLength": 1, "description": "create: save this meeting's note instead of markdown. Copied exactly from find in meetings." },
+                "meeting_id": { "type": "string", "minLength": 1, "description": "create: save this meeting's note instead of markdown. Copied exactly from roci_knowledge find in meetings." },
                 "new_note": { "type": "boolean", "description": "create with meeting_id: true only when the user wants another note beside the one they edited." }
             },
             "required": ["action"]

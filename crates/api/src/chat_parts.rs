@@ -567,7 +567,7 @@ mod tests {
     #[test]
     fn a_replys_sources_are_each_cited_once_grouped_by_kind() {
         let tool = |id: &str, meta: Value| {
-            json!({ "type": "tool-find", "toolCallId": id, "state": "output-available", "input": {},
+            json!({ "type": "tool-roci_knowledge", "toolCallId": id, "state": "output-available", "input": {},
                     "output": { "content": "", "isError": false, "meta": meta } })
         };
         let meeting = |score: f64, excerpt: &str| json!({ "meeting_id": "m1", "meeting_title": "Pricing", "meeting_at": 5, "excerpt": excerpt, "score": score });
@@ -575,13 +575,13 @@ mod tests {
             json!({ "type": "source-url", "sourceId": "s", "url": "https://example.com", "title": "Example" }),
             tool(
                 "a",
-                json!({ "tool_name": "find", "execution_ms": 1,
+                json!({ "tool_name": "roci_knowledge", "execution_ms": 1,
                 "chat_citations": [{ "chat_id": "c1", "chat_title": "Offsite", "excerpt": "Goa", "score": 0.9 }],
                 "citations": [meeting(0.7, "weaker")] }),
             ),
             tool(
                 "b",
-                json!({ "tool_name": "read", "execution_ms": 1,
+                json!({ "tool_name": "roci_knowledge", "execution_ms": 1,
                 "entity_citations": [{ "id": "e1", "name": "Priya", "entity_type": "person", "meetings": 2 }],
                 "citations": [meeting(1.0, "the decision")],
                 "document_citations": [{ "path": "assets/h.md", "name": "Handbook", "page": null,
@@ -647,13 +647,13 @@ mod tests {
         let parts = [
             json!({ "type": "step-start" }),
             json!({ "type": "reasoning", "text": "Thinking" }),
-            json!({ "type": "tool-find", "toolCallId": "a", "state": "input-available", "input": { "q": "x" } }),
-            json!({ "type": "tool-find", "toolCallId": "b", "state": "output-available", "input": {},
+            json!({ "type": "tool-roci_knowledge", "toolCallId": "a", "state": "input-available", "input": { "q": "x" } }),
+            json!({ "type": "tool-roci_knowledge", "toolCallId": "b", "state": "output-available", "input": {},
                     "output": { "content": "1 meeting", "isError": false,
-                                "meta": { "tool_name": "find", "execution_ms": 12 } } }),
-            json!({ "type": "tool-read", "toolCallId": "c", "state": "output-available", "input": {},
+                                "meta": { "tool_name": "roci_knowledge", "execution_ms": 12 } } }),
+            json!({ "type": "tool-roci_knowledge", "toolCallId": "c", "state": "output-available", "input": {},
                     "output": { "content": "no such meeting", "isError": true } }),
-            json!({ "type": "tool-read", "toolCallId": "d", "state": "output-error", "errorText": STOPPED_TOOL_TEXT }),
+            json!({ "type": "tool-roci_knowledge", "toolCallId": "d", "state": "output-error", "errorText": STOPPED_TOOL_TEXT }),
             json!({ "type": "tool-mcp", "toolCallId": "e", "state": "output-denied", "errorText": "denied" }),
             json!({ "type": "step-start" }),
             json!({ "type": "text", "text": "Found it." }),

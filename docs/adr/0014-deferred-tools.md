@@ -43,3 +43,11 @@ A model sees an MCP tool only after asking for it, as before. The narrowing inte
 - `roci_settings` is one tool for every setting (read a section, suggest changes), not one per setting. It only
   proposes: the user approves on a card. It never reads or sets API keys, trusts a server, stops tools from asking,
   shortens how long things are kept or grants permissions, and outside agents don't get it.
+
+## Amendment, 2026-12-21: the tools' new names (ADR 0033)
+
+- Always ready: `roci_knowledge` (was `find` and `read`), `roci_todo`, `roci_memory`, `roci_chart`, `tool_search`, and
+  web search.
+- Loaded when needed, through `tool_search`: `roci_settings`, `roci_image`, `roci_audio`, `apple_notes`,
+  `apple_calendar`.
+- Nothing else changes: which group a tool is in, how a found tool stays for the chat, and what is cached.

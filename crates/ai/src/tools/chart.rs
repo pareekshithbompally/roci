@@ -1,4 +1,4 @@
-//! show: the model draws a chart, headline figures or a table in the chat, from figures an earlier tool returned.
+//! roci_chart: the model draws a chart, headline figures or a table in the chat, from figures an earlier tool returned.
 
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{AgentTool, Args, ToolContext, ToolResult, ToolResultMeta, ok};
 use crate::Result;
 
-pub const SHOW_TOOL: &str = "show";
+pub const CHART_TOOL: &str = "roci_chart";
 
 const KINDS: [&str; 3] = ["chart", "stats", "table"];
 const CHART_TYPES: [&str; 3] = ["line", "area", "bar"];
@@ -258,7 +258,7 @@ pub fn build_result_view(args: Value) -> std::result::Result<ResultView, Box<Too
             args.add_problem("", problem);
         }
     }
-    if let Some(bad) = args.finish_args(SHOW_TOOL) {
+    if let Some(bad) = args.finish_args(CHART_TOOL) {
         return Err(Box::new(bad));
     }
     let source = ViewSource {
@@ -290,11 +290,11 @@ pub fn build_result_view(args: Value) -> std::result::Result<ResultView, Box<Too
     })
 }
 
-pub struct ShowTool;
+pub struct ChartTool;
 
-impl AgentTool for ShowTool {
+impl AgentTool for ChartTool {
     fn name(&self) -> &str {
-        SHOW_TOOL
+        CHART_TOOL
     }
 
     fn description(&self) -> String {
@@ -376,7 +376,7 @@ mod tests {
     use crate::tools::testing::chat_context;
 
     async fn show(args: Value) -> ToolResult {
-        run_tool(&ShowTool, args, &chat_context().0, "c").await
+        run_tool(&ChartTool, args, &chat_context().0, "c").await
     }
 
     fn with_base(extra: Value) -> Value {

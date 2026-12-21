@@ -72,8 +72,8 @@ public struct TableDetail: View {
         SettingsSection("With rows") {
             SettingsTable(count: 2, searchPrompt: "Search") {
                 Table([
-                    EditableListSample(id: 1, name: "find", detail: "12"),
-                    EditableListSample(id: 2, name: "read", detail: "4"),
+                    EditableListSample(id: 1, name: "roci_knowledge", detail: "12"),
+                    EditableListSample(id: 2, name: "roci_todo", detail: "4"),
                 ]) {
                     TableColumn("Tool", value: \.name)
                     TableColumn("Calls", value: \.detail)

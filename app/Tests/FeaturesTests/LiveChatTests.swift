@@ -70,7 +70,7 @@ struct LiveChatTests {
         print("failure:", String(describing: chat.failure))
         #expect(chat.failure == nil)
         #expect(!reply.isUser && !reply.text.isEmpty)
-        #expect(reply.toolCalls.contains { $0.name == "find" && $0.state == .done })
+        #expect(reply.toolCalls.contains { $0.name == "roci_knowledge" && $0.state == .done })
         #expect(reply.text.contains("40"))
         await client.shutdown()
     }

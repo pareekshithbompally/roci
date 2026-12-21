@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn the_request_becomes_the_shims_openai_style_body() {
-        let name = ToolName::new("find").unwrap_or_else(|_| unreachable!());
+        let name = ToolName::new("probe").unwrap_or_else(|_| unreachable!());
         let call = ToolCall::from_wire("call_0", ToolFunction::new(name.clone(), json!({ "query": "budget" })));
         let request = CompletionRequest::new("And the date?")
             .preamble("Be brief.")
@@ -517,7 +517,7 @@ mod tests {
             assistant["tool_calls"][0]["function"]["arguments"],
             "{\"query\":\"budget\"}"
         );
-        assert_eq!(body["tools"][0]["function"]["name"], "find");
+        assert_eq!(body["tools"][0]["function"]["name"], "probe");
         assert_eq!(body["temperature"], 0.7);
         assert_eq!(body["max_tokens"], 512);
         assert_eq!(body["penalty_last_n"], 64);
@@ -552,7 +552,7 @@ mod tests {
                 LocalFrame::Event(json!({ "type": "text", "text": "Let me " })),
                 LocalFrame::Event(json!({ "type": "text", "text": "look." })),
                 LocalFrame::Event(
-                    json!({ "type": "tool-call", "id": "call_0", "name": "find", "arguments": "{\"query\":\"x\"}" }),
+                    json!({ "type": "tool-call", "id": "call_0", "name": "probe", "arguments": "{\"query\":\"x\"}" }),
                 ),
                 LocalFrame::Done(json!({ "ok": true, "promptTokens": 40, "completionTokens": 9, "cancelled": false })),
             ],
@@ -563,7 +563,7 @@ mod tests {
         assert_eq!(reply.text(), "Let me look.");
         let calls: Vec<_> = reply.tool_calls().collect();
         assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].function.name.as_str(), "find");
+        assert_eq!(calls[0].function.name.as_str(), "probe");
         assert_eq!(calls[0].function.arguments.get("query"), Some(&json!("x")));
         assert_eq!(reply.usage.input_tokens, Some(40));
         assert_eq!(reply.usage.output_tokens, Some(9));

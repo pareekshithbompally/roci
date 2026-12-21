@@ -1,7 +1,7 @@
 //! A chat's messages as the chat shows them: typed parts, tool calls in their states.
 
 use roci_ai::tools as ai_tools;
-use roci_ai::tools::show as ai_show;
+use roci_ai::tools::chart as ai_chart;
 
 use super::{CalendarEvent, EntityHit, ModelRef, ProposedWrite, TokenUsage, WebSource, convert_all};
 use crate::ApiError;
@@ -543,9 +543,9 @@ pub enum ResultView {
     },
 }
 
-impl From<ai_show::ResultView> for ResultView {
-    fn from(view: ai_show::ResultView) -> Self {
-        use ai_show::ResultView as Ai;
+impl From<ai_chart::ResultView> for ResultView {
+    fn from(view: ai_chart::ResultView) -> Self {
+        use ai_chart::ResultView as Ai;
         match view {
             Ai::Chart {
                 title,
@@ -594,8 +594,8 @@ pub struct ViewSource {
     pub url: Option<String>,
 }
 
-impl From<ai_show::ViewSource> for ViewSource {
-    fn from(source: ai_show::ViewSource) -> Self {
+impl From<ai_chart::ViewSource> for ViewSource {
+    fn from(source: ai_chart::ViewSource) -> Self {
         Self {
             name: source.name,
             url: source.url,
@@ -609,8 +609,8 @@ pub struct ChartSeries {
     pub values: Vec<f64>,
 }
 
-impl From<ai_show::Series> for ChartSeries {
-    fn from(series: ai_show::Series) -> Self {
+impl From<ai_chart::Series> for ChartSeries {
+    fn from(series: ai_chart::Series) -> Self {
         Self {
             name: series.name,
             values: series.values,
@@ -625,8 +625,8 @@ pub struct ViewStat {
     pub change: Option<String>,
 }
 
-impl From<ai_show::Stat> for ViewStat {
-    fn from(stat: ai_show::Stat) -> Self {
+impl From<ai_chart::Stat> for ViewStat {
+    fn from(stat: ai_chart::Stat) -> Self {
         Self {
             label: stat.label,
             value: stat.value,

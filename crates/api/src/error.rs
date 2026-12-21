@@ -163,7 +163,7 @@ mod tests {
             (Ai::InvalidOutput("x".into()).into(), "invalid_output"),
             (
                 Ai::Tool {
-                    tool: "find".into(),
+                    tool: "probe".into(),
                     message: "x".into(),
                 }
                 .into(),

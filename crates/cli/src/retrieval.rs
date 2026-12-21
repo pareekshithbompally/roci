@@ -17,7 +17,7 @@ const DEPTH: u32 = 10;
 const CUTS: [usize; 4] = [1, 3, 5, 10];
 /// The token budgets Recall is reported at: what the agent may read, however the passages are cut.
 const BUDGETS: [usize; 3] = [500, 1000, 2000];
-/// What the `find` tool returns by default: the cut whose tokens the agent would read.
+/// What roci_knowledge's find returns by default: the cut whose tokens the agent would read.
 const FIND_DEFAULT: usize = 5;
 /// A rough token count from characters, the same for every variant.
 const CHARS_PER_TOKEN: usize = 4;

@@ -1,8 +1,7 @@
-//! read: one meeting, one earlier chat, one document or one entity, by the id `find` returned.
+//! roci_knowledge's read: one meeting, one earlier chat, one document or one entity, by the id `find` returned.
 
 use crate::prompts::meetings::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;
-use futures::future::BoxFuture;
 use roci_core::knowledge::{EntityDetail, EntityId, get_entity};
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::{MeetingDetail, find_meeting};
@@ -10,16 +9,15 @@ use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos};
 use roci_core::meetings::transcripts::Summary;
 use roci_core::sessions::SessionId;
 use roci_core::sessions::chats::get_chat;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use super::{
-    AgentTool, Args, ChatCitation, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS,
-    MAX_READ_CHARS, MeetingCitation, ToolContext, ToolData, ToolResult, ToolResultMeta, core_error, fail,
-    format_todo_line, format_tool_date, meeting_not_found, more_of, ok, read_document, take_chars,
-};
+use super::KNOWLEDGE_TOOL;
 use crate::Result;
-
-pub const READ_TOOL: &str = "read";
+use crate::tools::{
+    Args, ChatCitation, DocumentCitation, MAX_CHAT_MESSAGES_FOR_LLM, MAX_CITATION_EXCERPT_CHARS, MeetingCitation,
+    ToolData, ToolResult, ToolResultMeta, core_error, fail, format_todo_line, format_tool_date, meeting_not_found,
+    more_of, ok, read_document, take_chars,
+};
 
 const PARTS: [&str; 4] = ["summary", "notes", "todos", "transcript"];
 /// What a meeting read gives unless asked otherwise: its saved parts, not its long transcript.
@@ -30,81 +28,64 @@ const MAX_ENTITY_MEETINGS: usize = 20;
 /// Longest message text read back from a chat.
 const MESSAGE_CHARS: usize = 800;
 
-const DESCRIPTION: &str = "Read one meeting, chat, document or entity in full, by the id find returned. A meeting gives its summary, notes and to-dos (its transcript only when asked for); a document its pages (the first ones when long); an entity gives its open to-dos, what the user approved about it, its relations and the meetings that discussed it, the newest of each.";
-
-pub struct ReadTool {
+/// The read action: one meeting, chat, document or entity in full.
+pub struct KnowledgeRead {
     data: ToolData,
 }
 
-impl ReadTool {
+impl KnowledgeRead {
     pub fn new(data: ToolData) -> Self {
         Self { data }
     }
 }
 
-impl AgentTool for ReadTool {
-    fn name(&self) -> &str {
-        READ_TOOL
+impl KnowledgeRead {
+    /// The arguments read takes beyond `meeting_id`, as the model is shown them.
+    pub(super) fn properties(&self) -> Map<String, Value> {
+        let properties = json!({
+            "chat_id": { "type": "string", "minLength": 1, "description": "read: the chat to read. Copy it exactly from find in chats." },
+            "entity_id": { "type": "string", "minLength": 1, "description": "read: the person, organization or project to read. Copy it exactly from find in people_and_projects." },
+            "document_id": { "type": "string", "minLength": 1, "description": "read: the document to read. Copy it exactly from find in documents or the attached file's note." },
+            "parts": {
+                "type": "array",
+                "items": { "type": "string", "enum": PARTS },
+                "minItems": 1,
+                "default": DEFAULT_PARTS,
+                "description": "read of a meeting: which parts to read. The transcript is long: ask for it only when the summary is not enough."
+            }
+        });
+        properties.as_object().cloned().unwrap_or_default()
     }
 
-    fn description(&self) -> String {
-        DESCRIPTION.into()
-    }
-
-    fn max_result_chars(&self) -> Option<usize> {
-        Some(MAX_READ_CHARS)
-    }
-
-    fn parameters(&self) -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "meeting_id": { "type": "string", "minLength": 1, "description": "The meeting to read. Copy it exactly from find in meetings." },
-                "chat_id": { "type": "string", "minLength": 1, "description": "The chat to read. Copy it exactly from find in chats." },
-                "entity_id": { "type": "string", "minLength": 1, "description": "The person, organization or project to read. Copy it exactly from find in people_and_projects." },
-                "document_id": { "type": "string", "minLength": 1, "description": "The document to read. Copy it exactly from find in documents or the attached file's note." },
-                "parts": {
-                    "type": "array",
-                    "items": { "type": "string", "enum": PARTS },
-                    "minItems": 1,
-                    "default": DEFAULT_PARTS,
-                    "description": "Meeting only: which parts to read. The transcript is long: ask for it only when the summary is not enough."
-                }
-            }
-        })
-    }
-
-    fn execute<'a>(&'a self, args: Value, _context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
-        Box::pin(async move {
-            let mut args = Args::new(args);
-            let meeting_id = args.read_id("meeting_id");
-            let chat_id = args.read_id("chat_id");
-            let entity_id = args.read_id("entity_id");
-            let document_id = args.read_id("document_id");
-            let parts = read_parts(&mut args);
-            if let Some(bad) = args.finish_args(READ_TOOL) {
-                return Ok(bad);
-            }
-            let given = [&meeting_id, &chat_id, &entity_id, &document_id]
-                .iter()
-                .filter(|id| id.is_some())
-                .count();
-            if given != 1 {
-                return Ok(fail(
-                    "Give one of meeting_id, chat_id, document_id or entity_id: the id find returned.",
-                ));
-            }
-            if let Some(id) = meeting_id {
-                return self.read_meeting(id, &parts).await;
-            }
-            if let Some(id) = chat_id {
-                return self.read_chat(id).await;
-            }
-            if let Some(path) = document_id {
-                return Ok(self.read_document_for(&path).await);
-            }
-            self.read_entity(entity_id.unwrap_or_default()).await
-        })
+    /// Runs a read from the call's arguments.
+    pub(super) async fn run(&self, mut args: Args) -> Result<ToolResult> {
+        let meeting_id = args.read_id("meeting_id");
+        let chat_id = args.read_id("chat_id");
+        let entity_id = args.read_id("entity_id");
+        let document_id = args.read_id("document_id");
+        let parts = read_parts(&mut args);
+        if let Some(bad) = args.finish_args(KNOWLEDGE_TOOL) {
+            return Ok(bad);
+        }
+        let given = [&meeting_id, &chat_id, &entity_id, &document_id]
+            .iter()
+            .filter(|id| id.is_some())
+            .count();
+        if given != 1 {
+            return Ok(fail(
+                "Give one of meeting_id, chat_id, document_id or entity_id: the id find returned.",
+            ));
+        }
+        if let Some(id) = meeting_id {
+            return self.read_meeting(id, &parts).await;
+        }
+        if let Some(id) = chat_id {
+            return self.read_chat(id).await;
+        }
+        if let Some(path) = document_id {
+            return Ok(self.read_document_for(&path).await);
+        }
+        self.read_entity(entity_id.unwrap_or_default()).await
     }
 }
 
@@ -185,7 +166,7 @@ pub fn format_meeting_part(part: &str, detail: &MeetingDetail, todos: &[TodoWith
     }
 }
 
-impl ReadTool {
+impl KnowledgeRead {
     // ── Meeting ──
 
     async fn read_meeting(&self, id: String, parts: &[&str]) -> Result<ToolResult> {
@@ -201,7 +182,7 @@ impl ReadTool {
                 Ok(Some((detail, todos)))
             })
             .await
-            .map_err(|e| core_error(READ_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         let Some((detail, todos)) = found else {
             return Ok(meeting_not_found(&id));
         };
@@ -260,7 +241,7 @@ impl ReadTool {
             .store
             .read_blocking(move |conn| Ok(get_chat(conn, &chat_id).ok()))
             .await;
-        let Some(session) = session.map_err(|e| core_error(READ_TOOL, e))? else {
+        let Some(session) = session.map_err(|e| core_error(KNOWLEDGE_TOOL, e))? else {
             return Ok(fail(format!(
                 "No chat has the ID \"{id}\". Get chat IDs from find in chats."
             )));
@@ -367,7 +348,7 @@ impl ReadTool {
             .store
             .read_blocking(move |conn| get_entity(conn, &entity_id))
             .await
-            .map_err(|e| core_error(READ_TOOL, e))?;
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         let Some(detail) = detail else {
             return Ok(fail(format!(
                 "Nothing known has the ID \"{id}\". Get IDs from find in people_and_projects."
@@ -458,11 +439,14 @@ pub fn format_entity(detail: &EntityDetail) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::knowledge::KnowledgeTool;
     use crate::tools::testing::{chat_context, insert_meeting, open_test_data};
     use crate::tools::{LiveTranscript, run_tool, start_of_day_ms};
     use std::sync::Arc;
 
-    async fn read(tool: &ReadTool, args: Value) -> ToolResult {
+    /// A read through the tool, as the model calls it.
+    async fn read(tool: &KnowledgeTool, mut args: Value) -> ToolResult {
+        args["action"] = json!("read");
         run_tool(tool, args, &chat_context().0, "call").await
     }
 
@@ -479,7 +463,7 @@ mod tests {
         let data = open_test_data();
         let day = start_of_day_ms("2026-11-18", 0).unwrap();
         insert_meeting(&data.store, "m1", "Standup", day);
-        let tool = ReadTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let out = read(&tool, json!({"meeting_id": "m1"})).await;
         assert_eq!(
             out.content,
@@ -494,7 +478,7 @@ mod tests {
         let mut data = open_test_data();
         insert_meeting(&data.store, "m1", "Live", 0);
         data.live = Some(Arc::new(Live));
-        let tool = ReadTool::new(data);
+        let tool = KnowledgeTool::new(data);
         let out = read(&tool, json!({"meeting_id": "m1", "parts": ["transcript"]})).await;
         assert!(
             out.content.ends_with("### Transcript\nThem: we ship Friday"),
@@ -505,7 +489,7 @@ mod tests {
 
     #[tokio::test]
     async fn needs_exactly_one_id() {
-        let tool = ReadTool::new(open_test_data());
+        let tool = KnowledgeTool::new(open_test_data());
         let out = read(&tool, json!({})).await;
         assert!(out.is_error);
         assert_eq!(
@@ -518,10 +502,10 @@ mod tests {
 
     #[tokio::test]
     async fn says_what_is_missing() {
-        let tool = ReadTool::new(open_test_data());
+        let tool = KnowledgeTool::new(open_test_data());
         assert_eq!(
             read(&tool, json!({"meeting_id": "nope"})).await.content,
-            "No meeting has the ID \"nope\". Get meeting IDs from find in meetings."
+            "No meeting has the ID \"nope\". Get meeting IDs from roci_knowledge find in meetings."
         );
         assert_eq!(
             read(&tool, json!({"chat_id": "nope"})).await.content,

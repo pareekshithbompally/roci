@@ -2,7 +2,7 @@
 
 use super::{McpServerStatus, convert_all};
 
-/// A built-in tool, or the meeting tools as one group.
+/// A built-in tool.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BuiltInTool {
     pub on: bool,
@@ -10,7 +10,6 @@ pub struct BuiltInTool {
     pub available: bool,
     /// What runs it: the web search's provider, the image model.
     pub source: Option<String>,
-    pub tool_count: u32,
     pub tokens: u64,
 }
 
@@ -20,7 +19,6 @@ impl From<roci_api::BuiltInTool> for BuiltInTool {
             on: tool.on,
             available: tool.available,
             source: tool.source,
-            tool_count: tool.tool_count,
             tokens: tool.tokens,
         }
     }

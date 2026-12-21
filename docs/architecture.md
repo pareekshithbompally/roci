@@ -60,10 +60,10 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 |---|---|
 | `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, ollama, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media_client` (the one provider switch for media: Rig's `DynModel` per operation), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
 | `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
-| `tools` | find, read, suggest_todo, suggest_memory, show, generate_image, generate_audio, apple_notes, apple_calendar, roci_settings, tool_search; each calls core directly. Writes go through the `Approval` trait. |
+| `tools` | roci_knowledge (find and read), roci_todo, roci_memory, roci_chart, roci_image, roci_audio, roci_settings, apple_notes, apple_calendar, tool_search, named by one rule (ADR 0033); each calls core directly. Writes go through the `Approval` trait. |
 | `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |
 | `structured` | Schema-checked output with one shorter retry; the meeting analysis. |
-| `prompts` | Every prompt text the model reads, one file per prompt, byte-identical to the old app's. The app's name comes from the identity values. |
+| `prompts` | Every prompt text the model reads, one file per prompt. The app's name comes from the identity values. |
 
 ## Startup (`Backend::start`)
 
@@ -100,7 +100,7 @@ A chat's model is the one picked for it (`chats.model`, schema v28), else its fi
 chat model setting. `Backend::get_chat` decides it, and `set_chat_model` takes only models of the same provider once the
 chat has a reply.
 
-`roci_settings` reads and proposes through `SettingsAccess`, which api's `settings_catalog` implements over the same
+`roci_settings` reads and updates (on a card the user approves) through `SettingsAccess`, which api's `settings_catalog` implements over the same
 changes the Settings panes make: every value is checked when it is proposed and again when it is applied, and
 `undo_proposal` puts it back. Keys in a pasted MCP configuration are held back before the question is saved
 (`mcp::pasted`): the chat and the model see `{{NAME}}`, and the key goes from memory, or the card, into the server's
@@ -152,7 +152,7 @@ Mac app before it reaches `transcription` (core decodes WAV only).
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v28; databases from v10 on are
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v29; databases from v10 on are
 upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors

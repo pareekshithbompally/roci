@@ -5,10 +5,11 @@ use std::collections::BTreeSet;
 use roci_ai::agent::r#loop::estimate_sent_tool_tokens;
 use roci_ai::mcp::{McpToolInfo, estimate_mcp_tool_tokens, make_mcp_tool_key};
 use roci_ai::providers::get_web_search_tools;
-use roci_ai::tools::show::ShowTool;
-use roci_ai::tools::suggest_memory::SuggestMemoryTool;
-use roci_ai::tools::suggest_todo::SuggestTodoTool;
-use roci_ai::tools::{AgentTool, build_lookup_registry, estimate_tool_tokens};
+use roci_ai::tools::chart::ChartTool;
+use roci_ai::tools::knowledge::KnowledgeTool;
+use roci_ai::tools::memory::MemoryTool;
+use roci_ai::tools::todo::TodoTool;
+use roci_ai::tools::{AgentTool, estimate_tool_tokens};
 use roci_core::models::registry::images::read_image_choice;
 use roci_core::models::registry::profile::ModelProfile;
 use roci_core::models::registry::sources::ResolvedModel;
@@ -50,7 +51,7 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
     }
 }
 
-/// A built-in tool, or the meeting tools as one group, as the menu shows it.
+/// A built-in tool, as the menu shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BuiltInTool {
     pub on: bool,
@@ -58,7 +59,6 @@ pub struct BuiltInTool {
     pub available: bool,
     /// What runs it: the web search's provider, the image model.
     pub source: Option<String>,
-    pub tool_count: u32,
     /// What it adds to each message it is sent with.
     pub tokens: u64,
 }
@@ -152,29 +152,22 @@ impl Backend {
         let takes_tools = next.takes_tools();
         let choices = read_tool_choices(settings);
 
-        let builtins = build_lookup_registry(&self.tool_data())?;
         let meetings = BuiltInTool {
             on: choices.meetings,
             available: takes_tools,
-            source: None,
-            tool_count: u32::try_from(builtins.list_tools().len()).unwrap_or(0),
-            tokens: builtins
-                .list_tools()
-                .iter()
-                .map(|t| count(estimate_tool_tokens(t.as_ref())))
-                .sum(),
+            ..one_tool(&KnowledgeTool::new(self.tool_data()))
         };
         let todos = BuiltInTool {
             on: choices.todos,
             available: takes_tools,
-            ..one_tool(&SuggestTodoTool::new(self.tool_data()))
+            ..one_tool(&TodoTool::new(self.tool_data()))
         };
         let memory = BuiltInTool {
             on: is_memory_on(settings),
             available: takes_tools,
-            ..one_tool(&SuggestMemoryTool::new(self.tool_data()))
+            ..one_tool(&MemoryTool::new(self.tool_data()))
         };
-        let roci_settings = BuiltInTool {
+        let settings_tool = BuiltInTool {
             on: choices.settings,
             available: takes_tools,
             ..one_tool(&self.settings_tool())
@@ -195,7 +188,7 @@ impl Backend {
         let result_views = BuiltInTool {
             on: choices.views,
             available: takes_tools,
-            ..one_tool(&ShowTool)
+            ..one_tool(&ChartTool)
         };
         let notes_tool = self.notes_tool();
         let apple_notes = BuiltInTool {
@@ -218,7 +211,6 @@ impl Backend {
             on: choices.web_search,
             available: search_provider.is_some(),
             source: search_provider,
-            tool_count: 1,
             tokens: 0,
         };
 
@@ -263,7 +255,7 @@ impl Backend {
             meetings,
             todos,
             memory,
-            settings: roci_settings,
+            settings: settings_tool,
             apple_notes,
             apple_calendar,
             servers,
@@ -271,10 +263,9 @@ impl Backend {
     }
 }
 
-/// A single tool's count and cost.
+/// A single tool's cost.
 fn one_tool(tool: &dyn AgentTool) -> BuiltInTool {
     BuiltInTool {
-        tool_count: 1,
         tokens: count(estimate_tool_tokens(tool)),
         ..BuiltInTool::default()
     }

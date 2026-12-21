@@ -1,4 +1,4 @@
-//! suggest_memory: save a lasting fact, correct one, or forget one.
+//! roci_memory: create a lasting fact, correct one, or delete one.
 
 use futures::future::BoxFuture;
 use roci_core::knowledge::{ENTITY_KINDS, EntityRef, MAX_NAME_CHARS, write_entities};
@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use super::{AgentTool, Args, Proposal, ToolContext, ToolData, ToolResult, core_error, fail, submit_proposal};
 use crate::Result;
 
-pub const SUGGEST_MEMORY_TOOL: &str = "suggest_memory";
+pub const MEMORY_TOOL: &str = "roci_memory";
 
-const ACTIONS: [&str; 2] = ["save", "forget"];
+const ACTIONS: [&str; 2] = ["create", "delete"];
 
 const FROM: &str = "the memories in your instructions";
 
@@ -26,7 +26,7 @@ const DESCRIPTION: &str = "Suggest saving or forgetting one memory: only what th
 pub enum MemoryAction {
     Create,
     Update,
-    Forget,
+    Delete,
 }
 
 impl MemoryAction {
@@ -34,7 +34,7 @@ impl MemoryAction {
         match self {
             MemoryAction::Create => "create",
             MemoryAction::Update => "update",
-            MemoryAction::Forget => "forget",
+            MemoryAction::Delete => "delete",
         }
     }
 }
@@ -44,9 +44,9 @@ impl MemoryAction {
 #[serde(rename_all = "snake_case")]
 pub struct MemoryChange {
     pub action: MemoryAction,
-    /// The memory it changes (update, forget); none when creating.
+    /// The memory it changes (update, delete); none when creating.
     pub memory_id: Option<String>,
-    /// That memory's text before the change, shown on the card (update, forget).
+    /// That memory's text before the change, shown on the card (update, delete).
     pub original_text: Option<String>,
     /// The text to save (the user may edit it first).
     pub text: String,
@@ -83,7 +83,7 @@ pub fn list_memory_lines(graph: &MemoryGraph) -> Vec<(String, String)> {
 pub async fn commit_memory_change(store: &Store, change: &MemoryChange) -> Result<()> {
     let change = change.clone();
     write_entities(store, move |conn| {
-        if change.action == MemoryAction::Forget {
+        if change.action == MemoryAction::Delete {
             return match &change.memory_id {
                 Some(id) => delete_memory(conn, &MemoryId(id.clone())),
                 None => Ok(()),
@@ -117,11 +117,11 @@ pub async fn commit_memory_change(store: &Store, change: &MemoryChange) -> Resul
     Ok(())
 }
 
-pub struct SuggestMemoryTool {
+pub struct MemoryTool {
     data: ToolData,
 }
 
-impl SuggestMemoryTool {
+impl MemoryTool {
     pub fn new(data: ToolData) -> Self {
         Self { data }
     }
@@ -157,9 +157,9 @@ fn read_about(args: &mut Args) -> Option<(String, String)> {
     Some((name.unwrap_or_default(), kind.unwrap_or("person").to_owned()))
 }
 
-impl AgentTool for SuggestMemoryTool {
+impl AgentTool for MemoryTool {
     fn name(&self) -> &str {
-        SUGGEST_MEMORY_TOOL
+        MEMORY_TOOL
     }
 
     fn description(&self) -> String {
@@ -170,8 +170,8 @@ impl AgentTool for SuggestMemoryTool {
         json!({
             "type": "object",
             "properties": {
-                "action": { "type": "string", "enum": ACTIONS, "description": "save a fact (new, or a correction with replaces), or forget one." },
-                "text": { "type": "string", "minLength": 1, "maxLength": MAX_MEMORY_CHARS, "description": "save: the fact, one short sentence, e.g. \"Leads the Q3 launch\"." },
+                "action": { "type": "string", "enum": ACTIONS, "description": "create a fact (new, or a correction with replaces), or delete one the user wants forgotten." },
+                "text": { "type": "string", "minLength": 1, "maxLength": MAX_MEMORY_CHARS, "description": "create: the fact, one short sentence, e.g. \"Leads the Q3 launch\"." },
                 "about": {
                     "type": "object",
                     "properties": {
@@ -179,10 +179,10 @@ impl AgentTool for SuggestMemoryTool {
                         "type": { "type": "string", "enum": ENTITY_KINDS }
                     },
                     "required": ["name", "type"],
-                    "description": "save: who or what the fact is about; leave out for a fact about the user."
+                    "description": "create: who or what the fact is about; leave out for a fact about the user."
                 },
-                "replaces": { "type": "string", "minLength": 1, "description": format!("save: the memory this corrects, if any. Copy it exactly from {FROM}.") },
-                "memory_id": { "type": "string", "minLength": 1, "description": format!("forget: the memory to forget. Copy it exactly from {FROM}.") }
+                "replaces": { "type": "string", "minLength": 1, "description": format!("create: the memory this corrects, if any. Copy it exactly from {FROM}.") },
+                "memory_id": { "type": "string", "minLength": 1, "description": format!("delete: the memory to forget. Copy it exactly from {FROM}.") }
             },
             "required": ["action"]
         })
@@ -193,32 +193,32 @@ impl AgentTool for SuggestMemoryTool {
             let mut args = Args::new(args);
             let action = args.require_choice("action", &ACTIONS);
             let input = Input {
-                action: action.unwrap_or("save"),
+                action: action.unwrap_or("create"),
                 text: args.read_text_max("text", MAX_MEMORY_CHARS),
                 about: read_about(&mut args),
                 replaces: args.read_id("replaces"),
                 memory_id: args.read_id("memory_id"),
             };
-            if let Some(bad) = args.finish_args(SUGGEST_MEMORY_TOOL) {
+            if let Some(bad) = args.finish_args(MEMORY_TOOL) {
                 return Ok(bad);
             }
-            if input.action == "save" {
-                self.save(input, context).await
+            if input.action == "create" {
+                self.create(input, context).await
             } else {
-                self.forget(input, context).await
+                self.delete(input, context).await
             }
         })
     }
 }
 
-impl SuggestMemoryTool {
+impl MemoryTool {
     async fn list_saved(&self) -> Result<Vec<MemoryRow>> {
         let graph = self
             .data
             .store
             .read_blocking(get_memory_graph)
             .await
-            .map_err(|e| core_error(SUGGEST_MEMORY_TOOL, e))?;
+            .map_err(|e| core_error(MEMORY_TOOL, e))?;
         Ok(graph.memories)
     }
 
@@ -246,9 +246,9 @@ impl SuggestMemoryTool {
         Ok(found.ok_or_else(|| fail(format!("No memory has id {id}. Copy one from {FROM}."))))
     }
 
-    async fn save(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
+    async fn create(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
         let Some(fact) = input.text else {
-            return Ok(fail("save needs text: the fact."));
+            return Ok(fail("create needs text: the fact."));
         };
         if let Some(refused) = self.check_refusal(&fact, context).await? {
             return Ok(refused);
@@ -277,16 +277,16 @@ impl SuggestMemoryTool {
         submit_proposal(Proposal::Memory(change), context).await
     }
 
-    async fn forget(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
+    async fn delete(&self, input: Input, context: &ToolContext) -> Result<ToolResult> {
         let Some(id) = input.memory_id else {
-            return Ok(fail("forget needs memory_id."));
+            return Ok(fail("delete needs memory_id."));
         };
         let memory = match self.find_memory(&id).await? {
             Ok(memory) => memory,
             Err(missing) => return Ok(missing),
         };
         let change = MemoryChange {
-            action: MemoryAction::Forget,
+            action: MemoryAction::Delete,
             memory_id: Some(memory.id.0.clone()),
             original_text: Some(memory.text.clone()),
             text: memory.text.clone(),
@@ -303,14 +303,20 @@ mod tests {
     use crate::tools::{CommitAtOnce, run_tool};
     use std::sync::Arc;
 
+    #[test]
+    fn a_delete_is_stored_as_delete() {
+        assert_eq!(serde_json::to_value(MemoryAction::Delete).unwrap(), json!("delete"));
+        assert_eq!(MemoryAction::Delete.as_str(), "delete");
+    }
+
     #[tokio::test]
     async fn suggests_a_memory_on_a_card_and_refuses_one_already_saved() {
         let data = open_test_data();
-        let tool = SuggestMemoryTool::new(data.clone());
+        let tool = MemoryTool::new(data.clone());
         let (context, approval) = chat_context();
         let out = run_tool(
             &tool,
-            json!({"action": "save", "text": "Leads the Q3 launch", "about": {"name": "Priya Raman", "type": "person"}}),
+            json!({"action": "create", "text": "Leads the Q3 launch", "about": {"name": "Priya Raman", "type": "person"}}),
             &context,
             "c",
         )
@@ -332,7 +338,7 @@ mod tests {
         );
         let out = run_tool(
             &tool,
-            json!({"action": "save", "text": "leads the q3 launch "}),
+            json!({"action": "create", "text": "leads the q3 launch "}),
             &context,
             "c",
         )
@@ -343,7 +349,7 @@ mod tests {
     #[tokio::test]
     async fn forgets_by_id_and_says_when_the_id_is_wrong() {
         let data = open_test_data();
-        let tool = SuggestMemoryTool::new(data.clone());
+        let tool = MemoryTool::new(data.clone());
         let context = ToolContext {
             approval: Arc::new(CommitAtOnce {
                 store: data.store.clone(),
@@ -352,16 +358,16 @@ mod tests {
             session_id: None,
             context_tokens: None,
         };
-        run_tool(&tool, json!({"action": "save", "text": "Likes tea"}), &context, "c").await;
+        run_tool(&tool, json!({"action": "create", "text": "Likes tea"}), &context, "c").await;
         let graph = data.store.write_now(|conn| get_memory_graph(conn)).unwrap();
         let id = graph.memories[0].id.0.clone();
-        let out = run_tool(&tool, json!({"action": "forget", "memory_id": "nope"}), &context, "c").await;
+        let out = run_tool(&tool, json!({"action": "delete", "memory_id": "nope"}), &context, "c").await;
         assert_eq!(
             out.content,
             "No memory has id nope. Copy one from the memories in your instructions."
         );
-        let out = run_tool(&tool, json!({"action": "forget", "memory_id": id}), &context, "c").await;
-        assert_eq!(out.content, "Done: forget memory \"Likes tea\".");
+        let out = run_tool(&tool, json!({"action": "delete", "memory_id": id}), &context, "c").await;
+        assert_eq!(out.content, "Done: delete memory \"Likes tea\".");
         assert!(
             data.store
                 .write_now(|conn| get_memory_graph(conn))

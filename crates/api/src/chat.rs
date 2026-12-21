@@ -27,12 +27,12 @@ use roci_ai::providers::{
 use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::apple_calendar::AppleCalendarTool;
 use roci_ai::tools::apple_notes::AppleNotesTool;
-use roci_ai::tools::generate_audio::{AudioGenerator, GENERATE_AUDIO_TOOL, GenerateAudioTool, RenderedSpeech};
-use roci_ai::tools::generate_image::{DrawnImage, GenerateImageTool, ImageGenerator};
-use roci_ai::tools::roci_settings::RociSettingsTool;
-use roci_ai::tools::show::ShowTool;
-use roci_ai::tools::suggest_memory::{SuggestMemoryTool, list_memory_lines};
-use roci_ai::tools::suggest_todo::SuggestTodoTool;
+use roci_ai::tools::audio::{AUDIO_TOOL, AudioGenerator, AudioTool, RenderedSpeech};
+use roci_ai::tools::chart::ChartTool;
+use roci_ai::tools::image::{DrawnImage, ImageGenerator, ImageTool};
+use roci_ai::tools::memory::{MemoryTool, list_memory_lines};
+use roci_ai::tools::settings::SettingsTool;
+use roci_ai::tools::todo::TodoTool;
 use roci_ai::tools::{
     Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_lookup_registry,
 };
@@ -446,7 +446,7 @@ impl LiveTranscript for LiveTail {
     }
 }
 
-/// generate_image's generator: the chosen image model, through the providers.
+/// roci_image's generator: the chosen image model, through the providers.
 struct ImageBridge(CloudImageGenerator);
 
 impl ImageGenerator for ImageBridge {
@@ -471,7 +471,7 @@ impl ImageGenerator for ImageBridge {
     }
 }
 
-/// generate_audio's generator: the Read Aloud engine and voice, rendered without playing.
+/// roci_audio's generator: the Read Aloud engine and voice, rendered without playing.
 struct AudioBridge(Backend);
 
 impl AudioGenerator for AudioBridge {
@@ -481,7 +481,7 @@ impl AudioGenerator for AudioBridge {
                 .render_read_aloud(text)
                 .await
                 .map_err(|error| roci_ai::Error::Tool {
-                    tool: GENERATE_AUDIO_TOOL.into(),
+                    tool: AUDIO_TOOL.into(),
                     message: error.message,
                 })
         })
@@ -1015,22 +1015,22 @@ impl Backend {
         Ok(Some((resolved, profile)))
     }
 
-    /// generate_image on the chosen image model.
-    pub(crate) fn image_tool(&self) -> GenerateImageTool {
-        GenerateImageTool::new(Arc::new(ImageBridge(CloudImageGenerator {
+    /// roci_image on the chosen image model.
+    pub(crate) fn image_tool(&self) -> ImageTool {
+        ImageTool::new(Arc::new(ImageBridge(CloudImageGenerator {
             store: self.store().clone(),
             models_dev: self.inner.models_dev.clone(),
         })))
     }
 
-    /// generate_audio for a chat: the Read Aloud engine and voice chosen in Settings, saved as the chat's file.
-    pub(crate) fn audio_tool(&self) -> GenerateAudioTool {
-        GenerateAudioTool::new(Arc::new(AudioBridge(self.clone())), self.store().clone())
+    /// roci_audio for a chat: the Read Aloud engine and voice chosen in Settings, saved as the chat's file.
+    pub(crate) fn audio_tool(&self) -> AudioTool {
+        AudioTool::new(Arc::new(AudioBridge(self.clone())), self.store().clone())
     }
 
     /// roci_settings: the app's settings, changed only on a card the user approves.
-    pub(crate) fn settings_tool(&self) -> RociSettingsTool {
-        RociSettingsTool::new(Arc::new(SettingsCatalog(self.clone())), self.inner.app_name.clone())
+    pub(crate) fn settings_tool(&self) -> SettingsTool {
+        SettingsTool::new(Arc::new(SettingsCatalog(self.clone())), self.inner.app_name.clone())
     }
 
     /// apple_notes, while the app can use Notes.
@@ -1080,7 +1080,7 @@ impl Backend {
             toolset.meetings = true;
         }
         if choices.todos {
-            tools.register_tool(Arc::new(SuggestTodoTool::new(data.clone())))?;
+            tools.register_tool(Arc::new(TodoTool::new(data.clone())))?;
             toolset.todos = true;
         }
         if choices.settings {
@@ -1096,7 +1096,7 @@ impl Backend {
             toolset.audio = true;
         }
         if choices.views {
-            tools.register_tool(Arc::new(ShowTool))?;
+            tools.register_tool(Arc::new(ChartTool))?;
             toolset.views = true;
         }
         if choices.apple_notes
@@ -1112,7 +1112,7 @@ impl Backend {
             toolset.calendar = true;
         }
         if memory_on {
-            tools.register_tool(Arc::new(SuggestMemoryTool::new(data)))?;
+            tools.register_tool(Arc::new(MemoryTool::new(data)))?;
             toolset.memory = true;
         }
         // Connected MCP servers' tools join as deferred tools, each call asking the user first (docs/adr/0014).
@@ -1551,6 +1551,7 @@ mod tests {
     use crate::ProposalEdits;
     use crate::chat_parts::MessagePart;
     use rig_agent::test_utils::{MockCompletionModel, MockStreamEvent};
+    use roci_ai::tools::todo::TODO_TOOL;
 
     /// Asks "Hi?" of a mock model that streams `events`, and reads the reply to its end.
     async fn ask_mock(backend: &Backend, events: Vec<MockStreamEvent>) -> (ChatStream, Vec<ChatEvent>) {
@@ -1853,8 +1854,8 @@ mod tests {
         let propose = |id: &str, text: &str| {
             MockStreamEvent::tool_call(
                 id,
-                "suggest_todo",
-                json!({ "action": "add", "text": text, "reminder_at": "2030-01-02T09:00" }),
+                TODO_TOOL,
+                json!({ "action": "create", "text": text, "reminder_at": "2030-01-02T09:00" }),
             )
         };
         // More words than the channel holds: the reply can't end before they are read.

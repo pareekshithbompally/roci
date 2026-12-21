@@ -1,4 +1,4 @@
-/// A chart, headline figures or a table the `show` tool drew, shown in the reply where it ran.
+/// A chart, headline figures or a table the `roci_chart` tool drew, shown in the reply where it ran.
 public enum ResultView: Sendable, Hashable {
     public struct Source: Sendable, Hashable {
         public var name: String

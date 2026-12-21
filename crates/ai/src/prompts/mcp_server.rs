@@ -4,7 +4,7 @@
 pub fn make_mcp_server_instructions(app_name: &str) -> String {
     format!(
         "{app_name} holds the user's recorded meetings (transcripts, summaries, action items), their todos, and their \
-{app_name} chat history. Use find (in meetings, chats, todos, memories or people_and_projects), then read for one meeting, chat or \
-entity in full."
+{app_name} chat history. Use roci_knowledge: find (in meetings, chats, todos, memories or people_and_projects), then read for one meeting, \
+chat or entity in full."
     )
 }

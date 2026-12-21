@@ -42,6 +42,16 @@ Appears ONLY in identity fields:
   scripts/build-macos.sh passes them to macos/project.yml as ${BUNDLE_ID} and ${DISPLAY_NAME}; the app
   reads them from its bundle at run time (ADR 0019).
 Never in folders, Swift targets, types, functions, files or comments.
+One exception: a chat tool's name string (`roci_knowledge`), which a model reads beside other apps' tools (ADR 0033).
+
+## Tool names (ADR 0033)
+1. A tool is named for the thing it works on: `roci_<thing>` for the app's own, `apple_<thing>` for Apple's apps.
+2. The verb is the `action` argument, from one list: `find`, `read`, `create`, `update`, `delete`.
+3. A tool with one job has no `action`.
+4. Approval is said in the description, never in the name.
+5. `roci_knowledge` finds and reads across everything the user has in the app; the other tools change one kind.
+6. `tool_search` is the one exception: it is about the tools themselves.
+7. Only the name string carries the app's name. A tool's file and type are named for the thing alone.
 
 ## Dependency direction (enforced)
 Rust:  cli, ffi → api → ai → core.  Never upward. Only ffi depends on uniffi.

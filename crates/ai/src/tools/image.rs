@@ -1,4 +1,4 @@
-//! generate_image: the chat model writes the prompt; the image model chosen in Settings › Default Models draws it.
+//! roci_image: the chat model writes the prompt; the image model chosen in Settings › Default Models draws it.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::{AgentTool, Args, ToolContext, ToolMedia, ToolResult, ToolResultMeta, ok};
 use crate::Result;
 
-pub const GENERATE_IMAGE_TOOL: &str = "generate_image";
+pub const IMAGE_TOOL: &str = "roci_image";
 
 /// The shapes an image may take.
 pub const IMAGE_ASPECT_RATIOS: [&str; 5] = ["1:1", "16:9", "9:16", "4:3", "3:4"];
@@ -41,19 +41,19 @@ pub trait ImageGenerator: Send + Sync {
 }
 
 /// The tool for one chat, bound to that chat's image model.
-pub struct GenerateImageTool {
+pub struct ImageTool {
     generator: Arc<dyn ImageGenerator>,
 }
 
-impl GenerateImageTool {
+impl ImageTool {
     pub fn new(generator: Arc<dyn ImageGenerator>) -> Self {
         Self { generator }
     }
 }
 
-impl AgentTool for GenerateImageTool {
+impl AgentTool for ImageTool {
     fn name(&self) -> &str {
-        GENERATE_IMAGE_TOOL
+        IMAGE_TOOL
     }
 
     fn description(&self) -> String {
@@ -86,7 +86,7 @@ impl AgentTool for GenerateImageTool {
             let aspect_ratio = args
                 .read_choice("aspect_ratio", &IMAGE_ASPECT_RATIOS, Some(DEFAULT_ASPECT_RATIO))
                 .unwrap_or(DEFAULT_ASPECT_RATIO);
-            if let Some(bad) = args.finish_args(GENERATE_IMAGE_TOOL) {
+            if let Some(bad) = args.finish_args(IMAGE_TOOL) {
                 return Ok(bad);
             }
             let prompt = prompt.unwrap_or_default();
@@ -151,7 +151,7 @@ mod tests {
     #[tokio::test]
     async fn draws_with_the_chats_image_model_and_hands_the_image_to_the_reply() {
         let painter = Arc::new(Painter(Mutex::new(Vec::new())));
-        let tool = GenerateImageTool::new(painter.clone());
+        let tool = ImageTool::new(painter.clone());
         let out = run_tool(&tool, json!({"prompt": " A red fox at dawn "}), &chat_context().0, "c").await;
         assert_eq!(
             out.content,

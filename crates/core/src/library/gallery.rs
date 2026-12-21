@@ -26,7 +26,7 @@ impl GalleryKind {
     }
 }
 
-/// How an image was made: an image asset's stored `meta` (its one shape; `generate_image` and MCP tools write it).
+/// How an image was made: an image asset's stored `meta` (its one shape; `roci_image` and MCP tools write it).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ImageFacts {
@@ -36,7 +36,7 @@ pub struct ImageFacts {
     pub aspect_ratio: String,
 }
 
-/// What audio says: an audio or speech asset's stored `meta` (its one shape; `generate_audio` writes it).
+/// What audio says: an audio or speech asset's stored `meta` (its one shape; `roci_audio` writes it).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioFacts {

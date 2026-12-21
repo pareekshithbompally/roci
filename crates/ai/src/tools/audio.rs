@@ -1,4 +1,4 @@
-//! generate_audio: the chat model writes the words; the Read Aloud voice chosen in Settings › Default Models speaks them.
+//! roci_audio: the chat model writes the words; the Read Aloud voice chosen in Settings › Default Models speaks them.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use super::{AgentTool, Args, MediaKind, ToolContext, ToolResult, ToolResultMeta,
 use crate::Result;
 use crate::providers::{NewMedia, save_media_asset};
 
-pub const GENERATE_AUDIO_TOOL: &str = "generate_audio";
+pub const AUDIO_TOOL: &str = "roci_audio";
 
 /// The longest text one call speaks, so a call can't run for many minutes.
 const MAX_CHARS: usize = 4_000;
@@ -36,20 +36,20 @@ pub trait AudioGenerator: Send + Sync {
 }
 
 /// The tool for one chat: speaks, then saves the audio as the chat's file.
-pub struct GenerateAudioTool {
+pub struct AudioTool {
     generator: Arc<dyn AudioGenerator>,
     store: Store,
 }
 
-impl GenerateAudioTool {
+impl AudioTool {
     pub fn new(generator: Arc<dyn AudioGenerator>, store: Store) -> Self {
         Self { generator, store }
     }
 }
 
-impl AgentTool for GenerateAudioTool {
+impl AgentTool for AudioTool {
     fn name(&self) -> &str {
-        GENERATE_AUDIO_TOOL
+        AUDIO_TOOL
     }
 
     fn description(&self) -> String {
@@ -78,7 +78,7 @@ impl AgentTool for GenerateAudioTool {
         Box::pin(async move {
             let mut args = Args::new(args);
             let text = args.read_text("text", true);
-            if let Some(bad) = args.finish_args(GENERATE_AUDIO_TOOL) {
+            if let Some(bad) = args.finish_args(AUDIO_TOOL) {
                 return Ok(bad);
             }
             let text: String = text.unwrap_or_default().chars().take(MAX_CHARS).collect();

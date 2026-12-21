@@ -31,9 +31,9 @@ use crate::models::gpu::Priority;
 use crate::models::{LocalEmbedder, LocalReranker, Models};
 use crate::store::Store;
 
-/// RRF score at or above which a hit is a strong match (the `find` tool's "high" confidence, and the floor it keeps).
+/// RRF score at or above which a hit is a strong match (a knowledge find's "high" confidence, and the floor it keeps).
 pub const SCORE_HIGH: f64 = 0.025;
-/// RRF score at or above which a hit is a fair match (the `find` tool's "medium" confidence).
+/// RRF score at or above which a hit is a fair match (a knowledge find's "medium" confidence).
 pub const SCORE_MEDIUM: f64 = 0.012;
 /// Store reads run at once when several meetings are loaded (bounds open file handles).
 pub const IO_CONCURRENCY: usize = 5;
