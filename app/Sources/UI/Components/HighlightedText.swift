@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Text with a search's matched words marked (strong on a soft accent), in the caller's font; given the stretch in hand,
-/// the rest steps back to secondary text.
+/// it is heard (`markHeard`) and the rest steps back to secondary text.
 public struct HighlightedText: View {
     private let text: String
     private let ranges: [Range<Int>]
@@ -16,6 +16,10 @@ public struct HighlightedText: View {
     }
 
     public var body: some View {
+        if current == nil { marked } else { marked.textRenderer(HeardWash()) }
+    }
+
+    private var marked: Text {
         let matches = Self.matches(in: text, ranges)
         let current = current.flatMap { Self.matches(in: text, [$0]).first }
         // Cut where any mark starts or ends; each piece is wholly in or out of each.
@@ -24,17 +28,23 @@ public struct HighlightedText: View {
         return zip(cuts, cuts.dropFirst()).reduce(Text(verbatim: "")) { line, cut in
             let words = piece(
                 cut.0..<cut.1, isMatch: matches.contains { $0.contains(cut.0) },
-                stepsBack: current.map { !$0.contains(cut.0) } ?? false)
+                inHand: current.map { $0.contains(cut.0) })
             return Text("\(line)\(words)")
         }
     }
 
-    /// A piece of the text: a match strong on the soft accent, else outside the stretch in hand in secondary text, else
-    /// plain.
-    private func piece(_ range: Range<String.Index>, isMatch: Bool, stepsBack: Bool) -> Text {
+    /// A piece of the text: a match strong on the soft accent; else, given a stretch in hand, heard in it (`inHand`)
+    /// or in secondary text outside it; else plain.
+    private func piece(_ range: Range<String.Index>, isMatch: Bool, inHand: Bool?) -> Text {
         var words = AttributedString(text[range])
         guard isMatch else {
-            if stepsBack { words.foregroundColor = Palette.secondaryText }
+            switch inHand {
+            case true?:
+                words.markHeard(words.startIndex..<words.endIndex)
+                return Text(marking: words)
+            case false?: words.foregroundColor = Palette.secondaryText
+            case nil: break
+            }
             return Text(words)
         }
         words.backgroundColor = Palette.matchFill

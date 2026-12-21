@@ -79,11 +79,11 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
         return attributed.runs.reduce(Text(verbatim: "")) { line, run in
             var piece = AttributedString(attributed[run.range])
             guard var intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized) else {
-                return Text("\(line)\(Text(piece))")
+                return Text("\(line)\(Text(marking: piece))")
             }
             intent.remove(.stronglyEmphasized)
             piece.inlinePresentationIntent = intent
-            return Text("\(line)\(Text(piece).fontWeight(Typography.strongWeight))")
+            return Text("\(line)\(Text(marking: piece).fontWeight(Typography.strongWeight))")
         }
     }
 

@@ -145,7 +145,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ResultList`, `ResultGroup`, `ResultItem` | Rows in titled groups (`SidebarSectionLabel`), each a `Row` with its matched words and excerpt, scrolling past a cap and as tall as its rows below it; one highlight that ↑↓ and a moving pointer move alike, kept in view; Return or a click takes it; `PhasedList` draws its empty and no-match notes. The ⌘K palette, and the composer's "@" (meetings and Knowledge files) and "/" (saved prompts), which float off the composer's edge on a `floatingSurface` (below the centred landing composer, above one at the bottom) so the box never moves; one crossfade as they open or close |
 | `SearchList` | A sheet's searchable list: `SearchField` over a fixed-height card of rows with dividers, a note when none match, a spinner while loading. Add Models and a set's Choose a Model sheet |
 | `ExpandableText` | Long text shown to `Layout.collapsedLines` (6) lines; below it Show more ⌄ (callout, secondary), unfolding in place; Show less ⌃ folds it back. Only when the clamp hides text. The sent-message bubble; any long text block reuses it |
-| `SpokenHighlight`, `SpokenText` | What Read Aloud is saying, as macOS Spoken Content draws it: the sentence on `matchFill`, its word underlined in copper; applied by `MarkdownView` (a reply) and `DetailsPopover` (a saved reply following its player). Text not found stays unlit. |
+| `SpokenHighlight`, `SpokenText` | What Read Aloud is saying, as macOS Spoken Content draws it: the sentence heard, its word underlined in copper. The one owner of words being heard (Read Aloud's sentence, a playing transcript's line): `markHeard` sets `heardText` (the accent) and `HeardWash` draws `heardFill` (the accent, lighter than `matchFill`) rounded on each line; applied by `MarkdownView` (a reply) and `DetailsPopover` (a saved reply following its player). Text not found stays unlit. |
 | `CapabilityIcons` | What a model takes, gives and can do, one rule for every site: **takes → gives · can**. SF Symbols at `callout` in secondary (tertiary when guessed); the arrow (`arrow.right`) and the dot in tertiary. Each glyph named on hover and to VoiceOver ("Takes image", "Gives audio", "Tool calling", "(estimated)" after a guessed one). A group with nothing is left out with its separator; a model with no known facts draws nothing. Its text form (`CapabilityWords.line`) reads "Text, Image → Audio · Tools, Thinking". Glyphs: text `text.alignleft`, image `photo`, audio `waveform`, video `film`, PDF `doc`, vector `point.3.connected.trianglepath.dotted`, tools `wrench.and.screwdriver`, thinking `brain`. Rust sends the three groups (`ShownCapabilities`); Swift only draws them. Never chips. |
 
 ## 6. Motion
@@ -285,8 +285,9 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       gap above, as the Chapters list shows them (`ChapterStart`, one link for both), then per turn "Speaker · time"
       (time plays from there) over its words, a pause as a centred caption; a turn never runs across a chapter's start.
       The playing turn has no box: its speaker in the accent and a quote's rule beside it in the accent (in the margin,
-      so nothing moves); the line being heard stays primary and its others step back to secondary text
-      (`HighlightedText`'s `current`; a turn of one line stays whole). ⌘F's matches keep the copper wash (`matchFill`),
+      so nothing moves); the line being heard reads in the accent on a lighter accent wash rounded on each line
+      (heard, as Read Aloud's sentence is, through `HighlightedText`'s `current`) and its others step back to secondary text;
+      a turn of one line keeps only the rule. ⌘F's matches keep the copper wash (`matchFill`),
       the current one scrolled to.
     - While recording, the first tab's body is one of:
       **Listening…** (`EmptyState` with the waveform's variable-colour effect) until the first words; the live

@@ -180,10 +180,13 @@ struct MarkdownBlockView: View, Equatable {
     /// The edge to fade in with; none under Reduce Motion.
     private var live: MarkdownView.LiveEdge? { reduceMotion ? nil : edge }
 
-    /// Text still arriving: its newest words fade in, `later` characters from the block's end. Other text, as is.
+    /// Text still arriving: its newest words fade in, `later` characters from the block's end. Text being read aloud:
+    /// its sentence's wash. Other text, as is.
     @ViewBuilder private func writing(_ text: Text, later: Int = 0) -> some View {
         if let live {
             text.textRenderer(RevealFade(ages: Array(live.ages.dropFirst(later)), rises: true))
+        } else if highlight != nil {
+            text.textRenderer(HeardWash())
         } else {
             text
         }

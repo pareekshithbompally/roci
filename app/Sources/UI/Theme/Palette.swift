@@ -28,6 +28,11 @@ public enum Palette {
     public static let matchText = primaryText
     /// The soft accent behind a search's matched words.
     public static let matchFill = Color(nsColor: noteHighlight)
+    /// Words being heard (Read Aloud's sentence, a playing transcript's line; `markHeard`): the accent.
+    public static let heardText = accent
+    /// Their wash (`HeardWash`): the accent, lighter than a search's, so the two never read the same.
+    public static let heardFill = role(
+        light: Copper.c600.withAlphaComponent(0.14), dark: Copper.c400.withAlphaComponent(0.18))
 
     // MARK: Lines and states
 
