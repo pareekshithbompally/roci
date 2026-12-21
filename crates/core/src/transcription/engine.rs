@@ -158,9 +158,10 @@ impl Engine {
             let span = (to_seconds(window.start), to_seconds(window.end));
             let transcript = self.with_loaded(id, path, |loaded| {
                 let options = loaded.build_run_options(language, false);
-                let mut transcript =
-                    gpu::run_in_turn(Priority::Realtime, || loaded.session.run(&pcm[window], &options))
-                        .map_err(to_engine_error)?;
+                let mut transcript = keep_heard(
+                    gpu::run_in_turn(Priority::Realtime, || loaded.session.run(&pcm[window], &options)),
+                    span,
+                )?;
                 if let Some(prompt) = &options.prompt {
                     drop_prompt_echo(&mut transcript, prompt);
                 }
@@ -236,6 +237,34 @@ pub(super) fn to_engine_error(error: transcribe_cpp::Error) -> Error {
     Error::Internal(error.to_string())
 }
 
+/// A window's run → what it heard: stopped early (repeating, at its output cap) keeps its text; too short is silence.
+fn keep_heard(
+    result: transcribe_cpp::Result<transcribe_cpp::Transcript>,
+    (start, end): (f64, f64),
+) -> Result<transcribe_cpp::Transcript> {
+    match result {
+        Err(
+            transcribe_cpp::Error::OutputRepetition {
+                message,
+                partial: Some(partial),
+            }
+            | transcribe_cpp::Error::OutputTruncated {
+                message,
+                partial: Some(partial),
+            },
+        ) => {
+            tracing::warn!(
+                start,
+                end,
+                "speech-to-text stopped early, kept what it heard: {message}"
+            );
+            Ok(*partial)
+        }
+        Err(transcribe_cpp::Error::InputTooShort(_)) => Ok(transcribe_cpp::Transcript::default()),
+        result => result.map_err(to_engine_error),
+    }
+}
+
 fn to_seconds(sample: usize) -> f64 {
     sample as f64 / SAMPLE_RATE as f64
 }
@@ -309,6 +338,27 @@ fn measure_energy(frame: &[f32]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One window stuck repeating keeps what it heard, so the meeting around it is never lost.
+    #[test]
+    fn a_window_stopped_early_keeps_what_it_heard() {
+        let heard = transcribe_cpp::Transcript {
+            text: "we ship on friday".into(),
+            ..Default::default()
+        };
+        let stopped = Err(transcribe_cpp::Error::OutputRepetition {
+            message: "output repetition".into(),
+            partial: Some(Box::new(heard)),
+        });
+        assert_eq!(keep_heard(stopped, (0.0, 30.0)).unwrap().text, "we ship on friday");
+        let short = Err(transcribe_cpp::Error::InputTooShort("too short".into()));
+        assert!(keep_heard(short, (0.0, 0.1)).unwrap().text.is_empty());
+        let failed = Err(transcribe_cpp::Error::Aborted {
+            message: "aborted".into(),
+            partial: None,
+        });
+        assert!(keep_heard(failed, (0.0, 30.0)).is_err());
+    }
 
     fn wav(rate: u32, channels: u16) -> Vec<u8> {
         let spec = hound::WavSpec {

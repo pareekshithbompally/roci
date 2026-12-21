@@ -50,7 +50,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. At launch it indexes what changed since, failed, or waits for the model. |
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
 | `recording` | Microphone and system audio (Core Audio tap, ScreenCaptureKit fallback), tracks, mixdown, recovery, pause and echo, the wake lock, permission reads (ADR 0003). |
-| `transcription` | transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait, and a provider's model through the `CloudTranscriber` trait (ADR 0016). Silero VAD, vocabulary, chunked pipeline with speaker labels, live streams, live meeting transcription, dictations. |
+| `transcription` | transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait, and a provider's model through the `CloudTranscriber` trait (ADR 0016). Silero VAD, vocabulary, chunked pipeline with speaker labels (a window whose decode stops early, repeating or at its output cap, keeps what it heard), live streams, live meeting transcription, dictations. |
 | `speech` | Read aloud: system voices, on-device voice models, and a provider's model through the `CloudVoice` trait. |
 | `integrations` | Hex, and the `CalendarSource` and `Notifier` traits. |
 

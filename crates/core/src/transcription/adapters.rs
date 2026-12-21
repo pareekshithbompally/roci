@@ -79,7 +79,7 @@ pub trait SpeechRunner: Send + Sync {
     fn part_rule(&self) -> PartRule;
     /// The speech spans in 16 kHz mono `samples`; a failure means "transcribe everything".
     fn find_speech(&self, samples: &[f32]) -> impl Future<Output = Result<Vec<SpeechSpan>>> + Send;
-    /// One WAV part → its text and segments (relative to the part's start).
+    /// One WAV part → what was heard (segments relative to its start); a decode stopped early still answers with it.
     fn transcribe_part(&self, wav: Vec<u8>) -> impl Future<Output = Result<TranscriptResult>> + Send;
     /// Records `audio_seconds` heard for `session_id` as a transcription usage row; a failure is only logged.
     fn record_usage(
