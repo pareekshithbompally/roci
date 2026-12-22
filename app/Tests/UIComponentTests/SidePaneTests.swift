@@ -19,10 +19,15 @@ struct SidePaneTests {
         pane.show(.artifacts)
         #expect(pane.width == 480)
         #expect(SidePane(defaults: defaults, screenWidth: { 3000 }).width == 480)
+        pane.dragged(to: 600)
+        pane.dragged(to: 0)
+        pane.pageChanged()
+        pane.offer([.artifacts])
+        #expect(pane.width == 600)
         pane.dragged(to: 900)
         #expect(SidePane(defaults: defaults, screenWidth: { 3000 }).width == 900)
         let small = SidePane(defaults: defaults, screenWidth: { 1440 })
-        #expect(small.width == 1440 - Layout.sidebarIdeal - Layout.pageMinWidth)
+        #expect(small.width == 1440 - Layout.sidebarMax - Layout.pageMinWidth)
     }
 
     /// The pane keeps what it held until it has slid shut, then lets it go.

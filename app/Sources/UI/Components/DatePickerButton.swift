@@ -26,6 +26,8 @@ public struct DatePickerButton: View {
                 )
                 .datePickerStyle(.graphical)
                 .labelsHidden()
+                // The picked day keeps the app's accent; the toolbar button around it has macOS's colour.
+                .tint(Palette.accent)
                 .padding(Spacing.medium)
             }
     }

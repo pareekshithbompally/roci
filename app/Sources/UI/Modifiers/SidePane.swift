@@ -29,15 +29,15 @@ public final class SidePane {
     private(set) var drawn: SurfacePane?
     /// The width the pane opens at, one for all it shows: where the person last dragged it, kept on this Mac.
     private(set) var width = Layout.paneWidth
-    /// The widest it goes: what the screen leaves beside the sidebar and a page.
+    /// The widest it goes: what the screen leaves beside the widest sidebar and a page.
     private(set) var maxWidth = Layout.paneMaxWidth
     private static let widthKey = "sidePaneWidth"
     private let defaults: UserDefaults
-    private let screenWidth: () -> CGFloat?
+    private let screenWidth: @MainActor () -> CGFloat?
 
     public init(
         defaults: UserDefaults = .standard,
-        screenWidth: @escaping () -> CGFloat? = { NSScreen.main?.visibleFrame.width }
+        screenWidth: @escaping @MainActor () -> CGFloat? = { SidePane.windowScreenWidth() }
     ) {
         self.defaults = defaults
         self.screenWidth = screenWidth
@@ -52,8 +52,9 @@ public final class SidePane {
         shown = next
     }
 
-    /// The person dragged the pane to `width`: every pane opens there from now on.
+    /// The person dragged the pane to `width`: every pane opens there from now on. Dragged shut, it keeps its last width.
     func dragged(to width: CGFloat) {
+        guard width >= Layout.paneMinWidth else { return }
         defaults.set(Double(width), forKey: Self.widthKey)
     }
 
@@ -64,15 +65,23 @@ public final class SidePane {
 
     /// Takes the saved width, held to what the screen has room for; the saved one stays for a wider screen.
     private func fitWidth() {
-        let room = (screenWidth() ?? .infinity) - Layout.sidebarIdeal - Layout.pageMinWidth
+        let room = (screenWidth() ?? .infinity) - Layout.sidebarMax - Layout.pageMinWidth
         maxWidth = min(max(room, Layout.paneMinWidth), Layout.paneMaxWidth)
         let saved = defaults.object(forKey: Self.widthKey) as? Double ?? Double(Layout.paneWidth)
         width = min(max(CGFloat(saved), Layout.paneMinWidth), maxWidth)
     }
 
-    /// Another page is coming on screen: nothing is offered until it offers.
+    /// The screen the app's window is on, which may not be the one being worked on.
+    public static func windowScreenWidth() -> CGFloat? {
+        let app = NSApplication.shared
+        let window = app.mainWindow ?? app.windows.first { $0.isVisible && $0.canBecomeMain }
+        return (window?.screen ?? NSScreen.main)?.visibleFrame.width
+    }
+
+    /// Another page is coming on screen: nothing is offered until it offers, and its pane opens at the saved width.
     public func pageChanged() {
         offered = []
+        fitWidth()
         if shown == nil { drawn = nil }
         if shown == .form { (shown, drawn) = (nil, nil) }
     }

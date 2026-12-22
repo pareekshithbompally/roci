@@ -55,15 +55,14 @@ public struct DocumentPage: View {
             if URL(filePath: file.name).canBePictured {
                 actions.append(
                     SurfaceAction(
-                        Action.pictures.rawValue,
-                        title: file.pictures ? KnowledgeCopy.picturesOn : KnowledgeCopy.picturesOff,
-                        systemImage: "photo.on.rectangle", tone: file.pictures ? .accent : .neutral))
+                        Action.pictures.rawValue, title: SharedCopy.pictures, systemImage: "photo.on.rectangle",
+                        kind: .toggle(isOn: file.pictures)))
             }
             actions.append(
                 SurfaceAction(Action.showInFinder.rawValue, title: ShowInFinderAction.title, systemImage: "folder"))
             actions.append(
                 SurfaceAction(
-                    Action.delete.rawValue, title: SharedCopy.delete, systemImage: "trash", tone: .destructive))
+                    Action.delete.rawValue, title: SharedCopy.delete, systemImage: "trash", role: .destructive))
         }
         return PageSurface(actions: actions, dock: SurfaceDock(hasAsk: true, isReady: file != nil), pane: [.ask])
     }

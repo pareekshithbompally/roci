@@ -12,8 +12,6 @@ struct PaneDragReader: NSViewRepresentable {
 
 final class PaneDragView: NSView {
     var onDrag: ((CGFloat) -> Void)?
-    /// AppKit names the divider only when a person moves it.
-    private static let draggedDivider = "NSSplitViewDividerIndex"
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -27,8 +25,13 @@ final class PaneDragView: NSView {
         sequence(first: self as NSView, next: \.superview).lazy.compactMap { $0 as? NSSplitView }.first
     }
 
+    /// The mouse is dragging the divider: the slide and a window resize send the same notice (measured).
+    private var isDragged: Bool {
+        NSApp.currentEvent?.type == .leftMouseDragged && window?.inLiveResize == false
+    }
+
     @objc private func splitResized(_ note: Notification) {
-        guard note.userInfo?[Self.draggedDivider] != nil, let split = note.object as? NSSplitView,
+        guard isDragged, let split = note.object as? NSSplitView,
             let pane = split.arrangedSubviews.first(where: isDescendant)
         else { return }
         onDrag?(pane.frame.width)

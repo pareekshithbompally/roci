@@ -60,20 +60,20 @@ public struct SurfaceAction: Identifiable, Equatable {
     public let systemImage: String?
     public let kind: Kind
     public let isEnabled: Bool
-    /// What it does, as `IconButton` tones it: neutral, accent (a positive step, a mode that is on), destructive.
-    public let tone: IconButton.Tone
+    /// The system's role: destructive for a delete, none otherwise.
+    public let role: ButtonRole?
     public let shortcut: KeyboardShortcut?
 
     public init(
         _ id: String, title: String, systemImage: String? = nil, kind: Kind = .button, isEnabled: Bool = true,
-        tone: IconButton.Tone = .neutral, shortcut: KeyboardShortcut? = nil
+        role: ButtonRole? = nil, shortcut: KeyboardShortcut? = nil
     ) {
         self.id = id
         self.title = title
         self.systemImage = systemImage
         self.kind = kind
         self.isEnabled = isEnabled
-        self.tone = tone
+        self.role = role
         self.shortcut = shortcut
     }
 }

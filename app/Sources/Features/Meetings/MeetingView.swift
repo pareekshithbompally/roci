@@ -113,7 +113,7 @@ public struct MeetingView: View {
                 ]),
                 SurfaceSection(items: files),
                 SurfaceSection(items: [
-                    SurfaceAction(Action.delete.rawValue, title: SharedCopy.deleteEllipsis, tone: .destructive)
+                    SurfaceAction(Action.delete.rawValue, title: SharedCopy.deleteEllipsis, role: .destructive)
                 ]),
             ]))
     }

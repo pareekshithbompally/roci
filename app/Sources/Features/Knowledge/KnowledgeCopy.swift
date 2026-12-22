@@ -26,10 +26,6 @@ enum KnowledgeCopy {
         String(localized: "Indexing pictures \(file.picturesDone) of \(file.picturesTotal)")
     }
 
-    /// Searching a file's pages as pictures: the add sheet and the document's switch.
-    static let picturesOn = String(localized: "Stop searching pages as pictures")
-    static let picturesOff = String(localized: "Search pages as pictures")
-
     static let scopeLabel = String(localized: "Show")
     static let loadFailed = String(localized: "Couldn’t load Knowledge.")
 

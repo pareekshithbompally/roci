@@ -170,7 +170,7 @@ struct SurfaceActionView: View {
             switch action.kind {
             case .button:
                 // The system's own button, so every toolbar glyph and its glass are the size macOS gives them.
-                Button(role: action.tone == .destructive ? .destructive : nil) {
+                Button(role: action.role) {
                     perform(.action(action.id))
                 } label: {
                     label

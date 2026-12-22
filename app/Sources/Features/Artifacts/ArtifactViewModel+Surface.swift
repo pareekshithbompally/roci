@@ -34,7 +34,7 @@ extension ArtifactViewModel {
                 SurfaceAction("versions", title: ArtifactCopy.versions, kind: .menu([SurfaceSection(items: versions)])),
             ]),
             SurfaceSection(items: open),
-            SurfaceSection(items: [SurfaceAction(Action.delete, title: SharedCopy.deleteEllipsis, tone: .destructive)]),
+            SurfaceSection(items: [SurfaceAction(Action.delete, title: SharedCopy.deleteEllipsis, role: .destructive)]),
         ]
         let more = SurfaceAction("more", title: ArtifactCopy.more, systemImage: "ellipsis", kind: .menu(sections))
         guard mode == .code else { return [more] }
