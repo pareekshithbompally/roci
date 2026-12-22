@@ -85,7 +85,7 @@ impl LiveProtocol for OpenAiLive {
         match parse_message(message)? {
             ServerEvent::Ready => transcript.mark_ready(),
             ServerEvent::TurnEnded { item_id } => transcript.name_turn(&item_id),
-            ServerEvent::Words { item_id, delta } => transcript.add_words(&item_id, &delta),
+            ServerEvent::Words { item_id, delta } => transcript.add_words(Some(&item_id), &delta),
             // Turns may finish out of order.
             ServerEvent::TurnFinished {
                 item_id,

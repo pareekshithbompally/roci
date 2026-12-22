@@ -46,6 +46,11 @@ pub(crate) trait LiveProtocol: Send + Sync {
         None
     }
 
+    /// The server speaks before it takes the setup.
+    fn speaks_first(&self) -> bool {
+        false
+    }
+
     /// The server says when it is ready (`Transcript::mark_ready`); else it is once connected.
     fn greets(&self) -> bool {
         true
@@ -140,9 +145,9 @@ impl Transcript {
         self.get_turn(Some(id));
     }
 
-    /// More of the turn `id`'s words.
-    pub(crate) fn add_words(&mut self, id: &str, words: &str) {
-        self.get_turn(Some(id)).words.push_str(words);
+    /// More words of the turn `id`, else of the open one.
+    pub(crate) fn add_words(&mut self, id: Option<&str>, words: &str) {
+        self.get_turn(id).words.push_str(words);
     }
 
     /// All the open turn's words so far.
@@ -155,6 +160,14 @@ impl Transcript {
         let turn = self.get_turn(id);
         turn.words = words;
         turn.finished = true;
+        self.answer_turn();
+    }
+
+    /// The open turn's words so far are its final ones; it has none when nothing was said.
+    pub(crate) fn finish_turn(&mut self) {
+        if let Some(turn) = self.turns.iter_mut().find(|turn| !turn.finished) {
+            turn.finished = true;
+        }
         self.answer_turn();
     }
 
@@ -417,16 +430,28 @@ async fn connect(
         .connect(request, ConnectOptions::new())
         .await
         .map_err(to_session_error)?;
+    if protocol.speaks_first() {
+        hear_message(&mut socket, protocol, transcript).await?;
+    }
     if let Some(setup) = protocol.make_setup() {
         socket.send(make_message(&setup)).await.map_err(to_session_error)?;
     }
     while protocol.greets() && !transcript.is_ready {
-        match read_socket(&mut socket).await? {
-            Heard::Message(message) => protocol.read_message(&message, transcript)?,
-            Heard::Closing(frame) => return Err(to_closing_error(frame)),
-        }
+        hear_message(&mut socket, protocol, transcript).await?;
     }
     Ok(socket)
+}
+
+/// Takes in the server's next message while the session opens.
+async fn hear_message(
+    socket: &mut BoxedWebSocketConnection,
+    protocol: &dyn LiveProtocol,
+    transcript: &mut Transcript,
+) -> Result<()> {
+    match read_socket(socket).await? {
+        Heard::Message(message) => protocol.read_message(&message, transcript),
+        Heard::Closing(frame) => Err(to_closing_error(frame)),
+    }
 }
 
 enum Heard {
@@ -639,6 +664,21 @@ mod tests {
         assert_eq!(error.to_string(), "provider: Invalid key.");
     }
 
+    // A server that speaks first never gets the setup, or the wait for its answer never ends.
+    #[tokio::test]
+    async fn a_server_that_speaks_first_gets_the_setup_next() {
+        let script = Script {
+            greeting: vec![json!({ "type": "session.created" })],
+            turn_end: "session.update",
+            answers: vec![vec![json!({ "type": "session.updated" })]],
+            goodbye: None,
+        };
+        let (address, _serving) = serve_session(script).await;
+        let mut setup = make_setup("mistral", "voxtral-mini-transcribe-realtime-3-1", "");
+        setup.request = make_live_request(&address, "live", &[], ("x-key", "k")).unwrap();
+        assert!(LiveSession::open(setup).await.is_ok());
+    }
+
     // T4: a provider's documented messages aren't read: no words show, or tentative ones settle.
     #[test]
     fn each_provider_reads_its_own_messages() {
@@ -664,6 +704,16 @@ mod tests {
             (
                 ("deepgram", "nova-3-general"),
                 vec![results("On", false), results("One.", true), results("Two", false)],
+            ),
+            (
+                ("mistral", "voxtral-mini-transcribe-realtime-3-1"),
+                vec![
+                    json!({ "type": "session.updated" }),
+                    json!({ "type": "transcription.text.delta", "text": "On" }),
+                    json!({ "type": "transcription.text.delta", "text": "e." }),
+                    json!({ "type": "transcription.flush_done" }),
+                    json!({ "type": "transcription.text.delta", "text": " Two" }),
+                ],
             ),
             (
                 ("elevenlabs", "scribe_v3_live"),
@@ -708,6 +758,10 @@ mod tests {
             address("assemblyai", "universal-3-6-pro", ""),
             "wss://streaming.assemblyai.com/v3/ws?speech_model=universal-3-6-pro&encoding=pcm_s16le&sample_rate=16000\
              &language_codes=%5B%22hi%22%5D&keyterms_prompt=%5B%22Roci%22%5D"
+        );
+        assert_eq!(
+            address("mistral", "voxtral-mini-transcribe-realtime-3-1", ""),
+            "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-3-1"
         );
         assert_eq!(
             address("elevenlabs", "scribe_v3_live", "https://api.elevenlabs.io/v1"),

@@ -48,8 +48,9 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
 
 ## Amendment, 2026-12-23: a provider's model may stream
 - `CloudProfile::session_limit` says how long one live session may last; None is a model that doesn't stream, and it goes live in chunks as
-  before. OpenAI, Gemini, Deepgram, AssemblyAI and ElevenLabs have models that stream; the last three are new providers, for speech to
-  text alone.
+  before. OpenAI, Gemini, Mistral, Deepgram, AssemblyAI and ElevenLabs have models that stream; the last three are new providers, for
+  speech to text alone. Of Mistral's, only `voxtral-mini-transcribe-realtime-3-1` is documented to say when a turn's words are all out,
+  so its older realtime models go live in chunks.
 - `CloudTranscriber::open_session` gives a `CloudSession`, and `transcription::cloud_live` makes a `LiveStream` of it, so meetings and
   dictation use it as they use Apple speech. A meeting opens two sessions, one for each side.
 - Every provider's session is the one `ai::providers::live::LiveSession`: the socket, 100 ms audio messages, resampling, turns, the wait for the
@@ -62,6 +63,7 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
   settled ones do, a line starts where its words began, and words said over the speakers stay when their echo goes (`echo`).
 - A stream moves to a new session at the first pause after 50 minutes, or 8 for Gemini, which ends one after 10.
 - The live models take no uploads, except Deepgram's. A recorded part (the transcript made at Stop, a dictation whose stream was lost) goes to
-  the same provider's model for recordings: `gpt-transcribe`, `gemini-transcribe-1`, `universal-3-6-pro`, `scribe_v3` or `scribe_v2`.
+  the same provider's model for recordings: `gpt-transcribe`, `gemini-transcribe-1`, `voxtral-mini-transcribe-3-1`, `universal-3-6-pro`,
+  `scribe_v3` or `scribe_v2`.
 - AssemblyAI and ElevenLabs have no list of their speech models, so their files name the documented ones.
 - A session that fails isn't reopened: the recording is transcribed at Stop, as for any stream.

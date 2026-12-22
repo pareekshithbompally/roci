@@ -22,7 +22,7 @@ use serde_json::Value;
 
 use super::live::{LiveSession, LiveSetup};
 use super::{
-    MediaClient, ProviderType, assemblyai, deepgram, elevenlabs, gemini, get_provider_type, groq, openai,
+    MediaClient, ProviderType, assemblyai, deepgram, elevenlabs, gemini, get_provider_type, groq, mistral, openai,
     read_settings_and_providers, to_ai_error,
 };
 use crate::{Error, Result};
@@ -147,6 +147,7 @@ pub(crate) fn get_transcriber(provider: &str) -> &'static dyn Transcriber {
         ProviderType::Openai => &openai::Speech,
         ProviderType::Groq => &groq::Speech,
         ProviderType::Gemini => &gemini::Speech,
+        ProviderType::Mistral => &mistral::Speech,
         ProviderType::Deepgram => &deepgram::Speech,
         ProviderType::AssemblyAi => &assemblyai::Speech,
         ProviderType::ElevenLabs => &elevenlabs::Speech,
