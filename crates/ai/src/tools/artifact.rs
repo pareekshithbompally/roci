@@ -124,7 +124,7 @@ impl AgentTool for ArtifactTool {
             "properties": {
                 "action": { "type": "string", "enum": ACTIONS },
                 "id": { "type": "string", "minLength": 1, "description": "update / read: the artifact. Copy it exactly from the create or update that returned it." },
-                "title": { "type": "string", "minLength": 1, "description": "create: a short name, e.g. \"How a transformer attends\". update: a new name, only when it should change." },
+                "title": { "type": "string", "minLength": 1, "description": "create: a name of two to four words, e.g. \"Transformer attention\". update: a new name, only when it should change." },
                 "content": { "type": "string", "minLength": 1, "description": "create: the page's body. update: a whole new body, instead of edits." },
                 "edits": {
                     "type": "array",

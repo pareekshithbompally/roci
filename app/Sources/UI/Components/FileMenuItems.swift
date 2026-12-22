@@ -16,7 +16,7 @@ public struct FileMenuItems: View {
 
     public var body: some View {
         ItemAction(String(localized: "Quick Look"), systemImage: "eye") { quickLook = url }
-        ItemAction(String(localized: "Copy"), systemImage: "doc.on.doc") { Clipboard.copy(file: url) }
+        ItemAction(String(localized: "Copy"), systemImage: CopyButton.symbol) { Clipboard.copy(file: url) }
         ShareLink(item: url) { Label(Self.share, systemImage: "square.and.arrow.up") }.systemIcons()
         ShowInFinderAction(url: url)
     }

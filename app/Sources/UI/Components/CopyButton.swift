@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Copies text to the clipboard and says so in place for a moment, in place of a toast.
 public struct CopyButton: View {
+    /// The mark for copying, here and on a menu's rows.
+    public nonisolated static let symbol = "doc.on.doc"
     /// The text, read when clicked; nil copies nothing.
     private let read: () async -> String?
     private let isEmpty: Bool
@@ -39,10 +41,10 @@ public struct CopyButton: View {
         Group {
             if let title {
                 ItemAction(
-                    copied ? String(localized: "Copied") : title, systemImage: copied ? "checkmark" : "doc.on.doc",
+                    copied ? String(localized: "Copied") : title, systemImage: copied ? "checkmark" : Self.symbol,
                     action: copy)
             } else {
-                IconButton(copied ? "checkmark" : "doc.on.doc", help: help, action: copy)
+                IconButton(copied ? "checkmark" : Self.symbol, help: help, action: copy)
             }
         }
         .task(id: copied) {

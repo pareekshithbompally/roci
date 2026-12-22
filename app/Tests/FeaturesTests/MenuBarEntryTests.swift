@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Testing
+import UI
 
 @testable import Features
 
@@ -28,5 +29,12 @@ import Testing
             model: ModelRef(provider: "local", model: "p"), name: "Parakeet", selected: true)
         #expect(chosen.isChecked && chosen.isInert)
         #expect(MenuBarEntry.quit.title(appName: "Roci") == "Quit Roci")
+    }
+
+    /// The rows that copy when picked say so with the copy mark; a row that opens the app has none.
+    @Test func rowsThatCopyCarryTheCopyMark() {
+        #expect(MenuBarEntry.recentMeeting(id: "m", title: "Weekly").systemImage == CopyButton.symbol)
+        #expect(MenuBarEntry.recentDictation(id: "d", title: "Ship", text: "Ship it").systemImage == CopyButton.symbol)
+        #expect(MenuBarEntry.recentMeetings.systemImage == nil)
     }
 }

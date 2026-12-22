@@ -60,7 +60,7 @@ public final class SidePane {
         defaults.set(Double(width), forKey: Self.widthKey)
     }
 
-    /// macOS opened or shut the pane, as when its divider is dragged from the window's edge, open or shut.
+    /// macOS opened or shut the pane, as when the person drags its divider from or to the window's edge.
     func systemSet(isOpen: Bool) {
         guard isOpen else { return show(nil) }
         guard !isShowing else { return }
@@ -208,6 +208,7 @@ extension SidePaneHost {
             ToolbarItem {
                 Text(title).font(Typography.section).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
+                    .help(title)
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -221,6 +222,7 @@ extension SidePaneHost {
                 .pickerStyle(.menu)
                 .labelsHidden()
                 .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
+                .help(items.tabs.first { $0.id == items.selected }?.title ?? "")
             }
         }
         ToolbarSpacer(.flexible)

@@ -247,28 +247,26 @@ fn activity_section(activity: &[ActivityItem]) -> Vec<MenuRow> {
         .collect()
 }
 
-/// The MCP server with its status dot (its connected agents open from it), then the Speech Model choices.
-fn status_section(s: &MenuSnapshot) -> Vec<MenuRow> {
-    let mut rows = Vec::new();
-    if let Some(mcp) = &s.mcp {
-        let mut agents: Vec<MenuItem> = mcp
-            .agents
-            .iter()
-            .map(|agent| MenuItem::Agent {
-                name: agent.name.clone(),
-                title: agent.title.clone(),
-            })
-            .collect();
-        if !agents.is_empty() {
-            agents.push(MenuItem::ManageAgents);
-        }
-        rows.push(MenuRow {
-            item: MenuItem::McpServer { level: mcp.level() },
-            children: agents,
-        });
+/// The MCP server with its status dot; its connected agents open from it.
+fn server_section(mcp: Option<&HostStatus>) -> Vec<MenuRow> {
+    let Some(mcp) = mcp else {
+        return Vec::new();
+    };
+    let mut agents: Vec<MenuItem> = mcp
+        .agents
+        .iter()
+        .map(|agent| MenuItem::Agent {
+            name: agent.name.clone(),
+            title: agent.title.clone(),
+        })
+        .collect();
+    if !agents.is_empty() {
+        agents.push(MenuItem::ManageAgents);
     }
-    rows.push(speech_models_row(&s.speech_models, s.selected_speech_model.as_ref()));
-    rows
+    vec![MenuRow {
+        item: MenuItem::McpServer { level: mcp.level() },
+        children: agents,
+    }]
 }
 
 /// The Speech Model row: downloaded models to pick from, the selected one checked, then Manage Models…
@@ -335,9 +333,10 @@ fn app_section() -> Vec<MenuRow> {
 /// The menu's sections, top to bottom; empty ones are left out.
 fn build_sections(s: &MenuSnapshot) -> Vec<Vec<MenuRow>> {
     [
+        server_section(s.mcp.as_ref()),
         recorder_section(s),
         activity_section(&s.activity),
-        status_section(s),
+        vec![speech_models_row(&s.speech_models, s.selected_speech_model.as_ref())],
         quick_section(&s.recent_meetings, &s.recent_dictations),
         app_section(),
     ]
@@ -445,8 +444,29 @@ mod tests {
     }
 
     #[test]
+    fn the_server_leads_in_a_section_of_its_own() {
+        let mcp = HostStatus {
+            listening: true,
+            clients: 0,
+            agents: Vec::new(),
+            error: None,
+        };
+        let sections = build_sections(&MenuSnapshot {
+            mcp: Some(mcp),
+            ..MenuSnapshot::default()
+        });
+        assert_eq!(
+            items(&sections[0]),
+            [&MenuItem::McpServer {
+                level: HostLevel::Available
+            }]
+        );
+        assert_eq!(items(&sections[2]), [&MenuItem::SpeechModel]);
+    }
+
+    #[test]
     fn leaves_out_empty_sections_and_shortens_long_titles() {
-        // recorder, status, quick, app: no jobs.
+        // recorder, speech model, quick, app: no server, no jobs.
         assert_eq!(build_sections(&MenuSnapshot::default()).len(), 4);
         assert_eq!(truncated("abcdef", 4), "abc…");
         let recent = vec![("m".to_string(), "x".repeat(50))];

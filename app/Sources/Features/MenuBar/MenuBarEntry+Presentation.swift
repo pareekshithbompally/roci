@@ -79,6 +79,17 @@ extension MenuBarEntry {
         }
     }
 
+    /// A copy mark before it: picking a recent meeting or dictation copies its text.
+    public var systemImage: String? {
+        switch self {
+        case .recentMeeting, .recentDictation: CopyButton.symbol
+        default: nil
+        }
+    }
+
+    /// It opens where a submenu's choices are managed, so a divider sets it apart from them.
+    public var managesChoices: Bool { self == .manageAgents || self == .manageModels }
+
     /// It shows a fact and does nothing when picked.
     public var isInert: Bool {
         switch self {

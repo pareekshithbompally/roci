@@ -31,7 +31,10 @@ struct MenuBarMenu: View {
             itemView(row.item, shell: shell)
         } else {
             Menu {
-                ForEach(row.children, id: \.self) { child in itemView(child, shell: shell) }
+                ForEach(row.children, id: \.self) { child in
+                    if child.managesChoices { Divider() }
+                    itemView(child, shell: shell)
+                }
             } label: {
                 label(row.item, shell: shell)
             }
@@ -88,6 +91,8 @@ struct MenuBarMenu: View {
                 Image(nsImage: StatusItemIcon.dot(dot))
             }
             .labelStyle(.titleAndIcon)
+        } else if let systemImage = item.systemImage {
+            MenuOption(title, systemImage: systemImage)
         } else {
             Text(title)
         }

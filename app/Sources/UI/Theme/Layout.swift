@@ -19,7 +19,7 @@ public enum Layout {
     public static let weekEventMinHeight: CGFloat = 18
     public static let weekEventEdge: CGFloat = 3
     /// The menu bar item's icon (`StatusItemIcon`): its height, and the recording dot's share of it and clear ring.
-    public static let statusIconHeight: CGFloat = 18
+    public static let statusIconHeight: CGFloat = 17
     public static let recordingDotRatio: CGFloat = 0.34
     public static let recordingDotGap: CGFloat = 1.5
     /// A status dot in a menu row (the MCP server's).
