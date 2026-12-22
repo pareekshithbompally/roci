@@ -9,29 +9,32 @@ use super::LiveText;
 use super::adapters::{CloudSession, SpeechJob, SpeechRunner};
 use super::audio::SAMPLE_RATE;
 use super::streaming::LiveStream;
+use crate::recording::PauseSegmenter;
 use crate::{Error, Result};
 
-/// Audio is checked for speech this much at a time; a window without any is a pause.
-const WINDOW_SAMPLES: usize = SAMPLE_RATE as usize / 2;
-/// A turn is at least this long, so each one gives the model enough to go on.
-const MIN_TURN_SAMPLES: usize = SAMPLE_RATE as usize * 3;
+/// Audio is listened to for a pause this much at a time.
+const STEP_SAMPLES: usize = SAMPLE_RATE as usize / 50;
+/// Speech with no pause becomes a turn at this length, so its words still settle.
+const MAX_STRETCH_SAMPLES: usize = SAMPLE_RATE as usize * 15;
 
-/// The stretch of speech the model is hearing now, which the next pause ends.
+/// The audio since the last pause worth ending a turn at.
 #[derive(Default)]
-struct Turn {
-    samples: usize,
-    spoke: bool,
+struct Stretch {
+    audio: Vec<f32>,
+    pauses: PauseSegmenter,
 }
 
-impl Turn {
-    /// Takes in a window of audio → whether the turn ends with it.
-    fn hear(&mut self, samples: usize, has_speech: bool) -> bool {
-        self.samples += samples;
-        self.spoke |= has_speech;
-        if has_speech || !self.spoke || self.samples < MIN_TURN_SAMPLES {
+impl Stretch {
+    /// Takes in a step of audio → whether the stretch ends with it.
+    fn hear(&mut self, step: &[f32]) -> bool {
+        self.audio.extend_from_slice(step);
+        if self.pauses.push(step).is_some() {
+            return true;
+        }
+        if self.audio.len() < MAX_STRETCH_SAMPLES {
             return false;
         }
-        *self = Self::default();
+        self.pauses = PauseSegmenter::default();
         true
     }
 }
@@ -42,20 +45,7 @@ struct Running {
     opened: Instant,
     /// The final text of the sessions before this one.
     settled: String,
-    /// Audio not yet checked for speech.
-    window: Vec<f32>,
-    turn: Turn,
-}
-
-impl Running {
-    /// The session's audio is over: its last turn ends and its final text joins the settled text.
-    async fn settle(&mut self) -> Result<()> {
-        if std::mem::take(&mut self.turn).spoke {
-            self.session.end_turn()?;
-        }
-        self.settled.push_str(&self.session.finish().await?);
-        Ok(())
-    }
+    stretch: Stretch,
 }
 
 /// Streaming with a provider's model: a session per stream, so a meeting runs two.
@@ -75,8 +65,7 @@ impl CloudStream {
             session: job.open_cloud_session().await?,
             opened: Instant::now(),
             settled: String::new(),
-            window: Vec::new(),
-            turn: Turn::default(),
+            stretch: Stretch::default(),
         };
         Ok(Self {
             job: job.clone(),
@@ -96,16 +85,21 @@ impl CloudStream {
         }
     }
 
-    /// Checks one window: a pause ends the turn, and a session near its limit gives way to a new one.
-    async fn check_window(&self, running: &mut Running, window: &[f32]) -> Result<()> {
-        let has_speech = self.has_speech(window).await;
-        if running.turn.hear(window.len(), has_speech) {
+    /// The stretch is over: with speech in it, it ends a turn, since a model invents text for silence.
+    async fn end_stretch(&self, running: &mut Running) -> Result<()> {
+        let audio = std::mem::take(&mut running.stretch.audio);
+        if !audio.is_empty() && self.has_speech(&audio).await {
             running.session.end_turn()?;
         }
-        if has_speech || running.opened.elapsed() < self.session_limit {
+        Ok(())
+    }
+
+    /// Between stretches, a session near its limit gives way to a new one.
+    async fn renew_session(&self, running: &mut Running) -> Result<()> {
+        if running.opened.elapsed() < self.session_limit {
             return Ok(());
         }
-        running.settle().await?;
+        running.settled.push_str(&running.session.finish().await?);
         running.session = self.job.open_cloud_session().await?;
         running.opened = Instant::now();
         Ok(())
@@ -117,11 +111,12 @@ impl LiveStream for CloudStream {
         Box::pin(async move {
             let mut slot = self.running.lock().await;
             let running = slot.as_mut().ok_or(Error::Cancelled)?;
-            running.session.feed(&pcm)?;
-            running.window.extend_from_slice(&pcm);
-            while running.window.len() >= WINDOW_SAMPLES {
-                let window: Vec<f32> = running.window.drain(..WINDOW_SAMPLES).collect();
-                self.check_window(running, &window).await?;
+            for step in pcm.chunks(STEP_SAMPLES) {
+                running.session.feed(step)?;
+                if running.stretch.hear(step) {
+                    self.end_stretch(running).await?;
+                    self.renew_session(running).await?;
+                }
             }
             let text = running.session.read_text();
             Ok(LiveText {
@@ -134,10 +129,8 @@ impl LiveStream for CloudStream {
     fn finish(&self) -> BoxFuture<'_, Result<String>> {
         Box::pin(async move {
             let mut running = self.running.lock().await.take().ok_or(Error::Cancelled)?;
-            if !running.window.is_empty() {
-                running.turn.spoke |= self.has_speech(&running.window).await;
-            }
-            running.settle().await?;
+            self.end_stretch(&mut running).await?;
+            running.settled.push_str(&running.session.finish().await?);
             Ok(running.settled.trim().to_string())
         })
     }
@@ -154,22 +147,27 @@ impl LiveStream for CloudStream {
 mod tests {
     use super::*;
 
-    // T1: silence is sent to be transcribed, a word is cut in half, or a turn never ends.
+    // T1: words never settle while nobody pauses, or a turn ends while someone is speaking.
     #[test]
-    fn a_turn_ends_at_the_first_pause_after_three_seconds_of_audio_with_speech() {
-        let list_ends = |windows: &[bool]| -> Vec<usize> {
-            let mut turn = Turn::default();
-            let ends = windows.iter().enumerate();
-            ends.filter(|(_, has_speech)| turn.hear(WINDOW_SAMPLES, **has_speech))
-                .map(|(index, _)| index)
-                .collect()
+    fn a_stretch_ends_in_a_pause_else_at_its_longest() {
+        // Steps of quiet, and of speech with its dips between syllables.
+        let quiet = |steps: usize| vec![0.0003; steps];
+        let speech = |steps: usize| (0..steps).map(|n| if n % 5 == 4 { 0.0003 } else { 0.1 }).collect();
+        let list_ends = |sounds: [Vec<f32>; 3]| -> Vec<f32> {
+            let mut stretch = Stretch::default();
+            let mut ends = Vec::new();
+            for (index, level) in sounds.concat().into_iter().enumerate() {
+                // The level both ways round zero: the pause finder removes a constant offset.
+                let step: Vec<f32> = [level, -level].repeat(STEP_SAMPLES / 2);
+                if stretch.hear(&step) {
+                    stretch.audio.clear();
+                    ends.push((index + 1) as f32 * 0.02);
+                }
+            }
+            ends
         };
-        assert!(list_ends(&[false; 20]).is_empty());
-        assert!(list_ends(&[true; 20]).is_empty());
-        // The pause at 1 s is too early; the one at 3 s ends it, and the silence after it ends nothing.
-        let speech_then_silence = [
-            true, true, false, true, true, true, false, false, false, false, false, false, false,
-        ];
-        assert_eq!(list_ends(&speech_then_silence), [6]);
+        let paused = list_ends([quiet(10), speech(200), quiet(100)]);
+        assert!(matches!(paused[..], [end] if end > 4.5 && end < 5.0), "{paused:?}");
+        assert_eq!(list_ends([quiet(10), speech(800), quiet(0)]), [15.0]);
     }
 }

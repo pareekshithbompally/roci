@@ -41,6 +41,7 @@ pub use capture::CaptureState;
 pub use echo::Signal;
 pub use live::{LiveAudioSender, LiveChunk, get_echo_signals};
 pub use mic_holder::MicHolder;
+pub(crate) use pause::PauseSegmenter;
 pub use tracks::MeetingSource;
 
 use crate::events::Event;

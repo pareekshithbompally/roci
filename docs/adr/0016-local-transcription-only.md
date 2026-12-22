@@ -56,7 +56,10 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
   final words, silence every 5 s while a recording is paused. A provider's file implements `LiveProtocol`, which holds only its messages, and
   gives the session's address, settings and key. The socket and the uploads are Rig's (`rig-tungstenite`, `rig-reqwest`), which has no live
   transcription of its own as of 0.47.2.
-- The on-device speech detector ends the turns, the same for every provider: at the first pause after 3 s of audio with speech in it.
+- A turn ends at a pause the recorder's own pause finder hears (`recording::PauseSegmenter`), else after 15 s, the same for every provider.
+  The speech detector checks it first: audio without speech ends no turn.
+- Every engine's stream goes through the same `live_streams` and `meeting_live`: words still being revised lose the speakers' echo as
+  settled ones do, a line starts where its words began, and words said over the speakers stay when their echo goes (`echo`).
 - A stream moves to a new session at the first pause after 50 minutes, or 8 for Gemini, which ends one after 10.
 - The live models take no uploads, except Deepgram's. A recorded part (the transcript made at Stop, a dictation whose stream was lost) goes to
   the same provider's model for recordings: `gpt-transcribe`, `gemini-transcribe-1`, `universal-3-6-pro`, `scribe_v3` or `scribe_v2`.

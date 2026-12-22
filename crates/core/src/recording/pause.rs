@@ -44,7 +44,7 @@ impl SpeechFrames {
 
 /// Finds pauses worth cutting at: after speech, at least 3 s into a piece, a 600 ms pause (300 ms once a piece passes 8 s).
 #[derive(Default)]
-pub(super) struct PauseSegmenter {
+pub(crate) struct PauseSegmenter {
     speech: SpeechFrames,
     frame: Vec<f32>,
     position: usize,
@@ -55,7 +55,7 @@ pub(super) struct PauseSegmenter {
 
 impl PauseSegmenter {
     /// Consumes contiguous samples; returns the last cut found in them, as a sample offset from the first sample ever pushed.
-    pub(super) fn push(&mut self, mut samples: &[f32]) -> Option<usize> {
+    pub(crate) fn push(&mut self, mut samples: &[f32]) -> Option<usize> {
         let mut cut = None;
         while !samples.is_empty() {
             let take = samples.len().min(FRAME_SAMPLES - self.frame.len());

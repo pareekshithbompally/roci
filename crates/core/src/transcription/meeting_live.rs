@@ -11,7 +11,9 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use super::adapters::{SpeechJob, SpeechRunner};
 use super::audio::SAMPLE_RATE;
 use super::describe_error;
-use super::echo::{format_live_transcript, label_source, make_live_transcript_result, remove_echo, take_latest};
+use super::echo::{
+    format_live_transcript, label_source, make_live_transcript_result, remove_echo, remove_echo_beside, take_latest,
+};
 use super::live_streams::{
     LiveStreams, OpenStream, OpenedStreams, StreamLine, StreamPiece, StreamSink, cancel_opened_streams,
 };
@@ -142,6 +144,8 @@ pub struct FinishedDraft {
 
 struct SessionState {
     entries: Vec<LiveEntry>,
+    /// Each side's words still being revised, echo and all.
+    drafts: Vec<LiveEntry>,
     /// Speech with no words: chunks that failed or were never sent.
     spoken: Vec<LiveEntry>,
     /// The next chunk number expected from each source; none until its first chunk.
@@ -238,6 +242,40 @@ fn to_span(chunk: &LiveChunk) -> ChunkSpan {
     }
 }
 
+impl SessionState {
+    /// `lines`' other side: what the speakers played, for the echo check.
+    fn list_system(lines: &[LiveEntry]) -> Vec<LiveEntry> {
+        let system = lines.iter().filter(|line| line.source == MeetingSource::System);
+        system.cloned().collect()
+    }
+
+    /// The settled lines, echo removed.
+    fn list_heard(&self) -> Vec<LiveEntry> {
+        remove_echo_beside(&self.entries, &Self::list_system(&self.drafts))
+    }
+
+    /// The words still being revised, echo removed.
+    fn list_partials(&self) -> Vec<SidePartial> {
+        let heard = remove_echo_beside(&self.drafts, &Self::list_system(&self.entries));
+        let to_partial = |line: LiveEntry| SidePartial {
+            source: line.source,
+            text: line.text,
+        };
+        heard.into_iter().map(to_partial).collect()
+    }
+}
+
+/// A stream's line on the session's timeline.
+fn to_entry(line: StreamLine) -> LiveEntry {
+    LiveEntry {
+        source: line.source,
+        start_ms: line.start_ms,
+        end_ms: line.end_ms,
+        text: line.text,
+        timed: false,
+    }
+}
+
 /// A stream's lines join the session's draft (echo removed) the same way chunk results do.
 struct SessionSink {
     live: MeetingLive,
@@ -247,27 +285,29 @@ struct SessionSink {
 impl StreamSink for SessionSink {
     fn add_line(&self, line: StreamLine) {
         let Some(session) = self.session.upgrade() else { return };
-        session.state.lock().entries.push(LiveEntry {
-            source: line.source,
-            start_ms: line.start_ms,
-            end_ms: line.end_ms,
-            text: line.text,
-            timed: false,
-        });
+        {
+            let mut state = session.state.lock();
+            // The words being revised have just settled into this line.
+            state.drafts.retain(|draft| draft.source != line.source);
+            state.entries.push(to_entry(line));
+        }
         self.live.show_draft(&session);
     }
 
-    fn set_partial(&self, source: MeetingSource, text: String) {
+    fn set_partial(&self, line: StreamLine) {
         let Some(session) = self.session.upgrade() else { return };
+        let partial = {
+            let mut state = session.state.lock();
+            state.drafts.retain(|draft| draft.source != line.source);
+            if !line.text.is_empty() {
+                state.drafts.push(to_entry(line));
+            }
+            state.list_partials()
+        };
         if !self.live.is_current(&session) {
             return;
         }
-        let mut draft = self.live.inner.draft.lock();
-        match draft.partial.iter_mut().find(|p| p.source == source) {
-            Some(partial) => partial.text = text,
-            None => draft.partial.push(SidePartial { source, text }),
-        }
-        drop(draft);
+        self.live.inner.draft.lock().partial = partial;
         self.live.announce_draft();
     }
 
@@ -320,7 +360,7 @@ impl MeetingLive {
 
     /// The draft, echo removed, shown.
     fn show_draft(&self, session: &Arc<Session>) {
-        let entries = remove_echo(&session.state.lock().entries);
+        let entries = session.state.lock().list_heard();
         if !self.is_current(session) {
             return;
         }
@@ -595,6 +635,7 @@ impl MeetingLive {
                 done: CancelToken::new(),
                 state: Mutex::new(SessionState {
                     entries: kept,
+                    drafts: Vec::new(),
                     spoken: Vec::new(),
                     expected: HashMap::new(),
                     tracks: Vec::new(),
@@ -1033,6 +1074,49 @@ mod tests {
                 .prepare_live_streams(transcriber.as_ref(), &[Microphone, System])
                 .await
         );
+    }
+
+    // The speakers' words show under You for as long as they are still being revised.
+    #[tokio::test]
+    async fn words_still_being_revised_show_without_the_echo_and_with_your_own() {
+        let show = async |mine: &'static str| {
+            let side = |words: &'static str| {
+                let feed = move |_| {
+                    Ok(LiveText {
+                        committed: String::new(),
+                        tentative: words.into(),
+                    })
+                };
+                Arc::new(FakeStream::new(feed, || Ok(String::new()))) as Arc<dyn LiveStream>
+            };
+            let live = MeetingLive::new(Events::new());
+            let transcriber = FakeTranscriber::answering(vec![]);
+            *transcriber.streams.lock() = Some(vec![side(mine), side(" Can everyone hear me now")]);
+            live.prepare_live_streams(transcriber.as_ref(), &[Microphone, System])
+                .await;
+            let sender = start(&live, "m-echo", transcriber, true);
+            for source in [Microphone, System] {
+                sender.send(chunk(source, 0, 250, 0)).unwrap();
+            }
+            let both_heard = async {
+                while !live.get_live_draft().partial.iter().any(|p| p.source == System) {
+                    tokio::task::yield_now().await;
+                }
+                live.get_live_draft().partial
+            };
+            let partial = tokio::time::timeout(std::time::Duration::from_secs(5), both_heard);
+            let shown = partial.await.unwrap();
+            shown
+                .iter()
+                .map(|p| format!("{}: {}", p.speaker(), p.text))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            show(" can everyone here me").await,
+            ["Others: Can everyone hear me now"]
+        );
+        let own = show(" Yes loud and clear").await;
+        assert!(own.contains(&"You: Yes loud and clear".to_string()), "{own:?}");
     }
 
     #[tokio::test]

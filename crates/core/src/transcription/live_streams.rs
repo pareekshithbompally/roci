@@ -7,12 +7,15 @@ use futures::future::BoxFuture;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use super::describe_error;
 use super::streaming::LiveStream;
+use super::{LiveText, describe_error};
 use crate::Result;
 use crate::recording::MeetingSource;
 
-/// A settled stretch of one source's speech, on the recording's clock (ms).
+/// Words are taken to be said up to this long before a model first shows them.
+const WORD_DELAY_MS: f64 = 1_500.0;
+
+/// A stretch of one source's speech, on the recording's clock (ms).
 #[derive(Debug, Clone, PartialEq)]
 pub struct StreamLine {
     pub source: MeetingSource,
@@ -32,8 +35,8 @@ pub struct StreamPiece {
 /// Where a stream's results go.
 pub trait StreamSink: Send + Sync {
     fn add_line(&self, line: StreamLine);
-    /// The words still being revised on a source (empty once they settle).
-    fn set_partial(&self, source: MeetingSource, text: String);
+    /// The words still being revised on a source (no text once they settle).
+    fn set_partial(&self, line: StreamLine);
     fn fail(&self, reason: String);
 }
 
@@ -46,31 +49,59 @@ struct SourceStream {
     live: Option<Arc<dyn LiveStream>>,
     /// The settled text so far.
     committed: String,
-    /// Where the words not yet settled began, and where the audio fed so far ends (ms on the recording clock).
+    /// Where the audio not yet settled began, and where its first words showed (ms on the recording clock).
     since: Option<f64>,
+    shown: Option<f64>,
+    /// Where the audio fed so far ends.
     end_ms: f64,
     /// It failed: no more audio goes to it.
     broken: bool,
 }
 
 impl SourceStream {
+    /// `text` as a line from where its words began: the silence before them isn't theirs.
+    fn make_line(&self, text: &str) -> StreamLine {
+        let since = self.since.unwrap_or(self.end_ms);
+        StreamLine {
+            source: self.source,
+            start_ms: self.shown.map_or(since, |shown| since.max(shown - WORD_DELAY_MS)),
+            end_ms: self.end_ms,
+            text: text.trim().to_string(),
+        }
+    }
+
     /// The text settled since last time becomes a line spanning the audio it came from.
     fn settle(&mut self, sink: &dyn StreamSink, committed: String) {
-        let had = self.committed.trim_start();
-        let now = committed.trim_start();
-        let added = now.strip_prefix(had).unwrap_or(now).trim().to_string();
+        let line = self.make_line(find_added(self.committed.trim_start(), committed.trim_start()));
         self.committed = committed;
-        if added.is_empty() {
+        if line.text.is_empty() {
             return;
         }
-        sink.add_line(StreamLine {
-            source: self.source,
-            start_ms: self.since.unwrap_or(self.end_ms),
-            end_ms: self.end_ms,
-            text: added,
-        });
-        self.since = None;
+        sink.add_line(line);
+        (self.since, self.shown) = (None, None);
     }
+
+    /// Takes in what the model has heard by the end of `piece`.
+    fn take_text(&mut self, sink: &dyn StreamSink, piece: StreamPiece, text: LiveText) {
+        self.end_ms = piece.end_ms;
+        self.settle(sink, text.committed);
+        if !text.tentative.trim().is_empty() {
+            // Words left over when a line settles were being said before it did.
+            self.since.get_or_insert((piece.end_ms - WORD_DELAY_MS).max(0.0));
+            self.shown.get_or_insert(piece.end_ms);
+        }
+        sink.set_partial(self.make_line(&text.tentative));
+    }
+}
+
+/// What `now` adds to `had`; a word respelled where they meet is added again, never all the text before it.
+fn find_added<'a>(had: &str, now: &'a str) -> &'a str {
+    if let Some(added) = now.strip_prefix(had) {
+        return added;
+    }
+    let shared = now.char_indices().zip(had.chars()).take_while(|((_, n), h)| n == h);
+    let word_start = shared.filter(|((_, n), _)| n.is_whitespace()).last();
+    word_start.map_or(now, |((index, _), _)| &now[index..])
 }
 
 /// A source's worker: opens its stream, then feeds it what arrives, one piece at a time, in order.
@@ -119,6 +150,7 @@ async fn run_worker(
         live,
         committed: String::new(),
         since: None,
+        shown: None,
         end_ms: 0.0,
         broken: false,
     };
@@ -128,11 +160,7 @@ async fn run_worker(
         };
         stream.since.get_or_insert(piece.start_ms);
         match live.feed(samples).await {
-            Ok(text) => {
-                stream.end_ms = piece.end_ms;
-                stream.settle(sink.as_ref(), text.committed);
-                sink.set_partial(source, text.tentative);
-            }
+            Ok(text) => stream.take_text(sink.as_ref(), piece, text),
             // A stream that failed takes no more audio (its frames would be sent, and counted, for nothing).
             Err(error) => {
                 stream.broken = true;
@@ -208,7 +236,7 @@ impl LiveStreams {
                 Ok(text) => stream.settle(sink.as_ref(), text),
                 Err(error) => sink.fail(describe_error(&error)),
             }
-            sink.set_partial(stream.source, String::new());
+            sink.set_partial(stream.make_line(""));
         }
         opened.lock().clear();
     }
@@ -228,12 +256,12 @@ pub(crate) mod tests {
     use super::*;
     use crate::Error;
     use crate::Recovery;
-    use crate::transcription::LiveText;
     use crate::transcription::streaming::tests::FakeStream;
 
     #[derive(Default)]
     pub(crate) struct RecordingSink {
         pub lines: Mutex<Vec<String>>,
+        pub starts: Mutex<Vec<f64>>,
         pub partials: Mutex<Vec<String>>,
         pub failures: Mutex<Vec<String>>,
     }
@@ -241,9 +269,10 @@ pub(crate) mod tests {
     impl StreamSink for RecordingSink {
         fn add_line(&self, line: StreamLine) {
             self.lines.lock().push(line.text);
+            self.starts.lock().push(line.start_ms);
         }
-        fn set_partial(&self, _source: MeetingSource, text: String) {
-            self.partials.lock().push(text);
+        fn set_partial(&self, line: StreamLine) {
+            self.partials.lock().push(line.text);
         }
         fn fail(&self, reason: String) {
             self.failures.lock().push(reason);
@@ -286,6 +315,35 @@ pub(crate) mod tests {
         assert_eq!(*sink.lines.lock(), vec!["Okay", "lets", "start"]);
         assert!(sink.partials.lock().contains(&"start".to_string()));
         assert_eq!(sink.partials.lock().last().map(String::as_str), Some(""));
+    }
+
+    // A line is placed where a long silence before it began, above what the other side said meanwhile.
+    #[tokio::test]
+    async fn a_line_starts_where_its_words_began_not_at_the_silence_before_them() {
+        let stream = FakeStream::new(
+            |fed| {
+                Ok(LiveText {
+                    committed: if fed < 40 { "" } else { "Sounds good" }.into(),
+                    tentative: if (36..40).contains(&fed) { " Sounds" } else { "" }.into(),
+                })
+            },
+            || Ok("Sounds good".into()),
+        );
+        let sink = Arc::new(RecordingSink::default());
+        let mut streams = LiveStreams::new(opening(Ok(Arc::new(stream))), sink.clone());
+        (0..40).for_each(|seq| streams.feed(frame(seq), vec![0.0; 4]));
+        streams.finish().await;
+        assert_eq!(*sink.starts.lock(), vec![7_500.0]);
+        assert!(
+            sink.partials.lock().contains(&"Sounds".to_string()),
+            "no space before it"
+        );
+    }
+
+    #[test]
+    fn a_word_respelled_where_settled_text_meets_new_never_repeats_the_text_before_it() {
+        assert_eq!(find_added("Open it", "Open it now"), " now");
+        assert_eq!(find_added("Run cube", "Run Kubectl now"), " Kubectl now");
     }
 
     #[tokio::test]
