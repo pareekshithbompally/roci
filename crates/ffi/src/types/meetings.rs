@@ -17,16 +17,18 @@ pub struct MeetingDetail {
     pub phase: MeetingPhase,
     /// The step Run goes on with (Transcribe, Summarize, Retry), as Rust decides it; none when nothing waits.
     pub next_step: Option<MeetingStep>,
-    /// Whether Re-transcribe can run.
+    /// Whether its recording can be transcribed again.
     pub can_retranscribe: bool,
-    /// Whether its summary can be written again.
-    pub can_resummarize: bool,
+    /// Whether its text is settled: its summary can be written again, and a name in it corrected.
+    pub is_text_settled: bool,
+    /// Whether the version its last redo replaced can be brought back.
+    pub can_restore: bool,
     /// The speech model that wrote its transcript.
     pub transcript_model: Option<ModelRef>,
     pub calendar_event_id: Option<String>,
     /// The calendar event's participants by name or address, when it was recorded from one.
     pub participants: Vec<String>,
-    /// The names it is transcribed with: who the event says was there.
+    /// The names it is told as it is transcribed and summarized.
     pub names: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
@@ -53,13 +55,13 @@ impl From<records::MeetingDetail> for MeetingDetail {
             phase: meeting.status.phase().into(),
             next_step: find_waiting_step(&meeting.status).map(Into::into),
             can_retranscribe: meeting.can_retranscribe(),
-            can_resummarize: meeting.can_resummarize(),
+            is_text_settled: meeting.is_text_settled(),
+            can_restore: meeting.can_restore(),
             transcript_model: meeting
                 .transcript
                 .as_ref()
                 .and_then(|transcript| parse_model_key(transcript.model.as_deref()?))
                 .map(Into::into),
-            names: meeting.list_names(),
             participants: roci_core::meetings::calendar_meta::CalendarMeta::read(meeting.calendar_meta.as_deref())
                 .map(|meta| meta.list_participant_labels())
                 .unwrap_or_default(),
@@ -74,6 +76,7 @@ impl From<records::MeetingDetail> for MeetingDetail {
             stop_reason: meeting.stop_reason.map(Into::into),
             recordings: convert_all(meeting.recordings),
             notes: meeting.notes.into(),
+            names: meeting.names,
         }
     }
 }
@@ -244,15 +247,13 @@ impl From<MeetingStep> for steps::Step {
     }
 }
 
-/// What one run of a meeting does its own way; None: as Settings and its calendar event have it.
+/// What one run of a meeting does its own way; None: as Settings have it.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct RunChoices {
     /// The first step's model.
     pub model: Option<ModelRef>,
     /// The languages spoken in it (ISO 639-1).
     pub languages: Option<Vec<String>>,
-    /// Who and what it names, spelled right, the likeliest first.
-    pub names: Option<Vec<String>>,
     /// What to change in the summary.
     pub note: Option<String>,
 }
@@ -262,7 +263,6 @@ impl From<RunChoices> for roci_api::RunChoices {
         Self {
             model: choices.model.map(Into::into),
             languages: choices.languages,
-            names: choices.names,
             note: choices.note,
         }
     }

@@ -9,7 +9,7 @@ extension MockClient {
         let hour: TimeInterval = 3600
         let standup = MeetingDetail(
             id: "meeting-standup", title: "Weekly standup", inputSource: "systemAndMicrophone",
-            phase: .ready, canRetranscribe: true, canResummarize: true,
+            phase: .ready, canRetranscribe: true, isTextSettled: true, canRestore: true,
             transcriptModel: ModelRef(provider: "on-device", model: "parakeet-unified-en"),
             names: ["Sam Rivera", "Priya Shah"], createdAt: now.addingTimeInterval(-2 * hour),
             updatedAt: now.addingTimeInterval(-hour), categories: ["Team"],

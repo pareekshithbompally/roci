@@ -317,6 +317,8 @@ pub struct DefaultModels {
     pub chat_model: String,
     /// The Summary model's key; empty: the chat model.
     pub analyze_model: String,
+    /// The key summaries run on: the Summary model's, else the chat model's.
+    pub summary_model: String,
     pub transcription: Option<ModelRef>,
     pub image: Option<ModelRef>,
     pub read_aloud: ReadAloud,
@@ -330,6 +332,7 @@ impl From<default_models::DefaultModels> for DefaultModels {
         Self {
             chat_model: models.chat_model,
             analyze_model: models.analyze_model,
+            summary_model: models.summary_model,
             transcription: models.transcription.map(Into::into),
             image: models.image.map(Into::into),
             read_aloud: models.read_aloud.into(),

@@ -170,14 +170,29 @@ pub enum TuningChange {
 /// Why a change wasn't saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PersonalizationProblem {
-    TooLong { max: u32 },
+    TooLong {
+        max: u32,
+    },
     EmptyTerm,
-    TermTooLong { text: String, max: u32 },
-    TooManySpellings { max: u32 },
-    TooManyTerms { max: u32 },
-    DuplicateTerm { term: String },
+    TermTooLong {
+        text: String,
+        max: u32,
+    },
+    TooManySpellings {
+        max: u32,
+    },
+    /// Commas come between spellings, so one can't hold any.
+    SpellingHasComma,
+    TooManyTerms {
+        max: u32,
+    },
+    DuplicateTerm {
+        term: String,
+    },
     PromptNeedsNameAndText,
-    TooManyPrompts { max: u32 },
+    TooManyPrompts {
+        max: u32,
+    },
 }
 
 /// Model Tuning: each downloaded on-device chat model, with its settings and the choices offered.
@@ -260,6 +275,19 @@ impl Backend {
         }
         written?;
         Ok(None)
+    }
+
+    /// Adds `heard` to what `name` sounds like in the vocabulary, or says why it can't.
+    pub(crate) async fn remember_spelling(&self, heard: &str, name: &str) -> ApiResult<Option<PersonalizationProblem>> {
+        if heard.contains(',') {
+            return Ok(Some(PersonalizationProblem::SpellingHasComma));
+        }
+        self.update_personalization(PersonalizationChange::SaveTerm {
+            previous: None,
+            term: name.to_string(),
+            sounds_like: heard.to_string(),
+        })
+        .await
     }
 
     /// Model Tuning: the downloaded on-device chat models.

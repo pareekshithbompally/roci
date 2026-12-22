@@ -1013,6 +1013,7 @@ fn describe_problem(problem: PersonalizationProblem) -> String {
         P::TooLong { max } | P::TermTooLong { max, .. } => format!("it is longer than {max} characters"),
         P::EmptyTerm => "the term is empty".into(),
         P::TooManySpellings { max } => format!("a term takes at most {max} spellings"),
+        P::SpellingHasComma => "a spelling can't hold a comma".into(),
         P::TooManyTerms { max } => format!("the vocabulary takes at most {max} terms"),
         P::DuplicateTerm { term } => format!("“{term}” is there already"),
         P::PromptNeedsNameAndText => "a prompt needs a name and text".into(),

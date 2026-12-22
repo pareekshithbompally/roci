@@ -581,14 +581,43 @@ public final class MockClient: BackendClient {
     }
 
     public func redoMeeting(
-        id: String, from first: MeetingStep, choices: RunChoices
+        id: String, from first: MeetingStep, names: [String], choices: RunChoices
     ) async throws -> StepOutcome {
         try enter()
         send(.meetingUpdated(meetingId: id))
         return store.withLock { state in
-            state.redone.append((first, choices))
+            state.redone.append((first, names, choices))
+            state.meetings[id]?.names = names
             return state.redoOutcome
         }
+    }
+
+    public func restoreMeetingVersion(id: String) async throws {
+        try enter()
+        send(.meetingUpdated(meetingId: id))
+    }
+
+    /// The demo's turns stand for all a meeting says.
+    public func countName(meetingId: String, heard: String, name: String) async throws -> Int {
+        try enter()
+        guard !heard.isEmpty else { return 0 }
+        return store.withLock { state in
+            (state.meetings[meetingId]?.turns ?? []).reduce(0) { $0 + $1.text.components(separatedBy: heard).count - 1 }
+        }
+    }
+
+    public func correctName(
+        meetingId: String, heard: String, name: String, remember: Bool
+    ) async throws -> PersonalizationProblem? {
+        try enter()
+        if remember, let problem = store.withLock({ $0.personalizationProblem }) { return problem }
+        store.withLock { state in
+            for index in (state.meetings[meetingId]?.turns ?? []).indices {
+                state.meetings[meetingId]?.turns[index].text.replace(heard, with: name)
+            }
+        }
+        send(.meetingUpdated(meetingId: meetingId))
+        return nil
     }
 
     public func cancelMeeting(id: String) { log() }
@@ -1654,7 +1683,11 @@ public final class MockClient: BackendClient {
 
     public func getDefaultModels() async throws -> DefaultModels {
         try enter()
-        return store.withLock { $0.defaultModels }
+        return store.withLock { state in
+            var models = state.defaultModels
+            models.summaryModel = models.analyzeModel.isEmpty ? models.chatModel : models.analyzeModel
+            return models
+        }
     }
 
     public func updateDefaultModels(_ change: DefaultModelsChange) async throws {

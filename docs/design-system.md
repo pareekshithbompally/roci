@@ -283,7 +283,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never from new colours.
   - **Meeting page**:
     - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the segmented tabs centred: while recording
-      **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Redo…,
+      **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Correct Name…, Redo…, Restore Previous Version,
       Copy Summary, Copy Transcript, Export ▸, Show Recording in Finder, Delete…); 🔍 Find (⌘F) opening the `FindBar`
       under the toolbar; then, set apart, the side pane's toggle.
     - One frame for every tab, Summary's: `DestinationPage` (one scroll, its bar at the window's edge, both edges fading,
@@ -322,8 +322,12 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - Redo… opens `RedoSheet` (a `FormSheet`): Transcript & Summary or Summary Only (`SegmentedChoice`; only the latter
       once the recording is gone); the last model used, the model and the languages of this run; the names it will hear
       (`ContextChip`s, a field that searches People & Projects or adds what is typed); what to change in the summary.
-      Settings don't change. The old text stays on the page until the new one is saved; a run that is cancelled or fails
-      leaves the meeting as it was, and the sheet opens again as it was left.
+      Settings don't change. The old text stays on the page until the new one is saved; a step that is cancelled or fails
+      replaces nothing, and the sheet opens again as it was left.
+    - Correct Name… opens `CorrectNameSheet` (a `FormSheet`): what was heard (⌘F's words when finding) with how many times
+      it is found, what it should be (`NameField`, the same field Redo adds names with), and Remember for future meetings.
+      People & Projects aren't renamed: two of the same are merged on their own page.
+    - Restore Previous Version swaps the meeting with what its last redo replaced; choosing it again swaps back.
     - Side pane: Ask (the meeting's chat), or the to-do form (⋯'s New To-do, a row's Edit), filed under the meeting.
   - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its
     rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.

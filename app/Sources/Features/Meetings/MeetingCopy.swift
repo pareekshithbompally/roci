@@ -36,12 +36,32 @@ enum MeetingCopy {
 
     /// The ⋯ menu.
     static let more = String(localized: "Meeting Actions")
+    static let correctNameEllipsis = String(localized: "Correct Name…")
     static let redoEllipsis = String(localized: "Redo…")
+    static let restoreVersion = String(localized: "Restore Previous Version")
     static let copySummary = String(localized: "Copy Summary")
     static let copyTranscript = String(localized: "Copy Transcript")
     static let export = String(localized: "Export")
     static func exportAs(_ format: MeetingExport.Format) -> String { String(localized: "\(format.title)…") }
     static let showRecording = String(localized: "Show Recording in Finder")
+
+    /// The Correct Name sheet.
+    static let correctTitle = String(localized: "Correct Name")
+    static let correct = String(localized: "Correct")
+    static let heard = String(localized: "Heard as")
+    static let heardPrompt = String(localized: "As the transcript has it")
+    static let shouldBe = String(localized: "Should be")
+    static let shouldBePrompt = String(localized: "The right name")
+    static func found(_ count: Int) -> String {
+        switch count {
+        case 0: String(localized: "Not found in this meeting.")
+        case 1: String(localized: "Found once in this meeting.")
+        default: String(localized: "Found \(count) times in this meeting. All are corrected.")
+        }
+    }
+    static let remember = String(localized: "Remember for future meetings")
+    static let rememberFooter = String(
+        localized: "Every transcript from now on is corrected too. Leave it off for an ordinary word.")
 
     /// The Redo sheet.
     static let redoTitle = String(localized: "Redo Meeting")
@@ -74,8 +94,10 @@ enum MeetingCopy {
     static let changeExample = String(localized: "Optional. For example: Shorter, and list each decision’s owner.")
     static func replaces(_ scope: RedoViewModel.Scope) -> String {
         scope == .transcript
-            ? String(localized: "Replaces the transcript and summary. To-dos you ticked or edited stay.")
-            : String(localized: "Replaces the summary. To-dos you ticked or edited stay.")
+            ? String(
+                localized:
+                    "Replaces the transcript and summary; you can restore them. To-dos you ticked or edited stay.")
+            : String(localized: "Replaces the summary; you can restore it. To-dos you ticked or edited stay.")
     }
 
     /// The Summary tab.

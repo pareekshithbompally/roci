@@ -2,15 +2,12 @@ import Client
 import Foundation
 import Observation
 
-/// A meeting done again: what to redo, and this run's own model, languages, names and note. Settings stay as they are.
+/// A meeting done again: what to redo, and this run's own model, languages and note, and the meeting's names. Settings stay as they are.
 @Observable @MainActor
-public final class RedoViewModel {
+public final class RedoViewModel: Identifiable {
     public enum Scope: Hashable, Sendable {
         case transcript, summary
     }
-
-    /// How many People matches the names field offers at once.
-    private static let suggestionLimit = 4
 
     public var scope: Scope
     /// The recording is still there to transcribe again.
@@ -23,10 +20,10 @@ public final class RedoViewModel {
     public var summary: ModelRef?
     /// The languages the user speaks; `spoken` is this run's tick.
     public private(set) var languages: [SpokenLanguage] = []
-    public private(set) var names: [String]
-    /// The name being typed, and who or what is known by it.
-    public var query = ""
-    public private(set) var suggestions: [Entity] = []
+    /// The meeting's names; the page keeps them current while the sheet is closed.
+    public internal(set) var names: [String]
+    /// The name being added.
+    public let search: NameSearch
     public var note = ""
     private let client: any BackendClient
     private var isLoaded = false
@@ -37,6 +34,7 @@ public final class RedoViewModel {
         scope = meeting.canRetranscribe ? .transcript : .summary
         lastModel = meeting.transcriptModel
         names = meeting.names
+        search = NameSearch(client: client)
     }
 
     /// Reads the models and languages, each as Settings has it; opened again, the choices made stay.
@@ -50,8 +48,9 @@ public final class RedoViewModel {
         self.summaryModels = (try? await summaryModels) ?? self.summaryModels
         languages = ((try? await personalization)?.languages ?? []).filter(\.spoken)
         speech = defaults.transcription
-        let key = defaults.analyzeModel.isEmpty ? defaults.chatModel : defaults.analyzeModel
-        summary = self.summaryModels.choice(key).map { ModelRef(provider: $0.provider, model: $0.modelId) }
+        summary = self.summaryModels.choice(defaults.summaryModel).map {
+            ModelRef(provider: $0.provider, model: $0.modelId)
+        }
         isLoaded = true
     }
 
@@ -67,7 +66,7 @@ public final class RedoViewModel {
 
     /// Ready to run: the step's model can, and no name is left half typed (Return adds it).
     public var canRun: Bool {
-        guard typedName.isEmpty else { return false }
+        guard search.typed.isEmpty else { return false }
         return switch scope {
         case .transcript: speechModel?.ready == true
         case .summary: summary.flatMap(summaryModels.choice)?.ready == true
@@ -83,33 +82,14 @@ public final class RedoViewModel {
 
     // MARK: Names
 
-    private var typedName: String { query.trimmingCharacters(in: .whitespaces) }
-
-    /// The typed name, when nothing offered is already it.
-    public var newName: String? {
-        guard !typedName.isEmpty, !suggestions.contains(where: { isSame($0.name, typedName) }) else { return nil }
-        return typedName
-    }
-
-    /// Who and what is known by the typed name, but for those already added.
-    public func search() async {
-        guard !typedName.isEmpty else { return suggestions = [] }
-        let found = (try? await client.findEntities(query: typedName, kind: nil, limit: Self.suggestionLimit)) ?? []
-        guard !Task.isCancelled else { return }
-        suggestions = found.map(\.entity).filter { entity in !names.contains { isSame($0, entity.name) } }
-    }
-
     /// Adds a name once, and clears the field for the next.
     public func addName(_ name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
-        if !name.isEmpty, !names.contains(where: { isSame($0, name) }) { names.append(name) }
-        query = ""
-        suggestions = []
+        if !name.isEmpty, !names.contains(where: { NameSearch.isSame($0, name) }) { names.append(name) }
+        search.query = ""
     }
 
     public func removeName(_ name: String) { names.removeAll { $0 == name } }
-
-    private func isSame(_ a: String, _ b: String) -> Bool { a.localizedCaseInsensitiveCompare(b) == .orderedSame }
 
     // MARK: What is sent
 
@@ -120,13 +100,13 @@ public final class RedoViewModel {
         case .transcript:
             RunChoices(
                 model: speech, languages: languages.isEmpty ? nil : languages.filter(\.spoken).map(\.code),
-                names: names, note: note)
-        case .summary: RunChoices(model: summary, names: names, note: note)
+                note: note)
+        case .summary: RunChoices(model: summary, note: note)
         }
     }
 
     /// What its summary still needs, when the transcript was done and the summary wasn't.
     var summaryChoices: RunChoices {
-        RunChoices(model: scope == .summary ? summary : nil, names: names, note: note)
+        RunChoices(model: scope == .summary ? summary : nil, note: note)
     }
 }

@@ -55,7 +55,7 @@ public struct MockState: Sendable {
     public var modelChoices: [ModelJob: ModelChoices] = [:]
     public var speechModels: [SpeechModelOption] = []
     /// The redos asked for, and how the next one ends.
-    public var redone: [(step: MeetingStep, choices: RunChoices)] = []
+    public var redone: [(step: MeetingStep, names: [String], choices: RunChoices)] = []
     public var redoOutcome = StepOutcome.done
     public var mcpConfig = #"{"mcpServers":{}}"#
     public var mcp = McpSettings()

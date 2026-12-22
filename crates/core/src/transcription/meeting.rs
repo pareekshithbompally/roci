@@ -8,10 +8,11 @@ use super::adapters::SpeechRunner;
 use super::describe_error;
 use super::echo::make_live_transcript_result;
 use super::format::make_stored_transcript;
-use super::meeting_live::MeetingLive;
+use super::meeting_live::{FinishedDraft, MeetingLive};
 use super::output_check::{cut_loops, find_fault};
 use super::pipeline::{CancelToken, NO_SPEECH, Silence, TranscribeOptions, run_transcription};
 use super::speakers::label_speakers;
+use super::track::LiveEntry;
 use super::types::{StoredSegment, TranscriptResult, TranscriptSegment, TranscriptionProgress};
 use crate::events::Event;
 use crate::library::assets::build_recording_path;
@@ -35,7 +36,7 @@ const AUDIO_TYPES: &[(&str, &str)] = &[
 /// Where the transcript comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TranscribeFrom {
-    /// The recording file (Transcribe, Retry, Re-transcribe, or after Stop without an in-call transcript).
+    /// The recording file (Transcribe, Retry, Redo, or after Stop without an in-call transcript).
     Recording,
     /// Just after Stop: the in-call transcript finishes its last chunks and, when nothing was lost, is the transcript.
     AfterRecording,
@@ -115,22 +116,47 @@ pub(crate) fn read_stored_segments(meeting: &MeetingDetail) -> Vec<TranscriptSeg
 
 /// A transcript row's labelled segments, as stored.
 pub(crate) fn read_row_segments(transcript: &TranscriptRow) -> Vec<TranscriptSegment> {
-    transcript
-        .segments
-        .as_deref()
-        .and_then(|json| serde_json::from_str::<Vec<StoredSegment>>(json).ok())
+    transcript.segments.as_deref().map(read_segments).unwrap_or_default()
+}
+
+/// Stored segments read back; none when they can't be.
+fn read_segments(json: &str) -> Vec<TranscriptSegment> {
+    serde_json::from_str::<Vec<StoredSegment>>(json)
         .map(|segments| segments.into_iter().map(TranscriptSegment::from).collect())
         .unwrap_or_default()
 }
 
-/// Who spoke when, for labelling a new transcript: what the recording's live audio showed, else the meeting's own labelled transcript.
-fn find_speaker_reference(live: &MeetingLive, meeting: &MeetingDetail) -> Vec<TranscriptSegment> {
-    let draft = make_live_transcript_result(&live.list_draft_entries(meeting.id.as_str())).segments;
-    if draft.is_empty() {
-        read_stored_segments(meeting)
-    } else {
-        draft
+/// Who spoke when, for labelling a new transcript: as the recording's own audio showed it, else as its transcript says.
+fn find_speaker_reference(meeting: &MeetingDetail) -> Vec<TranscriptSegment> {
+    match meeting.spoken.as_deref().map(read_segments) {
+        Some(spoken) if !spoken.is_empty() => spoken,
+        _ => read_stored_segments(meeting),
     }
+}
+
+/// Finishes the in-call transcript and saves who spoke when, so labels outlast this run of the app.
+pub async fn finish_live(
+    store: &Store,
+    live: &MeetingLive,
+    id: &MeetingId,
+    cancel: Option<&CancelToken>,
+) -> Result<Option<FinishedDraft>> {
+    let Some(draft) = live.finish_live_transcript(id.as_str(), cancel).await else {
+        return Ok(None);
+    };
+    let heard: Vec<LiveEntry> = draft.entries.iter().chain(&draft.spoken).cloned().collect();
+    let spoken: Vec<StoredSegment> = make_live_transcript_result(&heard)
+        .segments
+        .iter()
+        .map(|segment| StoredSegment {
+            text: String::new(),
+            ..StoredSegment::from(segment)
+        })
+        .collect();
+    if !spoken.is_empty() {
+        meetings::save_spoken(store, id.clone(), serde_json::to_string(&spoken)?).await?;
+    }
+    Ok(Some(draft))
 }
 
 /// Saves a transcript (the meeting moves to `transcribed`), its segments as the column keeps them.
@@ -154,12 +180,11 @@ async fn save_meeting_transcript<R: SpeechRunner>(
 async fn transcribe_recording<R: SpeechRunner>(
     store: &Store,
     runner: &R,
-    live: &MeetingLive,
     id: &MeetingId,
     cancel: &CancelToken,
 ) -> Result<()> {
     let meeting = get_meeting_or_fail(store, id).await?;
-    let reference = find_speaker_reference(live, &meeting);
+    let reference = find_speaker_reference(&meeting);
     let (audio, kind) = read_recording(&store.paths().app_data, &meeting).await?;
     let events = store.events().clone();
     let meeting_id = id.to_string();
@@ -199,11 +224,11 @@ async fn run_work<R: SpeechRunner>(
     match from {
         TranscribeFrom::Recording => {
             // A recording without live text just stopped: who spoke is noted to its end.
-            live.finish_live_transcript(id.as_str(), Some(cancel)).await;
-            transcribe_recording(store, runner, live, id, cancel).await
+            finish_live(store, live, id, Some(cancel)).await?;
+            transcribe_recording(store, runner, id, cancel).await
         }
         TranscribeFrom::AfterRecording => {
-            let draft = live.finish_live_transcript(id.as_str(), Some(cancel)).await;
+            let draft = finish_live(store, live, id, Some(cancel)).await?;
             if cancel.is_cancelled() {
                 return Err(Error::Cancelled);
             }
@@ -215,15 +240,15 @@ async fn run_work<R: SpeechRunner>(
                     let result = make_live_transcript_result(&draft.entries);
                     // A stream's words are checked only now: faulty ones are heard again from the recording.
                     if find_fault(&result, 0.0, runner.list_spoken_languages()).is_some() {
-                        return transcribe_recording(store, runner, live, id, cancel).await;
+                        return transcribe_recording(store, runner, id, cancel).await;
                     }
                     save_meeting_transcript(store, runner, id, &result).await
                 }
-                _ => transcribe_recording(store, runner, live, id, cancel).await,
+                _ => transcribe_recording(store, runner, id, cancel).await,
             }
         }
         TranscribeFrom::KeepForLater => {
-            let draft = live.finish_live_transcript(id.as_str(), Some(cancel)).await;
+            let draft = finish_live(store, live, id, Some(cancel)).await?;
             match draft {
                 Some(draft) if draft.complete && !draft.entries.is_empty() => {
                     let result = cut_loops(make_live_transcript_result(&draft.entries));
@@ -555,6 +580,39 @@ mod tests {
         assert_eq!(
             stored(&fixture).transcript.unwrap().text,
             "[00:00] You: We ship Friday?\n[00:03] Others: Friday works."
+        );
+    }
+
+    // A meeting transcribed after Roci was quit, or once another recording began, loses who spoke.
+    #[tokio::test]
+    async fn who_spoke_is_saved_at_stop_for_a_later_transcript() {
+        let fixture = captured_meeting().await;
+        let live = live_with_draft(
+            vec![(MeetingSource::System, 0.0, 3_000.0, "Friday")],
+            fixture.id.as_str(),
+        );
+        finish_live(&fixture.store, &live, &fixture.id, None).await.unwrap();
+        let timed = TranscriptResult {
+            text: "Friday works.".into(),
+            segments: vec![TranscriptSegment::new("Friday works.", 0.5, 2.5)],
+            words: vec![],
+        };
+        let runner = FakeRunner::new(speech_everywhere(), vec![Ok(timed)]);
+        let relaunched = MeetingLive::new(Events::new());
+        let from = TranscribeFrom::Recording;
+        transcribe_meeting(
+            &fixture.store,
+            &runner,
+            &relaunched,
+            &fixture.id,
+            from,
+            &CancelToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            stored(&fixture).transcript.unwrap().text,
+            "[00:00] Others: Friday works."
         );
     }
 

@@ -102,20 +102,43 @@ import Testing
         #expect(sent.step == .transcribe)
         #expect(
             sent.choices
-                == RunChoices(model: cloud, languages: ["en"], names: ["Priya Shah", "BrightCart"], note: "Shorter"))
+                == RunChoices(model: cloud, languages: ["en"], note: "Shorter"))
+        #expect(sent.names == ["Priya Shah", "BrightCart"])
         #expect(!model.isRedoOpen && model.failure == "Offline" && model.redo === redo)
 
-        // Its summary, retried, keeps the names and the note, on the summary's own model.
+        // Its summary, retried, keeps the note and takes the names as corrected since, on the summary's own model.
         client.update {
             $0.meetings["meeting-standup"]?.nextStep = .summarize
+            $0.meetings["meeting-standup"]?.names = ["Priya Shah", "BrightCart AI"]
             $0.redoOutcome = .done
         }
         await model.reload()
         await model.run()
         let retried = try #require(client.state.redone.last)
         #expect(retried.step == .summarize)
-        #expect(retried.choices == RunChoices(names: ["Priya Shah", "BrightCart"], note: "Shorter"))
+        #expect(retried.names == ["Priya Shah", "BrightCart AI"] && retried.choices == RunChoices(note: "Shorter"))
         #expect(model.redo == nil)
+    }
+
+    // T7: a correction the vocabulary refuses changes nothing; one it takes corrects the meeting.
+    @Test func aRefusedSpellingLeavesTheMeetingAsItWas() async throws {
+        let client = MockClient.demo()
+        client.update { $0.personalizationProblem = .emptyTerm }
+        let model = CorrectNameViewModel(client: client, id: "meeting-standup", heard: "beta")
+        model.name.query = "Beta One"
+        model.remembers = true
+        await model.readCount()
+        #expect(model.canCorrect && model.count == 1)
+        model.heard = "bet"
+        #expect(!model.canCorrect, "a count for another spelling doesn't stand")
+        model.heard = "beta"
+        #expect(await !model.correct())
+        #expect(
+            model.failure != nil
+                && client.state.meetings["meeting-standup"]?.turns[1].text.contains("Beta One") == false)
+        client.update { $0.personalizationProblem = nil }
+        #expect(await model.correct())
+        #expect(client.state.meetings["meeting-standup"]?.turns[1].text.contains("Beta One") == true)
     }
 
     // T6: with the recording gone, only the summary can be done again.

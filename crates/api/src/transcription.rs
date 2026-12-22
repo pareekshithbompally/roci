@@ -3,7 +3,7 @@
 use roci_ai::providers::audio::get_speech_profile;
 use roci_core::events::Event;
 use roci_core::integrations::hex::get_hex_status;
-use roci_core::meetings::records::find_meeting;
+use roci_core::meetings::records::get_names;
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::{self, MeetingId};
 use roci_core::models::registry::keys::ModelRef;
@@ -67,16 +67,10 @@ impl Backend {
         Ok(transcribe_meeting(store, &job, &self.inner.meeting_live, id, from, cancel).await?)
     }
 
-    /// A meeting's speech model, with the names chosen for this run, else its calendar event's.
+    /// The speech model for a meeting's run, told the meeting's names.
     async fn prepare_meeting_job(&self, id: &MeetingId, choices: &RunChoices) -> roci_core::Result<SpeechJob> {
-        let names = match &choices.names {
-            Some(names) => names.clone(),
-            None => {
-                let id = id.clone();
-                let meeting = self.store().read_blocking(move |conn| find_meeting(conn, &id)).await?;
-                meeting.map(|m| m.list_names()).unwrap_or_default()
-            }
-        };
+        let id = id.clone();
+        let names = self.store().read_blocking(move |conn| get_names(conn, &id)).await?;
         Ok(self.prepare_speech_job(choices).await?.with_names(names))
     }
 

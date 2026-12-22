@@ -64,8 +64,18 @@ public protocol BackendClient: AnyObject, Sendable {
     func removeTodoReminder(todoId: String) async throws
     /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry); the last step's outcome.
     func runMeeting(id: String) async throws -> StepOutcome
-    /// Runs a meeting again from `first` with this run's own choices; its text stays until the new one is saved.
-    func redoMeeting(id: String, from first: MeetingStep, choices: RunChoices) async throws -> StepOutcome
+    /// Runs a meeting again from `first`, told `names` from now on; its text stays until the new one is saved.
+    func redoMeeting(
+        id: String, from first: MeetingStep, names: [String], choices: RunChoices
+    ) async throws -> StepOutcome
+    /// Swaps a meeting with the version its last redo replaced; again brings this one back.
+    func restoreMeetingVersion(id: String) async throws
+    /// How many times a meeting says `heard` where it should say `name`.
+    func countName(meetingId: String, heard: String, name: String) async throws -> Int
+    /// Writes `heard` as `name` everywhere a meeting says it; `remember` adds it to the vocabulary, or says why it can't.
+    func correctName(
+        meetingId: String, heard: String, name: String, remember: Bool
+    ) async throws -> PersonalizationProblem?
     func cancelMeeting(id: String)
 
     // MARK: Recording

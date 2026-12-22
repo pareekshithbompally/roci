@@ -7,6 +7,8 @@ use crate::knowledge::{MeetingKnowledge, record_meeting_knowledge};
 use crate::meetings::categories::{save_categories, sync_meeting_categories};
 use crate::meetings::due::normalize_due;
 use crate::meetings::records::{MeetingStatus, NewTranscript, set_meeting_status};
+use crate::meetings::steps::is_redoing;
+use crate::meetings::versions::keep_version;
 use crate::meetings::{MeetingId, TodoId};
 use crate::{Result, now_ms};
 
@@ -197,8 +199,11 @@ pub struct SummarySaved {
     pub new_todo_ids: Vec<TodoId>,
 }
 
-/// Writes a meeting's transcript (replacing any earlier one) and moves the meeting to `transcribed`.
+/// Writes a meeting's transcript and moves the meeting to `transcribed`; a redo keeps the version it replaces.
 pub(crate) fn write_transcript(tx: &Connection, meeting_id: &MeetingId, transcript: &NewTranscript) -> Result<()> {
+    if is_redoing(tx, meeting_id)? {
+        keep_version(tx, meeting_id)?;
+    }
     tx.execute(
         "INSERT INTO transcripts (meeting_id, text, language, model, segments, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -228,13 +233,23 @@ pub fn save_transcript(conn: &Connection, input: &TranscriptSaveInput) -> Result
 }
 
 /// Untouched AI to-dos a new summary replaces: not ticked, not edited, no scheduled reminder.
-const REPLACED_AI_TODOS: &str = "meeting_id = ?1 AND source = 'ai' AND completed = 0
+pub(crate) const REPLACED_AI_TODOS: &str = "meeting_id = ?1 AND source = 'ai' AND completed = 0
                AND id NOT IN (SELECT todo_id FROM reminders WHERE status = 'scheduled')";
 
-/// Saves the summary and its action items.
+/// Saves the summary and its action items in one transaction.
 pub fn save_summary(conn: &Connection, input: &SummarySaveInput) -> Result<SummarySaved> {
-    let now = now_ms();
     let tx = conn.unchecked_transaction()?;
+    let saved = write_summary(&tx, input)?;
+    tx.commit()?;
+    Ok(saved)
+}
+
+/// Writes the summary and its action items; a redo of the summary alone keeps the version it replaces.
+pub(crate) fn write_summary(tx: &Connection, input: &SummarySaveInput) -> Result<SummarySaved> {
+    let now = now_ms();
+    if is_redoing(tx, &input.meeting_id)? {
+        keep_version(tx, &input.meeting_id)?;
+    }
     tx.execute(
         "INSERT INTO summaries (meeting_id, overview, data, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?4)
@@ -260,8 +275,8 @@ pub fn save_summary(conn: &Connection, input: &SummarySaveInput) -> Result<Summa
         [&input.meeting_id],
     )?;
     if !input.categories.is_empty() {
-        let cat_ids = save_categories(&tx, &input.categories, now)?;
-        sync_meeting_categories(&tx, &input.meeting_id, &cat_ids)?;
+        let cat_ids = save_categories(tx, &input.categories, now)?;
+        sync_meeting_categories(tx, &input.meeting_id, &cat_ids)?;
     }
     let mut added = Vec::with_capacity(input.action_items.len());
     for item in &input.action_items {
@@ -280,11 +295,10 @@ pub fn save_summary(conn: &Connection, input: &SummarySaveInput) -> Result<Summa
         )?;
         added.push(id);
     }
-    set_meeting_status(&tx, &input.meeting_id, &MeetingStatus::at("ready"))?;
+    set_meeting_status(tx, &input.meeting_id, &MeetingStatus::at("ready"))?;
     if let Some(knowledge) = &input.knowledge {
-        record_meeting_knowledge(&tx, &input.meeting_id, knowledge, now)?;
+        record_meeting_knowledge(tx, &input.meeting_id, knowledge, now)?;
     }
-    tx.commit()?;
     tracing::info!(
         "Saved summary for meeting {}: action_items={} replaced={}",
         input.meeting_id,

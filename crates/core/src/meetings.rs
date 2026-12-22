@@ -4,6 +4,7 @@ pub mod calendar_meta;
 pub mod call_detection;
 pub mod call_links;
 pub mod categories;
+pub mod corrections;
 pub mod due;
 pub mod export;
 pub mod find;
@@ -15,6 +16,7 @@ pub mod reminders;
 pub mod steps;
 pub mod todos;
 pub mod transcripts;
+pub mod versions;
 
 use rusqlite::Connection;
 
@@ -128,9 +130,46 @@ pub async fn save_transcript(store: &Store, input: TranscriptSaveInput) -> Resul
 pub async fn save_summary(store: &Store, input: SummarySaveInput) -> Result<SummarySaved> {
     let id = input.meeting_id.clone();
     let saved = write_meeting(store, &id, move |conn| transcripts::save_summary(conn, &input)).await?;
+    announce_summary_todos(store, &saved);
+    Ok(saved)
+}
+
+/// Announces the to-dos a saved summary replaced and added.
+fn announce_summary_todos(store: &Store, saved: &SummarySaved) {
     let changed = saved.replaced_todo_ids.iter().chain(&saved.new_todo_ids);
     announce_todos(store, changed.map(|id| id.0.clone()).collect());
-    Ok(saved)
+}
+
+/// Swaps a meeting with the version its last redo replaced.
+pub async fn restore_version(store: &Store, id: MeetingId) -> Result<()> {
+    let target = id.clone();
+    let saved = write_meeting(store, &id, move |conn| versions::restore_version(conn, &target)).await?;
+    announce_summary_todos(store, &saved);
+    Ok(())
+}
+
+/// Writes `heard` as `name` everywhere a meeting says it, its to-dos too.
+pub async fn correct_name(store: &Store, id: MeetingId, heard: String, name: String) -> Result<()> {
+    let target = id.clone();
+    let todo_ids = write_meeting(store, &id, move |conn| {
+        corrections::correct_name(conn, &target, &heard, &name)?;
+        todos::list_todo_ids(conn, &target)
+    })
+    .await?;
+    announce_todos(store, todo_ids);
+    Ok(())
+}
+
+/// Saves the names a meeting is told as it is transcribed and summarized.
+pub async fn save_names(store: &Store, id: MeetingId, names: Vec<String>) -> Result<()> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| records::save_names(conn, &target, &names)).await
+}
+
+/// Saves who spoke when in a meeting's recording (`StoredSegment`s without words).
+pub async fn save_spoken(store: &Store, id: MeetingId, spoken: String) -> Result<()> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| records::save_spoken(conn, &target, &spoken)).await
 }
 
 /// Starts `step`; false when this meeting already runs a step (the caller leaves it alone).

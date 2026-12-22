@@ -263,10 +263,29 @@ public final class LocalClient: BackendClient {
     }
 
     @concurrent public func redoMeeting(
-        id: String, from first: MeetingStep, choices: RunChoices
+        id: String, from first: MeetingStep, names: [String], choices: RunChoices
     ) async throws -> StepOutcome {
         try await ClientError.mapping {
-            StepOutcome(try await backend.redoMeeting(id: id, first: first.bindings, choices: choices.bindings))
+            StepOutcome(
+                try await backend.redoMeeting(
+                    id: id, first: first.bindings, names: names, choices: choices.bindings))
+        }
+    }
+
+    @concurrent public func restoreMeetingVersion(id: String) async throws {
+        try await ClientError.mapping { try await backend.restoreMeetingVersion(id: id) }
+    }
+
+    @concurrent public func countName(meetingId: String, heard: String, name: String) async throws -> Int {
+        try await ClientError.mapping { Int(try await backend.countName(id: meetingId, heard: heard, name: name)) }
+    }
+
+    @concurrent public func correctName(
+        meetingId: String, heard: String, name: String, remember: Bool
+    ) async throws -> PersonalizationProblem? {
+        try await ClientError.mapping {
+            try await backend.correctName(id: meetingId, heard: heard, name: name, remember: remember)
+                .map(PersonalizationProblem.init)
         }
     }
 

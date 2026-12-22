@@ -325,6 +325,14 @@ pub fn delete_todo(conn: &Connection, id: &TodoId) -> Result<()> {
     Ok(())
 }
 
+/// The ids of a meeting's to-dos.
+pub(crate) fn list_todo_ids(conn: &Connection, meeting_id: &MeetingId) -> Result<Vec<String>> {
+    Ok(conn
+        .prepare("SELECT id FROM todos WHERE meeting_id = ?1")?
+        .query_map([meeting_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 /// The meeting a to-do came from; none for a to-do of its own or no such to-do.
 pub fn find_todo_meeting(conn: &Connection, id: &TodoId) -> Result<Option<MeetingId>> {
     Ok(conn

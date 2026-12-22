@@ -9,7 +9,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 30;
+pub const SCHEMA_VERSION: u32 = 31;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -47,11 +47,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v29 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v30 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=29 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=30 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -175,7 +175,30 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 28 {
         upgrade_to_v29(conn)?;
     }
-    upgrade_to_v30(conn)
+    if version <= 29 {
+        upgrade_to_v30(conn)?;
+    }
+    upgrade_to_v31(conn)
+}
+
+/// v30 → v31: a meeting keeps its previous version, the names it is told, who spoke when, and that it is being redone.
+fn upgrade_to_v31(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    let columns = [
+        ("names", "TEXT"),
+        ("spoken", "TEXT"),
+        ("redoing", "INTEGER NOT NULL DEFAULT 0"),
+    ];
+    for (column, kind) in columns {
+        if !has_column(&tx, "meetings", column)? {
+            tx.execute_batch(&format!("ALTER TABLE meetings ADD COLUMN {column} {kind};"))?;
+        }
+    }
+    tx.execute_batch(MEETING_VERSIONS_DDL)?;
+    write_schema_version(&tx, 31)?;
+    tx.commit()?;
+    tracing::info!("Schema v30→v31 (meeting versions, names and speakers)");
+    Ok(())
 }
 
 /// v29 → v30: an artifact keeps its earlier pages.
@@ -932,6 +955,20 @@ const ARTIFACT_VERSIONS_DDL: &str = "
         PRIMARY KEY (asset_id, version)
     );";
 
+/// The version of a meeting its last redo replaced, one per meeting; `todos` are its untouched AI to-dos as JSON.
+const MEETING_VERSIONS_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS meeting_versions (
+        meeting_id TEXT PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE,
+        text       TEXT    NOT NULL,
+        language   TEXT,
+        model      TEXT,
+        segments   TEXT,
+        overview   TEXT    NOT NULL,
+        data       TEXT    NOT NULL,
+        todos      TEXT    NOT NULL,
+        created_at INTEGER NOT NULL
+    );";
+
 /// Dictations made in the app, newest first.
 const DICTATIONS_DDL: &str = "
     CREATE TABLE IF NOT EXISTS dictations (
@@ -1004,10 +1041,13 @@ fn create_tables(conn: &Connection) -> Result<()> {
             needs_setup           INTEGER NOT NULL DEFAULT 0,
             title_source          TEXT    NOT NULL DEFAULT 'default' CHECK(title_source IN ('default','calendar','user','ai')),
             step_attempts         INTEGER NOT NULL DEFAULT 0,
+            redoing               INTEGER NOT NULL DEFAULT 0,
             audio_removed_at      INTEGER,
             stop_reason           TEXT,
             calendar_event_id     TEXT,
             calendar_meta         TEXT,
+            names                 TEXT,
+            spoken                TEXT,
             created_at            INTEGER NOT NULL,
             updated_at            INTEGER NOT NULL
         );
@@ -1129,6 +1169,8 @@ fn create_tables(conn: &Connection) -> Result<()> {
         .map_err(|e| Error::Database(format!("create assets: {}", e)))?;
     conn.execute_batch(ARTIFACT_VERSIONS_DDL)
         .map_err(|e| Error::Database(format!("create artifact versions: {}", e)))?;
+    conn.execute_batch(MEETING_VERSIONS_DDL)
+        .map_err(|e| Error::Database(format!("create meeting versions: {}", e)))?;
     conn.execute_batch(DICTATIONS_DDL)
         .map_err(|e| Error::Database(format!("create dictations table: {}", e)))?;
     conn.execute_batch(TOOL_CALLS_DDL)
@@ -1435,6 +1477,32 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM artifact_versions", [], |r| r.get(0))
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    /// v30 → v31: meetings keep their rows, and gain what a redo needs.
+    #[test]
+    fn a_v30_database_keeps_its_meetings_and_gains_versions() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "DROP TABLE meeting_versions;
+             ALTER TABLE meetings DROP COLUMN names;
+             ALTER TABLE meetings DROP COLUMN spoken;
+             ALTER TABLE meetings DROP COLUMN redoing;
+             INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m', 'Standup', 1, 1);
+             UPDATE meta SET value = '30' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        let kept: (String, Option<String>, i64) = conn
+            .query_row(
+                "SELECT title, names, (SELECT COUNT(*) FROM meeting_versions) FROM meetings",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, ("Standup".into(), None, 0));
     }
 
     #[test]

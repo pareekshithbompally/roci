@@ -135,6 +135,8 @@ public struct DefaultModels: Sendable, Hashable {
     public var chatModel = ""
     /// Empty: summaries use the chat model.
     public var analyzeModel = ""
+    /// The key summaries run on: the Summary model's, else the chat model's (Rust's rule).
+    public var summaryModel = ""
     public var transcription: ModelRef?
     public var image: ModelRef?
     public var readAloud = ReadAloud()

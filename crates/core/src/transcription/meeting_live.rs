@@ -124,9 +124,6 @@ pub struct SidePartial {
 pub struct LiveDraft {
     pub meeting_id: Option<String>,
     pub entries: Vec<LiveEntry>,
-    /// Who spoke where there are no words, echo removed: it labels the transcript made at Stop.
-    #[serde(skip)]
-    pub spoken: Vec<LiveEntry>,
     /// The recording is still running.
     pub live: bool,
     /// Why the live transcript stopped, when there is something to fix; empty while it carries on.
@@ -134,10 +131,12 @@ pub struct LiveDraft {
     pub partial: Vec<SidePartial>,
 }
 
-/// What the in-call transcript hands over at Stop: its lines, echo removed, and whether nothing was lost.
+/// What the in-call transcript hands over at Stop: its lines and who spoke without any, echo removed, and whether nothing was lost.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FinishedDraft {
     pub entries: Vec<LiveEntry>,
+    /// Who spoke where there are no words: it labels a transcript made from the recording.
+    pub spoken: Vec<LiveEntry>,
     pub complete: bool,
 }
 
@@ -385,31 +384,27 @@ impl MeetingLive {
             return;
         }
         if !session.cancel.is_cancelled() {
-            self.note_speech(session, transcriber, chunk).await;
+            Self::note_speech(session, transcriber, chunk).await;
         }
     }
 
     /// Notes where a side spoke, without words, so the transcript made at Stop can say who.
-    async fn note_speech(&self, session: &Arc<Session>, transcriber: &dyn ChunkTranscriber, chunk: LiveChunk) {
+    async fn note_speech(session: &Session, transcriber: &dyn ChunkTranscriber, chunk: LiveChunk) {
         let spans = match transcriber.find_speech(chunk.samples).await {
             Ok(spans) => spans,
             Err(error) => return tracing::warn!("who spoke wasn't noted: {error}"),
         };
         let to_ms = |sample: i64| chunk.start_ms as f64 + sample as f64 * 1_000.0 / f64::from(SAMPLE_RATE);
-        let spoken = {
-            let mut state = session.state.lock();
-            state.spoken.extend(spans.iter().map(|span| LiveEntry {
-                source: chunk.source,
-                start_ms: to_ms(span.start_sample),
-                end_ms: to_ms(span.end_sample),
-                text: String::new(),
-                timed: true,
-            }));
-            remove_echo(&state.spoken)
-        };
-        if self.is_current(session) {
-            self.inner.draft.lock().spoken = spoken;
-        }
+        let mut state = session.state.lock();
+        state.spoken.extend(spans.iter().map(|span| LiveEntry {
+            source: chunk.source,
+            start_ms: to_ms(span.start_sample),
+            end_ms: to_ms(span.end_sample),
+            text: String::new(),
+            timed: true,
+        }));
+        // Checked as it comes: the next recording replaces the sound it is checked against.
+        state.spoken = remove_echo(&state.spoken);
     }
 
     /// One chunk through the one transcription entry, joined into its side's transcript; false when it failed.
@@ -558,7 +553,6 @@ impl MeetingLive {
             let mut draft = self.inner.draft.lock();
             if draft.meeting_id.as_deref() != Some(meeting_id) {
                 draft.entries.clear();
-                draft.spoken.clear();
             }
             draft.meeting_id = Some(meeting_id.to_string());
             draft.live = goes_live;
@@ -655,14 +649,18 @@ impl MeetingLive {
             None => settled.await,
         }
         cancel_streams(std::mem::take(&mut *session.opened.lock()));
-        let (entries, complete) = {
+        let (entries, spoken, complete) = {
             let mut state = session.state.lock();
             let mut tracks = std::mem::take(&mut state.tracks);
             for track in &mut tracks {
                 finish_track(track);
                 show_track(&mut state, track);
             }
-            (remove_echo(&state.entries), state.complete)
+            (
+                remove_echo(&state.entries),
+                std::mem::take(&mut state.spoken),
+                state.complete,
+            )
         };
         let current = {
             let mut slot = self.inner.session.lock();
@@ -681,22 +679,16 @@ impl MeetingLive {
             }
             self.announce_draft();
         }
-        Some(FinishedDraft { entries, complete })
+        Some(FinishedDraft {
+            entries,
+            spoken,
+            complete,
+        })
     }
 
     /// The draft as it stands.
     pub fn get_live_draft(&self) -> LiveDraft {
         self.inner.draft.lock().clone()
-    }
-
-    /// Who spoke when in `meeting_id` (recording or just recorded), with words or without; empty for any other meeting.
-    pub fn list_draft_entries(&self, meeting_id: &str) -> Vec<LiveEntry> {
-        let draft = self.inner.draft.lock();
-        if draft.meeting_id.as_deref() == Some(meeting_id) {
-            draft.entries.iter().chain(&draft.spoken).cloned().collect()
-        } else {
-            Vec::new()
-        }
     }
 
     /// Whether `meeting_id` is being recorded with an in-call transcript now; reads no text.
@@ -862,6 +854,7 @@ mod tests {
             draft,
             FinishedDraft {
                 entries: expected.clone(),
+                spoken: vec![],
                 complete: true
             }
         );
@@ -895,7 +888,7 @@ mod tests {
             assert!(!draft.complete);
             assert_eq!(live.get_live_draft().reason, "the limit is reached");
             // The chunks with no words still say who spoke; the lost connection's later ones were silent.
-            assert_eq!(live.get_live_draft().spoken.len(), 4 - calls);
+            assert_eq!(draft.spoken.len(), 4 - calls);
         }
     }
 
@@ -911,13 +904,14 @@ mod tests {
         sender.send(chunk(System, 6_000, 12_000, 0)).unwrap();
         drop(sender);
         assert!(!live.get_live_draft().live && !live.is_live_transcript_active("m3"));
-        assert!(!live.finish_live_transcript("m3", None).await.unwrap().complete);
+        let draft = live.finish_live_transcript("m3", None).await.unwrap();
+        assert!(!draft.complete);
         assert_eq!(transcriber.calls.load(Ordering::SeqCst), 0);
         let spoke = LiveEntry {
             timed: true,
             ..entry(System, 6_000.0, 7_000.0, "")
         };
-        assert_eq!(live.list_draft_entries("m3"), [spoke]);
+        assert_eq!(draft.spoken, [spoke]);
         assert!(live.get_live_draft().entries.is_empty(), "nothing shows as a line");
     }
 

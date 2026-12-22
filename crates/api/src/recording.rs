@@ -13,7 +13,7 @@ use roci_core::recording::{self, CaptureSource, MeetingSource, RecorderState, Re
 use roci_core::settings::general::{Transcribe, read_general};
 use roci_core::settings::read_settings;
 use roci_core::transcription::adapters::SpeechJob;
-use roci_core::transcription::meeting::TranscribeFrom;
+use roci_core::transcription::meeting::{TranscribeFrom, finish_live};
 use roci_core::transcription::meeting_live::{ChunkTranscriber, JobTranscriber, LiveDraft};
 use serde::Deserialize;
 
@@ -136,11 +136,17 @@ impl Backend {
         let auto_transcribe = self.read_recording_plan(None).await?.transcribe.transcribes_on_stop();
         let backend = self.clone();
         let meeting = id.clone();
-        if save_for_later {
-            if live {
-                tokio::spawn(async move { backend.keep_for_later(meeting).await });
-            }
-        } else if live || auto_transcribe {
+        if save_for_later && live {
+            tokio::spawn(async move { backend.keep_for_later(meeting).await });
+        } else if save_for_later || !(live || auto_transcribe) {
+            // Transcribed when asked, maybe after a quit: who spoke is saved now.
+            tokio::spawn(async move {
+                let kept = finish_live(backend.store(), &backend.inner.meeting_live, &meeting, None).await;
+                if let Err(error) = kept {
+                    tracing::error!(%meeting, "saving who spoke: {error}");
+                }
+            });
+        } else {
             let from = if live {
                 TranscribeFrom::AfterRecording
             } else {

@@ -41,11 +41,15 @@ public struct MeetingView: View {
         .formPane(isOpen: Bindable(model.todos).isFormOpen)
         .modifier(TodoDeleteConfirmation(model: model.todos))
         .sheet(
-            isPresented: Binding(get: { model.isRedoOpen }, set: { if !$0, model.isRedoOpen { model.cancelRedo() } })
-        ) {
-            if let redo = model.redo {
-                RedoSheet(model: redo, onCancel: model.cancelRedo) { Task { await model.runRedo() } }
-            }
+            item: Binding(
+                get: { model.isRedoOpen ? model.redo : nil },
+                set: { if $0 == nil, model.isRedoOpen { model.cancelRedo() } })
+        ) { redo in
+            RedoSheet(model: redo, onCancel: model.cancelRedo) { Task { await model.runRedo() } }
+        }
+        .sheet(item: Bindable(model).correcting) { correcting in
+            CorrectNameSheet(
+                model: correcting, onCancel: { model.correcting = nil }, onCorrected: model.finishCorrecting)
         }
         .measuresWidthClass($widthClass)
         .fileExporter(
@@ -106,7 +110,15 @@ public struct MeetingView: View {
                 SurfaceSection(items: [
                     SurfaceAction(Action.rename.rawValue, title: SharedCopy.renameEllipsis),
                     SurfaceAction(
+                        Action.correctName.rawValue, title: MeetingCopy.correctNameEllipsis,
+                        isEnabled: model.detail?.isTextSettled == true),
+                ]),
+                SurfaceSection(items: [
+                    SurfaceAction(
                         Action.redo.rawValue, title: MeetingCopy.redoEllipsis, isEnabled: model.canRedo),
+                    SurfaceAction(
+                        Action.restore.rawValue, title: MeetingCopy.restoreVersion,
+                        isEnabled: model.detail?.canRestore == true),
                 ]),
                 // The Mac's Find Next and Find Previous keys step through ⌘F's matches.
                 SurfaceSection(items: [
@@ -126,7 +138,8 @@ public struct MeetingView: View {
 
     /// The page's actions, by their ids in the surface.
     private enum Action: String {
-        case more, rename, redo, findNext, findPrevious, copySummary, copyTranscript, export, showRecording
+        case more, rename, correctName, redo, restore, findNext, findPrevious, copySummary, copyTranscript, export,
+            showRecording
         case delete, newTodo
     }
 
@@ -157,7 +170,9 @@ public struct MeetingView: View {
     private func perform(_ action: Action) {
         switch action {
         case .rename: if let detail = model.detail { onRename(.meeting(detail.row)) }
+        case .correctName: model.openCorrectName()
         case .redo: model.openRedo()
+        case .restore: Task { await model.restoreVersion() }
         case .findNext: model.stepMatch()
         case .findPrevious: model.stepMatch(-1)
         case .copySummary: copy(.summary)

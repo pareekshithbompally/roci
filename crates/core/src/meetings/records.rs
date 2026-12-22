@@ -9,7 +9,9 @@ use crate::library::assets::{extract_recording_filename, insert_recording};
 use crate::meetings::calendar_meta::CalendarMeta;
 use crate::meetings::categories::{list_categories_for_meetings, list_meeting_categories};
 use crate::meetings::notes::{MeetingNotes, get_meeting_notes};
+use crate::meetings::todos::list_todo_ids;
 use crate::meetings::transcripts::write_transcript;
+use crate::meetings::versions::has_version;
 use crate::meetings::{MeetingId, collect_readable_rows};
 use crate::transcription::turns::{TurnPage, read_chapter_starts};
 use crate::{Error, Result, now_ms};
@@ -96,21 +98,20 @@ impl MeetingStatus {
 }
 
 impl MeetingDetail {
-    /// The names its calendar event says are likely to be heard.
-    pub fn list_names(&self) -> Vec<String> {
-        CalendarMeta::read(self.calendar_meta.as_deref())
-            .map(|meta| meta.list_names())
-            .unwrap_or_default()
-    }
-
-    /// Whether its summary can be written again: a ready meeting with a transcript.
-    pub fn can_resummarize(&self) -> bool {
+    /// Whether its text is settled: a ready meeting with a transcript, to summarize again or correct a name in.
+    pub fn is_text_settled(&self) -> bool {
         self.status.phase() == MeetingPhase::Ready && self.transcript.as_ref().is_some_and(|t| !t.text.is_empty())
     }
 
-    /// Whether Re-transcribe can run: a ready meeting whose recording is still kept.
+    /// Whether its recording can be transcribed again: a ready meeting whose recording is still kept.
     pub fn can_retranscribe(&self) -> bool {
         self.status.phase() == MeetingPhase::Ready && !self.recordings.is_empty() && self.audio_removed_at.is_none()
+    }
+
+    /// Whether the version its last redo replaced can be brought back: one is kept, and nothing is being written.
+    pub fn can_restore(&self) -> bool {
+        use MeetingPhase::{Recording, Summarizing, Transcribing};
+        self.has_version && !matches!(self.status.phase(), Recording | Transcribing | Summarizing)
     }
 }
 
@@ -193,6 +194,13 @@ pub struct MeetingDetail {
     pub summary: Option<SummaryRow>,
     pub recordings: Vec<RecordingRow>,
     pub notes: MeetingNotes,
+    /// The names it is told as it is transcribed and summarized.
+    pub names: Vec<String>,
+    /// Who spoke when, as the recording's own audio showed it (`StoredSegment`s without words).
+    #[serde(skip)]
+    pub spoken: Option<String>,
+    /// The version its last redo replaced is kept.
+    pub has_version: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -236,7 +244,7 @@ fn read_status(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<Meetin
 }
 
 /// A meeting's transcript row, by its key; none before it is transcribed.
-fn get_transcript(conn: &Connection, id: &MeetingId) -> Result<Option<TranscriptRow>> {
+pub(crate) fn get_transcript(conn: &Connection, id: &MeetingId) -> Result<Option<TranscriptRow>> {
     Ok(conn
         .query_row(
             "SELECT text, language, model, segments, created_at FROM transcripts WHERE meeting_id = ?1",
@@ -294,11 +302,12 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
         i64,
         Option<i64>,
         Option<String>,
+        Option<String>,
     );
     let meeting: DetailRow = conn
         .query_row(
             "SELECT id, title, input_source, status, failed_step, error, needs_setup,
-                    calendar_event_id, calendar_meta, created_at, updated_at, audio_removed_at, stop_reason
+                    calendar_event_id, calendar_meta, created_at, updated_at, audio_removed_at, stop_reason, spoken
              FROM meetings WHERE id = ?1",
             [id],
             |row| {
@@ -313,6 +322,7 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
                     row.get(10)?,
                     row.get(11)?,
                     row.get(12)?,
+                    row.get(13)?,
                 ))
             },
         )
@@ -360,6 +370,9 @@ pub fn get_meeting(conn: &Connection, id: &MeetingId) -> Result<MeetingDetail> {
         summary,
         recordings,
         notes,
+        names: get_names(conn, id)?,
+        spoken: meeting.10,
+        has_version: has_version(conn, id)?,
     })
 }
 
@@ -415,10 +428,7 @@ pub fn delete_meeting(conn: &Connection, id: &MeetingId) -> Result<Vec<String>> 
 
 /// A meeting and everything it owns, inside the caller's transaction; returns the ids of the to-dos that went with it.
 pub(crate) fn delete_meeting_rows(tx: &Connection, id: &MeetingId) -> Result<Vec<String>> {
-    let todo_ids = tx
-        .prepare("SELECT id FROM todos WHERE meeting_id = ?1")?
-        .query_map([id], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
+    let todo_ids = list_todo_ids(tx, id)?;
     // CASCADE removes the meeting's transcripts, summaries, notes, todos, reminders and assets; a trigger its search pieces.
     tx.execute("DELETE FROM meetings WHERE id = ?1", [id])?;
     forget_meeting_knowledge(tx, id)?;
@@ -478,16 +488,54 @@ pub fn set_meeting_status(conn: &Connection, id: &MeetingId, status: &MeetingSta
     Ok(())
 }
 
-/// Saves why a meeting's recording stopped by itself.
-pub fn set_stop_reason(conn: &Connection, id: &MeetingId, reason: StopReason) -> Result<()> {
+/// The names a meeting is told: those saved for it, else the guests of its calendar event.
+pub fn get_names(conn: &Connection, id: &MeetingId) -> Result<Vec<String>> {
+    let (saved, calendar): (Option<String>, Option<String>) =
+        conn.query_row("SELECT names, calendar_meta FROM meetings WHERE id = ?1", [id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+    if let Ok(Some(names)) = read_saved_names(saved) {
+        return Ok(names);
+    }
+    Ok(CalendarMeta::read(calendar.as_deref())
+        .map(|meta| meta.list_names())
+        .unwrap_or_default())
+}
+
+/// The names saved for a meeting; an error when they can't be read.
+fn read_saved_names(saved: Option<String>) -> Result<Option<Vec<String>>> {
+    saved
+        .map(|json| serde_json::from_str(&json))
+        .transpose()
+        .map_err(|_| Error::Conflict("the meeting's saved names can't be read; they were left as they are".into()))
+}
+
+/// Saves the names a meeting is told; saved ones that can't be read are left as they are.
+pub fn save_names(conn: &Connection, id: &MeetingId, names: &[String]) -> Result<()> {
+    read_saved_names(conn.query_row("SELECT names FROM meetings WHERE id = ?1", [id], |row| row.get(0))?)?;
+    set_text(conn, id, "names", &serde_json::to_string(names)?)
+}
+
+/// Saves who spoke when (`StoredSegment`s without words).
+pub fn save_spoken(conn: &Connection, id: &MeetingId, spoken: &str) -> Result<()> {
+    set_text(conn, id, "spoken", spoken)
+}
+
+/// Writes one of a meeting's own text columns.
+fn set_text(conn: &Connection, id: &MeetingId, column: &'static str, text: &str) -> Result<()> {
     let changed = conn.execute(
-        "UPDATE meetings SET stop_reason = ?2, updated_at = ?3 WHERE id = ?1",
-        rusqlite::params![id, serde_json::to_string(&reason)?, now_ms()],
+        &format!("UPDATE meetings SET {column} = ?2, updated_at = ?3 WHERE id = ?1"),
+        rusqlite::params![id, text, now_ms()],
     )?;
     if changed == 0 {
         return Err(Error::NotFound("Meeting not found".into()));
     }
     Ok(())
+}
+
+/// Saves why a meeting's recording stopped by itself.
+pub fn set_stop_reason(conn: &Connection, id: &MeetingId, reason: StopReason) -> Result<()> {
+    set_text(conn, id, "stop_reason", &serde_json::to_string(&reason)?)
 }
 
 /// The recording's length, once it is captured.

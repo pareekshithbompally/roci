@@ -132,6 +132,7 @@ public enum PersonalizationProblem: Sendable, Hashable, Error {
     case emptyTerm
     case termTooLong(String, max: Int)
     case tooManySpellings(max: Int)
+    case spellingHasComma
     case tooManyTerms(max: Int)
     case duplicateTerm(String)
     case promptNeedsNameAndText

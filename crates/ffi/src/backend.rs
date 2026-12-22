@@ -602,19 +602,50 @@ impl Backend {
         Ok(self.inner.import_meeting(input.into()).await?)
     }
 
-    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
+    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry); the last step's outcome.
     pub async fn run_meeting(&self, id: String) -> Result<StepOutcome, ApiError> {
         Ok(self.inner.run_meeting(id).await?.into())
     }
 
-    /// Runs a meeting again from `first`, with the user's own choices; its text stays until the new one is saved.
+    /// Runs a meeting again from `first`, told `names` from now on; its text stays until the new one is saved.
     pub async fn redo_meeting(
         &self,
         id: String,
         first: MeetingStep,
+        names: Vec<String>,
         choices: RunChoices,
     ) -> Result<StepOutcome, ApiError> {
-        Ok(self.inner.redo_meeting(id, first.into(), choices.into()).await?.into())
+        Ok(self
+            .inner
+            .redo_meeting(id, first.into(), names, choices.into())
+            .await?
+            .into())
+    }
+
+    /// Swaps a meeting with the version its last redo replaced; again brings this one back.
+    pub async fn restore_meeting_version(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.restore_meeting_version(id).await?)
+    }
+
+    /// How many times a meeting says `heard` where it should say `name`.
+    pub async fn count_name(&self, id: String, heard: String, name: String) -> Result<u32, ApiError> {
+        let count = self.inner.count_name(id, heard, name).await?;
+        Ok(u32::try_from(count).unwrap_or(u32::MAX))
+    }
+
+    /// Writes `heard` as `name` everywhere a meeting says it; `remember` adds it to the vocabulary, or says why it can't.
+    pub async fn correct_name(
+        &self,
+        id: String,
+        heard: String,
+        name: String,
+        remember: bool,
+    ) -> Result<Option<PersonalizationProblem>, ApiError> {
+        Ok(self
+            .inner
+            .correct_name(id, heard, name, remember)
+            .await?
+            .map(Into::into))
     }
 
     /// Stops a meeting's running step; what was saved stays, and the meeting waits for that step again.

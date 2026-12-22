@@ -7,16 +7,18 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
     public var phase: MeetingPhase
     /// The step Run goes on with (Transcribe, Summarize, Retry), as Rust decides it; nil when nothing waits.
     public var nextStep: MeetingStep?
-    /// Whether Re-transcribe can run (Rust's rule).
+    /// Whether its recording can be transcribed again (Rust's rule).
     public var canRetranscribe: Bool
-    /// Whether its summary can be written again (Rust's rule).
-    public var canResummarize: Bool
+    /// Whether its text is settled: its summary can be written again, and a name in it corrected (Rust's rule).
+    public var isTextSettled: Bool
+    /// Whether the version its last redo replaced can be brought back (Rust's rule).
+    public var canRestore: Bool
     /// The speech model that wrote its transcript.
     public var transcriptModel: ModelRef?
     public var calendarEventId: String?
     /// The calendar event's participants by name or address, when it was recorded from one.
     public var participants: [String]
-    /// The names it is transcribed with: who the event says was there.
+    /// The names it is told as it is transcribed and summarized.
     public var names: [String]
     public var createdAt: Date
     public var updatedAt: Date
@@ -39,7 +41,8 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         phase: MeetingPhase,
         nextStep: MeetingStep? = nil,
         canRetranscribe: Bool = false,
-        canResummarize: Bool = false,
+        isTextSettled: Bool = false,
+        canRestore: Bool = false,
         transcriptModel: ModelRef? = nil,
         calendarEventId: String? = nil,
         participants: [String] = [],
@@ -61,7 +64,8 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         self.phase = phase
         self.nextStep = nextStep
         self.canRetranscribe = canRetranscribe
-        self.canResummarize = canResummarize
+        self.isTextSettled = isTextSettled
+        self.canRestore = canRestore
         self.transcriptModel = transcriptModel
         self.calendarEventId = calendarEventId
         self.participants = participants

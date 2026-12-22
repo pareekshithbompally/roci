@@ -110,12 +110,16 @@ saved entry alone.
 
 `start_recording` opens capture and a live-audio channel; live transcription turns the chunks into a draft
 (`LiveTextUpdated`). A provider's refusal (`Error::is_lasting`) ends the chunks, and a model whose profile says it doesn't
-go live gets none. Where a chunk has no words, the speech detector notes who spoke (`LiveDraft::spoken`, in memory only),
+go live gets none. Where a chunk has no words, the speech detector notes who spoke (`FinishedDraft::spoken`),
 so the transcript made at Stop still has its speaker labels, with live text off too.
-A run is told who and what it may hear: `SpeechJob::with_names` (the calendar event's guests, or the names chosen in Redo)
+A run is told who and what it may hear: `SpeechJob::with_names` (`records::get_names`: `meetings.names`, else the calendar event's guests)
 goes before the vocabulary in `vocabulary::list_terms`, and each engine takes the first ones it holds (`TermsUse`); a provider's
-file writes them into its own request. `redo_meeting` runs a finished meeting again with one run's `RunChoices` (model,
-languages, names, a note on the summary); Settings stay, and a redo that doesn't finish leaves the meeting ready.
+file writes them into its own request. `redo_meeting` saves the names and runs a finished meeting again with one run's `RunChoices` (model,
+languages, a note on the summary); Settings stay, and a step that doesn't finish leaves the text it would have replaced. `meetings.redoing`
+keeps that true over a quit. The version a redo
+replaces is kept once in `meeting_versions` (`meetings::versions`), and Restore Previous Version swaps the two. Correct Name
+(`meetings::corrections`) respells one name in the title, transcript, summary and to-dos by the vocabulary's own rules; People & Projects keep theirs.
+Who spoke when is saved at Stop in `meetings.spoken`, so labels don't depend on when the recording is transcribed.
 On stop, a whole draft that passes the output check is the transcript; else `transcribe_meeting` runs the recording through the chosen speech model (on-device unless the user picked a cloud one) and saves the transcript;
 then `ai::structured::analyze_meeting` writes the summary, to-dos and categories, saved by `meetings::save_summary`.
 Each step is recorded so an interrupted meeting resumes.
@@ -159,7 +163,7 @@ Mac app before it reaches `transcription` (core decodes WAV only).
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v30; databases from v10 on are
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v31; databases from v10 on are
 upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors

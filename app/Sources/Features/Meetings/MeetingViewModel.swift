@@ -86,6 +86,8 @@ public final class MeetingViewModel {
     /// The Redo sheet's choices, kept until its run is done, so a cancelled or failed one opens as it was left.
     public private(set) var redo: RedoViewModel?
     public private(set) var isRedoOpen = false
+    /// The Correct Name sheet's; nil while it is closed.
+    public var correcting: CorrectNameViewModel?
     /// Where the Meeting tab was left.
     let place = PagePlace(holdsRows: true)
     /// Nothing read yet: the page has nothing to show.
@@ -256,6 +258,7 @@ public final class MeetingViewModel {
             // Later pages read stay while the transcript keeps its length and its chapters, which split its turns.
             let keeps = detail.turnCount == turnCount && detail.summary?.chapters == self.detail?.summary?.chapters
             self.detail = detail
+            if !isRedoOpen { redo?.names = detail.names }
             turns = keeps ? detail.turns + turns.dropFirst(detail.turns.count) : detail.turns
             turnCount = detail.turnCount
             turnsFailed = false
@@ -447,7 +450,7 @@ public final class MeetingViewModel {
     /// Runs the meeting on from Rust's next step; says why it didn't run. A redo's summary keeps the redo's choices.
     public func run() async {
         if let redo, detail?.nextStep == .summarize {
-            await sendRedo(from: .summarize, choices: redo.summaryChoices)
+            await sendRedo(redo, from: .summarize, choices: redo.summaryChoices)
         } else {
             await attempt { self.report(try await self.client.runMeeting(id: self.id)) }
         }
@@ -456,7 +459,7 @@ public final class MeetingViewModel {
     // MARK: Redo
 
     /// Whether anything can be done again: the recording transcribed, or the summary written.
-    public var canRedo: Bool { detail.map { $0.canRetranscribe || $0.canResummarize } ?? false }
+    public var canRedo: Bool { detail.map { $0.canRetranscribe || $0.isTextSettled } ?? false }
 
     /// Opens the Redo sheet, with the choices of a redo that didn't finish.
     public func openRedo() {
@@ -475,15 +478,40 @@ public final class MeetingViewModel {
     public func runRedo() async {
         guard let redo else { return }
         isRedoOpen = false
-        await sendRedo(from: redo.step, choices: redo.choices)
+        await sendRedo(redo, from: redo.step, choices: redo.choices)
     }
 
-    private func sendRedo(from step: MeetingStep, choices: RunChoices) async {
+    private func sendRedo(_ redo: RedoViewModel, from step: MeetingStep, choices: RunChoices) async {
         await attempt {
-            let outcome = try await self.client.redoMeeting(id: self.id, from: step, choices: choices)
+            let outcome = try await self.client.redoMeeting(
+                id: self.id, from: step, names: redo.names, choices: choices)
             if outcome == .done { self.redo = nil }
             self.report(outcome)
         }
+    }
+
+    /// Swaps the meeting with the version its last redo replaced; again brings this one back.
+    public func restoreVersion() async {
+        await attempt {
+            try await self.client.restoreMeetingVersion(id: self.id)
+            self.dropLaterTurns()
+        }
+    }
+
+    /// Opens Correct Name, on ⌘F's words when it is finding.
+    public func openCorrectName() {
+        correcting = CorrectNameViewModel(client: client, id: id, heard: findQuery)
+    }
+
+    /// Closes Correct Name once the name is right everywhere.
+    public func finishCorrecting() {
+        correcting = nil
+        dropLaterTurns()
+    }
+
+    /// Lets the pages read on go, to be read again: their words changed, though not how many there are.
+    private func dropLaterTurns() {
+        if let detail { turns = Array(turns.prefix(detail.turns.count)) }
     }
 
     /// Plays the recording from a transcript turn.

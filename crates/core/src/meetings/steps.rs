@@ -14,8 +14,8 @@ const MAX_STEP_ATTEMPTS: i64 = 2;
 /// Where a finished meeting is: a step run again from here that doesn't finish leaves it here, its text as it was.
 const READY: &str = "ready";
 
-/// Meetings with a step running in this app session, and whether each was `READY` before it; empty at launch.
-static RUNNING: Mutex<Vec<(MeetingId, bool)>> = parking_lot::const_mutex(Vec::new());
+/// Meetings with a step running in this app session; empty at launch.
+static RUNNING: Mutex<Vec<MeetingId>> = parking_lot::const_mutex(Vec::new());
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -73,32 +73,29 @@ pub enum StepEnd {
 /// Starts `step`; false when this meeting already runs a step (the caller leaves it alone).
 pub fn begin_step(conn: &Connection, id: &MeetingId, step: Step) -> Result<bool> {
     let mut active = RUNNING.lock();
-    if active.iter().any(|(m, _)| m == id) {
+    if active.contains(id) {
         return Ok(false);
     }
-    let status: Option<String> = conn
-        .query_row("SELECT status FROM meetings WHERE id = ?1", [id], |row| row.get(0))
-        .optional()?;
-    set_meeting_status(conn, id, &MeetingStatus::at(step.working()))?;
+    // A redo a quit cut off is still one when its step starts again.
     conn.execute(
-        "UPDATE meetings SET step_attempts = step_attempts + 1 WHERE id = ?1",
+        "UPDATE meetings SET step_attempts = step_attempts + 1,
+             redoing = (status = 'ready' OR (redoing AND status IN ('transcribing', 'summarizing')))
+         WHERE id = ?1",
         [id],
     )?;
-    active.push((id.clone(), status.as_deref() == Some(READY)));
+    set_meeting_status(conn, id, &MeetingStatus::at(step.working()))?;
+    active.push(id.clone());
     Ok(true)
 }
 
 pub fn end_step(conn: &Connection, id: &MeetingId, step: Step, end: &StepEnd) -> Result<()> {
-    let was_ready = {
-        let mut active = RUNNING.lock();
-        let place = active.iter().position(|(m, _)| m == id);
-        place.is_some_and(|at| active.remove(at).1)
-    };
+    RUNNING.lock().retain(|m| m != id);
+    let redoing = is_redoing(conn, id)?;
     // a step that ended (any way) was not cut off: only starts a quit interrupted count toward the launch limit
-    conn.execute("UPDATE meetings SET step_attempts = 0 WHERE id = ?1", [id])?;
+    conn.execute("UPDATE meetings SET step_attempts = 0, redoing = 0 WHERE id = ?1", [id])?;
     match end {
         StepEnd::Done => Ok(()),
-        StepEnd::Cancelled | StepEnd::Failed { .. } if was_ready => {
+        StepEnd::Cancelled | StepEnd::Failed { .. } if redoing => {
             set_meeting_status(conn, id, &MeetingStatus::at(READY))
         }
         StepEnd::Cancelled => set_meeting_status(conn, id, &MeetingStatus::at(step.waiting())),
@@ -108,6 +105,26 @@ pub fn end_step(conn: &Connection, id: &MeetingId, step: Step, end: &StepEnd) ->
             &MeetingStatus::failed(step.name(), error.clone()).needing_setup(*needs_setup),
         ),
     }
+}
+
+/// Whether the step the meeting is in runs a finished meeting again.
+pub(crate) fn is_redoing(conn: &Connection, id: &MeetingId) -> Result<bool> {
+    let redoing = conn
+        .query_row(
+            "SELECT redoing AND status IN ('transcribing', 'summarizing') FROM meetings WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(redoing.unwrap_or(false))
+}
+
+/// Refuses a change to a meeting's text while a step is writing it.
+pub(crate) fn refuse_while_running(id: &MeetingId) -> Result<()> {
+    if RUNNING.lock().contains(id) {
+        return Err(Error::Conflict("This meeting is already being worked on.".into()));
+    }
+    Ok(())
 }
 
 pub fn rename_meeting(conn: &Connection, id: &MeetingId, title: &str) -> Result<()> {
@@ -123,13 +140,13 @@ pub fn rename_meeting(conn: &Connection, id: &MeetingId, title: &str) -> Result<
 
 /// At launch: every meeting a quit or crash left mid-step.
 pub fn recover_interrupted_meetings(conn: &Connection) -> Result<(Vec<MeetingId>, Vec<MeetingId>)> {
-    RUNNING.lock().clear();
     let mut stmt = conn.prepare(
         "SELECT id, status, step_attempts FROM meetings WHERE status IN ('transcribing', 'summarizing') ORDER BY created_at",
     )?;
     let cut_off: Vec<(MeetingId, String, i64)> = stmt
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
+    RUNNING.lock().retain(|m| !cut_off.iter().any(|(id, _, _)| id == m));
     let (mut resumable, mut failed) = (Vec::new(), Vec::new());
     for (id, status, attempts) in cut_off {
         let Some(step) = Step::running_in(&status) else {
@@ -139,11 +156,12 @@ pub fn recover_interrupted_meetings(conn: &Connection) -> Result<(Vec<MeetingId>
             resumable.push(id);
             continue;
         }
-        set_meeting_status(
-            conn,
-            &id,
-            &MeetingStatus::failed(step.name(), "It stopped before finishing twice. Try again."),
-        )?;
+        let left_at = if is_redoing(conn, &id)? {
+            MeetingStatus::at(READY)
+        } else {
+            MeetingStatus::failed(step.name(), "It stopped before finishing twice. Try again.")
+        };
+        set_meeting_status(conn, &id, &left_at)?;
         failed.push(id);
     }
     Ok((resumable, failed))
@@ -233,6 +251,23 @@ mod tests {
             end_step(&conn, &id, step, &end).expect("end");
             assert_eq!(field(&conn, "m-redo", "status"), "ready");
         }
+    }
+
+    // A quit mid-redo forgets the meeting was finished: its good text is replaced unkept, or it ends as failed.
+    #[test]
+    fn a_redo_cut_off_by_a_quit_is_still_a_redo() {
+        let conn = open_test_db();
+        let id = MeetingId::from("m-cut-redo");
+        meeting(&conn, "m-cut-redo", "ready", None);
+        begin_step(&conn, &id, Step::Transcribe).expect("redo");
+        assert_eq!(
+            recover_interrupted_meetings(&conn).expect("launch 1").0,
+            ids(&["m-cut-redo"])
+        );
+        begin_step(&conn, &id, Step::Transcribe).expect("resume");
+        assert!(is_redoing(&conn, &id).expect("read"));
+        recover_interrupted_meetings(&conn).expect("launch 2");
+        assert_eq!(field(&conn, "m-cut-redo", "status"), "ready");
     }
 
     #[test]

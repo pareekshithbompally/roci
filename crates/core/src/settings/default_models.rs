@@ -9,6 +9,7 @@ use super::values::{SettingValues, get_setting_text, get_value};
 use crate::models::registry::defaults::make_speech_settings;
 use crate::models::registry::images::read_image_choice;
 use crate::models::registry::keys::ModelRef;
+use crate::models::registry::sources::read_summary_key;
 use crate::speech::SYSTEM_VOICES;
 use crate::transcription::catalog::read_speech_selection;
 use crate::{Error, Result};
@@ -156,6 +157,8 @@ pub struct DefaultModels {
     pub chat_model: String,
     /// The Summary model's key; empty: the chat model.
     pub analyze_model: String,
+    /// The key summaries run on: the Summary model's, else the chat model's.
+    pub summary_model: String,
     pub transcription: Option<ModelRef>,
     pub image: Option<ModelRef>,
     pub read_aloud: ReadAloud,
@@ -250,6 +253,7 @@ pub fn read_default_models(settings: &SettingValues) -> DefaultModels {
     DefaultModels {
         chat_model: text(SettingKey::ChatModel),
         analyze_model: text(SettingKey::AnalyzeModel),
+        summary_model: read_summary_key(settings).unwrap_or_default().to_string(),
         transcription: read_speech_selection(settings).map(|s| ModelRef::new(s.provider, s.model)),
         image: read_image_choice(settings).map(|(provider, model)| ModelRef::new(provider, model)),
         read_aloud: read_read_aloud(settings),

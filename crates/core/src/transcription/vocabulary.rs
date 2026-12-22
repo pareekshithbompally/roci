@@ -151,7 +151,15 @@ pub(super) fn respell_text(text: &str) -> String {
     respell_with_entries(text, &SAVED.lock())
 }
 
-/// Each spelling in `text` written as its term: whole words only, ASCII case ignored, longer spellings first.
+/// `heard` in `text` written as `name`, by the same rules, and how many times it wasn't already.
+pub fn respell_name(text: &str, heard: &str, name: &str) -> (String, usize) {
+    match heard.trim() {
+        "" => (text.to_string(), 0),
+        heard => respell_spellings(text, &[(heard, name)]),
+    }
+}
+
+/// Each spelling in `text` written as its term, longer spellings first.
 fn respell_with_entries(text: &str, entries: &[VocabularyEntry]) -> String {
     let mut spellings: Vec<(&str, &str)> = entries
         .iter()
@@ -165,11 +173,18 @@ fn respell_with_entries(text: &str, entries: &[VocabularyEntry]) -> String {
         })
         .collect();
     spellings.sort_by_key(|(spelling, _)| std::cmp::Reverse(spelling.len()));
+    respell_spellings(text, &spellings).0
+}
+
+/// Each `(spelling, term)` written as its term, whole words only and ASCII case ignored; how many changed.
+fn respell_spellings(text: &str, spellings: &[(&str, &str)]) -> (String, usize) {
+    let mut changed = 0;
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     let mut word_before = false;
     while let Some(next) = rest.chars().next() {
-        if let Some((length, term)) = (!word_before).then(|| find_spelling_at(rest, &spellings)).flatten() {
+        if let Some((length, term)) = (!word_before).then(|| find_spelling_at(rest, spellings)).flatten() {
+            changed += usize::from(&rest[..length] != term);
             out.push_str(term);
             rest = &rest[length..];
             word_before = true;
@@ -179,7 +194,7 @@ fn respell_with_entries(text: &str, entries: &[VocabularyEntry]) -> String {
         rest = &rest[next.len_utf8()..];
         word_before = is_word_character(next);
     }
-    out
+    (out, changed)
 }
 
 /// Whether `character` is inside a word: Indic vowel signs and viramas are, though not all count as letters.

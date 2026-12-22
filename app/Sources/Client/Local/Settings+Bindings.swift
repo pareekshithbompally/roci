@@ -124,6 +124,7 @@ extension DefaultModels {
         self.init()
         chatModel = value.chatModel
         analyzeModel = value.analyzeModel
+        summaryModel = value.summaryModel
         transcription = value.transcription.map(ModelRef.init)
         image = value.image.map(ModelRef.init)
         readAloud = ReadAloud(

@@ -85,58 +85,31 @@ struct RedoSheet: View {
     }
 
     private var names: some View {
-        field(MeetingCopy.names, footer: MeetingCopy.namesUse(model.scope, model: model.speechModel)) {
-            if !model.names.isEmpty {
-                FlowLayout {
-                    ForEach(model.names, id: \.self) { name in
-                        ContextChip(name, systemImage: "character.cursor.ibeam") { model.removeName(name) }
+        SettingsSection(
+            MeetingCopy.names, footer: MeetingCopy.namesUse(model.scope, model: model.speechModel)
+        ) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                if !model.names.isEmpty {
+                    FlowLayout {
+                        ForEach(model.names, id: \.self) { name in
+                            ContextChip(name, systemImage: "character.cursor.ibeam") { model.removeName(name) }
+                        }
                     }
                 }
+                NameField(
+                    prompt: MeetingCopy.addName, search: model.search, taken: model.names, addsNew: true,
+                    choose: model.addName)
             }
-            TextField(MeetingCopy.addName, text: $model.query)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { model.addName(model.query) }
-                .task(id: model.query) {
-                    try? await Task.sleep(for: Motion.searchDebounce)
-                    guard !Task.isCancelled else { return }
-                    await model.search()
-                }
-            VStack(spacing: .zero) {
-                ForEach(model.suggestions) { entity in
-                    suggestion(entity.name, systemImage: SessionSymbol.of(entity), name: entity.name)
-                }
-                if let name = model.newName {
-                    suggestion(MeetingCopy.add(name), systemImage: "plus", name: name)
-                }
-            }
+            .padding(Spacing.medium)
         }
-    }
-
-    private func suggestion(_ title: String, systemImage: String, name: String) -> some View {
-        Button {
-            model.addName(name)
-        } label: {
-            Row(title, systemImage: systemImage, size: .compact)
-        }
-        .buttonStyle(.plain)
     }
 
     private var note: some View {
-        field(MeetingCopy.changeQuestion) {
+        SettingsSection(MeetingCopy.changeQuestion) {
             TextField(MeetingCopy.changeExample, text: $model.note, axis: .vertical)
                 .lineLimit(3, reservesSpace: true)
                 .textFieldStyle(.roundedBorder)
-        }
-    }
-
-    /// A titled field with what it is for under it.
-    private func field(
-        _ title: String, footer: String? = nil, @ViewBuilder content: () -> some View
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Text(title).font(Typography.section).foregroundStyle(Palette.primaryText)
-            content()
-            if let footer { Text(footer).font(Typography.callout).foregroundStyle(Palette.secondaryText) }
+                .padding(Spacing.medium)
         }
     }
 }

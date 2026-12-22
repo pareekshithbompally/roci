@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use roci_ai::Result as AiResult;
+use roci_ai::prompts::personalization::PromptPersonalization;
 use roci_ai::prompts::transcription::{MeetingContext, Participant, SummaryChange, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
@@ -14,6 +15,7 @@ use roci_core::integrations::notifications::Notifications;
 use roci_core::library::assets;
 use roci_core::meetings::calendar_meta::CalendarMeta;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
+use roci_core::meetings::corrections::count_name;
 use roci_core::meetings::due::local_today;
 use roci_core::meetings::export::{ExportFormat, ExportPart, NoteHeadings, export_meeting, read_meeting_content};
 use roci_core::meetings::find::{MeetingMatches, find_in_meeting};
@@ -41,19 +43,17 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use crate::error::describe_failure;
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
 use crate::notices::{TODO_REMINDER_PREFIX, make_todo_reminder_id, make_todo_reminder_notice};
-use crate::personalization::make_prompt_personalization;
+use crate::personalization::{PersonalizationProblem, make_prompt_personalization};
 use crate::{ApiError, ApiResult, Backend};
 use serde::Deserialize;
 
-/// What one run of a meeting does its own way; None: as Settings and its calendar event have it.
+/// What one run of a meeting does its own way; None: as Settings have it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunChoices {
     /// The first step's model.
     pub model: Option<ModelRef>,
     /// The languages spoken in it (ISO 639-1).
     pub languages: Option<Vec<String>>,
-    /// Who and what it names, spelled right, the likeliest first.
-    pub names: Option<Vec<String>>,
     /// What to change in the summary.
     pub note: Option<String>,
 }
@@ -268,7 +268,7 @@ impl Backend {
 // ── The pipeline ──
 
 impl Backend {
-    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
+    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry); the last step's outcome.
     pub async fn run_meeting(&self, id: String) -> ApiResult<StepOutcome> {
         let id = MeetingId(id);
         let lookup = id.clone();
@@ -283,10 +283,47 @@ impl Backend {
             .await
     }
 
-    /// Runs a meeting again from `first`, with the user's own choices; its text stays until the new one is saved.
-    pub async fn redo_meeting(&self, id: String, first: Step, choices: RunChoices) -> ApiResult<StepOutcome> {
-        self.run_meeting_from(MeetingId(id), first, TranscribeFrom::Recording, &choices)
+    /// Runs a meeting again from `first`, told `names` from now on; its text stays until the new one is saved.
+    pub async fn redo_meeting(
+        &self,
+        id: String,
+        first: Step,
+        names: Vec<String>,
+        choices: RunChoices,
+    ) -> ApiResult<StepOutcome> {
+        let id = MeetingId(id);
+        meetings::save_names(self.store(), id.clone(), names).await?;
+        self.run_meeting_from(id, first, TranscribeFrom::Recording, &choices)
             .await
+    }
+
+    /// Swaps a meeting with the version its last redo replaced; again brings this one back.
+    pub async fn restore_meeting_version(&self, id: String) -> ApiResult<()> {
+        Ok(meetings::restore_version(self.store(), MeetingId(id)).await?)
+    }
+
+    /// How many times a meeting says `heard` where it should say `name`.
+    pub async fn count_name(&self, id: String, heard: String, name: String) -> ApiResult<usize> {
+        let id = MeetingId(id);
+        Ok(self
+            .store()
+            .read_blocking(move |conn| count_name(conn, &id, &heard, &name))
+            .await?)
+    }
+
+    /// Writes `heard` as `name` everywhere a meeting says it; `remember` adds it to the vocabulary, or says why it can't.
+    pub async fn correct_name(
+        &self,
+        id: String,
+        heard: String,
+        name: String,
+        remember: bool,
+    ) -> ApiResult<Option<PersonalizationProblem>> {
+        if remember && let Some(problem) = self.remember_spelling(&heard, &name).await? {
+            return Ok(Some(problem));
+        }
+        meetings::correct_name(self.store(), MeetingId(id), heard, name).await?;
+        Ok(None)
     }
 
     /// Runs each meeting's pipeline one after another, `queued` ones each in a turn of the import queue: a backlog never runs at once.
@@ -435,10 +472,10 @@ impl Backend {
         let runtimes = self.build_runtimes(&resolved).await?;
         let model = create_model(&resolved, &ModelOptions::default(), &runtimes)?;
         let note_lines = notes::list_note_lines(&notes.text);
-        let mut personalization = make_prompt_personalization(&read_personalization(&settings), None);
-        if let Some(names) = &choices.names {
-            personalization.terms = list_terms(names);
-        }
+        let personalization = PromptPersonalization {
+            terms: list_terms(&meeting.names),
+            ..make_prompt_personalization(&read_personalization(&settings), None)
+        };
         let input = AnalysisInput {
             transcript,
             categories: categories.into_iter().map(|c| c.name).collect(),

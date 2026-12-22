@@ -147,6 +147,7 @@ enum PersonalizationWords {
         case .emptyTerm: String(localized: "Enter a term.")
         case .termTooLong(let text, let max): String(localized: "“\(text)” is longer than \(max) characters.")
         case .tooManySpellings(let max): String(localized: "A term can have at most \(max) “sounds like” spellings.")
+        case .spellingHasComma: String(localized: "A spelling to remember can’t have a comma in it.")
         case .tooManyTerms(let max): String(localized: "Your vocabulary holds at most \(max) terms.")
         case .duplicateTerm(let term): String(localized: "“\(term)” is already in your vocabulary.")
         case .promptNeedsNameAndText: String(localized: "A saved prompt needs a name and a prompt.")

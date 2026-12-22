@@ -40,7 +40,7 @@ pub use apple::AppleSpeech;
 pub use engine::{Timed, TimedText, decode_wav};
 pub use live::LiveText;
 pub use vad::SpeechSpan;
-pub use vocabulary::{Hints, RecognitionBoost, VocabularyEntry, list_terms};
+pub use vocabulary::{Hints, RecognitionBoost, VocabularyEntry, list_terms, respell_name};
 
 use engine::Engine;
 use language::SpeechLanguage;

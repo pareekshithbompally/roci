@@ -22,6 +22,8 @@
 - **Meetings.** Roci records your mic and the call, with no bot on the call. You get a transcript, a summary and to-dos.
   Chapters split the transcript. Click a chapter to hear it and see its words, or copy just that part.
   Not happy with the result? Redo it with another model, the right names, or a note on what to change.
+  You can bring the old version back. Did it get a name wrong? Correct it once, and it is fixed in the title,
+  transcript, summary and to-dos.
   As a meeting plays, the words you hear stand out.
 - **Chat.** Ask about your meetings and files. Each answer links to the meetings it used.
 - **Artifacts.** Ask chat to show you something, and it builds a live page beside the chat: a diagram you can drag,

@@ -291,6 +291,7 @@ extension PersonalizationProblem {
             case .emptyTerm: .emptyTerm
             case .termTooLong(let text, let max): .termTooLong(text, max: Int(max))
             case .tooManySpellings(let max): .tooManySpellings(max: Int(max))
+            case .spellingHasComma: .spellingHasComma
             case .tooManyTerms(let max): .tooManyTerms(max: Int(max))
             case .duplicateTerm(let term): .duplicateTerm(term)
             case .promptNeedsNameAndText: .promptNeedsNameAndText
