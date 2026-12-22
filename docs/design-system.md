@@ -283,7 +283,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never from new colours.
   - **Meeting page**:
     - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the segmented tabs centred: while recording
-      **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Re-transcribe,
+      **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Redo…,
       Copy Summary, Copy Transcript, Export ▸, Show Recording in Finder, Delete…); 🔍 Find (⌘F) opening the `FindBar`
       under the toolbar; then, set apart, the side pane's toggle.
     - One frame for every tab, Summary's: `DestinationPage` (one scroll, its bar at the window's edge, both edges fading,
@@ -319,6 +319,11 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - Bottom: its `pageDock`: `MeetingDock` (the pill while recording, the player once the file is whole, else a quiet
       line), then Ask; on Notes while writing, the Format tools. Stop morphs the pill into the player and crossfades
       the body once per phase (docs/UI.md §6–7); the player gets the file only once it is whole.
+    - Redo… opens `RedoSheet` (a `FormSheet`): Transcript & Summary or Summary Only (`SegmentedChoice`; only the latter
+      once the recording is gone); the last model used, the model and the languages of this run; the names it will hear
+      (`ContextChip`s, a field that searches People & Projects or adds what is typed); what to change in the summary.
+      Settings don't change. The old text stays on the page until the new one is saved; a run that is cancelled or fails
+      leaves the meeting as it was, and the sheet opens again as it was left.
     - Side pane: Ask (the meeting's chat), or the to-do form (⋯'s New To-do, a row's Edit), filed under the meeting.
   - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its
     rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.

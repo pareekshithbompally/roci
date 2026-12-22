@@ -112,6 +112,10 @@ saved entry alone.
 (`LiveTextUpdated`). A provider's refusal (`Error::is_lasting`) ends the chunks, and a model whose profile says it doesn't
 go live gets none. Where a chunk has no words, the speech detector notes who spoke (`LiveDraft::spoken`, in memory only),
 so the transcript made at Stop still has its speaker labels, with live text off too.
+A run is told who and what it may hear: `SpeechJob::with_names` (the calendar event's guests, or the names chosen in Redo)
+goes before the vocabulary in `vocabulary::list_terms`, and each engine takes the first ones it holds (`TermsUse`); a provider's
+file writes them into its own request. `redo_meeting` runs a finished meeting again with one run's `RunChoices` (model,
+languages, names, a note on the summary); Settings stay, and a redo that doesn't finish leaves the meeting ready.
 On stop, a whole draft that passes the output check is the transcript; else `transcribe_meeting` runs the recording through the chosen speech model (on-device unless the user picked a cloud one) and saves the transcript;
 then `ai::structured::analyze_meeting` writes the summary, to-dos and categories, saved by `meetings::save_summary`.
 Each step is recorded so an interrupted meeting resumes.

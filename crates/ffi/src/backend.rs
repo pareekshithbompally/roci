@@ -607,6 +607,16 @@ impl Backend {
         Ok(self.inner.run_meeting(id).await?.into())
     }
 
+    /// Runs a meeting again from `first`, with the user's own choices; its text stays until the new one is saved.
+    pub async fn redo_meeting(
+        &self,
+        id: String,
+        first: MeetingStep,
+        choices: RunChoices,
+    ) -> Result<StepOutcome, ApiError> {
+        Ok(self.inner.redo_meeting(id, first.into(), choices.into()).await?.into())
+    }
+
     /// Stops a meeting's running step; what was saved stays, and the meeting waits for that step again.
     pub fn cancel_meeting(&self, id: String) {
         let _runtime = self.runtime.enter();

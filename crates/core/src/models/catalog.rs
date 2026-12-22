@@ -67,7 +67,8 @@ pub struct LocalModel {
 }
 
 /// How a speech model is given the custom vocabulary's terms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TermsUse {
     /// It leans toward them as strongly as Recognition Boost says, when audio is transcribed whole (not live).
     Boosted,

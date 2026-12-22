@@ -88,6 +88,7 @@ pub use logging::start_logging;
 pub use mcp::{McpHostView, McpLaunch, run_mcp_relay};
 pub use mcp_settings::{McpFailure, McpJsonOutcome, McpServerStatus, McpServerView, McpSettingsView, McpUpdate};
 pub use meetings::ImportInput;
+pub use meetings::RunChoices;
 pub use menu_bar::{MenuItem, MenuModel, MenuRow};
 pub use models::LocalModelInfo;
 pub use overview::{CalendarReach, NextUp, Overview};

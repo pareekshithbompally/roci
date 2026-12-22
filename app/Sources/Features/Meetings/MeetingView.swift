@@ -40,6 +40,13 @@ public struct MeetingView: View {
         // New To-do and a row's Edit open the form in the pane; saved or closed, the pane closes with it.
         .formPane(isOpen: Bindable(model.todos).isFormOpen)
         .modifier(TodoDeleteConfirmation(model: model.todos))
+        .sheet(
+            isPresented: Binding(get: { model.isRedoOpen }, set: { if !$0, model.isRedoOpen { model.cancelRedo() } })
+        ) {
+            if let redo = model.redo {
+                RedoSheet(model: redo, onCancel: model.cancelRedo) { Task { await model.runRedo() } }
+            }
+        }
         .measuresWidthClass($widthClass)
         .fileExporter(
             isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
@@ -99,8 +106,7 @@ public struct MeetingView: View {
                 SurfaceSection(items: [
                     SurfaceAction(Action.rename.rawValue, title: SharedCopy.renameEllipsis),
                     SurfaceAction(
-                        Action.retranscribe.rawValue, title: MeetingCopy.retranscribe,
-                        isEnabled: model.detail?.canRetranscribe == true),
+                        Action.redo.rawValue, title: MeetingCopy.redoEllipsis, isEnabled: model.canRedo),
                 ]),
                 // The Mac's Find Next and Find Previous keys step through ⌘F's matches.
                 SurfaceSection(items: [
@@ -120,7 +126,7 @@ public struct MeetingView: View {
 
     /// The page's actions, by their ids in the surface.
     private enum Action: String {
-        case more, rename, retranscribe, findNext, findPrevious, copySummary, copyTranscript, export, showRecording
+        case more, rename, redo, findNext, findPrevious, copySummary, copyTranscript, export, showRecording
         case delete, newTodo
     }
 
@@ -151,7 +157,7 @@ public struct MeetingView: View {
     private func perform(_ action: Action) {
         switch action {
         case .rename: if let detail = model.detail { onRename(.meeting(detail.row)) }
-        case .retranscribe: Task { await model.run() }
+        case .redo: model.openRedo()
         case .findNext: model.stepMatch()
         case .findPrevious: model.stepMatch(-1)
         case .copySummary: copy(.summary)
@@ -186,7 +192,8 @@ public struct MeetingView: View {
             stoppedBySilence
             ? nil
             : model.detail.flatMap { detail in
-                MeetingCopy.notice(detail.phase, progress: model.progress).map { (detail.phase, $0.0, $0.1) }
+                MeetingCopy.notice(detail.phase, progress: model.progress, hasTranscript: detail.turnCount > 0)
+                    .map { (detail.phase, $0.0, $0.1) }
             }
         // A group, so the notices' own crossfade covers the block appearing too, and no block adds no gap.
         Group {

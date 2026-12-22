@@ -475,6 +475,10 @@ pub struct SpeechModelOption {
     /// Its provider's logo tile; None: the neutral server glyph.
     pub logo: Option<String>,
     pub capabilities: super::ShownCapabilities,
+    /// How it takes names and terms.
+    pub terms: super::TermsUse,
+    /// The audio leaves this Mac for its provider.
+    pub sends_audio: bool,
 }
 
 impl From<catalog::SpeechModelOption> for SpeechModelOption {
@@ -490,6 +494,8 @@ impl From<catalog::SpeechModelOption> for SpeechModelOption {
             maker: option.maker,
             logo: option.logo,
             capabilities: option.capabilities.into(),
+            terms: option.terms.into(),
+            sends_audio: option.sends_audio,
         }
     }
 }

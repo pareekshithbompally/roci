@@ -13,7 +13,9 @@ extension SpeechModelOption {
             step: value.step.map(SetupStep.init),
             maker: value.maker,
             logo: value.logo,
-            capabilities: ShownCapabilities(value.capabilities)
+            capabilities: ShownCapabilities(value.capabilities),
+            terms: TermsUse(value.terms),
+            sendsAudio: value.sendsAudio
         )
     }
 }

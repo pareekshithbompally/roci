@@ -54,6 +54,9 @@ public struct MockState: Sendable {
     public var menuBar = MenuBarModel()
     public var modelChoices: [ModelJob: ModelChoices] = [:]
     public var speechModels: [SpeechModelOption] = []
+    /// The redos asked for, and how the next one ends.
+    public var redone: [(step: MeetingStep, choices: RunChoices)] = []
+    public var redoOutcome = StepOutcome.done
     public var mcpConfig = #"{"mcpServers":{}}"#
     public var mcp = McpSettings()
     /// What an MCP change and a JSON sheet's save answer (canned).

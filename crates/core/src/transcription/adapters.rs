@@ -20,7 +20,7 @@ use super::language::{
 use super::pipeline::PartRule;
 use super::types::{SpeechSelection, TranscriptResult};
 use super::vad::SpeechSpan;
-use super::vocabulary::{Hints, list_cloud_terms, list_terms, respell_result};
+use super::vocabulary::{Hints, cut_cloud_terms, list_terms, respell_result};
 use crate::integrations::hex::transcribe_with_hex;
 use crate::models::catalog::{Kind, TermsUse, find_model, find_model_of_kind};
 use crate::models::registry::keys::ModelRef;
@@ -124,6 +124,8 @@ pub struct SpeechJob {
     pub(super) language: SpeechLanguage,
     /// Every language the user speaks, though the model may be told fewer.
     spoken: Vec<String>,
+    /// Who and what this run is likely to hear, beside the vocabulary.
+    names: Vec<String>,
 }
 
 /// The engine and model for `selection`, told the languages `spoken`: `SetupRequired` when no model is chosen, or it needs a language.
@@ -163,10 +165,24 @@ pub async fn prepare_speech_job(
         model,
         language,
         spoken: spoken.to_vec(),
+        names: Vec::new(),
     })
 }
 
 impl SpeechJob {
+    /// The same job, told the `names` its audio is likely to hold.
+    pub fn with_names(self, names: Vec<String>) -> Self {
+        Self { names, ..self }
+    }
+
+    /// The terms a part is sent with: none when they are withheld.
+    fn list_hinted_terms(&self, hints: Hints) -> Vec<String> {
+        match hints {
+            Hints::Given => list_terms(&self.names),
+            Hints::Withheld => Vec::new(),
+        }
+    }
+
     pub fn model(&self) -> &str {
         &self.model
     }
@@ -229,10 +245,7 @@ impl SpeechJob {
         let request = PartRequest {
             wav,
             languages: self.language.list_expected(),
-            terms: match hints {
-                Hints::Given => list_cloud_terms(),
-                Hints::Withheld => Vec::new(),
-            },
+            terms: cut_cloud_terms(self.list_hinted_terms(hints)),
         };
         cloud.transcribe(&self.cloud_model(), request).await
     }
@@ -267,7 +280,7 @@ impl SpeechRunner for SpeechJob {
 
     fn list_prompted_terms(&self) -> Vec<String> {
         match self.read_terms_use() {
-            TermsUse::Prompted => list_terms(),
+            TermsUse::Prompted => list_terms(&self.names),
             TermsUse::Boosted | TermsUse::Corrected => Vec::new(),
         }
     }
@@ -282,7 +295,13 @@ impl SpeechRunner for SpeechJob {
             SpeechAdapter::OnDevice => self
                 .engines
                 .transcription
-                .transcribe_audio(&self.paths, &ModelId(self.model.clone()), &self.language, &wav, hints)
+                .transcribe_audio(
+                    &self.paths,
+                    &ModelId(self.model.clone()),
+                    &self.language,
+                    &wav,
+                    self.list_hinted_terms(hints),
+                )
                 .await
                 .map(TranscriptResult::from_timed)
                 .map_err(|error| describe_on_device_error(error, &self.model)),

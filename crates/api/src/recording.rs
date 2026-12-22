@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::meetings::MeetingId;
-use roci_core::meetings::calendar_meta::make_calendar_meta;
+use roci_core::meetings::calendar_meta::{CalendarMeta, make_calendar_meta};
 use roci_core::meetings::steps::Step;
 use roci_core::recording::permissions::{
     PermissionKind, PermissionRow, PermissionState, find_missing_permission, get_permission_state, request_permission,
@@ -17,6 +17,7 @@ use roci_core::transcription::meeting::TranscribeFrom;
 use roci_core::transcription::meeting_live::{ChunkTranscriber, JobTranscriber, LiveDraft};
 use serde::Deserialize;
 
+use crate::meetings::RunChoices;
 use crate::{ApiResult, Backend};
 
 #[cfg(test)]
@@ -72,11 +73,13 @@ impl Backend {
             return Ok(RecordingStart::MissingPermission { kind, state });
         }
         let live = &self.inner.meeting_live;
+        let calendar = input.calendar_event.as_ref().map(make_calendar_meta);
         let job = self
-            .prepare_speech_job()
+            .prepare_speech_job(&RunChoices::default())
             .await
             .inspect_err(|error| tracing::info!("recording without an in-call transcript: {error}"))
-            .ok();
+            .ok()
+            .map(|job| job.with_names(calendar.as_ref().map(CalendarMeta::list_names).unwrap_or_default()));
         let goes_live = plan.transcribe.is_live() && job.as_ref().is_some_and(SpeechJob::goes_live);
         let transcriber: Option<Arc<dyn ChunkTranscriber>> = job.clone().map(|job| {
             Arc::new(JobTranscriber {
@@ -103,10 +106,7 @@ impl Backend {
             source: plan.source,
             title: input.title,
             calendar_event_id: input.calendar_event.as_ref().map(|event| event.event_id.clone()),
-            calendar_meta: input
-                .calendar_event
-                .as_ref()
-                .map(|event| make_calendar_meta(event).to_json()),
+            calendar_meta: calendar.as_ref().map(CalendarMeta::to_json),
             live_streaming: streaming,
         };
         let started = recording::start_recording(self.store(), options, sender).await;
@@ -147,7 +147,10 @@ impl Backend {
                 TranscribeFrom::Recording
             };
             tokio::spawn(async move {
-                if let Err(error) = backend.run_meeting_from(meeting.clone(), Step::Transcribe, from).await {
+                if let Err(error) = backend
+                    .run_meeting_from(meeting.clone(), Step::Transcribe, from, &RunChoices::default())
+                    .await
+                {
                     tracing::error!(%meeting, "after recording: {error}");
                 }
             });
@@ -161,7 +164,7 @@ impl Backend {
             return;
         };
         if let Err(error) = self
-            .run_transcribe_step(&id, TranscribeFrom::KeepForLater, &cancel)
+            .run_transcribe_step(&id, TranscribeFrom::KeepForLater, &RunChoices::default(), &cancel)
             .await
         {
             tracing::error!(%id, "save for later: {error}");

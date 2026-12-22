@@ -16,6 +16,10 @@ public struct SpeechModelOption: Sendable, Hashable {
     public var logo: String?
     /// What it takes and gives, as Rust lists it.
     public var capabilities: ShownCapabilities
+    /// How it takes names and terms.
+    public var terms: TermsUse
+    /// The audio leaves this Mac for its provider.
+    public var sendsAudio: Bool
 
     public init(
         provider: String,
@@ -27,7 +31,9 @@ public struct SpeechModelOption: Sendable, Hashable {
         step: SetupStep? = nil,
         maker: String? = nil,
         logo: String? = nil,
-        capabilities: ShownCapabilities = .init()
+        capabilities: ShownCapabilities = .init(),
+        terms: TermsUse = .corrected,
+        sendsAudio: Bool = false
     ) {
         self.provider = provider
         self.providerTitle = providerTitle
@@ -39,5 +45,7 @@ public struct SpeechModelOption: Sendable, Hashable {
         self.maker = maker
         self.logo = logo
         self.capabilities = capabilities
+        self.terms = terms
+        self.sendsAudio = sendsAudio
     }
 }

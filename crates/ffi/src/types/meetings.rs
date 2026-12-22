@@ -2,10 +2,11 @@
 
 use roci_core::meetings::due as core_due;
 use roci_core::meetings::{categories, export, find, notes, records, reminders, steps, todos, transcripts};
+use roci_core::models::registry::keys::parse_model_key;
 use roci_core::transcription::meeting::{self as core_meeting, find_waiting_step};
 use roci_core::transcription::turns;
 
-use super::{TextRange, TodoDue, convert_all};
+use super::{ModelRef, TextRange, TodoDue, convert_all};
 
 /// A meeting with its phase, transcript turns, summary, recordings and notes (its to-dos: `list_meeting_todos`).
 #[derive(Debug, Clone, uniffi::Record)]
@@ -18,9 +19,15 @@ pub struct MeetingDetail {
     pub next_step: Option<MeetingStep>,
     /// Whether Re-transcribe can run.
     pub can_retranscribe: bool,
+    /// Whether its summary can be written again.
+    pub can_resummarize: bool,
+    /// The speech model that wrote its transcript.
+    pub transcript_model: Option<ModelRef>,
     pub calendar_event_id: Option<String>,
     /// The calendar event's participants by name or address, when it was recorded from one.
     pub participants: Vec<String>,
+    /// The names it is transcribed with: who the event says was there.
+    pub names: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
     pub categories: Vec<String>,
@@ -46,6 +53,13 @@ impl From<records::MeetingDetail> for MeetingDetail {
             phase: meeting.status.phase().into(),
             next_step: find_waiting_step(&meeting.status).map(Into::into),
             can_retranscribe: meeting.can_retranscribe(),
+            can_resummarize: meeting.can_resummarize(),
+            transcript_model: meeting
+                .transcript
+                .as_ref()
+                .and_then(|transcript| parse_model_key(transcript.model.as_deref()?))
+                .map(Into::into),
+            names: meeting.list_names(),
             participants: roci_core::meetings::calendar_meta::CalendarMeta::read(meeting.calendar_meta.as_deref())
                 .map(|meta| meta.list_participant_labels())
                 .unwrap_or_default(),
@@ -217,6 +231,39 @@ impl From<steps::Step> for MeetingStep {
         match step {
             steps::Step::Transcribe => Self::Transcribe,
             steps::Step::Summarize => Self::Summarize,
+        }
+    }
+}
+
+impl From<MeetingStep> for steps::Step {
+    fn from(step: MeetingStep) -> Self {
+        match step {
+            MeetingStep::Transcribe => Self::Transcribe,
+            MeetingStep::Summarize => Self::Summarize,
+        }
+    }
+}
+
+/// What one run of a meeting does its own way; None: as Settings and its calendar event have it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RunChoices {
+    /// The first step's model.
+    pub model: Option<ModelRef>,
+    /// The languages spoken in it (ISO 639-1).
+    pub languages: Option<Vec<String>>,
+    /// Who and what it names, spelled right, the likeliest first.
+    pub names: Option<Vec<String>>,
+    /// What to change in the summary.
+    pub note: Option<String>,
+}
+
+impl From<RunChoices> for roci_api::RunChoices {
+    fn from(choices: RunChoices) -> Self {
+        Self {
+            model: choices.model.map(Into::into),
+            languages: choices.languages,
+            names: choices.names,
+            note: choices.note,
         }
     }
 }

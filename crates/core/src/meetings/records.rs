@@ -96,6 +96,18 @@ impl MeetingStatus {
 }
 
 impl MeetingDetail {
+    /// The names its calendar event says are likely to be heard.
+    pub fn list_names(&self) -> Vec<String> {
+        CalendarMeta::read(self.calendar_meta.as_deref())
+            .map(|meta| meta.list_names())
+            .unwrap_or_default()
+    }
+
+    /// Whether its summary can be written again: a ready meeting with a transcript.
+    pub fn can_resummarize(&self) -> bool {
+        self.status.phase() == MeetingPhase::Ready && self.transcript.as_ref().is_some_and(|t| !t.text.is_empty())
+    }
+
     /// Whether Re-transcribe can run: a ready meeting whose recording is still kept.
     pub fn can_retranscribe(&self) -> bool {
         self.status.phase() == MeetingPhase::Ready && !self.recordings.is_empty() && self.audio_removed_at.is_none()

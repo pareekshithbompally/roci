@@ -16,7 +16,9 @@ use super::{StructuredCall, UsageLog, generate_structured};
 use crate::prompts::PromptPersonalization;
 use crate::prompts::temporal::format_temporal_context;
 use crate::prompts::transcription::make_transcript_input;
-use crate::prompts::transcription::{MeetingContext, TranscriptionPromptOptions, UserNote, make_transcription_prompt};
+use crate::prompts::transcription::{
+    MeetingContext, SummaryChange, TranscriptionPromptOptions, UserNote, make_transcription_prompt,
+};
 use crate::providers::apple_on_device::{AppleOnDeviceModel, read_status};
 use crate::providers::{ProviderModel, ProviderType, get_provider_type};
 use crate::{Error, Result};
@@ -206,6 +208,8 @@ pub struct TranscriptionRequestOptions<'a> {
     pub meeting_context: Option<&'a MeetingContext>,
     /// The user's notes from the meeting.
     pub user_notes: &'a [UserNote],
+    /// What the user asks of a summary written again.
+    pub change: Option<&'a SummaryChange>,
     /// What the user set in Personalization.
     pub personalization: Option<&'a PromptPersonalization>,
     /// From `format_temporal_context`.
@@ -220,6 +224,7 @@ pub fn make_transcription_request(options: &TranscriptionRequestOptions<'_>) -> 
         categories: options.categories,
         meeting_context: options.meeting_context,
         user_notes: options.user_notes,
+        change: options.change,
         personalization: options.personalization,
         temporal_context: options.temporal_context,
         schema: &make_json_schema(&schema),
@@ -289,6 +294,8 @@ pub struct AnalysisInput {
     pub meeting_context: Option<MeetingContext>,
     /// The user's notes from the meeting.
     pub user_notes: Vec<UserNote>,
+    /// What the user asks of a summary written again.
+    pub change: Option<SummaryChange>,
     pub personalization: PromptPersonalization,
     /// The model's context window (`find_context_tokens`); None leaves the transcript whole.
     pub context_tokens: Option<u64>,
@@ -307,6 +314,7 @@ pub async fn analyze_meeting(
         categories: &input.categories,
         meeting_context: input.meeting_context.as_ref(),
         user_notes: &input.user_notes,
+        change: input.change.as_ref(),
         personalization: Some(&input.personalization),
         temporal_context: &temporal_context,
         time_zone: &time_zone,

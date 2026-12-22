@@ -39,12 +39,21 @@ pub struct UserNote {
     pub created_at: i64,
 }
 
+/// What the user asks of a summary written again.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SummaryChange {
+    pub note: String,
+    /// The summary the note is about, when the transcript stays the same.
+    pub previous: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TranscriptionPromptOptions<'a> {
     pub categories: &'a [String],
     pub meeting_context: Option<&'a MeetingContext>,
     /// The user's own notes from the meeting, oldest first.
     pub user_notes: &'a [UserNote],
+    pub change: Option<&'a SummaryChange>,
     /// What the user set in Personalization.
     pub personalization: Option<&'a PromptPersonalization>,
     pub temporal_context: &'a str,
@@ -197,6 +206,20 @@ pub fn make_transcript_input(transcript: &str) -> String {
     format!("Transcript:\n{transcript}")
 }
 
+/// The user's note on what to change, over the rules' style but never over the transcript's facts.
+fn make_change_section(change: &SummaryChange) -> String {
+    let ask = format!(
+        "## What the user wants changed\n\n{}\n\nFollow this over the rules above, but still use only what the transcript says.",
+        change.note
+    );
+    match &change.previous {
+        Some(previous) => format!(
+            "{ask} It is about this earlier summary, which may hold mistakes: check it against the transcript.\n\n{previous}"
+        ),
+        None => ask,
+    }
+}
+
 pub fn make_transcription_prompt(options: &TranscriptionPromptOptions<'_>) -> String {
     let none = NO_PERSONALIZATION;
     let personalization = options.personalization.unwrap_or(&none);
@@ -215,6 +238,7 @@ pub fn make_transcription_prompt(options: &TranscriptionPromptOptions<'_>) -> St
             make_category_line(options.categories),
             make_meeting_details(options.meeting_context, options.time_zone),
             make_user_notes_section(options.user_notes, options.time_zone),
+            options.change.map(make_change_section),
             Some(options.temporal_context.to_string()),
         ],
         "\n\n",
@@ -224,6 +248,19 @@ pub fn make_transcription_prompt(options: &TranscriptionPromptOptions<'_>) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The earlier summary reaches the model as fact, or is sent when there is none.
+    #[test]
+    fn a_change_carries_the_note_and_the_summary_it_is_about() {
+        let mut change = SummaryChange {
+            note: "Shorter.".into(),
+            previous: None,
+        };
+        assert!(!make_change_section(&change).contains("earlier summary"));
+        change.previous = Some("We met.".into());
+        let section = make_change_section(&change);
+        assert!(section.contains("Shorter.") && section.ends_with("We met."));
+    }
 
     #[test]
     fn local_times_read_as_en_us_writes_them() {

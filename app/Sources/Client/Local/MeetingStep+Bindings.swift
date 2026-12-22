@@ -8,4 +8,11 @@ extension MeetingStep {
         case .summarize: self = .summarize
         }
     }
+
+    var bindings: Bindings.MeetingStep {
+        switch self {
+        case .transcribe: .transcribe
+        case .summarize: .summarize
+        }
+    }
 }

@@ -696,7 +696,7 @@ pub(crate) fn follow_vocabulary(store: &Store) {
 
 #[cfg(test)]
 mod tests {
-    use roci_core::transcription::vocabulary::VocabularySlot;
+    use roci_core::transcription::vocabulary::{VocabularySlot, list_terms};
 
     use super::*;
     use crate::testing::{eventually, start_test_backend};
@@ -872,7 +872,7 @@ mod tests {
             let change = PersonalizationChange::SetRecognitionBoost(boost);
             assert_eq!(backend.update_personalization(change).await.unwrap(), None);
             held = eventually(|| {
-                let run = VocabularySlot::Bias.add_vocabulary(Default::default());
+                let run = VocabularySlot::Bias.add_vocabulary(Default::default(), &list_terms(&[]));
                 run.vocabulary == ["Ottobit"] && run.vocabulary_boost == Some(strength)
             })
             .await;

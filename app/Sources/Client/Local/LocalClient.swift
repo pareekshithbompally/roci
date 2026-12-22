@@ -262,6 +262,14 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { StepOutcome(try await backend.runMeeting(id: id)) }
     }
 
+    @concurrent public func redoMeeting(
+        id: String, from first: MeetingStep, choices: RunChoices
+    ) async throws -> StepOutcome {
+        try await ClientError.mapping {
+            StepOutcome(try await backend.redoMeeting(id: id, first: first.bindings, choices: choices.bindings))
+        }
+    }
+
     public func cancelMeeting(id: String) { detached { $0.cancelMeeting(id: id) } }
 
     // MARK: Recording

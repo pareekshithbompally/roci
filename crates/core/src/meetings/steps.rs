@@ -1,7 +1,7 @@
 //! A meeting's pipeline steps, owned here: a step starts only when that meeting runs none, every start is counted.
 
 use parking_lot::Mutex;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 
 use crate::meetings::MeetingId;
@@ -11,8 +11,11 @@ use crate::{Error, Result, now_ms};
 /// Automatic restarts of one step at launch; after this many the meeting waits for Retry.
 const MAX_STEP_ATTEMPTS: i64 = 2;
 
-/// Meetings with a step running in this app session; empty at launch, so a step a quit cut off is never "running".
-static RUNNING: Mutex<Vec<MeetingId>> = parking_lot::const_mutex(Vec::new());
+/// Where a finished meeting is: a step run again from here that doesn't finish leaves it here, its text as it was.
+const READY: &str = "ready";
+
+/// Meetings with a step running in this app session, and whether each was `READY` before it; empty at launch.
+static RUNNING: Mutex<Vec<(MeetingId, bool)>> = parking_lot::const_mutex(Vec::new());
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -70,24 +73,34 @@ pub enum StepEnd {
 /// Starts `step`; false when this meeting already runs a step (the caller leaves it alone).
 pub fn begin_step(conn: &Connection, id: &MeetingId, step: Step) -> Result<bool> {
     let mut active = RUNNING.lock();
-    if active.iter().any(|m| m == id) {
+    if active.iter().any(|(m, _)| m == id) {
         return Ok(false);
     }
+    let status: Option<String> = conn
+        .query_row("SELECT status FROM meetings WHERE id = ?1", [id], |row| row.get(0))
+        .optional()?;
     set_meeting_status(conn, id, &MeetingStatus::at(step.working()))?;
     conn.execute(
         "UPDATE meetings SET step_attempts = step_attempts + 1 WHERE id = ?1",
         [id],
     )?;
-    active.push(id.clone());
+    active.push((id.clone(), status.as_deref() == Some(READY)));
     Ok(true)
 }
 
 pub fn end_step(conn: &Connection, id: &MeetingId, step: Step, end: &StepEnd) -> Result<()> {
-    RUNNING.lock().retain(|m| m != id);
+    let was_ready = {
+        let mut active = RUNNING.lock();
+        let place = active.iter().position(|(m, _)| m == id);
+        place.is_some_and(|at| active.remove(at).1)
+    };
     // a step that ended (any way) was not cut off: only starts a quit interrupted count toward the launch limit
     conn.execute("UPDATE meetings SET step_attempts = 0 WHERE id = ?1", [id])?;
     match end {
         StepEnd::Done => Ok(()),
+        StepEnd::Cancelled | StepEnd::Failed { .. } if was_ready => {
+            set_meeting_status(conn, id, &MeetingStatus::at(READY))
+        }
         StepEnd::Cancelled => set_meeting_status(conn, id, &MeetingStatus::at(step.waiting())),
         StepEnd::Failed { error, needs_setup } => set_meeting_status(
             conn,
@@ -143,7 +156,6 @@ mod tests {
     use crate::meetings::open_test_db;
     use crate::meetings::records::{MeetingCreateInput, create_meeting};
     use crate::meetings::transcripts::tests::save_test_summary;
-    use rusqlite::OptionalExtension;
 
     fn meeting(conn: &Connection, id: &str, status: &str, calendar: Option<&str>) {
         create_meeting(
@@ -204,6 +216,23 @@ mod tests {
         .expect("fail");
         assert_eq!(field(&conn, "m-one-step", "status"), "failed");
         assert_eq!(field(&conn, "m-one-step", "failed_step"), "transcribe");
+    }
+
+    // A redo that is cancelled or fails calls a meeting that still has its text "not transcribed".
+    #[test]
+    fn a_redo_that_doesnt_finish_leaves_the_meeting_ready() {
+        let conn = open_test_db();
+        let id = MeetingId::from("m-redo");
+        meeting(&conn, "m-redo", "ready", None);
+        let failed = StepEnd::Failed {
+            error: "offline".into(),
+            needs_setup: false,
+        };
+        for (step, end) in [(Step::Transcribe, StepEnd::Cancelled), (Step::Summarize, failed)] {
+            assert!(begin_step(&conn, &id, step).expect("begin"));
+            end_step(&conn, &id, step, &end).expect("end");
+            assert_eq!(field(&conn, "m-redo", "status"), "ready");
+        }
     }
 
     #[test]

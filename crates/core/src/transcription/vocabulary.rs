@@ -6,6 +6,7 @@ use parking_lot::Mutex;
 use transcribe_cpp::{Feature, Model, RunOptions};
 
 use super::types::TranscriptResult;
+use crate::collapse_spaces;
 
 /// Most terms one run is biased toward, first in list order.
 const MAX_BIASED_TERMS: usize = 64;
@@ -60,19 +61,23 @@ pub enum Hints {
     Withheld,
 }
 
-/// Every term, in list order.
-pub(super) fn list_terms() -> Vec<String> {
-    copy_terms(&SAVED.lock())
+/// What a run may hear: the `names` of its own meeting, then the vocabulary, in list order; each once.
+/// The first ones matter most: every engine takes as many as it holds.
+pub fn list_terms(names: &[String]) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    for term in names.iter().chain(SAVED.lock().iter().map(|entry| &entry.term)) {
+        let term = collapse_spaces(term);
+        if !term.is_empty() && !terms.iter().any(|t| t.to_lowercase() == term.to_lowercase()) {
+            terms.push(term);
+        }
+    }
+    terms
 }
 
-/// The first terms, in list order, that a provider's model is given.
-pub(super) fn list_cloud_terms() -> Vec<String> {
-    let entries = SAVED.lock();
-    copy_terms(&entries[..count_prompt_terms(&entries, CLOUD_PROMPT_CHARS)])
-}
-
-fn copy_terms(entries: &[VocabularyEntry]) -> Vec<String> {
-    entries.iter().map(|entry| entry.term.clone()).collect()
+/// The first of `terms` that a provider's model is given.
+pub(super) fn cut_cloud_terms(mut terms: Vec<String>) -> Vec<String> {
+    terms.truncate(count_prompt_terms(&terms, CLOUD_PROMPT_CHARS));
+    terms
 }
 
 /// How a loaded model takes the vocabulary.
@@ -97,10 +102,10 @@ impl VocabularySlot {
         find_prompt_chars(&architecture).map_or(Self::None, Self::Prompt)
     }
 
-    /// `options` with the saved vocabulary added (a bias only while the boost is on).
-    pub fn add_vocabulary(self, options: RunOptions) -> RunOptions {
+    /// `options` with `terms` added the way the model takes them (a bias only while the boost is on).
+    pub fn add_vocabulary(self, options: RunOptions, terms: &[String]) -> RunOptions {
         match self {
-            Self::Bias if read_boost() != RecognitionBoost::Off => match read_transcription_bias() {
+            Self::Bias if read_boost() != RecognitionBoost::Off => match build_bias(terms, read_boost()) {
                 Some((terms, strength)) => RunOptions {
                     vocabulary: terms,
                     vocabulary_boost: Some(strength),
@@ -109,7 +114,7 @@ impl VocabularySlot {
                 None => options,
             },
             Self::Prompt(max_chars) => RunOptions {
-                prompt: build_prompt(&SAVED.lock(), max_chars),
+                prompt: build_prompt(terms, max_chars),
                 ..options
             },
             _ => options,
@@ -123,13 +128,9 @@ fn read_boost() -> RecognitionBoost {
 }
 
 /// The terms a Parakeet run biases toward and how strongly; None while the list is empty.
-fn read_transcription_bias() -> Option<(Vec<String>, f32)> {
-    build_bias(&SAVED.lock(), read_boost())
-}
-
-fn build_bias(entries: &[VocabularyEntry], boost: RecognitionBoost) -> Option<(Vec<String>, f32)> {
-    let entries = &entries[..entries.len().min(MAX_BIASED_TERMS)];
-    (!entries.is_empty()).then(|| (entries.iter().map(|entry| entry.term.clone()).collect(), to_nats(boost)))
+fn build_bias(terms: &[String], boost: RecognitionBoost) -> Option<(Vec<String>, f32)> {
+    let terms = &terms[..terms.len().min(MAX_BIASED_TERMS)];
+    (!terms.is_empty()).then(|| (terms.to_vec(), to_nats(boost)))
 }
 
 /// `result` with its "sounds like" spellings written as their terms: its text, segments and words.
@@ -209,28 +210,22 @@ fn find_prompt_chars(architecture: &str) -> Option<usize> {
 }
 
 /// The first terms in list order that fit `max_chars`, comma-separated.
-fn build_prompt(entries: &[VocabularyEntry], max_chars: usize) -> Option<String> {
-    let terms = &entries[..count_prompt_terms(entries, max_chars)];
-    (!terms.is_empty()).then(|| {
-        terms
-            .iter()
-            .map(|entry| entry.term.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    })
+fn build_prompt(terms: &[String], max_chars: usize) -> Option<String> {
+    let terms = &terms[..count_prompt_terms(terms, max_chars)];
+    (!terms.is_empty()).then(|| terms.join(", "))
 }
 
 /// How many of the first terms fit `max_chars` joined by ", ".
-fn count_prompt_terms(entries: &[VocabularyEntry], max_chars: usize) -> usize {
+fn count_prompt_terms(terms: &[String], max_chars: usize) -> usize {
     let mut chars = 0;
-    for (index, entry) in entries.iter().enumerate() {
+    for (index, term) in terms.iter().enumerate() {
         let separator = if index == 0 { 0 } else { 2 };
-        chars += separator + entry.term.chars().count();
+        chars += separator + term.chars().count();
         if chars > max_chars {
             return index;
         }
     }
-    entries.len()
+    terms.len()
 }
 
 #[cfg(test)]
@@ -242,6 +237,21 @@ mod tests {
             term: term.into(),
             sounds_like: sounds_like.iter().map(|s| (*s).into()).collect(),
         }
+    }
+
+    fn strings(terms: &[&str]) -> Vec<String> {
+        terms.iter().map(|term| (*term).into()).collect()
+    }
+
+    // A meeting's names fall behind a long vocabulary and are cut, or a name in both is sent twice.
+    #[test]
+    fn a_meetings_names_come_first_and_once() {
+        let names = strings(&["Priya  Shah", "priya shah", " ", "Neeva"]);
+        assert_eq!(list_terms(&names)[..2], ["Priya Shah", "Neeva"]);
+        let long = (0..200).map(|n| format!("name {n}")).collect();
+        let sent = cut_cloud_terms(long);
+        assert_eq!(sent[0], "name 0");
+        assert!(sent.join(", ").len() <= CLOUD_PROMPT_CHARS);
     }
 
     #[test]
@@ -258,8 +268,8 @@ mod tests {
     #[test]
     fn bias_keeps_the_first_terms_at_the_boosts_strength() {
         assert!(build_bias(&[], RecognitionBoost::Normal).is_none());
-        let mut list = vec![entry("Cappuccino", &["capuchin"]), entry("Rune", &[])];
-        list.extend((0..70).map(|index| entry(&format!("term {index}"), &[])));
+        let mut list = strings(&["Cappuccino", "Rune"]);
+        list.extend((0..70).map(|index| format!("term {index}")));
         let (terms, strength) = build_bias(&list, RecognitionBoost::Strong).unwrap();
         assert_eq!(terms.len(), MAX_BIASED_TERMS);
         assert_eq!(terms[..2], ["Cappuccino", "Rune"]);
@@ -304,16 +314,12 @@ mod tests {
 
     #[test]
     fn the_prompt_keeps_the_first_terms_that_fit() {
-        let list = vec![
-            entry("Kaffar", &["Caffer"]),
-            entry("Rodolfo", &[]),
-            entry("Bragelonne", &[]),
-        ];
+        let list = strings(&["Kaffar", "Rodolfo", "Bragelonne"]);
         assert_eq!(build_prompt(&list, 100).as_deref(), Some("Kaffar, Rodolfo, Bragelonne"));
         assert_eq!(build_prompt(&list, 20).as_deref(), Some("Kaffar, Rodolfo"));
         assert_eq!(build_prompt(&list, 3), None);
         assert_eq!(build_prompt(&[], 100), None);
-        let many: Vec<_> = (0..100).map(|n| entry(&format!("T{n}"), &[])).collect();
+        let many: Vec<_> = (0..100).map(|n| format!("T{n}")).collect();
         assert_eq!(build_prompt(&many, 10_000).unwrap().split(", ").count(), 100);
         assert!(build_prompt(&many, 1_000).unwrap().chars().count() <= 1_000);
     }

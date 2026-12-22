@@ -79,4 +79,52 @@ import Testing
         #expect(model.recording == nil)
         #expect(model.detail?.phase == .captured)
     }
+
+    // T5: a redo sends what the sheet shows; one that fails keeps the choices, and one that is done lets them go.
+    @Test func aRedoSendsItsChoicesAndKeepsThemUntilDone() async throws {
+        let client = MockClient.demo()
+        client.update { $0.redoOutcome = .failed("Offline") }
+        let model = MeetingViewModel(client: client, id: "meeting-standup")
+        await model.prepare()
+        model.openRedo()
+        let redo = try #require(model.redo)
+        await redo.load()
+        let cloud = ModelRef(provider: "openai", model: "gpt-transcribe")
+        redo.speech = cloud
+        redo.toggleLanguage("hi")
+        redo.toggleLanguage("en")
+        redo.removeName("Sam Rivera")
+        redo.addName(" BrightCart ")
+        redo.addName("priya shah")
+        redo.note = "Shorter"
+        await model.runRedo()
+        let sent = try #require(client.state.redone.last)
+        #expect(sent.step == .transcribe)
+        #expect(
+            sent.choices
+                == RunChoices(model: cloud, languages: ["en"], names: ["Priya Shah", "BrightCart"], note: "Shorter"))
+        #expect(!model.isRedoOpen && model.failure == "Offline" && model.redo === redo)
+
+        // Its summary, retried, keeps the names and the note, on the summary's own model.
+        client.update {
+            $0.meetings["meeting-standup"]?.nextStep = .summarize
+            $0.redoOutcome = .done
+        }
+        await model.reload()
+        await model.run()
+        let retried = try #require(client.state.redone.last)
+        #expect(retried.step == .summarize)
+        #expect(retried.choices == RunChoices(names: ["Priya Shah", "BrightCart"], note: "Shorter"))
+        #expect(model.redo == nil)
+    }
+
+    // T6: with the recording gone, only the summary can be done again.
+    @Test func withoutItsRecordingOnlyTheSummaryIsRedone() async throws {
+        let client = MockClient.demo()
+        client.update { $0.meetings["meeting-standup"]?.canRetranscribe = false }
+        let model = MeetingViewModel(client: client, id: "meeting-standup")
+        await model.prepare()
+        model.openRedo()
+        #expect(model.redo?.step == .summarize)
+    }
 }

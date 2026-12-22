@@ -62,8 +62,10 @@ public protocol BackendClient: AnyObject, Sendable {
     func scheduleTodoReminder(todoId: String, fireAt: Date) async throws
     /// Takes a to-do's reminder away: its notification and its row.
     func removeTodoReminder(todoId: String) async throws
-    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry, Re-transcribe); the last step's outcome.
+    /// Runs a meeting on from Rust's next step (Transcribe, Summarize, Retry); the last step's outcome.
     func runMeeting(id: String) async throws -> StepOutcome
+    /// Runs a meeting again from `first` with this run's own choices; its text stays until the new one is saved.
+    func redoMeeting(id: String, from first: MeetingStep, choices: RunChoices) async throws -> StepOutcome
     func cancelMeeting(id: String)
 
     // MARK: Recording

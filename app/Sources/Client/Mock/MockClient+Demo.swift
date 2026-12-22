@@ -9,7 +9,9 @@ extension MockClient {
         let hour: TimeInterval = 3600
         let standup = MeetingDetail(
             id: "meeting-standup", title: "Weekly standup", inputSource: "systemAndMicrophone",
-            phase: .ready, canRetranscribe: true, createdAt: now.addingTimeInterval(-2 * hour),
+            phase: .ready, canRetranscribe: true, canResummarize: true,
+            transcriptModel: ModelRef(provider: "on-device", model: "parakeet-unified-en"),
+            names: ["Sam Rivera", "Priya Shah"], createdAt: now.addingTimeInterval(-2 * hour),
             updatedAt: now.addingTimeInterval(-hour), categories: ["Team"],
             turns: [
                 Turn(speaker: "You", startMs: 0, text: "Let's review the launch plan."),
@@ -23,6 +25,7 @@ extension MockClient {
             recordings: [Recording(id: "rec-standup", filename: "standup.wav", durationSeconds: 1800, createdAt: now)],
             notes: MeetingNotes(text: "docs?"))
         state.meetings[standup.id] = standup
+        state.addDemoSpeech()
         let review = MeetingDetail(
             id: "meeting-review", title: "Design review", phase: .captured, nextStep: .transcribe,
             createdAt: now.addingTimeInterval(-26 * hour), updatedAt: now.addingTimeInterval(-26 * hour),
@@ -251,4 +254,27 @@ extension MockClient {
         u = project(u)
         ```
         """#
+}
+
+extension MockClient {
+    /// The demo's finished meeting, for a component's preview.
+    public var demoMeeting: MeetingDetail? { store.withLock { $0.meetings["meeting-standup"] } }
+}
+
+extension MockState {
+    /// Two speech models, one here and one a provider's, a summary model, and two spoken languages.
+    fileprivate mutating func addDemoSpeech() {
+        speechModels = [
+            SpeechModelOption(
+                provider: "on-device", providerTitle: "On this device", model: "parakeet-unified-en",
+                label: "Parakeet", ready: true, live: true, terms: .boosted),
+            SpeechModelOption(
+                provider: "openai", providerTitle: "OpenAI", model: "gpt-transcribe", label: "GPT Transcribe",
+                ready: true, live: false, terms: .prompted, sendsAudio: true),
+        ]
+        defaultModels.transcription = ModelRef(provider: "on-device", model: "parakeet-unified-en")
+        personalization.languages = [
+            SpokenLanguage(code: "en", spoken: true), SpokenLanguage(code: "hi", spoken: true),
+        ]
+    }
 }

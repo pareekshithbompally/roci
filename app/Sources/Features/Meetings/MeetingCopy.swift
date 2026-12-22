@@ -36,12 +36,47 @@ enum MeetingCopy {
 
     /// The ⋯ menu.
     static let more = String(localized: "Meeting Actions")
-    static let retranscribe = String(localized: "Re-transcribe")
+    static let redoEllipsis = String(localized: "Redo…")
     static let copySummary = String(localized: "Copy Summary")
     static let copyTranscript = String(localized: "Copy Transcript")
     static let export = String(localized: "Export")
     static func exportAs(_ format: MeetingExport.Format) -> String { String(localized: "\(format.title)…") }
     static let showRecording = String(localized: "Show Recording in Finder")
+
+    /// The Redo sheet.
+    static let redoTitle = String(localized: "Redo Meeting")
+    static let redo = String(localized: "Redo")
+    static let redoAll = String(localized: "Transcript & Summary")
+    static let redoSummary = String(localized: "Summary Only")
+    static let lastUsed = String(localized: "Last used")
+    static let transcription = String(localized: "Transcription")
+    static let languages = String(localized: "Languages")
+    static let summaryModel = String(localized: "Summary model")
+    static let chooseModel = String(localized: "Choose a Model")
+    static let transcriptStays = String(localized: "The transcript doesn’t change.")
+    static func audioGoes(_ model: SpeechModelOption) -> String {
+        model.sendsAudio
+            ? String(localized: "The recording is sent to \(model.providerTitle).")
+            : String(localized: "The audio stays on this Mac.")
+    }
+    static let names = String(localized: "Names in this meeting")
+    static let addName = String(localized: "Add a name…")
+    static func add(_ name: String) -> String { String(localized: "Add “\(name)”") }
+    static func namesUse(_ scope: RedoViewModel.Scope, model: SpeechModelOption?) -> String {
+        switch (scope, model?.terms) {
+        case (.summary, _): String(localized: "Spelled this way in the summary.")
+        case (.transcript, .corrected):
+            String(localized: "This model can’t listen for names. The summary spells them this way.")
+        case (.transcript, _): String(localized: "Listened for in the recording, and spelled this way in the summary.")
+        }
+    }
+    static let changeQuestion = String(localized: "What should change in the summary?")
+    static let changeExample = String(localized: "Optional. For example: Shorter, and list each decision’s owner.")
+    static func replaces(_ scope: RedoViewModel.Scope) -> String {
+        scope == .transcript
+            ? String(localized: "Replaces the transcript and summary. To-dos you ticked or edited stay.")
+            : String(localized: "Replaces the summary. To-dos you ticked or edited stay.")
+    }
 
     /// The Summary tab.
     static let keyPoints = String(localized: "Key points")
@@ -117,14 +152,18 @@ enum MeetingCopy {
     }
 
     /// The phase notice's words: its title (the phase's label, with transcription's n/total) and the line under it.
-    static func notice(_ phase: MeetingPhase, progress: (current: Int, total: Int)?) -> (String, String)? {
+    static func notice(
+        _ phase: MeetingPhase, progress: (current: Int, total: Int)?, hasTranscript: Bool
+    ) -> (String, String)? {
         switch phase {
         case .recording, .ready: nil
         case .captured: (phase.label, String(localized: "This recording hasn’t been transcribed yet."))
         case .transcribing:
             (
                 progress.map { String(localized: "Transcribing \($0.current)/\($0.total)") } ?? phase.label,
-                String(localized: "Turning the recording into text. The summary follows.")
+                hasTranscript
+                    ? String(localized: "Your current transcript stays until the new one is ready.")
+                    : String(localized: "Turning the recording into text. The summary follows.")
             )
         case .transcribed:
             (phase.label, String(localized: "The transcript is saved. The summary has not been written yet."))

@@ -6,7 +6,8 @@ extension MeetingDetail {
         self.init(
             id: value.id, title: value.title, inputSource: value.inputSource, phase: MeetingPhase(value.phase),
             nextStep: value.nextStep.map(MeetingStep.init), canRetranscribe: value.canRetranscribe,
-            calendarEventId: value.calendarEventId, participants: value.participants,
+            canResummarize: value.canResummarize, transcriptModel: value.transcriptModel.map(ModelRef.init),
+            calendarEventId: value.calendarEventId, participants: value.participants, names: value.names,
             createdAt: Date(unixMs: value.createdAt), updatedAt: Date(unixMs: value.updatedAt),
             categories: value.categories, audioRemovedAt: value.audioRemovedAt.map { Date(unixMs: $0) },
             stopReason: value.stopReason.map(StopReason.init),

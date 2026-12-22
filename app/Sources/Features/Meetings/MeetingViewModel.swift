@@ -83,6 +83,9 @@ public final class MeetingViewModel {
     /// Settings › General transcribes only when asked: a recording that isn't live waits for Transcribe.
     private var transcribesManually = false
     private var listening: Task<Void, Never>?
+    /// The Redo sheet's choices, kept until its run is done, so a cancelled or failed one opens as it was left.
+    public private(set) var redo: RedoViewModel?
+    public private(set) var isRedoOpen = false
     /// Where the Meeting tab was left.
     let place = PagePlace(holdsRows: true)
     /// Nothing read yet: the page has nothing to show.
@@ -441,9 +444,46 @@ public final class MeetingViewModel {
         await attempt { _ = try await self.client.stopRecording(saveForLater: saveForLater) }
     }
 
-    /// Runs the meeting on from Rust's next step (Re-transcribe too, from a ready meeting); says why it didn't run.
+    /// Runs the meeting on from Rust's next step; says why it didn't run. A redo's summary keeps the redo's choices.
     public func run() async {
-        await attempt { self.report(try await self.client.runMeeting(id: self.id)) }
+        if let redo, detail?.nextStep == .summarize {
+            await sendRedo(from: .summarize, choices: redo.summaryChoices)
+        } else {
+            await attempt { self.report(try await self.client.runMeeting(id: self.id)) }
+        }
+    }
+
+    // MARK: Redo
+
+    /// Whether anything can be done again: the recording transcribed, or the summary written.
+    public var canRedo: Bool { detail.map { $0.canRetranscribe || $0.canResummarize } ?? false }
+
+    /// Opens the Redo sheet, with the choices of a redo that didn't finish.
+    public func openRedo() {
+        guard let detail, canRedo else { return }
+        if redo == nil { redo = RedoViewModel(client: client, meeting: detail) }
+        isRedoOpen = true
+    }
+
+    /// Closes the sheet without a run: its choices go.
+    public func cancelRedo() {
+        isRedoOpen = false
+        redo = nil
+    }
+
+    /// Runs the sheet's choices; the page's notice shows the run.
+    public func runRedo() async {
+        guard let redo else { return }
+        isRedoOpen = false
+        await sendRedo(from: redo.step, choices: redo.choices)
+    }
+
+    private func sendRedo(from step: MeetingStep, choices: RunChoices) async {
+        await attempt {
+            let outcome = try await self.client.redoMeeting(id: self.id, from: step, choices: choices)
+            if outcome == .done { self.redo = nil }
+            self.report(outcome)
+        }
     }
 
     /// Plays the recording from a transcript turn.

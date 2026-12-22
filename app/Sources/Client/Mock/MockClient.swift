@@ -580,6 +580,17 @@ public final class MockClient: BackendClient {
         return .done
     }
 
+    public func redoMeeting(
+        id: String, from first: MeetingStep, choices: RunChoices
+    ) async throws -> StepOutcome {
+        try enter()
+        send(.meetingUpdated(meetingId: id))
+        return store.withLock { state in
+            state.redone.append((first, choices))
+            return state.redoOutcome
+        }
+    }
+
     public func cancelMeeting(id: String) { log() }
 
     // MARK: Recording

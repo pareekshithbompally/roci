@@ -40,7 +40,7 @@ pub use apple::AppleSpeech;
 pub use engine::{Timed, TimedText, decode_wav};
 pub use live::LiveText;
 pub use vad::SpeechSpan;
-pub use vocabulary::{Hints, RecognitionBoost, VocabularyEntry};
+pub use vocabulary::{Hints, RecognitionBoost, VocabularyEntry, list_terms};
 
 use engine::Engine;
 use language::SpeechLanguage;
@@ -81,14 +81,14 @@ impl Default for Transcription {
 }
 
 impl Transcription {
-    /// Transcribes one WAV (16 kHz mono 16-bit) with the downloaded speech model `model`, told `language`, and the vocabulary when `hints` are given.
+    /// Transcribes one WAV (16 kHz mono 16-bit) with the downloaded speech model `model`, told `language` and the `terms` that may be heard.
     pub async fn transcribe_audio(
         &self,
         paths: &Paths,
         model: &ModelId,
         language: &SpeechLanguage,
         wav: &[u8],
-        hints: Hints,
+        terms: Vec<String>,
     ) -> Result<Timed> {
         let model = find_model_of_kind(model.as_str(), Kind::Speech)?;
         let language = language.clone();
@@ -98,7 +98,7 @@ impl Transcription {
         let engine = Arc::clone(&self.inner.engine);
         let segments = tokio::task::spawn_blocking(move || {
             engine.touch(); // a pending idle unload must not fire mid-run
-            engine.transcribe(model.id, &path, &pcm, &language, hints)
+            engine.transcribe(model.id, &path, &pcm, &language, &terms)
         })
         .await
         .map_err(Error::from)

@@ -9,9 +9,15 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
     public var nextStep: MeetingStep?
     /// Whether Re-transcribe can run (Rust's rule).
     public var canRetranscribe: Bool
+    /// Whether its summary can be written again (Rust's rule).
+    public var canResummarize: Bool
+    /// The speech model that wrote its transcript.
+    public var transcriptModel: ModelRef?
     public var calendarEventId: String?
     /// The calendar event's participants by name or address, when it was recorded from one.
     public var participants: [String]
+    /// The names it is transcribed with: who the event says was there.
+    public var names: [String]
     public var createdAt: Date
     public var updatedAt: Date
     public var categories: [String]
@@ -33,8 +39,11 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         phase: MeetingPhase,
         nextStep: MeetingStep? = nil,
         canRetranscribe: Bool = false,
+        canResummarize: Bool = false,
+        transcriptModel: ModelRef? = nil,
         calendarEventId: String? = nil,
         participants: [String] = [],
+        names: [String] = [],
         createdAt: Date,
         updatedAt: Date,
         categories: [String],
@@ -52,8 +61,11 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         self.phase = phase
         self.nextStep = nextStep
         self.canRetranscribe = canRetranscribe
+        self.canResummarize = canResummarize
+        self.transcriptModel = transcriptModel
         self.calendarEventId = calendarEventId
         self.participants = participants
+        self.names = names
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.categories = categories

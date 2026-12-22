@@ -6,7 +6,7 @@ use super::marks::{SpeechMark, align_words};
 use crate::models::ModelId;
 use crate::transcription::audio::{SAMPLE_RATE, encode_wav, resample};
 use crate::transcription::language::SpeechLanguage;
-use crate::transcription::{Hints, Transcription};
+use crate::transcription::{Transcription, list_terms};
 use crate::{Paths, Result};
 
 /// Times words with one on-device speech model; api chooses it (Settings › Default Models › Speech).
@@ -42,7 +42,7 @@ impl WordTimer {
             &self.model,
             &self.language,
             &wav,
-            Hints::Given,
+            list_terms(&[]),
         ))?;
         Ok(if heard.words.is_empty() {
             Vec::new()

@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::integrations::calendar::{CalendarEvent, pick_label};
 
+/// Most of an event's names a run is told: a short list of who is there helps, an all-hands' list misleads.
+const MAX_NAMES: usize = 20;
+
 /// A recorded meeting's calendar event, as stored.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,16 +55,20 @@ impl MetaParticipant {
         }
     }
 
+    fn has_declined(&self) -> bool {
+        matches!(self, Self::Person { status: Some(status), .. } if status == "declined")
+    }
+
     /// Someone else who hasn't declined.
     pub fn is_coming_guest(&self) -> bool {
-        match self {
+        let is_user = matches!(
+            self,
             Self::Person {
-                status,
-                is_current_user,
+                is_current_user: Some(true),
                 ..
-            } => *is_current_user != Some(true) && status.as_deref() != Some("declined"),
-            Self::Name(_) => true,
-        }
+            }
+        );
+        !is_user && !self.has_declined()
     }
 
     /// The name, else the address; None when both are blank.
@@ -99,6 +106,18 @@ impl CalendarMeta {
     /// The text a meeting stores.
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// The names likely to be said: everyone invited who hasn't declined, by name (an address is never said).
+    pub fn list_names(&self) -> Vec<String> {
+        self.participants
+            .iter()
+            .filter(|participant| !participant.has_declined())
+            .filter_map(MetaParticipant::name)
+            .filter(|name| !name.trim().is_empty() && !name.contains('@'))
+            .take(MAX_NAMES)
+            .map(str::to_string)
+            .collect()
     }
 
     /// Each participant's name or address (Spotlight's keywords).

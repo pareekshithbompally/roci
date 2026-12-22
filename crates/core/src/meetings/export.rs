@@ -21,6 +21,21 @@ pub struct NoteHeadings {
     pub transcript: String,
 }
 
+/// As a model reads them; the apps word their own.
+impl Default for NoteHeadings {
+    fn default() -> Self {
+        Self {
+            summary: "Summary".into(),
+            key_points: "Key points".into(),
+            decisions: "Decisions".into(),
+            action_items: "Action items".into(),
+            next_steps: "Next steps".into(),
+            chapters: "Chapters".into(),
+            transcript: "Transcript".into(),
+        }
+    }
+}
+
 /// What a meeting says, in reading order.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -270,18 +285,6 @@ fn write_text(
 mod tests {
     use super::*;
 
-    fn headings() -> NoteHeadings {
-        NoteHeadings {
-            summary: "Summary".into(),
-            key_points: "Key points".into(),
-            decisions: "Decisions".into(),
-            action_items: "Action items".into(),
-            next_steps: "Next steps".into(),
-            chapters: "Chapters".into(),
-            transcript: "Transcript".into(),
-        }
-    }
-
     fn content() -> MeetingContent {
         MeetingContent {
             title: "Planning".into(),
@@ -320,7 +323,7 @@ mod tests {
 
     #[test]
     fn each_format_writes_the_part_asked_for() {
-        let h = headings();
+        let h = NoteHeadings::default();
         let all = export_meeting(&content(), &h, ExportFormat::Markdown, ExportPart::All);
         assert_eq!(
             all,
@@ -339,7 +342,7 @@ mod tests {
 
     #[test]
     fn a_chapter_is_written_as_its_own_section() {
-        let h = headings();
+        let h = NoteHeadings::default();
         let chapter = export_meeting(&content(), &h, ExportFormat::Markdown, ExportPart::Chapter(0));
         assert_eq!(
             chapter,

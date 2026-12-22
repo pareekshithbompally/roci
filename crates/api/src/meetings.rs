@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use roci_ai::Result as AiResult;
-use roci_ai::prompts::transcription::{MeetingContext, Participant, UserNote};
+use roci_ai::prompts::transcription::{MeetingContext, Participant, SummaryChange, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
 use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
 use roci_ai::tools::ScheduleReminder;
@@ -26,10 +26,12 @@ use roci_core::meetings::transcripts::{
     ActionItemInput, Chapter, FilledNote, SummarySaveInput, SummarySaved, SummarySections,
 };
 use roci_core::meetings::{self, MeetingId, TodoId};
+use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::summary::require_summary_model;
 use roci_core::settings::personalization::read_personalization;
 use roci_core::transcription::format::parse_clock;
+use roci_core::transcription::list_terms;
 use roci_core::transcription::meeting::{StepOutcome, TranscribeFrom, find_next_step};
 use roci_core::transcription::pipeline::CancelToken;
 use roci_core::transcription::turns::TurnPage;
@@ -42,6 +44,19 @@ use crate::notices::{TODO_REMINDER_PREFIX, make_todo_reminder_id, make_todo_remi
 use crate::personalization::make_prompt_personalization;
 use crate::{ApiError, ApiResult, Backend};
 use serde::Deserialize;
+
+/// What one run of a meeting does its own way; None: as Settings and its calendar event have it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunChoices {
+    /// The first step's model.
+    pub model: Option<ModelRef>,
+    /// The languages spoken in it (ISO 639-1).
+    pub languages: Option<Vec<String>>,
+    /// Who and what it names, spelled right, the likeliest first.
+    pub names: Option<Vec<String>>,
+    /// What to change in the summary.
+    pub note: Option<String>,
+}
 
 /// Where a summary's usage rows are filed.
 const SUMMARY_USAGE: &str = "summary";
@@ -264,7 +279,14 @@ impl Backend {
         let Some(step) = meeting.and_then(|m| find_next_step(&m.status)) else {
             return Ok(StepOutcome::Done);
         };
-        self.run_meeting_from(id, step, TranscribeFrom::Recording).await
+        self.run_meeting_from(id, step, TranscribeFrom::Recording, &RunChoices::default())
+            .await
+    }
+
+    /// Runs a meeting again from `first`, with the user's own choices; its text stays until the new one is saved.
+    pub async fn redo_meeting(&self, id: String, first: Step, choices: RunChoices) -> ApiResult<StepOutcome> {
+        self.run_meeting_from(MeetingId(id), first, TranscribeFrom::Recording, &choices)
+            .await
     }
 
     /// Runs each meeting's pipeline one after another, `queued` ones each in a turn of the import queue: a backlog never runs at once.
@@ -298,11 +320,12 @@ impl Backend {
         id: MeetingId,
         first: Step,
         from: TranscribeFrom,
+        choices: &RunChoices,
     ) -> ApiResult<StepOutcome> {
         let Some(cancel) = self.begin_running(&id) else {
             return Ok(StepOutcome::Refused);
         };
-        let ran = self.run_steps(&id, first, from, &cancel).await;
+        let ran = self.run_steps(&id, first, from, choices, &cancel).await;
         self.end_running(&id);
         ran
     }
@@ -312,15 +335,22 @@ impl Backend {
         id: &MeetingId,
         first: Step,
         from: TranscribeFrom,
+        choices: &RunChoices,
         cancel: &CancelToken,
     ) -> ApiResult<StepOutcome> {
-        if first == Step::Transcribe {
-            let transcribed = self.run_transcribe_step(id, from, cancel).await?;
-            if transcribed != StepOutcome::Done {
-                return Ok(transcribed);
-            }
+        if first == Step::Summarize {
+            return self.run_summarize_step(id, choices, true, cancel).await;
         }
-        self.run_summarize_step(id, cancel).await
+        let transcribed = self.run_transcribe_step(id, from, choices, cancel).await?;
+        if transcribed != StepOutcome::Done {
+            return Ok(transcribed);
+        }
+        // The model chosen was the first step's.
+        let choices = RunChoices {
+            model: None,
+            ..choices.clone()
+        };
+        self.run_summarize_step(id, &choices, false, cancel).await
     }
 
     /// The meeting's cancel token for the run starting now; none when a run of it is already going (it keeps its own).
@@ -339,13 +369,19 @@ impl Backend {
     }
 
     /// The summarize step under the store's guard: done, cancelled, or failed with why (recorded on the meeting).
-    async fn run_summarize_step(&self, id: &MeetingId, cancel: &CancelToken) -> ApiResult<StepOutcome> {
+    async fn run_summarize_step(
+        &self,
+        id: &MeetingId,
+        choices: &RunChoices,
+        same_transcript: bool,
+        cancel: &CancelToken,
+    ) -> ApiResult<StepOutcome> {
         let store = self.store();
         if !meetings::begin_step(store, id.clone(), Step::Summarize).await? {
             return Ok(StepOutcome::Refused);
         }
         let written = tokio::select! {
-            written = self.write_summary(id) => Some(written),
+            written = self.write_summary(id, choices, same_transcript) => Some(written),
             () = cancel.cancelled() => None,
         };
         let (end, outcome) = match written {
@@ -372,7 +408,12 @@ impl Backend {
     }
 
     /// The saved transcript → title, summary, action items, categories and knowledge, saved with the meeting.
-    async fn write_summary(&self, id: &MeetingId) -> roci_ai::Result<SummarySaved> {
+    async fn write_summary(
+        &self,
+        id: &MeetingId,
+        choices: &RunChoices,
+        same_transcript: bool,
+    ) -> roci_ai::Result<SummarySaved> {
         let store = self.store();
         let lookup = id.clone();
         let (meeting, categories, notes, settings) = store
@@ -390,10 +431,14 @@ impl Backend {
             .filter(|text| !text.is_empty())
             .ok_or_else(|| roci_ai::Error::InvalidInput("This meeting has no transcript to summarize.".into()))?;
         self.inner.models_dev.ensure_loaded().await;
-        let resolved = require_summary_model(store, &self.inner.models).await?;
+        let resolved = require_summary_model(store, &self.inner.models, choices.model.as_ref()).await?;
         let runtimes = self.build_runtimes(&resolved).await?;
         let model = create_model(&resolved, &ModelOptions::default(), &runtimes)?;
         let note_lines = notes::list_note_lines(&notes.text);
+        let mut personalization = make_prompt_personalization(&read_personalization(&settings), None);
+        if let Some(names) = &choices.names {
+            personalization.terms = list_terms(names);
+        }
         let input = AnalysisInput {
             transcript,
             categories: categories.into_iter().map(|c| c.name).collect(),
@@ -405,7 +450,8 @@ impl Backend {
                     created_at: notes.created_at.unwrap_or(meeting.created_at),
                 })
                 .collect(),
-            personalization: make_prompt_personalization(&read_personalization(&settings), None),
+            change: make_summary_change(choices, Some(&meeting).filter(|_| same_transcript)),
+            personalization,
             context_tokens: find_context_tokens(
                 &resolved,
                 &self.inner.models_dev.get_catalog(),
@@ -462,6 +508,19 @@ impl Backend {
         };
         Ok(meetings::save_summary(store, input).await?)
     }
+}
+
+/// What the user asks of the summary, with the one `written` before, which it is about.
+fn make_summary_change(choices: &RunChoices, written: Option<&MeetingDetail>) -> Option<SummaryChange> {
+    let note = choices.note.as_deref().map(str::trim).filter(|note| !note.is_empty())?;
+    Some(SummaryChange {
+        note: note.to_string(),
+        previous: written.filter(|meeting| meeting.summary.is_some()).map(|meeting| {
+            let headings = NoteHeadings::default();
+            let content = read_meeting_content(meeting, &[], &headings);
+            export_meeting(&content, &headings, ExportFormat::Markdown, ExportPart::Summary)
+        }),
+    })
 }
 
 /// The calendar event the meeting was recorded for, for action-item owners.

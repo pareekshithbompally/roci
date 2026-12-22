@@ -1,9 +1,12 @@
 //! Transcription: a meeting's transcribe step, dictations, and which speech models can run here.
 
+use roci_ai::providers::audio::get_speech_profile;
 use roci_core::events::Event;
 use roci_core::integrations::hex::get_hex_status;
+use roci_core::meetings::records::find_meeting;
 use roci_core::meetings::steps::{Step, StepEnd};
 use roci_core::meetings::{self, MeetingId};
+use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::records::list_media_records;
 use roci_core::models::registry::spine::ModelJob;
@@ -30,19 +33,21 @@ use roci_core::transcription::types::SpeechSelection;
 use tokio::sync::watch;
 
 use crate::error::describe_failure;
+use crate::meetings::RunChoices;
 use crate::recording::read_permission;
 use crate::{ApiResult, Backend};
 
 impl Backend {
-    /// The transcribe step with the chosen speech model.
+    /// The transcribe step with the chosen speech model, told who and what the meeting is likely to name.
     pub(crate) async fn run_transcribe_step(
         &self,
         id: &MeetingId,
         from: TranscribeFrom,
+        choices: &RunChoices,
         cancel: &CancelToken,
     ) -> ApiResult<StepOutcome> {
         let store = self.store();
-        let job = match self.prepare_speech_job().await {
+        let job = match self.prepare_meeting_job(id, choices).await {
             Ok(job) => job,
             Err(error) => {
                 if !meetings::begin_step(store, id.clone(), Step::Transcribe).await? {
@@ -62,10 +67,29 @@ impl Backend {
         Ok(transcribe_meeting(store, &job, &self.inner.meeting_live, id, from, cancel).await?)
     }
 
+    /// A meeting's speech model, with the names chosen for this run, else its calendar event's.
+    async fn prepare_meeting_job(&self, id: &MeetingId, choices: &RunChoices) -> roci_core::Result<SpeechJob> {
+        let names = match &choices.names {
+            Some(names) => names.clone(),
+            None => {
+                let id = id.clone();
+                let meeting = self.store().read_blocking(move |conn| find_meeting(conn, &id)).await?;
+                meeting.map(|m| m.list_names()).unwrap_or_default()
+            }
+        };
+        Ok(self.prepare_speech_job(choices).await?.with_names(names))
+    }
+
     /// The chosen speech model, ready to run in the languages the user speaks.
-    pub(crate) async fn prepare_speech_job(&self) -> roci_core::Result<SpeechJob> {
-        let (selection, saved) = self.read_speech_choice().await?;
-        let (spoken, script) = (&saved.spoken_languages, saved.read_speech_script());
+    pub(crate) async fn prepare_speech_job(&self, choices: &RunChoices) -> roci_core::Result<SpeechJob> {
+        let settings = self.store().read_blocking(read_setting_values).await?;
+        let selection = match &choices.model {
+            Some(model) => SpeechSelection::new(&model.provider, &model.model),
+            None => require_speech_selection(&settings)?,
+        };
+        let saved = read_personalization(&settings);
+        let spoken = choices.languages.as_ref().unwrap_or(&saved.spoken_languages);
+        let script = saved.read_speech_script();
         prepare_speech_job(&self.inner.engines, self.store().paths(), &selection, spoken, script).await
     }
 
@@ -167,6 +191,9 @@ impl Backend {
             apple_speech,
             cloud,
         });
+        for option in options.iter_mut().filter(|option| option.sends_audio) {
+            option.terms = get_speech_profile(&ModelRef::new(&option.provider, &option.model)).terms;
+        }
         if !read_general(&settings).show_model_avatars {
             options.iter_mut().for_each(|option| option.maker = None);
         }

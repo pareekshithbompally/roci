@@ -9,7 +9,7 @@ use super::apple::AppleSpeechStatus;
 use super::hex::list_installed_hex_models;
 use super::types::SpeechSelection;
 use crate::integrations::hex::HexStatus;
-use crate::models::catalog::Kind;
+use crate::models::catalog::{Kind, TermsUse, find_model};
 use crate::models::registry::sources::{
     APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, get_provider_title, is_apple_intelligence_enabled,
 };
@@ -86,6 +86,10 @@ pub struct SpeechModelOption {
     pub logo: Option<String>,
     /// What it takes and gives (takes → gives), as every model list shows it.
     pub capabilities: ShownCapabilities,
+    /// How it takes names and terms (a provider's: `get_speech_profile`).
+    pub terms: TermsUse,
+    /// The audio leaves this device for its provider.
+    pub sends_audio: bool,
 }
 
 impl SpeechModelOption {
@@ -201,6 +205,8 @@ fn list_on_device_options(models: &[ModelStatus]) -> Vec<SpeechModelOption> {
             provider_title: get_provider_title(ON_DEVICE_PROVIDER, &[]),
             logo: get_provider_logo(ON_DEVICE_PROVIDER, &[]),
             capabilities: list_transcriber_capabilities(),
+            terms: find_model(m.id).map_or(TermsUse::Corrected, |model| model.speech.terms),
+            sends_audio: false,
         })
         .collect()
 }
@@ -224,6 +230,8 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
                 provider_title: get_provider_title(HEX_PROVIDER, &[]),
                 logo: get_provider_logo(HEX_PROVIDER, &[]),
                 capabilities: list_transcriber_capabilities(),
+                terms: TermsUse::Corrected,
+                sends_audio: false,
             })
             .collect();
     }
@@ -243,6 +251,8 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
         provider_title: get_provider_title(HEX_PROVIDER, &[]),
         logo: get_provider_logo(HEX_PROVIDER, &[]),
         capabilities: list_transcriber_capabilities(),
+        terms: TermsUse::Corrected,
+        sends_audio: false,
     }]
 }
 
@@ -261,6 +271,8 @@ fn list_cloud_options(records: &[ModelRecord]) -> Vec<SpeechModelOption> {
             provider_title: get_provider_title(&r.provider, &[]),
             logo: get_provider_logo(&r.provider, &[]),
             capabilities: list_capabilities(&r.profile),
+            terms: TermsUse::Corrected,
+            sends_audio: true,
         })
         .collect()
 }
@@ -277,6 +289,8 @@ fn make_apple_speech_option(status: Option<&AppleSpeechStatus>) -> SpeechModelOp
         provider_title: get_provider_title(APPLE_SPEECH_PROVIDER, &[]),
         logo: get_provider_logo(APPLE_SPEECH_PROVIDER, &[]),
         capabilities: list_transcriber_capabilities(),
+        terms: TermsUse::Corrected,
+        sends_audio: false,
     }
 }
 
@@ -448,6 +462,8 @@ mod tests {
                     provider_title: "On this device".into(),
                     logo: Some("device-mac".into()),
                     capabilities: list_transcriber_capabilities(),
+                    terms: TermsUse::Boosted,
+                    sends_audio: false,
                 },
                 SpeechModelOption {
                     provider: "on-device".into(),
@@ -463,6 +479,8 @@ mod tests {
                     provider_title: "On this device".into(),
                     logo: Some("device-mac".into()),
                     capabilities: list_transcriber_capabilities(),
+                    terms: TermsUse::Corrected,
+                    sends_audio: false,
                 },
             ]
         );

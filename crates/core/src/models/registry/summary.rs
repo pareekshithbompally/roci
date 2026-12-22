@@ -1,11 +1,11 @@
 //! The model a meeting job runs on, ready to call, or the `Error::SetupRequired` in the way: one check for all.
 
-use super::keys::parse_model_key;
+use super::keys::{ModelRef, make_model_key, parse_model_key};
 use super::sources::{ResolvedModel, get_provider_title, list_model_sources, read_summary_key, resolve_summary_model};
 use super::{ModelProvider, SettingValues, read_setting_values};
 use crate::models::Models;
 use crate::settings::default_models::ModelChoiceJob;
-use crate::settings::list_providers;
+use crate::settings::{SettingKey, list_providers};
 use crate::store::Store;
 use crate::{Error, Recovery, Result};
 
@@ -48,14 +48,18 @@ pub fn find_missing_key(model: &ResolvedModel, providers: &[ModelProvider]) -> O
     ))
 }
 
-/// The Summary model read from the saved settings, providers and local models, or the setup problem in the way.
-pub async fn require_summary_model(store: &Store, models: &Models) -> Result<ResolvedModel> {
+/// The Summary model read from the saved settings, providers and local models (`chosen` in its place when given), or
+/// the setup problem in the way.
+pub async fn require_summary_model(store: &Store, models: &Models, chosen: Option<&ModelRef>) -> Result<ResolvedModel> {
     let providers: Vec<ModelProvider> = list_providers(store)
         .await?
         .iter()
         .map(ModelProvider::from_row)
         .collect();
-    let settings = store.read_blocking(read_setting_values).await?;
+    let mut settings = store.read_blocking(read_setting_values).await?;
+    if let Some(chosen) = chosen {
+        settings.insert(SettingKey::AnalyzeModel.as_str().into(), make_model_key(chosen).into());
+    }
     let local = models.list_models().await?;
     get_summary_model(&settings, &list_model_sources(&providers, &settings, &local))
 }
