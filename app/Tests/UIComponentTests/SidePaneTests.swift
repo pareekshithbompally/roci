@@ -14,20 +14,33 @@ struct SidePaneTests {
         #expect(pane.width == Layout.paneWidth)
         pane.offer([.ask, .artifacts])
         pane.show(.ask)
-        pane.dragged(to: 480)
+        pane.resized(to: 480)
         pane.show(nil)
         pane.show(.artifacts)
         #expect(pane.width == 480)
         #expect(SidePane(defaults: defaults, screenWidth: { 3000 }).width == 480)
-        pane.dragged(to: 600)
-        pane.dragged(to: 0)
+        pane.resized(to: 600)
         pane.pageChanged()
         pane.offer([.artifacts])
         #expect(pane.width == 600)
-        pane.dragged(to: 900)
+        pane.resized(to: 900)
         #expect(SidePane(defaults: defaults, screenWidth: { 3000 }).width == 900)
         let small = SidePane(defaults: defaults, screenWidth: { 1440 })
         #expect(small.width == 1440 - Layout.sidebarMax - Layout.pageMinWidth)
+    }
+
+    /// Dragged open from the window's edge, the page's pane shows; a page with none refuses, so no empty pane stays.
+    @Test func aDragFromTheEdgeOpensOnlyWhatThePageOffers() {
+        let pane = SidePane(defaults: UserDefaults())
+        pane.systemSet(isOpen: true)
+        #expect(!pane.isShowing && pane.refusals == 1)
+        pane.offer([.ask, .form])
+        pane.show(.form)
+        pane.systemSet(isOpen: true)
+        #expect(pane.shown == .form)
+        pane.systemSet(isOpen: false)
+        pane.systemSet(isOpen: true)
+        #expect(pane.shown == .ask)
     }
 
     /// The pane keeps what it held until it has slid shut, then lets it go.

@@ -31,6 +31,8 @@ public final class SidePane {
     private(set) var width = Layout.paneWidth
     /// The widest it goes: what the screen leaves beside the widest sidebar and a page.
     private(set) var maxWidth = Layout.paneMaxWidth
+    /// Counts drags refused on a page with no pane; the host reads it, as only a redraw makes macOS shut the pane again.
+    private(set) var refusals = 0
     private static let widthKey = "sidePaneWidth"
     private let defaults: UserDefaults
     private let screenWidth: @MainActor () -> CGFloat?
@@ -52,10 +54,17 @@ public final class SidePane {
         shown = next
     }
 
-    /// The person dragged the pane to `width`: every pane opens there from now on. Dragged shut, it keeps its last width.
-    func dragged(to width: CGFloat) {
-        guard width >= Layout.paneMinWidth else { return }
+    /// The pane now stands at `width`: every pane opens there from now on. The width it opened at is no news.
+    func resized(to width: CGFloat) {
+        guard isShowing, width != self.width else { return }
         defaults.set(Double(width), forKey: Self.widthKey)
+    }
+
+    /// macOS opened or shut the pane, as when its divider is dragged from the window's edge, open or shut.
+    func systemSet(isOpen: Bool) {
+        guard isOpen else { return show(nil) }
+        guard !isShowing else { return }
+        if let opening { show(opening) } else { refusals += 1 }
     }
 
     /// The pane has slid shut: nothing of it is kept running.
@@ -125,12 +134,15 @@ private struct SidePaneHost<Pane: View>: ViewModifier {
     let content: (SurfacePane) -> Pane
 
     func body(content page: Content) -> some View {
-        page
-            .inspector(isPresented: Binding(get: { pane.isShowing }, set: { if !$0 { pane.show(nil) } })) {
+        _ = pane.refusals
+        return
+            page
+            .inspector(isPresented: Binding(get: { pane.isShowing }, set: { pane.systemSet(isOpen: $0) })) {
                 Group {
                     if let drawn = pane.drawn { content(drawn) }
                 }
-                .background { PaneDragReader { pane.dragged(to: $0) } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { pane.resized(to: $0) }
                 .inspectorColumnWidth(min: Layout.paneMinWidth, ideal: pane.width, max: pane.maxWidth)
                 .onDisappear { pane.slidShut() }
                 .onExitCommand { pane.show(nil) }
