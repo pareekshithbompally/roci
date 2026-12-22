@@ -92,7 +92,7 @@ public struct ChatView: View {
                         // Stands on the composer's top edge, and is gone before the question passes it.
                         landing
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, Layout.sectionGap)
+                            .padding(.bottom, Self.endGap)
                             .frame(height: .zero, alignment: .bottom)
                             .transition(.opacity.animation(Motion.quick))
                     }
@@ -122,6 +122,8 @@ public struct ChatView: View {
 
     /// The room under the docked composer, also what the conversation keeps clear of it.
     private static let composerGap = Spacing.medium
+    /// The room between the conversation's end and the composer, as the landing keeps over it.
+    private static let endGap = Layout.sectionGap
 
     /// How much of the conversation's room lies under the composer's top edge: some while it is centred, none once docked.
     private var belowComposerTop: CGFloat {
@@ -204,7 +206,7 @@ public struct ChatView: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.bottom, Spacing.large)
+            .padding(.bottom, Self.endGap)
             .pageColumn()
         }
         // Where it opens is its place's alone: set before it draws, and again once the rows have their real heights.
@@ -287,10 +289,10 @@ public struct ChatView: View {
         return .asymmetric(insertion: .offset(y: max(composerTop, .zero)), removal: .opacity)
     }
 
-    /// The newest turn's least height.
+    /// The newest turn's least height: with the end's gap it fills the view, so a sent question at the top is at the end.
     private func room(after turn: ChatTurn) -> CGFloat {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
-        let below = viewportHeight - Layout.sentQuestionTop
+        let below = viewportHeight - Layout.sentQuestionTop - Self.endGap
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
     }
 }
