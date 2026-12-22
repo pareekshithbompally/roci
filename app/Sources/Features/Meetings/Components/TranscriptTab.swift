@@ -8,9 +8,7 @@ struct TranscriptTab: View {
     let turns: [Turn]
     /// The summary's chapters, each titled where its turns begin.
     var chapters: [Chapter] = []
-    /// While recording: each speaker's words still settling, after the turns; new ones fade in (`RevealFade`).
-    var drafts: [SidePartial] = []
-    /// While recording: the newest turn's words fade in as they land.
+    /// While recording: words fade in as they land (`RevealFade`), in the newest turn of each side.
     var settlesNewest = false
     /// The turn the player is in, ruled in the accent, and its line being heard (UTF-8 bytes of its text), its others
     /// stepped back.
@@ -46,8 +44,8 @@ struct TranscriptTab: View {
                     }
                     let isPlaying = row.index == playing
                     turnView(speaker: turn.speaker, startMs: turn.startMs, isPlaying: isPlaying) {
-                        // While recording, the newest turn's words fade in as they land (a chunk's, a new speaker's).
-                        if settlesNewest && row.index == turns.count - 1 {
+                        // While recording, you and the others may both be speaking.
+                        if settlesNewest && row.index >= turns.count - 2 {
                             SettlingText(text: turn.text)
                         } else {
                             HighlightedText(
@@ -60,10 +58,6 @@ struct TranscriptTab: View {
                 .padding(.bottom, Layout.turnGap)
                 .holdsPlace(row.target)
             }
-            ForEach(drafts, id: \.speaker) { draft in
-                turnView(speaker: draft.speaker) { SettlingText(text: draft.text) }
-                    .padding(.bottom, Layout.turnGap)
-            }
         }
     }
 
@@ -75,23 +69,21 @@ struct TranscriptTab: View {
         return chapters[chapter]
     }
 
-    /// A turn: its speaker and its time (none while settling), then its words; while playing, its speaker and a rule
+    /// A turn: its speaker and its time, then its words; while playing, its speaker and a rule
     /// beside it in the accent.
     private func turnView<Words: View>(
-        speaker: String?, startMs: Int? = nil, isPlaying: Bool = false, @ViewBuilder words: () -> Words
+        speaker: String?, startMs: Int, isPlaying: Bool, @ViewBuilder words: () -> Words
     ) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
             HStack(spacing: Spacing.small) {
                 Text(speaker ?? "")
                     .font(Typography.label)
                     .foregroundStyle(isPlaying ? Palette.accent : Palette.secondaryText)
-                if let startMs {
-                    Button(MeetingCopy.time(startMs)) { onPlay(startMs) }
-                        .buttonStyle(.link)
-                        .font(Typography.figure)
-                        .foregroundStyle(Palette.tertiaryText)
-                        .disabled(!canPlay)
-                }
+                Button(MeetingCopy.time(startMs)) { onPlay(startMs) }
+                    .buttonStyle(.link)
+                    .font(Typography.figure)
+                    .foregroundStyle(Palette.tertiaryText)
+                    .disabled(!canPlay)
             }
             words()
                 .font(Typography.prose)

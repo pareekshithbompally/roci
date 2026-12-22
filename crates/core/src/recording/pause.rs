@@ -11,10 +11,28 @@ const MINIMUM_SPEECH_DB: f32 = -55.0;
 const LOWEST_FLOOR_DB: f32 = -90.0;
 /// About 3 dB per second at 50 frames per second.
 const FLOOR_RISE_DB_PER_FRAME: f32 = 0.06;
-const MINIMUM_PIECE: Duration = Duration::from_secs(3);
-const PAUSE: Duration = Duration::from_millis(600);
-const LONG_PIECE: Duration = Duration::from_secs(8);
-const LONG_PIECE_PAUSE: Duration = Duration::from_millis(300);
+
+/// How long a piece and the pause ending it are.
+#[derive(Clone, Copy)]
+pub(crate) struct PauseRule {
+    pub(crate) minimum_piece: Duration,
+    pub(crate) pause: Duration,
+    /// From this length, `long_piece_pause` is enough.
+    pub(crate) long_piece: Duration,
+    pub(crate) long_piece_pause: Duration,
+}
+
+/// The recorder's own chunks.
+impl Default for PauseRule {
+    fn default() -> Self {
+        Self {
+            minimum_piece: Duration::from_secs(3),
+            pause: Duration::from_millis(600),
+            long_piece: Duration::from_secs(8),
+            long_piece_pause: Duration::from_millis(300),
+        }
+    }
+}
 
 /// Classifies consecutive 20 ms frames as speech or not against the adaptive noise floor.
 #[derive(Default)]
@@ -42,9 +60,10 @@ impl SpeechFrames {
     }
 }
 
-/// Finds pauses worth cutting at: after speech, at least 3 s into a piece, a 600 ms pause (300 ms once a piece passes 8 s).
+/// Finds pauses worth cutting at: after speech, by its `PauseRule`.
 #[derive(Default)]
 pub(crate) struct PauseSegmenter {
+    rule: PauseRule,
     speech: SpeechFrames,
     frame: Vec<f32>,
     position: usize,
@@ -54,6 +73,13 @@ pub(crate) struct PauseSegmenter {
 }
 
 impl PauseSegmenter {
+    pub(crate) fn new(rule: PauseRule) -> Self {
+        Self {
+            rule,
+            ..Self::default()
+        }
+    }
+
     /// Consumes contiguous samples; returns the last cut found in them, as a sample offset from the first sample ever pushed.
     pub(crate) fn push(&mut self, mut samples: &[f32]) -> Option<usize> {
         let mut cut = None;
@@ -78,12 +104,16 @@ impl PauseSegmenter {
         }
         self.silent_frames += 1;
         let piece = self.position - self.piece_start;
-        let pause = if piece >= samples(LONG_PIECE) {
-            LONG_PIECE_PAUSE
+        let rule = self.rule;
+        let pause = if piece >= samples(rule.long_piece) {
+            rule.long_piece_pause
         } else {
-            PAUSE
+            rule.pause
         };
-        if !self.heard_speech || piece < samples(MINIMUM_PIECE) || self.silent_frames * FRAME_SAMPLES < samples(pause) {
+        if !self.heard_speech
+            || piece < samples(rule.minimum_piece)
+            || self.silent_frames * FRAME_SAMPLES < samples(pause)
+        {
             return None;
         }
         let cut = self.position - self.silent_frames * FRAME_SAMPLES / 2;

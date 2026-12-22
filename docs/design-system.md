@@ -317,7 +317,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - While recording, the first tab's body is one of:
       **Listening…** (`EmptyState` with the waveform's variable-colour effect) until the first words; the live
       transcript, following its newest line (`DestinationPage`'s `newest`, through `followsEnd` on the page's own scroll
-      position), each side's words still settling at full strength with the
+      position), words still settling part of their speaker's turn, the
       newest fading in (`RevealFade`); or, with no live transcript (After, Manual, or no model), the red recording
       symbol, "Recording" and "The transcript is written when you stop" (Manual: "…when you choose Transcribe"). The
       stage comes from Rust's `LiveDraft.live`, crossfading once per stage. Notices above it, in the page, crossfading

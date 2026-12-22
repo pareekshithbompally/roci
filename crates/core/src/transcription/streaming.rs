@@ -14,7 +14,7 @@ use super::apple::{
 };
 use super::audio::SAMPLE_RATE;
 use super::catalog::SpeechAdapter;
-use super::cloud_live::CloudStream;
+use super::cloud_live::{CloudStream, DICTATION_TURNS, MEETING_TURNS};
 use super::vocabulary::respell_text;
 use crate::models::ModelId;
 use crate::models::catalog::find_model;
@@ -236,7 +236,15 @@ pub async fn open_live_stream(
     let inner: Box<dyn LiveStream> = match job.adapter {
         SpeechAdapter::OnDevice => Box::new(OnDeviceStream::open(job).await?),
         SpeechAdapter::AppleSpeech => Box::new(AppleStream::open(job).await?),
-        SpeechAdapter::Cloud => Box::new(CloudStream::open(job).await?),
+        SpeechAdapter::Cloud => {
+            // Only a meeting's stream is billed to a session.
+            let turns = if session_of.is_some() {
+                MEETING_TURNS
+            } else {
+                DICTATION_TURNS
+            };
+            Box::new(CloudStream::open(job, turns).await?)
+        }
         SpeechAdapter::Hex => {
             return Err(Error::InvalidInput(format!("{} doesn't stream.", job.model)));
         }

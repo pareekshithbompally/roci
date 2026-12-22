@@ -97,27 +97,12 @@ impl ChunkTranscriber for JobTranscriber {
 }
 
 impl LiveDraft {
-    /// The draft as turns, by the final transcript's rule: lines in time order, labelled You and Others.
+    /// The draft as turns, by the final transcript's rule: lines and the words still being revised, in time order, labelled You and Others.
     pub fn list_turns(&self) -> Vec<Turn> {
-        let mut entries = self.entries.clone();
+        let mut entries = [self.entries.as_slice(), &self.partial].concat();
         entries.sort_by(|a, b| a.start_ms.total_cmp(&b.start_ms));
         make_turns(&make_live_transcript_result(&entries).segments, &[])
     }
-}
-
-impl SidePartial {
-    /// Who is saying the words still being revised: You or Others.
-    pub fn speaker(&self) -> &'static str {
-        label_source(self.source)
-    }
-}
-
-/// A streaming model's words still being revised on one side.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct SidePartial {
-    pub source: MeetingSource,
-    pub text: String,
 }
 
 /// The in-call transcript as the screen shows it.
@@ -130,7 +115,8 @@ pub struct LiveDraft {
     pub live: bool,
     /// Why the live transcript stopped, when there is something to fix; empty while it carries on.
     pub reason: String,
-    pub partial: Vec<SidePartial>,
+    /// A streaming model's words still being revised, one line for each side saying some.
+    pub partial: Vec<LiveEntry>,
 }
 
 /// What the in-call transcript hands over at Stop: its lines and who spoke without any, echo removed, and whether nothing was lost.
@@ -255,13 +241,8 @@ impl SessionState {
     }
 
     /// The words still being revised, echo removed.
-    fn list_partials(&self) -> Vec<SidePartial> {
-        let heard = remove_echo_beside(&self.drafts, &Self::list_system(&self.entries));
-        let to_partial = |line: LiveEntry| SidePartial {
-            source: line.source,
-            text: line.text,
-        };
-        heard.into_iter().map(to_partial).collect()
+    fn list_partials(&self) -> Vec<LiveEntry> {
+        remove_echo_beside(&self.drafts, &Self::list_system(&self.entries))
     }
 }
 
@@ -1108,7 +1089,7 @@ mod tests {
             let shown = partial.await.unwrap();
             shown
                 .iter()
-                .map(|p| format!("{}: {}", p.speaker(), p.text))
+                .map(|p| format!("{}: {}", label_source(p.source), p.text))
                 .collect::<Vec<_>>()
         };
         assert_eq!(
@@ -1117,6 +1098,25 @@ mod tests {
         );
         let own = show(" Yes loud and clear").await;
         assert!(own.contains(&"You: Yes loud and clear".to_string()), "{own:?}");
+    }
+
+    // T1: someone still speaking shows twice: their settled words, then a second block of the ones being revised.
+    #[test]
+    fn words_still_being_revised_continue_their_speakers_turn() {
+        let say = |start_ms: f64, text: &str| LiveEntry {
+            source: Microphone,
+            start_ms,
+            end_ms: start_ms + 2_000.0,
+            text: text.into(),
+            timed: true,
+        };
+        let draft = LiveDraft {
+            entries: vec![say(0.0, "Is it in general random?")],
+            partial: vec![say(4_000.0, "Or is it")],
+            ..LiveDraft::default()
+        };
+        let turns: Vec<String> = draft.list_turns().into_iter().map(|turn| turn.text).collect();
+        assert_eq!(turns, ["Is it in general random? Or is it"]);
     }
 
     #[tokio::test]

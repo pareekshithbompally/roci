@@ -208,13 +208,12 @@ impl From<core_recording::CaptureState> for CaptureState {
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct LiveDraft {
     pub meeting_id: Option<String>,
-    /// The words heard so far as turns, by the final transcript's rule.
+    /// The words heard so far as turns, by the final transcript's rule; the newest may still be revised.
     pub turns: Vec<Turn>,
     /// The recording is still running.
     pub live: bool,
     /// Why the live transcript stopped, when there is something to fix; empty while it carries on.
     pub reason: String,
-    pub partial: Vec<SidePartial>,
 }
 
 impl From<meeting_live::LiveDraft> for LiveDraft {
@@ -224,24 +223,6 @@ impl From<meeting_live::LiveDraft> for LiveDraft {
             meeting_id: draft.meeting_id,
             live: draft.live,
             reason: draft.reason,
-            partial: convert_all(draft.partial),
-        }
-    }
-}
-
-/// A streaming model's words still being revised on one side.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct SidePartial {
-    /// Who is saying them: You or Others.
-    pub speaker: String,
-    pub text: String,
-}
-
-impl From<meeting_live::SidePartial> for SidePartial {
-    fn from(partial: meeting_live::SidePartial) -> Self {
-        Self {
-            speaker: partial.speaker().to_string(),
-            text: partial.text,
         }
     }
 }

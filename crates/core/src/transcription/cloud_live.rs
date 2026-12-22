@@ -9,32 +9,68 @@ use super::LiveText;
 use super::adapters::{CloudSession, SpeechJob, SpeechRunner};
 use super::audio::SAMPLE_RATE;
 use super::streaming::LiveStream;
-use crate::recording::PauseSegmenter;
+use crate::recording::{PauseRule, PauseSegmenter};
 use crate::{Error, Result};
 
 /// Audio is listened to for a pause this much at a time.
 const STEP_SAMPLES: usize = SAMPLE_RATE as usize / 50;
-/// Speech with no pause becomes a turn at this length, so its words still settle.
-const MAX_STRETCH_SAMPLES: usize = SAMPLE_RATE as usize * 15;
+
+/// When a turn ends. The provider writes each turn as sentences of its own, so one cut where the speaker only stops to think reads broken.
+#[derive(Clone, Copy)]
+pub(super) struct TurnRule {
+    pauses: PauseRule,
+    /// Speech without a pause ends a turn at this length.
+    longest: Duration,
+}
+
+/// A meeting's words settle after a real silence, else at a pause every 20 to 30 s.
+pub(super) const MEETING_TURNS: TurnRule = TurnRule {
+    pauses: PauseRule {
+        minimum_piece: Duration::from_secs(3),
+        pause: Duration::from_millis(2_500),
+        long_piece: Duration::from_secs(20),
+        long_piece_pause: Duration::from_millis(600),
+    },
+    longest: Duration::from_secs(30),
+};
+
+/// A dictation is one turn, except a long one.
+pub(super) const DICTATION_TURNS: TurnRule = TurnRule {
+    pauses: PauseRule {
+        minimum_piece: Duration::from_secs(60),
+        pause: Duration::from_millis(600),
+        long_piece: Duration::from_secs(60),
+        long_piece_pause: Duration::from_millis(600),
+    },
+    longest: Duration::from_secs(90),
+};
 
 /// The audio since the last pause worth ending a turn at.
-#[derive(Default)]
 struct Stretch {
+    rule: TurnRule,
     audio: Vec<f32>,
     pauses: PauseSegmenter,
 }
 
 impl Stretch {
+    fn new(rule: TurnRule) -> Self {
+        Self {
+            rule,
+            audio: Vec::new(),
+            pauses: PauseSegmenter::new(rule.pauses),
+        }
+    }
+
     /// Takes in a step of audio → whether the stretch ends with it.
     fn hear(&mut self, step: &[f32]) -> bool {
         self.audio.extend_from_slice(step);
         if self.pauses.push(step).is_some() {
             return true;
         }
-        if self.audio.len() < MAX_STRETCH_SAMPLES {
+        if self.audio.len() < self.rule.longest.as_secs() as usize * SAMPLE_RATE as usize {
             return false;
         }
-        self.pauses = PauseSegmenter::default();
+        self.pauses = PauseSegmenter::new(self.rule.pauses);
         true
     }
 }
@@ -57,7 +93,7 @@ pub(super) struct CloudStream {
 }
 
 impl CloudStream {
-    pub(super) async fn open(job: &SpeechJob) -> Result<Self> {
+    pub(super) async fn open(job: &SpeechJob, turns: TurnRule) -> Result<Self> {
         let session_limit = job
             .read_session_limit()
             .ok_or_else(|| Error::InvalidInput(format!("{} doesn't stream.", job.model)))?;
@@ -65,7 +101,7 @@ impl CloudStream {
             session: job.open_cloud_session().await?,
             opened: Instant::now(),
             settled: String::new(),
-            stretch: Stretch::default(),
+            stretch: Stretch::new(turns),
         };
         Ok(Self {
             job: job.clone(),
@@ -147,27 +183,48 @@ impl LiveStream for CloudStream {
 mod tests {
     use super::*;
 
-    // T1: words never settle while nobody pauses, or a turn ends while someone is speaking.
-    #[test]
-    fn a_stretch_ends_in_a_pause_else_at_its_longest() {
-        // Steps of quiet, and of speech with its dips between syllables.
-        let quiet = |steps: usize| vec![0.0003; steps];
-        let speech = |steps: usize| (0..steps).map(|n| if n % 5 == 4 { 0.0003 } else { 0.1 }).collect();
-        let list_ends = |sounds: [Vec<f32>; 3]| -> Vec<f32> {
-            let mut stretch = Stretch::default();
-            let mut ends = Vec::new();
-            for (index, level) in sounds.concat().into_iter().enumerate() {
+    /// Where the turns end (seconds) in `sounds`: steps of quiet, and of speech with its dips between syllables.
+    fn list_ends(rule: TurnRule, sounds: &[(bool, f32)]) -> Vec<f32> {
+        let mut stretch = Stretch::new(rule);
+        let (mut ends, mut step) = (Vec::new(), 0);
+        for (is_speech, seconds) in sounds {
+            for _ in 0..(seconds * 50.0) as usize {
+                step += 1;
+                let level = if *is_speech && step % 5 != 0 { 0.1 } else { 0.0003 };
                 // The level both ways round zero: the pause finder removes a constant offset.
-                let step: Vec<f32> = [level, -level].repeat(STEP_SAMPLES / 2);
-                if stretch.hear(&step) {
+                if stretch.hear(&[level, -level].repeat(STEP_SAMPLES / 2)) {
                     stretch.audio.clear();
-                    ends.push((index + 1) as f32 * 0.02);
+                    ends.push(step as f32 / 50.0);
                 }
             }
-            ends
-        };
-        let paused = list_ends([quiet(10), speech(200), quiet(100)]);
-        assert!(matches!(paused[..], [end] if end > 4.5 && end < 5.0), "{paused:?}");
-        assert_eq!(list_ends([quiet(10), speech(800), quiet(0)]), [15.0]);
+        }
+        ends
+    }
+
+    // T1: a sentence is cut where the speaker stops to think, and reads as several.
+    #[test]
+    fn a_pause_to_think_never_ends_a_turn() {
+        let thinking = [
+            (false, 0.2),
+            (true, 4.0),
+            (false, 1.5),
+            (true, 1.0),
+            (false, 2.0),
+            (true, 4.0),
+        ];
+        assert!(list_ends(MEETING_TURNS, &thinking).is_empty());
+        let dictated = [&thinking[..], &[(false, 5.0)], &thinking[..]].concat();
+        assert!(list_ends(DICTATION_TURNS, &dictated).is_empty());
+    }
+
+    // T2: words never settle: not in silence, not at a pause in long talk, not when nobody pauses.
+    #[test]
+    fn a_turn_ends_in_silence_at_a_late_pause_or_at_its_longest() {
+        let ends_at = |sounds: &[(bool, f32)]| list_ends(MEETING_TURNS, sounds);
+        let silence = ends_at(&[(false, 0.2), (true, 4.0), (false, 4.0)]);
+        assert!(matches!(silence[..], [end] if end > 6.5 && end < 7.0), "{silence:?}");
+        let late = ends_at(&[(false, 0.2), (true, 21.0), (false, 1.0), (true, 3.0)]);
+        assert!(matches!(late[..], [end] if end > 21.7 && end < 22.1), "{late:?}");
+        assert_eq!(ends_at(&[(false, 0.2), (true, 35.0)]), [30.0]);
     }
 }

@@ -387,7 +387,7 @@ public final class MeetingViewModel {
 
     // MARK: What the page shows
 
-    private var hasWords: Bool { !live.turns.isEmpty || !live.partial.isEmpty }
+    private var hasWords: Bool { !live.turns.isEmpty }
 
     /// The body's stage: recording (listening, live or not live), Rust writing, the content, or nothing yet.
     public var bodyStage: BodyStage {

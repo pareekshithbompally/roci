@@ -283,12 +283,12 @@ public struct MeetingView: View {
                     MeetingCopy.recording, systemImage: MeetingPhase.recording.systemImage,
                     message: MeetingCopy.notLiveMessage(manual: manual), tint: MeetingPhase.recording.tint)
             default:
-                // The live turns, then each side's words still settling; it follows the newest unless scrolled up.
+                // The live turns, the newest still settling; it follows the newest unless scrolled up.
                 DestinationPage(newest: AnyHashable(model.live)) {
                     // Its own stack, so the turns sit a turn's gap apart, not the page's section gap.
                     VStack(alignment: .leading, spacing: .zero) {
                         TranscriptTab(
-                            turns: model.live.turns, drafts: model.live.partial, settlesNewest: true, playing: nil,
+                            turns: model.live.turns, settlesNewest: true, playing: nil,
                             canPlay: false,
                             onPlay: { _ in })
                     }
