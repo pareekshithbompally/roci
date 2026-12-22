@@ -51,6 +51,9 @@ public final class PagePlace {
         return offset > 0 ? .offset(offset) : .top
     }
 
+    /// Where it is now, held by its offset, so what grows below never moves it.
+    public var here: Spot { .offset(offset) }
+
     /// Where a conversation opens: its end, unless it was left further up and `last` is still its last row.
     public func spot(last: String?) -> Spot {
         guard !isAtEnd, let last, last == self.last else { return .end }

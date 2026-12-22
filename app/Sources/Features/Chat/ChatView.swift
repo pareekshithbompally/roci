@@ -126,6 +126,8 @@ public struct ChatView: View {
     private static let composerGap = Spacing.medium
     /// The room between the conversation's end and the composer, as the landing keeps over it.
     private static let endGap = Layout.sectionGap
+    /// How far over its end a conversation rests under a sent question: resting on it, SwiftUI follows the reply.
+    private static let endSlack = Spacing.large
 
     /// How much of the conversation's room lies under the composer's top edge: some while it is centred, none once docked.
     private var belowComposerTop: CGFloat {
@@ -224,6 +226,10 @@ public struct ChatView: View {
         }
         // Where it opens is its place's alone: set before it draws, and again once the rows have their real heights.
         .onAppear { Self.opening(spot, sent: model.sentQuestion).scroll(&position) }
+        // A reply is never followed: a chat held at its end (as it opens, after ↓) lets go as one starts.
+        .onChange(of: model.isStreaming) { _, starts in
+            if starts { model.place.here.scroll(&position) }
+        }
         .loadsMore(model.olderPaging, edge: .top)
         .scrollEdgeFade()
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -240,7 +246,8 @@ public struct ChatView: View {
     private func raise(_ question: String, over distance: CGFloat) {
         guard raisedQuestion != question else { return }
         raisedQuestion = question
-        guard distance > 0, viewportHeight > 0 else { return }
+        // Already there: held by the question all the same, so nothing else moves it.
+        guard distance > 0, viewportHeight > 0 else { return position.scrollTo(id: question, anchor: .top) }
         let rise = {
             let move = Motion.messageSend(share: distance / viewportHeight)
             withAnimation(Motion.animation(move, reduceMotion: reduceMotion)) {
@@ -302,10 +309,10 @@ public struct ChatView: View {
         return .asymmetric(insertion: .offset(y: max(composerTop, .zero)), removal: .opacity)
     }
 
-    /// The newest turn's least height: with the end's gap it fills the view, so a sent question at the top is at the end.
+    /// The newest turn's least height: a sent question reaches the top with `endSlack` to spare, never the very end.
     private func room(after turn: ChatTurn) -> CGFloat {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
-        let below = viewportHeight - Layout.sentQuestionTop - Self.endGap
+        let below = viewportHeight - Layout.sentQuestionTop - Self.endGap + Self.endSlack
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
     }
 }
