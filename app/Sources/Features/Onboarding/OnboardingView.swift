@@ -14,7 +14,8 @@ public struct OnboardingView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Spacing.large) {
-            step.frame(maxWidth: .infinity, alignment: .leading)
+            // The welcome stands in the middle; a step with a list starts at the top. The buttons never move.
+            step.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.isFirst ? .center : .topLeading)
             HStack(spacing: Spacing.small) {
                 Button(OnboardingCopy.later) { Task { await model.finish() } }
                     .keyboardShortcut(.cancelAction)
@@ -29,8 +30,8 @@ public struct OnboardingView: View {
                 }
             }
         }
-        .padding(Spacing.large)
-        .frame(width: Layout.sheetWidth)
+        .padding(Spacing.xLarge)
+        .frame(width: Layout.onboardingWidth, height: Layout.onboardingHeight)
         .background(Palette.page)
         // A sheet is its own window: it takes the app's accent itself.
         .tint(Palette.accent)

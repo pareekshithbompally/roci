@@ -21,6 +21,7 @@ struct MicButton: View {
                         MenuOption(String(localized: "Speech Settings…"), systemImage: "gearshape")
                     }
                 }
+                .systemIcons()
             }
             .task { await voice.loadSpeechModels() }
             // Providers and downloads change in Settings' own window: the menu is current by the time it opens.

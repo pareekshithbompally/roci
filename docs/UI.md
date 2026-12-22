@@ -75,6 +75,7 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 
 ## 5. Colour, type and state
 
+- **Toolbar and menu icons** take macOS's own colour (`systemIcons()`), never the accent or a fixed one.
 - **Colour:** only `Palette` roles, never literals. Copper (`Palette.accent`) marks the action and the current item.
   Red (`Palette.failure`, `Palette.recording`) is for failures, destructive actions and recording only.
 - **States are colour-coded the same everywhere:**

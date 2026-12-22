@@ -61,7 +61,7 @@ struct TodoActions: View {
             } label: {
                 Label(TodosCopy.remindMe, systemImage: item.reminder == nil ? "bell" : "bell.fill")
             }
-            .tint(Palette.primaryText)
+            .systemIcons()
             .fixedSize()
             .help(TodosCopy.remindMe)
         }

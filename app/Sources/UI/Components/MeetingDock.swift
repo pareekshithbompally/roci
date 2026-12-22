@@ -194,6 +194,7 @@ public struct MeetingDock: View {
     private var saveForLater: some View {
         Button(String(localized: "Save for Later"), systemImage: "tray.and.arrow.down", action: onSaveForLater)
             .labelStyle(.titleAndIcon)
+            .systemIcons()
     }
 }
 

@@ -58,14 +58,17 @@ public enum Layout {
     /// How far a graph zooms, and the most characters of a node's name it draws.
     public static let graphZoom: ClosedRange<CGFloat> = 0.5...5
     public static let graphLabelCharacters = 28
-    /// The side pane (`sidePane`): its narrowest, first and widest widths.
+    /// The side pane (`sidePane`), whatever it shows: its narrowest, first and widest widths.
     public static let paneMinWidth: CGFloat = 320
     public static let paneWidth: CGFloat = 400
-    public static let paneMaxWidth: CGFloat = 560
-    /// A pane that shows a page of its own (a chat's artifacts): wider, beside a chat that keeps its measure.
-    public static let widePaneMinWidth: CGFloat = 420
-    public static let widePaneWidth: CGFloat = 560
-    public static let widePaneMaxWidth: CGFloat = 960
+    public static let paneMaxWidth: CGFloat = 960
+    /// The narrowest a page beside the side pane can be: a meeting's, its dock whole (measured).
+    public static let pageMinWidth: CGFloat = 568
+    /// The main window as it first opens, and its smallest; it grows as the side pane opens where there is no room.
+    public static let windowWidth: CGFloat = 1200
+    public static let windowHeight: CGFloat = 780
+    public static let windowMinWidth: CGFloat = 900
+    public static let windowMinHeight: CGFloat = 600
     /// The side pane's title at its widest, leaving its control room at the narrowest pane.
     public static let paneTitleWidth: CGFloat = paneMinWidth - 2 * Layout.sectionGap - Control.small
     /// Preview canvases (#Preview traits) for whole columns and panes.
@@ -83,6 +86,9 @@ public enum Layout {
     public static let settingsField: CGFloat = 260
     /// A form sheet's width (Add Server, Add Model, Rename).
     public static let sheetWidth: CGFloat = 440
+    /// The first-run setup, one size for all its steps.
+    public static let onboardingWidth: CGFloat = 640
+    public static let onboardingHeight: CGFloat = 560
     /// A model card: as wide as its content, between these.
     public static let modelCardMinWidth: CGFloat = 260
     public static let modelCardMaxWidth: CGFloat = 340

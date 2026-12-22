@@ -56,11 +56,12 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
         if !surface.actions.isEmpty || findPrompt != nil || accessory != nil {
             ToolbarItemGroup {
                 ForEach(surface.actions) { SurfaceActionView(action: $0, perform: perform) }
-                if let accessory { accessory }
+                if let accessory { accessory.systemIcons() }
                 if let findPrompt {
                     Button(findPrompt, systemImage: "magnifyingglass") {
                         if isFinding { closeFind() } else { isFinding = true }
                     }
+                    .systemIcons()
                     .keyboardShortcut("f")
                     .help(findPrompt)
                 }
@@ -168,15 +169,11 @@ struct SurfaceActionView: View {
         Group {
             switch action.kind {
             case .button:
-                // In the toolbar, the kit's icon button in its tone; in a menu, an item (red when destructive).
-                if let image = action.systemImage, !isInMenu {
-                    IconButton(image, help: action.title, tone: action.tone) { perform(.action(action.id)) }
-                } else {
-                    Button(role: action.tone == .destructive ? .destructive : nil) {
-                        perform(.action(action.id))
-                    } label: {
-                        label
-                    }
+                // The system's own button, so every toolbar glyph and its glass are the size macOS gives them.
+                Button(role: action.tone == .destructive ? .destructive : nil) {
+                    perform(.action(action.id))
+                } label: {
+                    label
                 }
             case .toggle(let isOn):
                 let toggle = Toggle(isOn: Binding(get: { isOn }, set: { _ in perform(.action(action.id)) })) { label }
@@ -196,6 +193,7 @@ struct SurfaceActionView: View {
                 }
             }
         }
+        .systemIcons()
         .disabled(!action.isEnabled)
         .keyboardShortcut(action.shortcut)
         .help(action.title)
@@ -207,7 +205,7 @@ struct SurfaceActionView: View {
 
     @ViewBuilder private var label: some View {
         if let image = action.systemImage {
-            Label(action.title, systemImage: image).tint(Palette.primaryText)
+            Label(action.title, systemImage: image)
         } else {
             Text(action.title)
         }

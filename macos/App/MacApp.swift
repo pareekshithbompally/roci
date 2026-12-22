@@ -39,6 +39,9 @@ struct MacApp: App {
                     if phase == .active { session.noteAppActive() }
                 }
         }
+        // The size on first opening; macOS restores the person's own from then on.
+        .defaultSize(width: Layout.windowWidth, height: Layout.windowHeight)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {
                 menuItem("New Chat", .newChat)

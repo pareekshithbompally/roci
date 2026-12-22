@@ -11,7 +11,7 @@ public struct MarkdownFormatMenu: View {
 
     public var body: some View {
         Menu {
-            MarkdownCommandItems(document: document).labelStyle(.titleAndIcon)
+            MarkdownCommandItems(document: document).labelStyle(.titleAndIcon).systemIcons()
         } label: {
             Label(String(localized: "Format"), systemImage: "textformat")
         }

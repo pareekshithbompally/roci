@@ -8,7 +8,9 @@ struct RootView: View {
     let session: AppSession
 
     var body: some View {
-        Group {
+        ZStack {
+            // The smallest window, as a floor: a frame round the page would hide its own least width and cut it off.
+            Color.clear.frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
             switch session.state {
             case .starting:
                 AppMark(size: IconSize.xLarge, tint: Palette.tertiaryText)

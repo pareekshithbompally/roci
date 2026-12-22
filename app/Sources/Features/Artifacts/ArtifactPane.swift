@@ -71,7 +71,7 @@ private struct DetailsSheet: View {
     }
 }
 
-#Preview("ArtifactPane", traits: .fixedLayout(width: Layout.widePaneWidth, height: Layout.previewWindowHeight)) {
+#Preview("ArtifactPane", traits: .fixedLayout(width: Layout.paneWidth, height: Layout.previewWindowHeight)) {
     let model = ArtifactViewModel(client: MockClient.demo())
     ArtifactPane(model: model).task { await model.open(chatId: "chat-launch") }
 }

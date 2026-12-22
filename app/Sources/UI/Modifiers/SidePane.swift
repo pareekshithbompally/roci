@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The side pane's top row, as data: its title, its tabs and its actions. The kit draws it; no feature draws a toolbar.
@@ -19,40 +20,68 @@ public struct PaneBar: Equatable {
     }
 }
 
-extension SurfacePane {
-    /// The widths its pane opens between.
-    var widths: (min: CGFloat, ideal: CGFloat, max: CGFloat) {
-        switch self {
-        case .ask, .form: (Layout.paneMinWidth, Layout.paneWidth, Layout.paneMaxWidth)
-        case .artifacts: (Layout.widePaneMinWidth, Layout.widePaneWidth, Layout.widePaneMaxWidth)
-        }
-    }
-}
-
 /// The window's side pane: what it holds and what the page on screen offers. The shell owns it; pages ask it.
 @Observable @MainActor
 public final class SidePane {
     public private(set) var shown: SurfacePane?
     public private(set) var offered: Set<SurfacePane> = []
+    /// What is drawn: what is shown, and what was while the pane slides shut.
+    private(set) var drawn: SurfacePane?
+    /// The width the pane opens at, one for all it shows: where the person last dragged it, kept on this Mac.
+    private(set) var width = Layout.paneWidth
+    /// The widest it goes: what the screen leaves beside the sidebar and a page.
+    private(set) var maxWidth = Layout.paneMaxWidth
+    private static let widthKey = "sidePaneWidth"
+    private let defaults: UserDefaults
+    private let screenWidth: () -> CGFloat?
 
-    public init() {}
+    public init(
+        defaults: UserDefaults = .standard,
+        screenWidth: @escaping () -> CGFloat? = { NSScreen.main?.visibleFrame.width }
+    ) {
+        self.defaults = defaults
+        self.screenWidth = screenWidth
+        fitWidth()
+    }
 
     /// Opens `pane` if the page offers it; nil closes the pane.
     public func show(_ pane: SurfacePane?) {
-        shown = pane.flatMap { offered.contains($0) ? $0 : nil }
+        let next = pane.flatMap { offered.contains($0) ? $0 : nil }
+        if shown == nil { fitWidth() }
+        if let next { drawn = next }
+        shown = next
+    }
+
+    /// The person dragged the pane to `width`: every pane opens there from now on.
+    func dragged(to width: CGFloat) {
+        defaults.set(Double(width), forKey: Self.widthKey)
+    }
+
+    /// The pane has slid shut: nothing of it is kept running.
+    func slidShut() {
+        if shown == nil { drawn = nil }
+    }
+
+    /// Takes the saved width, held to what the screen has room for; the saved one stays for a wider screen.
+    private func fitWidth() {
+        let room = (screenWidth() ?? .infinity) - Layout.sidebarIdeal - Layout.pageMinWidth
+        maxWidth = min(max(room, Layout.paneMinWidth), Layout.paneMaxWidth)
+        let saved = defaults.object(forKey: Self.widthKey) as? Double ?? Double(Layout.paneWidth)
+        width = min(max(CGFloat(saved), Layout.paneMinWidth), maxWidth)
     }
 
     /// Another page is coming on screen: nothing is offered until it offers.
     public func pageChanged() {
         offered = []
-        if shown == .form { shown = nil }
+        if shown == nil { drawn = nil }
+        if shown == .form { (shown, drawn) = (nil, nil) }
     }
 
     /// The page on screen offers `panes` (its surface, as it appears); an open one it doesn't offer closes.
     func offer(_ panes: Set<SurfacePane>) {
         guard panes != offered else { return }
         offered = panes
-        if let shown, !panes.contains(shown) { self.shown = nil }
+        if let shown, !panes.contains(shown) { (self.shown, drawn) = (nil, nil) }
     }
 
     /// The pane the toolbar's toggle opens: Ask when the page has one, else the one it offers.
@@ -87,14 +116,14 @@ private struct SidePaneHost<Pane: View>: ViewModifier {
     let content: (SurfacePane) -> Pane
 
     func body(content page: Content) -> some View {
-        let widths = (pane.shown ?? .ask).widths
-        return
-            page
+        page
             .inspector(isPresented: Binding(get: { pane.isShowing }, set: { if !$0 { pane.show(nil) } })) {
                 Group {
-                    if let shown = pane.shown { content(shown) }
+                    if let drawn = pane.drawn { content(drawn) }
                 }
-                .inspectorColumnWidth(min: widths.min, ideal: widths.ideal, max: widths.max)
+                .background { PaneDragReader { pane.dragged(to: $0) } }
+                .inspectorColumnWidth(min: Layout.paneMinWidth, ideal: pane.width, max: pane.maxWidth)
+                .onDisappear { pane.slidShut() }
                 .onExitCommand { pane.show(nil) }
                 .toolbar {
                     if pane.isShowing, let shown = pane.shown { topRow(bar(shown)) { perform(shown, $0) } }
@@ -193,6 +222,7 @@ struct SidePaneToggle: View {
     var body: some View {
         let title = isShowing ? String(localized: "Hide Side Pane") : String(localized: "Show Side Pane")
         Button(title, systemImage: "sidebar.right") { pane?.show(isShowing ? nil : pane?.opening) }
+            .systemIcons()
             .help(title)
     }
 }

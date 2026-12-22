@@ -19,8 +19,8 @@ public struct ItemAction: View {
             Label(title, systemImage: systemImage)
                 .foregroundStyle(color)
         }
-        // In a menu the icon takes the tint, not the style.
-        .tint(color)
+        // In a menu macOS colours the icon; elsewhere the style above does.
+        .systemIcons()
         .help(title)
     }
 

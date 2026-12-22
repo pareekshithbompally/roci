@@ -106,7 +106,7 @@ private struct FormatTools: View {
 
     private func menu(_ title: String, systemImage: String, @ViewBuilder items: () -> some View) -> some View {
         Menu {
-            items().labelStyle(.titleAndIcon)
+            items().labelStyle(.titleAndIcon).systemIcons()
         } label: {
             Label(title, systemImage: systemImage)
         }

@@ -19,7 +19,7 @@ public struct SelectionMenu<Value: Hashable & Sendable, Options: View, Label: Vi
 
     public var body: some View {
         Menu {
-            options
+            options.systemIcons()
         } label: {
             label
         }

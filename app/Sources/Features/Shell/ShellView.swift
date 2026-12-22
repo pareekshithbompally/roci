@@ -25,6 +25,7 @@ public struct ShellView: View {
                         // The sidebar's one button, so it has room with the sidebar hidden; Record is in the composer's +.
                         ToolbarItem {
                             Button(SharedCopy.newChat, systemImage: "square.and.pencil") { model.newChat() }
+                                .systemIcons()
                                 .help(String(localized: "New chat (⌘N)"))
                         }
                     }

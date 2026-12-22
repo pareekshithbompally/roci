@@ -61,7 +61,7 @@ private struct LitDots: View {
                 guard nearness > 0 else { continue }
                 context.fill(
                     Path(ellipseIn: DotGrid.dot(at: centre)),
-                    with: .color(Palette.dotLit.opacity(nearness * nearness)))
+                    with: .color(Palette.dotLit.opacity(nearness)))
             }
         }
     }

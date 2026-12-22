@@ -214,7 +214,7 @@ struct ModelMenu<Items: View, Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        Menu(content: items, label: label)
+        Menu(content: { items().systemIcons() }, label: label)
             .menuStyle(.button)
             .accessibilityLabel(title)
             .accessibilityValue(value)
